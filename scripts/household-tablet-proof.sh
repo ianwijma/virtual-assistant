@@ -343,14 +343,18 @@ fi
 say "2 idle screen: clock, shelf with the glance bars, wallpaper, figure"
 sleep 20
 shot 02-idle-screen
-adb shell run-as app.heem.client sh -c 'ls -R app_webview 2>/dev/null | head -n 3' >/dev/null 2>&1 || true
-# The bars the server sent are kept on the tablet (localStorage heem.glance_bars).
-adb shell run-as app.heem.client sh -c 'cat app_webview/Default/Local\ Storage/leveldb/*.log 2>/dev/null; cat app_webview/Default/Local\ Storage/leveldb/*.ldb 2>/dev/null' | strings | grep -E 'glance_bars|bar_kind|fact_kind' | head -n 5 >"$EVIDENCE/glance-bars-on-tablet.txt" || true
+# The bars the server picked, as the shelf shows them: the texts on the screen.
+if ui_dump; then
+  cp "$UI_XML" "$EVIDENCE/ui-02-idle.xml"
+  grep -oE '(text|content-desc)="[^"]+"' "$UI_XML" >"$EVIDENCE/glance-bars-on-screen.txt" || true
+fi
+# The timer the server was given, which it picks as a glance bar.
+db -header -column "select * from timers" >"$EVIDENCE/db-timers.txt" 2>&1 || true
 strip_ansi "$LOG/server.log" | grep -iE 'glance|idle|wallpaper' >"$EVIDENCE/server-glance.txt" || true
 adb logcat -d | grep -iE 'glance|wallpaper|chromium.*heem|Console' | tail -n 50 >"$EVIDENCE/logcat-idle.txt" || true
 # What the server sends an idle screen, seen by a second connection that has one.
 bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" glance 8 | tee "$EVIDENCE/glance-bars-sent.txt" || true
-clause "2 idle screen (clock, shelf bars, wallpaper, figure)" "see shot" "02-idle-screen.png glance-bars-sent.txt glance-bars-on-tablet.txt"
+clause "2 idle screen (clock, shelf bars, wallpaper, figure)" "see shot" "02-idle-screen.png glance-bars-on-screen.txt ui-02-idle.xml db-timers.txt"
 
 # ---- 4 5 6 wake word, chip, wrong match
 say "4 wake word: the recorded clip, played into the microphone"
