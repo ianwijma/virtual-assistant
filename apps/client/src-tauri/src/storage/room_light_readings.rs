@@ -38,18 +38,21 @@ pub fn save_room_light_reading(
     Ok(())
 }
 
-/// The kept hourly readings, oldest first.
+/// The kept hourly readings at `now_ms`, oldest first. Rows older than seven
+/// days are left out, as the save deletes them.
 pub fn room_light_readings(
     connection: &Connection,
+    now_ms: i64,
 ) -> Result<Vec<DeviceRoomLightHourlyReading>, PortError> {
     let mut statement = connection
         .prepare(
             "SELECT reading_hour_start_ms, lowest_lux, highest_lux \
-             FROM room_light_hourly_readings ORDER BY reading_hour_start_ms",
+             FROM room_light_hourly_readings WHERE reading_hour_start_ms >= ?1 \
+             ORDER BY reading_hour_start_ms",
         )
         .map_err(port_error)?;
     statement
-        .query_map([], |row| {
+        .query_map(params![now_ms - KEPT_MS], |row| {
             Ok(DeviceRoomLightHourlyReading {
                 reading_hour_start_ms: row.get(0)?,
                 lowest_lux: row.get(1)?,

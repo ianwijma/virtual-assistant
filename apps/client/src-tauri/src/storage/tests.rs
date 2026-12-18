@@ -425,7 +425,7 @@ fn room_light_readings_survive_a_restart_and_old_ones_are_pruned() {
     }
     let store = open(&path);
     let connection = store.lock().unwrap();
-    let readings = room_light_readings(&connection).unwrap();
+    let readings = room_light_readings(&connection, now + 3_000).unwrap();
     // The reading of 8 days ago was pruned by the next save.
     let rows: Vec<(i64, f64, f64)> = readings
         .iter()
