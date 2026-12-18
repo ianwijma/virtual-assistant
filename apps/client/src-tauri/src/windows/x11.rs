@@ -45,9 +45,10 @@ fn session_is_x11_from(session_type: Option<&str>, has_wayland: bool, has_displa
     }
 }
 
-/// The index of the first window that matches. Matching is by substring and
-/// ignores case; the application name is tried against both names of
-/// `WM_CLASS`, and when both are given, both must match.
+/// The index of the one window that matches, or `None` when no window or more
+/// than one window matches. Matching is by substring and ignores case; the
+/// application name is tried against both names of `WM_CLASS`, and when both
+/// are given, both must match.
 pub fn pick_window(
     windows: &[WindowNames],
     application_name: Option<&str>,
@@ -58,7 +59,7 @@ pub fn pick_window(
     }
     let application_name = application_name.map(str::to_lowercase);
     let window_title = window_title.map(str::to_lowercase);
-    windows.iter().position(|window| {
+    let mut matching = windows.iter().enumerate().filter(|(_, window)| {
         let application_matches = application_name.as_ref().is_none_or(|wanted| {
             window
                 .class_names
@@ -69,10 +70,49 @@ pub fn pick_window(
             .as_ref()
             .is_none_or(|wanted| window.title.to_lowercase().contains(wanted.as_str()));
         application_matches && title_matches
-    })
+    });
+    let (index, _) = matching.next()?;
+    if matching.next().is_some() {
+        return None;
+    }
+    Some(index)
 }
 
-/// Do `action` on the first window that matches. `Ok(false)` when none does.
+/// The window manager features the window actions need.
+const REQUIRED_FEATURES: [&str; 4] = [
+    "_NET_CLIENT_LIST",
+    "_NET_ACTIVE_WINDOW",
+    "_NET_CLOSE_WINDOW",
+    "_NET_WM_STATE",
+];
+
+/// Whether X11 can be reached and the window manager says (`_NET_SUPPORTED`
+/// on the root window) that it supports every feature the window actions need.
+pub fn window_control_supported() -> bool {
+    session_is_x11() && supports_required_features().unwrap_or(false)
+}
+
+fn supports_required_features() -> Result<bool, X11Error> {
+    let (connection, screen_number) = RustConnection::connect(None)?;
+    let root = connection.setup().roots[screen_number].root;
+    let supported = atom(&connection, "_NET_SUPPORTED")?;
+    let reply = connection
+        .get_property(false, root, supported, AtomEnum::ATOM, 0, 4096)?
+        .reply()?;
+    let supported: Vec<Atom> = reply
+        .value32()
+        .map(|atoms| atoms.collect())
+        .unwrap_or_default();
+    for feature in REQUIRED_FEATURES {
+        if !supported.contains(&atom(&connection, feature)?) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Do `action` on the one window that matches. `Ok(false)` when no window
+/// matches, or when several do.
 pub fn act_on_window(
     action: WindowActionKind,
     application_name: Option<&str>,
@@ -218,13 +258,14 @@ mod tests {
     }
 
     #[test]
-    fn the_first_window_that_matches_is_picked() {
+    fn a_window_is_picked_only_when_exactly_one_matches() {
         let windows = [
             window(&["navigator", "Firefox"], "Inbox - Mail"),
             window(&["gnome-terminal", "Gnome-terminal"], "ian@box: ~"),
             window(&["navigator", "Firefox"], "Docs"),
         ];
-        assert_eq!(pick_window(&windows, Some("FIREFOX"), None), Some(0));
+        // Two Firefox windows: nothing is picked.
+        assert_eq!(pick_window(&windows, Some("FIREFOX"), None), None);
         assert_eq!(
             pick_window(&windows, Some("firefox"), Some("docs")),
             Some(2)

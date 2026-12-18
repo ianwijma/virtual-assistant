@@ -95,7 +95,7 @@ impl Tool for ControlWindow {
                 },
                 "required": ["action"],
             }),
-            risk: Risk::Read,
+            risk: Risk::Change,
             approval: None,
             touches_admin_matters: false,
         }
@@ -160,7 +160,7 @@ impl Tool for OpenDeviceSettings {
             module: "device".to_string(),
             description: "Open the settings on the device the person is talking to.".to_string(),
             parameters: json!({ "type": "object", "properties": {} }),
-            risk: Risk::Read,
+            risk: Risk::Change,
             approval: None,
             touches_admin_matters: false,
         }
@@ -180,7 +180,7 @@ impl Tool for OpenDeviceSettings {
                 "the device is not connected, so its settings cannot be opened",
             ));
         }
-        Ok(json!({ "opened": true }))
+        Ok(json!({ "sent": true }))
     }
 }
 
@@ -233,7 +233,7 @@ mod tests {
         });
         let tool = OpenDeviceSettings::new(port.clone());
         let result = block_on(tool.call(&context("desktop-1"), json!({}))).unwrap();
-        assert_eq!(result, json!({ "opened": true }));
+        assert_eq!(result, json!({ "sent": true }));
         assert_eq!(
             *port.sent.lock().unwrap(),
             vec![(

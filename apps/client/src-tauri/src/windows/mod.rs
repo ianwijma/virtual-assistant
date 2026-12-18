@@ -22,11 +22,13 @@ pub fn attach(app: &AppHandle) {
 }
 
 /// Whether this device can act on the windows of other applications. The
-/// client announces the `window_control` capability only then: on X11.
+/// client announces the `window_control` capability only then: on X11, with a
+/// window manager that supports what the actions need. Checked once.
 pub fn window_control_available() -> bool {
     #[cfg(target_os = "linux")]
     {
-        x11::session_is_x11()
+        static AVAILABLE: OnceLock<bool> = OnceLock::new();
+        *AVAILABLE.get_or_init(x11::window_control_supported)
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -84,13 +86,21 @@ pub fn on_server_text(text: &str) {
         return;
     };
     let Some(launcher_command) = launcher_command_for(&command) else {
-        act_on_other_window(&command);
+        // X11 calls can block, so they do not run in the receive loop.
+        std::thread::spawn(move || act_on_other_window(&command));
         return;
     };
     let Some(app) = APP.get() else {
         return;
     };
-    if let Err(error) = launcher_hand_over(app.clone(), launcher_command) {
+    // Window building belongs on the main thread, not in the receive loop.
+    let handle = app.clone();
+    let result = app.run_on_main_thread(move || {
+        if let Err(error) = launcher_hand_over(handle, launcher_command) {
+            eprintln!("heem: could not carry out the command from the server: {error}");
+        }
+    });
+    if let Err(error) = result {
         eprintln!("heem: could not carry out the command from the server: {error}");
     }
 }
