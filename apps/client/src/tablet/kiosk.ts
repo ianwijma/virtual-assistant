@@ -1,7 +1,7 @@
 declare global {
   interface Window {
     /** Added by the Android shell (MainActivity). Absent in a browser. */
-    HeemKiosk?: { hold(): void };
+    HeemKiosk?: { hold(): void; release(): void };
   }
 }
 
@@ -11,4 +11,9 @@ declare global {
  */
 export function enterKiosk(): void {
   window.HeemKiosk?.hold();
+}
+
+/** Asks Android to let the tablet leave the app again. The same no-op elsewhere. */
+export function leaveKiosk(): void {
+  window.HeemKiosk?.release();
 }

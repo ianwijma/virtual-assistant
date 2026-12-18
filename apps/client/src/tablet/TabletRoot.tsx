@@ -4,11 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AssistantFigure } from "../screens/AssistantFigure";
 import { DesktopScreens } from "../screens/DesktopScreens";
 import { useSession } from "../screens/useSession";
-import { enterKiosk } from "./kiosk";
+import { type AdminCodeCheck, adminCodeCheckMissing } from "./adminCodeCheck";
+import { enterKiosk, leaveKiosk } from "./kiosk";
+import { LeaveKioskSheet } from "./LeaveKioskSheet";
 import { TabletSpeakerChip } from "./TabletSpeakerChip";
 import { useGlanceBars } from "./useGlanceBars";
 import { useNightSettings } from "./useNightSettings";
 import { useSpeakerChip } from "./useSpeakerChip";
+import { useTopEdgeSwipe } from "./useTopEdgeSwipe";
 import { useWallpaper } from "./useWallpaper";
 
 /**
@@ -31,9 +34,20 @@ type TabletMode = "idle" | "areas" | "conversation";
  * The household tablet's screens: the idle screen, the areas after a touch,
  * and the conversation while the assistant is in one.
  */
-export function TabletRoot({ bridge }: { bridge: Bridge }) {
+export function TabletRoot({
+  bridge,
+  adminCodeCheck = adminCodeCheckMissing,
+}: {
+  bridge: Bridge;
+  /** Says whether a code is an admin's; it decides who may leave kiosk mode. */
+  adminCodeCheck?: AdminCodeCheck;
+}) {
   const [mode, setMode] = useState<TabletMode>("idle");
   useEffect(() => enterKiosk(), []);
+  // A swipe down from the top edge asks an admin to confirm leaving kiosk mode.
+  const [leaving, setLeaving] = useState(false);
+  const openLeaving = useCallback(() => setLeaving(true), []);
+  useTopEdgeSwipe(openLeaving);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -94,8 +108,8 @@ export function TabletRoot({ bridge }: { bridge: Bridge }) {
   const wallpaper = useWallpaper(bridge);
   const { chip, reportWrongMatch } = useSpeakerChip(bridge);
 
-  if (mode === "idle") {
-    return (
+  const screen =
+    mode === "idle" ? (
       <IdleScreen
         wallpaperUrl={wallpaper.url}
         now={now}
@@ -110,21 +124,30 @@ export function TabletRoot({ bridge }: { bridge: Bridge }) {
         nightScreen={night.nightScreen}
         onTouch={() => setMode("areas")}
       />
+    ) : (
+      // A touch anywhere in the areas starts the wait again.
+      <div className="h-dvh w-full" onPointerDownCapture={armReturn}>
+        <DesktopScreens
+          key={mode}
+          bridge={bridge}
+          wakeHintShown={false}
+          startArea={mode === "conversation" ? "assistant" : "overview"}
+          speakerChip={
+            mode === "conversation" && chip ? (
+              <TabletSpeakerChip chip={chip} onWrongMatch={reportWrongMatch} />
+            ) : undefined
+          }
+        />
+      </div>
     );
-  }
   return (
-    // A touch anywhere in the areas starts the wait again.
-    <div className="h-dvh w-full" onPointerDownCapture={armReturn}>
-      <DesktopScreens
-        key={mode}
-        bridge={bridge}
-        wakeHintShown={false}
-        startArea={mode === "conversation" ? "assistant" : "overview"}
-        speakerChip={
-          mode === "conversation" && chip ? (
-            <TabletSpeakerChip chip={chip} onWrongMatch={reportWrongMatch} />
-          ) : undefined
-        }
+    <div className="relative h-dvh w-full">
+      {screen}
+      <LeaveKioskSheet
+        open={leaving}
+        check={adminCodeCheck}
+        onLeave={leaveKiosk}
+        onClose={() => setLeaving(false)}
       />
     </div>
   );
