@@ -166,9 +166,10 @@ item. A new feature adds commands, and they can be bound at once.
   over "Firefox Beta / Inbox - Work"). Otherwise, when several windows
   match exactly, the action applies to the most recent one, the window
   used last, which is read from the window stacking order
-  (`_NET_CLIENT_LIST_STACKING`): the highest of the exact matches. With
-  several matches and no exact one nothing is done, and the client tells
-  the assistant the request is ambiguous, with the matching window
+  (`_NET_CLIENT_LIST_STACKING`): the highest of the exact matches. A
+  desktop that cannot tell the stacking order does not get window
+  control. With several matches and no exact one nothing is done, and the
+  client tells the assistant the request is ambiguous, with the matching window
   titles. With no match it says so. The client answers every device
   command with a reply message to the server. When it could not carry a
   command out, because the desktop lost its connection to the display or
@@ -595,7 +596,4 @@ are not gates.
 
 ## Open questions
 
-To confirm:
-
-- Reading: the window used last is read from the window stacking order
-  (`_NET_CLIENT_LIST_STACKING`): the highest of the exact matches.
+None at the moment.
