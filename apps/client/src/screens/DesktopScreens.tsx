@@ -61,6 +61,8 @@ export type DesktopScreensProps = {
   links?: AllAreasLink[];
   /** A chip beside the assistant's name on the assistant screen (wide). */
   speakerChip?: ReactNode;
+  /** The written "Tap or say Hey" line on the assistant screen. Default true. */
+  wakeHintShown?: boolean;
 };
 
 const accents = [
@@ -92,6 +94,7 @@ export function DesktopScreens({
   onOpenKeyChange,
   links,
   speakerChip,
+  wakeHintShown,
 }: DesktopScreensProps) {
   const [openKey, setOpenKey] = useState(startArea);
   useEffect(() => onOpenKeyChange?.(openKey), [openKey, onOpenKeyChange]);
@@ -344,6 +347,7 @@ export function DesktopScreens({
             entries={conversation.entries}
             onSend={conversation.sendTyped}
             speakerChip={speakerChip}
+            wakeHintShown={wakeHintShown}
           />
         )
       ) : openKey === "chat" ? (

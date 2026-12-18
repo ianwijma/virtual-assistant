@@ -34,15 +34,19 @@ export type AssistantScreenProps = {
   onSend: (text: string) => void;
   /** From 600: a chip beside the name, such as the person the voice matched. */
   speakerChip?: ReactNode;
+  /** The written "Tap or say Hey" line. A household tablet shows none. Default true. */
+  wakeHintShown?: boolean;
 };
 
 /** The assistant's name, then "Ready", or the puzzled line while home is out of reach. */
 function NameAndState({
   assistantName,
   unreachable,
+  wakeHintShown,
 }: {
   assistantName: string;
   unreachable?: boolean;
+  wakeHintShown: boolean;
 }) {
   return (
     <div className="flex flex-col items-center gap-2 text-center">
@@ -59,11 +63,11 @@ function NameAndState({
         <p className="m-0 rounded-lg bg-glass-solid px-4 py-2 type-body text-text">
           I cannot reach home right now.
         </p>
-      ) : (
+      ) : wakeHintShown ? (
         <p className="m-0 type-label text-text-2">
           Tap or say “Hey {assistantName}”
         </p>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -89,6 +93,7 @@ export function AssistantScreen({
   entries,
   onSend,
   speakerChip,
+  wakeHintShown = true,
 }: AssistantScreenProps) {
   const figureButton = (
     <button
@@ -137,7 +142,11 @@ export function AssistantScreen({
         <div className="flex min-h-[0] flex-1 items-center justify-center">
           {figureButton}
         </div>
-        <NameAndState assistantName={assistantName} unreachable={unreachable} />
+        <NameAndState
+          assistantName={assistantName}
+          unreachable={unreachable}
+          wakeHintShown={wakeHintShown}
+        />
       </div>
     );
   }
@@ -159,7 +168,11 @@ export function AssistantScreen({
         <div className="flex min-h-[0] flex-1 items-center justify-center">
           {figureButton}
         </div>
-        <NameAndState assistantName={assistantName} unreachable={unreachable} />
+        <NameAndState
+          assistantName={assistantName}
+          unreachable={unreachable}
+          wakeHintShown={wakeHintShown}
+        />
         <RoundButton
           icon={<ChatCircle />}
           caption="Chat"

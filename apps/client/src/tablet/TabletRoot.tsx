@@ -90,6 +90,7 @@ export function TabletRoot({ bridge }: { bridge: Bridge }) {
       <DesktopScreens
         key={mode}
         bridge={bridge}
+        wakeHintShown={false}
         startArea={mode === "conversation" ? "assistant" : "overview"}
         speakerChip={
           mode === "conversation" && chip ? (
