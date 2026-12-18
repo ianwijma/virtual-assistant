@@ -1,6 +1,6 @@
-//! The windows of this app that the server asks to change. A `DeviceCommand`
-//! from the server acts on this app's own windows only; the windows of other
-//! applications are not touched here.
+//! The windows that the server asks to change. A `DeviceCommand` from the
+//! server either acts on this app's own windows (open the settings), or, on
+//! X11, on the window of another application (see [`x11`]).
 
 use std::sync::OnceLock;
 
@@ -10,6 +10,9 @@ use tauri::AppHandle;
 
 use crate::launcher::{LauncherCommand, launcher_hand_over};
 
+#[cfg(target_os = "linux")]
+mod x11;
+
 /// The app the commands act on, set once the app exists.
 static APP: OnceLock<AppHandle> = OnceLock::new();
 
@@ -18,15 +21,58 @@ pub fn attach(app: &AppHandle) {
     let _ = APP.set(app.clone());
 }
 
-/// What the launcher is asked to do for a command from the server.
-fn launcher_command_for(command: &DeviceCommandKind) -> LauncherCommand {
-    match command {
-        DeviceCommandKind::OpenSettings => LauncherCommand::OpenSettings,
+/// Whether this device can act on the windows of other applications. The
+/// client announces the `window_control` capability only then: on X11.
+pub fn window_control_available() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        x11::session_is_x11()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
     }
 }
 
+/// What the launcher is asked to do for a command from the server, when the
+/// command is one for the app's own windows.
+fn launcher_command_for(command: &DeviceCommandKind) -> Option<LauncherCommand> {
+    match command {
+        DeviceCommandKind::OpenSettings => Some(LauncherCommand::OpenSettings),
+        DeviceCommandKind::WindowAction { .. } => None,
+    }
+}
+
+/// Carry out a window action on another application's window.
+fn act_on_other_window(command: &DeviceCommandKind) {
+    #[cfg(target_os = "linux")]
+    if let DeviceCommandKind::WindowAction {
+        action,
+        application_name,
+        window_title,
+    } = command
+    {
+        if !x11::session_is_x11() {
+            return;
+        }
+        match x11::act_on_window(
+            *action,
+            application_name.as_deref(),
+            window_title.as_deref(),
+        ) {
+            Ok(true) => {}
+            Ok(false) => eprintln!("heem: no window matches the command from the server"),
+            Err(error) => {
+                eprintln!("heem: could not control the window as the server asked: {error}")
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = command;
+}
+
 /// Look at a message from the server: a `DeviceCommand` is carried out on
-/// this app's windows. Every other message is left alone.
+/// this device. Every other message is left alone.
 pub fn on_server_text(text: &str) {
     if !text.contains(DeviceCommand::TYPE) {
         return;
@@ -37,10 +83,14 @@ pub fn on_server_text(text: &str) {
     let Some(Ok(DeviceCommand { command })) = envelope.decode::<DeviceCommand>() else {
         return;
     };
+    let Some(launcher_command) = launcher_command_for(&command) else {
+        act_on_other_window(&command);
+        return;
+    };
     let Some(app) = APP.get() else {
         return;
     };
-    if let Err(error) = launcher_hand_over(app.clone(), launcher_command_for(&command)) {
+    if let Err(error) = launcher_hand_over(app.clone(), launcher_command) {
         eprintln!("heem: could not carry out the command from the server: {error}");
     }
 }
@@ -53,7 +103,7 @@ mod tests {
     fn open_settings_is_the_launchers_open_settings() {
         assert!(matches!(
             launcher_command_for(&DeviceCommandKind::OpenSettings),
-            LauncherCommand::OpenSettings
+            Some(LauncherCommand::OpenSettings)
         ));
     }
 }

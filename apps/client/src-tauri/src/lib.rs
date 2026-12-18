@@ -336,6 +336,7 @@ fn desktop_voice_taps() -> (
                     screen: true,
                     text_input: true,
                     character: Some(CharacterView::Live),
+                    window_control: windows::window_control_available(),
                     ..Capabilities::default()
                 }),
                 ..VoiceTaps::default()
@@ -375,6 +376,7 @@ fn voice_taps(
             character: Some(CharacterView::Live),
             microphone: true,
             speaker: true,
+            window_control: windows::window_control_available(),
             ..Capabilities::default()
         }),
     };
