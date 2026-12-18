@@ -115,8 +115,9 @@ pub fn pick_window(
 }
 
 /// The window manager features the window actions need.
-const REQUIRED_FEATURES: [&str; 6] = [
+const REQUIRED_FEATURES: [&str; 7] = [
     "_NET_CLIENT_LIST",
+    "_NET_CLIENT_LIST_STACKING",
     "_NET_ACTIVE_WINDOW",
     "_NET_CLOSE_WINDOW",
     "_NET_WM_STATE",
@@ -159,11 +160,18 @@ pub fn act_on_window(
     let (connection, screen_number) =
         RustConnection::connect(None).map_err(|error| error.to_string())?;
     let root = connection.setup().roots[screen_number].root;
-    let windows = client_windows(&connection, root).map_err(|error| error.to_string())?;
-    let names: Vec<WindowNames> = windows
-        .iter()
-        .map(|window| window_names(&connection, *window))
-        .collect();
+    let mut windows = Vec::new();
+    let mut names: Vec<WindowNames> = Vec::new();
+    for window in client_windows(&connection, root).map_err(|error| error.to_string())? {
+        // The app's own windows are never a target.
+        if window_process(&connection, window).map_err(|error| error.to_string())?
+            == Some(std::process::id())
+        {
+            continue;
+        }
+        names.push(window_names(&connection, window).map_err(|error| error.to_string())?);
+        windows.push(window);
+    }
     let index = match pick_window(&names, application_name, window_title) {
         PickedWindow::One(index) => index,
         PickedWindow::None => return Ok(DeviceCommandResult::NoMatch),
@@ -242,24 +250,16 @@ fn reached(
 ) -> Result<bool, X11Error> {
     match action {
         WindowActionKind::BringForward => {
+            if is_hidden(connection, window)? {
+                return Ok(false);
+            }
             let active = atom_list(connection, root, "_NET_ACTIVE_WINDOW", AtomEnum::WINDOW)?;
             if active.first() == Some(&window) {
                 return Ok(true);
             }
             Ok(client_windows(connection, root)?.last() == Some(&window))
         }
-        WindowActionKind::Minimize => {
-            let hidden = atom(connection, "_NET_WM_STATE_HIDDEN")?;
-            let states = atom_list(connection, window, "_NET_WM_STATE", AtomEnum::ATOM)?;
-            if states.contains(&hidden) {
-                return Ok(true);
-            }
-            let wm_state = atom(connection, "WM_STATE")?;
-            let legacy = connection
-                .get_property(false, window, wm_state, wm_state, 0, 2)?
-                .reply()?;
-            Ok(legacy.value32().and_then(|mut values| values.next()) == Some(ICONIC_STATE))
-        }
+        WindowActionKind::Minimize => is_hidden(connection, window),
         WindowActionKind::Maximize => {
             let vertical = atom(connection, "_NET_WM_STATE_MAXIMIZED_VERT")?;
             let horizontal = atom(connection, "_NET_WM_STATE_MAXIMIZED_HORZ")?;
@@ -271,6 +271,30 @@ fn reached(
             Ok(!list.contains(&window))
         }
     }
+}
+
+/// Whether the window is minimized: `_NET_WM_STATE_HIDDEN` is set, or the old
+/// `WM_STATE` says iconic.
+fn is_hidden(connection: &RustConnection, window: Window) -> Result<bool, X11Error> {
+    let hidden = atom(connection, "_NET_WM_STATE_HIDDEN")?;
+    let states = atom_list(connection, window, "_NET_WM_STATE", AtomEnum::ATOM)?;
+    if states.contains(&hidden) {
+        return Ok(true);
+    }
+    let wm_state = atom(connection, "WM_STATE")?;
+    let legacy = connection
+        .get_property(false, window, wm_state, wm_state, 0, 2)?
+        .reply()?;
+    Ok(legacy.value32().and_then(|mut values| values.next()) == Some(ICONIC_STATE))
+}
+
+/// The process that owns the window, from `_NET_WM_PID`, when it says.
+fn window_process(connection: &RustConnection, window: Window) -> Result<Option<u32>, X11Error> {
+    Ok(
+        atom_list(connection, window, "_NET_WM_PID", AtomEnum::CARDINAL)?
+            .first()
+            .copied(),
+    )
 }
 
 /// The 32-bit values of a property, empty when the property is not set.
@@ -300,27 +324,23 @@ fn atom(connection: &RustConnection, name: &str) -> Result<Atom, X11Error> {
 }
 
 /// The windows the window manager manages, bottom to top, from
-/// `_NET_CLIENT_LIST_STACKING`. A window manager that does not set it gives
-/// `_NET_CLIENT_LIST`, which is in the order the windows were mapped, so
-/// "the window used last" is then only a guess.
+/// `_NET_CLIENT_LIST_STACKING`. The window manager must support it (the
+/// capability check requires it), because "the window used last" is read from
+/// this order.
 fn client_windows(connection: &RustConnection, root: Window) -> Result<Vec<Window>, X11Error> {
-    let stacking = atom_list(
+    atom_list(
         connection,
         root,
         "_NET_CLIENT_LIST_STACKING",
         AtomEnum::WINDOW,
-    )?;
-    if !stacking.is_empty() {
-        return Ok(stacking);
-    }
-    atom_list(connection, root, "_NET_CLIENT_LIST", AtomEnum::WINDOW)
+    )
 }
 
-fn window_names(connection: &RustConnection, window: Window) -> WindowNames {
-    WindowNames {
-        class_names: window_class(connection, window).unwrap_or_default(),
-        title: window_title(connection, window).unwrap_or_default(),
-    }
+fn window_names(connection: &RustConnection, window: Window) -> Result<WindowNames, X11Error> {
+    Ok(WindowNames {
+        class_names: window_class(connection, window)?,
+        title: window_title(connection, window)?,
+    })
 }
 
 /// `WM_CLASS` holds the instance name and the class name, each ended by a nul.
