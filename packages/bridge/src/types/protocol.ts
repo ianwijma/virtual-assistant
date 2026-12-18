@@ -4012,6 +4012,56 @@ package_hash?: string,
  */
 package_base64?: string, };
 
+export type DeviceWallpaperRead = Record<string, never>;
+
+export type DeviceWallpaperPictureRef = { 
+/**
+ * The picture. Read its bytes with `device_copy.wallpaper_picture_read`.
+ */
+picture_id: PictureId, };
+
+export type DeviceWallpaperGallery = { 
+/**
+ * The gallery.
+ */
+gallery_id: GalleryId, 
+/**
+ * How often the picture changes, in minutes.
+ */
+change_every_minutes: number, 
+/**
+ * The pictures, in the order they are shown.
+ */
+pictures: Array<DeviceWallpaperPictureRef>, };
+
+export type DeviceWallpaper = { 
+/**
+ * The gallery the device shows. Absent when no gallery is assigned.
+ */
+gallery?: DeviceWallpaperGallery, };
+
+export type DeviceWallpaperChanged = Record<string, never>;
+
+export type DeviceWallpaperPictureRead = { 
+/**
+ * The picture.
+ */
+picture_id: PictureId, };
+
+export type DeviceWallpaperPictureBytes = { 
+/**
+ * The picture.
+ */
+picture_id: PictureId, 
+/**
+ * The media type of the picture. Absent when the picture is not available.
+ */
+media_type?: string, 
+/**
+ * The bytes of the picture, in base64. Absent when the picture is not available.
+ */
+picture_base64?: string, };
+
 export type DeviceRoomLightReadingSave = { 
 /**
  * The light now, in lux.
@@ -4788,6 +4838,11 @@ export type Messages = {
   "device_copy.person_photo": DevicePersonPhoto,
   "device_copy.figure_package_read": DeviceFigurePackageRead,
   "device_copy.figure_package": DeviceFigurePackage,
+  "device_copy.wallpaper_read": DeviceWallpaperRead,
+  "device_copy.wallpaper": DeviceWallpaper,
+  "device_copy.wallpaper_changed": DeviceWallpaperChanged,
+  "device_copy.wallpaper_picture_read": DeviceWallpaperPictureRead,
+  "device_copy.wallpaper_picture": DeviceWallpaperPictureBytes,
   "device_copy.room_light_reading_save": DeviceRoomLightReadingSave,
   "device_copy.room_light_readings_read": DeviceRoomLightReadingsRead,
   "device_copy.room_light_readings": DeviceRoomLightReadings,
