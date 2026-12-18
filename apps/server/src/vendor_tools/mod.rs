@@ -326,28 +326,41 @@ impl VendorTools {
         };
         let result =
             install_release(self.source.as_ref(), tool, &release, &folder, &on_progress).await;
-        match result {
+        // Whatever goes wrong, the tool ends in `Failed`, not `Downloading`, so
+        // the admin can try again. The earlier install stays as it was: it lives
+        // in the folder of its own version and its row is only replaced on success.
+        let outcome = match result {
             Ok(placed) => {
-                self.store.record(
+                let recorded = self.store.record(
                     tool,
                     &InstalledTool {
                         installed_version: release.version.clone(),
                         binary_path: placed.binary_path.to_string_lossy().into_owned(),
-                        archive_sha256: placed.archive_sha256,
+                        download_sha256: placed.download_sha256,
                         installed_at: self.clock.now().0,
                     },
-                )?;
-                remove_older_versions(&folder, &release.version);
-                self.live.lock().unwrap()[index(tool)].install = None;
+                );
+                match recorded {
+                    Ok(()) => {
+                        remove_older_versions(&folder, &release.version);
+                        None
+                    }
+                    Err(error) => {
+                        tracing::warn!("install of {tool:?} could not be recorded: {error:?}");
+                        let _ = std::fs::remove_dir_all(folder.join(&release.version));
+                        Some("the install could not be saved in the database".to_string())
+                    }
+                }
             }
-            Err(reason) => {
-                self.live.lock().unwrap()[index(tool)].install =
-                    Some(InstallStage::Failed { reason });
-            }
-        }
+            Err(reason) => Some(reason),
+        };
+        self.live.lock().unwrap()[index(tool)].install =
+            outcome.map(|reason| InstallStage::Failed { reason });
         self.push(device, tool);
         // The new program tells whether someone is signed in already.
-        self.refresh_sign_in(tool).await?;
+        if let Err(error) = self.refresh_sign_in(tool).await {
+            tracing::warn!("sign-in check of {tool:?}: {error:?}");
+        }
         self.push(device, tool);
         Ok(())
     }

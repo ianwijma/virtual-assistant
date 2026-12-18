@@ -154,7 +154,7 @@ async fn an_install_records_the_tool_and_a_wrong_checksum_fails_it() {
     assert_eq!(state.install, InstallStage::Installed);
     assert_eq!(state.installed_version.as_deref(), Some("2.1.348"));
     let installed = tools.store.installed(tool).unwrap().unwrap();
-    assert_eq!(installed.archive_sha256, sha256_hex(program));
+    assert_eq!(installed.download_sha256, sha256_hex(program));
     assert_eq!(
         sha256_of_file(Path::new(&installed.binary_path)).unwrap(),
         sha256_hex(program)
@@ -181,6 +181,49 @@ async fn an_install_records_the_tool_and_a_wrong_checksum_fails_it() {
     let state = tools.state(tool).unwrap();
     assert!(matches!(state.install, InstallStage::Failed { .. }));
     assert_eq!(state.installed_version, None);
+}
+
+#[tokio::test]
+async fn a_failing_database_write_leaves_the_install_retryable() {
+    let program = b"#!/bin/sh\nexit 1\n";
+    let (tools, mut replies, data_dir) = build_tools(fake_source(
+        program,
+        sha256_hex(program),
+        Packaging::Program,
+    ));
+    let tool = VendorToolName::ClaudeCode;
+    // Make every write fail; reads still work.
+    tools
+        .store
+        .database()
+        .with(|connection| {
+            connection.execute_batch(
+                "CREATE TRIGGER refuse_writes BEFORE INSERT ON vendor_tool_installs \
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END",
+            )
+        })
+        .unwrap();
+
+    let release = tools.begin_install(tool, false).unwrap();
+    tools
+        .finish_install(tool, release, &DeviceId("d1".into()))
+        .await
+        .unwrap();
+    let live_install = tools.live.lock().unwrap()[super::index(tool)]
+        .install
+        .clone();
+    assert!(matches!(live_install, Some(InstallStage::Failed { .. })));
+    // The failure was told to the device.
+    let mut told_failure = false;
+    while let Ok(Command::Send(envelope)) = replies.try_recv() {
+        if let Some(Ok(changed)) = envelope.decode::<VendorToolStateChanged>() {
+            told_failure |= matches!(changed.state.install, InstallStage::Failed { .. });
+        }
+    }
+    assert!(told_failure);
+    // The program that was placed is removed, and another try is not refused as busy.
+    assert!(!data_dir.path().join("tools/claude_code/2.1.348").exists());
+    assert!(tools.begin_install(tool, false).is_ok());
 }
 
 #[tokio::test]
@@ -306,14 +349,23 @@ fn the_sign_in_prompt_is_read_from_each_tools_output() {
     );
 
     let mut codex = PromptReader::new(VendorToolName::Codex);
+    // The real output of `codex login --device-auth` (0.174.0), code changed.
+    // A safety warning follows the code and must not be read as the code.
     let output = [
+        "",
         "Welcome to Codex [v\u{1b}[90m0.174.0\u{1b}[0m]",
+        "\u{1b}[90mOpenAI's command-line coding agent\u{1b}[0m",
+        "",
+        "Follow these steps to sign in with ChatGPT using device code authorization:",
         "",
         "1. Open this link in your browser and sign in to your account",
         "   \u{1b}[94mhttps://auth.openai.com/codex/device\u{1b}[0m",
         "",
         "2. Enter this one-time code \u{1b}[90m(expires in 15 minutes)\u{1b}[0m",
         "   \u{1b}[94m9IMD-6GAPW\u{1b}[0m",
+        "",
+        "\u{1b}[90mContinue only if you started this login in Codex. If a website or another person gave you this code, cancel.\u{1b}[0m",
+        "",
     ];
     let prompts: Vec<_> = output.iter().filter_map(|line| codex.feed(line)).collect();
     assert_eq!(

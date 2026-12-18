@@ -12,7 +12,7 @@ use crate::db::Database;
 pub struct InstalledTool {
     pub installed_version: String,
     pub binary_path: String,
-    pub archive_sha256: String,
+    pub download_sha256: String,
     pub installed_at: i64,
 }
 
@@ -27,19 +27,25 @@ impl InstallStore {
         Self { database }
     }
 
+    /// The database, for a test that needs a write to fail.
+    #[cfg(test)]
+    pub fn database(&self) -> &Database {
+        &self.database
+    }
+
     /// The installed tool, or `None` when it is not installed.
     pub fn installed(&self, tool: VendorToolName) -> Result<Option<InstalledTool>, PortError> {
         self.database.with(|connection| {
             connection
                 .query_row(
-                    "SELECT installed_version, binary_path, archive_sha256, installed_at \
+                    "SELECT installed_version, binary_path, download_sha256, installed_at \
                      FROM vendor_tool_installs WHERE tool_name = ?1",
                     params![tool_key(tool)],
                     |row| {
                         Ok(InstalledTool {
                             installed_version: row.get(0)?,
                             binary_path: row.get(1)?,
-                            archive_sha256: row.get(2)?,
+                            download_sha256: row.get(2)?,
                             installed_at: row.get(3)?,
                         })
                     },
@@ -53,18 +59,18 @@ impl InstallStore {
         self.database.with(|connection| {
             connection.execute(
                 "INSERT INTO vendor_tool_installs \
-                 (tool_name, installed_version, binary_path, archive_sha256, installed_at) \
+                 (tool_name, installed_version, binary_path, download_sha256, installed_at) \
                  VALUES (?1, ?2, ?3, ?4, ?5) \
                  ON CONFLICT(tool_name) DO UPDATE SET \
                  installed_version = excluded.installed_version, \
                  binary_path = excluded.binary_path, \
-                 archive_sha256 = excluded.archive_sha256, \
+                 download_sha256 = excluded.download_sha256, \
                  installed_at = excluded.installed_at",
                 params![
                     tool_key(tool),
                     installed.installed_version,
                     installed.binary_path,
-                    installed.archive_sha256,
+                    installed.download_sha256,
                     installed.installed_at,
                 ],
             )?;

@@ -31,6 +31,8 @@ pub struct PromptReader {
     tool: VendorToolName,
     link: Option<String>,
     code_comes_next: bool,
+    /// The prompt was given. Later output is ignored.
+    done: bool,
 }
 
 impl PromptReader {
@@ -39,44 +41,49 @@ impl PromptReader {
             tool,
             link: None,
             code_comes_next: false,
+            done: false,
         }
     }
 
-    /// Take the next line of output. Gives the prompt when it is complete.
+    /// Take the next line of output. Gives the prompt once, when it is
+    /// complete. Later lines give `None`.
     ///
     /// Claude Code prints the link, then waits for the pasted code. Codex
     /// prints the link, then the one-time code on the line after the words
-    /// "one-time code".
+    /// "one-time code", then a safety warning that is not the code.
     pub fn feed(&mut self, line: &str) -> Option<SignInPrompt> {
+        if self.done {
+            return None;
+        }
         let line = strip_escape_codes(line);
         let line = line.trim();
-        match self.tool {
-            VendorToolName::ClaudeCode => {
-                let link = first_link(line)?;
-                Some(SignInPrompt {
-                    link,
-                    user_code: None,
-                    needs_pasted_code: true,
-                })
-            }
+        let prompt = match self.tool {
+            VendorToolName::ClaudeCode => Some(SignInPrompt {
+                link: first_link(line)?,
+                user_code: None,
+                needs_pasted_code: true,
+            }),
             VendorToolName::Codex => {
                 if self.link.is_none() {
                     self.link = first_link(line);
                     return None;
                 }
                 if self.code_comes_next && !line.is_empty() {
-                    return Some(SignInPrompt {
+                    Some(SignInPrompt {
                         link: self.link.clone()?,
                         user_code: Some(line.to_string()),
                         needs_pasted_code: false,
-                    });
+                    })
+                } else {
+                    if line.contains("one-time code") {
+                        self.code_comes_next = true;
+                    }
+                    None
                 }
-                if line.contains("one-time code") {
-                    self.code_comes_next = true;
-                }
-                None
             }
-        }
+        };
+        self.done = prompt.is_some();
+        prompt
     }
 }
 

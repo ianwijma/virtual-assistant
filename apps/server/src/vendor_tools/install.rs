@@ -95,7 +95,7 @@ impl ReleaseSource for HttpReleaseSource {
 #[derive(Debug, PartialEq, Eq)]
 pub struct PlacedTool {
     pub binary_path: PathBuf,
-    pub archive_sha256: String,
+    pub download_sha256: String,
 }
 
 /// Download `release`, check it and put the program at
@@ -132,14 +132,14 @@ async fn stage_and_place(
     source
         .download(&release.download_address, &downloaded, progress)
         .await?;
-    let archive_sha256 = {
+    let download_sha256 = {
         let downloaded = downloaded.clone();
         tokio::task::spawn_blocking(move || sha256_of_file(&downloaded))
             .await
             .map_err(|error| format!("the checksum could not be made: {error}"))?
             .map_err(|error| format!("the checksum could not be made: {error}"))?
     };
-    if archive_sha256 != release.sha256 {
+    if download_sha256 != release.sha256 {
         return Err(
             "the download does not match the checksum pinned in this server, so it was thrown away"
                 .to_string(),
@@ -166,7 +166,7 @@ async fn stage_and_place(
         .map_err(|error| format!("the program could not be put in place: {error}"))?;
     Ok(PlacedTool {
         binary_path: version_folder.join(program_name(tool)),
-        archive_sha256,
+        download_sha256,
     })
 }
 
