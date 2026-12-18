@@ -130,12 +130,25 @@ export default class HeemExtension extends Extension {
   // holds it with AllowReplacement.
   _takeNotificationsBack() {
     if (this._handBack === "helper") {
-      // The helper requests the name with "replace" when it starts.
-      callBus(
-        "StartServiceByName",
-        "(su)",
-        [NOTIFICATIONS_HELPER_NAME, 0],
-        "(u)",
+      // The kill may still be under way: starting the helper now would find
+      // it running and leave it down once it exits. Start it when its name is
+      // gone (this fires at once when it is gone already). The helper
+      // requests the name with "replace" when it starts.
+      this._restartWatchId = Gio.bus_watch_name_on_connection(
+        Gio.DBus.session,
+        NOTIFICATIONS_HELPER_NAME,
+        Gio.BusNameWatcherFlags.NONE,
+        null,
+        () => {
+          Gio.bus_unwatch_name(this._restartWatchId);
+          this._restartWatchId = 0;
+          callBus(
+            "StartServiceByName",
+            "(su)",
+            [NOTIFICATIONS_HELPER_NAME, 0],
+            "(u)",
+          );
+        },
       );
     } else if (this._handBack === "shell") {
       callBus(

@@ -85,4 +85,14 @@ echo "(c) stand-in owner held the name, extension disabled: owner is now = $now"
 [[ -n "$now" && "$now" != "$standin" ]] || fail "GNOME did not take the name from the stand-in owner"
 has_owner app.heem.Shell && fail "app.heem.Shell still has an owner after disabling"
 
+# (d) Disabling right after enabling, while the helper's kill may still be under way,
+# must still end with a real owner of the name.
+kill "$STANDIN_PID" 2>/dev/null || true
+gnome-extensions enable "$UUID"
+wait_for "the extension to own app.heem.Shell" has_owner app.heem.Shell
+gnome-extensions disable "$UUID"
+sleep 4
+echo "(d) quick disable: owner is now = $(owner org.freedesktop.Notifications)"
+has_owner org.freedesktop.Notifications || fail "no owner after a quick disable"
+
 echo "PASS"
