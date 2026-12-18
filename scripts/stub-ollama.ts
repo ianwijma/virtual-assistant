@@ -41,7 +41,9 @@ Bun.serve({
       (tool) => tool.function.name === "notifications.send",
     );
     // A tool result after the person's last words: the call of this turn is done.
-    const lastUser = messages.map((message) => message.role).lastIndexOf("user");
+    const lastUser = messages
+      .map((message) => message.role)
+      .lastIndexOf("user");
     const answered = messages
       .slice(lastUser + 1)
       .some((message) => message.role === "tool");
@@ -68,14 +70,17 @@ Bun.serve({
             application_name: window[2],
           },
         };
-      } else if (/open the settings/i.test(said) && offered("open_device_settings")) {
+      } else if (
+        /open the settings/i.test(said) &&
+        offered("open_device_settings")
+      ) {
         deviceCall = { name: "open_device_settings", arguments: {} };
       }
     }
     const callTool = (offersTool && !answered && armed > 0) || !!deviceCall;
     const toolResult = answered
-      ? [...messages].reverse().find((message) => message.role === "tool")
-          ?.content ?? ""
+      ? ([...messages].reverse().find((message) => message.role === "tool")
+          ?.content ?? "")
       : "";
     console.log(
       `[stub-ollama] chat: ${messages.length} messages, tool offered=${offersTool}, answered=${answered}, calling=${callTool}${deviceCall ? ` (${deviceCall.name})` : ""}, said=${JSON.stringify(said.slice(0, 80))}${answered ? `, tool result=${JSON.stringify(toolResult.slice(0, 200))}` : ""}, tools=${(body.tools ?? []).map((tool) => tool.function.name).join(",")}`,
