@@ -1,7 +1,9 @@
 //! The Linux side: Wayland protocols and the KDE X11 property.
 
+use std::collections::HashSet;
 use std::ffi::c_void;
 use std::fmt;
+use std::sync::Mutex;
 
 use wayland_client::backend::{Backend, ObjectId};
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
@@ -38,14 +40,45 @@ fn failed(what: &str, error: impl fmt::Display) -> BlurError {
     BlurError(format!("{what}: {error}"))
 }
 
-/// The protocol objects that keep the blur on. Dropping the handle does not
-/// destroy them (the compositor drops them with the window), but the handle
-/// keeps the connection alive, so keep it as long as the window lives.
+/// The surfaces that have a live blur handle, by address. A second effect
+/// object on one surface is a protocol error that kills the whole client
+/// (`background_effect_exists`), so a second request is refused.
+#[derive(Debug, Default)]
+struct LiveSurfaces(HashSet<usize>);
+
+impl LiveSurfaces {
+    /// Claim a surface; false when it is already claimed.
+    fn claim(&mut self, surface: usize) -> bool {
+        self.0.insert(surface)
+    }
+
+    fn release(&mut self, surface: usize) {
+        self.0.remove(&surface);
+    }
+}
+
+static LIVE_SURFACES: Mutex<Option<LiveSurfaces>> = Mutex::new(None);
+
+fn with_live_surfaces<T>(action: impl FnOnce(&mut LiveSurfaces) -> T) -> T {
+    let mut guard = LIVE_SURFACES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    action(guard.get_or_insert_with(LiveSurfaces::default))
+}
+
+/// The protocol objects that keep the blur on. Dropping the handle sends the
+/// protocol destructors and flushes, which ends the blur. The handle holds the
+/// foreign `wl_display`'s connection, so it must be dropped before that
+/// display goes away (see [`blur_wayland_surface`]).
 pub struct BlurHandle {
     method: BlurMethod,
-    _connection: Connection,
-    _effect: Option<ExtBackgroundEffectSurfaceV1>,
-    _kde_blur: Option<OrgKdeKwinBlur>,
+    surface_address: usize,
+    connection: Connection,
+    surface: WlSurface,
+    ext_manager: Option<ExtBackgroundEffectManagerV1>,
+    effect: Option<ExtBackgroundEffectSurfaceV1>,
+    kde_manager: Option<OrgKdeKwinBlurManager>,
+    kde_blur: Option<OrgKdeKwinBlur>,
 }
 
 impl BlurHandle {
@@ -53,6 +86,33 @@ impl BlurHandle {
     #[must_use]
     pub fn method(&self) -> BlurMethod {
         self.method
+    }
+}
+
+impl Drop for BlurHandle {
+    fn drop(&mut self) {
+        let mut changed = false;
+        if let Some(effect) = self.effect.take() {
+            effect.destroy();
+            changed = true;
+        }
+        if let Some(manager) = self.ext_manager.take() {
+            manager.destroy();
+        }
+        if let Some(blur) = self.kde_blur.take() {
+            if let Some(manager) = &self.kde_manager {
+                manager.unset(&self.surface);
+            }
+            blur.release();
+            changed = true;
+        }
+        if changed {
+            // The removal takes effect with the surface's next commit.
+            self.surface.commit();
+        }
+        // Nothing more can be done about a failed flush while dropping.
+        let _ = self.connection.flush();
+        with_live_surfaces(|live| live.release(self.surface_address));
     }
 }
 
@@ -117,16 +177,41 @@ silent!(
 );
 
 /// Blur the desktop behind a Wayland surface that someone else (GTK) owns.
-/// Keep the returned handle as long as the window lives. A compositor with no
-/// blur gives a handle whose method is [`BlurMethod::Unsupported`].
+/// Keep the returned handle as long as the window lives; dropping it ends the
+/// blur. A compositor with no blur gives a handle whose method is
+/// [`BlurMethod::Unsupported`]. A second request for a surface that still has
+/// a live handle is an error: the first handle keeps the blur.
 ///
 /// # Safety
 /// `display` must be a live `wl_display*` and `surface` a live `wl_surface*`
-/// of that display. Both stay owned by the caller. Requests are sent from the
-/// calling thread on a queue of our own; the owner's event queue is not read.
+/// of that display. Both stay owned by the caller. The display must outlive
+/// the returned handle and every clone of its connection: the handle sends
+/// requests on drop and destroys its proxies on that display. Requests are
+/// sent from the calling thread on a queue of our own; the owner's event
+/// queue is not read.
 pub unsafe fn blur_wayland_surface(
     display: *mut c_void,
     surface: *mut c_void,
+) -> Result<BlurHandle, BlurError> {
+    let surface_address = surface as usize;
+    if !with_live_surfaces(|live| live.claim(surface_address)) {
+        return Err(BlurError("this surface already has a blur".to_owned()));
+    }
+    // SAFETY: the caller's promises are those of `build_handle`.
+    let result = unsafe { build_handle(display, surface, surface_address) };
+    if result.is_err() {
+        with_live_surfaces(|live| live.release(surface_address));
+    }
+    result
+}
+
+/// # Safety
+/// As [`blur_wayland_surface`]. The surface address is already claimed; the
+/// returned handle releases it on drop.
+unsafe fn build_handle(
+    display: *mut c_void,
+    surface: *mut c_void,
+    surface_address: usize,
 ) -> Result<BlurHandle, BlurError> {
     // SAFETY: the caller promises the display is live.
     let backend = unsafe { Backend::from_foreign_display(display.cast()) };
@@ -186,9 +271,13 @@ pub unsafe fn blur_wayland_surface(
     connection.flush().map_err(|e| failed("flush", e))?;
     Ok(BlurHandle {
         method,
-        _connection: connection,
-        _effect: effect,
-        _kde_blur: kde_blur,
+        surface_address,
+        connection,
+        surface,
+        ext_manager,
+        effect,
+        kde_manager,
+        kde_blur,
     })
 }
 
@@ -230,7 +319,17 @@ pub fn blur_x11_window(window_id: u32) -> Result<BlurMethod, BlurError> {
 
 #[cfg(test)]
 mod tests {
-    use super::names_kde;
+    use super::{LiveSurfaces, names_kde};
+
+    #[test]
+    fn a_surface_can_be_claimed_once_until_released() {
+        let mut live = LiveSurfaces::default();
+        assert!(live.claim(7));
+        assert!(!live.claim(7));
+        assert!(live.claim(8));
+        live.release(7);
+        assert!(live.claim(7));
+    }
 
     #[test]
     fn kde_is_found_in_a_desktop_list() {

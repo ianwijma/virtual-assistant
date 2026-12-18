@@ -8,7 +8,7 @@ use tauri::WebviewWindow;
 
 /// What keeps the blur on: hold it as long as the window lives.
 pub enum WindowBlur {
-    Wayland(BlurHandle),
+    Wayland(Box<BlurHandle>),
     X11,
     None,
 }
@@ -33,10 +33,13 @@ pub fn blur_behind(window: &WebviewWindow) -> Result<WindowBlur, String> {
     let handle = window.window_handle().map_err(|e| e.to_string())?.as_raw();
     match (display, handle) {
         (RawDisplayHandle::Wayland(display), RawWindowHandle::Wayland(surface)) => {
-            // SAFETY: both pointers belong to the live window, which outlives
-            // this call; the returned handle only keeps our own queue.
+            // SAFETY: both pointers belong to the live window. The display is
+            // GDK's default display, which GTK never closes before the process
+            // exits, so it outlives the returned handle. The handle is kept
+            // only in `WindowBlur`, which the caller holds for the window's
+            // life and drops no later than process exit.
             unsafe { blur_wayland_surface(display.display.as_ptr(), surface.surface.as_ptr()) }
-                .map(WindowBlur::Wayland)
+                .map(|handle| WindowBlur::Wayland(Box::new(handle)))
                 .map_err(|e| e.to_string())
         }
         (_, RawWindowHandle::Xlib(window)) => blur_x11_window(window.window as u32)
