@@ -39,6 +39,10 @@ impl ConnectionState {
 /// The app whose tray follows the connection, set once the tray exists.
 static APP: OnceLock<AppHandle> = OnceLock::new();
 
+/// The last state of the connection seen, kept even before the tray exists:
+/// the relay may sign in before the app's setup builds the tray.
+static LAST_STATE: Mutex<ConnectionState> = Mutex::new(ConnectionState::Disconnected);
+
 /// The menu line that shows the connection state, kept to change its text.
 struct ConnectionLine(Mutex<MenuItem<Wry>>);
 
@@ -88,6 +92,9 @@ fn try_build_tray(app: &AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     app.manage(ConnectionLine(Mutex::new(connection)));
     let _ = APP.set(app.clone());
+    // Apply what the relay already told, before the tray existed.
+    let last = *LAST_STATE.lock().unwrap_or_else(|e| e.into_inner());
+    set_connection_state(app, last);
     Ok(())
 }
 
@@ -107,13 +114,14 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
 /// Follow the connection to the server: signed in shows "Connected", an
 /// ended connection "Not connected".
 pub fn on_session_event(event: &SessionEvent) {
-    let Some(app) = APP.get() else {
-        return;
+    let state = match event {
+        SessionEvent::SignedIn(_) => ConnectionState::Connected,
+        SessionEvent::Ended(_) => ConnectionState::Disconnected,
+        SessionEvent::Started(_) => return,
     };
-    match event {
-        SessionEvent::SignedIn(_) => set_connection_state(app, ConnectionState::Connected),
-        SessionEvent::Ended(_) => set_connection_state(app, ConnectionState::Disconnected),
-        SessionEvent::Started(_) => {}
+    *LAST_STATE.lock().unwrap_or_else(|e| e.into_inner()) = state;
+    if let Some(app) = APP.get() {
+        set_connection_state(app, state);
     }
 }
 

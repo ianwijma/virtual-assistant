@@ -203,25 +203,39 @@ impl NotificationService {
             eprintln!("heem: the server asked for a notification with a key I did not give");
             return;
         };
-        let (peer, offered) = match lock(&self.inner.state).shown.get(&id) {
-            Some(shown) => (shown.sender.clone(), shown.offered_actions.clone()),
-            None => {
-                eprintln!("heem: the server asked for notification {id}, which is gone");
-                return;
-            }
-        };
         let connection = lock(&self.inner.connection).clone();
         let Some(connection) = connection else {
             eprintln!("heem: no notification service on the bus to answer on");
             return;
         };
+        // Claim the notification before any await: it is removed in the same
+        // lock that checks it, so two requests for it cannot both act. When
+        // the send then fails, it stays removed (logged, not retried).
+        let peer = {
+            let mut state = lock(&self.inner.state);
+            let Some(shown) = state.shown.get(&id) else {
+                eprintln!("heem: the server asked for notification {id}, which is gone");
+                return;
+            };
+            let wanted = match request.request {
+                SourceRequest::Open => DEFAULT_ACTION,
+                SourceRequest::Reply { .. } => INLINE_REPLY_ACTION,
+            };
+            if !shown.offered_actions.iter().any(|key| key == wanted) {
+                eprintln!(
+                    "heem: the application of notification {id} did not offer the action the server asked for"
+                );
+                return;
+            }
+            let peer = shown.sender.clone();
+            state.shown.remove(&id);
+            peer
+        };
         let result = match request.request {
-            SourceRequest::Open if offered.iter().any(|key| key == DEFAULT_ACTION) => {
+            SourceRequest::Open => {
                 emit(&connection, &peer, "ActionInvoked", &(id, DEFAULT_ACTION)).await
             }
-            SourceRequest::Reply { text }
-                if offered.iter().any(|key| key == INLINE_REPLY_ACTION) =>
-            {
+            SourceRequest::Reply { text } => {
                 emit(
                     &connection,
                     &peer,
@@ -230,18 +244,11 @@ impl NotificationService {
                 )
                 .await
             }
-            SourceRequest::Open | SourceRequest::Reply { .. } => {
-                eprintln!(
-                    "heem: the application of notification {id} did not offer the action the server asked for"
-                );
-                return;
-            }
         };
         if let Err(error) = result {
             eprintln!("heem: could not tell the application about its notification: {error}");
             return;
         }
-        lock(&self.inner.state).shown.remove(&id);
         if let Err(error) = emit(&connection, &peer, "NotificationClosed", &(id, 2u32)).await {
             eprintln!("heem: could not tell the application its notification closed: {error}");
         }
@@ -435,6 +442,10 @@ pub fn start() {
     if SERVICE.set(service.clone()).is_err() {
         return;
     }
+    // The relay may have signed in before this runs: take its state now. An
+    // event after the service is set updates it as usual.
+    let already_signed_in = lock(&SESSION).signed_in.is_some();
+    service.set_signed_in(already_signed_in);
     tauri::async_runtime::spawn(send_to_server(to_send));
     tauri::async_runtime::spawn(async move {
         if let Err(error) = service.serve().await {
@@ -448,9 +459,12 @@ pub fn start() {
 /// service, for the next sign-in.
 async fn send_to_server(mut to_send: UnboundedReceiver<NotificationForwarded>) {
     while let Some(message) = to_send.next().await {
-        let sender = {
+        let (used, sender) = {
             let connections = lock(&SESSION);
-            connections.signed_in.and(connections.ready.clone())
+            (
+                connections.signed_in,
+                connections.signed_in.and(connections.ready.clone()),
+            )
         };
         let sent = match sender {
             Some(sender) => sender.send_message(&message).await,
@@ -458,6 +472,12 @@ async fn send_to_server(mut to_send: UnboundedReceiver<NotificationForwarded>) {
         };
         if !sent && let Some(service) = SERVICE.get() {
             service.requeue(message);
+            // A new session may have signed in and drained the queue while
+            // this send was failing: then send the queue again on it.
+            let current = lock(&SESSION).signed_in;
+            if current.is_some() && current != used {
+                service.set_signed_in(true);
+            }
         }
     }
 }
