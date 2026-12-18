@@ -79,6 +79,12 @@ const RESTART_DELAY: Duration = Duration::from_secs(5);
 /// How many times in a row a restart may fail before it is given up.
 const RESTART_ATTEMPTS: u32 = 5;
 
+/// How many times registering the app with the portal is tried.
+const REGISTER_ATTEMPTS: u32 = 10;
+
+/// The wait between two tries to register the app with the portal.
+const REGISTER_DELAY: Duration = Duration::from_millis(300);
+
 /// Open the session, ask for the key and toggle the launcher on each press,
 /// until the session ends.
 async fn run(app: &AppHandle) -> Result<(), String> {
@@ -89,8 +95,16 @@ async fn run(app: &AppHandle) -> Result<(), String> {
     // An app outside a sandbox has to tell the portal who it is.
     let app_id =
         AppID::from_str(APP_ID).map_err(|error| format!("bad app id {APP_ID}: {error}"))?;
-    if let Err(error) = ashpd::register_host_app_with_connection(connection.clone(), app_id).await {
-        eprintln!("heem: could not register the app with the portal: {error}");
+    // The desktop file was written moments ago and the portal only knows it once
+    // its file monitor has fired, so a refusal is tried again a few times.
+    for attempt in 1..=REGISTER_ATTEMPTS {
+        match ashpd::register_host_app_with_connection(connection.clone(), app_id.clone()).await {
+            Ok(()) => break,
+            Err(error) if attempt == REGISTER_ATTEMPTS => {
+                eprintln!("heem: could not register the app with the portal: {error}");
+            }
+            Err(_) => tokio::time::sleep(REGISTER_DELAY).await,
+        }
     }
     let portal = GlobalShortcuts::with_connection(connection.clone())
         .await
