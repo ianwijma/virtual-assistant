@@ -16,19 +16,30 @@ declare global {
 /** How often the light sensor is read. */
 export const roomLightPollMs = 30_000;
 
+const hourMs = 60 * 60 * 1000;
+
 /**
  * The readings the step is worked out from: the lowest and highest light of
- * each stored hour (dated at the start of the hour), and the latest.
+ * each stored hour, and the latest. An hour is dated at its end (never after
+ * the latest reading), so a first reading late in an hour does not count as a
+ * reading from the start of that hour and a day of readings is not claimed
+ * early.
  */
 export function readingsOf(
   stored: DeviceRoomLightReadings,
   latest: RoomLightReading,
 ): RoomLightReading[] {
   return [
-    ...stored.readings.flatMap((hour) => [
-      { measured_at_ms: hour.reading_hour_start_ms, lux: hour.lowest_lux },
-      { measured_at_ms: hour.reading_hour_start_ms, lux: hour.highest_lux },
-    ]),
+    ...stored.readings.flatMap((hour) => {
+      const measuredAt = Math.min(
+        hour.reading_hour_start_ms + hourMs,
+        latest.measured_at_ms,
+      );
+      return [
+        { measured_at_ms: measuredAt, lux: hour.lowest_lux },
+        { measured_at_ms: measuredAt, lux: hour.highest_lux },
+      ];
+    }),
     latest,
   ];
 }
