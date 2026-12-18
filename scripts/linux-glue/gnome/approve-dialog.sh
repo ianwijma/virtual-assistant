@@ -21,11 +21,17 @@ else if (Main.modalCount > 0) 'modal';
 else { w.activate(global.get_current_time()); const r = w.get_frame_rect();
   'ready ' + (r.x + r.width - 32) + ' ' + (r.y + 22); }
 "
+focused_before=no
 while sleep 1; do
   out=$(eval_js "$state_js")
   case "$out" in
+    *none*) focused_before=no ;;
     *modal*) "$here/inject-key.sh" 0xff0d none >/dev/null ;;
     *ready*)
+      # The first pass only focuses the dialog. The shell's "Allow inhibiting
+      # shortcuts" question may pop up a moment later, and a click made too
+      # early lands on it instead of on Add. Click once a pass has gone by.
+      if [ "$focused_before" != yes ]; then focused_before=yes; continue; fi
       read -r _ x y <<<"$(echo "$out" | grep -o 'ready [0-9]* [0-9]*')"
       sleep 0.5
       eval_js "

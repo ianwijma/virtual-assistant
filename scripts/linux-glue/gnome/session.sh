@@ -62,6 +62,14 @@ sleep "${HEEM_SETTLE_SECONDS:-8}"
 
 deadline=$((SECONDS + TIMEOUT))
 while [ $SECONDS -lt $deadline ]; do
+  # Not while the approval dialog is up: Space would press its focused row and
+  # open the "Set Shortcut" dialog over the Add button. The approver closes it.
+  if gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
+    --method org.gnome.Shell.Eval "global.get_window_actors().some(a =>
+      a.meta_window.get_title() === 'Add Keyboard Shortcuts')" 2>/dev/null | grep -q "'true'"; then
+    sleep 1
+    continue
+  fi
   "$here/inject-key.sh" >>/tmp/inject.log 2>&1
   sleep 1
   if grep -q -- "$PATTERN" "$LOG"; then
