@@ -1,0 +1,110 @@
+//! The tray icon (decisions 313, 366, 451): the solid small logo, and a menu
+//! with the launcher, the settings, the state of the connection and quit.
+//! On Linux it needs `libayatana-appindicator3` at run time.
+
+use std::sync::Mutex;
+
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Manager, Wry};
+
+use crate::launcher::{LauncherCommand, bring_launcher_forward, launcher_hand_over};
+
+const MENU_LAUNCHER: &str = "tray-launcher";
+const MENU_SETTINGS: &str = "tray-settings";
+const MENU_QUIT: &str = "tray-quit";
+
+/// The logo. There is no one-colour tray form of it yet (decision 451), so the
+/// app icon stands in until the drawn one exists.
+const ICON_PNG: &[u8] = include_bytes!("../../icons/icon.png");
+
+/// The state of the connection to the server, as the menu shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConnectionState {
+    Connected,
+    Disconnected,
+}
+
+impl ConnectionState {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Connected => "Connected",
+            Self::Disconnected => "Not connected",
+        }
+    }
+}
+
+/// The menu line that shows the connection state, kept to change its text.
+struct ConnectionLine(Mutex<MenuItem<Wry>>);
+
+fn logo() -> Result<Image<'static>, String> {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(ICON_PNG))
+        .read_info()
+        .map_err(|error| error.to_string())?;
+    let mut pixels = vec![0; reader.output_buffer_size().ok_or("icon too large")?];
+    let frame = reader
+        .next_frame(&mut pixels)
+        .map_err(|error| error.to_string())?;
+    pixels.truncate(frame.buffer_size());
+    Ok(Image::new_owned(pixels, frame.width, frame.height))
+}
+
+/// Put the icon in the system tray. A failure is logged and does not stop the app.
+pub fn build_tray(app: &AppHandle) {
+    if let Err(error) = try_build_tray(app) {
+        eprintln!("heem: could not make the tray icon: {error}");
+    }
+}
+
+fn try_build_tray(app: &AppHandle) -> Result<(), String> {
+    let launcher = MenuItem::with_id(app, MENU_LAUNCHER, "Open the launcher", true, None::<&str>)
+        .map_err(|e| e.to_string())?;
+    let settings = MenuItem::with_id(app, MENU_SETTINGS, "Settings", true, None::<&str>)
+        .map_err(|e| e.to_string())?;
+    let connection = MenuItem::with_id(
+        app,
+        "tray-connection",
+        ConnectionState::Disconnected.label(),
+        false,
+        None::<&str>,
+    )
+    .map_err(|e| e.to_string())?;
+    let line = PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?;
+    let quit =
+        MenuItem::with_id(app, MENU_QUIT, "Quit", true, None::<&str>).map_err(|e| e.to_string())?;
+    let menu = Menu::with_items(app, &[&launcher, &settings, &connection, &line, &quit])
+        .map_err(|e| e.to_string())?;
+    TrayIconBuilder::with_id("heem")
+        .icon(logo()?)
+        .tooltip("Heem")
+        .menu(&menu)
+        .on_menu_event(on_menu_event)
+        .build(app)
+        .map_err(|e| e.to_string())?;
+    app.manage(ConnectionLine(Mutex::new(connection)));
+    Ok(())
+}
+
+fn on_menu_event(app: &AppHandle, event: MenuEvent) {
+    match event.id().as_ref() {
+        MENU_LAUNCHER => bring_launcher_forward(app),
+        MENU_SETTINGS => {
+            if let Err(error) = launcher_hand_over(app.clone(), LauncherCommand::OpenSettings) {
+                eprintln!("heem: could not open the settings from the tray: {error}");
+            }
+        }
+        MENU_QUIT => app.exit(0),
+        _ => {}
+    }
+}
+
+/// Show the state of the connection in the tray menu.
+pub fn set_connection_state(app: &AppHandle, state: ConnectionState) {
+    if let Some(line) = app.try_state::<ConnectionLine>()
+        && let Ok(item) = line.0.lock()
+        && let Err(error) = item.set_text(state.label())
+    {
+        eprintln!("heem: could not update the tray's connection line: {error}");
+    }
+}

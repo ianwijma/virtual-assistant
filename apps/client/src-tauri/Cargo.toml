@@ -56,11 +56,22 @@ tauri-plugin-single-instance = "2.5.5"
 arboard = { version = "3.7.0", default-features = false, features = ["image-data", "wayland-data-control"] }
 ashpd = { version = "0.14.3", default-features = false, features = ["global_shortcuts", "tokio"] }
 dbus = "0.9.12"
+# Blur of the real desktop behind the launcher; our own crate, no GTK in it.
+heem-window-blur = { path = "../../../crates/window-blur" }
+# The tray icon (decision 313). Needs libayatana-appindicator3 at run time on Linux.
+# Not a member of the root workspace, so the version is given here; MIT OR Apache-2.0.
+tauri = { version = "2.13.0", features = ["tray-icon"] }
+# The window's own Wayland surface or X11 id, for the blur; already tauri's dependency.
+# MIT OR Apache-2.0 OR Zlib.
+raw-window-handle = "0.6.2"
 # The offered formats of the clipboard and the active window, to spot a password
 # manager's copy and the application a copy came from. Both are already arboard's
 # dependencies; MIT OR Apache-2.0.
 wl-clipboard-rs = "0.9.5"
 x11rb = "0.13.2"
+# The notification service of the desktop: this app owns org.freedesktop.Notifications
+# on the session bus. The same version and runtime ashpd already pulls in; MIT.
+zbus = { version = "6.6.0", default-features = false, features = ["service", "proxy", "tokio"] }
 
 # The voice service on Android: the UniFFI module of the bridge, in this library.
 [target.'cfg(target_os = "android")'.dependencies]
