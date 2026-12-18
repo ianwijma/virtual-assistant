@@ -88,57 +88,47 @@ impl ClaudeCodeBackend {
     }
 
     /// The running process of a conversation, started when there is none.
-    async fn process_for(
-        &self,
-        conversation: &BackendConversationId,
-    ) -> Result<Arc<Process>, PortError> {
-        let launch = {
-            let conversations = self.conversations.lock().unwrap();
-            let entry = conversations
-                .get(&conversation.0)
-                .ok_or_else(|| PortError::not_found("no such conversation"))?;
-            if let Some(process) = entry.process.as_ref().filter(|process| process.is_alive()) {
-                return Ok(process.clone());
-            }
-            let running = conversations
-                .values()
-                .filter(|other| {
-                    other
-                        .process
-                        .as_ref()
-                        .is_some_and(|process| process.is_alive())
-                })
-                .count();
-            if running >= self.process_cap() {
-                return Err(PortError::unavailable(
-                    "too many Claude Code processes are running",
-                ));
-            }
-            // A process that ended is started again where it left off.
-            let resume_session = entry
-                .process
-                .as_ref()
-                .and_then(|process| process.session_id())
-                .or_else(|| entry.open.resume_session.clone());
-            Launch {
-                binary_path: self.config.binary_path.clone(),
-                home_dir: self.config.home_dir.clone(),
-                prompt: entry.open.prompt.clone(),
-                model_name: entry.open.model_name.clone(),
-                tool_server: entry.open.tool_server.clone(),
-                resume_session,
-                idle_timeout: self.config.idle_timeout,
-            }
-        };
-        let process = Process::start(launch).await?;
+    /// The count against the cap, the start and the publishing of the
+    /// process all happen under the one lock of the table, so two starts
+    /// cannot both take the last place or replace each other's process.
+    fn process_for(&self, conversation: &BackendConversationId) -> Result<Arc<Process>, PortError> {
         let mut conversations = self.conversations.lock().unwrap();
-        match conversations.get_mut(&conversation.0) {
-            Some(entry) => entry.process = Some(process.clone()),
-            None => {
-                process.close();
-                return Err(PortError::not_found("the conversation was closed"));
-            }
+        let running = conversations
+            .values()
+            .filter(|other| {
+                other
+                    .process
+                    .as_ref()
+                    .is_some_and(|process| process.is_alive())
+            })
+            .count();
+        let entry = conversations
+            .get_mut(&conversation.0)
+            .ok_or_else(|| PortError::not_found("no such conversation"))?;
+        if let Some(process) = entry.process.as_ref().filter(|process| process.is_alive()) {
+            return Ok(process.clone());
         }
+        if running >= self.process_cap() {
+            return Err(PortError::unavailable(
+                "too many Claude Code processes are running",
+            ));
+        }
+        // A process that ended is started again where it left off.
+        let resume_session = entry
+            .process
+            .as_ref()
+            .and_then(|process| process.session_id())
+            .or_else(|| entry.open.resume_session.clone());
+        let process = Process::start(Launch {
+            binary_path: self.config.binary_path.clone(),
+            home_dir: self.config.home_dir.clone(),
+            prompt: entry.open.prompt.clone(),
+            model_name: entry.open.model_name.clone(),
+            tool_server: entry.open.tool_server.clone(),
+            resume_session,
+            idle_timeout: self.config.idle_timeout,
+        })?;
+        entry.process = Some(process.clone());
         Ok(process)
     }
 
@@ -254,8 +244,18 @@ impl ConversationBackend for ClaudeCodeBackend {
         conversation: &BackendConversationId,
         input: TurnInput,
     ) -> Result<Stream<'static, BackendEvent>, PortError> {
-        let process = self.process_for(conversation).await?;
-        let receiver = process.start_turn(input.text).await?;
+        // A process that is closing takes no turn: the next one is fresh.
+        let mut receiver = None;
+        for _ in 0..2 {
+            receiver = self
+                .process_for(conversation)?
+                .start_turn(input.text.clone())?;
+            if receiver.is_some() {
+                break;
+            }
+        }
+        let receiver =
+            receiver.ok_or_else(|| PortError::unavailable("claude closed as the turn started"))?;
         Ok(boxed(futures::stream::unfold(
             receiver,
             |mut receiver| async move {
@@ -275,7 +275,7 @@ impl ConversationBackend for ClaudeCodeBackend {
 
     async fn interrupt(&self, conversation: &BackendConversationId) -> Result<(), PortError> {
         match self.running_process(conversation) {
-            Some(process) => process.interrupt().await,
+            Some(process) => process.interrupt(),
             None => Ok(()),
         }
     }

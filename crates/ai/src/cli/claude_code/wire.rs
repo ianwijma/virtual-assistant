@@ -9,8 +9,12 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub(super) enum Input {
-    /// What the person said.
-    User { message: InputMessage },
+    /// What the person said. `client_composed` tells the tool that no one
+    /// typed the text, so it is never read as a slash command.
+    User {
+        message: InputMessage,
+        client_composed: bool,
+    },
     /// A request to the tool, such as an interrupt.
     ControlRequest {
         request_id: String,
@@ -40,6 +44,7 @@ impl Input {
                 role: "user",
                 content: text,
             },
+            client_composed: true,
         }
     }
 
@@ -150,8 +155,14 @@ pub(super) struct ResultLine {
     pub subtype: String,
     #[serde(default)]
     pub is_error: bool,
+    /// Why the turn stopped, such as `aborted_streaming` after an interrupt.
+    #[serde(default)]
+    pub terminal_reason: Option<String>,
     #[serde(default)]
     pub result: Option<String>,
+    /// The details of a failure.
+    #[serde(default)]
+    pub errors: Vec<serde_json::Value>,
     #[serde(default)]
     pub usage: Option<Usage>,
 }
@@ -168,10 +179,9 @@ pub(super) struct Usage {
     pub output_tokens: u64,
 }
 
-/// Turn one output line into backend events. `interrupted` says that we
-/// asked the tool to stop this turn. A line that is not understood gives
-/// no events.
-pub(super) fn events_of_line(line: &str, interrupted: bool) -> Vec<BackendEvent> {
+/// Turn one output line into backend events. A line that is not understood
+/// gives no events.
+pub(super) fn events_of_line(line: &str) -> Vec<BackendEvent> {
     let Ok(output) = serde_json::from_str::<Output>(line) else {
         return Vec::new();
     };
@@ -218,15 +228,26 @@ pub(super) fn events_of_line(line: &str, interrupted: bool) -> Vec<BackendEvent>
                 });
             }
             let failed = result.is_error || result.subtype != "success";
-            let reason = if failed && interrupted {
+            let aborted = result
+                .terminal_reason
+                .as_deref()
+                .is_some_and(|reason| reason.starts_with("aborted_"));
+            let reason = if aborted {
                 TurnEndReason::Interrupted
             } else if failed {
-                TurnEndReason::Failed(
-                    result
-                        .result
-                        .filter(|text| !text.is_empty())
-                        .unwrap_or(result.subtype),
-                )
+                let mut parts: Vec<String> = result
+                    .result
+                    .into_iter()
+                    .filter(|text| !text.is_empty())
+                    .collect();
+                parts.extend(result.errors.iter().map(|error| match error.as_str() {
+                    Some(text) => text.to_string(),
+                    None => error.to_string(),
+                }));
+                if parts.is_empty() {
+                    parts.push(result.subtype);
+                }
+                TurnEndReason::Failed(parts.join("; "))
             } else {
                 TurnEndReason::Done
             };

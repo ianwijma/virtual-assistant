@@ -1,7 +1,7 @@
 #!/bin/sh
 # A stand-in for `claude`, for the tests. It answers the few calls the
-# backend makes. A turn echoes its arguments and its home folder, so the
-# test can see how it was started.
+# backend makes. A turn echoes its home folder, and the turn "args" its
+# arguments, so the test can see how it was started.
 case "$1" in
   --version)
     echo "2.1.348 (Claude Code)"
@@ -15,6 +15,16 @@ esac
 
 while IFS= read -r line; do
   case "$line" in
+    # The turn "die" ends the process without a result.
+    *'"content":"die"'*)
+      exit 1
+      ;;
+    # The turn "args" answers with the arguments the process got.
+    *'"content":"args"'*)
+      echo '{"type":"system","subtype":"init","session_id":"fake-session","tools":[]}'
+      echo "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"args=$*\"}}}"
+      echo '{"type":"result","subtype":"success","is_error":false,"result":"done"}'
+      ;;
     *'"type":"user"'*)
       echo '{"type":"system","subtype":"init","session_id":"fake-session","tools":[]}'
       echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"home="}}}'

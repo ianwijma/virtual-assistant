@@ -2,17 +2,59 @@ use std::os::unix::fs::PermissionsExt;
 
 use futures::StreamExt;
 use heem_core::ports::conversation_backend::{
-    BackendEvent, ConversationBackend, OpenConversation, ToolServerAccess, TurnEndReason, TurnInput,
+    BackendConversationId, BackendEvent, ConversationBackend, OpenConversation, ToolServerAccess,
+    TurnEndReason, TurnInput,
 };
 
 use super::wire::events_of_line;
 use super::{ClaudeCodeBackend, ClaudeCodeConfig, cap_for_free_memory};
 
 fn events(lines: &[&str]) -> Vec<BackendEvent> {
-    lines
-        .iter()
-        .flat_map(|line| events_of_line(line, false))
+    lines.iter().flat_map(|line| events_of_line(line)).collect()
+}
+
+/// A backend over the fake `claude`, and its folder.
+fn fake_backend() -> (tempfile::TempDir, ClaudeCodeBackend) {
+    let folder = tempfile::tempdir().unwrap();
+    let binary = folder.path().join("claude");
+    std::fs::write(&binary, include_str!("fixtures/fake_claude.sh")).unwrap();
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let home = folder.path().join("home");
+    (
+        folder,
+        ClaudeCodeBackend::new(ClaudeCodeConfig::new(binary, home)),
+    )
+}
+
+fn open_with_key(key: &str) -> OpenConversation {
+    OpenConversation {
+        prompt: "Be brief.".to_string(),
+        model_name: "haiku".to_string(),
+        tools: Vec::new(),
+        tool_server: Some(ToolServerAccess {
+            url: "http://127.0.0.1:1/mcp".to_string(),
+            conversation_key: key.to_string(),
+        }),
+        resume_session: None,
+    }
+}
+
+async fn turn(
+    backend: &ClaudeCodeBackend,
+    conversation: &BackendConversationId,
+    text: &str,
+) -> Vec<BackendEvent> {
+    backend
+        .start_turn(
+            conversation,
+            TurnInput {
+                text: text.to_string(),
+            },
+        )
+        .await
+        .unwrap()
         .collect()
+        .await
 }
 
 #[test]
@@ -70,16 +112,19 @@ fn a_tool_call_becomes_a_start_and_a_done() {
 }
 
 #[test]
-fn an_error_result_fails_the_turn_and_an_interrupted_one_is_interrupted() {
-    let line = r#"{"type":"result","subtype":"error_during_execution","is_error":true}"#;
+fn an_error_result_fails_the_turn_and_an_aborted_one_is_interrupted() {
+    let line =
+        r#"{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["boom"]}"#;
     assert_eq!(
-        events_of_line(line, false),
+        events_of_line(line),
         vec![BackendEvent::TurnEnded {
-            reason: TurnEndReason::Failed("error_during_execution".to_string())
+            reason: TurnEndReason::Failed("boom".to_string())
         }]
     );
+    // What Claude Code 2.1.348 sends when an interrupt stops a turn.
+    let aborted = r#"{"type":"result","subtype":"error_during_execution","is_error":true,"terminal_reason":"aborted_streaming","errors":["x"]}"#;
     assert_eq!(
-        events_of_line(line, true),
+        events_of_line(aborted),
         vec![BackendEvent::TurnEnded {
             reason: TurnEndReason::Interrupted
         }]
@@ -152,6 +197,69 @@ async fn a_turn_runs_through_a_fake_claude_in_its_own_home() {
             })
         );
     }
+    backend.close(&conversation).await;
+}
+
+#[tokio::test]
+async fn the_key_is_in_a_private_file_and_not_in_the_arguments() {
+    let (_folder, backend) = fake_backend();
+    let conversation = backend.open(open_with_key("secret-key-123")).await.unwrap();
+    let found = turn(&backend, &conversation, "args").await;
+    let arguments: String = found
+        .iter()
+        .filter_map(|event| match event {
+            BackendEvent::Text(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(arguments.contains("--mcp-config"), "{arguments}");
+    assert!(!arguments.contains("secret-key-123"), "{arguments}");
+    let path = arguments
+        .split("--mcp-config ")
+        .nth(1)
+        .and_then(|rest| rest.split(' ').next())
+        .unwrap();
+    let metadata = std::fs::metadata(path).unwrap();
+    assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+    assert!(
+        std::fs::read_to_string(path)
+            .unwrap()
+            .contains("secret-key-123")
+    );
+    backend.close(&conversation).await;
+    // The file goes when the process has closed.
+    for _ in 0..50 {
+        if !std::path::Path::new(path).exists() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("the file with the key was not removed");
+}
+
+#[tokio::test]
+async fn a_process_that_dies_in_a_turn_ends_it_once_and_the_next_turn_starts_again() {
+    let (_folder, backend) = fake_backend();
+    let conversation = backend.open(open_with_key("key")).await.unwrap();
+    let found = turn(&backend, &conversation, "die").await;
+    let ends: Vec<&BackendEvent> = found
+        .iter()
+        .filter(|event| matches!(event, BackendEvent::TurnEnded { .. }))
+        .collect();
+    assert_eq!(ends.len(), 1, "{found:?}");
+    assert!(matches!(
+        ends[0],
+        BackendEvent::TurnEnded {
+            reason: TurnEndReason::Failed(_)
+        }
+    ));
+    let found = turn(&backend, &conversation, "hi").await;
+    assert_eq!(
+        found.last(),
+        Some(&BackendEvent::TurnEnded {
+            reason: TurnEndReason::Done
+        })
+    );
     backend.close(&conversation).await;
 }
 
