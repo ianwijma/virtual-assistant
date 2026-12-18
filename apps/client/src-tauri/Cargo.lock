@@ -2227,6 +2227,7 @@ dependencies = [
  "dbus",
  "futures",
  "futures-timer",
+ "gtk",
  "heem-bridge",
  "heem-core",
  "heem-figure",

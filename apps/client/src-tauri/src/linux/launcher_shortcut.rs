@@ -8,6 +8,7 @@
 //! the person binds a command in the desktop's own settings.
 
 use std::str::FromStr;
+use std::time::Duration;
 
 use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
 use ashpd::{AppID, zbus};
@@ -15,11 +16,11 @@ use futures::stream::PollNext;
 use futures::{Stream, StreamExt};
 use tauri::AppHandle;
 
-use crate::launcher::{LAUNCHER_OPEN_KEY, bring_launcher_forward};
+use crate::launcher::{LAUNCHER_OPEN_KEY, bring_launcher_forward_with};
 use crate::listening::desktop_file;
 use crate::listening::portal::{
-    APP_ID, PORTAL_BUS_NAME, SessionItem, is_wayland_session, owner_loss_items, portal_signals,
-    session_item, session_path, xdg_trigger,
+    APP_ID, PORTAL_BUS_NAME, STARTUP_BIND, SessionItem, is_wayland_session, owner_loss_items,
+    portal_signals, session_item, session_path, xdg_trigger,
 };
 
 /// The id of the launcher's shortcut in its portal session.
@@ -44,11 +45,41 @@ pub fn start(app: &AppHandle) {
     desktop_file::write_in_app();
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        if let Err(error) = run(&app).await {
-            eprintln!("heem: the launcher key is not registered with the portal: {error}");
+        // After push-to-talk's first bind: two binds at once lose the first
+        // one on GNOME. Never waits for ever.
+        STARTUP_BIND.wait(BIND_WAIT_LIMIT).await;
+        let mut attempts_left = RESTART_ATTEMPTS;
+        let mut was_bound = false;
+        loop {
+            match run(&app).await {
+                Ok(()) => {
+                    // The session ended (closed, the portal restarted): start again.
+                    was_bound = true;
+                    attempts_left = RESTART_ATTEMPTS;
+                }
+                Err(error) => {
+                    eprintln!("heem: the launcher key is not registered with the portal: {error}");
+                    // A first failure is final (no portal, key refused); after
+                    // a working session the portal may still be coming back.
+                    attempts_left -= 1;
+                    if !was_bound || attempts_left == 0 {
+                        return;
+                    }
+                }
+            }
+            tokio::time::sleep(RESTART_DELAY).await;
         }
     });
 }
+
+/// How long the launcher key waits for push-to-talk's first bind.
+const BIND_WAIT_LIMIT: Duration = Duration::from_secs(30);
+
+/// The wait before the launcher key's session is started again.
+const RESTART_DELAY: Duration = Duration::from_secs(5);
+
+/// How many times in a row a restart may fail before it is given up.
+const RESTART_ATTEMPTS: u32 = 5;
 
 /// Open the session, ask for the key and toggle the launcher on each press,
 /// until the session ends.
@@ -70,76 +101,89 @@ async fn run(app: &AppHandle) -> Result<(), String> {
         .create_session(Default::default())
         .await
         .map_err(|error| format!("could not start a shortcut session: {error}"))?;
-    // Listened to before the key is asked for, so no press is missed.
-    let path = session_path(&session)?.to_string();
-    let signals = portal_signals(&connection).await?;
-    let owner_lost = owner_loss_items(&connection).await?;
-    let portal_owner = zbus::fdo::DBusProxy::new(&connection)
-        .await
-        .map_err(|error| error.to_string())?
-        .get_name_owner(
-            PORTAL_BUS_NAME
-                .try_into()
-                .map_err(|error| format!("{error}"))?,
-        )
-        .await
-        .map_err(|error| error.to_string())?
-        .to_string();
-    let shortcut =
-        NewShortcut::new(SHORTCUT_ID, SHORTCUT_DESCRIPTION).preferred_trigger(trigger.as_str());
-    let bound = portal
-        .bind_shortcuts(&session, &[shortcut], None, Default::default())
-        .await
-        .map_err(|error| error.to_string())?
-        .response()
-        .map_err(|error| error.to_string())?;
-    if !bound
-        .shortcuts()
-        .iter()
-        .any(|shortcut| shortcut.id() == SHORTCUT_ID)
-    {
-        let _ = session.close().await;
-        return Err("the desktop did not accept the launcher key".to_owned());
-    }
-    drop(bound);
+    // Any failure from here on closes the session again.
+    let ready = async {
+        // Listened to before the key is asked for, so no press is missed.
+        let path = session_path(&session)?.to_string();
+        let signals = portal_signals(&connection).await?;
+        let owner_lost = owner_loss_items(&connection).await?;
+        let portal_owner = zbus::fdo::DBusProxy::new(&connection)
+            .await
+            .map_err(|error| error.to_string())?
+            .get_name_owner(
+                PORTAL_BUS_NAME
+                    .try_into()
+                    .map_err(|error| format!("{error}"))?,
+            )
+            .await
+            .map_err(|error| error.to_string())?
+            .to_string();
+        let shortcut =
+            NewShortcut::new(SHORTCUT_ID, SHORTCUT_DESCRIPTION).preferred_trigger(trigger.as_str());
+        let bound = portal
+            .bind_shortcuts(&session, &[shortcut], None, Default::default())
+            .await
+            .map_err(|error| error.to_string())?
+            .response()
+            .map_err(|error| error.to_string())?;
+        if !bound
+            .shortcuts()
+            .iter()
+            .any(|shortcut| shortcut.id() == SHORTCUT_ID)
+        {
+            return Err("the desktop did not accept the launcher key".to_owned());
+        }
+        drop(bound);
 
-    // Only signals sent by the portal's own unique name count.
-    let session_items = signals
-        .filter_map(move |message| {
-            std::future::ready(match message {
-                Ok(message)
-                    if message.header().sender().map(|sender| sender.as_str())
-                        != Some(portal_owner.as_str()) =>
-                {
-                    None
-                }
-                Ok(message) => session_item(&message, &path),
-                Err(_) => Some(SessionItem::Failed),
+        // Only signals sent by the portal's own unique name count.
+        let session_items = signals
+            .filter_map(move |message| {
+                std::future::ready(match message {
+                    Ok(message)
+                        if message.header().sender().map(|sender| sender.as_str())
+                            != Some(portal_owner.as_str()) =>
+                    {
+                        None
+                    }
+                    Ok(message) => session_item(&message, &path),
+                    Err(_) => Some(SessionItem::Failed),
+                })
             })
-        })
-        .boxed();
-    let items = futures::stream::select_with_strategy(owner_lost, session_items, |_: &mut ()| {
-        PollNext::Left
-    });
-    follow_launcher_key(items, || {
+            .boxed();
+        Ok::<_, String>(futures::stream::select_with_strategy(
+            owner_lost,
+            session_items,
+            |_: &mut ()| PollNext::Left,
+        ))
+    }
+    .await;
+    let items = match ready {
+        Ok(items) => items,
+        Err(error) => {
+            let _ = session.close().await;
+            return Err(error);
+        }
+    };
+    follow_launcher_key(items, |activation_token| {
         eprintln!("heem: launcher key pressed (portal)");
-        bring_launcher_forward(app);
+        bring_launcher_forward_with(app, activation_token);
     })
     .await;
     let _ = session.close().await;
     Ok(())
 }
 
-/// Call `on_press` for each press of the launcher's shortcut, until the session
-/// ends (closed, the portal gone, a message that could not be read).
+/// Call `on_press` for each press of the launcher's shortcut, with the press's
+/// activation token, until the session ends (closed, the portal gone, a message
+/// that could not be read).
 async fn follow_launcher_key(
     mut items: impl Stream<Item = SessionItem> + Unpin,
-    mut on_press: impl FnMut(),
+    mut on_press: impl FnMut(Option<&str>),
 ) {
     while let Some(item) = items.next().await {
         match item {
             SessionItem::Event(event) if event.shortcut_id == SHORTCUT_ID && event.held => {
-                on_press();
+                on_press(event.activation_token.as_deref());
             }
             SessionItem::Event(_) => {}
             SessionItem::Closed | SessionItem::OwnerLost | SessionItem::Failed => {
@@ -159,6 +203,7 @@ mod tests {
         SessionItem::Event(PortalEvent {
             shortcut_id: shortcut_id.to_owned(),
             held,
+            activation_token: Some("token-1".to_owned()),
         })
     }
 
@@ -177,8 +222,8 @@ mod tests {
             SessionItem::Closed,
             event(SHORTCUT_ID, true),
         ]);
-        let mut presses = 0;
-        follow_launcher_key(items, || presses += 1).await;
-        assert_eq!(presses, 2);
+        let mut tokens = Vec::new();
+        follow_launcher_key(items, |token| tokens.push(token.map(str::to_owned))).await;
+        assert_eq!(tokens, vec![Some("token-1".to_owned()); 2]);
     }
 }

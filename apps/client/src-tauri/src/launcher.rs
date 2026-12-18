@@ -205,6 +205,12 @@ pub fn register_launcher_key(app: &AppHandle) {
 /// Show the launcher centred on the monitor that holds the pointer, focus it,
 /// and tell its page it opened. Already in front: hide it instead.
 pub(crate) fn bring_launcher_forward(app: &AppHandle) {
+    bring_launcher_forward_with(app, None);
+}
+
+/// As [`bring_launcher_forward`], with the activation token the portal gave for
+/// the key press: a Wayland desktop only lets the window take focus with it.
+pub(crate) fn bring_launcher_forward_with(app: &AppHandle, activation_token: Option<&str>) {
     let Some(window) = app.get_webview_window(LAUNCHER_WINDOW) else {
         return;
     };
@@ -227,6 +233,19 @@ pub(crate) fn bring_launcher_forward(app: &AppHandle) {
         }
     };
     centre(&window);
+    #[cfg(target_os = "linux")]
+    if let Some(token) = activation_token {
+        // GTK uses the startup id as the activation token when it presents the
+        // window. Queued on the main thread before the show and focus below.
+        let (token, target) = (token.to_owned(), window.clone());
+        let _ = window.run_on_main_thread(move || {
+            if let Ok(gtk_window) = target.gtk_window() {
+                gtk::prelude::GtkWindowExt::set_startup_id(&gtk_window, &token);
+            }
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = activation_token;
     let _ = window.show();
     centre(&window);
     let _ = window.set_focus();

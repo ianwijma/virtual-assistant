@@ -5,7 +5,8 @@
 
 use std::collections::BTreeMap;
 use std::str::FromStr;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
 use ashpd::desktop::Session;
 use ashpd::desktop::global_shortcuts::{Activated, Deactivated, GlobalShortcuts, NewShortcut};
@@ -39,7 +40,46 @@ pub(crate) const APP_ID: &str = "app.heem.client";
 pub struct PortalEvent {
     pub shortcut_id: String,
     pub held: bool,
+    /// The grant to bring a window forward for this press (portal version 2,
+    /// on a press only).
+    pub activation_token: Option<String>,
 }
+
+/// Tells the launcher's key when push-to-talk's first bind (at start-up) is
+/// still running: both keys go through the portal, and when two binds overlap
+/// on GNOME the first one is lost. Until both keys share one portal session,
+/// the launcher key binds after push-to-talk.
+pub(crate) struct BindGate {
+    pending: tokio::sync::watch::Sender<bool>,
+}
+
+impl BindGate {
+    fn new() -> Self {
+        Self {
+            pending: tokio::sync::watch::channel(false).0,
+        }
+    }
+
+    /// A bind has begun.
+    pub(crate) fn begin(&self) {
+        self.pending.send_replace(true);
+    }
+
+    /// The bind is over (it worked, failed or was given up).
+    pub(crate) fn end(&self) {
+        self.pending.send_replace(false);
+    }
+
+    /// Wait until no bind is running, but never longer than `limit`: a bind
+    /// may be waiting for the person's dialog.
+    pub(crate) async fn wait(&self, limit: Duration) {
+        let mut pending = self.pending.subscribe();
+        let _ = tokio::time::timeout(limit, pending.wait_for(|pending| !*pending)).await;
+    }
+}
+
+/// The start-up bind of push-to-talk.
+pub(crate) static STARTUP_BIND: LazyLock<BindGate> = LazyLock::new(BindGate::new);
 
 /// The portal's bus name.
 pub(crate) const PORTAL_BUS_NAME: &str = "org.freedesktop.portal.Desktop";
@@ -93,13 +133,19 @@ pub(crate) fn session_item(message: &zbus::Message, session_path: &str) -> Optio
         return None;
     }
     let body = message.body();
-    let (held, session, shortcut_id) = match member {
+    let (held, session, shortcut_id, activation_token) = match member {
         "Activated" => {
             let signal: Activated = body.deserialize().ok()?;
+            let activation_token = signal
+                .options()
+                .get("activation_token")
+                .and_then(|token| token.downcast_ref::<&str>().ok())
+                .map(str::to_owned);
             (
                 true,
                 signal.session_handle().to_string(),
                 signal.shortcut_id().to_owned(),
+                activation_token,
             )
         }
         "Deactivated" => {
@@ -108,11 +154,16 @@ pub(crate) fn session_item(message: &zbus::Message, session_path: &str) -> Optio
                 false,
                 signal.session_handle().to_string(),
                 signal.shortcut_id().to_owned(),
+                None,
             )
         }
         _ => return None,
     };
-    (session == session_path).then_some(SessionItem::Event(PortalEvent { shortcut_id, held }))
+    (session == session_path).then_some(SessionItem::Event(PortalEvent {
+        shortcut_id,
+        held,
+        activation_token,
+    }))
 }
 
 /// Follow the items of a session, in order, and apply its events. Returns at
@@ -499,6 +550,20 @@ mod tests {
         assert!(xdg_trigger("Control+Banana").is_err());
         assert!(xdg_trigger("Control+Shift").is_err());
         assert!(xdg_trigger("Control+A+B").is_err());
+    }
+
+    #[tokio::test]
+    async fn the_launcher_key_waits_for_a_running_bind_but_not_for_ever() {
+        let gate = BindGate::new();
+        gate.wait(Duration::from_secs(5)).await;
+        gate.begin();
+        let started = std::time::Instant::now();
+        gate.wait(Duration::from_millis(100)).await;
+        assert!(started.elapsed() >= Duration::from_millis(90));
+        gate.end();
+        let started = std::time::Instant::now();
+        gate.wait(Duration::from_secs(5)).await;
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 
     #[test]
