@@ -22,4 +22,10 @@ pub trait SummonCheck: Send + Sync {
     /// The person said a stop word while the device spoke, and the loop cut
     /// the answer. Called before the assistant hears how the answer ended.
     async fn on_stop_word(&self) {}
+
+    /// The recogniser heard speech start in a turn that the loop listens to.
+    async fn on_speech_started(&self) {}
+
+    /// A turn ended with no words, so no `check` follows.
+    async fn on_turn_without_words(&self) {}
 }

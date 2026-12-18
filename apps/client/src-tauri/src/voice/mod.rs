@@ -30,6 +30,8 @@ use heem_protocol::voice::{DeviceState, Played, VoiceState};
 use heem_voice::echo::EchoCanceller;
 
 mod far_end;
+#[cfg(test)]
+mod joined_tests;
 mod outbox;
 mod playback;
 #[cfg(test)]

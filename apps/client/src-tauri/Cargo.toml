@@ -70,6 +70,8 @@ heem-bridge = { path = "../../../crates/bridge", features = ["android-voice", "n
 tauri-plugin-opener = "2.7.3"
 
 [dev-dependencies]
+# The figure's own drive logic, to check that what the server sent moves the figure.
+heem-figure = { path = "../../../crates/figure" }
 heem-server = { path = "../../server" }
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "time", "io-util", "sync"] }

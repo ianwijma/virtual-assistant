@@ -15,25 +15,28 @@ use heem_bridge::relay::{RelayCore, SessionId, connection_url};
 use heem_core::fakes::{FakeSpeakerMatcher, FakeTextToSpeech, ScriptedAiProvider};
 use heem_core::ports::ai::{AiEvent, StopReason};
 use heem_core::ports::sound::{PlaybackPosition, SoundIn, SoundOut};
-use heem_core::ports::speaker_match::SpeakerMatch;
+use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher};
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Envelope;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::devices::{ApproveDevice, DeviceDone, WaitingDevices};
+use heem_protocol::ids::{AssistantId, DeviceId};
 use heem_protocol::session::{Capabilities, Welcome};
 use heem_protocol::setup::SetupSaved;
-use heem_protocol::signin::Granted;
+use heem_protocol::signin::{Granted, WaitingForApproval};
 use heem_protocol::voice::{DeviceState, Played, VoiceState};
-use heem_server::assistants::{AssistantWakePhrase, NewAssistant};
+use heem_server::assistants::{AssistantFigure, AssistantWakePhrase, NewAssistant};
 use heem_server::bootstrap::VoiceEngines;
 use heem_server::{RunningServer, ServerConfig, start};
 use heem_voice::audio::{f32_to_i16, i16_to_f32, read_wav, resample};
+use heem_voice::speaker::LocalSpeakerMatcher;
 use heem_voice::stream::LoudnessGate;
 use heem_voice::stt::LocalSpeechToText;
 use heem_voice::tts::{KokoroVoice, LocalTextToSpeech};
 use heem_voice::vad::SpeechDetector;
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::time::MissedTickBehavior;
 
 use crate::storage::DeviceStore;
@@ -251,7 +254,7 @@ impl Room {
     }
 
     /// How often the speaker was stopped.
-    fn stops(&self) -> usize {
+    pub(crate) fn stops(&self) -> usize {
         self.state().stops
     }
 }
@@ -352,7 +355,7 @@ pub(crate) struct RecordingLink {
 
 impl RecordingLink {
     /// The reports that said the speech was stopped.
-    fn stop_reports(&self) -> Vec<(Played, usize)> {
+    pub(crate) fn stop_reports(&self) -> Vec<(Played, usize)> {
         self.played
             .lock()
             .unwrap()
@@ -383,10 +386,98 @@ impl VoiceLink for RecordingLink {
 /// AI provider is always scripted), the speech engines, and where the text of
 /// every heard turn is noted.
 pub(crate) struct Script {
-    wake_phrase: &'static str,
+    wake_phrase: String,
+    /// The shipped figure the assistant has (for example `bee`), if any.
+    figure: Option<String>,
     answers: Vec<Vec<AiEvent>>,
     engines: VoiceEngines,
     heard: Arc<Mutex<Vec<String>>>,
+}
+
+/// What the server told the desktop that a test wants to see again, as the
+/// text of its envelope came in: the kind, the body, and when.
+#[derive(Clone, Debug)]
+pub(crate) struct ServerEvent {
+    /// Milliseconds since the desk started.
+    pub(crate) at_ms: u64,
+    /// The message name, for example `character.tag`.
+    pub(crate) kind: String,
+    /// The message's own fields, as the server sent them.
+    pub(crate) body: Value,
+}
+
+/// The messages the desk notes besides the voice states.
+const NOTED_KINDS: [&str; 4] = [
+    "voice.state",
+    "character.tag",
+    "speaker.recognised",
+    "speaker.guest",
+];
+
+/// How a desk's desktop registers with the server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Registration {
+    /// A personal device of the person who signs in: every turn is theirs.
+    Personal,
+    /// A household device in a room, approved by a person's own desktop: who
+    /// spoke is told by the voice.
+    Household,
+}
+
+/// A person's own desktop: a real core of the app, signed in as the person.
+pub(crate) struct PersonDesktop {
+    pub(crate) ui: Ui,
+    pub(crate) store: Arc<DeviceStore>,
+    pub(crate) granted: Granted,
+    _dir: tempfile::TempDir,
+}
+
+impl PersonDesktop {
+    /// The first desktop of the household: sets the mail account up and signs
+    /// in. The first person is the admin.
+    pub(crate) async fn first(server: &RunningServer, sink: &SmtpSink) -> Self {
+        Self::sign_in(server, sink, true).await
+    }
+
+    /// Another desktop of the same person, with its own folder: signs in with
+    /// a code mailed to the same address.
+    pub(crate) async fn another(server: &RunningServer, sink: &SmtpSink) -> Self {
+        Self::sign_in(server, sink, false).await
+    }
+
+    async fn sign_in(server: &RunningServer, sink: &SmtpSink, first: bool) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let (core, store) = crate::relay_core_with(dir.path(), crate::VoiceTaps::default())
+            .expect("the app's core starts");
+        let mut ui = Ui::over(Arc::new(core));
+        ui.connect(
+            &format!("127.0.0.1:{}", server.https_addr.port()),
+            Some(&server.server_key_fingerprint),
+        )
+        .await;
+        let granted = if first {
+            register_desktop(&mut ui, sink).await
+        } else {
+            sign_in_desktop(&mut ui, sink).await
+        };
+        store
+            .keep_signed_in_device(&granted.device, now_ms())
+            .unwrap();
+        Self {
+            ui,
+            store,
+            granted,
+            _dir: dir,
+        }
+    }
+}
+
+/// The time now, in milliseconds since 1970.
+pub(crate) fn now_ms() -> i64 {
+    let elapsed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
 }
 
 /// A server with a signed-in desktop whose voice runs on a fake room.
@@ -395,6 +486,14 @@ pub(crate) struct Desk {
     pub(crate) room: Room,
     pub(crate) link: Arc<RecordingLink>,
     pub(crate) switch: ListeningSwitch,
+    /// The desktop's device id on the server.
+    pub(crate) device: DeviceId,
+    /// The assistant the scripted server runs.
+    pub(crate) assistant: AssistantId,
+    /// The person's own desktop that approved a household desk.
+    pub(crate) person_desktop: Option<PersonDesktop>,
+    /// The messages of `NOTED_KINDS` the server sent, in order.
+    events: Arc<Mutex<Vec<ServerEvent>>>,
     /// What the server said about the device's state, in order.
     states: Arc<Mutex<Vec<DeviceState>>>,
     /// Frames of speech the server sent.
@@ -412,9 +511,10 @@ pub(crate) struct Desk {
 /// phrase, the scripted answers and the speech engines.
 async fn start_server(
     wake_phrase: &str,
+    figure: Option<&str>,
     answers: Vec<Vec<AiEvent>>,
     engines: VoiceEngines,
-) -> (RunningServer, tempfile::TempDir, SmtpSink) {
+) -> (RunningServer, tempfile::TempDir, SmtpSink, AssistantId) {
     let data = tempfile::tempdir().unwrap();
     let mut config = ServerConfig::new(data.path());
     config.https_port = 0;
@@ -423,7 +523,7 @@ async fn start_server(
     let server = start(config).await.expect("the server starts");
     let sink = SmtpSink::start().await;
 
-    server
+    let assistant = server
         .state
         .assistants
         .create(NewAssistant {
@@ -431,6 +531,10 @@ async fn start_server(
                 phrase: wake_phrase.to_string(),
                 other_spellings: Vec::new(),
             }],
+            figure: figure.map(|figure_id| AssistantFigure {
+                figure_id: figure_id.to_string(),
+                choices: std::collections::BTreeMap::new(),
+            }),
             ..NewAssistant::default_household("Jeff", "scripted", "test-model")
         })
         .unwrap();
@@ -441,11 +545,11 @@ async fn start_server(
         .providers()
         .insert("scripted", provider);
     server.state.voice.set_engines(engines);
-    (server, data, sink)
+    (server, data, sink, assistant.id)
 }
 
 /// Set the mail account up, sign in and register the desktop, as the pages do.
-async fn register_desktop(ui: &mut Ui, sink: &SmtpSink) {
+async fn register_desktop(ui: &mut Ui, sink: &SmtpSink) -> Granted {
     let _: SetupSaved = ui
         .ask(
             "setup.mail_account",
@@ -459,14 +563,40 @@ async fn register_desktop(ui: &mut Ui, sink: &SmtpSink) {
             }),
         )
         .await;
+    sign_in_desktop(ui, sink).await
+}
+
+/// Sign in with a mailed code and register as a personal desktop.
+async fn sign_in_desktop(ui: &mut Ui, sink: &SmtpSink) -> Granted {
     ui.sign_in(sink).await;
-    let _: Granted = ui
+    ui.ask(
+        "signin.register",
+        json!({
+            "kind": "personal",
+            "form": "desktop",
+            "name": "Study desk",
+            "capabilities": {
+                "screen": true,
+                "text_input": true,
+                "microphone": true,
+                "speaker": true,
+            },
+        }),
+    )
+    .await
+}
+
+/// Register as a household device and have `admin`, a signed-in admin's
+/// desktop, approve it. Gives what the device is granted.
+async fn register_household_desktop(ui: &mut Ui, admin: &mut Ui) -> Granted {
+    let _: WaitingForApproval = ui
         .ask(
             "signin.register",
             json!({
-                "kind": "personal",
+                "kind": "household",
                 "form": "desktop",
-                "name": "Study desk",
+                "name": "Kitchen desk",
+                "room": "Kitchen",
                 "capabilities": {
                     "screen": true,
                     "text_input": true,
@@ -476,6 +606,14 @@ async fn register_desktop(ui: &mut Ui, sink: &SmtpSink) {
             }),
         )
         .await;
+    let waiting: WaitingDevices = admin.ask("devices.list_waiting", json!({})).await;
+    let approve = ApproveDevice {
+        device: waiting.devices[0].device.clone(),
+    };
+    let _: DeviceDone = admin
+        .ask("devices.approve", serde_json::to_value(approve).unwrap())
+        .await;
+    ui.expect::<Granted>().await.0
 }
 
 impl Desk {
@@ -511,7 +649,8 @@ impl Desk {
             events
         };
         Script {
-            wake_phrase: "Hey Jeff",
+            wake_phrase: "Hey Jeff".to_string(),
+            figure: None,
             answers: vec![
                 answer(&[
                     "It is half past three. ",
@@ -539,11 +678,13 @@ impl Desk {
     async fn start_scripted(echo: EchoCancelling, listening: bool, script: Script) -> Self {
         let Script {
             wake_phrase,
+            figure,
             answers,
             engines,
             heard,
         } = script;
-        let (server, data, sink) = start_server(wake_phrase, answers, engines).await;
+        let (server, data, sink, assistant) =
+            start_server(&wake_phrase, figure.as_deref(), answers, engines).await;
         let room = Room::default();
         let (inbox, switch, voice): (VoiceInbox, ListeningSwitch, DesktopVoice) =
             desktop_voice(Arc::new(room.clone()), Arc::new(room.clone()), echo);
@@ -591,7 +732,7 @@ impl Desk {
         );
         let mut ui = Ui::over(relay.clone());
         let _: (Welcome, _) = ui.expect().await;
-        register_desktop(&mut ui, &sink).await;
+        let granted = register_desktop(&mut ui, &sink).await;
 
         let link = Arc::new(RecordingLink {
             relay,
@@ -605,6 +746,10 @@ impl Desk {
             room,
             link,
             switch,
+            device: granted.device,
+            assistant,
+            person_desktop: None,
+            events: Arc::new(Mutex::new(Vec::new())),
             states,
             speech_frames,
             heard,
@@ -632,13 +777,28 @@ impl Desk {
     /// and the app's device store is given, so a test can put its own
     /// listening control on the switch.
     pub(crate) async fn start_through_app_unswitched(script: Script) -> (Self, Arc<DeviceStore>) {
+        Self::start_app(script, Registration::Personal).await
+    }
+
+    /// Like [`Desk::start_through_app_unswitched`], with the desk a household
+    /// device in a room. A person's own desktop signs in first (the admin) and
+    /// approves it, so the voice tells who spoke, and listening is switched on.
+    pub(crate) async fn start_through_app_household(script: Script) -> (Self, Arc<DeviceStore>) {
+        let (desk, store) = Self::start_app(script, Registration::Household).await;
+        desk.switch.set(true);
+        (desk, store)
+    }
+
+    async fn start_app(script: Script, registration: Registration) -> (Self, Arc<DeviceStore>) {
         let Script {
             wake_phrase,
+            figure,
             answers,
             engines,
             heard,
         } = script;
-        let (server, data, sink) = start_server(wake_phrase, answers, engines).await;
+        let (server, data, sink, assistant) =
+            start_server(&wake_phrase, figure.as_deref(), answers, engines).await;
         let room = Room::default();
         let (mut taps, voice, switch) = crate::voice_taps(
             Arc::new(room.clone()),
@@ -646,15 +806,25 @@ impl Desk {
             EchoCancelling::On,
         );
         let states = Arc::new(Mutex::new(Vec::new()));
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let started = Instant::now();
         let speech_frames = Arc::new(AtomicUsize::new(0));
         let text = taps.text.take().expect("the app taps the text");
         taps.text = Some(Box::new({
             let states = states.clone();
+            let events = events.clone();
             move |text_in, stored| {
-                if let Ok(envelope) = Envelope::from_json(text_in)
-                    && let Some(Ok(state)) = envelope.decode::<VoiceState>()
-                {
-                    states.lock().unwrap().push(state.state);
+                if let Ok(envelope) = Envelope::from_json(text_in) {
+                    if let Some(Ok(state)) = envelope.decode::<VoiceState>() {
+                        states.lock().unwrap().push(state.state);
+                    }
+                    if NOTED_KINDS.contains(&envelope.kind.as_str()) {
+                        events.lock().unwrap().push(ServerEvent {
+                            at_ms: started.elapsed().as_millis() as u64,
+                            kind: envelope.kind,
+                            body: envelope.body,
+                        });
+                    }
                 }
                 text(text_in, stored);
             }
@@ -677,6 +847,17 @@ impl Desk {
             played: Mutex::new(Vec::new()),
             binaries: AtomicUsize::new(0),
         });
+        // What the app hands its pages: each report of how much was heard.
+        let voice = voice.with_heard_watcher({
+            let events = events.clone();
+            move |played| {
+                events.lock().unwrap().push(ServerEvent {
+                    at_ms: started.elapsed().as_millis() as u64,
+                    kind: "voice.played".to_string(),
+                    body: serde_json::to_value(played).unwrap(),
+                });
+            }
+        });
         tokio::spawn(voice.run(link.clone()));
         let mut ui = Ui::over(core);
         ui.connect(
@@ -684,12 +865,27 @@ impl Desk {
             Some(&server.server_key_fingerprint),
         )
         .await;
-        register_desktop(&mut ui, &sink).await;
+        let (device, person_desktop) = match registration {
+            Registration::Personal => (register_desktop(&mut ui, &sink).await.device, None),
+            Registration::Household => {
+                let mut person = PersonDesktop::first(&server, &sink).await;
+                let granted = register_household_desktop(&mut ui, &mut person.ui).await;
+                // As the app does when the relay tells it the device's id.
+                store
+                    .keep_signed_in_device(&granted.device, now_ms())
+                    .unwrap();
+                (granted.device, Some(person))
+            }
+        };
         let desk = Self {
             server,
             room,
             link,
             switch,
+            device,
+            assistant,
+            person_desktop,
+            events,
             states,
             speech_frames,
             heard,
@@ -714,8 +910,23 @@ impl Desk {
         self.states.lock().unwrap().clone()
     }
 
+    /// The noted messages of the server (`NOTED_KINDS`), in the order they came.
+    pub(crate) fn events(&self) -> Vec<ServerEvent> {
+        self.events.lock().unwrap().clone()
+    }
+
+    /// The mail server the household signs in with.
+    pub(crate) fn sink(&self) -> &SmtpSink {
+        &self._sink
+    }
+
+    /// The page of the desk's desktop: it asks the core what the page asks.
+    pub(crate) fn ui(&mut self) -> &mut Ui {
+        &mut self._ui
+    }
+
     /// The states from the first `Speaking` on.
-    fn states_while_answering(&self) -> Vec<DeviceState> {
+    pub(crate) fn states_while_answering(&self) -> Vec<DeviceState> {
         let states = self.states();
         match states
             .iter()
@@ -979,6 +1190,26 @@ fn speak_with(models: &Path, voice: &str, text: &str) -> Vec<i16> {
     f32_to_i16(&resample(&spoken.samples, spoken.sample_rate, 16_000))
 }
 
+/// The quiet kept before the first loud sample of a word: 150 ms at 16 kHz.
+/// The "s" of "stop" is quiet, so a trim at the first loud sample cuts it.
+const LEAD_IN_SAMPLES: usize = 2_400;
+
+/// A spoken word without the quiet after it and most of the quiet before it
+/// (`LEAD_IN_SAMPLES` of it is kept), scaled to a clear level. The person is
+/// nearer the microphone than the speaker's echo is. (One run in seven lost
+/// the word at Kokoro's own level, so the recogniser heard nothing.)
+pub(crate) fn trimmed_and_scaled(word: &[i16]) -> Vec<i16> {
+    let loud = |s: &i16| s.unsigned_abs() > 1_000;
+    let first = word.iter().position(loud).unwrap_or(0);
+    let first = first.saturating_sub(LEAD_IN_SAMPLES);
+    let last = word.iter().rposition(loud).unwrap_or(word.len() - 1);
+    let word = &word[first..=last];
+    let peak = word.iter().map(|s| i32::from(*s).abs()).max().unwrap_or(1);
+    word.iter()
+        .map(|s| (i32::from(*s) * 20_000 / peak) as i16)
+        .collect()
+}
+
 /// The seconds since `start`, for the log.
 fn at(start: Instant) -> String {
     format!("{:5.1}s", start.elapsed().as_secs_f32())
@@ -994,8 +1225,22 @@ pub(crate) struct RealModels {
     heard: Arc<Mutex<Vec<String>>>,
 }
 
+/// The Piper voice of the models folder that the joined voice path speaks
+/// with. The server's own default voice (`amy`) is not in the models folder.
+pub(crate) const JOINED_PIPER_VOICE: &str = "en_US-ljspeech-medium";
+
 impl RealModels {
     pub(crate) fn load() -> Self {
+        Self::load_engines(false)
+    }
+
+    /// The engines of the joined voice path: Moonshine, Silero, a Piper voice
+    /// for the speech, and the real CAM++ speaker matcher.
+    pub(crate) fn load_joined() -> Self {
+        Self::load_engines(true)
+    }
+
+    fn load_engines(joined: bool) -> Self {
         let models = PathBuf::from(
             std::env::var_os("HEEM_VOICE_MODELS")
                 .expect("set HEEM_VOICE_MODELS (see crates/voice/README.md)"),
@@ -1009,14 +1254,39 @@ impl RealModels {
             16_000,
         ));
         let heard = Arc::new(Mutex::new(Vec::new()));
-        let kokoro = KokoroVoice::load(&models.join("kokoro-en-v0_19"), "af_bella").unwrap();
+        let (text_to_speech, speaker_matcher): (Arc<dyn TextToSpeech>, Arc<dyn SpeakerMatcher>) =
+            if joined {
+                let piper = models
+                    .join("piper")
+                    .join(format!("{JOINED_PIPER_VOICE}.onnx"));
+                let campplus =
+                    models.join("3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx");
+                (
+                    Arc::new(LocalTextToSpeech::new(&piper).unwrap_or_else(|error| {
+                        panic!("cannot load the Piper voice {}: {error:?}", piper.display())
+                    })),
+                    Arc::new(LocalSpeakerMatcher::new(&campplus).unwrap_or_else(|error| {
+                        panic!(
+                            "cannot load the speaker model {}: {error:?}",
+                            campplus.display()
+                        )
+                    })),
+                )
+            } else {
+                let kokoro =
+                    KokoroVoice::load(&models.join("kokoro-en-v0_19"), "af_bella").unwrap();
+                (
+                    Arc::new(LocalTextToSpeech::with_kokoro(kokoro)),
+                    Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+                )
+            };
         let engines = VoiceEngines {
             speech_to_text: Arc::new(NotingStt {
                 inner: LocalSpeechToText::new(&moonshine, &silero).unwrap(),
                 heard: heard.clone(),
             }),
-            text_to_speech: Arc::new(LocalTextToSpeech::with_kokoro(kokoro)),
-            speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+            text_to_speech,
+            speaker_matcher,
             speech_gate: Arc::new(move || {
                 Box::new(SpeechDetector::new(&silero).expect("the speech gate loads"))
             }),
@@ -1026,6 +1296,23 @@ impl RealModels {
             recording,
             engines,
             heard,
+        }
+    }
+
+    /// A script with this wake phrase, the assistant's shipped figure and the
+    /// scripted answers, on these engines.
+    pub(crate) fn script_with(
+        self,
+        wake_phrase: &str,
+        figure: Option<&str>,
+        answers: Vec<Vec<AiEvent>>,
+    ) -> Script {
+        Script {
+            wake_phrase: wake_phrase.to_string(),
+            figure: figure.map(str::to_string),
+            answers,
+            engines: self.engines,
+            heard: self.heard,
         }
     }
 
@@ -1060,7 +1347,8 @@ impl RealModels {
         ];
         all.truncate(answers);
         Script {
-            wake_phrase: "After early nightfall",
+            wake_phrase: "After early nightfall".to_string(),
+            figure: None,
             answers: all,
             engines: self.engines,
             heard: self.heard,
@@ -1082,20 +1370,7 @@ async fn recorded_speech_wakes_it_the_echo_does_not_and_stop_interrupts() {
     let recording = real.recording.clone();
     // Moonshine hears this voice's "Stop." as "Stop" (the server acts on a
     // lone "stop"); it hears am_adam's as "Stop it".
-    let stop = speak_with(&models, "am_michael", "Stop.");
-    // Without the quiet before and after the word.
-    let loud = |s: &i16| s.unsigned_abs() > 1_000;
-    let first = stop.iter().position(loud).unwrap_or(0);
-    let last = stop.iter().rposition(loud).unwrap_or(stop.len() - 1);
-    // The person is nearer the microphone than the speaker's echo is: scale
-    // the word to a clear level. (One run in seven lost the word at Kokoro's
-    // own level, so the recogniser heard nothing.)
-    let stop = &stop[first..=last];
-    let peak = stop.iter().map(|s| i32::from(*s).abs()).max().unwrap_or(1);
-    let stop: Vec<i16> = stop
-        .iter()
-        .map(|s| (i32::from(*s) * 20_000 / peak) as i16)
-        .collect();
+    let stop = trimmed_and_scaled(&speak_with(&models, "am_michael", "Stop."));
     eprintln!(
         "recording {:.1}s, stop {:.1}s",
         recording.len() as f32 / 16_000.0,

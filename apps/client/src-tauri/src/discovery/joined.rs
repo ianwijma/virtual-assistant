@@ -76,6 +76,25 @@ impl Ui {
         }
     }
 
+    /// Wait for one of two messages: the answer, or the refusal.
+    pub(crate) async fn expect_either<A: Message, B: Message>(
+        &mut self,
+        limit: Duration,
+    ) -> Result<A, B> {
+        loop {
+            let envelope = tokio::time::timeout(limit, self.received.recv())
+                .await
+                .unwrap_or_else(|_| panic!("no {} or {} in time", A::TYPE, B::TYPE))
+                .unwrap_or_else(|| panic!("the connection closed before {}", A::TYPE));
+            if let Some(decoded) = envelope.decode::<A>() {
+                return Ok(decoded.expect("the body fits"));
+            }
+            if let Some(decoded) = envelope.decode::<B>() {
+                return Err(decoded.expect("the body fits"));
+            }
+        }
+    }
+
     pub(crate) async fn ask<M: Message>(&mut self, kind: &str, body: Value) -> M {
         let id = self.send(kind, body).await;
         let (answer, envelope) = self.expect::<M>().await;

@@ -2220,6 +2220,7 @@ dependencies = [
  "futures-timer",
  "heem-bridge",
  "heem-core",
+ "heem-figure",
  "heem-protocol",
  "heem-server",
  "heem-voice",

@@ -121,6 +121,10 @@ Not taken over:
 - **The echo test uses synthesised speech in place of recordings:** one
   voice as the answer the device plays and a second voice saying "stop".
   Recordings are not kept in the repository.
+- **The joined voice test uses the owner's own recordings.** They stay
+  on the development machine, outside the repository, and are found
+  through `HEEM_VOICE_RECORDINGS`. See
+  [the joined voice test](../../../../apps/server/tests/joined_voice/README.md).
 
 Measured in simulation, with recorded human "stop" clips (Speech
 Commands) mixed into the echo of an answer: the stop listener hears the
@@ -156,7 +160,9 @@ is considered after that.
   nothing after it, the device stays Listening for the request. When
   nothing is said within that time, the server's voice start-up ends it
   and the summoner logs a false wake. The time is a setting of the
-  assistant, 8 seconds by default. See [assistants](assistants.md#settings-of-an-assistant).
+  assistant, 8 seconds by default. A request begun within that time is
+  heard to its end: the wait ends at the listening time or 30 seconds
+  after the speech began, whichever is later. See [assistants](assistants.md#settings-of-an-assistant).
 - **"Stop" while the device speaks.** While the device speaks, short
   speech is also recognised. It interrupts at once only when the whole
   utterance is exactly a stop word ("stop"); other speech interrupts by

@@ -1,6 +1,7 @@
 //! Starting the server: its data folder, certificates, vault and listeners.
 
 mod approvals;
+mod lone_wake;
 mod notifications;
 mod routes;
 mod speech;
@@ -28,7 +29,7 @@ pub use notifications::NOTIFICATION_ROUTING_RULES_SETTING;
 pub use routes::{http_router, https_router};
 pub use state::AppState;
 pub use voice::WAKE_WORD_SENSITIVITY_SETTING;
-pub use voice_session::{SummonerCheck, VoiceEngines, VoiceWiring};
+pub use voice_session::{SummonerCheck, VoiceEngines, VoiceWiring, is_stop_word};
 
 use crate::db::Database;
 use crate::settings::SqliteSettingStore;
