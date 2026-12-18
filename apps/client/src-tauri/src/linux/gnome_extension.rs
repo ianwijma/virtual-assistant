@@ -79,6 +79,80 @@ pub fn install_extension() -> Result<ExtensionInstall, String> {
     })
 }
 
+/// On GNOME, installs and enables the extension when it is missing or older
+/// than the one built into this client. Runs on its own thread, logs one line
+/// with the result, and never fails the app. For the setup of the app to call.
+pub fn install_at_start() {
+    if !is_gnome_session() {
+        return;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("gnome-extension-install".into())
+        .spawn(|| eprintln!("heem: {}", install_if_outdated()));
+    if let Err(error) = spawned {
+        eprintln!("heem: the GNOME extension check could not start: {error}");
+    }
+}
+
+fn is_gnome_session() -> bool {
+    std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktops| {
+        desktops
+            .split(':')
+            .any(|name| name.eq_ignore_ascii_case("GNOME"))
+    })
+}
+
+/// The one log line of `install_at_start`.
+fn install_if_outdated() -> String {
+    let Some(major) = shell_major_version() else {
+        return "GNOME extension: GNOME Shell was not found, nothing installed".into();
+    };
+    let build = ExtensionBuild::for_shell_version(major);
+    let embedded = embedded_version(build);
+    let installed = extensions_folder()
+        .ok()
+        .and_then(|folder| installed_version(&folder.join(EXTENSION_UUID)));
+    if !needs_install(installed, embedded) {
+        return format!("GNOME extension: version {embedded} is already installed");
+    }
+    match install_extension() {
+        Ok(install) if install.enabled => format!(
+            "GNOME extension: installed version {embedded} and enabled it, log out and in once to load it ({})",
+            install.folder.display()
+        ),
+        Ok(install) => format!(
+            "GNOME extension: installed version {embedded} but could not enable it ({})",
+            install.folder.display()
+        ),
+        Err(error) => format!("GNOME extension: install failed: {error}"),
+    }
+}
+
+/// Whether the installed extension (None when missing or unreadable) is
+/// older than the embedded one.
+fn needs_install(installed: Option<u32>, embedded: u32) -> bool {
+    installed.is_none_or(|installed| installed < embedded)
+}
+
+/// The `version` of the build inside this client; 0 when it has none.
+fn embedded_version(build: ExtensionBuild) -> u32 {
+    EXTENSION_FILES
+        .get_file(format!("{}/metadata.json", build.folder_name()))
+        .and_then(|file| file.contents_utf8())
+        .and_then(parse_metadata_version)
+        .unwrap_or(0)
+}
+
+/// The `version` in the `metadata.json` of an installed extension folder.
+fn installed_version(folder: &Path) -> Option<u32> {
+    parse_metadata_version(&std::fs::read_to_string(folder.join("metadata.json")).ok()?)
+}
+
+fn parse_metadata_version(metadata: &str) -> Option<u32> {
+    let value: serde_json::Value = serde_json::from_str(metadata).ok()?;
+    u32::try_from(value.get("version")?.as_u64()?).ok()
+}
+
 /// The major version of the installed GNOME Shell, from `gnome-shell --version`.
 pub fn shell_major_version() -> Option<u32> {
     let output = Command::new("gnome-shell").arg("--version").output().ok()?;
@@ -188,6 +262,32 @@ mod tests {
         assert_eq!(parse_shell_major_version("GNOME Shell 50.1\n"), Some(50));
         assert_eq!(parse_shell_major_version("GNOME Shell 42.9\n"), Some(42));
         assert_eq!(parse_shell_major_version(""), None);
+    }
+
+    #[test]
+    fn only_a_missing_or_older_extension_is_installed() {
+        assert!(needs_install(None, 1));
+        assert!(needs_install(Some(1), 2));
+        assert!(!needs_install(Some(2), 2));
+        assert!(!needs_install(Some(3), 2));
+        assert_eq!(parse_metadata_version(r#"{"version": 4}"#), Some(4));
+        assert_eq!(parse_metadata_version(r#"{"name": "x"}"#), None);
+        assert!(embedded_version(ExtensionBuild::Esm) >= 1);
+        assert!(embedded_version(ExtensionBuild::Legacy) >= 1);
+    }
+
+    /// Writes into XDG_DATA_HOME and the gsettings of the session it runs in:
+    /// run it only with both pointed at a throwaway folder (see the report of
+    /// `scripts/linux-glue/gnome-extension-proof.sh`).
+    #[test]
+    #[ignore = "writes to XDG_DATA_HOME and gsettings: run in an isolated session"]
+    fn the_install_at_start_installs_then_leaves_it_alone() {
+        let first = install_if_outdated();
+        println!("{first}");
+        assert!(first.contains("installed version"), "{first}");
+        let second = install_if_outdated();
+        println!("{second}");
+        assert!(second.contains("already installed"), "{second}");
     }
 
     #[test]
