@@ -13,6 +13,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import app.heem.client.light.HeemLight
+import app.heem.client.light.RoomLight
 
 // The app draws behind the status bar and the navigation bar (edge to edge).
 // Two things keep it usable:
@@ -91,6 +93,7 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     this.webView = webView
     applyInsets()
+    webView.addJavascriptInterface(HeemLight(RoomLight(this)), "HeemLight")
   }
 
   // Runs now, and at the start of every later page load.
