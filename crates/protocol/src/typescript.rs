@@ -485,6 +485,10 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DevicePersonPhoto>();
     o.message::<device_copy::DeviceFigurePackageRead>();
     o.message::<device_copy::DeviceFigurePackage>();
+    o.message::<device_copy::DeviceRoomLightReadingSave>();
+    o.message::<device_copy::DeviceRoomLightReadingsRead>();
+    o.plain::<device_copy::DeviceRoomLightHourlyReading>();
+    o.message::<device_copy::DeviceRoomLightReadings>();
     // Admin logs.
     o.plain::<admin_logs::LogFilter>();
     o.plain::<admin_logs::LogPagePosition>();

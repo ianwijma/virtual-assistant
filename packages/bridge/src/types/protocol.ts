@@ -4012,6 +4012,34 @@ package_hash?: string,
  */
 package_base64?: string, };
 
+export type DeviceRoomLightReadingSave = { 
+/**
+ * The light now, in lux.
+ */
+lux: number, };
+
+export type DeviceRoomLightReadingsRead = Record<string, never>;
+
+export type DeviceRoomLightHourlyReading = { 
+/**
+ * The start of the hour, in milliseconds since the epoch.
+ */
+reading_hour_start_ms: number, 
+/**
+ * The lowest reading of the hour, in lux.
+ */
+lowest_lux: number, 
+/**
+ * The highest reading of the hour, in lux.
+ */
+highest_lux: number, };
+
+export type DeviceRoomLightReadings = { 
+/**
+ * One entry per hour with a reading.
+ */
+readings: Array<DeviceRoomLightHourlyReading>, };
+
 export type LogFilter = { 
 /**
  * Only entries at or after this time.
@@ -4760,6 +4788,9 @@ export type Messages = {
   "device_copy.person_photo": DevicePersonPhoto,
   "device_copy.figure_package_read": DeviceFigurePackageRead,
   "device_copy.figure_package": DeviceFigurePackage,
+  "device_copy.room_light_reading_save": DeviceRoomLightReadingSave,
+  "device_copy.room_light_readings_read": DeviceRoomLightReadingsRead,
+  "device_copy.room_light_readings": DeviceRoomLightReadings,
   "logs.list_timelines": ListRequestTimelines,
   "logs.timelines": RequestTimelinesListed,
   "logs.list_summoning": ListSummoningDecisions,
