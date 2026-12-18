@@ -6,6 +6,8 @@
 //! Requests are sent as one JSON object a line, without a `jsonrpc` field.
 //! Unknown fields are ignored on the way in.
 
+use std::path::Path;
+
 use heem_core::ports::conversation_backend::{BackendEvent, OpenConversation, TurnEndReason};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -25,41 +27,81 @@ pub(super) struct ThreadParams<'a> {
     base_instructions: &'a str,
     /// Nothing is asked of a person: Codex never waits for an approval.
     approval_policy: &'static str,
-    /// Codex's own tools can only read. Our tools come through the tool server.
+    /// Nothing may be written, should a tool of Codex's own be left that
+    /// has no setting to switch it off.
     sandbox: &'static str,
+    /// An empty folder, so no project's settings or instruction files are
+    /// found.
+    cwd: &'a Path,
     config: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     exclude_turns: Option<bool>,
 }
 
 impl<'a> ThreadParams<'a> {
-    /// A new thread, or the one of `thread_id` when it is given.
-    pub(super) fn new(open: &'a OpenConversation, thread_id: Option<&'a str>) -> Self {
+    /// A new thread, or the one of `thread_id` when it is given, run in the
+    /// empty folder `cwd`.
+    pub(super) fn new(
+        open: &'a OpenConversation,
+        thread_id: Option<&'a str>,
+        cwd: &'a Path,
+    ) -> Self {
+        let mut config = vendor_features_off();
         // The key goes in a header, in this message on the process's input,
         // never in the arguments of the process.
-        let config = match &open.tool_server {
-            Some(access) => json!({
-                "mcp_servers": {
-                    TOOL_SERVER_NAME: {
-                        "url": access.url,
-                        "http_headers": {
-                            "Authorization": format!("Bearer {}", access.conversation_key),
-                        },
+        if let Some(access) = &open.tool_server {
+            config["mcp_servers"] = json!({
+                TOOL_SERVER_NAME: {
+                    "url": access.url,
+                    "http_headers": {
+                        "Authorization": format!("Bearer {}", access.conversation_key),
                     },
                 },
-            }),
-            None => json!({}),
-        };
+            });
+        }
         Self {
             thread_id,
             model: Some(open.model_name.as_str()).filter(|name| !name.is_empty()),
             base_instructions: &open.prompt,
             approval_policy: "never",
             sandbox: "read-only",
+            cwd,
             config,
             exclude_turns: thread_id.map(|_| false),
         }
     }
+}
+
+/// The settings of 0.174.0 that switch off Codex's own features: its own
+/// tools (shell, command runner, image viewing and making, web search,
+/// agents, apps, plugins, sleep, goals, tool suggestions, browser and
+/// computer use), its hooks and memory, the loading of instruction files
+/// (`AGENTS.md` and the like) and skills' instructions. Each name was
+/// checked against the version: Codex warns about a setting it does not
+/// know. Its patch tool has no setting; the read-only sandbox keeps it from
+/// writing.
+fn vendor_features_off() -> Value {
+    json!({
+        "features": {
+            "shell_tool": false,
+            "unified_exec": false,
+            "view_image": false,
+            "image_generation": false,
+            "multi_agent": false,
+            "apps": false,
+            "plugins": false,
+            "hooks": false,
+            "memories": false,
+            "browser_use": false,
+            "computer_use": false,
+            "goals": false,
+            "tool_suggest": false,
+            "sleep_tool": false,
+        },
+        "web_search": "disabled",
+        "project_doc_max_bytes": 0,
+        "skills": { "include_instructions": false },
+    })
 }
 
 /// The parameters of `turn/start`.
@@ -186,7 +228,7 @@ struct TokenCounts {
 /// Notifications that do not matter, and ones that do not parse, give
 /// nothing. A tool call is one of the tools served by our tool server (or
 /// one the client gave); Codex's own commands and file changes are not
-/// shown, since its own tools are read only.
+/// shown, since its own tools are switched off.
 pub(super) fn map_notification(method: &str, params: &Value) -> Mapped {
     match method {
         "turn/started" => match TurnParams::deserialize(params) {

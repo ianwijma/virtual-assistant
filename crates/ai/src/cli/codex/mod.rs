@@ -6,10 +6,16 @@
 //! Add to a turn, copy and answer refuse until a part needs them.
 //!
 //! One lock owns the process handle and its state (idle, in use, closing)
-//! and the conversations. A turn is carried by a task of its own, so a
-//! dropped stream does not leave it half over, and a turn's stream ends
-//! exactly once: with the vendor's end, or with a `Failed` end when the
-//! process dies.
+//! and the conversations. The process itself is owned by one task (see
+//! `rpc`). A turn is carried by a task of its own, so a dropped stream
+//! does not leave it half over, and a turn's stream ends exactly once:
+//! with the vendor's end, or with a `Failed` end when the process dies or
+//! stays silent too long. A new process starts only once the old one is
+//! reaped.
+//!
+//! Every thread runs in one empty folder under the tool's home, with
+//! Codex's own tools, instruction files and memory switched off (see
+//! `wire`).
 
 mod rpc;
 #[cfg(test)]
@@ -31,11 +37,16 @@ use rpc::{Notification, Rpc};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::process::Command;
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::{Mutex, mpsc, watch};
 use wire::{ThreadParams, ThreadResponse, TurnStartParams, TurnStartResponse};
 
 /// How long the process may stay unused before it is closed.
 const IDLE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+/// The longest a turn may go without a line from the process. After that
+/// the turn fails and the process is closed.
+const TURN_SILENCE_LIMIT: Duration = Duration::from_secs(5 * 60);
+/// The empty folder under the tool's home that every thread runs in.
+const WORK_FOLDER: &str = "workspace";
 /// How long `--version` and `login status` may take.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -50,6 +61,8 @@ pub struct CodexConfig {
     pub home_dir: PathBuf,
     /// How long the process may stay unused. The default is 10 minutes.
     pub idle_timeout: Duration,
+    /// How long a turn may go without a line. The default is 5 minutes.
+    pub turn_silence_limit: Duration,
 }
 
 impl CodexConfig {
@@ -58,6 +71,17 @@ impl CodexConfig {
             binary_path,
             home_dir,
             idle_timeout: IDLE_TIMEOUT,
+            turn_silence_limit: TURN_SILENCE_LIMIT,
+        }
+    }
+
+    /// The empty folder the threads run in: under the tool's home, or under
+    /// the system's temporary folder for a manual run.
+    fn work_dir(&self) -> PathBuf {
+        if self.home_dir.as_os_str().is_empty() {
+            std::env::temp_dir().join("heem-codex").join(WORK_FOLDER)
+        } else {
+            self.home_dir.join(WORK_FOLDER)
         }
     }
 }
@@ -109,6 +133,8 @@ impl Server {
 /// The turn that runs in a conversation.
 struct RunningTurn {
     turn_id: String,
+    /// Turns true, or closes, once the turn's stream has ended.
+    ended: watch::Receiver<bool>,
 }
 
 /// One open conversation: a thread of Codex.
@@ -119,6 +145,8 @@ struct Conversation {
     /// The ids of the turns so far, oldest first.
     turn_ids: Vec<String>,
     running: Option<RunningTurn>,
+    /// It is being closed and takes no new work.
+    closing: bool,
 }
 
 #[derive(Default)]
@@ -173,15 +201,24 @@ impl CodexBackend {
             .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
-    /// The running process, started when there is none.
+    /// The running process, started when there is none. A process that is
+    /// ending is waited for until it is reaped, before another starts.
     async fn ensure_server(&self, inner: &mut Inner) -> Result<(Arc<Rpc>, u64), PortError> {
-        if let Some(server) = &inner.server
-            && !matches!(server.state, ServerState::Closing)
-            && server.rpc.is_alive()
-        {
-            return Ok((server.rpc.clone(), server.generation));
+        if let Some(server) = &inner.server {
+            if !matches!(server.state, ServerState::Closing) && server.rpc.is_alive() {
+                return Ok((server.rpc.clone(), server.generation));
+            }
+            let old = server.rpc.clone();
+            old.kill();
+            old.reaped().await;
+            inner.server = None;
         }
-        let rpc = Rpc::start(&self.config.binary_path, &self.config.home_dir)?;
+        let rpc = Rpc::start(rpc::Launch {
+            binary_path: &self.config.binary_path,
+            home_dir: &self.config.home_dir,
+            work_dir: &self.config.work_dir(),
+            silence_limit: self.config.turn_silence_limit,
+        })?;
         let hello = rpc
             .request(
                 "initialize",
@@ -190,6 +227,7 @@ impl CodexBackend {
             .await;
         if let Err(error) = hello {
             rpc.kill();
+            rpc.reaped().await;
             return Err(error);
         }
         rpc.notify("initialized");
@@ -218,15 +256,20 @@ impl CodexBackend {
 
     /// The process, with the thread of a conversation loaded in it.
     async fn ready(&self, inner: &mut Inner, key: &str) -> Result<(Arc<Rpc>, u64), PortError> {
-        if !inner.conversations.contains_key(key) {
-            return Err(PortError::not_found("no such conversation"));
+        match inner.conversations.get(key) {
+            None => return Err(PortError::not_found("no such conversation")),
+            Some(conversation) if conversation.closing => {
+                return Err(PortError::refused("the conversation is closing"));
+            }
+            Some(_) => {}
         }
         let (rpc, generation) = self.ensure_server(inner).await?;
+        let work_dir = self.config.work_dir();
         let conversation = inner.conversations.get_mut(key).expect("checked above");
         if conversation.loaded_in != generation {
             // A new process starts with no thread loaded: it reads it from
             // Codex's own home.
-            let params = ThreadParams::new(&conversation.open, Some(key));
+            let params = ThreadParams::new(&conversation.open, Some(key), &work_dir);
             let response: ThreadResponse =
                 parse(rpc.request("thread/resume", params).await?, "thread/resume")?;
             conversation.turn_ids = response
@@ -247,9 +290,9 @@ fn parse<T: DeserializeOwned>(value: Value, method: &str) -> Result<T, PortError
         .map_err(|error| PortError::other(format!("Codex gave an unreadable {method}: {error}")))
 }
 
-/// Once a process has ended, forget it.
+/// Once a process has ended and was reaped, forget it.
 async fn forget_when_ended(inner: Arc<Mutex<Inner>>, rpc: Arc<Rpc>, generation: u64) {
-    rpc.exited().await;
+    rpc.reaped().await;
     let mut inner = inner.lock().await;
     if inner.server_of(generation).is_some() {
         inner.server = None;
@@ -286,6 +329,8 @@ struct TurnTask {
     generation: u64,
     key: String,
     turn_id: String,
+    /// Set once the stream has ended.
+    ended: watch::Sender<bool>,
 }
 
 impl TurnTask {
@@ -299,8 +344,9 @@ impl TurnTask {
     ) {
         let _ = out.send(BackendEvent::SessionId(self.key.clone()));
         let reason = loop {
+            // The channel closes only once the process was reaped.
             let Some(note) = notes.recv().await else {
-                break TurnEndReason::Failed("Codex stopped".to_string());
+                break TurnEndReason::Failed(self.rpc.ending());
             };
             let mapped = wire::map_notification(&note.method, &note.params);
             if mapped
@@ -319,6 +365,7 @@ impl TurnTask {
         };
         self.tidy().await;
         let _ = out.send(BackendEvent::TurnEnded { reason });
+        let _ = self.ended.send(true);
     }
 
     /// The turn is over: free the conversation and the process.
@@ -372,20 +419,34 @@ impl ConversationBackend for CodexBackend {
 
     async fn open(&self, open: OpenConversation) -> Result<BackendConversationId, PortError> {
         let mut inner = self.inner.lock().await;
+        // A second open of the same thread would replace what is known of
+        // it here, while Codex may keep the first one's tool server key.
+        if let Some(session) = open.resume_session.as_deref()
+            && inner.conversations.contains_key(session)
+        {
+            return Err(PortError::refused("this conversation is already open"));
+        }
         let (rpc, generation) = self.ensure_server(&mut inner).await?;
+        let work_dir = self.config.work_dir();
         let response: ThreadResponse = match open.resume_session.as_deref() {
             Some(session) => parse(
-                rpc.request("thread/resume", ThreadParams::new(&open, Some(session)))
-                    .await?,
+                rpc.request(
+                    "thread/resume",
+                    ThreadParams::new(&open, Some(session), &work_dir),
+                )
+                .await?,
                 "thread/resume",
             )?,
             None => parse(
-                rpc.request("thread/start", ThreadParams::new(&open, None))
+                rpc.request("thread/start", ThreadParams::new(&open, None, &work_dir))
                     .await?,
                 "thread/start",
             )?,
         };
         let key = response.thread.id;
+        if inner.conversations.contains_key(&key) {
+            return Err(PortError::refused("this conversation is already open"));
+        }
         inner.conversations.insert(
             key.clone(),
             Conversation {
@@ -398,6 +459,7 @@ impl ConversationBackend for CodexBackend {
                     .map(|turn| turn.id)
                     .collect(),
                 running: None,
+                closing: false,
             },
         );
         if let Some(server) = inner.server_of(generation) {
@@ -435,9 +497,11 @@ impl ConversationBackend for CodexBackend {
                 return Err(error);
             }
         };
+        let (ended, ended_receiver) = watch::channel(false);
         let conversation = inner.conversations.get_mut(&key).expect("ready checked it");
         conversation.running = Some(RunningTurn {
             turn_id: turn_id.clone(),
+            ended: ended_receiver,
         });
         conversation.turn_ids.push(turn_id.clone());
         if let Some(server) = inner.server_of(generation) {
@@ -451,6 +515,7 @@ impl ConversationBackend for CodexBackend {
             generation,
             key,
             turn_id,
+            ended,
         };
         tokio::spawn(task.run(notes, out));
         Ok(boxed(futures::stream::unfold(events, |mut events| async {
@@ -550,6 +615,41 @@ impl ConversationBackend for CodexBackend {
     }
 
     async fn close(&self, conversation: &BackendConversationId) {
+        // A running turn is interrupted and its stream ended first, so
+        // Codex is not left with a turn nobody follows.
+        let running_turn = {
+            let inner = &mut *self.inner.lock().await;
+            let Some(known) = inner.conversations.get_mut(&conversation.0) else {
+                return;
+            };
+            if known.closing {
+                return;
+            }
+            known.closing = true;
+            let running = known
+                .running
+                .as_ref()
+                .map(|running| (running.turn_id.clone(), running.ended.clone()));
+            let server = inner
+                .server
+                .as_ref()
+                .filter(|server| server.generation == known.loaded_in && server.rpc.is_alive());
+            if let (Some((turn_id, _)), Some(server)) = (&running, server) {
+                // The turn then ends with the vendor's "interrupted". If
+                // Codex does not answer, the silence limit ends it.
+                let _ = server
+                    .rpc
+                    .request(
+                        "turn/interrupt",
+                        json!({"threadId": conversation.0, "turnId": turn_id}),
+                    )
+                    .await;
+            }
+            running.map(|(_, ended)| ended)
+        };
+        if let Some(mut ended) = running_turn {
+            let _ = ended.wait_for(|ended| *ended).await;
+        }
         let mut inner = self.inner.lock().await;
         let Some(known) = inner.conversations.remove(&conversation.0) else {
             return;

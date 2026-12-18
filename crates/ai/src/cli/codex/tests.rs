@@ -68,16 +68,32 @@ fn a_tool_call_becomes_a_start_and_a_done_and_a_failed_turn_says_why() {
     assert_eq!(end, Some(TurnEndReason::Failed("rate limited".to_string())));
 }
 
-/// A backend over the stand-in, with a home folder of its own.
-fn fake_backend(dir: &Path, idle_timeout: Duration) -> CodexBackend {
+/// The settings of a backend over the stand-in, with a home folder of its
+/// own.
+fn fake_config(dir: &Path) -> CodexConfig {
     let binary = dir.join("codex");
     std::fs::write(&binary, include_str!("fixtures/fake_codex.sh")).unwrap();
     std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
     let home = dir.join("home");
     std::fs::create_dir_all(&home).unwrap();
-    let mut config = CodexConfig::new(binary, home);
+    CodexConfig::new(binary, home)
+}
+
+fn fake_backend(dir: &Path, idle_timeout: Duration) -> CodexBackend {
+    let mut config = fake_config(dir);
     config.idle_timeout = idle_timeout;
     CodexBackend::new(config)
+}
+
+fn turn_end(reason: TurnEndReason) -> BackendEvent {
+    BackendEvent::TurnEnded { reason }
+}
+
+fn ends_of(events: &[BackendEvent]) -> usize {
+    events
+        .iter()
+        .filter(|event| matches!(event, BackendEvent::TurnEnded { .. }))
+        .count()
 }
 
 fn open_request() -> OpenConversation {
@@ -156,6 +172,11 @@ async fn a_turn_runs_against_a_fake_app_server_and_the_rest_works() {
         .unwrap();
     let log = std::fs::read_to_string(home.join("log")).unwrap();
     assert!(log.contains(r#""beforeTurnId":"turn-2""#), "{log}");
+    // The thread runs in the empty folder, with Codex's own features off.
+    let cwd = format!(r#""cwd":"{}""#, home.join("workspace").display());
+    assert!(log.contains(&cwd), "{log}");
+    assert!(log.contains(r#""shell_tool":false"#), "{log}");
+    assert!(log.contains(r#""project_doc_max_bytes":0"#), "{log}");
     let missing = backend
         .throw_away(&conversation, TurnMark { turn_index: 5 })
         .await
@@ -215,6 +236,75 @@ async fn an_idle_process_is_closed_and_the_next_turn_starts_a_new_one() {
     );
 }
 
+#[tokio::test]
+async fn a_second_open_of_an_open_thread_is_refused_before_any_resume() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = fake_backend(dir.path(), Duration::from_secs(600));
+    let conversation = backend.open(open_request()).await.unwrap();
+    let again = OpenConversation {
+        resume_session: Some(conversation.0.clone()),
+        ..open_request()
+    };
+    let refused = backend.open(again).await.unwrap_err();
+    assert_eq!(refused.kind, PortErrorKind::Refused);
+    let log = std::fs::read_to_string(dir.path().join("home/log")).unwrap();
+    assert!(!log.contains("thread/resume"), "{log}");
+}
+
+#[tokio::test]
+async fn closing_during_a_turn_interrupts_it_and_ends_its_stream_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = fake_backend(dir.path(), Duration::from_secs(600));
+    let conversation = backend.open(open_request()).await.unwrap();
+    let stream = backend
+        .start_turn(
+            &conversation,
+            TurnInput {
+                text: "hang".to_string(),
+            },
+        )
+        .await
+        .unwrap();
+    backend.close(&conversation).await;
+    let events: Vec<BackendEvent> = stream.collect().await;
+    assert_eq!(ends_of(&events), 1, "{events:?}");
+    assert_eq!(events.last(), Some(&turn_end(TurnEndReason::Interrupted)));
+    let log = std::fs::read_to_string(dir.path().join("home/log")).unwrap();
+    let interrupt = log.find("turn/interrupt").expect("interrupted");
+    let unsubscribe = log.find("thread/unsubscribe").expect("unsubscribed");
+    assert!(interrupt < unsubscribe, "{log}");
+}
+
+#[tokio::test]
+async fn a_turn_end_written_just_before_the_process_exits_is_delivered() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = fake_backend(dir.path(), Duration::from_secs(600));
+    let conversation = backend.open(open_request()).await.unwrap();
+    for _ in 0..3 {
+        let events = run_turn(&backend, &conversation, "answer and exit").await;
+        assert_eq!(events.last(), Some(&turn_end(TurnEndReason::Done)));
+    }
+}
+
+#[tokio::test]
+async fn a_silent_process_fails_the_turn_and_is_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = fake_config(dir.path());
+    config.turn_silence_limit = Duration::from_millis(300);
+    let backend = CodexBackend::new(config);
+    let conversation = backend.open(open_request()).await.unwrap();
+    let events = run_turn(&backend, &conversation, "hang").await;
+    assert_eq!(ends_of(&events), 1, "{events:?}");
+    assert_eq!(
+        events.last(),
+        Some(&turn_end(TurnEndReason::Failed(
+            "Codex went silent".to_string()
+        )))
+    );
+    let events = run_turn(&backend, &conversation, "hi").await;
+    assert_eq!(events.last(), Some(&turn_end(TurnEndReason::Done)));
+}
+
 /// A real turn with the installed `codex` (0.174.0). It uses the account
 /// that is signed in, in the `CODEX_HOME` of the shell. Run it by hand:
 /// `cargo nextest run -p heem-ai --run-ignored ignored-only codex`.
@@ -226,7 +316,7 @@ async fn a_real_codex_answers_a_turn() {
     assert!(check.signed_in, "codex is not signed in");
     let conversation = backend
         .open(OpenConversation {
-            prompt: "Answer in at most five words.".to_string(),
+            prompt: "Answer briefly.".to_string(),
             model_name: std::env::var("HEEM_CODEX_MODEL").unwrap_or_default(),
             tools: Vec::new(),
             tool_server: None,
@@ -234,7 +324,14 @@ async fn a_real_codex_answers_a_turn() {
         })
         .await
         .unwrap();
-    let events = run_turn(&backend, &conversation, "Say hello").await;
+    println!("thread: {}", conversation.0);
+    // The answer shows which of Codex's own tools are still on.
+    let events = run_turn(
+        &backend,
+        &conversation,
+        "Name every tool you can call, or say none.",
+    )
+    .await;
     let text: String = events
         .iter()
         .filter_map(|event| match event {
