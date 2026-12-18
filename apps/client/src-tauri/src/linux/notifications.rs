@@ -437,15 +437,23 @@ static SESSION: Mutex<Connections> = Mutex::new(Connections {
 /// Start the notification service on the app's async runtime. For the app's
 /// setup to call once.
 pub fn start() {
-    let (forwarded, to_send) = unbounded();
-    let service = NotificationService::new(forwarded);
-    if SERVICE.set(service.clone()).is_err() {
+    // On KDE Plasma the app captures nothing (decision 1798): it never claims
+    // the name, so a plasmashell restart cannot leave it holding it.
+    if std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| desktop.contains("KDE")) {
+        eprintln!("heem: on KDE Plasma desktop notifications are not captured");
         return;
     }
-    // The relay may have signed in before this runs: take its state now. An
-    // event after the service is set updates it as usual.
-    let already_signed_in = lock(&SESSION).signed_in.is_some();
-    service.set_signed_in(already_signed_in);
+    let (forwarded, to_send) = unbounded();
+    let service = NotificationService::new(forwarded);
+    {
+        // The relay may have signed in before this runs: take its state under
+        // the lock `on_session_event` uses, so an older state never wins.
+        let connections = lock(&SESSION);
+        if SERVICE.set(service.clone()).is_err() {
+            return;
+        }
+        service.set_signed_in(connections.signed_in.is_some());
+    }
     tauri::async_runtime::spawn(send_to_server(to_send));
     tauri::async_runtime::spawn(async move {
         if let Err(error) = service.serve().await {
@@ -484,7 +492,7 @@ async fn send_to_server(mut to_send: UnboundedReceiver<NotificationForwarded>) {
 
 /// Keep the connection the notifications go out on.
 pub fn on_session_event(event: &SessionEvent) {
-    let signed_in = {
+    {
         let mut connections = lock(&SESSION);
         match event {
             SessionEvent::Started(sender) => {
@@ -499,10 +507,10 @@ pub fn on_session_event(event: &SessionEvent) {
                 }
             }
         }
-        connections.signed_in.is_some()
-    };
-    if let Some(service) = SERVICE.get() {
-        service.set_signed_in(signed_in);
+        // Set the service's state under the same lock, so order is kept.
+        if let Some(service) = SERVICE.get() {
+            service.set_signed_in(connections.signed_in.is_some());
+        }
     }
 }
 

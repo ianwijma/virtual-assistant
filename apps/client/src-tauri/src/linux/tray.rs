@@ -127,8 +127,11 @@ pub fn on_session_event(event: &SessionEvent) {
 
 /// Show the state of the connection in the tray menu.
 pub fn set_connection_state(app: &AppHandle, state: ConnectionState) {
-    if let Some(line) = app.try_state::<ConnectionLine>()
-        && let Ok(item) = line.0.lock()
+    // `set_text` waits for the main thread: no lock is held across it.
+    let item = app
+        .try_state::<ConnectionLine>()
+        .and_then(|line| line.0.lock().ok().map(|item| item.clone()));
+    if let Some(item) = item
         && let Err(error) = item.set_text(state.label())
     {
         eprintln!("heem: could not update the tray's connection line: {error}");
