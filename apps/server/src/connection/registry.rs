@@ -165,11 +165,25 @@ impl Registry {
             .collect()
     }
 
-    /// Send an envelope to one connection.
-    pub fn send_to_connection(&self, connection: ConnectionId, envelope: Envelope) {
-        if let Some(entry) = self.entries.lock().unwrap().get(&connection) {
-            let _ = entry.commands.send(Command::Send(envelope));
+    /// Send an envelope to one connection. It says whether the envelope was
+    /// queued to that connection.
+    pub fn send_to_connection(&self, connection: ConnectionId, envelope: Envelope) -> bool {
+        match self.entries.lock().unwrap().get(&connection) {
+            Some(entry) => entry.commands.send(Command::Send(envelope)).is_ok(),
+            None => false,
         }
+    }
+
+    /// The newest live connection of a device. Connection ids only grow, so
+    /// the highest one is the newest.
+    pub fn current_connection(&self, device: &DeviceId) -> Option<ConnectionId> {
+        self.entries
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, entry)| entry.device.as_ref() == Some(device))
+            .map(|(id, _)| *id)
+            .max()
     }
 
     /// End every live connection of a device.
