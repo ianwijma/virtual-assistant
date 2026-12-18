@@ -82,10 +82,13 @@ use crate::device_clipboard;
 use crate::device_list_writes;
 use crate::device_lists;
 use crate::device_timer_writes;
-use crate::device_wallpaper;
 use crate::figures::{ConnectionSource, SnapshotFetcher};
 use crate::storage::DeviceStore;
 use crate::storage::signed_in_device::SignedInGeneration;
+
+/// The wallpaper gallery assigned to this device.
+mod wallpaper;
+use wallpaper as device_wallpaper;
 
 /// How long a save waits for the server's answer. After it the change is
 /// `Waiting`: it stays in the outbox and is sent when the server can be reached.
@@ -269,7 +272,9 @@ impl DeviceCopy {
         self.clipboard_notice.clone()
     }
 
-    /// The notice fired when the assigned wallpaper gallery changed.
+    /// The notice fired when the assigned wallpaper gallery changed. Its use
+    /// from `relay_bridge` is wired in the pull request that wires the root.
+    #[allow(dead_code)]
     pub fn wallpaper_notice(&self) -> Arc<Notice<()>> {
         self.wallpaper_notice.clone()
     }
@@ -1056,9 +1061,7 @@ impl DeviceCopy {
         };
         // Kept only if the assignment did not change while it was fetched.
         if let Some((media_type, bytes)) = &fetched
-            && let Ok(DeviceWallpaper {
-                gallery: Some(now),
-            }) = self.assigned_wallpaper().await
+            && let Ok(DeviceWallpaper { gallery: Some(now) }) = self.assigned_wallpaper().await
             && now.gallery_id == gallery.gallery_id
             && self.store.signed_in_generation()? == generation
             && let Err(error) = self.store.keep_wallpaper_picture(
