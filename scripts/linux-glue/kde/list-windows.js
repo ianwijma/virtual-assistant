@@ -4,9 +4,9 @@
 // not go to the app's own window (the real client has one open).
 var captions = [];
 workspace.windowList().forEach(function (window) {
-    captions.push(window.caption);
-    if (window.caption === "Global Shortcuts Requested") {
-        workspace.activeWindow = window;
-    }
+  captions.push(window.caption);
+  if (window.caption === "Global Shortcuts Requested") {
+    workspace.activeWindow = window;
+  }
 });
 print("WINDOWS-NOW " + captions.join(" ;; ") + " ;;");
