@@ -32,6 +32,8 @@ mod stored_server;
 mod timers;
 #[cfg(desktop)]
 mod voice;
+#[cfg(desktop)]
+mod windows;
 
 use std::error::Error;
 use std::path::Path;
@@ -180,6 +182,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         timers::start(app.handle(), store.clone(), timers_notice.clone(), true)?;
         // The launcher commands reach the store through the app's state.
         app.manage(store.clone());
+        // The server's commands to this device act on the app's windows.
+        windows::attach(app.handle());
         // What is copied is kept in the history while a person is signed in.
         clipboard_watch::start(store.clone(), copy.connection());
     }
@@ -337,6 +341,9 @@ fn desktop_voice_taps() -> (
                     screen: true,
                     text_input: true,
                     character: Some(CharacterView::Live),
+                    window_control: windows::window_control_available(),
+                    // The desktop opens its own settings when asked.
+                    open_settings: true,
                     ..Capabilities::default()
                 }),
                 ..VoiceTaps::default()
@@ -376,6 +383,9 @@ fn voice_taps(
             character: Some(CharacterView::Live),
             microphone: true,
             speaker: true,
+            window_control: windows::window_control_available(),
+            // The desktop opens its own settings when asked.
+            open_settings: true,
             ..Capabilities::default()
         }),
     };
@@ -468,6 +478,8 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
         // so the server sends it again: a delivery is still shown, a change
         // or a removal is not passed on.
         let stored = copy_text.on_server_text(text);
+        #[cfg(desktop)]
+        windows::on_server_text(text);
         if let Some(voice_text) = &voice_text {
             voice_text(text, stored);
         }
@@ -481,6 +493,8 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
     let voice_session = voice.session;
     core = core.with_session_observer(move |event| {
         copy_session.on_session_event(&event);
+        #[cfg(desktop)]
+        windows::on_session_event(&event);
         if let Some(voice_session) = &voice_session {
             voice_session(event);
         }
@@ -588,7 +602,8 @@ pub fn run() {
         launcher::launcher_action_used,
         launcher::launcher_hide,
         launcher::launcher_hand_over,
-        launcher::launcher_set_size
+        launcher::launcher_set_size,
+        windows::window_capabilities
     ]);
     // The phone opens the admin panel's one-time link in its browser.
     #[cfg(target_os = "android")]

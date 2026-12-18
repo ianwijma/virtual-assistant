@@ -8,6 +8,7 @@ use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::PermissionCheck;
 use heem_modules::clipboard::tools as clipboard_tools;
+use heem_modules::device::tools as device_tools;
 use heem_modules::feedback::feedback_tools;
 use heem_modules::lists::tools as list_tools;
 use heem_modules::notifications::tools as notification_tools;
@@ -19,6 +20,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::ServerConfig;
 use super::approvals::{ApprovalReminders, ConversationApprovalTurns, NotificationApprovalItems};
+use super::device_control::RegistryDeviceCommands;
 use super::notifications::{
     HouseholdCalendar, NoReportAttachments, RegistryDeviceSender, TableDirectory,
 };
@@ -251,6 +253,9 @@ impl AppState {
             .chain(notification_tools(notifications.clone()))
             .chain(feedback_tools(feedback.clone()))
             .chain(clipboard_tools(clipboard.clone()))
+            .chain(device_tools(Arc::new(RegistryDeviceCommands::new(
+                connections.clone(),
+            ))))
         {
             gateway.register(tool);
         }

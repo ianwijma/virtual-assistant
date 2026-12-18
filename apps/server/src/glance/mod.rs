@@ -31,7 +31,7 @@ pub fn spawn_glance_ticks(state: AppState) -> JoinHandle<()> {
                 }
                 match glance.changed_bars(*connection, device) {
                     Ok(Some(envelope)) => {
-                        state.connections.send_to_connection(*connection, envelope)
+                        let _ = state.connections.send_to_connection(*connection, envelope);
                     }
                     Ok(None) => {}
                     Err(error) => tracing::error!("cannot work out the glance bars: {error}"),

@@ -11,6 +11,7 @@ use heem_protocol::signin::{Granted, RefusedReason};
 use heem_protocol::{Envelope, MessageId};
 use tokio::sync::mpsc::UnboundedSender;
 
+use super::device_control::DeviceCommandWaiters;
 use crate::conversation::ReplySink;
 use crate::voice::VoiceSink;
 
@@ -64,6 +65,8 @@ struct Entry {
 pub struct Registry {
     next: AtomicU64,
     entries: Mutex<HashMap<ConnectionId, Entry>>,
+    /// The device commands that wait for the device's outcome.
+    pub device_commands: DeviceCommandWaiters,
 }
 
 impl Registry {
@@ -165,11 +168,37 @@ impl Registry {
             .collect()
     }
 
-    /// Send an envelope to one connection.
-    pub fn send_to_connection(&self, connection: ConnectionId, envelope: Envelope) {
-        if let Some(entry) = self.entries.lock().unwrap().get(&connection) {
-            let _ = entry.commands.send(Command::Send(envelope));
+    /// Send an envelope to one connection. It says whether the envelope was
+    /// queued to that connection.
+    pub fn send_to_connection(&self, connection: ConnectionId, envelope: Envelope) -> bool {
+        match self.entries.lock().unwrap().get(&connection) {
+            Some(entry) => entry.commands.send(Command::Send(envelope)).is_ok(),
+            None => false,
         }
+    }
+
+    /// Send to the newest live connection of a device. Connection ids only
+    /// grow, so the highest one is the newest. The connection is chosen and
+    /// the envelope queued under one lock, so the connection cannot change in
+    /// between. `build` is given the chosen connection and makes the
+    /// envelope; it must not call the registry. It returns the connection
+    /// when the envelope was queued, otherwise `None`.
+    pub fn send_to_current_connection(
+        &self,
+        device: &DeviceId,
+        build: impl FnOnce(ConnectionId) -> Option<Envelope>,
+    ) -> Option<ConnectionId> {
+        let entries = self.entries.lock().unwrap();
+        let (connection, entry) = entries
+            .iter()
+            .filter(|(_, entry)| entry.device.as_ref() == Some(device))
+            .max_by_key(|(id, _)| **id)?;
+        let envelope = build(*connection)?;
+        entry
+            .commands
+            .send(Command::Send(envelope))
+            .is_ok()
+            .then_some(*connection)
     }
 
     /// End every live connection of a device.

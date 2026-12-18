@@ -40,6 +40,8 @@ export type TimerId = string;
 
 export type ChangeId = string;
 
+export type CommandKey = string;
+
 export type Credential = string;
 
 export type LogId = "household" | { "person": PersonId };
@@ -111,6 +113,10 @@ clipboard?: boolean,
  * It can control windows.
  */
 window_control?: boolean, 
+/**
+ * It can open its own settings when asked.
+ */
+open_settings?: boolean, 
 /**
  * It can start applications.
  */
@@ -1116,6 +1122,48 @@ source_key: string,
  * What to do.
  */
 request: SourceRequest, };
+
+export type WindowActionKind = "bring_forward" | "minimize" | "maximize" | "close";
+
+export type DeviceCommandKind = { "type": "open_settings" } | { "type": "window_action", 
+/**
+ * What to do with the window.
+ */
+action: WindowActionKind, 
+/**
+ * Part of the application's name, or `None` to ignore it.
+ */
+application_name: string | null, 
+/**
+ * Part of the window's title, or `None` to ignore it.
+ */
+window_title: string | null, };
+
+export type DeviceCommandResult = { "type": "done" } | { "type": "no_match" } | { "type": "ambiguous", 
+/**
+ * The titles of the windows that matched.
+ */
+window_titles: Array<string>, } | { "type": "failed" };
+
+export type DeviceCommand = { 
+/**
+ * Names this command, so the device's reply can say which one it answers.
+ */
+command_key: CommandKey, 
+/**
+ * What the device is asked to do.
+ */
+command: DeviceCommandKind, };
+
+export type DeviceCommandOutcome = { 
+/**
+ * The command this answers.
+ */
+command_key: CommandKey, 
+/**
+ * What came of it.
+ */
+outcome: DeviceCommandResult, };
 
 export type ScreenLayoutVersion = { 
 /**
@@ -4579,6 +4627,8 @@ export type Messages = {
   "notifications.forwarded": NotificationForwarded,
   "notifications.acted": NotificationActed,
   "notifications.source_action": SourceActionRequested,
+  "device_control.command": DeviceCommand,
+  "device_control.outcome": DeviceCommandOutcome,
   "layouts.held": LayoutsHeld,
   "layouts.update": LayoutUpdate,
   "character.tag": TagEvent,
