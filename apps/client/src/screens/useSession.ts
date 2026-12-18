@@ -9,6 +9,11 @@ export type SessionFacts = {
   assistantName?: string;
   /** A signed-in session is open: from `session.welcome` to `session.connect_failed`. */
   signedIn: boolean;
+  /**
+   * Who is signed in is known: the kept identity was read, or a live welcome
+   * or grant named it. Until then an absent person means nothing.
+   */
+  identityKnown: boolean;
 };
 
 type SessionStore = {
@@ -27,7 +32,7 @@ export function watchSession(bridge: Bridge): SessionStore {
   const known = stores.get(bridge);
   if (known) return known;
   const store: SessionStore = {
-    facts: { signedIn: false },
+    facts: { signedIn: false, identityKnown: false },
     listeners: new Set(),
   };
   stores.set(bridge, store);
@@ -40,6 +45,7 @@ export function watchSession(bridge: Bridge): SessionStore {
   bridge.on("device_copy.identity", (body) =>
     update((current) => ({
       ...current,
+      identityKnown: true,
       personId: current.personId ?? body.person_id,
       assistantId: current.assistantId ?? body.assistant_id,
     })),
@@ -49,6 +55,7 @@ export function watchSession(bridge: Bridge): SessionStore {
       ...current,
       // A household device has no person: the live welcome replaces any
       // kept person, and a device ID is what marks the session signed in.
+      identityKnown: true,
       personId: body.person,
       signedIn: body.device !== undefined,
     })),
@@ -62,6 +69,7 @@ export function watchSession(bridge: Bridge): SessionStore {
   bridge.on("signin.granted", (body) =>
     update((current) => ({
       ...current,
+      identityKnown: true,
       personId: body.person,
       signedIn: true,
     })),
