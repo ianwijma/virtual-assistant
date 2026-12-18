@@ -153,7 +153,14 @@ item. A new feature adds commands, and they can be bound at once.
   of the installed applications is read from their desktop entries on
   Linux and kept in the device store; the package "Launcher:
   applications" builds it (decision 1615).
-- **Window control:** control the windows of other applications.
+- **Window control:** control the windows of other applications. The
+  actions are bring forward, minimize, maximize and close, picked by
+  application name or window title. On X11 the client does them itself
+  through EWMH. On Wayland and GNOME they come with the Linux glue
+  package. The client announces the `window_control` capability only
+  where it can do them, and the assistant is offered the window actions
+  only for such a device. See
+  [Device control](../modules/README.md).
 - **Clipboard:** history, search and sync. See
   [clipboard](../server/clipboard.md). Its preview is the only one for
   now. The short notice when an item is sent to the desktop shows in the
@@ -569,12 +576,4 @@ are not gates.
 
 ## Open questions
 
-- Which window actions on other applications' windows does an assistant
-  get in the first release? Suggested answer: bring forward, minimize,
-  maximize and close a window, picked by application name or window
-  title; offered only to a device with the `window_control` capability;
-  X11 done by the client (EWMH), Wayland and GNOME through the Linux glue
-  package.
-- May an assistant act on a device other than the one spoken to ("open
-  the settings on the tablet")? Suggested answer: not in the first
-  release; device control acts only on the device spoken to.
+None at the moment.

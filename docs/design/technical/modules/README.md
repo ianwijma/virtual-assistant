@@ -89,6 +89,13 @@ overall system and these are in place.
 | Lists | Add to, read and change lists; remember something on request |
 | Device control | Act on a device, such as showing something on its screen or opening an app |
 
+The tools of Device control act only on the device spoken to. An
+assistant cannot act on another device, such as "open the settings on the
+tablet". Its window actions bring forward, minimize, maximize and close a
+window of another application, picked by application name or window
+title. They are offered only to a device with the `window_control`
+capability. See [the desktop client](../clients/desktop.md#linux-desktops).
+
 There is no Home Assistant integration in the first release. It may be
 reconsidered later. The preference is that, when smart-home control is
 added, the system talks to those devices and services itself. Home
@@ -117,12 +124,4 @@ its list of modules.
 
 ## Open questions
 
-- Which window actions on other applications' windows does an assistant
-  get in the first release? Suggested answer: bring forward, minimize,
-  maximize and close a window, picked by application name or window
-  title; offered only to a device with the `window_control` capability;
-  X11 done by the client (EWMH), Wayland and GNOME through the Linux glue
-  package.
-- May an assistant act on a device other than the one spoken to ("open
-  the settings on the tablet")? Suggested answer: not in the first
-  release; device control acts only on the device spoken to.
+None at the moment.
