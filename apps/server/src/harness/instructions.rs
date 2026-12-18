@@ -23,6 +23,7 @@ const NOTIFICATIONS_SOURCE: &str = "It can pass on the notifications of its syst
 const NOTIFICATIONS_ACTIONS: &str = "It can offer actions on notifications.";
 const CLIPBOARD: &str = "It can use the clipboard.";
 const WINDOW_CONTROL: &str = "It can control windows.";
+const OPEN_SETTINGS: &str = "It can open its own settings when asked.";
 const START_APPLICATIONS: &str = "It can start applications.";
 const ALWAYS_ON: &str = "It is always on.";
 const IDLE_SCREEN: &str = "It can show an idle screen.";
@@ -56,6 +57,7 @@ fn device_section(capabilities: &Capabilities) -> String {
         notifications_actions,
         clipboard,
         window_control,
+        open_settings,
         start_applications,
         always_on,
         idle_screen,
@@ -85,6 +87,7 @@ fn device_section(capabilities: &Capabilities) -> String {
         (*notifications_actions, NOTIFICATIONS_ACTIONS),
         (*clipboard, CLIPBOARD),
         (*window_control, WINDOW_CONTROL),
+        (*open_settings, OPEN_SETTINGS),
         (*start_applications, START_APPLICATIONS),
         (*always_on, ALWAYS_ON),
         (*idle_screen, IDLE_SCREEN),

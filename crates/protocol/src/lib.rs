@@ -7,6 +7,7 @@ pub mod audio;
 pub mod call;
 pub mod character;
 pub mod clipboard;
+pub mod device_control;
 pub mod device_copy;
 pub mod devices;
 pub mod email;

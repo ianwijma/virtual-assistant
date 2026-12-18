@@ -27,7 +27,7 @@ fn hello_round_trips_through_the_envelope() {
     // The keys of the body come out in the order of the fields.
     assert_eq!(
         json,
-        r#"{"type":"session.hello","id":1,"body":{"version":{"major":1,"minor":0},"app_version":"0.1.0","capabilities":{"screen":false,"text_input":false,"microphone":false,"speaker":false,"wake_word_on_device":false,"media":false,"notifications_source":false,"notifications_actions":false,"clipboard":false,"window_control":false,"start_applications":false,"always_on":false,"idle_screen":false}}}"#
+        r#"{"type":"session.hello","id":1,"body":{"version":{"major":1,"minor":0},"app_version":"0.1.0","capabilities":{"screen":false,"text_input":false,"microphone":false,"speaker":false,"wake_word_on_device":false,"media":false,"notifications_source":false,"notifications_actions":false,"clipboard":false,"window_control":false,"open_settings":false,"start_applications":false,"always_on":false,"idle_screen":false}}}"#
     );
     let back = Envelope::from_json(&json).unwrap();
     assert_eq!(back.decode::<Hello>().unwrap().unwrap(), hello);
