@@ -274,7 +274,10 @@ fn send_to_root(
         EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
         event,
     )?;
-    connection.flush()?;
+    // A round trip: the connection is dropped on return, and a request that the
+    // X server has not read yet can be lost with it (seen under load: the
+    // outcome was "done" and the window manager never got the message).
+    connection.get_input_focus()?.reply()?;
     Ok(())
 }
 

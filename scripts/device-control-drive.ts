@@ -261,6 +261,10 @@ async function step(
   } catch (error) {
     failed += 1;
     line = `${name}: failed (${String(error).replace(/\s+/g, " ").slice(0, 1500)})`;
+    if (TARGET_APP) {
+      console.log(`[x] diagnostics: ${targetDiagnostics()}`);
+      captureDisplay(`${file}-failed-display`);
+    }
   }
   try {
     if (file) await shot(file);
@@ -321,6 +325,17 @@ const targetLine = () =>
     .find((line) => line.includes(TARGET_TITLE));
 const targetVisible = () =>
   x(XDOTOOL, ["search", "--onlyvisible", "--name", TARGET_TITLE]) !== "";
+/** The state of the target window as X11 sees it, for a failed step. */
+function targetDiagnostics(): string {
+  const id = targetLine()?.split(/\s+/)[0];
+  if (!id) return "target window not listed";
+  return [
+    x("xprop", ["-id", id, "WM_STATE", "_NET_WM_STATE", "_NET_WM_DESKTOP"]),
+    `visible: ${x(XDOTOOL, ["search", "--onlyvisible", "--name", TARGET_TITLE])}`,
+    `all: ${x(XDOTOOL, ["search", "--name", TARGET_TITLE])}`,
+    `list: ${windowList()}`,
+  ].join(" | ");
+}
 /** The window on top of the window manager's stacking order (obxprop is openbox's). */
 function stackingTop(): number | undefined {
   const line = x(join(dirname(WMCTRL), "obxprop"), ["--root"])

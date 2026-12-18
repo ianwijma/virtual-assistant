@@ -73,8 +73,12 @@ Bun.serve({
       }
     }
     const callTool = (offersTool && !answered && armed > 0) || !!deviceCall;
+    const toolResult = answered
+      ? [...messages].reverse().find((message) => message.role === "tool")
+          ?.content ?? ""
+      : "";
     console.log(
-      `[stub-ollama] chat: ${messages.length} messages, tool offered=${offersTool}, answered=${answered}, calling=${callTool}${deviceCall ? ` (${deviceCall.name})` : ""}, said=${JSON.stringify(said.slice(0, 80))}, tools=${(body.tools ?? []).map((tool) => tool.function.name).join(",")}`,
+      `[stub-ollama] chat: ${messages.length} messages, tool offered=${offersTool}, answered=${answered}, calling=${callTool}${deviceCall ? ` (${deviceCall.name})` : ""}, said=${JSON.stringify(said.slice(0, 80))}${answered ? `, tool result=${JSON.stringify(toolResult.slice(0, 200))}` : ""}, tools=${(body.tools ?? []).map((tool) => tool.function.name).join(",")}`,
     );
     const piece = (content: string, extra: object = {}) => ({
       model: "stub",
