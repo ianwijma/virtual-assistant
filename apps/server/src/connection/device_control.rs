@@ -15,16 +15,39 @@ use heem_protocol::{Envelope, MessageIds};
 use tokio::sync::oneshot;
 
 use super::Registry;
+use super::registry::ConnectionId;
 
 /// How long a caller waits for the device's outcome.
 pub const OUTCOME_TIMEOUT: Duration = Duration::from_secs(5);
 
-type Waiting = Mutex<HashMap<CommandKey, (DeviceId, oneshot::Sender<DeviceCommandResult>)>>;
+/// A command that waits: the device and the connection it was sent to, and
+/// where the outcome goes.
+struct Waiter {
+    device: DeviceId,
+    connection: ConnectionId,
+    sender: oneshot::Sender<DeviceCommandResult>,
+}
 
-#[derive(Default)]
+type Waiting = Mutex<HashMap<CommandKey, Waiter>>;
+
 struct WaitersInner {
+    /// Random per server start, so a key of an earlier run is never reused.
+    key_prefix: String,
     next_key: AtomicU64,
     waiting: Waiting,
+}
+
+impl Default for WaitersInner {
+    fn default() -> Self {
+        let mut random = [0u8; 8];
+        getrandom::fill(&mut random).expect("the system has a source of random numbers");
+        let key_prefix = random.iter().map(|byte| format!("{byte:02x}")).collect();
+        Self {
+            key_prefix,
+            next_key: AtomicU64::new(0),
+            waiting: Waiting::default(),
+        }
+    }
 }
 
 /// The commands that wait for an outcome, by command key. Cloning shares them.
@@ -34,20 +57,27 @@ pub struct DeviceCommandWaiters {
 }
 
 impl DeviceCommandWaiters {
-    /// Start waiting for the outcome of a command sent to this device.
-    fn expect(&self, device: &DeviceId) -> (CommandKey, oneshot::Receiver<DeviceCommandResult>) {
-        let key = CommandKey(
-            self.inner
-                .next_key
-                .fetch_add(1, Ordering::Relaxed)
-                .to_string(),
-        );
+    /// Start waiting for the outcome of a command sent to this connection of
+    /// this device.
+    fn expect(
+        &self,
+        device: &DeviceId,
+        connection: ConnectionId,
+    ) -> (CommandKey, oneshot::Receiver<DeviceCommandResult>) {
+        let key = CommandKey(format!(
+            "{}-{}",
+            self.inner.key_prefix,
+            self.inner.next_key.fetch_add(1, Ordering::Relaxed)
+        ));
         let (sender, receiver) = oneshot::channel();
-        self.inner
-            .waiting
-            .lock()
-            .unwrap()
-            .insert(key.clone(), (device.clone(), sender));
+        self.inner.waiting.lock().unwrap().insert(
+            key.clone(),
+            Waiter {
+                device: device.clone(),
+                connection,
+                sender,
+            },
+        );
         (key, receiver)
     }
 
@@ -55,22 +85,28 @@ impl DeviceCommandWaiters {
         self.inner.waiting.lock().unwrap().remove(key);
     }
 
-    /// An outcome arrived from `from`. It reaches the waiter only when the
-    /// command went to that same device; an outcome from any other device is
-    /// ignored.
-    pub fn resolve(&self, from: &DeviceId, outcome: DeviceCommandOutcome) {
+    /// An outcome arrived on `connection`, which is the device `from`. It
+    /// reaches the waiter only when the command was sent on that same
+    /// connection; an outcome from any other device or connection is ignored.
+    pub fn resolve(
+        &self,
+        from: &DeviceId,
+        connection: ConnectionId,
+        outcome: DeviceCommandOutcome,
+    ) {
         let mut waiting = self.inner.waiting.lock().unwrap();
         if waiting
             .get(&outcome.command_key)
-            .is_some_and(|(addressed, _)| addressed == from)
-            && let Some((_, sender)) = waiting.remove(&outcome.command_key)
+            .is_some_and(|waiter| waiter.device == *from && waiter.connection == connection)
+            && let Some(waiter) = waiting.remove(&outcome.command_key)
         {
-            let _ = sender.send(outcome.outcome);
+            let _ = waiter.sender.send(outcome.outcome);
         }
     }
 }
 
-/// A command that was sent and whose outcome may still come.
+/// A command that was sent and whose outcome may still come. Dropping it,
+/// for example when the turn that waits is aborted, removes the waiter.
 pub struct PendingOutcome {
     key: CommandKey,
     receiver: oneshot::Receiver<DeviceCommandResult>,
@@ -79,10 +115,15 @@ pub struct PendingOutcome {
 
 impl PendingOutcome {
     /// Wait for the device's outcome. `None` when none came in time.
-    pub async fn wait(self, timeout: Duration) -> Option<DeviceCommandResult> {
-        let answer = tokio::time::timeout(timeout, self.receiver).await;
-        self.waiters.forget(&self.key);
+    pub async fn wait(mut self, timeout: Duration) -> Option<DeviceCommandResult> {
+        let answer = tokio::time::timeout(timeout, &mut self.receiver).await;
         answer.ok().and_then(Result::ok)
+    }
+}
+
+impl Drop for PendingOutcome {
+    fn drop(&mut self) {
+        self.waiters.forget(&self.key);
     }
 }
 
@@ -98,7 +139,7 @@ pub fn send_device_command(
 ) -> Option<PendingOutcome> {
     let connection = registry.current_connection(device)?;
     let waiters = registry.device_commands.clone();
-    let (command_key, receiver) = waiters.expect(device);
+    let (command_key, receiver) = waiters.expect(device, connection);
     let sent = Envelope::new(
         ids.next(),
         &DeviceCommand {
@@ -164,14 +205,23 @@ mod tests {
         );
     }
 
-    fn connect(registry: &Registry, name: &str) -> DeviceId {
-        let device = DeviceId(name.into());
+    fn connect_as(registry: &Registry, device: &DeviceId) -> ConnectionId {
         let (sender, receiver) = unbounded_channel();
         // The receiver stays open for the test's length.
         std::mem::forget(receiver);
         let connection = registry.register(sender);
         registry.set_device(connection, device.clone());
-        device
+        connection
+    }
+
+    fn connect(registry: &Registry, name: &str) -> (DeviceId, ConnectionId) {
+        let device = DeviceId(name.into());
+        let connection = connect_as(registry, &device);
+        (device, connection)
+    }
+
+    fn waiting_count(registry: &Registry) -> usize {
+        registry.device_commands.inner.waiting.lock().unwrap().len()
     }
 
     fn outcome_for(key: &CommandKey) -> DeviceCommandOutcome {
@@ -185,7 +235,7 @@ mod tests {
     async fn a_reply_from_the_addressed_device_resolves_the_wait() {
         let registry = Registry::new();
         let mut ids = MessageIds::new();
-        let desktop = connect(&registry, "desktop");
+        let (desktop, connection) = connect(&registry, "desktop");
         let pending = send_device_command(
             &registry,
             &mut ids,
@@ -195,7 +245,7 @@ mod tests {
         .unwrap();
         registry
             .device_commands
-            .resolve(&desktop, outcome_for(&pending.key));
+            .resolve(&desktop, connection, outcome_for(&pending.key));
         assert_eq!(
             pending.wait(OUTCOME_TIMEOUT).await,
             Some(DeviceCommandResult::Done)
@@ -206,8 +256,8 @@ mod tests {
     async fn a_reply_from_another_device_does_not_resolve_the_wait() {
         let registry = Registry::new();
         let mut ids = MessageIds::new();
-        let desktop = connect(&registry, "desktop");
-        let tablet = connect(&registry, "tablet");
+        let (desktop, _) = connect(&registry, "desktop");
+        let (tablet, tablet_connection) = connect(&registry, "tablet");
         let pending = send_device_command(
             &registry,
             &mut ids,
@@ -217,19 +267,50 @@ mod tests {
         .unwrap();
         registry
             .device_commands
-            .resolve(&tablet, outcome_for(&pending.key));
-        let key = pending.key.clone();
+            .resolve(&tablet, tablet_connection, outcome_for(&pending.key));
         assert_eq!(pending.wait(Duration::from_millis(50)).await, None);
         // The wait is cleaned up after the timeout.
-        assert!(
-            registry
-                .device_commands
-                .inner
-                .waiting
-                .lock()
-                .unwrap()
-                .get(&key)
-                .is_none()
-        );
+        assert_eq!(waiting_count(&registry), 0);
+    }
+
+    #[tokio::test]
+    async fn a_reply_from_another_connection_of_the_device_is_ignored() {
+        let registry = Registry::new();
+        let mut ids = MessageIds::new();
+        let (desktop, _) = connect(&registry, "desktop");
+        let pending = send_device_command(
+            &registry,
+            &mut ids,
+            &desktop,
+            DeviceCommandKind::OpenSettings,
+        )
+        .unwrap();
+        // A newer connection of the same device answers: not the one asked.
+        let other = connect_as(&registry, &desktop);
+        registry
+            .device_commands
+            .resolve(&desktop, other, outcome_for(&pending.key));
+        assert_eq!(pending.wait(Duration::from_millis(50)).await, None);
+    }
+
+    #[tokio::test]
+    async fn dropping_the_pending_outcome_removes_the_waiter() {
+        let registry = Registry::new();
+        let mut ids = MessageIds::new();
+        let (desktop, _) = connect(&registry, "desktop");
+        let pending = send_device_command(
+            &registry,
+            &mut ids,
+            &desktop,
+            DeviceCommandKind::OpenSettings,
+        )
+        .unwrap();
+        assert_eq!(waiting_count(&registry), 1);
+        // The turn that waits is aborted mid-wait: its future is dropped.
+        let wait = tokio::spawn(pending.wait(OUTCOME_TIMEOUT));
+        tokio::task::yield_now().await;
+        wait.abort();
+        let _ = wait.await;
+        assert_eq!(waiting_count(&registry), 0);
     }
 }

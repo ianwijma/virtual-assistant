@@ -706,10 +706,11 @@ impl Session {
                 if let (Some(Ok(outcome)), Some(principal)) =
                     (envelope.decode::<DeviceCommandOutcome>(), &self.principal)
                 {
-                    self.state
-                        .connections
-                        .device_commands
-                        .resolve(&principal.device, outcome);
+                    self.state.connections.device_commands.resolve(
+                        &principal.device,
+                        self.connection,
+                        outcome,
+                    );
                 }
             }
             // A message type this server does not know is ignored.
