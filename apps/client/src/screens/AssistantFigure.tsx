@@ -168,5 +168,13 @@ export function AssistantFigure({
   }, [bridge, packageUrl]);
 
   if (!packageUrl || failed) return <FigureFallback />;
-  return <canvas ref={canvasRef} style={figureSize} />;
+  // The assistant and the package the canvas draws, for the joined run to read.
+  return (
+    <canvas
+      ref={canvasRef}
+      style={figureSize}
+      data-assistant-id={assistantId}
+      data-figure-package={packageUrl}
+    />
+  );
 }

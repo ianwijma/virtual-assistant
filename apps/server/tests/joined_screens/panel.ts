@@ -89,6 +89,9 @@ async function dump(name: string) {
 
 type Step = () => Promise<string | undefined>;
 
+// The `?value=` of the step's request.
+let stepValue = "";
+
 const steps: Record<string, Step> = {
   /** First-run set-up through the panel's wizard, ending signed in with the mailed code. */
   async setup() {
@@ -163,13 +166,26 @@ const steps: Record<string, Step> = {
     return `${SET_UP_ASSISTANT} is on no chosen device now`;
   },
 
-  /** The Audit view of the Logs lists the change a device made to its settings. */
+  /**
+   * The Audit view of the Logs lists the change a device made to its settings:
+   * the setting and device (SETTING_PHRASE) and the new value (`?value=`).
+   */
   async audit() {
+    const newValue = stepValue;
+    if (!newValue) throw new Error("the audit step needs ?value=<new value>");
     await page.getByRole("button", { name: "Audit", exact: true }).click();
-    const row = page.getByText(new RegExp(env("SETTING_PHRASE"), "i")).first();
-    await row.waitFor({ timeout: 60_000 });
+    const title = page
+      .getByText(new RegExp(env("SETTING_PHRASE"), "i"))
+      .first();
+    await title.waitFor({ timeout: 60_000 });
     await shot("panel-6-audit");
-    return `Audit shows "${await row.textContent()}"`;
+    // The row holds the title and, under it, "old -> new".
+    const row = (await title.locator("xpath=..").textContent()) ?? "";
+    if (!new RegExp(newValue, "i").test(row))
+      throw new Error(
+        `the Audit row does not show the new value ${newValue}: "${row}"`,
+      );
+    return `Audit shows "${row.replace(/\s+/g, " ").trim()}"`;
   },
 };
 
@@ -178,7 +194,9 @@ Bun.serve({
   port: CONTROL_PORT,
   idleTimeout: 0,
   async fetch(request) {
-    const name = new URL(request.url).pathname.slice(1);
+    const url = new URL(request.url);
+    const name = url.pathname.slice(1);
+    stepValue = url.searchParams.get("value") ?? "";
     if (name === "stop") {
       setTimeout(async () => {
         await browser.close();

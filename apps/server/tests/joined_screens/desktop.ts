@@ -256,6 +256,10 @@ function dbAll(sql: string): string[] {
   const result = spawnSync("sqlite3", ["-cmd", ".timeout 5000", DB, sql], {
     encoding: "utf8",
   });
+  if (result.status !== 0)
+    throw new Error(
+      `sqlite3 failed (${result.status}): ${sql}: ${result.stderr}`,
+    );
   return result.stdout.split("\n").filter((line) => line !== "");
 }
 
@@ -369,17 +373,36 @@ async function sendChatText(text: string) {
 
 // ---- The overview's row of a notification, and its menu
 
+/**
+ * The title of the notification's row in the Overview's list: a leaf outside
+ * the card layer, in the page that holds "Talk to <assistant>" and a section.
+ */
 async function overviewRowTitle(): Promise<Handle | null> {
   const found = await run<Record<string, string> | null>(
     `const wanted = arguments[0];
-     const deepest = [...document.querySelectorAll("body *")].filter(
-       (node) => node.textContent.trim() === wanted && node.getBoundingClientRect().height > 0,
-     );
-     // The card slides in at the top of the window; the row is lower.
-     return deepest.find((node) => node.getBoundingClientRect().top > 150) ?? null;`,
+     const list = [...document.querySelectorAll("body *")].find(
+       (node) => node.textContent.includes(arguments[1]) && /Needs attention|Being worked on|Settled/.test(node.textContent)
+         && !node.closest("[data-notification-cards]") && node.querySelector("[data-notification-cards]") === null
+         && node.getBoundingClientRect().height > 0 && node.children.length > 0
+         && [...node.querySelectorAll("*")].some((n) => n.children.length === 0 && n.textContent.trim() === wanted));
+     if (!list) return null;
+     return [...list.querySelectorAll("*")].find(
+       (node) => node.children.length === 0 && node.textContent.trim() === wanted
+         && !node.closest("[data-notification-cards]") && node.getBoundingClientRect().height > 0) ?? null;`,
     NOTIFICATION_TITLE,
+    `Talk to ${ASSISTANT}`,
   );
   return found ? handleOf(found) : null;
+}
+
+/** The title on a card of the layer at the top right (not the Chat's text). */
+async function cardTitle(): Promise<boolean> {
+  return run<boolean>(
+    `return [...document.querySelectorAll("[data-notification-cards] *")].some(
+       (node) => node.children.length === 0 && node.textContent.trim() === arguments[0]
+         && node.getBoundingClientRect().height > 0);`,
+    NOTIFICATION_TITLE,
+  );
 }
 
 async function dispatchContextMenu(handle: Handle) {
@@ -412,6 +435,8 @@ type Step = () => Promise<string | undefined>;
 
 // How long a step waits for the new assistant to show (the query `?wait=`).
 let showWait = 90;
+// How many bubbles the typed Chat turn added (set by `chat`).
+let chatBubblesAdded = 0;
 
 const steps: Record<string, Step> = {
   /** The app starts (tauri-driver starts it) with a fresh data folder. */
@@ -500,65 +525,87 @@ const steps: Record<string, Step> = {
   /** The new assistant shows, and its figure is the one the panel chose. */
   async assistant_shows() {
     await waitText(`Talk to ${ASSISTANT}`, showWait);
+    // The new assistant is the one shown: its name, and not the set-up assistant's.
+    const shown = await bodyText();
+    if (shown.includes(`Talk to ${SET_UP_ASSISTANT}`))
+      throw new Error(`the screen still says "Talk to ${SET_UP_ASSISTANT}"`);
+    if (new RegExp(`\\b${SET_UP_ASSISTANT}\\b`).test(shown))
+      throw new Error(
+        `the screen names ${SET_UP_ASSISTANT}: ${shown.replace(/\s+/g, " ").slice(0, 200)}`,
+      );
     await click("Assistant");
-    const canvas = await waitFor(
-      "the figure's canvas: the desktop has loaded the assigned figure",
-      () => first("//canvas"),
-      90,
-    );
-    void canvas;
     const assistantId = dbAll(
       `select assistant_id from assistants where name = '${ASSISTANT}'`,
     )[0];
     const wantedFigure = dbAll(
       `select figure_id from assistants where name = '${ASSISTANT}'`,
     )[0];
+    const setUpFigure = dbAll(
+      `select figure_id from assistants where name = '${SET_UP_ASSISTANT}'`,
+    )[0];
+    // The set-up assistant may have no figure of its own (empty).
     if (!assistantId || !wantedFigure)
       throw new Error(`the server holds no figure for ${ASSISTANT}`);
-    // What the app itself holds for this assistant: its figure package, read
-    // from the device store through the core. The package's own files name the figure.
-    const answer = await wd<string>("POST", session("/execute/async"), {
+    if (wantedFigure === setUpFigure)
+      throw new Error(`${ASSISTANT} has the figure of ${SET_UP_ASSISTANT}`);
+    // The canvas the page drew, with the assistant and the package it was
+    // given (AssistantFigure.tsx marks them). The package is read back from
+    // that address in the page, and its own files name the figure.
+    const canvas = await waitFor(
+      `the figure's canvas of ${ASSISTANT}`,
+      () =>
+        run<string | null>(
+          `const c = document.querySelector("canvas[data-assistant-id]");
+           return c && c.getBoundingClientRect().height > 0 && c.getAttribute("data-assistant-id") === arguments[0]
+             ? c.getAttribute("data-figure-package") : null;`,
+          assistantId,
+        ),
+      90,
+    );
+    const packageBase64 = await wd<string>("POST", session("/execute/async"), {
       script: `const done = arguments[arguments.length - 1];
-        const I = window.__TAURI_INTERNALS__;
-        const seen = [];
-        const handler = I.transformCallback((event) => seen.push(String(event.payload)));
-        I.invoke("plugin:event|listen", { event: "heem-bridge:message", target: { kind: "Any" }, handler }).then(async () => {
-          await I.invoke("bridge_send", { message: JSON.stringify({ type: "device_copy.figure_package_read", id: 910001, body: { assistant_id: ${JSON.stringify(assistantId)} } }) });
-          for (let i = 0; i < 50; i++) {
-            await new Promise((r) => setTimeout(r, 200));
-            const found = seen.map((t) => JSON.parse(t)).find((m) => m.re === 910001);
-            if (found) return done(found.body.package_base64 || "");
-          }
-          done("");
+        fetch(arguments[0]).then((r) => r.arrayBuffer()).then((buffer) => {
+          const bytes = new Uint8Array(buffer);
+          let text = "";
+          for (let i = 0; i < bytes.length; i++) text += String.fromCharCode(bytes[i]);
+          done(btoa(text));
         }).catch((e) => done("error " + e));`,
-      args: [],
+      args: [canvas],
     });
-    if (answer === "" || answer.startsWith("error"))
+    if (packageBase64 === "" || packageBase64.startsWith("error"))
       throw new Error(
-        `the app holds no figure package for ${ASSISTANT}: ${answer}`,
+        `the page's figure package of ${ASSISTANT} cannot be read: ${packageBase64}`,
       );
     const zip = join(EVIDENCE, "desktop-figure-package.zip");
-    writeFileSync(zip, Buffer.from(answer, "base64"));
+    writeFileSync(zip, Buffer.from(packageBase64, "base64"));
     const listing = spawnSync("unzip", ["-l", zip], {
       encoding: "utf8",
     }).stdout;
     writeFileSync(join(EVIDENCE, "desktop-figure-package.txt"), listing);
     if (!listing.includes(`${wantedFigure}.vrm`))
       throw new Error(
-        `the app's package for ${ASSISTANT} holds no ${wantedFigure}.vrm: ${listing.slice(0, 200)}`,
+        `the package the page loaded for ${ASSISTANT} holds no ${wantedFigure}.vrm: ${listing.slice(0, 200)}`,
       );
-    return `${ASSISTANT} shows, a canvas is drawn, the app's figure package holds ${wantedFigure}.vrm (the server's figure_id of the assistant)`;
+    if (setUpFigure && listing.includes(`${setUpFigure}.vrm`))
+      throw new Error(
+        `the package the page loaded holds the set-up figure ${setUpFigure}.vrm`,
+      );
+    return `"Talk to ${ASSISTANT}" shows and ${SET_UP_ASSISTANT} does not; the canvas of ${ASSISTANT} was given a package that holds ${wantedFigure}.vrm (the server's figure_id), not the set-up assistant's figure (${setUpFigure || "none"})`;
   },
 
   /** A typed turn: the assistant notifies; the row, the card and the launcher show it. */
   async notify() {
     await click("Chat");
     await sendChatText("send me a notification");
-    await waitText(NOTIFICATION_TITLE, 60);
-    const onChat = (await bodyText()).split(NOTIFICATION_TITLE).length - 1;
+    // Each place is checked on its own, scoped to its own container.
+    await waitFor(
+      "the title on a card (the notification layer)",
+      () => cardTitle(),
+      60,
+    );
     await screenshot("desktop-notify-card");
     await click("Overview");
-    await waitFor("the row on the Overview", () => overviewRowTitle());
+    await waitFor("the row in the Overview's list", () => overviewRowTitle());
     await screenshot("desktop-notify-row");
     // The launcher: the global key, then the Notifications entry.
     await openLauncher();
@@ -586,7 +633,7 @@ const steps: Record<string, Step> = {
     }
     await waitFor("the launcher to hide", async () => !launcherMapped(), 10);
     await switchTo("main");
-    return `title shown ${onChat}x on the chat (the card), as a row on the Overview, and in the launcher`;
+    return "the title shows on a card, as a row in the Overview's list, and in the launcher's results, each checked on its own";
   },
 
   /** The notification is answered from the row menu. */
@@ -601,23 +648,66 @@ const steps: Record<string, Step> = {
     return "Acknowledge";
   },
 
-  /** A typed turn gets the stub's reply. */
+  /**
+   * A typed turn gets the stub's reply for that turn. The stub ends each reply
+   * with the user's line ("(You said: hello)"), so the chat turn's reply differs
+   * from the notification turn's. Only the bubbles added after the typed line
+   * are counted: exactly one of mine, `hello`, and exactly one of the assistant's.
+   */
   async chat() {
     await click("Chat");
+    const bubbles = () =>
+      run<Array<{ side: string; text: string }>>(
+        `return [...document.querySelectorAll("[data-side]")]
+           .filter((n) => n.getBoundingClientRect().height > 0)
+           .map((n) => ({ side: n.getAttribute("data-side"), text: n.textContent.replace(/\\s+/g, " ").trim() }));`,
+      );
+    const before = (await bubbles()).length;
     await sendChatText("hello");
-    await waitText(STUB_REPLY_SHOWN, 60);
-    const shown = (await bodyText()).match(/\[\[[^\]]*\]\]/g);
-    if (shown) throw new Error(`the chat shows reply tags ${shown.join(" ")}`);
-    return "the stub's reply is shown";
+    await waitFor(
+      "the assistant's reply to hello",
+      async () =>
+        (await bubbles())
+          .slice(before)
+          .some(
+            (bubble) =>
+              bubble.side === "assistant" &&
+              bubble.text.includes(STUB_REPLY_SHOWN),
+          ),
+      60,
+    );
+    // Wait on, so a doubled bubble has time to show.
+    await sleep(4000);
+    const added = (await bubbles()).slice(before);
+    writeFileSync(
+      join(EVIDENCE, "desktop-chat-bubbles.json"),
+      JSON.stringify(added, null, 2),
+    );
+    const mine = added.filter((bubble) => bubble.side === "me");
+    const assistants = added.filter((bubble) => bubble.side === "assistant");
+    if (added.length !== 2 || mine.length !== 1 || assistants.length !== 1)
+      throw new Error(
+        `the typed turn added ${added.length} bubbles (${mine.length} mine, ${assistants.length} the assistant's), not 1 + 1: ${JSON.stringify(added).slice(0, 300)}`,
+      );
+    if (mine[0].text !== "hello")
+      throw new Error(`my bubble says "${mine[0].text}", not "hello"`);
+    const reply = assistants[0].text;
+    if (
+      !/\(You said: [^)]*hello[^)]*\)/.test(reply) ||
+      reply.includes("notification")
+    )
+      throw new Error(
+        `the assistant's bubble is not the reply to hello: "${reply}"`,
+      );
+    if (/\[\[[^\]]*\]\]/.test(reply))
+      throw new Error(`the chat shows reply tags: "${reply}"`);
+    chatBubblesAdded = added.length;
+    return `the typed turn added one bubble of mine ("hello") and one reply ("${reply.slice(0, 90)}")`;
   },
 
-  /** Each line of the transcript is shown once. */
+  /** The core handed the page each reply once (the bubbles were counted by `chat`). */
   async chat_lines_once() {
-    const page = await bodyText();
-    const typedTwice = page.includes("hellohello");
-    // The reply is shown once per turn; twice in a row is a doubled line.
-    const reply = STUB_REPLY_SHOWN.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const repliedTwice = new RegExp(`${reply}\\s*${reply}`).test(page);
+    const bubblesWrong = chatBubblesAdded !== 2;
     // What the core handed the page: a `voice.text` that came twice would be
     // the server's or the core's doing; once each, the page's.
     const seen = await run<Array<{ type?: string; body?: unknown }>>(
@@ -630,9 +720,9 @@ const steps: Record<string, Step> = {
     );
     const ids = texts.map((message) => (message as { id?: number }).id);
     const handedTwice = new Set(ids).size !== ids.length;
-    if (typedTwice || repliedTwice || handedTwice)
+    if (bubblesWrong || handedTwice)
       throw new Error(
-        `the transcript shows a line twice (typed line ${typedTwice}, reply ${repliedTwice}; the page was handed ${texts.length} voice.text events, see desktop-voice-text-events.json): ${page.slice(-160).replace(/\s+/g, " ")}`,
+        `the transcript shows a line twice (typed turn added ${chatBubblesAdded} bubbles, not 2; the page was handed ${texts.length} voice.text events, a repeated id: ${handedTwice}; see desktop-voice-text-events.json)`,
       );
     return "one bubble per line";
   },

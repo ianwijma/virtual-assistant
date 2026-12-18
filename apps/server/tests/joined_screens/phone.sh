@@ -22,7 +22,10 @@ phone_boot() {
   SERIAL="emulator-5554"
   UI_XML="$EVIDENCE/phone-ui-current.xml"
   say "booting the emulator $AVD as $SERIAL"
-  start emulator emulator -avd "$AVD" -port 5554 -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect
+  # The AVD is a developer's, with their own installed app: -read-only runs it
+  # on a temporary overlay, and the snapshot flags keep it from loading or
+  # saving one, so nothing the run installs or pairs is kept on the AVD.
+  start emulator emulator -avd "$AVD" -port 5554 -no-window -no-snapshot -no-snapshot-save -read-only -no-boot-anim -gpu swiftshader_indirect
   command adb start-server >/dev/null
 }
 

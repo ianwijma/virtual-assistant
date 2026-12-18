@@ -5,6 +5,10 @@
 #
 #   JOINED_TOOLS=/path/to/tools bash apps/server/tests/joined_screens/run.sh
 #
+# Every run gets a fresh folder under target/joined-screens (mktemp -d), or the
+# folder named in OUT, which must not exist. A sqlite3 query that fails fails
+# the run.
+#
 # What it does, in order (each step is a clause in $EVIDENCE/clauses.txt as
 # `name: ok|failed (why)`):
 #   1. the mail sink, the stub Ollama and target/debug/heem-server on an empty
@@ -55,8 +59,15 @@ REPO="$(cd "$(dirname "$0")/../../../.." && pwd)"
 HERE="$REPO/apps/server/tests/joined_screens"
 
 if [ -z "${JOINED_IN_NAMESPACE:-}" ]; then
-  : "${OUT:=$REPO/target/joined-screens/run-$(date +%Y%m%d-%H%M%S)}"
-  mkdir -p "$OUT"
+  # A fresh folder for every run: a unique one, or the one asked for in OUT,
+  # which must not exist yet (an old run's data would make the run lie).
+  if [ -n "${OUT:-}" ]; then
+    [ ! -e "$OUT" ] || { echo "OUT already exists: $OUT" >&2; exit 1; }
+    mkdir -p "$OUT"
+  else
+    mkdir -p "$REPO/target/joined-screens"
+    OUT="$(mktemp -d "$REPO/target/joined-screens/run-$(date +%Y%m%d-%H%M%S)-XXXXXX")"
+  fi
   echo "this run's folder: $OUT"
   exec env JOINED_IN_NAMESPACE=1 OUT="$OUT" unshare --map-root-user --net --pid --fork --kill-child --mount-proc bash "$0" "$@"
 fi
@@ -116,7 +127,19 @@ FAILED=0
 
 say() { printf '\n== %s\n' "$*"; }
 # The server writes while the run reads: wait for its lock instead of failing.
-db() { sqlite3 -cmd ".timeout 5000" "$DB" "$@"; }
+# A query that fails is written to db-errors.txt and fails the run (finish).
+db() {
+  local out
+  if ! out="$(sqlite3 -cmd ".timeout 5000" "$DB" "$@" 2>&1)"; then
+    printf 'sqlite3 %s: %s\n' "$*" "$out" >>"$EVIDENCE/db-errors.txt"
+    return 1
+  fi
+  [ -z "$out" ] || printf '%s\n' "$out"
+}
+# A table of the database as evidence; a failed query still fails the run.
+db_dump() { # file, sql
+  db -header -column "$2" >"$EVIDENCE/$1" || true
+}
 port_free() { ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
 start() { # name, command...
@@ -180,6 +203,9 @@ need() { # description, shell condition
 
 finish() {
   say "summary"
+  if [ -s "$EVIDENCE/db-errors.txt" ]; then
+    clause "database queries" "failed (a sqlite3 query failed, see $EVIDENCE/db-errors.txt)"
+  fi
   tee "$EVIDENCE/summary.txt" <"$CLAUSES"
   echo "evidence: $EVIDENCE"
   if [ "$FAILED" -ne 0 ]; then
@@ -206,15 +232,15 @@ start mail-sink bun scripts/proof-mail-sink.ts "$MAIL_PORT" "$MAIL_DIR"
 # name a person or a device): sent to the person, it would go to the admin's
 # phone or only into the history, and the desktop would never show a card.
 printf '%s' "$NOTIFICATION_TITLE" >"$OUT/notification-title"
-STUB_PORT="$STUB_PORT" STUB_TITLE_FILE="$OUT/notification-title" STUB_REPLY="$STUB_REPLY" \
+STUB_PORT="$STUB_PORT" STUB_TITLE_FILE="$OUT/notification-title" STUB_REPLY="$STUB_REPLY" STUB_REPLY_ECHO=1 \
   STUB_TOOL_ARGS="{\"device\":\"$DESKTOP_NAME\",\"title\":\"$NOTIFICATION_TITLE\",\"body\":\"Sent by the assistant\"}" \
   start stub-ollama bun scripts/stub-ollama.ts
 RUST_LOG=info start server target/debug/heem-server --data-dir "$DATA" --admin-dir "$PANEL_DIST" --https-port "$HTTPS_PORT" --http-port "$HTTP_PORT"
 if wait_for 90 "the server" 'grep -q "HTTPS on" "$LOG/server.log"' && wait_for 20 "the stub" 'grep -q listening "$LOG/stub-ollama.log"'; then
-  if [ "$(db "select count(*) from people" 2>/dev/null || echo 0)" = 0 ]; then
+  if PEOPLE_AT_START="$(db "select count(*) from people")" && [ "$PEOPLE_AT_START" = 0 ]; then
     clause "1 start: mail sink, stub AI and server on an empty data dir" ok
   else
-    clause "1 start: mail sink, stub AI and server on an empty data dir" "failed (the data dir was not empty)"
+    clause "1 start: mail sink, stub AI and server on an empty data dir" "failed (the data dir was not empty, or its database cannot be read: ${PEOPLE_AT_START:-no answer})"
   fi
 else
   clause "1 start: mail sink, stub AI and server on an empty data dir" "failed (see $LOG/server.log)"
@@ -275,28 +301,28 @@ say "4. a new assistant"
 step "$PANEL_PORT" assistant
 need "the assistant $ASSISTANT_NAME is not the admin's with Notifications on the desktop" \
   "[ \"\$(db \"select count(*) from assistants a join people p on p.person_id=a.owner_person_id join assistant_devices ad on ad.assistant_id=a.assistant_id join devices d on d.device_id=ad.device_id where a.name='$ASSISTANT_NAME' and p.email='$EMAIL' and d.device_name='$DESKTOP_NAME'\")\" = 1 ]"
-db -header -column "select assistant_id, name, owner_person_id, figure_id, provider_name, model_name from assistants" >"$EVIDENCE/db-assistants.txt" 2>&1 || true
+db_dump db-assistants.txt "select assistant_id, name, owner_person_id, figure_id, provider_name, model_name from assistants"
 clause "4 panel adds the assistant (Notifications, the admin's, on the desktop)" "$ANSWER"
 figure_differs() {
   [ "$(db "select count(*) from assistants where name='$ASSISTANT_NAME' and figure_id is not null and figure_id is not (select figure_id from assistants where name='$SET_UP_ASSISTANT')")" = 1 ]
 }
-step "$DESKTOP_PORT" "assistant_shows?wait=45"
-need "the figure of $ASSISTANT_NAME is the set-up assistant's" figure_differs
+# The desktop shows only the first assistant assigned to it, and that is the
+# set-up assistant (on every device). This is an open question for the owner
+# (QUESTION on PR #515: "which assistant a desktop shows"; see
+# docs/open-questions.md). Until it is answered, the run takes the set-up
+# assistant off the desktop first, as a step of its own, and then checks that
+# the new assistant is the one shown.
+echo "note: the desktop shows only the first assigned assistant (open question, PR #515: which assistant a desktop shows); the set-up assistant is taken off the desktop before the check" >>"$CLAUSES"
+echo "[note] the set-up assistant is taken off the desktop, then the desktop is checked (open question, PR #515)"
+step "$PANEL_PORT" set_up_assistant_off_desktop
+SET_UP_OFF_ANSWER="$ANSWER"
+echo "[step] set_up_assistant_off_desktop: $SET_UP_OFF_ANSWER"
 if [[ "$ANSWER" == ok* ]]; then
-  clause "4 desktop shows the new assistant and its figure" "$ANSWER"
-else
-  # A known gap that awaits the owner's decision: the app shows only the first
-  # assistant of its list, the oldest. This is a note, not a clause. Take the
-  # set-up assistant off the desktop, so the rest can go on.
-  echo "note: the new assistant does not show while the set-up assistant is also on the desktop (the desktop shows only the first assigned assistant, a known gap): $ANSWER" >>"$CLAUSES"
-  echo "[note] $ANSWER"
-  step "$PANEL_PORT" set_up_assistant_off_desktop
-  if [[ "$ANSWER" == ok* ]]; then
-    step "$DESKTOP_PORT" "assistant_shows?wait=90"
-    need "the figure of $ASSISTANT_NAME is the set-up assistant's" figure_differs
-  fi
-  clause "4 desktop shows the new assistant and its figure (the set-up assistant taken off the desktop)" "$ANSWER"
+  step "$DESKTOP_PORT" "assistant_shows?wait=90"
+  need "the figure of $ASSISTANT_NAME is the set-up assistant's" figure_differs
+  [[ "$ANSWER" == ok* ]] && ANSWER="ok ($ANSWER; after: $SET_UP_OFF_ANSWER)" || true
 fi
+clause "4 desktop shows the new assistant and its figure" "$ANSWER"
 maybe_stop 4
 
 # ---- 5. A notification: row, card, launcher, answered
@@ -305,13 +331,21 @@ step "$DESKTOP_PORT" notify
 need "no notification titled $NOTIFICATION_TITLE" "[ \"\$(db \"select count(*) from notifications where title='$NOTIFICATION_TITLE'\")\" -ge 1 ]"
 NOTIFY_ANSWER="$ANSWER"
 if [[ "$NOTIFY_ANSWER" == ok* ]]; then
+  # Acknowledge (crates/core/src/notifications/hub.rs, NotificationAction::Acknowledge)
+  # moves the one notification to the settled section (notifications.section),
+  # clears a snooze, and writes no reply: no notification_answers row (a reply
+  # does) and no notification_snoozes row (Snooze does).
+  SECTION_BEFORE="$(db "select section from notifications where title='$NOTIFICATION_TITLE'")"
   step "$DESKTOP_PORT" acknowledge
-  need "the notification is not settled or answered" "[ \"\$(db \"select count(*) from notifications n where n.title='$NOTIFICATION_TITLE' and (n.section='settled' or exists (select 1 from notification_snoozes s where s.notification_id=n.notification_id) or exists (select 1 from notification_answers a where a.notification_id=n.notification_id))\")\" -ge 1 ]"
-  [[ "$ANSWER" == ok* ]] && ANSWER="ok ($NOTIFY_ANSWER; answered with Acknowledge, settled in the database)" || true
+  need "Acknowledge did not settle the one notification without a reply or a snooze (it was in section '$SECTION_BEFORE')" \
+    "[ '$SECTION_BEFORE' != settled ] && [ \"\$(db \"select count(*) from notifications n where n.title='$NOTIFICATION_TITLE' and n.section='settled' and not exists (select 1 from notification_snoozes s where s.notification_id=n.notification_id) and not exists (select 1 from notification_answers a where a.notification_id=n.notification_id)\")\" = 1 ] && [ \"\$(db \"select count(*) from notifications where title='$NOTIFICATION_TITLE'\")\" = 1 ]"
+  [[ "$ANSWER" == ok* ]] && ANSWER="ok ($NOTIFY_ANSWER; Acknowledge: the one notification went from '$SECTION_BEFORE' to 'settled', with no snooze row and no answer row)" || true
 else
   ANSWER="$NOTIFY_ANSWER"
 fi
-db -header -column "select * from notifications" >"$EVIDENCE/db-notifications.txt" 2>&1 || true
+db_dump db-notifications.txt "select * from notifications"
+db_dump db-notification-answers.txt "select * from notification_answers"
+db_dump db-notification-snoozes.txt "select * from notification_snoozes"
 clause "5 notification on Overview row, card and launcher, answered" "$ANSWER"
 maybe_stop 5
 
@@ -349,9 +383,10 @@ if [[ "$PHONE_RESULT" == ok ]]; then
   ui_dump && cp "$UI_XML" "$EVIDENCE/phone-ui-timers.xml" || true
 fi
 step "$DESKTOP_PORT" ring_snooze
-TIMER_ID="$(db "select timer_id from timers where label='$TIMER_LABEL'" 2>/dev/null || true)"
-db -header -column "select * from timers where label='$TIMER_LABEL'" >"$EVIDENCE/db-timer.txt" 2>&1 || true
-db -header -column "select seq, kind, at from events where record_key='timer:$TIMER_ID' order by seq" >>"$EVIDENCE/db-timer.txt" 2>&1 || true
+# A failed query is recorded by db and fails the run in finish.
+TIMER_ID="$(db "select timer_id from timers where label='$TIMER_LABEL'")" || TIMER_ID=""
+db_dump db-timer.txt "select * from timers where label='$TIMER_LABEL'"
+db_dump db-timer-events.txt "select seq, kind, at from events where record_key='timer:$TIMER_ID' order by seq"
 need "no timer.snoozed_on_device in the timer's log" "[ \"\$(db \"select count(*) from events where record_key='timer:$TIMER_ID' and kind='timer.snoozed_on_device'\")\" -ge 1 ]"
 SNOOZE_ANSWER="$ANSWER"
 if [[ "$LIST_ANSWER" == ok* && "$TIMER_ANSWER" == ok* && "$PHONE_RESULT" == ok && "$PHONE_LIST" == ok && "$PHONE_TIMER" == ok && "$SNOOZE_ANSWER" == ok* ]]; then
@@ -366,8 +401,14 @@ say "8. Density and the Audit view"
 step "$DESKTOP_PORT" density
 if [[ "$ANSWER" == ok* ]]; then
   DENSITY_ANSWER="$ANSWER"
-  db -header -column "select * from setting_changes" >"$EVIDENCE/db-setting-changes.txt" 2>&1 || true
-  step "$PANEL_PORT" audit
+  # The server may need a few seconds to write what the app already saved.
+  need "the server holds no density change" "[ \"\$(db \"select count(*) from setting_changes where setting_key='density'\")\" -ge 1 ]"
+fi
+if [[ "$ANSWER" == ok* ]]; then
+  db_dump db-setting-changes.txt "select * from setting_changes"
+  # The value the desktop saved, as the server holds it: the Audit row shows it too.
+  NEW_DENSITY="$(db "select trim(new_value_json, '\"') from setting_changes where setting_key='density' order by setting_change_id desc limit 1")"
+  step "$PANEL_PORT" "audit?value=$NEW_DENSITY"
   [[ "$ANSWER" == ok* ]] && ANSWER="ok ($DENSITY_ANSWER; $ANSWER)" || true
 fi
 clause "8 Density saved on the desktop shows in the panel's Audit view" "$ANSWER"
