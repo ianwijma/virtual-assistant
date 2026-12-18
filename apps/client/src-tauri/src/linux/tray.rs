@@ -2,8 +2,9 @@
 //! with the launcher, the settings, the state of the connection and quit.
 //! On Linux it needs `libayatana-appindicator3` at run time.
 
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
+use heem_bridge::relay::SessionEvent;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -34,6 +35,9 @@ impl ConnectionState {
         }
     }
 }
+
+/// The app whose tray follows the connection, set once the tray exists.
+static APP: OnceLock<AppHandle> = OnceLock::new();
 
 /// The menu line that shows the connection state, kept to change its text.
 struct ConnectionLine(Mutex<MenuItem<Wry>>);
@@ -83,6 +87,7 @@ fn try_build_tray(app: &AppHandle) -> Result<(), String> {
         .build(app)
         .map_err(|e| e.to_string())?;
     app.manage(ConnectionLine(Mutex::new(connection)));
+    let _ = APP.set(app.clone());
     Ok(())
 }
 
@@ -96,6 +101,19 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         }
         MENU_QUIT => app.exit(0),
         _ => {}
+    }
+}
+
+/// Follow the connection to the server: signed in shows "Connected", an
+/// ended connection "Not connected".
+pub fn on_session_event(event: &SessionEvent) {
+    let Some(app) = APP.get() else {
+        return;
+    };
+    match event {
+        SessionEvent::SignedIn(_) => set_connection_state(app, ConnectionState::Connected),
+        SessionEvent::Ended(_) => set_connection_state(app, ConnectionState::Disconnected),
+        SessionEvent::Started(_) => {}
     }
 }
 
