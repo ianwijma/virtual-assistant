@@ -22,10 +22,14 @@ pub enum DeviceCommandKind {
     /// The window is picked by matching, all case-insensitive. The
     /// application name matches the window's `WM_CLASS` (the instance name or
     /// the class name). The window title matches `_NET_WM_NAME`, or `WM_NAME`
-    /// when that is missing. When both are given, both must match. An exact
-    /// match wins over a match on part of the text. The device acts only when
-    /// one window is picked. With no match, or with several, it does nothing
-    /// and says so in its outcome.
+    /// when that is missing. A window must match every criterion given. A
+    /// window whose name or title is an exact match wins over one that
+    /// matches only on part of the text. When several windows match exactly,
+    /// the one used last wins. When none matches exactly and several match
+    /// on part of the text, the device does nothing and answers that the
+    /// match is ambiguous. With no match it does nothing and says so. When
+    /// the window was picked but the command did not take effect, it answers
+    /// that it failed.
     WindowAction {
         /// What to do with the window.
         action: WindowActionKind,
