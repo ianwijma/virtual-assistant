@@ -103,6 +103,14 @@ the owner.
    Reading: sign out and remove come later, in small pull requests of
    their own.
    [admin panel] [ai providers]
+4. May a phone be paired as a household device? The set-up offers
+   Household on a phone and the server accepts it, but the design
+   describes a household device as a tablet in a room
+   (`docs/design/visual/README.md:19`,
+   `docs/design/technical/server/identity-and-sharing.md:110`), and a
+   household phone would announce the idle screen without having one.
+   Suggested answer: no; the set-up offers Household only on a tablet.
+   (from 2. Next) [household tablet] [pairing]
 
 ## 1. Now
 

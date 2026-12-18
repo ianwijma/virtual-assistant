@@ -151,6 +151,10 @@ household) and "Pinned areas". The wallpaper gallery is set by the
 wallpapers package. See
 [the admin panel](../../visual/admin-panel.md).
 
+A person at the tablet may set the night hours too: the tablet's settings
+show "Dark from" and "Light from" under the night screen when "Light and
+dark" is "By time", as the admin panel does.
+
 This is the light and dark setting of the device, with the same options as
 any device. See [the clients](README.md).
 
@@ -244,14 +248,11 @@ reconnect, and the server does not ring it again. See
 
 ## Open questions
 
-1. May a person at the tablet set the hours of the night screen in the
-   tablet's own settings? The hours (`night_starts_at`, `night_ends_at`)
-   are stored with `night_screen`, a comfort key the tablet may save
-   itself ([settings](../server/settings.md)), and the package's Done
-   when speaks of "the hours set in its comfort settings", but the design
-   shows "Dark from" and "Light from" only on the admin panel's device
-   page. The tablet's settings show the night screen choice only for now.
-   Suggested answer: yes; the tablet's settings show "Dark from" and
-   "Light from" under the night screen when "Light and dark" is "By
-   time", as the admin panel does.
-   [household tablet]
+1. May a phone be paired as a household device? The set-up offers
+   Household on a phone and the server accepts it, but the design
+   describes a household device as a tablet in a room
+   ([the visual design](../../visual/README.md),
+   [identity and sharing](../server/identity-and-sharing.md)), and a
+   household phone would announce the idle screen without having one.
+   Suggested answer: no; the set-up offers Household only on a tablet.
+   [household tablet] [pairing]
