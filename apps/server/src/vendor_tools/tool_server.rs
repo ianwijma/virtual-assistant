@@ -35,9 +35,9 @@ use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
-/// The MCP versions this server speaks, the newest first. A client that asks
-/// for one of them gets it, any other client gets the newest and decides itself.
-const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
+/// The one MCP version this server speaks. `initialize` always answers it, and
+/// the client decides whether it can work with it.
+const PROTOCOL_VERSION: &str = "2025-06-18";
 
 /// What one open conversation may do.
 struct OpenedConversation {
@@ -103,8 +103,8 @@ impl ToolServer {
     /// access goes into `OpenConversation::tool_server`.
     ///
     /// Refused, with the reason, when two tools would go out under the same
-    /// name or a tool's input schema is not a JSON object (the vendors'
-    /// tool discovery breaks on it).
+    /// name or a tool's input schema does not have the top-level type
+    /// `"object"` (the vendors' tool discovery breaks on it).
     pub fn open_conversation(
         &self,
         caller: Caller,
@@ -112,9 +112,9 @@ impl ToolServer {
     ) -> Result<ToolServerAccess, String> {
         let mut by_outgoing_name = HashMap::new();
         for (place, tool) in tools.iter().enumerate() {
-            if !tool.parameters.is_object() {
+            if tool.parameters.get("type") != Some(&json!("object")) {
                 return Err(format!(
-                    "the input schema of the tool {} is not a JSON object",
+                    "the input schema of the tool {} is not an object schema (its type is not \"object\")",
                     tool.name
                 ));
             }
@@ -233,21 +233,14 @@ async fn handle_post(
         return StatusCode::ACCEPTED.into_response();
     };
     match method {
-        "initialize" => {
-            let version = request
-                .pointer("/params/protocolVersion")
-                .and_then(Value::as_str)
-                .and_then(|asked| PROTOCOL_VERSIONS.iter().find(|known| **known == asked))
-                .unwrap_or(&PROTOCOL_VERSIONS[0]);
-            rpc_result(
-                id,
-                json!({
-                    "protocolVersion": version,
-                    "capabilities": { "tools": {} },
-                    "serverInfo": { "name": "heem", "version": env!("CARGO_PKG_VERSION") },
-                }),
-            )
-        }
+        "initialize" => rpc_result(
+            id,
+            json!({
+                "protocolVersion": PROTOCOL_VERSION,
+                "capabilities": { "tools": {} },
+                "serverInfo": { "name": "heem", "version": env!("CARGO_PKG_VERSION") },
+            }),
+        ),
         "ping" => rpc_result(id, json!({})),
         "tools/list" => {
             let listed: Vec<Value> = tools
@@ -459,21 +452,28 @@ mod tests {
     #[tokio::test]
     async fn a_tool_whose_input_schema_is_not_an_object_is_refused() {
         let (server, _) = server().await;
-        let mut bad = spec("lists.first");
-        bad.parameters = json!(true);
-        let refused = server.open_conversation(caller(), vec![bad]).unwrap_err();
-        assert!(refused.contains("lists.first"), "{refused}");
+        for not_an_object in [
+            json!(true),
+            json!({ "type": "string" }),
+            json!({ "properties": {} }),
+        ] {
+            let mut bad = spec("lists.first");
+            bad.parameters = not_an_object;
+            let refused = server.open_conversation(caller(), vec![bad]).unwrap_err();
+            assert!(refused.contains("lists.first"), "{refused}");
+        }
     }
 
     #[tokio::test]
-    async fn initialize_answers_a_supported_version_and_foreign_origins_are_refused() {
+    async fn initialize_always_answers_the_one_version_and_foreign_origins_are_refused() {
         let (server, _) = server().await;
         let access = server
             .open_conversation(caller(), vec![spec("lists.first")])
             .unwrap();
         for (asked, expected) in [
-            ("2025-03-26", "2025-03-26"),
-            ("1999-01-01", PROTOCOL_VERSIONS[0]),
+            ("2025-03-26", "2025-06-18"),
+            ("2024-11-05", "2025-06-18"),
+            ("1999-01-01", "2025-06-18"),
         ] {
             let initialize = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize",
                 "params": { "protocolVersion": asked } });
