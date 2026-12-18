@@ -22,7 +22,10 @@ export function NotificationCards({
 }: NotificationCardsProps) {
   const now = Date.now();
   return (
-    <div className="pointer-events-none fixed top-4 right-4 bottom-4 z-[200] flex flex-col items-end">
+    <div
+      data-notification-cards=""
+      className="pointer-events-none fixed top-4 right-4 bottom-4 z-[200] flex flex-col items-end"
+    >
       <NotificationStack
         className="pointer-events-auto"
         onOpenChange={onListOpenChange}

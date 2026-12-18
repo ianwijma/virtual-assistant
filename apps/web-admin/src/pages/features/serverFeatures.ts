@@ -13,23 +13,22 @@ import type {
 } from "@heem/bridge";
 import { listPeopleOnServer } from "../../setup/firstRun";
 import { refusalLine } from "../member/memberCalls";
-import {
-  createFakeFeaturesInterface,
-  type FeaturesInterface,
-  type FeedbackReport,
-  type FeedbackReports,
-  type HouseholdList,
-  type HouseholdTimer,
-  type PersonRouting,
-  type RoutingHow,
-  type RoutingPerson,
-  type RoutingRule,
-  type RoutingTarget,
+import type {
+  FeaturesInterface,
+  FeedbackReport,
+  FeedbackReports,
+  HouseholdList,
+  HouseholdTimer,
+  PersonRouting,
+  RoutingHow,
+  RoutingPerson,
+  RoutingRule,
+  RoutingTarget,
 } from "./features";
 import { PartialSaveError } from "./useDraft";
 
 // The real-server features interface for routing, feedback, timers and lists.
-// Wallpapers, backups, email and clipboard stay on the fake.
+// Wallpapers, backups, email and clipboard load empty and cannot be saved.
 
 /** The answer's body, or a rejection with one line when it is another reply. */
 async function ask(
@@ -687,15 +686,14 @@ const NO_WRITE = "The server has no message to change this yet.";
 
 /**
  * The features of the real server: routing, feedback, timers and lists. The
- * other pages stay on the fake. Timers and lists are read-only: the server has
- * no admin write message for them.
+ * other pages load empty and cannot be saved. Timers and lists are read-only:
+ * the server has no admin write message for them.
  */
 export function createServerFeaturesInterface(
   bridge: Bridge,
 ): FeaturesInterface {
   const household = createHousehold(bridge);
   return {
-    ...createFakeFeaturesInterface(),
     canEdit: { timers: false, lists: false },
     ...createRouting(bridge),
     ...createFeedback(bridge),
@@ -704,6 +702,42 @@ export function createServerFeaturesInterface(
       throw new Error(NO_WRITE);
     },
     async saveLists() {
+      throw new Error(NO_WRITE);
+    },
+    // Wallpapers, backups, email and clipboard have no server message yet:
+    // they load empty and cannot be saved.
+    async loadWallpapers() {
+      return { galleries: [], householdDeviceNames: [] };
+    },
+    async saveWallpapers() {
+      throw new Error(NO_WRITE);
+    },
+    async removeWallpaperGallery() {
+      throw new Error(NO_WRITE);
+    },
+    async loadBackups() {
+      return { copies: [], autoRemoveAfterDays: null };
+    },
+    async saveBackups() {
+      throw new Error(NO_WRITE);
+    },
+    async removeBackupCopy() {
+      throw new Error(NO_WRITE);
+    },
+    async loadEmail() {
+      return { accountAddress: "", keepNewEmailsDays: 0 };
+    },
+    async saveEmail() {
+      throw new Error(NO_WRITE);
+    },
+    async loadClipboard() {
+      return {
+        historyLimit: "forever",
+        syncPasswordManagerCopies: false,
+        sizeLimitMegabytes: 0,
+      };
+    },
+    async saveClipboard() {
       throw new Error(NO_WRITE);
     },
   };
