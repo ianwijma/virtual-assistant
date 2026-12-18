@@ -44,6 +44,8 @@ export type OverviewScreenProps = {
   notice?: ReactNode;
   /** A notification was opened. */
   onOpen?: (notification: Notification) => void;
+  /** Show the Settled section. Default true; the household tablet leaves it out. */
+  settledShown?: boolean;
 };
 
 /** The source name of a new email's notification. */
@@ -86,6 +88,7 @@ export function OverviewScreen({
   rowButtons,
   notice,
   onOpen,
+  settledShown = true,
 }: OverviewScreenProps) {
   const plain = widthClass !== "narrow";
   const sections = sortIntoSections(notifications, now, personId);
@@ -93,7 +96,7 @@ export function OverviewScreen({
     notifications.length === 0 ||
     (sections.needsAttention.length === 0 &&
       sections.beingWorkedOn.length === 0 &&
-      sections.settled.length === 0);
+      (!settledShown || sections.settled.length === 0));
 
   const row = (notification: Notification, dimmed: boolean): ReactNode => {
     const snoozed = isSnoozed(notification, now);
@@ -175,13 +178,15 @@ export function OverviewScreen({
             <NotificationSection title="Being worked on">
               {sections.beingWorkedOn.map((entry) => row(entry, false))}
             </NotificationSection>
-            <NotificationSection title="Settled" byDay>
-              {sections.settled.map((day) => (
-                <NotificationDay key={day.dayLabel} label={day.dayLabel}>
-                  {day.notifications.map((entry) => row(entry, true))}
-                </NotificationDay>
-              ))}
-            </NotificationSection>
+            {settledShown ? (
+              <NotificationSection title="Settled" byDay>
+                {sections.settled.map((day) => (
+                  <NotificationDay key={day.dayLabel} label={day.dayLabel}>
+                    {day.notifications.map((entry) => row(entry, true))}
+                  </NotificationDay>
+                ))}
+              </NotificationSection>
+            ) : null}
           </>
         )}
       </NotificationList>

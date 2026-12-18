@@ -372,6 +372,7 @@ export function DesktopScreens({
           widthClass={widthClass}
           personId={personId}
           now={now}
+          settledShown={!householdDevice}
           onAcknowledge={(id) => sendActed(bridge, id, acknowledgeAction)}
           onSnooze={(id) => sendActed(bridge, id, snoozeAction)}
           onSettle={(id) => sendActed(bridge, id, settleAction)}
