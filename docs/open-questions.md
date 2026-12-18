@@ -80,6 +80,22 @@ the owner.
    [the talking screens](design/visual/talking-screens.md). Building it
    is work for the desktop thread, not this pull request.
    (from the M2 joined screens run) [desktop]
+2. What does decision 727 mean by "until then GNOME shows the system's
+   notifications"? On GNOME the app also needs to be the notification
+   service.
+   Reading: with our GNOME extension enabled, the app is the notification
+   service on GNOME too. The extension hands the name
+   `org.freedesktop.Notifications` to the app. Before GNOME 49, GNOME
+   Shell releases the name. From GNOME 49 a separate GNOME helper process
+   owns it, which the extension cannot release, so the extension ends that
+   process, and starts it again when the extension is disabled. On GNOME
+   42 too a separate GNOME helper may own the name (review finding), so
+   the extension hands over whatever owns it.
+   Reading: the extension supports a wide range of GNOME versions, older
+   ones included, because the owner uses an older GNOME; the build for
+   GNOME before 45 is tested in a real older shell, not only
+   syntax-checked.
+   (from 2. Next) [desktop]
 
 ## 1. Now
 
@@ -161,9 +177,9 @@ the owner.
 ### Data and settings
 
 9. Sealed data and a password manager, after the first release: data
-    only a person's own devices can read, with a recovery sheet and a
-    recovery copy. The earlier answers on this are decisions 122 to 139.
-    [vault]
+   only a person's own devices can read, with a recovery sheet and a
+   recovery copy. The earlier answers on this are decisions 122 to 139.
+   [vault]
 10. Where does an archived conversation show, and how long after it is
     archived is it deleted? [assistants], [talking screens]
 

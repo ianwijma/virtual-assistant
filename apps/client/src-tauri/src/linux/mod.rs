@@ -1,0 +1,8 @@
+//! The Linux glue: what the desktop client needs from each Linux desktop.
+//! See `docs/design/technical/clients/desktop.md`, "Linux desktops".
+
+pub mod blur;
+pub mod gnome_extension;
+pub mod launcher_shortcut;
+pub mod notifications;
+pub mod tray;

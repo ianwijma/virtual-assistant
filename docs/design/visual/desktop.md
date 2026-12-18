@@ -163,7 +163,8 @@ Status: agreed.
   do, what this kind can do, and Delete last, in the danger colour. Each
   action shows its Ctrl key.
 - **The tray icon is the solid small form of the logo,** in one colour
-  that follows the system tray.
+  that follows the system tray. It is drawn from the butterfly figure, in
+  the drawing "A Chibi Front" (decision 1793).
 - **The account switch shows the people as photos in their rings, and then
   asks for a passcode.** Where the accounts on a shared computer come from
   is for the technical design.
