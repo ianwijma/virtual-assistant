@@ -292,7 +292,7 @@ async fn a_closing_process_holds_its_place_until_it_is_reaped() {
     turn(&backend, &first, "hi").await;
     // The test runtime has one thread: nothing runs the closing task
     // between these two calls, so the first child is not reaped yet.
-    backend.close(&first).await;
+    backend.running_process(&first).unwrap().close();
     let refused = backend
         .start_turn(
             &second,
@@ -316,6 +316,77 @@ async fn a_closing_process_holds_its_place_until_it_is_reaped() {
         })
     );
     backend.close(&second).await;
+    backend.close(&first).await;
+}
+
+#[tokio::test]
+async fn an_interrupt_for_an_ended_turn_does_not_stop_the_next() {
+    let (_folder, backend) = fake_backend();
+    let conversation = backend.open(open_with_key("key")).await.unwrap();
+    // The first turn has id 1 and ends.
+    turn(&backend, &conversation, "hi").await;
+    let mut second = backend
+        .start_turn(
+            &conversation,
+            TurnInput {
+                text: "wait".to_string(),
+            },
+        )
+        .await
+        .unwrap();
+    // An interrupt asked while the first turn ran arrives late.
+    backend
+        .running_process(&conversation)
+        .unwrap()
+        .interrupt_turn(1);
+    // It is dropped: the second turn still runs.
+    let mut seen = Vec::new();
+    let waited = tokio::time::timeout(std::time::Duration::from_millis(500), async {
+        while let Some(event) = second.next().await {
+            seen.push(event);
+        }
+    })
+    .await;
+    assert!(waited.is_err(), "{seen:?}");
+    // An interrupt for it stops it.
+    backend.interrupt(&conversation).await.unwrap();
+    let rest: Vec<BackendEvent> = second.collect().await;
+    assert_eq!(
+        rest.last(),
+        Some(&BackendEvent::TurnEnded {
+            reason: TurnEndReason::Interrupted
+        })
+    );
+    backend.close(&conversation).await;
+}
+
+#[tokio::test]
+async fn a_tool_that_stops_reading_fails_the_turn_within_the_write_limit() {
+    let (_folder, mut backend) = fake_backend();
+    backend.config.input_write_limit = std::time::Duration::from_millis(300);
+    let mut open = open_with_key("key");
+    open.prompt = "stall-input".to_string();
+    let conversation = backend.open(open).await.unwrap();
+    // Far more than the pipe holds.
+    let text = "x".repeat(4 * 1024 * 1024);
+    let found = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        turn(&backend, &conversation, &text),
+    )
+    .await
+    .unwrap();
+    let ends: Vec<&BackendEvent> = found
+        .iter()
+        .filter(|event| matches!(event, BackendEvent::TurnEnded { .. }))
+        .collect();
+    assert_eq!(ends.len(), 1, "{found:?}");
+    assert!(matches!(
+        ends[0],
+        BackendEvent::TurnEnded {
+            reason: TurnEndReason::Failed(_)
+        }
+    ));
+    backend.close(&conversation).await;
 }
 
 #[tokio::test]

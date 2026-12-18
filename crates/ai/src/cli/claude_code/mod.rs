@@ -28,6 +28,9 @@ use serde::Deserialize;
 
 /// How long a process may stay unused before it is closed.
 const IDLE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+/// How long a write to the tool's input may make no progress. After that
+/// the tool is taken to have stopped reading, and the process is closed.
+const INPUT_WRITE_LIMIT: Duration = Duration::from_secs(30);
 /// What a running process takes, in bytes: the top of the 200 to 360 MB
 /// that was measured.
 const BYTES_PER_PROCESS: u64 = 360 * 1024 * 1024;
@@ -43,6 +46,9 @@ pub struct ClaudeCodeConfig {
     pub home_dir: PathBuf,
     /// How long a process may stay unused. The default is 10 minutes.
     pub idle_timeout: Duration,
+    /// How long a write to the tool's input may make no progress. The
+    /// default is 30 seconds.
+    pub input_write_limit: Duration,
     /// The most processes at once. Without it, the free memory sets it.
     pub max_processes: Option<usize>,
 }
@@ -53,6 +59,7 @@ impl ClaudeCodeConfig {
             binary_path,
             home_dir,
             idle_timeout: IDLE_TIMEOUT,
+            input_write_limit: INPUT_WRITE_LIMIT,
             max_processes: None,
         }
     }
@@ -144,6 +151,7 @@ impl ClaudeCodeBackend {
             tool_server: entry.open.tool_server.clone(),
             resume_session,
             idle_timeout: self.config.idle_timeout,
+            input_write_limit: self.config.input_write_limit,
             slot: Slot::take(&self.live_processes),
         })?;
         entry.process = Some(process.clone());
@@ -332,6 +340,8 @@ impl ConversationBackend for ClaudeCodeBackend {
         let entry = self.conversations.lock().unwrap().remove(&conversation.0);
         if let Some(process) = entry.and_then(|entry| entry.process) {
             process.close();
+            // The old child is gone before the session can be opened again.
+            process.reaped().await;
         }
     }
 }

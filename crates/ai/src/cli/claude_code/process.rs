@@ -62,6 +62,8 @@ pub(super) struct Launch {
     pub tool_server: Option<ToolServerAccess>,
     pub resume_session: Option<String>,
     pub idle_timeout: Duration,
+    /// How long a write to the tool's input may make no progress.
+    pub input_write_limit: Duration,
     /// Held until the child is reaped.
     pub slot: Slot,
 }
@@ -72,7 +74,10 @@ enum Request {
         text: String,
         reply: oneshot::Sender<Result<mpsc::UnboundedReceiver<BackendEvent>, PortError>>,
     },
-    Interrupt,
+    /// Stop the turn with this id, if it is still the running one.
+    Interrupt {
+        turn_id: u64,
+    },
     Close,
 }
 
@@ -81,7 +86,15 @@ enum Request {
 pub(super) struct Process {
     requests: mpsc::UnboundedSender<Request>,
     session_id: Arc<Mutex<Option<String>>>,
+    /// The id of the running turn as the owning task sees it, 0 for none.
+    running_turn: Arc<AtomicU64>,
     reaped: watch::Receiver<bool>,
+}
+
+/// The turn that is running, and where its events go.
+struct RunningTurn {
+    id: u64,
+    events: mpsc::UnboundedSender<BackendEvent>,
 }
 
 /// A file that only we can read, removed when it is dropped.
@@ -229,13 +242,16 @@ impl Process {
         let (requests, request_receiver) = mpsc::unbounded_channel();
         let session_id = Arc::new(Mutex::new(launch.resume_session.clone()));
         let (reaped_sender, reaped) = watch::channel(false);
+        let running_turn = Arc::new(AtomicU64::new(0));
         tokio::spawn(own_child(Owned {
             child,
             stdin,
             stdout,
             requests: request_receiver,
             session_id: session_id.clone(),
+            running_turn: running_turn.clone(),
             idle_timeout: launch.idle_timeout,
+            input_write_limit: launch.input_write_limit,
             reaped: reaped_sender,
             slot: launch.slot,
             mcp_file,
@@ -243,6 +259,7 @@ impl Process {
         Ok(Arc::new(Self {
             requests,
             session_id,
+            running_turn,
             reaped,
         }))
     }
@@ -290,11 +307,19 @@ impl Process {
         }
     }
 
-    /// Ask the tool to stop the running turn. Nothing happens between turns.
+    /// Ask the tool to stop the turn that is running now. Nothing happens
+    /// between turns, nor to a later turn when this one has ended first.
     /// The turn is still running, and takes no other, until its result is
     /// read.
     pub fn interrupt(&self) {
-        let _ = self.requests.send(Request::Interrupt);
+        self.interrupt_turn(self.running_turn.load(Ordering::SeqCst));
+    }
+
+    /// Ask the tool to stop the turn with this id, if it is still running.
+    pub(super) fn interrupt_turn(&self, turn_id: u64) {
+        if turn_id != 0 {
+            let _ = self.requests.send(Request::Interrupt { turn_id });
+        }
     }
 
     /// Close the process. It keeps its place until the child is reaped.
@@ -310,7 +335,9 @@ struct Owned {
     stdout: ChildStdout,
     requests: mpsc::UnboundedReceiver<Request>,
     session_id: Arc<Mutex<Option<String>>>,
+    running_turn: Arc<AtomicU64>,
     idle_timeout: Duration,
+    input_write_limit: Duration,
     reaped: watch::Sender<bool>,
     slot: Slot,
     mcp_file: Option<PrivateFile>,
@@ -332,15 +359,23 @@ async fn own_child(owned: Owned) {
         stdout,
         mut requests,
         session_id,
+        running_turn,
         idle_timeout,
+        input_write_limit,
         reaped,
         slot,
         mcp_file,
     } = owned;
     let mut output = BufReader::new(stdout).lines();
-    let mut turn: Option<mpsc::UnboundedSender<BackendEvent>> = None;
+    let mut turn: Option<RunningTurn> = None;
     let mut last_activity = Instant::now();
     let mut next_request: u64 = 1;
+    let mut next_turn: u64 = 1;
+    // What is still to be written to the tool's input. It is written a
+    // piece at a time between the other work, so a tool that stops reading
+    // does not hold up the output, the requests or the limits.
+    let mut outgoing: Vec<u8> = Vec::new();
+    let mut write_deadline = Instant::now();
     let ending = loop {
         let limit = if turn.is_some() {
             TURN_SILENCE_LIMIT
@@ -353,36 +388,50 @@ async fn own_child(owned: Owned) {
             line = output.next_line() => match line {
                 Ok(Some(line)) => {
                     last_activity = Instant::now();
-                    hand_on(&line, &mut turn, &session_id);
+                    hand_on(&line, &mut turn, &session_id, &running_turn);
                 }
                 _ => break Ending::Stopped,
             },
             _ = child.wait() => break Ending::Stopped,
+            written = stdin.write(&outgoing), if !outgoing.is_empty() => match written {
+                Ok(count) if count > 0 => {
+                    outgoing.drain(..count);
+                    write_deadline = Instant::now() + input_write_limit;
+                }
+                _ => break Ending::Stopped,
+            },
+            () = tokio::time::sleep_until(write_deadline), if !outgoing.is_empty() => {
+                break Ending::Kill("claude stopped reading its input");
+            }
             request = requests.recv() => match request {
                 Some(Request::StartTurn { text, reply }) => {
                     if turn.is_some() {
                         let _ = reply.send(Err(PortError::refused("a turn is already running")));
                         continue;
                     }
-                    // The lines are short and the tool reads its input all
-                    // the time, so a write does not hold up the reading.
-                    if write_line(&mut stdin, &Input::user(text).to_line()).await.is_err() {
-                        // The reply is dropped: the caller starts another.
-                        break Ending::Stopped;
-                    }
+                    queue_line(
+                        &mut outgoing,
+                        &mut write_deadline,
+                        input_write_limit,
+                        &Input::user(text).to_line(),
+                    );
                     let (sender, receiver) = mpsc::unbounded_channel();
                     let _ = sender.send(BackendEvent::TurnStarted);
-                    turn = Some(sender);
+                    turn = Some(RunningTurn {
+                        id: next_turn,
+                        events: sender,
+                    });
+                    running_turn.store(next_turn, Ordering::SeqCst);
+                    next_turn += 1;
                     last_activity = Instant::now();
                     let _ = reply.send(Ok(receiver));
                 }
-                Some(Request::Interrupt) => {
-                    if turn.is_some() {
+                Some(Request::Interrupt { turn_id }) => {
+                    // An interrupt for a turn that has ended is dropped.
+                    if turn.as_ref().is_some_and(|turn| turn.id == turn_id) {
                         let line = Input::interrupt(format!("interrupt-{next_request}")).to_line();
                         next_request += 1;
-                        if write_line(&mut stdin, &line).await.is_err() {
-                            break Ending::Stopped;
-                        }
+                        queue_line(&mut outgoing, &mut write_deadline, input_write_limit, &line);
                     }
                 }
                 Some(Request::Close) | None => break Ending::Kill("claude was closed"),
@@ -402,7 +451,7 @@ async fn own_child(owned: Owned) {
             // of the turn.
             let _ = tokio::time::timeout(DRAIN_LIMIT, async {
                 while let Ok(Some(line)) = output.next_line().await {
-                    hand_on(&line, &mut turn, &session_id);
+                    hand_on(&line, &mut turn, &session_id, &running_turn);
                 }
             })
             .await;
@@ -413,8 +462,9 @@ async fn own_child(owned: Owned) {
     let _ = child.start_kill();
     let _ = child.wait().await;
     // A turn whose result was not read ends here, once.
-    if let Some(sender) = turn.take() {
-        let _ = sender.send(BackendEvent::TurnEnded {
+    running_turn.store(0, Ordering::SeqCst);
+    if let Some(turn) = turn.take() {
+        let _ = turn.events.send(BackendEvent::TurnEnded {
             reason: TurnEndReason::Failed(reason.to_string()),
         });
     }
@@ -429,24 +479,30 @@ async fn own_child(owned: Owned) {
 /// result.
 fn hand_on(
     line: &str,
-    turn: &mut Option<mpsc::UnboundedSender<BackendEvent>>,
+    turn: &mut Option<RunningTurn>,
     session_id: &Mutex<Option<String>>,
+    running_turn: &AtomicU64,
 ) {
     for event in events_of_line(line) {
         if let BackendEvent::SessionId(id) = &event {
             *session_id.lock().unwrap() = Some(id.clone());
         }
         let ends = matches!(event, BackendEvent::TurnEnded { .. });
-        if let Some(sender) = turn.as_ref() {
-            let _ = sender.send(event);
+        if let Some(running) = turn.as_ref() {
+            let _ = running.events.send(event);
             if ends {
                 *turn = None;
+                running_turn.store(0, Ordering::SeqCst);
             }
         }
     }
 }
 
-async fn write_line(stdin: &mut ChildStdin, line: &str) -> std::io::Result<()> {
-    stdin.write_all(line.as_bytes()).await?;
-    stdin.flush().await
+/// Add a line to what is still to be written. The deadline starts when
+/// the input has nothing waiting, and moves on with each piece written.
+fn queue_line(outgoing: &mut Vec<u8>, deadline: &mut Instant, limit: Duration, line: &str) {
+    if outgoing.is_empty() {
+        *deadline = Instant::now() + limit;
+    }
+    outgoing.extend_from_slice(line.as_bytes());
 }

@@ -13,8 +13,25 @@ case "$1" in
     ;;
 esac
 
+# A process whose prompt is "stall-input" never reads its input.
+case "$*" in
+  *stall-input*)
+    exec sleep 60
+    ;;
+esac
+
 while IFS= read -r line; do
   case "$line" in
+    # The turn "wait" answers only when it is interrupted.
+    *'"content":"wait"'*)
+      echo '{"type":"system","subtype":"init","session_id":"fake-session","tools":[]}'
+      IFS= read -r line
+      case "$line" in
+        *'"control_request"'*)
+          echo '{"type":"result","subtype":"error_during_execution","is_error":true,"terminal_reason":"aborted_streaming","errors":["x"]}'
+          ;;
+      esac
+      ;;
     # The turn "die" ends the process without a result.
     *'"content":"die"'*)
       exit 1
