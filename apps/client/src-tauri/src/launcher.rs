@@ -75,6 +75,8 @@ const MAIN_WINDOW: &str = "main";
 /// The page of a main window made again by the launcher: the shared screens,
 /// not the set-up.
 const MAIN_PAGE: &str = "index.html?view=main";
+/// The main window's page, opened on the settings.
+const SETTINGS_PAGE: &str = "index.html?view=settings";
 
 /// The page of the launcher window: the same bundle as the main window.
 const LAUNCHER_PAGE: &str = "index.html?window=launcher";
@@ -171,8 +173,8 @@ pub fn launcher_hand_over(app: AppHandle, command: LauncherCommand) -> Result<()
 /// The page of a main window made again, opened where the command asks.
 fn main_page_for(command: &LauncherCommand) -> String {
     match command {
-        // The settings open in the launcher's own window now.
-        LauncherCommand::OpenSettings => MAIN_PAGE.to_owned(),
+        // The page reads `?view=settings` at start and opens the settings.
+        LauncherCommand::OpenSettings => SETTINGS_PAGE.to_owned(),
         // Area keys are plain words; anything else opens the shared screens.
         LauncherCommand::OpenArea { area_key }
             if area_key
@@ -251,5 +253,15 @@ pub fn launcher_set_size(app: AppHandle, width: f64, height: f64) {
         let x = area.position.x + (area.size.width as i32 - (width * scale) as i32) / 2;
         let y = area.position.y + (area.size.height as i32 - (height * scale) as i32) / 2;
         let _ = window.set_position(PhysicalPosition::new(x, y));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_main_window_made_again_for_open_settings_opens_the_settings() {
+        assert!(main_page_for(&LauncherCommand::OpenSettings).contains("view=settings"));
     }
 }

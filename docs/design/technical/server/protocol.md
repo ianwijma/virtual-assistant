@@ -339,11 +339,17 @@ own.
 | Clipboard | It captures and restores clipboard items |
 | Window control | It can control other applications' windows |
 | Start applications | It can open an application or a link |
+| Open settings | It can open its own settings when asked |
 | Always on | It is expected to stay on, such as a tablet in kiosk mode |
 | Idle screen | It shows an idle screen with glance bars while nobody uses it |
 
 The catalog version is one number. The server sends a device only
 components that its version knows.
+
+A device answers every device command with a reply message. When it
+could not carry a command out, it replies `failed` at once. With no reply
+at all, the assistant hears "no answer" after 5 seconds. See
+[Device control](../modules/README.md).
 
 ### The capability record on the wire
 

@@ -1,4 +1,5 @@
 import type { Bridge, DeviceKind, Granted } from "@heem/bridge";
+import { invoke } from "@tauri-apps/api/core";
 import { deviceForm } from "./device-form";
 
 /** Ask the server to mail a code. Resolves when it says the code was sent. */
@@ -36,6 +37,22 @@ export async function sendCode(
   throw new Error(REFUSED_LINES[reason] ?? "That code was refused.");
 }
 
+/**
+ * What the desktop app can do with windows, asked of the app itself so the
+ * registration says what the app later announces. Outside the app, or on a
+ * device that has no such command, it can do neither.
+ */
+async function windowCapabilities(): Promise<{
+  window_control: boolean;
+  open_settings: boolean;
+}> {
+  try {
+    return await invoke("window_capabilities");
+  } catch {
+    return { window_control: false, open_settings: false };
+  }
+}
+
 /** What the server says to a registration: a credential, or a wait for an admin. */
 export type Registered =
   | { state: "granted"; granted: Granted }
@@ -50,6 +67,7 @@ export async function register(
     room?: string;
   },
 ): Promise<Registered> {
+  const windows = await windowCapabilities();
   const answer = await bridge.request("signin.register", {
     kind: entry.kind,
     form: deviceForm(),
@@ -67,7 +85,7 @@ export async function register(
       notifications_source: false,
       notifications_actions: false,
       clipboard: false,
-      window_control: false,
+      ...windows,
       start_applications: false,
       always_on: false,
       idle_screen: false,

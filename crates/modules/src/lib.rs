@@ -7,6 +7,7 @@ use heem_core::ports::tool::Tool;
 
 pub mod add_list_item;
 pub mod clipboard;
+pub mod device;
 pub mod feedback;
 pub mod gateway;
 pub mod lists;
