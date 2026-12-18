@@ -40,10 +40,41 @@ Bun.serve({
     const offersTool = (body.tools ?? []).some(
       (tool) => tool.function.name === "notifications.send",
     );
-    const answered = messages.some((message) => message.role === "tool");
-    const callTool = offersTool && !answered && armed > 0;
+    // A tool result after the person's last words: the call of this turn is done.
+    const lastUser = messages.map((message) => message.role).lastIndexOf("user");
+    const answered = messages
+      .slice(lastUser + 1)
+      .some((message) => message.role === "tool");
+    // The device-control proof: the last thing the person said asks for the
+    // settings, or for a window, and the tool is offered (a device that cannot
+    // control windows is not offered `control_window`). The window arguments
+    // come from STUB_WINDOW_ARGS (JSON), or from the person's words as
+    // "window <action> <application name>".
+    const offered = (name: string) =>
+      (body.tools ?? []).some((tool) => tool.function.name === name);
+    const said =
+      [...messages].reverse().find((message) => message.role === "user")
+        ?.content ?? "";
+    let deviceCall: { name: string; arguments: object } | undefined;
+    if (!answered) {
+      const window = said.match(
+        /window (bring_forward|minimize|maximize|close) (\S+)/i,
+      );
+      if (window && offered("control_window")) {
+        deviceCall = {
+          name: "control_window",
+          arguments: {
+            action: window[1].toLowerCase(),
+            application_name: window[2],
+          },
+        };
+      } else if (/open the settings/i.test(said) && offered("open_device_settings")) {
+        deviceCall = { name: "open_device_settings", arguments: {} };
+      }
+    }
+    const callTool = (offersTool && !answered && armed > 0) || !!deviceCall;
     console.log(
-      `[stub-ollama] chat: ${messages.length} messages, tool offered=${offersTool}, answered=${answered}, calling=${callTool}`,
+      `[stub-ollama] chat: ${messages.length} messages, tool offered=${offersTool}, answered=${answered}, calling=${callTool}${deviceCall ? ` (${deviceCall.name})` : ""}, said=${JSON.stringify(said.slice(0, 80))}, tools=${(body.tools ?? []).map((tool) => tool.function.name).join(",")}`,
     );
     const piece = (content: string, extra: object = {}) => ({
       model: "stub",
@@ -53,7 +84,9 @@ Bun.serve({
     });
     const end = { ...piece(""), done: true, done_reason: "stop" };
     let text: string;
-    if (callTool) {
+    if (deviceCall) {
+      text = lines(piece("", { tool_calls: [{ function: deviceCall }] }), end);
+    } else if (callTool) {
       armed -= 1;
       // The proof gives each attempt its own title, so a notification of an
       // earlier attempt is told apart from this one's.
