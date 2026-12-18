@@ -7,8 +7,6 @@ import android.view.View
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.app.ActivityCompat
-import app.heem.client.kiosk.Kiosk
-import app.heem.client.kiosk.KioskChannel
 import app.heem.client.voice.VoiceService
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -94,15 +92,8 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     this.webView = webView
-    webView.addJavascriptInterface(KioskChannel(this) { this.webView }, "HeemKiosk")
     applyInsets()
     webView.addJavascriptInterface(HeemLight(RoomLight(this)), "HeemLight")
-  }
-
-  // A kiosk request made while the app was in the background is retried here.
-  override fun onResume() {
-    super.onResume()
-    Kiosk.retryHold(this)
   }
 
   // Runs now, and at the start of every later page load.

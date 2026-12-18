@@ -32,6 +32,12 @@ object Kiosk {
     if (holdPending) tryHold(activity, requireFocus = false)
   }
 
+  // Called from the activity's onWindowFocusChanged(hasFocus = true): a hold that
+  // waited while a notification shade or another window had the focus.
+  fun onFocusGained(activity: Activity) {
+    if (holdPending) tryHold(activity, requireFocus = false)
+  }
+
   private fun tryHold(activity: Activity, requireFocus: Boolean) {
     val manager = activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
     if (manager.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) {
@@ -60,8 +66,8 @@ object Kiosk {
   //
   // Fails closed. The server-verified exit (the admin's code check and the
   // admin-panel switch) is not built yet: see the issue "Check the admin's code
-  // for leaving kiosk mode" (decisions 1797, 1798) and the admin-panel switch
-  // (decision 1794). Until it is, a release build never leaves kiosk mode from
+  // for leaving kiosk mode" (decisions 1814, 1815) and the admin-panel switch
+  // (decision 1812). Until it is, a release build never leaves kiosk mode from
   // the web page, and a debuggable build does, for development.
   // Must run on the UI thread.
   fun release(activity: Activity, webView: WebView?) {
