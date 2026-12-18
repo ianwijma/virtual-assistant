@@ -16,6 +16,36 @@ use crate::envelope::Message;
 pub enum DeviceCommandKind {
     /// Open the settings of the app.
     OpenSettings,
+    /// Act on a window of another application on the device.
+    ///
+    /// The window is picked by matching, all case-insensitive and by substring.
+    /// The application name matches the window's `WM_CLASS` (the instance name
+    /// or the class name). The window title matches `_NET_WM_NAME`, or
+    /// `WM_NAME` when that is missing. When both are given, both must match.
+    /// The first window that matches is acted on.
+    WindowAction {
+        /// What to do with the window.
+        action: WindowActionKind,
+        /// Part of the application's name, or `None` to ignore it.
+        application_name: Option<String>,
+        /// Part of the window's title, or `None` to ignore it.
+        window_title: Option<String>,
+    },
+}
+
+/// What can be done with a window of another application.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
+pub enum WindowActionKind {
+    /// Bring the window to the front and give it focus.
+    BringForward,
+    /// Minimize the window.
+    Minimize,
+    /// Maximize the window.
+    Maximize,
+    /// Ask the window to close.
+    Close,
 }
 
 /// Server to one device: carry out a command on the device itself.
@@ -42,6 +72,24 @@ mod tests {
         let envelope = Envelope::new(MessageId(1), &command).unwrap();
         assert_eq!(envelope.kind, "device_control.command");
         assert_eq!(envelope.body["command"]["type"], "open_settings");
+        assert_eq!(
+            envelope.decode::<DeviceCommand>().unwrap().unwrap(),
+            command
+        );
+    }
+
+    #[test]
+    fn window_action_round_trips() {
+        let command = DeviceCommand {
+            command: DeviceCommandKind::WindowAction {
+                action: WindowActionKind::BringForward,
+                application_name: Some("firefox".to_string()),
+                window_title: None,
+            },
+        };
+        let envelope = Envelope::new(MessageId(2), &command).unwrap();
+        assert_eq!(envelope.body["command"]["type"], "window_action");
+        assert_eq!(envelope.body["command"]["action"], "bring_forward");
         assert_eq!(
             envelope.decode::<DeviceCommand>().unwrap().unwrap(),
             command

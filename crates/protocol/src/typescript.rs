@@ -194,6 +194,7 @@ pub fn protocol_ts() -> String {
     o.message::<notifications::NotificationActed>();
     o.message::<notifications::SourceActionRequested>();
     // Device control.
+    o.plain::<device_control::WindowActionKind>();
     o.plain::<device_control::DeviceCommandKind>();
     o.message::<device_control::DeviceCommand>();
     // Layouts.

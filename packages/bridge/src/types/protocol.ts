@@ -1117,7 +1117,21 @@ source_key: string,
  */
 request: SourceRequest, };
 
-export type DeviceCommandKind = { "type": "open_settings" };
+export type WindowActionKind = "bring_forward" | "minimize" | "maximize" | "close";
+
+export type DeviceCommandKind = { "type": "open_settings" } | { "type": "window_action", 
+/**
+ * What to do with the window.
+ */
+action: WindowActionKind, 
+/**
+ * Part of the application's name, or `None` to ignore it.
+ */
+application_name: string | null, 
+/**
+ * Part of the window's title, or `None` to ignore it.
+ */
+window_title: string | null, };
 
 export type DeviceCommand = { 
 /**
