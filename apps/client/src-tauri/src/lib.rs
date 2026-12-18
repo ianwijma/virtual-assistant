@@ -337,6 +337,8 @@ fn desktop_voice_taps() -> (
                     text_input: true,
                     character: Some(CharacterView::Live),
                     window_control: windows::window_control_available(),
+                    // The desktop opens its own settings when asked.
+                    open_settings: true,
                     ..Capabilities::default()
                 }),
                 ..VoiceTaps::default()
@@ -377,6 +379,8 @@ fn voice_taps(
             microphone: true,
             speaker: true,
             window_control: windows::window_control_available(),
+            // The desktop opens its own settings when asked.
+            open_settings: true,
             ..Capabilities::default()
         }),
     };
@@ -484,6 +488,8 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
     let voice_session = voice.session;
     core = core.with_session_observer(move |event| {
         copy_session.on_session_event(&event);
+        #[cfg(desktop)]
+        windows::on_session_event(&event);
         if let Some(voice_session) = &voice_session {
             voice_session(event);
         }
@@ -591,7 +597,8 @@ pub fn run() {
         launcher::launcher_action_used,
         launcher::launcher_hide,
         launcher::launcher_hand_over,
-        launcher::launcher_set_size
+        launcher::launcher_set_size,
+        windows::window_capabilities
     ]);
     // The phone opens the admin panel's one-time link in its browser.
     #[cfg(target_os = "android")]

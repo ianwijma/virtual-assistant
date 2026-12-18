@@ -1,7 +1,7 @@
 //! Window actions on X11, done through EWMH: the window manager is asked with
 //! client messages to the root window.
 
-use heem_protocol::device_control::WindowActionKind;
+use heem_protocol::device_control::{DeviceCommandResult, WindowActionKind};
 use x11rb::CURRENT_TIME;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{
@@ -45,37 +45,60 @@ fn session_is_x11_from(session_type: Option<&str>, has_wayland: bool, has_displa
     }
 }
 
-/// The index of the one window that matches, or `None` when no window or more
-/// than one window matches. Matching is by substring and ignores case; the
-/// application name is tried against both names of `WM_CLASS`, and when both
-/// are given, both must match.
+/// Which window a command picked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PickedWindow {
+    /// No window matches.
+    None,
+    /// The index of the one window that is picked.
+    One(usize),
+    /// The indexes of the several windows that match.
+    Several(Vec<usize>),
+}
+
+/// Pick the window a command is about. Matching ignores case; the application
+/// name is tried against both names of `WM_CLASS`, and when both the name and
+/// the title are given, both must match. A window whose given names are all
+/// equal to the wanted ones wins; when there is none, the windows that contain
+/// the wanted text count. Either way, several windows are `Several`.
 pub fn pick_window(
     windows: &[WindowNames],
     application_name: Option<&str>,
     window_title: Option<&str>,
-) -> Option<usize> {
+) -> PickedWindow {
     if application_name.is_none() && window_title.is_none() {
-        return None;
+        return PickedWindow::None;
     }
     let application_name = application_name.map(str::to_lowercase);
     let window_title = window_title.map(str::to_lowercase);
-    let mut matching = windows.iter().enumerate().filter(|(_, window)| {
-        let application_matches = application_name.as_ref().is_none_or(|wanted| {
-            window
-                .class_names
-                .iter()
-                .any(|name| name.to_lowercase().contains(wanted.as_str()))
-        });
-        let title_matches = window_title
-            .as_ref()
-            .is_none_or(|wanted| window.title.to_lowercase().contains(wanted.as_str()));
-        application_matches && title_matches
-    });
-    let (index, _) = matching.next()?;
-    if matching.next().is_some() {
-        return None;
+    let matching = |same: fn(&str, &str) -> bool| -> Vec<usize> {
+        windows
+            .iter()
+            .enumerate()
+            .filter(|(_, window)| {
+                let application_matches = application_name.as_ref().is_none_or(|wanted| {
+                    window
+                        .class_names
+                        .iter()
+                        .any(|name| same(&name.to_lowercase(), wanted))
+                });
+                let title_matches = window_title
+                    .as_ref()
+                    .is_none_or(|wanted| same(&window.title.to_lowercase(), wanted));
+                application_matches && title_matches
+            })
+            .map(|(index, _)| index)
+            .collect()
+    };
+    let mut found = matching(|name, wanted| name == wanted);
+    if found.is_empty() {
+        found = matching(|name, wanted| name.contains(wanted));
     }
-    Some(index)
+    match found.len() {
+        0 => PickedWindow::None,
+        1 => PickedWindow::One(found[0]),
+        _ => PickedWindow::Several(found),
+    }
 }
 
 /// The window manager features the window actions need.
@@ -111,13 +134,13 @@ fn supports_required_features() -> Result<bool, X11Error> {
     Ok(true)
 }
 
-/// Do `action` on the one window that matches. `Ok(false)` when no window
-/// matches, or when several do.
+/// Do `action` on the window that is picked. With no window picked, or several,
+/// nothing is done and the result says so.
 pub fn act_on_window(
     action: WindowActionKind,
     application_name: Option<&str>,
     window_title: Option<&str>,
-) -> Result<bool, String> {
+) -> Result<DeviceCommandResult, String> {
     let (connection, screen_number) =
         RustConnection::connect(None).map_err(|error| error.to_string())?;
     let root = connection.setup().roots[screen_number].root;
@@ -126,8 +149,17 @@ pub fn act_on_window(
         .iter()
         .map(|window| window_names(&connection, *window))
         .collect();
-    let Some(index) = pick_window(&names, application_name, window_title) else {
-        return Ok(false);
+    let index = match pick_window(&names, application_name, window_title) {
+        PickedWindow::One(index) => index,
+        PickedWindow::None => return Ok(DeviceCommandResult::NoMatch),
+        PickedWindow::Several(indexes) => {
+            return Ok(DeviceCommandResult::Ambiguous {
+                window_titles: indexes
+                    .into_iter()
+                    .map(|index| names[index].title.clone())
+                    .collect(),
+            });
+        }
     };
     let window = windows[index];
     match action {
@@ -167,7 +199,7 @@ pub fn act_on_window(
         ),
     }
     .map_err(|error| error.to_string())?;
-    Ok(true)
+    Ok(DeviceCommandResult::Done)
 }
 
 type X11Error = Box<dyn std::error::Error>;
@@ -258,21 +290,66 @@ mod tests {
     }
 
     #[test]
-    fn a_window_is_picked_only_when_exactly_one_matches() {
+    fn one_exact_match_wins_over_substring_matches() {
+        let windows = [
+            window(&["code", "Code"], "main.rs"),
+            window(&["code-insiders", "Code-insiders"], "lib.rs"),
+        ];
+        assert_eq!(
+            pick_window(&windows, Some("CODE"), None),
+            PickedWindow::One(0)
+        );
+        assert_eq!(
+            pick_window(&windows, None, Some("lib.rs")),
+            PickedWindow::One(1)
+        );
+    }
+
+    #[test]
+    fn several_exact_matches_are_ambiguous() {
         let windows = [
             window(&["navigator", "Firefox"], "Inbox - Mail"),
             window(&["gnome-terminal", "Gnome-terminal"], "ian@box: ~"),
             window(&["navigator", "Firefox"], "Docs"),
         ];
-        // Two Firefox windows: nothing is picked.
-        assert_eq!(pick_window(&windows, Some("FIREFOX"), None), None);
         assert_eq!(
-            pick_window(&windows, Some("firefox"), Some("docs")),
-            Some(2)
+            pick_window(&windows, Some("firefox"), None),
+            PickedWindow::Several(vec![0, 2])
         );
-        assert_eq!(pick_window(&windows, None, Some("ian@")), Some(1));
-        assert_eq!(pick_window(&windows, Some("terminal"), Some("docs")), None);
-        assert_eq!(pick_window(&windows, None, None), None);
+    }
+
+    #[test]
+    fn with_no_exact_match_one_substring_match_is_picked() {
+        let windows = [
+            window(&["navigator", "Firefox"], "Inbox - Mail"),
+            window(&["gnome-terminal", "Gnome-terminal"], "ian@box: ~"),
+        ];
+        assert_eq!(
+            pick_window(&windows, Some("fire"), None),
+            PickedWindow::One(0)
+        );
+        assert_eq!(
+            pick_window(&windows, None, Some("ian@")),
+            PickedWindow::One(1)
+        );
+    }
+
+    #[test]
+    fn with_no_exact_match_several_substring_matches_are_ambiguous_and_none_is_no_match() {
+        let windows = [
+            window(&["navigator", "Firefox"], "Inbox - Mail"),
+            window(&["navigator", "Firefox"], "Docs"),
+            window(&["gnome-terminal", "Gnome-terminal"], "ian@box: ~"),
+        ];
+        assert_eq!(
+            pick_window(&windows, Some("fire"), None),
+            PickedWindow::Several(vec![0, 1])
+        );
+        assert_eq!(
+            pick_window(&windows, Some("terminal"), Some("docs")),
+            PickedWindow::None
+        );
+        assert_eq!(pick_window(&windows, None, None), PickedWindow::None);
     }
 
     #[test]
