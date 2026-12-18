@@ -70,7 +70,8 @@ await ask(
     version: { major: 1, minor: 0 },
     app_version: "proof",
     credential: admin.credential,
-    capabilities: {},
+    capabilities:
+      mode === "glance" ? { idle_screen: true, always_on: true } : {},
   },
   "session.welcome",
 );
@@ -146,7 +147,7 @@ function framesOfWav(path: string): { samples: number[] }[] {
 }
 
 if (mode === "approve") {
-  const end = Date.now() + 240_000;
+  const end = Date.now() + 900_000;
   for (;;) {
     const waiting = (await ask("devices.list_waiting", {}, "devices.waiting_list")) as {
       devices: { device: string; name: string }[];
@@ -160,6 +161,27 @@ if (mode === "approve") {
     if (Date.now() > end) throw new Error(`no waiting device named ${argument}`);
     await sleep(1000);
   }
+} else if (mode === "glance") {
+  // What the server sends an idle screen: a second connection of the admin
+  // device that says it has an idle screen. Prints every glance.bars message.
+  const until = Date.now() + Number(argument ?? 10) * 1000;
+  while (Date.now() < until) {
+    const message = inbox.shift();
+    if (!message) {
+      await sleep(100);
+      continue;
+    }
+    if (message.type === "glance.bars")
+      console.log(`[proof-tablet] glance.bars ${JSON.stringify(message.body)}`);
+  }
+} else if (mode === "name") {
+  // The admin person's name, so the chip reads a name and not "Someone".
+  await ask(
+    "people.set_name",
+    { person: admin.person, name: argument },
+    "people.changed",
+  );
+  console.log(`[proof-tablet] the admin person is named ${argument}`);
 } else if (mode === "night") {
   const written = await ask(
     "settings.write",

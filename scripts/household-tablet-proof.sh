@@ -18,6 +18,26 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+APK_BUILT="$REPO/apps/client/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk"
+APK="${APK:-}"
+# The builds need the network and come first, outside any network namespace.
+if [ -z "${HEEM_PROOF_NAMESPACE:-}" ]; then
+  echo "== building the server"
+  (cd "$REPO" && cargo build -p heem-server)
+  if [ -z "$APK" ]; then
+    echo "== building the APK from this checkout"
+    (cd "$REPO/apps/client" && bun run tauri android build --apk --debug --target x86_64 --ci --config '{"version":"0.0.1-dev"}')
+    APK="$APK_BUILT"
+  fi
+fi
+[ -f "$APK" ] || { echo "no APK at $APK" >&2; exit 1; }
+# An Ollama of your own holds the address the server talks to Ollama at, and the
+# stub needs it: run the whole proof in a network namespace of its own.
+if (exec 3<>"/dev/tcp/127.0.0.1/11434") 2>/dev/null && [ -z "${HEEM_PROOF_NAMESPACE:-}" ]; then
+  echo "127.0.0.1:11434 is taken: running in a network namespace of its own" >&2
+  export HEEM_PROOF_NAMESPACE=1 APK
+  exec unshare -rn bash -c 'ip link set lo up && exec "$@"' bash "$0" "$@"
+fi
 PROOF_BASE="${PROOF_DIR:-$REPO/target/household-tablet-proof}"
 mkdir -p "$PROOF_BASE"
 OUT="$PROOF_BASE/${PROOF_LABEL:-branch}"
@@ -92,28 +112,14 @@ wait_for() { # seconds, description, shell condition
     sleep 1
   done
   echo "timed out waiting for: $what" >&2
+  adb exec-out screencap -p >"$EVIDENCE/timeout-screen.png" 2>/dev/null || true
   return 1
 }
-
-if ! port_free "$STUB_PORT"; then
-  echo "127.0.0.1:$STUB_PORT is taken (an Ollama of your own?). The server talks to Ollama" >&2
-  echo "at that address, so the stub needs it. Stop that one, or run this in a network namespace." >&2
-  exit 1
-fi
 
 mkdir -p "$LOG" "$EVIDENCE" "$DATA"
 echo "this run's folder: $OUT"
 chmod 700 "$DATA"
 ln -s "$MODELS" "$DATA/models"
-
-say "building the server"
-(cd "$REPO" && cargo build -p heem-server)
-if [ -z "$APK" ]; then
-  say "building the APK from this checkout"
-  (cd "$REPO/apps/client" && bun run tauri android build --apk --debug --target x86_64 --ci --config '{"version":"0.0.1-dev"}')
-  APK="$APK_BUILT"
-fi
-[ -f "$APK" ] || { echo "no APK at $APK" >&2; exit 1; }
 echo "APK: $APK"
 
 say "making the AVD $AVD when it is missing"
@@ -150,11 +156,16 @@ command adb devices >"$EVIDENCE/adb-devices-before.txt" 2>&1 || true
 EMULATOR_PORT="$(pick_emulator_port)" || { echo "no free emulator port" >&2; exit 1; }
 SERIAL="emulator-$EMULATOR_PORT"
 say "booting the emulator $AVD as $SERIAL"
-start emulator emulator -avd "$AVD" -port "$EMULATOR_PORT" -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -grpc "$GRPC_PORT"
+start emulator emulator -avd "$AVD" -port "$EMULATOR_PORT" -no-window -no-snapshot -wipe-data -no-boot-anim -gpu swiftshader_indirect -grpc "$GRPC_PORT"
 command adb start-server >/dev/null
 wait_for 900 "the emulator to boot" '[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]'
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
+# The emulator is slow on a busy host: no "isn't responding" dialog over the screen.
+adb shell settings put global hide_error_dialogs 1 || true
+# The emulator's Wi-Fi does not always join its own access point by itself.
+adb shell cmd wifi connect-network AndroidWifi open || true
+wait_for 120 "the tablet to reach the host" 'adb shell ping -c1 -W2 10.0.2.2'
 SCREEN="$(adb shell wm size | tr -d '\r' | grep -oE '[0-9]+x[0-9]+$' | tail -n 1)"
 SCREEN_W="${SCREEN%x*}"
 SCREEN_H="${SCREEN#*x}"
@@ -165,15 +176,14 @@ adb uninstall app.heem.client >/dev/null 2>&1 || true
 adb install -g "$APK"
 adb shell pm grant app.heem.client android.permission.RECORD_AUDIO
 adb shell pm grant app.heem.client android.permission.POST_NOTIFICATIONS
-if ! adb shell dpm set-device-owner app.heem.client/.kiosk.KioskAdminReceiver >"$EVIDENCE/dpm-set-device-owner.txt" 2>&1; then
-  # A fresh emulator counts as set up: let the owner be set, then say it is set up again.
-  adb shell settings put secure user_setup_complete 0 || true
-  adb shell settings put global device_provisioned 0 || true
-  adb shell dpm set-device-owner app.heem.client/.kiosk.KioskAdminReceiver >>"$EVIDENCE/dpm-set-device-owner.txt" 2>&1 || true
-  adb shell settings put secure user_setup_complete 1 || true
-  adb shell settings put global device_provisioned 1 || true
-fi
-cat "$EVIDENCE/dpm-set-device-owner.txt"
+# A first try can say "there are already some accounts on the device": try again.
+: >"$EVIDENCE/dpm-set-device-owner.txt"
+for _ in 1 2 3 4 5; do
+  adb shell dpm set-device-owner --user 0 app.heem.client/.kiosk.KioskAdminReceiver >>"$EVIDENCE/dpm-set-device-owner.txt" 2>&1 || true
+  if adb shell dumpsys device_policy | grep -A2 'Device Owner:' | grep -q 'app.heem.client'; then break; fi
+  sleep 15
+done
+echo "device owner: $(adb shell dumpsys device_policy | grep -A2 'Device Owner:' | grep -o 'package=.*' | head -n 1)" | tee -a "$EVIDENCE/dpm-set-device-owner.txt"
 adb logcat -c
 
 UI_XML="$EVIDENCE/ui-current.xml"
@@ -196,13 +206,10 @@ ui_dump() {
   return 1
 }
 line_bounds() { sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' <<<"$1"; }
-# The centre ("x y") of the last node whose text or content-desc is <text> (a trailing * means "starts with").
+# The centre ("x y") of the last node whose text or content-desc starts with <text>.
 node_centre() {
-  local text="$1" suffix='' escaped line b left top right bottom found=''
-  if [[ "$text" == *'*' ]]; then
-    text="${text%\*}"
-    suffix='[^"]*'
-  fi
+  local text="$1" suffix='[^"]*' escaped line b left top right bottom found=''
+  text="${text%\*}"
   escaped="$(printf '%s' "$text" | sed 's#[][\.*^$/(){}+?|]#\\&#g')"
   while IFS= read -r line; do
     b="$(line_bounds "$line")"
@@ -238,7 +245,7 @@ enter_in_field() { # text
   local line b left top right bottom try
   for try in 1 2 3 4; do
     ui_dump || continue
-    line="$(grep 'class="android.widget.EditText"' "$UI_XML" | tail -n 1 || true)"
+    line="$(grep 'class="android.widget.EditText"' "$UI_XML" | head -n 1 || true)"
     b="$(line_bounds "$line")"
     [ -n "$b" ] || { sleep 2; continue; }
     read -r left top right bottom <<<"$b"
@@ -284,8 +291,14 @@ enter_in_field "$DEVICE_NAME"
 # The admin approves the waiting device while it waits.
 start approve bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" approve "$DEVICE_NAME"
 sleep 2
-tap_text "Continue"
-wait_for 120 "the tablet to be a device of the server" '[ "$(db "select count(*) from devices where device_name=\"$DEVICE_NAME\"")" = 1 ]'
+shot pair-3-device-name
+# A tap is sometimes lost on a busy host: press Continue again until the device is registered.
+for _ in 1 2 3 4 5 6; do
+  tap_text "Continue" 10 || true
+  if wait_for 40 "the tablet to be a device of the server" '[ "$(db "select count(*) from devices where device_name=\"$DEVICE_NAME\"")" = 1 ]'; then break; fi
+  shot pair-3-device-retry
+done
+wait_for 5 "the tablet to be a device of the server" '[ "$(db "select count(*) from devices where device_name=\"$DEVICE_NAME\"")" = 1 ]'
 tablet_id=$(db "select device_id from devices where device_name='$DEVICE_NAME'")
 echo "paired and approved: $tablet_id"
 cat "$LOG/approve.log"
@@ -295,8 +308,14 @@ echo "$tablet_id" >"$EVIDENCE/tablet-device-id.txt"
 db -header -column "select device_id, device_name, device_kind from devices" | tee "$EVIDENCE/db-devices.txt" || true
 
 say "set-up as the admin: wallpaper, voice, timer, comfort settings"
+PERSON_NAME="${PERSON_NAME:-Ian}"
+bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" name "$PERSON_NAME" | tee "$EVIDENCE/admin-name.txt"
 bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" wallpaper "$tablet_id" | tee "$EVIDENCE/admin-wallpaper.txt"
-bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" night "$tablet_id" 21:00 07:00 | tee "$EVIDENCE/admin-night-daytime.txt"
+# Night hours that are hours away, so the tablet starts in the light.
+device_now="$(adb shell date +%s | tr -d '\r')"
+far_starts="$(adb shell date -d "@$((device_now + 21600))" +%H:%M | tr -d '\r')"
+far_ends="$(adb shell date -d "@$((device_now + 25200))" +%H:%M | tr -d '\r')"
+bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" night "$tablet_id" "$far_starts" "$far_ends" | tee "$EVIDENCE/admin-night-daytime.txt"
 bun scripts/proof-second-device.ts "$HTTPS_PORT" "$ADMIN_FILE" timer "Proof timer" 3600000 | tee "$EVIDENCE/admin-timer.txt"
 if [ -z "${NO_ENROL:-}" ]; then
   bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" enrol "$WAKE_CLIP" | tee "$EVIDENCE/admin-enrol.txt" || echo "enrolment failed: the Guest chip path is used"
@@ -329,7 +348,9 @@ adb shell run-as app.heem.client sh -c 'ls -R app_webview 2>/dev/null | head -n 
 adb shell run-as app.heem.client sh -c 'cat app_webview/Default/Local\ Storage/leveldb/*.log 2>/dev/null; cat app_webview/Default/Local\ Storage/leveldb/*.ldb 2>/dev/null' | strings | grep -E 'glance_bars|bar_kind|fact_kind' | head -n 5 >"$EVIDENCE/glance-bars-on-tablet.txt" || true
 strip_ansi "$LOG/server.log" | grep -iE 'glance|idle|wallpaper' >"$EVIDENCE/server-glance.txt" || true
 adb logcat -d | grep -iE 'glance|wallpaper|chromium.*heem|Console' | tail -n 50 >"$EVIDENCE/logcat-idle.txt" || true
-clause "2 idle screen (clock, shelf bars, wallpaper, figure)" "see shot" "02-idle-screen.png glance-bars-on-tablet.txt"
+# What the server sends an idle screen, seen by a second connection that has one.
+bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" glance 8 | tee "$EVIDENCE/glance-bars-sent.txt" || true
+clause "2 idle screen (clock, shelf bars, wallpaper, figure)" "see shot" "02-idle-screen.png glance-bars-sent.txt glance-bars-on-tablet.txt"
 
 # ---- 4 5 6 wake word, chip, wrong match
 say "4 wake word: the recorded clip, played into the microphone"
@@ -345,8 +366,9 @@ wake_attempt() { # n
   for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
     sleep 1.5
     adb exec-out screencap -p >"$EVIDENCE/04-wake-$n-t$i.png" 2>/dev/null || true
-    if [ "$(db "select count(*) from summoning_decisions where device_id='$tablet_id' and decision_id>$BASELINE and reason_code='wake_word_heard'")" -ge 1 ] && [ -z "${first_hit:-}" ]; then
+    if [ "$(db "select count(*) from summoning_decisions where device_id='$tablet_id' and decision_id>$BASELINE and reason_code='wake_word_heard'")" -ge 1 ]; then
       first_hit="04-wake-$n-t$i.png"
+      break # the stage is up: the chip steps follow at once, while the conversation is open
     fi
   done
   kill -TERM "$injector" 2>/dev/null || true
@@ -369,12 +391,44 @@ else
 fi
 
 say "5 chip, 6 wrong match"
-# The chip is in the stage: look for it by its text.
-chip_name="$(db "select person_name from people where person_id='$ADMIN_PERSON'" 2>/dev/null || true)"
-echo "admin person: $ADMIN_PERSON name: ${chip_name:-}" >"$EVIDENCE/chip-person.txt"
+# The chip is beside the assistant's name on the stage; look for it by its text.
+echo "admin person: $ADMIN_PERSON, named $PERSON_NAME (enrolled voice: ${NO_ENROL:+no}${NO_ENROL:-yes})" >"$EVIDENCE/chip-person.txt"
+sleep 3
+shot 05-chip
+if has_text "$PERSON_NAME"; then
+  cp "$UI_XML" "$EVIDENCE/ui-05-chip.xml"
+  clause "5 chip of the recognised person" held "05-chip.png ui-05-chip.xml summoning_decisions.txt"
+  # 6: touch the chip, then the one item that says it is not that person.
+  tap_text "$PERSON_NAME" 5
+  sleep 2
+  shot 06a-chip-menu
+  ui_dump && cp "$UI_XML" "$EVIDENCE/ui-06-chip-menu.xml"
+  wrong_before="$(db "select count(*) from wrong_match_reports")"
+  if tap_text "This is not" 10; then
+    sleep 3
+    shot 06b-after-wrong-match
+    db -header -column "select * from wrong_match_reports" | tee "$EVIDENCE/db-wrong-match-reports.txt"
+    if wait_for 20 "the wrong-match report" "[ \"\$(db 'select count(*) from wrong_match_reports')\" -gt $wrong_before ]"; then
+      db -header -column "select * from wrong_match_reports" | tee "$EVIDENCE/db-wrong-match-reports.txt"
+      clause "6 wrong-match touch files a report" held "db-wrong-match-reports.txt 06a-chip-menu.png 06b-after-wrong-match.png"
+    else
+      clause "6 wrong-match touch files a report" "not held" "06b-after-wrong-match.png db-wrong-match-reports.txt"
+    fi
+  else
+    clause "6 wrong-match touch files a report" "not held" "06a-chip-menu.png ui-06-chip-menu.xml (no item 'This is not')"
+  fi
+elif has_text "Guest"; then
+  clause "5 Guest chip (no recognised voice)" held "05-chip.png"
+  clause "6 wrong-match touch files a report" "not held" "the Guest chip is not touchable"
+else
+  clause "5 chip" "not held" "05-chip.png ui-current.xml"
+  clause "6 wrong-match touch files a report" "not held" "no chip"
+fi
 
 # ---- 3 dark by the hours
 say "3 dark by the hours of the comfort settings"
+# The conversation closes by itself and the idle screen returns.
+wait_for 180 "the idle screen to return" '! has_text Overview' || true
 device_epoch="$(adb shell date +%s | tr -d '\r')"
 starts_epoch=$(((device_epoch / 60 + 3) * 60))
 starts="$(adb shell date -d "@$starts_epoch" +%H:%M | tr -d '\r')"
