@@ -32,6 +32,12 @@ object Kiosk {
     if (holdPending) tryHold(activity, requireFocus = false)
   }
 
+  // Called from the activity's onWindowFocusChanged(hasFocus = true): a hold that
+  // waited while a notification shade or another window had the focus.
+  fun onFocusGained(activity: Activity) {
+    if (holdPending) tryHold(activity, requireFocus = false)
+  }
+
   private fun tryHold(activity: Activity, requireFocus: Boolean) {
     val manager = activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
     if (manager.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) {
