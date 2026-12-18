@@ -69,9 +69,20 @@ never needs a terminal. Every device can then use it, and nothing depends on a d
 
 - **The server downloads the vendor's own signed release** into a tools
   folder in its data. In a container that is on the persistent volume.
+- **The download is checked against a pinned SHA-256.** The SHA-256 of
+  each platform's download is pinned in our code at the fixed version of
+  the tool. The vendor's signature is checked by hand when a version is
+  pinned.
+- **Each tool has a home folder of its own** under the data folder
+  (`<data>/tools/<tool>/home`, set with `CLAUDE_CONFIG_DIR` and
+  `CODEX_HOME`), apart from any personal sign-in of the server's user.
+  The tool keeps its credential file and settings there.
 - **Sign-in is done from the admin panel.** It shows the device code or
   the sign-in link and passes the pasted code to the tool. The tool keeps
   its own credential file.
+- **An admin can install a tool, sign in to it, and update it** to the
+  new fixed version. Signing out and removing a tool come later, in
+  small pull requests of their own.
 - **One shared subscription of an admin may serve the household.** The
   owner chose this knowing two risks from Anthropic's terms, set out
   below: a subscription is meant for "ordinary, individual usage", and
@@ -81,7 +92,9 @@ never needs a terminal. Every device can then use it, and nothing depends on a d
 - **A ChatGPT plan is used through the Codex tool,** as for every
   vendor's tool. OpenAI's "Sign in with ChatGPT" is not used for now.
   The admin panel states Codex's own warning, that its sign-in is not
-  meant for commercial services, where the sign-in is made. See
+  meant for commercial services, where the sign-in is made. It shows the
+  quote given in [harness research](../harness/research.md), with a link
+  to OpenAI's documentation page. See
   [harness research](../harness/research.md).
 - **API keys are the other way.**
 
@@ -157,4 +170,9 @@ never kept for the new provider.
 
 ## Open questions
 
-None at the moment.
+- In the package "Claude Code and Codex": what can an admin do with an
+  installed tool besides install, sign in and update? The owner decided
+  that updating to the new fixed version is built in the package, and
+  said nothing about signing out and removing.
+  Reading: sign out and remove come later, in small pull requests of
+  their own. (To confirm.)
