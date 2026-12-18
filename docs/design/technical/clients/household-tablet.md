@@ -99,6 +99,12 @@ A device's settings hold:
   the clock, or one that stops with the figure asleep and never goes fully
   black, such as in a living room.
 - **The hours.**
+- With "Light and dark" set to "By time", the tablet is light outside the
+  hours and at its darkest inside them. With the "Clock" night screen
+  everything is black except a dim clock. With "Figure asleep" the photo
+  is dimmed, the figure sleeps and the shelf fades, never fully black. The
+  change at the start and end of the hours is a smooth fade. (Reading, to
+  confirm.)
 
 In the admin panel, the device page of a household tablet holds, in
 Display, "Night screen" (Clock / Figure asleep) and, when "Light and dark"
@@ -194,3 +200,28 @@ timer set on the tablet runs on it and is sent when home is back.
 A timer the tablet rang by itself while offline is reported on
 reconnect, and the server does not ring it again. See
 [timers](../server/timers.md).
+
+## Open questions
+
+1. How is kiosk mode held on an Android household tablet?
+   Suggested answer: Android lock task mode, with the app as the device
+   owner, set once at set-up (for a test, `adb shell dpm set-device-owner`).
+   A tablet whose app is not the device owner falls back to screen
+   pinning, which Android asks the person to confirm. A device-owner app is
+   also freer to start the microphone service
+   ([Tauri](../../../reference/tauri.md)). (from 2. Next) [household
+   tablet] [mobile]
+2. After a touch shows the areas on the idle screen, when does the idle
+   screen come back?
+   Suggested answer: after 60 seconds without a touch, when no
+   conversation is open. (from 2. Next) [household tablet]
+3. How does a household tablet leave kiosk mode, for example to update
+   Android or take it out of use? Options: an admin switches kiosk off on
+   the device page in the admin panel; removing the device in the admin
+   panel ends kiosk mode; a hidden touch gesture with an admin's sign-in.
+   [household tablet] [admin panel]
+4. Which room light counts as day, dusk, night and dark for the idle
+   screen ("room_light")? The light sensor gives lux. Options: fixed steps
+   (for example over 50 lux day, 10 to 50 dusk, 2 to 10 night, under 2
+   dark); steps calibrated per tablet over the day, as the iPad camera
+   meter is. [household tablet]
