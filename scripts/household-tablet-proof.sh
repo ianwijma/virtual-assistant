@@ -7,7 +7,8 @@
 #   3 dark by the hours of the comfort settings (a shot before and after the boundary);
 #   4 a recorded wake word starts a turn;
 #   5 the chip of the recognised person (or the Guest chip);
-#   6 a touch on the chip files a wrong-match report.
+#   6 a touch on the chip files a wrong-match report;
+#   7 a swipe down from the top edge and the stand-in admin code leave kiosk mode.
 # Every step records a clause (held, failed) and goes on. Evidence (shots, logs,
 # database rows, clauses.md) goes to $EVIDENCE.
 #
@@ -20,13 +21,16 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 APK_BUILT="$REPO/apps/client/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk"
 APK="${APK:-}"
+PROOF_ADMIN_CODE="246810"
 # The builds need the network and come first, outside any network namespace.
 if [ -z "${HEEM_PROOF_NAMESPACE:-}" ]; then
   echo "== building the server"
   (cd "$REPO" && cargo build -p heem-server)
   if [ -z "$APK" ]; then
     echo "== building the APK from this checkout"
-    (cd "$REPO/apps/client" && bun run tauri android build --apk --debug --target x86_64 --ci --config '{"version":"0.0.1-dev"}')
+    # The stand-in admin code is built into this debug APK only (no check of an
+    # admin's code exists on the server yet); a release build never has it.
+    (cd "$REPO/apps/client" && VITE_HEEM_PROOF_ADMIN_CODE="$PROOF_ADMIN_CODE" bun run tauri android build --apk --debug --target x86_64 --ci --config '{"version":"0.0.1-dev"}')
     APK="$APK_BUILT"
   fi
 fi
@@ -355,6 +359,36 @@ adb logcat -d | grep -iE 'glance|wallpaper|chromium.*heem|Console' | tail -n 50 
 # What the server sends an idle screen, seen by a second connection that has one.
 bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" glance 8 | tee "$EVIDENCE/glance-bars-sent.txt" || true
 clause "2 idle screen (clock, shelf bars, wallpaper, figure)" "see shot" "02-idle-screen.png glance-bars-on-screen.txt ui-02-idle.xml db-timers.txt"
+
+# ---- 7 leave kiosk mode (the APK was built with the stand-in admin code)
+say "7 leave kiosk mode: swipe down from the top edge, the sheet, an admin's code"
+shot 10-restack-idle
+# Android's status bar takes a touch in the first 24 px: the swipe starts at 30.
+adb shell input swipe $((SCREEN_W / 2)) 30 $((SCREEN_W / 2)) 400 300
+sleep 3
+shot 11-leave-sheet
+# The sheet is in the middle of the screen: a touch on its boxes focuses the code.
+tap $((SCREEN_W / 2)) $((SCREEN_H / 2))
+sleep 1
+type_text "$PROOF_ADMIN_CODE"
+sleep 1
+shot 11b-leave-code
+leave_ok=""
+if tap_text "Leave" 10; then leave_ok=1; fi
+sleep 5
+adb shell dumpsys activity activities | grep -iE 'lockTask|mLockTaskModeState' >"$EVIDENCE/12-left-kiosk.txt" || true
+adb shell input keyevent KEYCODE_HOME
+sleep 3
+top_activity | tee "$EVIDENCE/12-left-kiosk-top.txt"
+shot 12-left-kiosk-home
+if [ -n "$leave_ok" ] && grep -q 'NONE' "$EVIDENCE/12-left-kiosk.txt" && ! grep -q 'app.heem.client' "$EVIDENCE/12-left-kiosk-top.txt"; then
+  clause "7 an admin's code leaves kiosk mode" held "10-restack-idle.png 11-leave-sheet.png 12-left-kiosk.txt 12-left-kiosk-home.png"
+else
+  clause "7 an admin's code leaves kiosk mode" "not held" "11-leave-sheet.png 11b-leave-code.png 12-left-kiosk.txt 12-left-kiosk-top.txt"
+fi
+# The rest of the proof runs with the app held again.
+adb shell am start -n app.heem.client/.MainActivity || true
+sleep 8
 
 # ---- 4 5 6 wake word, chip, wrong match
 say "4 wake word: the recorded clip, played into the microphone"

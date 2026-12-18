@@ -8,3 +8,17 @@ export type AdminCodeCheck = (code: string) => Promise<boolean>;
  * (docs/open-questions.md) is answered; no server message for it exists.
  */
 export const adminCodeCheckMissing: AdminCodeCheck = async () => false;
+
+/**
+ * Only for the proof script (`scripts/household-tablet-proof.sh`): it builds
+ * its debug APK with `VITE_HEEM_PROOF_ADMIN_CODE` set, and that one code is
+ * accepted. A build without the variable, which is every release build, holds
+ * no code and uses the missing check.
+ */
+const proofAdminCode = import.meta.env.VITE_HEEM_PROOF_ADMIN_CODE as
+  | string
+  | undefined;
+
+export const adminCodeCheckForBuild: AdminCodeCheck = proofAdminCode
+  ? async (code) => code === proofAdminCode
+  : adminCodeCheckMissing;

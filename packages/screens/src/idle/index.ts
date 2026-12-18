@@ -9,13 +9,13 @@ export {
 } from "./darkness";
 export { glanceBarsToProps } from "./glanceBars";
 export {
-  type RoomLightReading,
-  roomLightMinimumRatio,
-  roomLightStep,
-} from "./roomLight";
-export {
   clockShiftIntervalMs,
   clockShiftOffsets,
   IdleScreen,
   type IdleScreenProps,
 } from "./IdleScreen";
+export {
+  type RoomLightReading,
+  roomLightMinimumRatio,
+  roomLightStep,
+} from "./roomLight";

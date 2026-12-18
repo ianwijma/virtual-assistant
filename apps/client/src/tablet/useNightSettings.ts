@@ -7,6 +7,7 @@ import {
 } from "@heem/screens";
 import { useEffect, useState } from "react";
 import { readDeviceSetting } from "../screens/usePinnedAreas";
+import { useRoomLight } from "./useRoomLight";
 
 type NightSettings = {
   lightAndDark?: LightAndDark;
@@ -68,12 +69,14 @@ export function useNightSettings(
   }, [bridge]);
   // Once a minute is enough: the hours are set to the minute.
   const minute = Math.floor(now.getTime() / 60_000);
+  const roomLightStep = useRoomLight();
   const darkness = darknessFor(
     settings.lightAndDark,
     new Date(minute * 60_000),
     settings.startsAt,
     settings.endsAt,
     settings.nightScreen,
+    roomLightStep,
   );
   return { darkness, nightScreen: settings.nightScreen };
 }

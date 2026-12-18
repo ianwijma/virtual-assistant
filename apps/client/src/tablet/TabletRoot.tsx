@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AssistantFigure } from "../screens/AssistantFigure";
 import { DesktopScreens } from "../screens/DesktopScreens";
 import { useSession } from "../screens/useSession";
-import { type AdminCodeCheck, adminCodeCheckMissing } from "./adminCodeCheck";
+import { type AdminCodeCheck, adminCodeCheckForBuild } from "./adminCodeCheck";
 import { enterKiosk, leaveKiosk } from "./kiosk";
 import { LeaveKioskSheet } from "./LeaveKioskSheet";
 import { TabletSpeakerChip } from "./TabletSpeakerChip";
@@ -38,7 +38,7 @@ type TabletMode = "idle" | "areas" | "conversation";
  */
 export function TabletRoot({
   bridge,
-  adminCodeCheck = adminCodeCheckMissing,
+  adminCodeCheck = adminCodeCheckForBuild,
 }: {
   bridge: Bridge;
   /** Says whether a code is an admin's; it decides who may leave kiosk mode. */
