@@ -1290,6 +1290,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dlib"
+version = "0.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ab8ecd87370524b461f8557c119c405552c396ed91fc0a8eec68679eab26f94a"
+dependencies = [
+ "libloading 0.8.9",
+]
+
+[[package]]
 name = "dlopen2"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2218,16 +2227,19 @@ dependencies = [
  "dbus",
  "futures",
  "futures-timer",
+ "gtk",
  "heem-bridge",
  "heem-core",
  "heem-figure",
  "heem-protocol",
  "heem-server",
  "heem-voice",
+ "heem-window-blur",
  "image",
  "include_dir",
  "mdns-sd",
  "png",
+ "raw-window-handle",
  "reqwest",
  "rusqlite",
  "rusqlite_migration",
@@ -2244,6 +2256,7 @@ dependencies = [
  "uuid",
  "wl-clipboard-rs",
  "x11rb",
+ "zbus 6.6.0",
 ]
 
 [[package]]
@@ -2358,6 +2371,16 @@ dependencies = [
  "serde_json",
  "sha2",
  "sherpa-onnx",
+]
+
+[[package]]
+name = "heem-window-blur"
+version = "0.0.1-rc.3"
+dependencies = [
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-plasma",
+ "x11rb",
 ]
 
 [[package]]
@@ -3110,7 +3133,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b76d3d67eb285f611b14654cd097f52eb7e83acc2b59913147f8ac695b61149"
 dependencies = [
  "gtk-sys",
- "libloading",
+ "libloading 0.9.1",
 ]
 
 [[package]]
@@ -3132,6 +3155,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "328c4789d42200f1eeec05bd86c9c13c7f091d2ba9a6ea35acdf51f31bc0f043"
 dependencies = [
  "pkg-config",
+]
+
+[[package]]
+name = "libloading"
+version = "0.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
+dependencies = [
+ "cfg-if",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -4700,6 +4733,12 @@ dependencies = [
  "serde_derive_internals",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "scoped-tls"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1cf6437eb19a8f4a6cc0f7dca544973b0b78843adbfeb3683d1a94a0024a294"
 
 [[package]]
 name = "scopeguard"
@@ -6512,6 +6551,7 @@ dependencies = [
  "cc",
  "downcast-rs",
  "rustix",
+ "scoped-tls",
  "smallvec",
  "wayland-sys",
 ]
@@ -6537,6 +6577,19 @@ dependencies = [
  "bitflags",
  "wayland-backend",
  "wayland-client",
+ "wayland-scanner",
+]
+
+[[package]]
+name = "wayland-protocols-plasma"
+version = "0.3.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b6d8cf1eb2c1c31ed1f5643c88a6e53538129d4af80030c8cabd1f9fa884d91"
+dependencies = [
+ "bitflags",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
  "wayland-scanner",
 ]
 
@@ -6570,6 +6623,9 @@ version = "0.31.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8eab23fefc9e41f8e841df4a9c707e8a8c4ed26e944ef69297184de2785e3be"
 dependencies = [
+ "dlib",
+ "log",
+ "once_cell",
  "pkg-config",
 ]
 

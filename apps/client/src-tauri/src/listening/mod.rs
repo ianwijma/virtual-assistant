@@ -16,7 +16,7 @@ pub mod commands;
 pub mod desktop_file;
 mod lock_check;
 #[cfg(target_os = "linux")]
-mod portal;
+pub(crate) mod portal;
 mod shortcut;
 mod store;
 #[cfg(test)]
