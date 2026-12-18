@@ -22,6 +22,8 @@ export const unnamedPersonLabel = "Someone";
 export type SpeakerChipWatcher = {
   /** A touch on the person's chip: report it. The chip changes when the server sends `speaker.guest`. */
   reportWrongMatch: () => void;
+  /** Drop the chip: the conversation is over without a `voice.closed`. */
+  clear: () => void;
   stop: () => void;
 };
 
@@ -69,6 +71,9 @@ export function watchSpeakerChip(
       // stale report, and only an accepted one changes the conversation.
       bridge.send("speaker.wrong_match", { chip: current.chip });
     },
+    clear: () => {
+      if (current !== undefined) set(undefined);
+    },
     stop: () => {
       for (const stop of stops) stop();
     },
@@ -79,6 +84,7 @@ export function watchSpeakerChip(
 export function useSpeakerChip(bridge: Bridge): {
   chip: SpeakerChipState | undefined;
   reportWrongMatch: () => void;
+  clearChip: () => void;
 } {
   const [chip, setChip] = useState<SpeakerChipState | undefined>();
   const watcher = useRef<SpeakerChipWatcher | undefined>(undefined);
@@ -103,5 +109,6 @@ export function useSpeakerChip(bridge: Bridge): {
     () => watcher.current?.reportWrongMatch(),
     [],
   );
-  return { chip, reportWrongMatch };
+  const clearChip = useCallback(() => watcher.current?.clear(), []);
+  return { chip, reportWrongMatch, clearChip };
 }

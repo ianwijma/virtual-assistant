@@ -87,6 +87,11 @@ export function TabletRoot({
         setConversationOpen(false);
         setMode("idle");
       }),
+      // The session is lost: the conversation is lost with it.
+      bridge.on("session.connect_failed", () => {
+        window.clearTimeout(quiet);
+        setConversationOpen(false);
+      }),
     ];
     return () => {
       window.clearTimeout(quiet);
@@ -113,7 +118,13 @@ export function TabletRoot({
   const glanceBars = useGlanceBars(bridge, now);
   const night = useNightSettings(bridge, now);
   const wallpaper = useWallpaper(bridge);
-  const { chip, reportWrongMatch } = useSpeakerChip(bridge);
+  const { chip, reportWrongMatch, clearChip } = useSpeakerChip(bridge);
+  // The chip belongs to one conversation. It goes when the conversation ends
+  // by any way: `voice.closed`, the 35 s fallback or the loss of the session.
+  // A refused later voice does not end it, so the chip stays through that.
+  useEffect(() => {
+    if (!conversationOpen) clearChip();
+  }, [conversationOpen, clearChip]);
 
   const screenShown = mode !== "idle" || conversationOpen;
   // The settings go with the areas.

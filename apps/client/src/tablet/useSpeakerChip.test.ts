@@ -60,6 +60,16 @@ test("a guest voice shows the Guest chip, which reports nothing", () => {
   expect(send).not.toHaveBeenCalled();
 });
 
+test("the chip is cleared on the fallback, and stays through a refusal", () => {
+  const { push, shown, watcher } = watch();
+  push("speaker.guest", {});
+  // A refused later voice sends nothing the chip follows.
+  push("voice.state", { state: "thinking" });
+  expect(shown.at(-1)).toEqual({ kind: "guest" });
+  watcher.clear();
+  expect(shown.at(-1)).toBeUndefined();
+});
+
 test("the chip is cleared when the conversation closes", () => {
   const { push, shown } = watch();
   push("speaker.guest", {});
