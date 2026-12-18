@@ -66,8 +66,8 @@ object Kiosk {
   //
   // Fails closed. The server-verified exit (the admin's code check and the
   // admin-panel switch) is not built yet: see the issue "Check the admin's code
-  // for leaving kiosk mode" (decisions 1805, 1806) and the admin-panel switch
-  // (decision 1803). Until it is, a release build never leaves kiosk mode from
+  // for leaving kiosk mode" (decisions 1814, 1815) and the admin-panel switch
+  // (decision 1812). Until it is, a release build never leaves kiosk mode from
   // the web page, and a debuggable build does, for development.
   // Must run on the UI thread.
   fun release(activity: Activity, webView: WebView?) {
