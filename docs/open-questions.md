@@ -73,13 +73,13 @@ the owner.
 1. When more than one assistant is assigned to a desktop device, which
    one does the desktop show? Today it shows only the oldest assigned one
    (`apps/client/src/screens/useSession.ts:69`).
-   Suggested answer: the most recently assigned one.
+   Reading: the desktop supports several assigned assistants the same
+   way the phone does, instead of showing only one. The phone's way is
+   in [the phone design](design/visual/phone.md) (with several
+   assistants, the name in the top bar opens a menu of them) and
+   [the talking screens](design/visual/talking-screens.md). Building it
+   is work for the desktop thread, not this pull request.
    (from the M2 joined screens run) [desktop]
-2. Should the admin panel's assistant page get a Figure select, so the
-   assistant's figure can be picked? Today a new assistant gets the
-   default butterfly (`apps/web-admin/src/pages/assistants/AssistantPage.tsx:359`).
-   Suggested answer: yes, a Figure select on the assistant page.
-   (from the M2 joined screens run) [web admin]
 
 ## 1. Now
 
