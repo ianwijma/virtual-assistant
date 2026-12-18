@@ -73,9 +73,12 @@ export function useWallpaper(bridge: Bridge): Wallpaper {
     let stopped = false;
     let made: string | undefined;
     (async () => {
-      const answer = await bridge.request("device_copy.wallpaper_picture_read", {
-        picture_id: pictureId,
-      });
+      const answer = await bridge.request(
+        "device_copy.wallpaper_picture_read",
+        {
+          picture_id: pictureId,
+        },
+      );
       const next = pictureUrlOf(answer.body as DeviceWallpaperPictureBytes);
       if (stopped) {
         if (next) URL.revokeObjectURL(next);
