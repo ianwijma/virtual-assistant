@@ -27,7 +27,8 @@ export type ListMenuItemsProps = {
   connected: boolean;
   onRename: () => void;
   onTurnInto: () => void;
-  onPin: () => void;
+  /** Left out: no Pin list item (a device whose four are not changed on it). */
+  onPin?: () => void;
   onMakePrivate: () => void;
   onShare: () => void;
   onSend: () => void;
@@ -70,9 +71,11 @@ export function ListMenuItems({
             : "Turn into a note"}
         </MenuItem>
       ) : null}
-      <MenuItem icon={icon(PushPin)} onSelect={onPin}>
-        Pin list
-      </MenuItem>
+      {onPin ? (
+        <MenuItem icon={icon(PushPin)} onSelect={onPin}>
+          Pin list
+        </MenuItem>
+      ) : null}
       {withSend ? (
         <MenuItem
           icon={icon(ArrowUp)}

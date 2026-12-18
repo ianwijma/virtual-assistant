@@ -77,6 +77,9 @@ export type DesktopScreensProps = {
   assistant?: { assistantId: string; name: string };
 };
 
+/** The four of a household tablet with none saved: the assistant, Lists, Timeline and Chat. */
+const householdBarKeys = ["assistant", "lists", "timeline", "chat"];
+
 const accents = [
   "tide",
   "ember",
@@ -118,7 +121,10 @@ export function DesktopScreens({
     if (areaRequest) setOpenKey(areaRequest.key);
   }, [areaRequest]);
   // The four on the bar: read from the `pinned_areas` setting, saved on change.
-  const [savedBarKeys, changeBar] = usePinnedAreas(bridge);
+  const [savedBarKeys, changeBar] = usePinnedAreas(
+    bridge,
+    householdDevice ? householdBarKeys : undefined,
+  );
   const { lists, loaded: listsLoaded } = useListsCopy(bridge);
   // A list that is gone falls back to the default of its place.
   const barKeys = useMemo(
@@ -419,8 +425,11 @@ export function DesktopScreens({
           widthClass={widthClass}
           openListId={listIdOfSlotKey(openKey)}
           connected={session.signedIn}
-          onPin={(listId) =>
-            setPinRequest({ key: listSlotKey(listId), at: Date.now() })
+          onPin={
+            householdDevice
+              ? undefined
+              : (listId) =>
+                  setPinRequest({ key: listSlotKey(listId), at: Date.now() })
           }
         />
       ) : openKey === "timers" ? (
