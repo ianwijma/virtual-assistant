@@ -1,7 +1,11 @@
 import { useEffect } from "react";
 
-/** How near the top edge a touch must start, in CSS px. */
-const EDGE_PX = 24;
+/**
+ * How near the top edge a touch must start, in CSS px. Android keeps the first
+ * 24 px for its status bar, which takes a touch there before the page sees it,
+ * so the band runs a little further down.
+ */
+const EDGE_PX = 64;
 /** How far down it must travel, in CSS px. */
 const DISTANCE_PX = 80;
 
