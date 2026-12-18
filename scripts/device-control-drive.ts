@@ -411,7 +411,13 @@ async function main() {
       // It prints a ready line once it is paired and welcomed: wait for that.
       let secondDeviceReady = false;
       const second = runBun(
-        ["scripts/proof-second-device.ts", HTTPS_PORT, ADMIN_FILE, "commands", "40"],
+        [
+          "scripts/proof-second-device.ts",
+          HTTPS_PORT,
+          ADMIN_FILE,
+          "commands",
+          "40",
+        ],
         secondDeviceOutput,
         (text) => {
           if (text.includes("listening for commands")) secondDeviceReady = true;
@@ -490,7 +496,6 @@ async function windowActions() {
     throw new Error(`${error} windows: ${windowList()}`);
   });
   console.log(`[x] windows:\n${windowList()}`);
-
 
   const asks = async (action: string) => {
     await typed(`window ${action} xeyes`);
