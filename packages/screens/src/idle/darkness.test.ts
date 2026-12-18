@@ -56,6 +56,19 @@ describe("darknessFor", () => {
     ).toBe("dark");
   });
 
+  it("follows the room light when the setting is missing, else the hours", () => {
+    const noon = at(12);
+    expect(
+      darknessFor(undefined, noon, undefined, undefined, "clock", "dark"),
+    ).toBe("dark");
+    expect(darknessFor(undefined, at(23), undefined, undefined, "clock")).toBe(
+      "dark",
+    );
+    expect(darknessFor(undefined, noon, undefined, undefined, "clock")).toBe(
+      "day",
+    );
+  });
+
   it("uses the room light step for room_light, never past night for figure_asleep", () => {
     const noon = at(12);
     expect(

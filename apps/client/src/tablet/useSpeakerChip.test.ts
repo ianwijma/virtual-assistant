@@ -1,6 +1,17 @@
 import type { Bridge } from "@heem/bridge";
 import { expect, test, vi } from "vitest";
-import { type SpeakerChipState, watchSpeakerChip } from "./useSpeakerChip";
+import {
+  accentNameOf,
+  type SpeakerChipState,
+  watchSpeakerChip,
+} from "./useSpeakerChip";
+
+test("the accent is the accent_name of the setting's object", () => {
+  expect(accentNameOf({ accent_name: "ember" })).toBe("ember");
+  expect(accentNameOf("moss")).toBe("moss");
+  expect(accentNameOf({ accent_name: "nope" })).toBeUndefined();
+  expect(accentNameOf(undefined)).toBeUndefined();
+});
 
 /** A bridge that pushes what the test says and records what is sent. */
 function fakeBridge() {
@@ -32,7 +43,7 @@ function watch() {
   return { send, push, shown, watcher };
 }
 
-test("a touch on a recognised chip reports it, then the chip is a guest", () => {
+test("a touch on a recognised chip reports it and keeps the chip until the server sends guest", () => {
   const { send, push, shown, watcher } = watch();
   push("speaker.recognised", {
     chip: 1,
@@ -47,6 +58,8 @@ test("a touch on a recognised chip reports it, then the chip is a guest", () => 
   });
   watcher.reportWrongMatch();
   expect(send).toHaveBeenCalledWith("speaker.wrong_match", { chip: 1 });
+  expect(shown.at(-1)).toMatchObject({ kind: "person", chip: 1 });
+  push("speaker.guest", {});
   expect(shown.at(-1)).toEqual({ kind: "guest" });
 });
 
@@ -56,6 +69,16 @@ test("a guest voice shows the Guest chip, which reports nothing", () => {
   expect(shown.at(-1)).toEqual({ kind: "guest" });
   watcher.reportWrongMatch();
   expect(send).not.toHaveBeenCalled();
+});
+
+test("the chip is cleared on the fallback, and stays through a refusal", () => {
+  const { push, shown, watcher } = watch();
+  push("speaker.guest", {});
+  // A refused later voice sends nothing the chip follows.
+  push("voice.state", { state: "thinking" });
+  expect(shown.at(-1)).toEqual({ kind: "guest" });
+  watcher.clear();
+  expect(shown.at(-1)).toBeUndefined();
 });
 
 test("the chip is cleared when the conversation closes", () => {

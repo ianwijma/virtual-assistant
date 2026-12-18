@@ -1,5 +1,5 @@
 import { CallPersonChip } from "@heem/ui";
-import type { SpeakerChipState } from "./useSpeakerChip";
+import { accentNameOf, type SpeakerChipState } from "./useSpeakerChip";
 
 /**
  * The chip beside the assistant's name: the recognised person, whose touch
@@ -14,6 +14,7 @@ export function TabletSpeakerChip({
   onWrongMatch: () => void;
 }) {
   if (chip.kind === "guest") return <CallPersonChip guest />;
+  const accentName = accentNameOf(chip.accent);
   return (
     <CallPersonChip
       menuAt="start"
@@ -21,8 +22,7 @@ export function TabletSpeakerChip({
         name: chip.name,
         initial: chip.name.trim().slice(0, 1).toUpperCase(),
         photo: chip.photo,
-        accent:
-          typeof chip.accent === "string" ? `accent-${chip.accent}` : undefined,
+        accent: accentName ? `accent-${accentName}` : undefined,
       }}
       onNotPerson={onWrongMatch}
     />

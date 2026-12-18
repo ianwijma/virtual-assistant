@@ -94,12 +94,12 @@ export function AppLayout({
   // A key waiting for the person to touch the slot it takes.
   const [pendingKey, setPendingKey] = useState<string | undefined>();
   useEffect(() => {
-    if (!pinRequest) return;
+    if (!pinRequest || !pinsChangeable) return;
     setPendingKey(pinRequest.key);
     setChosenSlot(1);
     setEditing(true);
     setSheetOpen(true);
-  }, [pinRequest]);
+  }, [pinRequest, pinsChangeable]);
   const chooseSlot = (slot: number) => {
     setChosenSlot(slot);
     if (pendingKey === undefined) return;

@@ -7,10 +7,11 @@ import { useSession } from "../screens/useSession";
 import { type AdminCodeCheck, adminCodeCheckForBuild } from "./adminCodeCheck";
 import { enterKiosk, leaveKiosk } from "./kiosk";
 import { LeaveKioskSheet } from "./LeaveKioskSheet";
+import { TabletSettings } from "./TabletSettings";
 import { TabletSpeakerChip } from "./TabletSpeakerChip";
 import { useGlanceBars } from "./useGlanceBars";
 import { useNightSettings } from "./useNightSettings";
-import { useSpeakerChip } from "./useSpeakerChip";
+import { accentNameOf, useSpeakerChip } from "./useSpeakerChip";
 import { useTopEdgeSwipe } from "./useTopEdgeSwipe";
 import { useWallpaper } from "./useWallpaper";
 
@@ -30,11 +31,14 @@ export const AREAS_RETURN_TO_IDLE_MS = 60_000;
  */
 export const CONVERSATION_QUIET_RETURN_MS = 35_000;
 
-type TabletMode = "idle" | "areas" | "conversation";
+/** The idle screen, or the areas after a touch. */
+type TabletMode = "idle" | "areas";
 
 /**
  * The household tablet's screens: the idle screen, the areas after a touch,
- * and the conversation while the assistant is in one.
+ * and the conversation while the assistant is in one. The conversation is
+ * state beside the mode, not another screen: the areas stay mounted, so a
+ * call that a button started keeps its controls.
  */
 export function TabletRoot({
   bridge,
@@ -45,6 +49,9 @@ export function TabletRoot({
   adminCodeCheck?: AdminCodeCheck;
 }) {
   const [mode, setMode] = useState<TabletMode>("idle");
+  const [conversationOpen, setConversationOpen] = useState(false);
+  // The tablet's own settings, over the areas.
+  const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => enterKiosk(), []);
   // A swipe down from the top edge asks an admin to confirm leaving kiosk mode.
   const [leaving, setLeaving] = useState(false);
@@ -67,20 +74,23 @@ export function TabletRoot({
       bridge.on("voice.state", (body) => {
         window.clearTimeout(quiet);
         if (body.state === "idle") {
-          quiet = window.setTimeout(
-            () =>
-              setMode((current) =>
-                current === "conversation" ? "idle" : current,
-              ),
-            CONVERSATION_QUIET_RETURN_MS,
-          );
+          quiet = window.setTimeout(() => {
+            setConversationOpen(false);
+            setMode("idle");
+          }, CONVERSATION_QUIET_RETURN_MS);
         } else if (body.state !== "ringing") {
-          setMode("conversation");
+          setConversationOpen(true);
         }
       }),
       bridge.on("voice.closed", () => {
         window.clearTimeout(quiet);
+        setConversationOpen(false);
         setMode("idle");
+      }),
+      // The session is lost: the conversation is lost with it.
+      bridge.on("session.connect_failed", () => {
+        window.clearTimeout(quiet);
+        setConversationOpen(false);
       }),
     ];
     return () => {
@@ -108,44 +118,92 @@ export function TabletRoot({
   const glanceBars = useGlanceBars(bridge, now);
   const night = useNightSettings(bridge, now);
   const wallpaper = useWallpaper(bridge);
-  const { chip, reportWrongMatch } = useSpeakerChip(bridge);
+  const { chip, reportWrongMatch, clearChip } = useSpeakerChip(bridge);
+  // The chip belongs to one conversation. It goes when the conversation ends
+  // by any way: `voice.closed`, the 35 s fallback or the loss of the session.
+  // A refused later voice does not end it, so the chip stays through that.
+  useEffect(() => {
+    if (!conversationOpen) clearChip();
+  }, [conversationOpen, clearChip]);
 
-  const screen =
-    mode === "idle" ? (
-      <IdleScreen
-        wallpaperUrl={wallpaper.url}
-        now={now}
-        bars={glanceBars}
-        figure={
-          <AssistantFigure
-            bridge={bridge}
-            assistantId={session.assistantId ?? ""}
-          />
-        }
-        darkness={night.darkness}
-        nightScreen={night.nightScreen}
-        onTouch={() => setMode("areas")}
-      />
-    ) : (
-      // A touch anywhere in the areas starts the wait again.
-      <div className="h-dvh w-full" onPointerDownCapture={armReturn}>
-        <DesktopScreens
-          key={mode}
+  const screenShown = mode !== "idle" || conversationOpen;
+  // The settings go with the areas.
+  useEffect(() => {
+    if (!screenShown) setSettingsOpen(false);
+  }, [screenShown]);
+  // The figure on the idle screen: the one picked by a touch on the dots, and
+  // kept as the last used until another is picked. The figure does not change
+  // by itself: no setting for that exists on the client yet.
+  const assistants = session.assistants ?? [];
+  const [pickedAssistantId, setPickedAssistantId] = useState<string>();
+  const activeIndex = Math.max(
+    0,
+    assistants.findIndex((entry) => entry.assistantId === pickedAssistantId),
+  );
+  const activeAssistant = assistants[activeIndex];
+  const screen = !screenShown ? (
+    <IdleScreen
+      wallpaperUrl={wallpaper.url}
+      now={now}
+      bars={glanceBars}
+      figure={
+        <AssistantFigure
           bridge={bridge}
-          wakeHintShown={false}
-          householdDevice
-          startArea={mode === "conversation" ? "assistant" : "overview"}
-          speakerChip={
-            mode === "conversation" && chip ? (
-              <TabletSpeakerChip chip={chip} onWrongMatch={reportWrongMatch} />
-            ) : undefined
+          assistantId={
+            activeAssistant?.assistantId ?? session.assistantId ?? ""
           }
         />
-      </div>
-    );
+      }
+      assistants={assistants.map((entry) => ({ name: entry.name }))}
+      activeAssistant={activeIndex}
+      onSelectAssistant={(index) =>
+        setPickedAssistantId(assistants[index]?.assistantId)
+      }
+      darkness={night.darkness}
+      nightScreen={night.nightScreen}
+      onTouch={() => setMode("areas")}
+    />
+  ) : (
+    // A touch anywhere in the areas starts the wait again.
+    <div className="h-dvh w-full" onPointerDownCapture={armReturn}>
+      <DesktopScreens
+        bridge={bridge}
+        wakeHintShown={false}
+        householdDevice
+        conversationOpen={conversationOpen}
+        assistant={activeAssistant}
+        onOpenSettings={() => setSettingsOpen(true)}
+        startArea={conversationOpen ? "assistant" : "overview"}
+        speakerChip={
+          conversationOpen && chip ? (
+            <TabletSpeakerChip chip={chip} onWrongMatch={reportWrongMatch} />
+          ) : undefined
+        }
+      />
+    </div>
+  );
+  // The person's accent holds until the conversation ends: the class is
+  // dropped then and the device's accent shows again.
+  const personAccent =
+    conversationOpen && chip?.kind === "person"
+      ? accentNameOf(chip.accent)
+      : undefined;
   return (
-    <div className="relative h-dvh w-full">
+    <div
+      className={`relative h-dvh w-full ${personAccent ? `accent-${personAccent}` : ""}`}
+    >
       {screen}
+      {settingsOpen && screenShown ? (
+        <div
+          className="absolute inset-0 z-20 bg-bg text-text"
+          onPointerDownCapture={armReturn}
+        >
+          <TabletSettings
+            bridge={bridge}
+            onClose={() => setSettingsOpen(false)}
+          />
+        </div>
+      ) : null}
       <LeaveKioskSheet
         open={leaving}
         check={adminCodeCheck}

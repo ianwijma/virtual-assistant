@@ -30,7 +30,8 @@ if [ -z "${HEEM_PROOF_NAMESPACE:-}" ]; then
     echo "== building the APK from this checkout"
     # The stand-in admin code is built into this debug APK only (no check of an
     # admin's code exists on the server yet); a release build never has it.
-    (cd "$REPO/apps/client" && VITE_HEEM_PROOF_ADMIN_CODE="$PROOF_ADMIN_CODE" bun run tauri android build --apk --debug --target x86_64 --ci --config '{"version":"0.0.1-dev"}')
+    # Only this build runs the frontend in the "proof" mode (HEEM_VITE_MODE).
+    (cd "$REPO/apps/client" && HEEM_VITE_MODE=proof VITE_HEEM_PROOF_ADMIN_CODE="$PROOF_ADMIN_CODE" bun run tauri android build --apk --debug --target x86_64 --ci --config '{"version":"0.0.1-dev"}')
     APK="$APK_BUILT"
   fi
 fi
@@ -367,7 +368,15 @@ shot 10-restack-idle
 adb shell input swipe $((SCREEN_W / 2)) 30 $((SCREEN_W / 2)) 400 300
 sleep 3
 shot 11-leave-sheet
-# The sheet focuses its first code box when it opens (the keyboard comes up).
+# The sheet asks for an admin's email address first; "Send code" moves it on
+# (the stand-in check accepts any address and sends nothing).
+type_text "$EMAIL"
+sleep 1
+adb shell input keyevent KEYCODE_BACK
+sleep 1
+tap_text "Send code" 10 || true
+sleep 2
+# The code boxes take the focus (the keyboard comes up).
 type_text "$PROOF_ADMIN_CODE"
 sleep 1
 shot 11b-leave-code
@@ -395,6 +404,7 @@ sleep 8
 say "4 wake word: the recorded clip, played into the microphone"
 wake_attempt() { # n
   local n="$1"
+  turn_progressed=""
   BASELINE="$(db "select coalesce(max(decision_id),0) from summoning_decisions")"
   rm -f "$PLAY_CLIP"
   bun scripts/emulator-inject-audio.ts "$WAKE_CLIP" "$GRPC_PORT" "$PLAY_CLIP" >"$LOG/microphone-$n.log" 2>&1 &
@@ -414,12 +424,20 @@ wake_attempt() { # n
         [ "$(db "select count(*) from summoning_decisions where device_id='$tablet_id' and decision_id>$BASELINE and reason_code='speaker_recognised'")" -ge 1 ] && break
         sleep 1
       done
+      # The turn must progress: the request is heard, not only the wake word.
+      for _ in $(seq 30); do
+        if [ "$(db "select count(*) from summoning_decisions where device_id='$tablet_id' and decision_id>$BASELINE and reason_code='request_heard'")" -ge 1 ]; then
+          turn_progressed=1
+          break
+        fi
+        sleep 1
+      done
       break # the stage is up: the chip steps follow at once, while the conversation is open
     fi
   done
   kill -TERM "$injector" 2>/dev/null || true
   wait "$injector" 2>/dev/null || true
-  [ -n "${first_hit:-}" ]
+  [ -n "$turn_progressed" ]
 }
 first_hit=""
 for n in 1 2 3 4 5 6; do
@@ -430,7 +448,7 @@ for n in 1 2 3 4 5 6; do
 done
 db -header -column "select decision_id, from_state, to_state, reason_code, reason_text from summoning_decisions where device_id='$tablet_id' order by decision_id" | tee "$EVIDENCE/summoning_decisions.txt"
 strip_ansi "$LOG/server.log" >"$EVIDENCE/server.log"
-if [ -n "$first_hit" ]; then
+if [ -n "$first_hit" ] && [ -n "$turn_progressed" ]; then
   clause "4 wake word starts a turn" held "summoning_decisions.txt server.log $first_hit"
 else
   clause "4 wake word starts a turn" "not held" "summoning_decisions.txt microphone logs"
@@ -493,3 +511,8 @@ adb logcat -d >"$EVIDENCE/logcat-full.txt" || true
 strip_ansi "$LOG/server.log" >"$EVIDENCE/server.log" || true
 say "done: evidence in $EVIDENCE"
 cat "$CLAUSES"
+# A clause that is not held fails the proof; the screenshots stay for the eye.
+if grep -q ' | not held | ' "$CLAUSES"; then
+  echo "the proof failed: a clause is not held" >&2
+  exit 1
+fi

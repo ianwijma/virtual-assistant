@@ -19,6 +19,8 @@ export type StageScreenProps = CallScreenProps & {
   onSend: (text: string) => void;
   /** The app's side bar: slides in over the dimmed stage. */
   sideBar?: React.ReactNode;
+  /** A chip beside the assistant's name, such as the person the voice matched (the tablet). */
+  speakerChip?: React.ReactNode;
 };
 
 // The column is 30% of the window, 320 to 400, 12 in from the edges.
@@ -45,6 +47,7 @@ export function StageScreen({
   entries,
   onSend,
   sideBar,
+  speakerChip,
 }: StageScreenProps) {
   const [sideBarShown, setSideBarShown] = useState(false);
   const figureRef = useUnfold<HTMLDivElement>();
@@ -70,6 +73,7 @@ export function StageScreen({
             time={time}
             person={person}
           />
+          {speakerChip}
           <div className="absolute top-3 right-3">
             <CallCaptionsButton on={captionsOn} onClick={onToggleCaptions} />
           </div>

@@ -108,7 +108,7 @@ export function IdleScreen({
       style={{ backgroundColor: "#000" }}
     >
       {/* A touch anywhere shows the areas. It is the lowest layer: the other
-          layers let touches through, except the shelf, whose dots and bars keep their own. */}
+          layers let touches through, except the buttons of the shelf (dots, bars, Stop). */}
       <button
         type="button"
         aria-label="Show the areas"
@@ -148,7 +148,9 @@ export function IdleScreen({
         activeAssistant={activeAssistant}
         onSelectAssistant={onSelectAssistant}
         room={shown}
-        className="absolute right-[var(--s-6)] bottom-[var(--s-6)] left-[var(--s-6)]"
+        // Inert shelf space lets a touch through to the idle action; the dots,
+        // the bars and Stop are buttons and stay interactive.
+        className="pointer-events-none absolute right-[var(--s-6)] bottom-[var(--s-6)] left-[var(--s-6)] [&_button]:pointer-events-auto"
       />
     </div>
   );

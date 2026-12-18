@@ -32,12 +32,21 @@ describe("roomLightStep", () => {
     expect(roomLightStep(readings(30, 999), now)).toBe("day");
   });
 
-  it("is undefined when the range is too narrow to divide", () => {
+  it("is undefined when the range is zero and cannot be divided", () => {
     const flat = [
       { measured_at_ms: now - 30 * hour, lux: 100 },
-      { measured_at_ms: now, lux: 120 },
+      { measured_at_ms: now, lux: 100 },
     ];
     expect(roomLightStep(flat, now)).toBeUndefined();
+  });
+
+  it("divides a narrow measured range too", () => {
+    const narrow = [
+      { measured_at_ms: now - 30 * hour, lux: 1 },
+      { measured_at_ms: now - 10 * hour, lux: 2 },
+      { measured_at_ms: now, lux: 1 },
+    ];
+    expect(roomLightStep(narrow, now)).toBe("dark");
   });
 
   it("drops readings older than seven days, so the steps roll", () => {

@@ -16,6 +16,5 @@ export {
 } from "./IdleScreen";
 export {
   type RoomLightReading,
-  roomLightMinimumRatio,
   roomLightStep,
 } from "./roomLight";

@@ -16,12 +16,39 @@ export type SpeakerChipState =
     }
   | { kind: "guest" };
 
+const accentNames = [
+  "tide",
+  "ember",
+  "aurora",
+  "moss",
+  "blossom",
+  "cherry",
+  "graphite",
+];
+
+/**
+ * The name of a ready accent in the `accent` of `speaker.recognised`: the
+ * setting is an object with `accent_name`. Undefined when the person set none
+ * (or an accent of their own colours): the device keeps its accent.
+ */
+export function accentNameOf(accent: unknown): string | undefined {
+  const name =
+    accent && typeof accent === "object"
+      ? (accent as { accent_name?: unknown }).accent_name
+      : accent;
+  return typeof name === "string" && accentNames.includes(name)
+    ? name
+    : undefined;
+}
+
 /** What the chip shows when the server sends no name. Not set by the design. */
 export const unnamedPersonLabel = "Someone";
 
 export type SpeakerChipWatcher = {
-  /** A touch on the person's chip: report it, then go on as a guest. */
+  /** A touch on the person's chip: report it. The chip changes when the server sends `speaker.guest`. */
   reportWrongMatch: () => void;
+  /** Drop the chip: the conversation is over without a `voice.closed`. */
+  clear: () => void;
   stop: () => void;
 };
 
@@ -65,8 +92,12 @@ export function watchSpeakerChip(
   return {
     reportWrongMatch: () => {
       if (current?.kind !== "person") return;
+      // The chip stays until the server sends `speaker.guest`: it discards a
+      // stale report, and only an accepted one changes the conversation.
       bridge.send("speaker.wrong_match", { chip: current.chip });
-      set({ kind: "guest" });
+    },
+    clear: () => {
+      if (current !== undefined) set(undefined);
     },
     stop: () => {
       for (const stop of stops) stop();
@@ -78,6 +109,7 @@ export function watchSpeakerChip(
 export function useSpeakerChip(bridge: Bridge): {
   chip: SpeakerChipState | undefined;
   reportWrongMatch: () => void;
+  clearChip: () => void;
 } {
   const [chip, setChip] = useState<SpeakerChipState | undefined>();
   const watcher = useRef<SpeakerChipWatcher | undefined>(undefined);
@@ -102,5 +134,6 @@ export function useSpeakerChip(bridge: Bridge): {
     () => watcher.current?.reportWrongMatch(),
     [],
   );
-  return { chip, reportWrongMatch };
+  const clearChip = useCallback(() => watcher.current?.clear(), []);
+  return { chip, reportWrongMatch, clearChip };
 }

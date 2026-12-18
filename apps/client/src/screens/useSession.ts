@@ -7,6 +7,8 @@ export type SessionFacts = {
   /** The first assistant of `assistants.assigned`. */
   assistantId?: string;
   assistantName?: string;
+  /** Every assistant of `assistants.assigned`, in the server's order. */
+  assistants?: { assistantId: string; name: string }[];
   /** A signed-in session is open: from `session.welcome` to `session.connect_failed`. */
   signedIn: boolean;
   /**
@@ -81,6 +83,10 @@ export function watchSession(bridge: Bridge): SessionStore {
       ...current,
       assistantId: first.assistant,
       assistantName: first.name,
+      assistants: body.assistants.map((entry) => ({
+        assistantId: entry.assistant,
+        name: entry.name,
+      })),
     }));
   });
   bridge.send("device_copy.identity_read", {});
