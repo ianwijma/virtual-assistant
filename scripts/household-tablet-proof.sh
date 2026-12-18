@@ -30,7 +30,8 @@ if [ -z "${HEEM_PROOF_NAMESPACE:-}" ]; then
     echo "== building the APK from this checkout"
     # The stand-in admin code is built into this debug APK only (no check of an
     # admin's code exists on the server yet); a release build never has it.
-    (cd "$REPO/apps/client" && VITE_HEEM_PROOF_ADMIN_CODE="$PROOF_ADMIN_CODE" bun run tauri android build --apk --debug --target x86_64 --ci --config '{"version":"0.0.1-dev"}')
+    # Only this build runs the frontend in the "proof" mode (HEEM_VITE_MODE).
+    (cd "$REPO/apps/client" && HEEM_VITE_MODE=proof VITE_HEEM_PROOF_ADMIN_CODE="$PROOF_ADMIN_CODE" bun run tauri android build --apk --debug --target x86_64 --ci --config '{"version":"0.0.1-dev"}')
     APK="$APK_BUILT"
   fi
 fi
@@ -367,7 +368,15 @@ shot 10-restack-idle
 adb shell input swipe $((SCREEN_W / 2)) 30 $((SCREEN_W / 2)) 400 300
 sleep 3
 shot 11-leave-sheet
-# The sheet focuses its first code box when it opens (the keyboard comes up).
+# The sheet asks for an admin's email address first; "Send code" moves it on
+# (the stand-in check accepts any address and sends nothing).
+type_text "$EMAIL"
+sleep 1
+adb shell input keyevent KEYCODE_BACK
+sleep 1
+tap_text "Send code" 10 || true
+sleep 2
+# The code boxes take the focus (the keyboard comes up).
 type_text "$PROOF_ADMIN_CODE"
 sleep 1
 shot 11b-leave-code

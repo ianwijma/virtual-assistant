@@ -1,24 +1,33 @@
-/** Says whether a code is a sign-in code of an admin of this household. */
-export type AdminCodeCheck = (code: string) => Promise<boolean>;
+import { proofAdminCodeCheck } from "./adminCodeCheck.proof";
 
 /**
- * The check until the server can answer it: no code is accepted. The sheet that
- * leaves kiosk mode says so in one line. It is replaced when the open question
- * "How does the tablet check the admin's code for leaving kiosk mode?"
- * (docs/open-questions.md) is answered; no server message for it exists.
+ * How the tablet checks an admin for leaving kiosk mode (decisions 1797, 1798):
+ * the server mails a six-digit code to an admin's email address, and says
+ * whether a code is one of an admin of this household.
  */
-export const adminCodeCheckMissing: AdminCodeCheck = async () => false;
+export type AdminCodeCheck = {
+  /** Asks the server to mail a code. False when it could not be asked. */
+  requestCode: (email: string) => Promise<boolean>;
+  /** Says whether the code is a valid sign-in code of an admin. */
+  checkCode: (email: string, code: string) => Promise<boolean>;
+};
 
 /**
- * Only for the proof script (`scripts/household-tablet-proof.sh`): it builds
- * its debug APK with `VITE_HEEM_PROOF_ADMIN_CODE` set, and that one code is
- * accepted. A build without the variable, which is every release build, holds
- * no code and uses the missing check.
+ * The check until the server can answer it: no code is sent and none is
+ * accepted. The sheet that leaves kiosk mode says so in one line. No server
+ * message for it exists yet (issue "Check an admin's sign-in code for leaving
+ * kiosk mode on a household tablet").
  */
-const proofAdminCode = import.meta.env.VITE_HEEM_PROOF_ADMIN_CODE as
-  | string
-  | undefined;
+export const adminCodeCheckMissing: AdminCodeCheck = {
+  requestCode: async () => false,
+  checkCode: async () => false,
+};
 
-export const adminCodeCheckForBuild: AdminCodeCheck = proofAdminCode
-  ? async (code) => code === proofAdminCode
-  : adminCodeCheckMissing;
+/**
+ * The proof checker is chosen only by the explicit Vite mode "proof", which
+ * only the proof script's build sets; a release build is "production".
+ */
+export const adminCodeCheckForBuild: AdminCodeCheck =
+  import.meta.env.MODE === "proof"
+    ? proofAdminCodeCheck()
+    : adminCodeCheckMissing;
