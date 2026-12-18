@@ -60,9 +60,12 @@ use heem_protocol::device_copy::{
     DeviceNotificationsRead, DevicePeople, DevicePeopleRead, DevicePerson, DevicePersonPhoto,
     DevicePersonPhotoRead, DeviceSettingChange, DeviceSettingResult, DeviceSettingSaveOutcome,
     DeviceSettingValue, DeviceSettings, DeviceSettingsRead, DeviceSettingsSave,
-    DeviceSettingsSaved, DeviceTimers, DeviceTimersRead,
+    DeviceSettingsSaved, DeviceTimers, DeviceTimersRead, DeviceWallpaperPictureBytes,
+    DeviceWallpaperPictureRead, DeviceWallpaperRead,
 };
-use heem_protocol::ids::{AssistantId, ChangeId, DeviceId, LogId, PersonId, Seq, Version};
+use heem_protocol::ids::{
+    AssistantId, ChangeId, DeviceId, LogId, PersonId, PictureId, Seq, Version,
+};
 use heem_protocol::layouts::LayoutUpdate;
 use heem_protocol::notifications::{
     DeliveryId, NotificationChanged, NotificationDelivered, NotificationRemoved,
@@ -79,6 +82,7 @@ use crate::device_clipboard;
 use crate::device_list_writes;
 use crate::device_lists;
 use crate::device_timer_writes;
+use crate::device_wallpaper;
 use crate::figures::{ConnectionSource, SnapshotFetcher};
 use crate::storage::DeviceStore;
 
@@ -201,6 +205,8 @@ pub struct DeviceCopy {
     layouts: Layouts,
     layouts_notice: Arc<Notice<String>>,
     lists_notice: Arc<Notice<()>>,
+    /// The assigned wallpaper gallery, or a picture of it, changed.
+    wallpaper_notice: Arc<Notice<()>>,
     /// An item another device sent here: the item, and the device it came from.
     clipboard_notice: Arc<Notice<(ClipboardItemId, DeviceId)>>,
 }
@@ -230,6 +236,7 @@ impl DeviceCopy {
             layouts,
             layouts_notice: Arc::new(Notice::default()),
             lists_notice: Arc::new(Notice::default()),
+            wallpaper_notice: Arc::new(Notice::default()),
             clipboard_notice: Arc::new(Notice::default()),
         }
     }
@@ -237,6 +244,11 @@ impl DeviceCopy {
     /// The notice fired when another device sent a clipboard item to this one.
     pub fn clipboard_notice(&self) -> Arc<Notice<(ClipboardItemId, DeviceId)>> {
         self.clipboard_notice.clone()
+    }
+
+    /// The notice fired when the assigned wallpaper gallery changed.
+    pub fn wallpaper_notice(&self) -> Arc<Notice<()>> {
+        self.wallpaper_notice.clone()
     }
 
     /// The notice fired after a sync changed the lists.
@@ -893,6 +905,34 @@ impl DeviceCopy {
         Ok(photo_answer(person_id, kept))
     }
 
+    /// One wallpaper picture, fetched from the server with the device
+    /// credential. Not connected, or not found: the answer has no bytes.
+    async fn wallpaper_picture(
+        &self,
+        picture_id: PictureId,
+    ) -> Result<DeviceWallpaperPictureBytes, PortError> {
+        let fetched = match (self.connection)() {
+            Some(target) => {
+                SnapshotFetcher::new(&target)?
+                    .wallpaper_picture(&picture_id.0)
+                    .await?
+            }
+            None => None,
+        };
+        Ok(match fetched {
+            Some((media_type, bytes)) => DeviceWallpaperPictureBytes {
+                picture_id,
+                media_type: Some(media_type),
+                picture_base64: Some(STANDARD.encode(bytes)),
+            },
+            None => DeviceWallpaperPictureBytes {
+                picture_id,
+                media_type: None,
+                picture_base64: None,
+            },
+        })
+    }
+
     /// The identity the device kept from its last sign-in: the device, the
     /// person and the assistant of the kept assignments. Each is absent when not
     /// kept, so a device that is not signed in answers none.
@@ -1027,6 +1067,30 @@ impl DeviceCopyHost for DeviceCopy {
         if let Some(Ok(read)) = message.decode::<DeviceFigurePackageRead>() {
             return DeviceCopyReply::of(&self.figure_package(read.assistant_id));
         }
+        if message.is::<DeviceWallpaperRead>() {
+            let own_device = self.store.signed_in_generation().ok().flatten();
+            let answer = match self.held_settings() {
+                Ok(settings) => {
+                    device_wallpaper::read(
+                        &self.sync,
+                        &settings,
+                        own_device.as_ref().map(|kept| &kept.device),
+                    )
+                    .await
+                }
+                Err(error) => Err(error),
+            };
+            return match answer {
+                Ok(wallpaper) => DeviceCopyReply::of(&wallpaper),
+                Err(error) => read_failed(&error),
+            };
+        }
+        if let Some(Ok(read)) = message.decode::<DeviceWallpaperPictureRead>() {
+            return match self.wallpaper_picture(read.picture_id).await {
+                Ok(picture) => DeviceCopyReply::of(&picture),
+                Err(error) => read_failed(&error),
+            };
+        }
         if message.is::<DeviceIdentityRead>() {
             return match self.identity() {
                 Ok(identity) => DeviceCopyReply::of(&identity),
@@ -1072,6 +1136,14 @@ impl DeviceCopyHost for DeviceCopy {
             {
                 // Saved events touch settings, and are readable now.
                 self.settings_notice.fire(Vec::new());
+            }
+            if saved.events.iter().any(|event| {
+                device_wallpaper::is_gallery_event(event)
+                    || (event.kind == SETTING_CHANGED
+                        && event.data.get("setting_key").and_then(|key| key.as_str())
+                            == Some(device_wallpaper::WALLPAPER_SETTING_KEY))
+            }) {
+                self.wallpaper_notice.fire(());
             }
             if saved
                 .events
