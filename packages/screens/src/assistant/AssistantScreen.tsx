@@ -32,6 +32,8 @@ export type AssistantScreenProps = {
   onToggleChat: () => void;
   entries: ConversationEntry[];
   onSend: (text: string) => void;
+  /** From 600: a chip beside the name, such as the person the voice matched. */
+  speakerChip?: ReactNode;
 };
 
 /** The assistant's name, then "Ready", or the puzzled line while home is out of reach. */
@@ -86,6 +88,7 @@ export function AssistantScreen({
   onToggleChat,
   entries,
   onSend,
+  speakerChip,
 }: AssistantScreenProps) {
   const figureButton = (
     <button
@@ -149,8 +152,9 @@ export function AssistantScreen({
             : "0px",
         }}
       >
-        <div className="flex w-full flex-none items-center type-heading text-text">
+        <div className="flex w-full flex-none items-center gap-3 type-heading text-text">
           {nameMenu()}
+          {speakerChip}
         </div>
         <div className="flex min-h-[0] flex-1 items-center justify-center">
           {figureButton}

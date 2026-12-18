@@ -29,7 +29,7 @@ import {
   type SideBarPerson,
   type TabArea,
 } from "@heem/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "./AssistantFigure";
 import {
@@ -59,6 +59,8 @@ export type DesktopScreensProps = {
   onOpenKeyChange?: (key: string) => void;
   /** Tiles after the areas in the all-areas sheet (narrow only). */
   links?: AllAreasLink[];
+  /** A chip beside the assistant's name on the assistant screen (wide). */
+  speakerChip?: ReactNode;
 };
 
 const accents = [
@@ -89,6 +91,7 @@ export function DesktopScreens({
   onSheetOpenChange,
   onOpenKeyChange,
   links,
+  speakerChip,
 }: DesktopScreensProps) {
   const [openKey, setOpenKey] = useState(startArea);
   useEffect(() => onOpenKeyChange?.(openKey), [openKey, onOpenKeyChange]);
@@ -340,6 +343,7 @@ export function DesktopScreens({
             onToggleChat={() => setAssistantChat((shown) => !shown)}
             entries={conversation.entries}
             onSend={conversation.sendTyped}
+            speakerChip={speakerChip}
           />
         )
       ) : openKey === "chat" ? (

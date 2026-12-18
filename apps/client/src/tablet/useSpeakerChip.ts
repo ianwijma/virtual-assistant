@@ -1,0 +1,106 @@
+import type { Bridge, DevicePersonPhoto, SpeakerChipId } from "@heem/bridge";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { photoUrlOf } from "../screens/usePeople";
+
+/** The chip beside the assistant's name while a conversation is open. */
+export type SpeakerChipState =
+  | {
+      kind: "person";
+      /** The id of the chip: a touch reports it as a wrong match. */
+      chip: SpeakerChipId;
+      name: string;
+      /** The person's accent, as the settings carry it. */
+      accent?: unknown;
+      /** The photo's address (an object URL), once it is read. */
+      photo?: string;
+    }
+  | { kind: "guest" };
+
+/** What the chip shows when the server sends no name. Not set by the design. */
+export const unnamedPersonLabel = "Someone";
+
+export type SpeakerChipWatcher = {
+  /** A touch on the person's chip: report it, then go on as a guest. */
+  reportWrongMatch: () => void;
+  stop: () => void;
+};
+
+/**
+ * Follows the speaker's chip: `speaker.recognised` shows the person,
+ * `speaker.guest` the Guest chip, `voice.closed` clears it. `onChange` gets
+ * the chip each time it changes. `readPhoto` gives the address of a person's
+ * photo.
+ */
+export function watchSpeakerChip(
+  bridge: Bridge,
+  onChange: (chip: SpeakerChipState | undefined) => void,
+  readPhoto: (personId: string) => Promise<string | undefined>,
+): SpeakerChipWatcher {
+  let current: SpeakerChipState | undefined;
+  const set = (next: SpeakerChipState | undefined) => {
+    current = next;
+    onChange(next);
+  };
+  const stops = [
+    bridge.on("speaker.recognised", (body) => {
+      const chip = body.chip;
+      set({
+        kind: "person",
+        chip,
+        name: body.name ?? unnamedPersonLabel,
+        accent: body.accent,
+      });
+      if (!body.has_photo) return;
+      readPhoto(body.person)
+        .then((photo) => {
+          // The chip may be another one by now.
+          if (photo && current?.kind === "person" && current.chip === chip)
+            set({ ...current, photo });
+        })
+        .catch(() => {});
+    }),
+    bridge.on("speaker.guest", () => set({ kind: "guest" })),
+    bridge.on("voice.closed", () => set(undefined)),
+  ];
+  return {
+    reportWrongMatch: () => {
+      if (current?.kind !== "person") return;
+      bridge.send("speaker.wrong_match", { chip: current.chip });
+      set({ kind: "guest" });
+    },
+    stop: () => {
+      for (const stop of stops) stop();
+    },
+  };
+}
+
+/** The speaker's chip of the open conversation, and the report of a wrong match. */
+export function useSpeakerChip(bridge: Bridge): {
+  chip: SpeakerChipState | undefined;
+  reportWrongMatch: () => void;
+} {
+  const [chip, setChip] = useState<SpeakerChipState | undefined>();
+  const watcher = useRef<SpeakerChipWatcher | undefined>(undefined);
+  useEffect(() => {
+    const urls: string[] = [];
+    const made = watchSpeakerChip(bridge, setChip, async (personId) => {
+      const answer = await bridge.request("device_copy.person_photo_read", {
+        person_id: personId,
+      });
+      const url = photoUrlOf(answer.body as DevicePersonPhoto);
+      if (url) urls.push(url);
+      return url;
+    });
+    watcher.current = made;
+    return () => {
+      made.stop();
+      watcher.current = undefined;
+      for (const url of urls) URL.revokeObjectURL(url);
+    };
+  }, [bridge]);
+  const reportWrongMatch = useCallback(
+    () => watcher.current?.reportWrongMatch(),
+    [],
+  );
+  return { chip, reportWrongMatch };
+}

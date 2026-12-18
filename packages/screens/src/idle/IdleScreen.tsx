@@ -101,7 +101,11 @@ export function IdleScreen({
   return (
     <div
       data-darkness={shown}
-      className="absolute inset-[0px] overflow-hidden bg-black text-text"
+      // Black behind the photo, and the dark scheme for the text at night.
+      className={`absolute inset-[0px] overflow-hidden text-text ${
+        shown === "night" || shown === "dark" ? "dark" : ""
+      }`}
+      style={{ backgroundColor: "#000" }}
     >
       {/* A touch anywhere shows the areas. It is the lowest layer: the other
           layers let touches through, except the shelf, whose dots and bars keep their own. */}
@@ -133,7 +137,7 @@ export function IdleScreen({
         <span className="type-title text-text-2">{dateFormat.format(now)}</span>
       </div>
       <div
-        className="pointer-events-none absolute bottom-[calc(var(--s-3)+var(--s-16)*2)] left-[var(--s-6)] flex w-[calc(var(--s-16)*3)] justify-center transition-opacity duration-slow ease-standard"
+        className="pointer-events-none absolute bottom-[calc(var(--s-3)+var(--s-16)*2)] left-[var(--s-6)] flex transition-opacity duration-slow ease-standard"
         style={{ opacity: figureOpacity[shown] }}
       >
         {figure}
