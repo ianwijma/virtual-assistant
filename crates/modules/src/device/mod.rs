@@ -50,6 +50,9 @@ fn answer_to_json(
         DeviceCommandAnswer::Outcome(DeviceCommandResult::Ambiguous { window_titles }) => {
             Ok(json!({ "outcome": "ambiguous", "window_titles": window_titles }))
         }
+        DeviceCommandAnswer::Outcome(DeviceCommandResult::Failed) => {
+            Ok(json!({ "outcome": "failed" }))
+        }
     }
 }
 
@@ -359,6 +362,7 @@ mod tests {
                 },
                 json!({ "outcome": "ambiguous", "window_titles": ["A", "B"] }),
             ),
+            (DeviceCommandResult::Failed, json!({ "outcome": "failed" })),
         ];
         for (result, expected) in cases {
             let tool = ControlWindow::new(FakeDeviceCommands::answering(result));

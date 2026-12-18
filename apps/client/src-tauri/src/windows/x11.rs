@@ -1,6 +1,8 @@
 //! Window actions on X11, done through EWMH: the window manager is asked with
 //! client messages to the root window.
 
+use std::time::{Duration, Instant};
+
 use heem_protocol::device_control::{DeviceCommandResult, WindowActionKind};
 use x11rb::CURRENT_TIME;
 use x11rb::connection::Connection;
@@ -56,11 +58,15 @@ pub enum PickedWindow {
     Several(Vec<usize>),
 }
 
-/// Pick the window a command is about. Matching ignores case; the application
-/// name is tried against both names of `WM_CLASS`, and when both the name and
-/// the title are given, both must match. A window whose given names are all
-/// equal to the wanted ones wins; when there is none, the windows that contain
-/// the wanted text count. Either way, several windows are `Several`.
+/// Pick the window a command is about. `windows` are in stacking order, the
+/// topmost last (the window used last). Matching ignores case.
+///
+/// 1. The candidates are the windows that contain every given text: the
+///    application name in either name of `WM_CLASS`, the title in the title.
+/// 2. The exact ones are the candidates whose name or whose title (each given
+///    one) equals the wanted text.
+/// 3. One exact window is picked. Of several, the topmost is picked.
+/// 4. With no exact window, one candidate is picked, and several are `Several`.
 pub fn pick_window(
     windows: &[WindowNames],
     application_name: Option<&str>,
@@ -71,33 +77,40 @@ pub fn pick_window(
     }
     let application_name = application_name.map(str::to_lowercase);
     let window_title = window_title.map(str::to_lowercase);
-    let matching = |same: fn(&str, &str) -> bool| -> Vec<usize> {
-        windows
-            .iter()
-            .enumerate()
-            .filter(|(_, window)| {
-                let application_matches = application_name.as_ref().is_none_or(|wanted| {
-                    window
-                        .class_names
-                        .iter()
-                        .any(|name| same(&name.to_lowercase(), wanted))
-                });
-                let title_matches = window_title
-                    .as_ref()
-                    .is_none_or(|wanted| same(&window.title.to_lowercase(), wanted));
-                application_matches && title_matches
-            })
-            .map(|(index, _)| index)
-            .collect()
+    let name_matches = |window: &WindowNames, same: fn(&str, &str) -> bool| {
+        application_name.as_ref().is_some_and(|wanted| {
+            window
+                .class_names
+                .iter()
+                .any(|name| same(&name.to_lowercase(), wanted))
+        })
     };
-    let mut found = matching(|name, wanted| name == wanted);
-    if found.is_empty() {
-        found = matching(|name, wanted| name.contains(wanted));
+    let title_matches = |window: &WindowNames, same: fn(&str, &str) -> bool| {
+        window_title
+            .as_ref()
+            .is_some_and(|wanted| same(&window.title.to_lowercase(), wanted))
+    };
+    let contains = |name: &str, wanted: &str| name.contains(wanted);
+    let equals = |name: &str, wanted: &str| name == wanted;
+    let candidates: Vec<usize> = windows
+        .iter()
+        .enumerate()
+        .filter(|(_, window)| {
+            (application_name.is_none() || name_matches(window, contains))
+                && (window_title.is_none() || title_matches(window, contains))
+        })
+        .map(|(index, _)| index)
+        .collect();
+    let exact = candidates.iter().copied().rfind(|index| {
+        name_matches(&windows[*index], equals) || title_matches(&windows[*index], equals)
+    });
+    if let Some(index) = exact {
+        return PickedWindow::One(index);
     }
-    match found.len() {
+    match candidates.len() {
         0 => PickedWindow::None,
-        1 => PickedWindow::One(found[0]),
-        _ => PickedWindow::Several(found),
+        1 => PickedWindow::One(candidates[0]),
+        _ => PickedWindow::Several(candidates),
     }
 }
 
@@ -164,7 +177,7 @@ pub fn act_on_window(
         }
     };
     let window = windows[index];
-    match action {
+    let sent = match action {
         WindowActionKind::BringForward => send_to_root(
             &connection,
             root,
@@ -199,9 +212,82 @@ pub fn act_on_window(
             "_NET_CLOSE_WINDOW",
             [CURRENT_TIME, SOURCE_APPLICATION, 0, 0, 0],
         ),
+    };
+    sent.map_err(|error| error.to_string())?;
+    // The window manager may ignore the request, so Done is told only when the
+    // window is seen in its new state.
+    let deadline = Instant::now() + STATE_WAIT;
+    loop {
+        if reached(&connection, root, window, action).map_err(|error| error.to_string())? {
+            return Ok(DeviceCommandResult::Done);
+        }
+        if Instant::now() >= deadline {
+            return Ok(DeviceCommandResult::Failed);
+        }
+        std::thread::sleep(STATE_POLL);
     }
-    .map_err(|error| error.to_string())?;
-    Ok(DeviceCommandResult::Done)
+}
+
+/// How long to wait for the window manager to apply an action.
+const STATE_WAIT: Duration = Duration::from_secs(1);
+/// How often the window state is looked at while waiting.
+const STATE_POLL: Duration = Duration::from_millis(50);
+
+/// Whether the window is now in the state `action` asks for.
+fn reached(
+    connection: &RustConnection,
+    root: Window,
+    window: Window,
+    action: WindowActionKind,
+) -> Result<bool, X11Error> {
+    match action {
+        WindowActionKind::BringForward => {
+            let active = atom_list(connection, root, "_NET_ACTIVE_WINDOW", AtomEnum::WINDOW)?;
+            if active.first() == Some(&window) {
+                return Ok(true);
+            }
+            Ok(client_windows(connection, root)?.last() == Some(&window))
+        }
+        WindowActionKind::Minimize => {
+            let hidden = atom(connection, "_NET_WM_STATE_HIDDEN")?;
+            let states = atom_list(connection, window, "_NET_WM_STATE", AtomEnum::ATOM)?;
+            if states.contains(&hidden) {
+                return Ok(true);
+            }
+            let wm_state = atom(connection, "WM_STATE")?;
+            let legacy = connection
+                .get_property(false, window, wm_state, wm_state, 0, 2)?
+                .reply()?;
+            Ok(legacy.value32().and_then(|mut values| values.next()) == Some(ICONIC_STATE))
+        }
+        WindowActionKind::Maximize => {
+            let vertical = atom(connection, "_NET_WM_STATE_MAXIMIZED_VERT")?;
+            let horizontal = atom(connection, "_NET_WM_STATE_MAXIMIZED_HORZ")?;
+            let states = atom_list(connection, window, "_NET_WM_STATE", AtomEnum::ATOM)?;
+            Ok(states.contains(&vertical) && states.contains(&horizontal))
+        }
+        WindowActionKind::Close => {
+            let list = atom_list(connection, root, "_NET_CLIENT_LIST", AtomEnum::WINDOW)?;
+            Ok(!list.contains(&window))
+        }
+    }
+}
+
+/// The 32-bit values of a property, empty when the property is not set.
+fn atom_list(
+    connection: &RustConnection,
+    window: Window,
+    property: &str,
+    property_type: AtomEnum,
+) -> Result<Vec<u32>, X11Error> {
+    let property = atom(connection, property)?;
+    let reply = connection
+        .get_property(false, window, property, property_type, 0, 4096)?
+        .reply()?;
+    Ok(reply
+        .value32()
+        .map(|values| values.collect())
+        .unwrap_or_default())
 }
 
 type X11Error = Box<dyn std::error::Error>;
@@ -213,16 +299,21 @@ fn atom(connection: &RustConnection, name: &str) -> Result<Atom, X11Error> {
         .atom)
 }
 
-/// The windows the window manager manages, from `_NET_CLIENT_LIST`.
+/// The windows the window manager manages, bottom to top, from
+/// `_NET_CLIENT_LIST_STACKING`. A window manager that does not set it gives
+/// `_NET_CLIENT_LIST`, which is in the order the windows were mapped, so
+/// "the window used last" is then only a guess.
 fn client_windows(connection: &RustConnection, root: Window) -> Result<Vec<Window>, X11Error> {
-    let list = atom(connection, "_NET_CLIENT_LIST")?;
-    let reply = connection
-        .get_property(false, root, list, AtomEnum::WINDOW, 0, 4096)?
-        .reply()?;
-    Ok(reply
-        .value32()
-        .map(|windows| windows.collect())
-        .unwrap_or_default())
+    let stacking = atom_list(
+        connection,
+        root,
+        "_NET_CLIENT_LIST_STACKING",
+        AtomEnum::WINDOW,
+    )?;
+    if !stacking.is_empty() {
+        return Ok(stacking);
+    }
+    atom_list(connection, root, "_NET_CLIENT_LIST", AtomEnum::WINDOW)
 }
 
 fn window_names(connection: &RustConnection, window: Window) -> WindowNames {
@@ -311,7 +402,8 @@ mod tests {
     }
 
     #[test]
-    fn several_exact_matches_are_ambiguous() {
+    fn of_several_exact_matches_the_topmost_is_picked() {
+        // In stacking order, the topmost last.
         let windows = [
             window(&["navigator", "Firefox"], "Inbox - Mail"),
             window(&["gnome-terminal", "Gnome-terminal"], "ian@box: ~"),
@@ -319,7 +411,37 @@ mod tests {
         ];
         assert_eq!(
             pick_window(&windows, Some("firefox"), None),
-            PickedWindow::Several(vec![0, 2])
+            PickedWindow::One(2)
+        );
+    }
+
+    #[test]
+    fn an_exact_match_on_the_name_or_the_title_beats_a_partial_match_on_the_other() {
+        let windows = [
+            window(&["Navigator", "Firefox"], "Firefox / Inbox - Mail"),
+            window(
+                &["navigator", "Firefox-beta"],
+                "Firefox Beta / Inbox - Work",
+            ),
+        ];
+        assert_eq!(
+            pick_window(&windows, Some("firefox"), Some("inbox")),
+            PickedWindow::One(0)
+        );
+        // The same windows in the other stacking order give the same answer.
+        let reversed = [windows[1].clone(), windows[0].clone()];
+        assert_eq!(
+            pick_window(&reversed, Some("firefox"), Some("inbox")),
+            PickedWindow::One(1)
+        );
+    }
+
+    #[test]
+    fn no_candidate_is_no_match_even_when_another_window_matches_one_criterion() {
+        let windows = [window(&["navigator", "Firefox"], "Inbox - Mail")];
+        assert_eq!(
+            pick_window(&windows, Some("firefox"), Some("docs")),
+            PickedWindow::None
         );
     }
 

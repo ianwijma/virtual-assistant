@@ -123,7 +123,7 @@ wait_for 20 "tauri-driver" "! port_free $DRIVER_PORT"
 
 drive_status=0
 DRIVER_URL="http://127.0.0.1:$DRIVER_PORT" APP_BINARY="$APP_BINARY" EVIDENCE="$EVIDENCE" XDOTOOL="$XDOTOOL" WMCTRL="$WMCTRL" \
-  TOOL_LIBS="${TOOL_LIBS:-}" TARGET_APP="${TARGET_APP:-}" \
+  TOOL_LIBS="${TOOL_LIBS:-}" TARGET_APP="${TARGET_APP:-}" STUB_LOG="$LOG/stub-ollama.log" \
   MAIL_DIR="$OUT/mail" EMAIL="$EMAIL" DEVICE_NAME="$DEVICE_NAME" HTTPS_PORT="$HTTPS_PORT" \
   ADMIN_FILE="$ADMIN_FILE" REPO="$REPO" DB="$DB" \
   bun scripts/device-control-drive.ts 2>&1 | tee "$LOG/drive.log" || drive_status=$?

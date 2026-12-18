@@ -121,8 +121,9 @@ fn send_outcome(sender: SessionSender, command_key: CommandKey, outcome: DeviceC
     });
 }
 
-/// Carry out a window action on another application's window. `None` when it
-/// could not be tried, so no outcome is sent.
+/// Carry out a window action on another application's window. `None` when
+/// this device does not do window actions, so no outcome is sent; `Failed`
+/// when the display could not be reached or the window did not change.
 fn act_on_other_window(command: &DeviceCommandKind) -> Option<DeviceCommandResult> {
     #[cfg(target_os = "linux")]
     if let DeviceCommandKind::WindowAction {
@@ -142,7 +143,7 @@ fn act_on_other_window(command: &DeviceCommandKind) -> Option<DeviceCommandResul
             Ok(outcome) => Some(outcome),
             Err(error) => {
                 eprintln!("heem: could not control the window as the server asked: {error}");
-                None
+                Some(DeviceCommandResult::Failed)
             }
         };
     }
@@ -191,6 +192,7 @@ pub fn on_server_text(text: &str) {
             Ok(()) => send_outcome(connection, command_key, DeviceCommandResult::Done),
             Err(error) => {
                 eprintln!("heem: could not carry out the command from the server: {error}");
+                send_outcome(connection, command_key, DeviceCommandResult::Failed);
             }
         });
     if let Err(error) = result {

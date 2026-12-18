@@ -34,6 +34,7 @@ const XDOTOOL = env("XDOTOOL");
 const WMCTRL = env("WMCTRL");
 const TOOL_LIBS = env("TOOL_LIBS", "");
 const TARGET_APP = env("TARGET_APP", "");
+const STUB_LOG = env("STUB_LOG", "");
 const MAIL_DIR = env("MAIL_DIR");
 const EMAIL = env("EMAIL");
 const DEVICE_NAME = env("DEVICE_NAME");
@@ -497,8 +498,24 @@ async function windowActions() {
   });
   console.log(`[x] windows:\n${windowList()}`);
 
+  // The stub AI logs the result of each tool call it is given back. A window
+  // action must end in the outcome "done": the device saw the new state.
+  const toolResults = () =>
+    readFileSync(STUB_LOG, "utf8")
+      .split("\n")
+      .filter((line) => line.includes("tool result="));
+  const doneResults = () =>
+    toolResults().filter((line) => /outcome\\*":\\*"done/.test(line)).length;
   const asks = async (action: string) => {
+    const before = doneResults();
     await typed(`window ${action} xeyes`);
+    await waitFor(
+      `the outcome done of ${action}`,
+      async () => doneResults() > before,
+      30,
+    ).catch((error) => {
+      throw new Error(`${error} last tool result: ${toolResults().at(-1)}`);
+    });
   };
 
   await step("3 bring_forward", "window-bring-forward", async () => {
