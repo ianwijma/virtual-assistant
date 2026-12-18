@@ -1,8 +1,14 @@
+declare global {
+  interface Window {
+    /** Added by the Android shell (MainActivity). Absent in a browser. */
+    HeemKiosk?: { hold(): void };
+  }
+}
+
 /**
- * Locks the tablet to the app (Android lock task).
- *
- * TODO: not built. It needs a channel from the page to Kotlin (a MainActivity
- * hook or a Tauri command) and the choice of method is not made yet. Until
- * then the tablet is not locked.
+ * Asks Android to hold the tablet in the app (lock task). Does nothing in a
+ * browser or a desktop app, where the shell has no such interface.
  */
-export function enterKiosk(): void {}
+export function enterKiosk(): void {
+  window.HeemKiosk?.hold();
+}

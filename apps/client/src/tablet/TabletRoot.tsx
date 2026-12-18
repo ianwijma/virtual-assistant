@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AssistantFigure } from "../screens/AssistantFigure";
 import { DesktopScreens } from "../screens/DesktopScreens";
 import { useSession } from "../screens/useSession";
+import { enterKiosk } from "./kiosk";
 import { TabletSpeakerChip } from "./TabletSpeakerChip";
 import { useGlanceBars } from "./useGlanceBars";
 import { useNightSettings } from "./useNightSettings";
@@ -25,6 +26,7 @@ type TabletMode = "idle" | "areas" | "conversation";
  */
 export function TabletRoot({ bridge }: { bridge: Bridge }) {
   const [mode, setMode] = useState<TabletMode>("idle");
+  useEffect(() => enterKiosk(), []);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
