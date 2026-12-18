@@ -22,7 +22,8 @@ pub enum DeviceCommandKind {
     /// The application name matches the window's `WM_CLASS` (the instance name
     /// or the class name). The window title matches `_NET_WM_NAME`, or
     /// `WM_NAME` when that is missing. When both are given, both must match.
-    /// The first window that matches is acted on.
+    /// The device acts only when exactly one window matches. With no match,
+    /// or with several, it does nothing.
     WindowAction {
         /// What to do with the window.
         action: WindowActionKind,
