@@ -122,7 +122,9 @@ approvals and questions from an assistant. How it looks is in
   notification there, so the application sees it as handled. Until the
   Notification cards package shows a captured notification as a local
   card at once, nothing shows it on the machine in development builds
-  (decision 1794).
+  (decision 1794). On KDE Plasma, Plasma stays the service and the app
+  captures nothing for now; see
+  [the desktop](../clients/desktop.md) (decision 1798).
 - **A captured notification carries `can_reply`** in
   `NotificationForwarded` when the source offers a reply (such as KDE's
   inline reply). The launcher offers Reply when it is set, without making

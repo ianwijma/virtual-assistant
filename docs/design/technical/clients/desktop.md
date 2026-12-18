@@ -188,7 +188,8 @@ item. A new feature adds commands, and they can be bound at once.
   notices, it shows as a desktop notification card.
 - **Notifications:** see and act on notifications. The desktop is the
   notification service of the machine: it shows local notifications at
-  once and forwards them to the server. See
+  once and forwards them to the server. On KDE Plasma, Plasma stays the
+  service and the app captures nothing for now (decision 1798). See
   [notifications and routing](../server/notifications-and-routing.md).
 - **Assistant:** the desktop is a voice device by default. A person can
   summon an assistant by wake word, by a shortcut or a launcher action,
