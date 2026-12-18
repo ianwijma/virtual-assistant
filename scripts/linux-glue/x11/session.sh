@@ -24,7 +24,8 @@ for _ in $(seq 50); do xdpyinfo >/dev/null 2>&1 && break; sleep 0.2; done
 openbox >/tmp/openbox.log 2>&1 &
 sleep 1
 
-HEEM_CLIENT_FAKE=1 "$APP" >"$LOG" 2>&1 &
+[ -z "${HEEM_CLIENT_FAKE:-}" ] && unset HEEM_CLIENT_FAKE
+"$APP" >"$LOG" 2>&1 &
 APP_PID=$!
 sleep "${HEEM_SETTLE_SECONDS:-3}"
 

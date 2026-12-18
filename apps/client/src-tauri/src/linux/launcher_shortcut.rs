@@ -16,6 +16,7 @@ use futures::{Stream, StreamExt};
 use tauri::AppHandle;
 
 use crate::launcher::{LAUNCHER_OPEN_KEY, bring_launcher_forward};
+use crate::listening::desktop_file;
 use crate::listening::portal::{
     APP_ID, PORTAL_BUS_NAME, SessionItem, is_wayland_session, owner_loss_items, portal_signals,
     session_item, session_path, xdg_trigger,
@@ -37,6 +38,10 @@ pub fn start(app: &AppHandle) {
     ) {
         return;
     }
+    // The portal knows the app by its desktop file. Listening writes it too, but
+    // only when there is a voice (a microphone and a speaker), so it is made sure
+    // of here. It is written once and never overwritten.
+    desktop_file::write_in_app();
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if let Err(error) = run(&app).await {

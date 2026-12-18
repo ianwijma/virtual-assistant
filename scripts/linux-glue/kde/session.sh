@@ -23,10 +23,15 @@ APP=$1 PATTERN=$2 TIMEOUT=$3
 
 trap 'kill $(jobs -p) 2>/dev/null' EXIT
 LOG=/tmp/app.log; : >"$LOG"
-# The portal only accepts a host app that has a desktop file for its app id.
-mkdir -p ~/.local/share/applications
-printf '[Desktop Entry]\nType=Application\nName=Heem\nExec=/bin/true\n' \
-  >~/.local/share/applications/app.heem.client.desktop
+# The portal only accepts a host app that has a desktop file for its app id. The
+# real client writes its own; a probe needs one made for it.
+case "$APP" in
+  */heem-client) ;;
+  *)
+    mkdir -p ~/.local/share/applications
+    printf '[Desktop Entry]\nType=Application\nName=Heem\nExec=/bin/true\n' \
+      >~/.local/share/applications/app.heem.client.desktop ;;
+esac
 
 # Lets the plain fake-input-key client use KWin's fake-input protocol (test only).
 KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --width 1280 --height 800 --socket wayland-0 \
@@ -39,7 +44,8 @@ env | grep -E '^(DBUS_|XDG_|WAYLAND_|QT_|KDE_)' | sed 's/^/export /' >/tmp/sessi
 
 "$here/approve-dialog.sh" >/tmp/approve.log 2>&1 &
 
-HEEM_CLIENT_FAKE=1 "$APP" >"$LOG" 2>&1 &
+[ -z "${HEEM_CLIENT_FAKE:-}" ] && unset HEEM_CLIENT_FAKE
+"$APP" >"$LOG" 2>&1 &
 APP_PID=$!
 sleep "${HEEM_SETTLE_SECONDS:-8}"
 

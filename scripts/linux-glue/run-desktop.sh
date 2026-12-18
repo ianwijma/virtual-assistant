@@ -21,6 +21,7 @@ docker build -q -t "$image" "$here/$desktop" >/dev/null
 # libs, which the image has). Mount the app's folder read-only, next to it.
 appdir=$(dirname "$app")
 exec timeout --kill-after=10 "$((timeout + 120))" docker run --rm --init \
+  -e "HEEM_CLIENT_FAKE=${HEEM_CLIENT_FAKE-1}" \
   -v "$here/$desktop:/glue:ro" \
   -v "$appdir:/app:ro" \
   "$image" /glue/session.sh "/app/$(basename "$app")" "$pattern" "$timeout"
