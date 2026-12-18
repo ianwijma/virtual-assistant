@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#8c8c8c">
+  <defs>
+    <g id="a-l">
+      <path d="M10 14C3.5 14.5 0.5 8 1.6 2.4C1.8 1.4 2.8 1.1 3.6 1.6C8.5 4.2 10.8 8.5 11 13Z"/>
+      <path d="M10 17C5.5 15.8 1.8 17.8 2.8 21C3.6 23.2 8.6 23 10.6 19Z"/>
+    </g>
+    <g id="a-n">
+      <path d="M10.6 9.4Q10.4 7 9.2 5.8" fill="none" stroke="#8c8c8c" stroke-width="1.2" stroke-linecap="round"/>
+      <circle cx="9" cy="5.6" r="1.1"/>
+    </g>
+    <mask id="a-wm"><rect width="24" height="24" fill="#fff"/><circle cx="12" cy="14" r="5.6" fill="#000"/></mask>
+    <mask id="a-hm"><rect width="24" height="24" fill="#fff"/><ellipse cx="10.6" cy="14" rx="0.95" ry="1.3" fill="#000"/><ellipse cx="13.4" cy="14" rx="0.95" ry="1.3" fill="#000"/></mask>
+  </defs>
+  <g mask="url(#a-wm)">
+    <use href="#a-l"/>
+    <use href="#a-l" transform="matrix(-1 0 0 1 24 0)"/>
+  </g>
+  <use href="#a-n"/>
+  <use href="#a-n" transform="matrix(-1 0 0 1 24 0)"/>
+  <circle cx="12" cy="14" r="4.3" mask="url(#a-hm)"/>
+</svg>

@@ -16,9 +16,9 @@ const MENU_LAUNCHER: &str = "tray-launcher";
 const MENU_SETTINGS: &str = "tray-settings";
 const MENU_QUIT: &str = "tray-quit";
 
-/// The logo. There is no one-colour tray form of it yet (decision 451), so the
-/// app icon stands in until the drawn one exists.
-const ICON_PNG: &[u8] = include_bytes!("../../icons/icon.png");
+/// The logo in one mid grey, 64x64 (decision 451). Tauri has no template icon on
+/// Linux, so the grey is chosen to read on a light and a dark panel.
+const ICON_PNG: &[u8] = include_bytes!("../../icons/tray.png");
 
 /// The state of the connection to the server, as the menu shows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
