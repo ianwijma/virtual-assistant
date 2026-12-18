@@ -9,6 +9,7 @@ use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
 use heem_core::ports::{SendOutsideWasm, SyncOutsideWasm};
 use heem_protocol::device_control::{DeviceCommandKind, WindowActionKind};
 use heem_protocol::ids::DeviceId;
+use heem_protocol::session::Capabilities;
 use serde_json::json;
 
 /// Sends a command to one device. The server fills it in.
@@ -100,12 +101,17 @@ impl Tool for ControlWindow {
         }
     }
 
+    fn fits_device(&self, capabilities: &Capabilities) -> bool {
+        capabilities.window_control
+    }
+
     async fn call(
         &self,
         ctx: &ToolContext,
         args: serde_json::Value,
     ) -> Result<serde_json::Value, PortError> {
-        // The gateway offers every tool to every device, so the refusal is here.
+        // The gateway does not offer or run this tool without the capability.
+        // The check stays here too, so a caller that skips the gateway is refused.
         if !ctx.capabilities.window_control {
             return Err(PortError::refused("this device cannot control windows"));
         }
@@ -278,6 +284,8 @@ mod tests {
             ..Default::default()
         });
         let tool = ControlWindow::new(port.clone());
+        assert!(!tool.fits_device(&window_context("desktop-1", false).capabilities));
+        assert!(tool.fits_device(&window_context("desktop-1", true).capabilities));
         let args = json!({ "action": "close", "application_name": "firefox" });
         assert!(block_on(tool.call(&window_context("desktop-1", false), args)).is_err());
         assert!(port.sent.lock().unwrap().is_empty());
