@@ -546,3 +546,9 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
+- In the package "Claude Code and Codex": what can an admin do with an
+  installed tool besides install, sign in and update? The owner decided
+  that updating to the new fixed version is built in the package, and
+  said nothing about signing out and removing.
+  Reading: sign out and remove come later, in small pull requests of
+  their own. (To confirm.)

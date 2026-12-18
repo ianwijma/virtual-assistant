@@ -35,6 +35,12 @@ A backend answers with the events of [the core](core.md).
 All eight operations are in the interface. In the package "Claude Code
 and Codex", open, start a turn, interrupt, check and throw away (Codex)
 are real. Add to a turn, copy and answer refuse until a part needs them.
+The backend's abilities report what can be called now, so copying shows
+as not possible until it is built, and a caller gates on that.
+
+Answering does not hold a call open: the turn ended when the question
+was asked, so the answer starts a new turn and gives back its events,
+like starting a turn (decision 970).
 
 Each backend also states what it can do, since they differ:
 
@@ -165,9 +171,10 @@ OpenCode and Goose do, with a copy shipped in the server.
 ### Keeping the vendors' tools running
 
 - **Claude Code: one running process for each conversation.** It is
-  restarted only when its prompt, tools or model change. A process that
-  is not used is closed after 10 minutes.
+  restarted only when its prompt, tools or model change.
 - **Codex: one running process for all conversations.**
+- **A process that is not used is closed after 10 minutes,** for both
+  tools (decision 1803).
 - **The number of running processes follows the memory of the box.**
   Each uses 200 to 360 MB. The cap is the free memory divided by 360 MB,
   and at least 1.

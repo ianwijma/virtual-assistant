@@ -117,18 +117,21 @@ pub enum ToolAccess {
 /// What a backend can do. These are the differences that
 /// `docs/design/technical/harness/backends.md` lists between backends.
 ///
-/// For the vendors' backends (Claude Code, Codex) these are fixed:
-/// `loop_runner` is [`LoopRunner::Vendor`], `copy` is true,
-/// `replaces_vendor_prompt` is true and `tool_access` is
-/// [`ToolAccess::ToolServer`]. They differ in `throw_away`,
-/// `conversations_per_process`, `compaction` and `prepared_turns`.
+/// The abilities report what can be called now, so a caller can gate on
+/// them. For the vendors' backends (Claude Code, Codex) these are fixed:
+/// `loop_runner` is [`LoopRunner::Vendor`], `replaces_vendor_prompt` is
+/// true and `tool_access` is [`ToolAccess::ToolServer`]. `copy` is false
+/// and `prepared_turns` is false until they are built (decision 1802).
+/// They differ in `throw_away`, `conversations_per_process` and
+/// `compaction`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BackendAbilities {
     /// Who runs the loop.
     pub loop_runner: LoopRunner,
     /// How it throws a turn away.
     pub throw_away: ThrowAway,
-    /// Whether it can copy a conversation.
+    /// Whether [`ConversationBackend::copy`] can be called, not only
+    /// whether the vendor's tool could do it.
     pub copy: bool,
     /// Whether our prompt replaces the vendor's own.
     pub replaces_vendor_prompt: bool,
@@ -138,7 +141,8 @@ pub struct BackendAbilities {
     pub tool_access: ToolAccess,
     /// How many conversations a process serves.
     pub conversations_per_process: ProcessShare,
-    /// Whether it can prepare a turn ahead and throw it away unused.
+    /// Whether it can prepare a turn ahead and throw it away unused, and
+    /// this is built.
     pub prepared_turns: bool,
 }
 
@@ -178,7 +182,8 @@ pub enum BackendEvent {
     },
     /// The backend asks a question and waits for an answer. Becomes
     /// "approval asked". The turn ends after it; the answer, given with
-    /// [`ConversationBackend::answer`], starts a new one.
+    /// [`ConversationBackend::answer`], starts a new one, whose events
+    /// that call returns.
     QuestionAsked {
         /// The id to answer with.
         question_id: BackendQuestionId,
@@ -249,13 +254,15 @@ pub trait ConversationBackend: SendOutsideWasm + SyncOutsideWasm {
     ) -> Result<BackendConversationId, PortError>;
 
     /// Answer a question the backend asked with
-    /// [`BackendEvent::QuestionAsked`].
+    /// [`BackendEvent::QuestionAsked`]. The turn ended when the question
+    /// was asked, so the answer starts a new turn and gives back its
+    /// events, like [`start_turn`](Self::start_turn).
     async fn answer(
         &self,
         conversation: &BackendConversationId,
         question: BackendQuestionId,
         answer: String,
-    ) -> Result<(), PortError>;
+    ) -> Result<Stream<'static, BackendEvent>, PortError>;
 
     /// Close a conversation and free what it holds.
     async fn close(&self, conversation: &BackendConversationId);
@@ -344,7 +351,7 @@ mod tests {
             _conversation: &BackendConversationId,
             _question: BackendQuestionId,
             _answer: String,
-        ) -> Result<(), PortError> {
+        ) -> Result<Stream<'static, BackendEvent>, PortError> {
             Err(PortError::refused("not supported"))
         }
 

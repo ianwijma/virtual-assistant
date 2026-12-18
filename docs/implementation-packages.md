@@ -1920,6 +1920,8 @@ A building thread.
 - The backend is a new interface beside `AiProvider`, added first in a small pull request of its own.
 - Tries throwing away a prepared turn in a running Claude Code; until that works, it starts at the real end of the turn.
 - The admin panel states Codex's warning at its sign-in.
+- Updating a tool to the new fixed version, from its card on the page (decision 1805). Signing out and removing come later, in small pull requests of their own.
+- Our tool server (MCP, a key per conversation), so the vendors' tools call our tools through it (decision 1801).
 - The types for Claude Code's protocol are written by us; those for Codex come from Codex's own crate at the tool's fixed version.
 - Its admin messages first, in a file of their own (`crates/protocol/src/vendor_tools.rs`): each tool's state, installing the vendor's signed release, and the sign-in steps, handled in `apps/server/src/vendor_tools` and handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first. The page follows on those messages, by the backend-first rule.
 
@@ -1927,7 +1929,7 @@ Owns: `crates/ai/src/cli`, `apps/web-admin/src/pages/vendor-tools`, `crates/prot
 
 Needs: S3 AI and tools, Research: agent runtime, Admin backend, Admin panel on the real server.
 
-Done when: An assistant runs a turn through each tool, signed in on the development machine; and against the real server, an admin installs a tool and signs in to it from its page.
+Done when: An assistant runs a turn through each tool, signed in on the development machine, and the tool calls one of our tools through the tool server; and against the real server, an admin installs a tool, signs in to it and updates it from its page.
 
 Design: [ai-providers](design/technical/server/ai-providers.md), [harness backends](design/technical/harness/backends.md).
 
