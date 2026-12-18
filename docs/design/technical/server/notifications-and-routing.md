@@ -432,5 +432,10 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-None at the moment.
+- After the desktop carries out Open or Reply on the source of a captured
+  Linux notification, should it also close that notification (send
+  `NotificationClosed`), so the application sees it as handled? Today it
+  does not. It is also listed in
+  [the desktop](../clients/desktop.md#open-questions).
+  Suggested answer: yes. Close it after Open, and after Reply too.
 

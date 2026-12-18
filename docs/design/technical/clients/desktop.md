@@ -333,7 +333,13 @@ screen that holds the pointer. On Wayland each is different:
   enables it, and asks the person to log out once, which Wayland needs.
   The extension and the app talk over D-Bus.
 - **Until the extension is there,** GNOME shows the system's own
-  notifications.
+  notifications. With the extension enabled, the app is the notification
+  service on GNOME too: the extension hands the name
+  `org.freedesktop.Notifications` to the app. Before GNOME 49, GNOME Shell
+  releases the name. From GNOME 49 a separate GNOME helper process owns
+  it, which the extension cannot release, so it ends that process, and
+  starts it again when the extension is disabled. (A reading of decision
+  727, to confirm.)
 - **The push-to-talk key is registered through the GlobalShortcuts
   portal on Wayland, and through the Tauri global-shortcut plugin on
   X11.** Where the portal is missing, the registration fails and is
@@ -608,3 +614,24 @@ are not gates.
   [the phone](../../visual/phone.md) (with several assistants, the name
   in the top bar opens a menu of them) and
   [the talking screens](../../visual/talking-screens.md).
+- What does decision 727 mean by "until then GNOME shows the system's
+  notifications"?
+  Reading: with our GNOME extension enabled, the app is the notification
+  service on GNOME too. The extension hands the name
+  `org.freedesktop.Notifications` to the app. Before GNOME 49, GNOME
+  Shell releases the name. From GNOME 49 a separate GNOME helper process
+  owns it, which the extension cannot release, so the extension ends that
+  process, and starts it again when the extension is disabled.
+- After the desktop carries out Open or Reply on the source of a captured
+  Linux notification, should it also close that notification (send
+  `NotificationClosed`), so the application sees it as handled? Today it
+  does not. It is also listed in
+  [notifications and routing](../server/notifications-and-routing.md#open-questions).
+  Suggested answer: yes. Close it after Open, and after Reply too.
+- The launcher key and the push-to-talk key each open their own
+  GlobalShortcuts portal session. Tested: two sessions bound one after the
+  other both work on KDE and GNOME. On GNOME, two binds at the same moment
+  lost the first one.
+  Suggested answer: the desktop binds both keys in one portal session
+  (one bind call), which removes the race. Until then, the launcher key
+  binds after push-to-talk.

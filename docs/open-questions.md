@@ -80,6 +80,36 @@ the owner.
    [the talking screens](design/visual/talking-screens.md). Building it
    is work for the desktop thread, not this pull request.
    (from the M2 joined screens run) [desktop]
+2. What does decision 727 mean by "until then GNOME shows the system's
+   notifications"? On GNOME the app also needs to be the notification
+   service.
+   Reading: with our GNOME extension enabled, the app is the notification
+   service on GNOME too. The extension hands the name
+   `org.freedesktop.Notifications` to the app. Before GNOME 49, GNOME
+   Shell releases the name. From GNOME 49 a separate GNOME helper process
+   owns it, which the extension cannot release, so the extension ends that
+   process, and starts it again when the extension is disabled.
+   (from 2. Next) [desktop]
+3. After the desktop carries out Open or Reply on the source of a
+   captured Linux notification, should it also close that notification
+   (send `NotificationClosed`), so the application sees it as handled?
+   Today it does not.
+   Suggested answer: yes. Close it after Open, and after Reply too.
+   (from 2. Next) [desktop] [notifications]
+4. Which thread draws the solid one-colour small logo for the tray
+   (decision 451), and when? The tray uses the app icon
+   `apps/client/src-tauri/icons/icon.png` until it exists.
+   Suggested answer: the visual design thread draws it as part of the
+   icon set. The client uses the app icon until then.
+   (from 2. Next) [desktop]
+5. The launcher key and the push-to-talk key each open their own
+   GlobalShortcuts portal session. Tested: two sessions bound one after
+   the other both work on KDE and GNOME. On GNOME, two binds at the same
+   moment lost the first one.
+   Suggested answer: the desktop binds both keys in one portal session
+   (one bind call), which removes the race. Until then, the launcher key
+   binds after push-to-talk.
+   (from 2. Next) [desktop]
 
 ## 1. Now
 
