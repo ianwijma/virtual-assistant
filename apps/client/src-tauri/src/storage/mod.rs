@@ -8,6 +8,7 @@ mod held_screen_layouts;
 pub mod launcher_action_uses;
 pub mod lists;
 mod person_photos;
+pub mod room_light_readings;
 pub mod setting_values;
 pub mod signed_in_device;
 pub mod timers;
