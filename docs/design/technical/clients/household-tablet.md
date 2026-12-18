@@ -29,8 +29,12 @@ uses an admin's invite, and waits for an admin's approval. See
   down from the top edge shows a small sheet "Leave kiosk mode" with an
   admin's sign-in code in six boxes, as at sign-in, with Leave and Cancel.
   The tablet has no sign-in of its own, so an admin confirms with their
-  code (Reading, to confirm). How the code is checked is an open
-  question. In the admin panel, the device page of the tablet has a
+  code. The sheet asks for an admin's email address, the server mails
+  that admin a six-digit code, as at sign-in, and the tablet sends the
+  code in a new message. The server answers whether it is a valid code of
+  an admin of this household. Five wrong codes block it for a while, as
+  for a pairing code. The message and its handling are work for the
+  pairing and server area. In the admin panel, the device page of the tablet has a
   "Kiosk mode" switch: switched off, the server tells the tablet and it
   leaves kiosk mode. The switch and the server message are work for the
   admin area (the admin panel and the server).
@@ -104,8 +108,13 @@ A device's settings hold:
   stays a setting.
 - **An Android tablet reads its light sensor** without a permission
   (verified from documentation). Like the iPad's camera meter, it
-  calibrates its steps (day, dusk, night, dark) per tablet over the day,
-  not by fixed lux values.
+  calibrates its steps (day, dusk, night, dark) per tablet, not by fixed
+  lux values. It keeps the lowest and highest light it measured over the
+  last seven days, stored on the device, and divides that range into day,
+  dusk, night and dark on a logarithmic scale. The seven-day window
+  rolls, so the steps are recalculated all the time and follow summer and
+  winter time shifts and other changes. Until it has a day of readings it
+  follows the hours.
 - **An iPad cannot read its light sensor** (verified from Apple's
   documentation). It may use the camera as a light meter: it takes a
   photo now and then, and is calibrated by photos through the day so it
@@ -120,8 +129,7 @@ A device's settings hold:
   hours and at its darkest inside them. With the "Clock" night screen
   everything is black except a dim clock. With "Figure asleep" the photo
   is dimmed, the figure sleeps and the shelf fades, never fully black. The
-  change at the start and end of the hours is a smooth fade. (Reading, to
-  confirm.)
+  change at the start and end of the hours is a smooth fade.
 
 In the admin panel, the device page of a household tablet holds, in
 Display, "Night screen" (Clock / Figure asleep) and, when "Light and dark"
@@ -149,11 +157,12 @@ Mute, Chat, End and the field to type. See
 - **The conversation closes** when the person ends it with End, by a
   spoken end, or, for a wake-word or typed conversation, by a long
   silence or after an answer with no `[[listen]]` in "the assistant
-  decides" mode. The idle screen then returns. After a close by silence
-  the server sends no `voice.closed`, so for now the tablet goes back to
-  the idle screen 35 seconds after the voice goes idle (the household's
-  30-second close plus a margin). (Reading, to confirm; see the open
-  question below.) A call started with a
+  decides" mode. The idle screen then returns. The server sends
+  `voice.closed` whenever a conversation closes, also by silence, and the
+  tablet goes back to the idle screen on it. Until the server does so
+  (work for the summoning area), the tablet goes back to the idle screen
+  35 seconds after the voice goes idle (the household's 30-second close
+  plus a margin), and that wait is removed then. A call started with a
   button closes only with End. See
   [summoning](../voice/summoning.md#how-a-conversation-closes).
 - **No countdown is shown,** and the character does not wind down.
@@ -224,26 +233,4 @@ reconnect, and the server does not ring it again. See
 
 ## Open questions
 
-1. How does an Android tablet calibrate its light steps?
-   Suggested answer: the tablet keeps the lowest and highest light it
-   measured over the last seven days, stored on the device, and divides
-   that range into day, dusk, night and dark on a logarithmic scale. Until
-   it has a day of readings it follows the hours. (from 2. Next)
-   [household tablet]
-2. How does the tablet check the admin's code for leaving kiosk mode? No
-   message for it exists.
-   Suggested answer: the sheet asks for an admin's email address; the
-   server mails that admin a six-digit code, as at sign-in; the tablet
-   sends the code in a new message, and the server answers whether it is
-   a valid code of an admin of this household. Five wrong codes block it
-   for a while, as for a pairing code. (from 2. Next) [household tablet]
-   [pairing]
-3. After a wake-word conversation closes by silence, the server sends no
-   `voice.closed`, so the tablet cannot tell that the conversation
-   closed. For now the tablet goes back to the idle screen 35 seconds
-   after the voice goes idle (the household's 30-second close plus a
-   margin).
-   Suggested answer: the server sends `voice.closed` whenever a
-   conversation closes, also by silence, and the tablet goes back to idle
-   on it; the 35-second wait is removed then. (from 2. Next)
-   [household tablet] [summoning]
+None at the moment.

@@ -80,41 +80,6 @@ the owner.
    [the talking screens](design/visual/talking-screens.md). Building it
    is work for the desktop thread, not this pull request.
    (from the M2 joined screens run) [desktop]
-2. Reading: with "Light and dark" set to "By time", the tablet is light
-   outside the hours and at its darkest inside them: with the "Clock"
-   night screen everything is black except a dim clock; with "Figure
-   asleep" the photo is dimmed, the figure sleeps and the shelf fades,
-   never fully black. The change at the start and end of the hours is a
-   smooth fade. (from the household tablet build) [household tablet]
-3. How does an Android tablet calibrate its light steps?
-   Suggested answer: the tablet keeps the lowest and highest light it
-   measured over the last seven days, stored on the device, and divides
-   that range into day, dusk, night and dark on a logarithmic scale. Until
-   it has a day of readings it follows the hours. (from 2. Next)
-   [household tablet]
-4. Reading: to leave kiosk mode on the tablet (decision 1786), the admin
-   confirms in the sheet with an admin's sign-in code in six boxes, as at
-   sign-in ([pairing](design/technical/server/pairing.md)), since the
-   tablet has no sign-in of its own
-   ([household tablet](design/technical/clients/household-tablet.md#areas-and-settings)).
-   [household tablet]
-5. How does the tablet check the admin's code for leaving kiosk mode? No
-   message for it exists.
-   Suggested answer: the sheet asks for an admin's email address; the
-   server mails that admin a six-digit code, as at sign-in; the tablet
-   sends the code in a new message, and the server answers whether it is
-   a valid code of an admin of this household. Five wrong codes block it
-   for a while, as for a pairing code. (from 2. Next) [household tablet]
-   [pairing]
-6. After a wake-word conversation closes by silence, the server sends no
-   `voice.closed`, so the tablet cannot tell that the conversation
-   closed. For now the tablet goes back to the idle screen 35 seconds
-   after the voice goes idle (the household's 30-second close plus a
-   margin).
-   Suggested answer: the server sends `voice.closed` whenever a
-   conversation closes, also by silence, and the tablet goes back to idle
-   on it; the 35-second wait is removed then. (from 2. Next)
-   [household tablet] [summoning]
 
 ## 1. Now
 
