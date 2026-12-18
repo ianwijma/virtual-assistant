@@ -245,6 +245,8 @@ are a plain list under the search field.
   page. It is designed and approved by the owner before it is built. The
   earlier assistant is a reference only; its code is not ported. Its
   design is in [the visual design](../../visual/admin-panel.md).
+- **The assistant's page has a Figure select** to choose the assistant's
+  figure. Without a choice, a new assistant gets the default butterfly.
 - **The messages that list the voices (with provider, language and
   whether installed) and the models of an AI provider** are added by the
   thread of the admin pages for assistants, AI and speech, in a small

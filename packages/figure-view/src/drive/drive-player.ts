@@ -75,6 +75,8 @@ export async function createDrivePlayer(
   packageUrl: string,
   figure: FigureReference | null,
   options?: FigureViewOptions,
+  /** Called once, after the first frame was drawn without an error. */
+  onFrameDrawn?: () => void,
 ): Promise<DrivePlayer> {
   await init();
   const response = await fetch(packageUrl);
@@ -101,6 +103,7 @@ export async function createDrivePlayer(
   let frameRequest = 0;
   let lastFrameMs = -1;
   let latestSpeech = 0;
+  let reportFrameDrawn = onFrameDrawn;
 
   /** Seconds between the audio graph and the speakers. */
   const latencySeconds = (context: AudioContext): number =>
@@ -139,6 +142,12 @@ export async function createDrivePlayer(
     const pose: Pose = JSON.parse(handle.step(dt, audioPosition()));
     view.applyPose(pose);
     view.update(dt);
+    // Reached only when the pose, the update and the draw all went through.
+    if (reportFrameDrawn) {
+      const report = reportFrameDrawn;
+      reportFrameDrawn = undefined;
+      report();
+    }
   };
   frameRequest = requestAnimationFrame(frame);
 

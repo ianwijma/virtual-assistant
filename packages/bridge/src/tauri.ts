@@ -69,8 +69,13 @@ export function createTauriBridge(): Bridge {
   const transport: Transport = {
     start(receive, fail) {
       // Listen first, then tell the app: it holds its messages until then.
-      ready = listen<string>(TAURI_MESSAGE_EVENT, (event) =>
-        receive(event.payload),
+      // Only for this window's label: a listener on every target (the
+      // default) also gets what the app emits to another window's label, so
+      // the page would be handed each message once per served window.
+      ready = listen<string>(
+        TAURI_MESSAGE_EVENT,
+        (event) => receive(event.payload),
+        { target: windowLabel() },
       )
         .then((stop) => {
           // Closed before listen resolved: stop at once.

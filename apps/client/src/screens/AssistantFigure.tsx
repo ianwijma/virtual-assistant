@@ -121,10 +121,15 @@ export function AssistantFigure({
     const canvas = canvasRef.current;
     if (!packageUrl || !canvas) return;
     setFailed(false);
+    canvas.removeAttribute("data-figure-drawn");
     let stopped = false;
     let player: DrivePlayer | null = null;
     const stops: (() => void)[] = [];
-    createDrivePlayer(canvas, packageUrl, null)
+    // The mark is set by the player's render path, after a frame was drawn
+    // without an error. The joined run reads it.
+    createDrivePlayer(canvas, packageUrl, null, undefined, () => {
+      if (!stopped) canvas.setAttribute("data-figure-drawn", "true");
+    })
       .then((made) => {
         if (stopped) {
           made.dispose();
@@ -168,5 +173,13 @@ export function AssistantFigure({
   }, [bridge, packageUrl]);
 
   if (!packageUrl || failed) return <FigureFallback />;
-  return <canvas ref={canvasRef} style={figureSize} />;
+  // The assistant and the package the canvas draws, for the joined run to read.
+  return (
+    <canvas
+      ref={canvasRef}
+      style={figureSize}
+      data-assistant-id={assistantId}
+      data-figure-package={packageUrl}
+    />
+  );
 }
