@@ -1,0 +1,7 @@
+{"method":"turn/started","params":{"threadId":"t1","turn":{"id":"turn-9","items":[],"status":"inProgress","error":null}}}
+{"method":"item/started","params":{"item":{"type":"mcpToolCall","id":"call-1","server":"heem","tool":"lists_add_item","status":"inProgress","arguments":{"list":"shopping","text":"milk"},"result":null,"error":null},"threadId":"t1","turnId":"turn-9","startedAtMs":1}}
+{"method":"item/completed","params":{"item":{"type":"mcpToolCall","id":"call-1","server":"heem","tool":"lists_add_item","status":"completed","arguments":{"list":"shopping","text":"milk"},"result":{"content":[],"structuredContent":null},"error":null},"threadId":"t1","turnId":"turn-9","completedAtMs":2}}
+{"method":"item/completed","params":{"item":{"type":"commandExecution","id":"cmd-1","command":"ls","commandActions":[],"cwd":"/","status":"completed"},"threadId":"t1","turnId":"turn-9","completedAtMs":3}}
+{"method":"item/completed","params":{"item":{"type":"mcpToolCall","id":"call-0","server":"heem","tool":"old","status":"completed","arguments":{}},"threadId":"t1","turnId":"turn-8","completedAtMs":3}}
+{"method":"error","params":{"error":{"message":"rate limited","codexErrorInfo":null,"additionalDetails":null},"threadId":"t1","turnId":"turn-9","willRetry":false}}
+{"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"turn-9","items":[],"status":"failed","error":{"message":"rate limited","codexErrorInfo":null,"additionalDetails":null}}}}
