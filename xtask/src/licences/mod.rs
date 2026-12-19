@@ -10,9 +10,15 @@
 //! - `bundled.toml`: fonts, icons, sounds and native libraries, by hand;
 //! - every Rust crate of the repository (`xtask` and the Tauri `src-tauri`
 //!   crates too) and every normal, build and development dependency of
-//!   them, from `cargo metadata`;
-//! - every TypeScript package of the repository and every dependency of
-//!   them, development ones too, from `node_modules`.
+//!   them, from `cargo metadata --locked`;
+//! - every TypeScript package of the repository and every package of its
+//!   lockfiles (`bun.lock`, and the `package-lock.json` of an npm project of
+//!   its own such as `figures/tools/external`): development, optional and
+//!   peer packages, of every platform, each version once. A package is read
+//!   from where it is installed (`just install` installs the packages of
+//!   every platform bun can). One that is not installed anywhere is listed
+//!   with the licence the lockfile or the npm registry names for it, and the
+//!   standard text of that licence.
 //!
 //! The list is made at build time and not kept in git (`just licences`).
 
@@ -120,7 +126,12 @@ fn build(root: &Path, offline: bool) -> Result<LicenceList, String> {
     let (heem_version, crates) =
         rust_crates::entries(&rust_crates::manifests(root), offline, &mut registry)?;
     entries.extend(crates);
-    entries.extend(npm_packages::entries(root, &listed_by_hand, &mut registry)?);
+    entries.extend(npm_packages::entries(
+        root,
+        &listed_by_hand,
+        offline,
+        &mut registry,
+    )?);
 
     entries.sort_by_cached_key(|entry| {
         (
@@ -256,6 +267,17 @@ mod tests {
             "[package]\nname = \"shell\"\nversion = \"0.1.0\"\nedition = \"2021\"\nlicense = \"GPL-3.0-or-later\"\n\n[workspace]\n\n[dependencies]\ntauridep = { path = \"../../../../deps/tauridep\" }\n",
         );
         write(&root.join("apps/shell/src-tauri/src/lib.rs"), "");
+        // The list is made with `cargo metadata --locked`, so the lockfiles
+        // exist, as they do in the repository.
+        for manifest in ["Cargo.toml", "apps/shell/src-tauri/Cargo.toml"] {
+            let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
+            let status = std::process::Command::new(cargo)
+                .args(["generate-lockfile", "--offline", "--manifest-path"])
+                .arg(root.join(manifest))
+                .status()
+                .unwrap();
+            assert!(status.success(), "cannot lock {manifest}");
+        }
 
         write(
             &root.join("crates/voice/models.toml"),
@@ -269,6 +291,32 @@ mod tests {
         write(
             &root.join("pkg/web/package.json"),
             "{\"name\":\"web\",\"license\":\"GPL-3.0-or-later\",\"dependencies\":{\"tsone\":\"1\"},\"devDependencies\":{\"tsdev\":\"1\"}}",
+        );
+        // The lockfile holds a package that only another platform installs
+        // (`tsplat`, an optional dependency of `tsone`); here it is installed
+        // in the layout of the isolated linker. Trailing commas, as in the
+        // real file.
+        write(
+            &root.join("bun.lock"),
+            "{\n  \"lockfileVersion\": 1,\n  \"workspaces\": {\n    \"\": { \"name\": \"fixture\", },\n  },\n  \"packages\": {\n    \"web\": [\"web@workspace:pkg/web\"],\n\n    \"tsdev\": [\"tsdev@1.0.0\", \"\", {}, \"sha512-a\"],\n\n    \"tsone\": [\"tsone@1.2.3\", \"\", { \"dependencies\": { \"tstwo\": \"1\", }, \"optionalDependencies\": { \"tsplat\": \"3.0.0\", }, }, \"sha512-b\"],\n\n    \"tsplat\": [\"tsplat@3.0.0\", \"\", { \"os\": \"freebsd\", \"cpu\": \"arm64\" }, \"sha512-c\"],\n\n    \"tstwo\": [\"tstwo@2.0.0\", \"\", {}, \"sha512-d\"],\n  },\n}\n",
+        );
+        write(
+            &root.join("node_modules/.bun/tsplat@3.0.0/node_modules/tsplat/package.json"),
+            "{\"name\":\"tsplat\",\"version\":\"3.0.0\",\"license\":\"MIT\"}",
+        );
+        write(
+            &root.join("node_modules/.bun/tsplat@3.0.0/node_modules/tsplat/LICENSE"),
+            &mit_one,
+        );
+        // An npm project of its own, with a package that is not installed
+        // and a lockfile that names its licence.
+        write(
+            &root.join("tools/external/package.json"),
+            "{\"name\":\"extproj\",\"private\":true,\"license\":\"GPL-3.0-only\",\"dependencies\":{\"extdep\":\"1\"}}",
+        );
+        write(
+            &root.join("tools/external/package-lock.json"),
+            "{\"name\":\"extproj\",\"lockfileVersion\":3,\"packages\":{\"\":{\"name\":\"extproj\",\"license\":\"GPL-3.0-only\"},\"node_modules/extdep\":{\"version\":\"1.0.0\",\"license\":\"MIT\"}}}",
         );
         write(
             &root.join("node_modules/tsone/package.json"),
@@ -312,8 +360,8 @@ mod tests {
         // Everything is listed: own crates and packages, the crate outside
         // the workspace, build and development dependencies.
         for listed in [
-            "app", "buildlib", "devlib", "fixture", "libfour", "libone", "libthree", "libtwo",
-            "shell", "tauridep", "tsdev", "tsone", "tstwo", "web",
+            "app", "buildlib", "devlib", "extdep", "extproj", "fixture", "libfour", "libone",
+            "libthree", "libtwo", "shell", "tauridep", "tsdev", "tsone", "tsplat", "tstwo", "web",
         ] {
             assert!(
                 names.contains(&listed),
@@ -384,6 +432,43 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn lockfile_packages_are_listed_also_when_optional_or_not_installed() {
+        let base = tempfile::tempdir().unwrap();
+        let root = make_fixture(base.path());
+        let list = build(&root, true).unwrap();
+
+        // An optional package of another platform that nothing requires in
+        // `dependencies`, found by the lockfile and read from its folder.
+        let platform = entry(&list, "tsplat");
+        assert_eq!(platform.entry_version.as_deref(), Some("3.0.0"));
+        assert_eq!(platform.licence_text_keys, ["MIT"]);
+        assert_eq!(platform.copyright_lines, ["Copyright (c) 2020 One Author"]);
+
+        // A package that is not installed, and an npm project of its own:
+        // the licence the lockfile names, with the standard text.
+        let not_installed = entry(&list, "extdep");
+        assert_eq!(not_installed.licence_name, "MIT");
+        assert_eq!(not_installed.licence_text_keys, ["MIT"]);
+        assert_eq!(entry(&list, "extproj").publisher_name, OWN_PUBLISHER);
+        assert_eq!(entry(&list, "extproj").licence_text_keys, ["GPL-3.0-only"]);
+
+        // A locked package that is not installed and has no licence named
+        // is no guess: the list fails and says what to install.
+        let lock = fs::read_to_string(root.join("bun.lock")).unwrap();
+        fs::write(
+            root.join("bun.lock"),
+            lock.replace(
+                "\"tstwo\": [",
+                "\"tsgone\": [\"tsgone@4.0.0\", \"\", {}, \"sha512-e\"],\n    \"tstwo\": [",
+            ),
+        )
+        .unwrap();
+        let message = build(&root, true).unwrap_err();
+        assert!(message.contains("tsgone 4.0.0"), "{message}");
+        assert!(message.contains("just install"), "{message}");
     }
 
     #[test]

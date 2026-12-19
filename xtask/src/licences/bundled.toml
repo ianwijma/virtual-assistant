@@ -6,7 +6,10 @@
 # `libraries`) and, when the entry stands for an npm package that the
 # TypeScript step would list too, `npm_package` (so it appears once).
 # `licence_name` is an SPDX id with a text in `texts/`; `licence_statement`
-# is the text of an entry that has no standard one.
+# is the text of an entry that has no standard one. An entry that holds a part
+# under another licence adds it as `[[bundled_entries.licence_notices]]`, with
+# its `licence_name` and `licence_statement`; the text is listed after the
+# licence of the entry, and the name is added to the licence name shown.
 # See packages/assets/LICENCES.md and docs/design/technical/licensing-and-hardware.md.
 
 [[bundled_entries]]
@@ -72,3 +75,90 @@ publisher_name = "The eSpeak NG authors"
 publisher_link = "https://github.com/espeak-ng/espeak-ng"
 licence_name = "GPL-3.0-or-later"
 copyright_lines = ["Copyright (C) 2005 to 2015 Jonathan Duddington", "Copyright (C) 2015 to 2016 Reece H. Dunn", "Copyright (C) eSpeak NG contributors"]
+
+# Two parts that are built into espeak-ng and have an owner of their own:
+# `src/ucd-tools` (libucd) and `src/speechPlayer`, both built by
+# `src/CMakeLists.txt` of espeak-ng 1.52.0. Their notices are taken from that
+# source: the file headers of each part, and `COPYING.UCD` (the same file in
+# the root and in `src/ucd-tools`).
+[[bundled_entries]]
+entry_group = "libraries"
+entry_name = "libucd (ucd-tools, built into espeak-ng)"
+entry_version = "1.52.0"
+publisher_name = "Reece H. Dunn and Unicode, Inc."
+publisher_link = "https://github.com/espeak-ng/espeak-ng/tree/1.52.0/src/ucd-tools"
+licence_name = "GPL-3.0-or-later"
+copyright_lines = ["Copyright (C) 2012-2018, 2021 Reece H. Dunn", "Copyright © 1991-2018 Unicode, Inc. All rights reserved."]
+
+# The tables of libucd are made from the Unicode Character Database.
+[[bundled_entries.licence_notices]]
+licence_name = "Unicode Data Files and Software licence"
+licence_statement = '''
+Unicode Data Files include all data files under the directories
+http://www.unicode.org/Public/, http://www.unicode.org/reports/,
+http://www.unicode.org/cldr/data/, http://source.icu-project.org/repos/icu/, and
+http://www.unicode.org/utility/trac/browser/.
+
+Unicode Data Files do not include PDF online code charts under the
+directory http://www.unicode.org/Public/.
+
+Software includes any source code published in the Unicode Standard
+or under the directories
+http://www.unicode.org/Public/, http://www.unicode.org/reports/,
+http://www.unicode.org/cldr/data/, http://source.icu-project.org/repos/icu/, and
+http://www.unicode.org/utility/trac/browser/.
+
+NOTICE TO USER: Carefully read the following legal agreement.
+BY DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING UNICODE INC.'S
+DATA FILES ("DATA FILES"), AND/OR SOFTWARE ("SOFTWARE"),
+YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT.
+IF YOU DO NOT AGREE, DO NOT DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE
+THE DATA FILES OR SOFTWARE.
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2018 Unicode, Inc. All rights reserved.
+Distributed under the Terms of Use in http://www.unicode.org/copyright.html.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Unicode data files and any associated documentation
+(the "Data Files") or Unicode software and any associated documentation
+(the "Software") to deal in the Data Files or Software
+without restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, and/or sell copies of
+the Data Files or Software, and to permit persons to whom the Data Files
+or Software are furnished to do so, provided that either
+(a) this copyright and permission notice appear with all copies
+of the Data Files or Software, or
+(b) this copyright and permission notice appear in associated
+Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT OF THIRD PARTY RIGHTS.
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS
+NOTICE BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL
+DAMAGES, OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE,
+DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THE DATA FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder
+shall not be used in advertising or otherwise to promote the sale,
+use or other dealings in these Data Files or Software without prior
+written authorization of the copyright holder.
+'''
+
+# speechPlayer is the NV Speech Player of NV Access, under the GPL (version 3
+# or later) as the headers of its files say. Its wave generator is "based on
+# klsyn-88", which has no notice in the espeak-ng source.
+[[bundled_entries]]
+entry_group = "libraries"
+entry_name = "speechPlayer (NV Speech Player, built into espeak-ng)"
+entry_version = "1.52.0"
+publisher_name = "NV Access Limited"
+publisher_link = "https://github.com/espeak-ng/espeak-ng/tree/1.52.0/src/speechPlayer"
+licence_name = "GPL-3.0-or-later"
+copyright_lines = ["Copyright 2014 NV Access Limited."]

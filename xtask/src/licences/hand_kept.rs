@@ -5,7 +5,7 @@
 //! The structs are small copies of the fields this list needs. This crate
 //! must not depend on `heem-voice`, which builds sherpa-onnx and espeak-ng.
 
-use super::texts::{TextRegistry, licence_ids};
+use super::texts::{TextRegistry, licence_terms};
 use super::{Entry, EntryGroup};
 use serde::Deserialize;
 use std::collections::BTreeSet;
@@ -47,6 +47,17 @@ struct BundledEntry {
     copyright_lines: Vec<String>,
     /// The npm package this entry stands for: it is not listed a second time.
     npm_package: Option<String>,
+    /// More notices that come with the entry, each with a text of its own:
+    /// the licence of a part that is under another licence than the rest.
+    /// They are listed after the licence of the entry.
+    #[serde(default)]
+    licence_notices: Vec<LicenceNotice>,
+}
+
+#[derive(Deserialize)]
+struct LicenceNotice {
+    licence_name: String,
+    licence_statement: String,
 }
 
 /// One entry of the list, from the fields both files share.
@@ -61,16 +72,25 @@ fn entry(
     source_link: String,
     licence_name: String,
     licence_statement: Option<String>,
+    licence_notices: &[LicenceNotice],
     copyright_lines: Vec<String>,
     model_kind: Option<String>,
 ) -> Result<Entry, String> {
-    let licence_text_keys = match licence_statement {
+    let mut licence_text_keys = match licence_statement {
         Some(statement) => vec![registry.statement(&licence_name, owner_key, &statement)],
-        None => licence_ids(&licence_name)
+        None => licence_terms(&licence_name)
             .iter()
-            .map(|id| registry.key_for(id, None, &name))
+            .map(|term| registry.key_for(term, None, &name))
             .collect::<Result<Vec<_>, _>>()?,
     };
+    let mut licence_name = licence_name;
+    for notice in licence_notices {
+        let key = registry.statement(&notice.licence_name, owner_key, &notice.licence_statement);
+        if !licence_text_keys.contains(&key) {
+            licence_text_keys.push(key);
+        }
+        licence_name = format!("{licence_name} and {}", notice.licence_name);
+    }
     Ok(Entry {
         entry_group: group,
         entry_name: name,
@@ -108,6 +128,7 @@ pub fn model_entries(catalogue: &Path, registry: &mut TextRegistry) -> Result<Ve
                 model.publisher_link,
                 model.licence_name,
                 model.licence_statement,
+                &[],
                 model.copyright_lines,
                 Some(model.model_kind),
             )
@@ -126,7 +147,14 @@ pub fn bundled_entries(
     let mut entries = Vec::new();
     for bundled in file.bundled_entries {
         listed_packages.extend(bundled.npm_package);
-        let owner_key = bundled.entry_name.to_lowercase().replace(' ', "-");
+        // The name of the entry as a key: `libucd (ucd-tools)` is `libucd-ucd-tools`.
+        let owner_key = bundled
+            .entry_name
+            .to_lowercase()
+            .split(|c: char| !c.is_alphanumeric() && c != '.')
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("-");
         entries.push(entry(
             registry,
             &owner_key,
@@ -137,6 +165,7 @@ pub fn bundled_entries(
             bundled.publisher_link,
             bundled.licence_name,
             bundled.licence_statement,
+            &bundled.licence_notices,
             bundled.copyright_lines,
             None,
         )?);

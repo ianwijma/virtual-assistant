@@ -73,7 +73,9 @@ unused:
 
 # Make the licence list of the whole workspace: target/licences/licences.json
 # and THIRD-PARTY.txt. The apps read licences.json from their public folder,
-# where it is not kept in git. Needs `just install` and the model catalogue.
+# where it is not kept in git. Needs `just install`, the model catalogue, and
+# the network and curl: the licence of a locked package that no machine
+# installs is read from the npm registry.
 licences:
     cargo run -q -p heem-xtask -- licences --out target/licences
     mkdir -p apps/web-admin/public apps/client/public

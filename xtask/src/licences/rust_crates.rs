@@ -3,7 +3,7 @@
 //! itself (xtask too), and every normal, build and development dependency,
 //! on every platform and with every feature.
 
-use super::texts::{PackageInfo, TextRegistry, package_texts};
+use super::texts::{CUSTOM_LICENCE, PackageInfo, TextRegistry, package_texts};
 use super::{Entry, EntryGroup, OWN_LINK, OWN_PUBLISHER};
 use cargo_metadata::{CargoOpt, MetadataCommand, Package};
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,12 +25,22 @@ pub fn entries(
         command
             .manifest_path(manifest)
             .features(CargoOpt::AllFeatures);
+        // `--locked`: the list is made from the lockfile as it is. Without it
+        // cargo rewrites a `Cargo.lock` that is behind its manifest, and the
+        // list would hold what is not committed.
+        let mut options = vec!["--locked".to_string()];
         if offline {
-            command.other_options(vec!["--offline".to_string()]);
+            options.push("--offline".to_string());
         }
-        let metadata = command
-            .exec()
-            .map_err(|e| format!("cargo metadata failed for {}: {e}", manifest.display()))?;
+        command.other_options(options);
+        let metadata = command.exec().map_err(|e| {
+            format!(
+                "cargo metadata failed for {}: {e}. A lockfile that is behind its \
+                 manifest is refreshed by `cargo metadata --manifest-path <manifest>` \
+                 without --locked, and committed.",
+                manifest.display()
+            )
+        })?;
         let resolve = metadata
             .resolve
             .as_ref()
@@ -70,24 +80,31 @@ pub fn entries(
 
 fn entry_of(package: &Package, registry: &mut TextRegistry) -> Result<Entry, String> {
     let name = package.name.to_string();
-    let expression = package
-        .license
-        .as_deref()
-        .ok_or_else(|| format!("crate {name} {} has no licence field", package.version))?;
     let folder = package
         .manifest_path
         .parent()
         .ok_or_else(|| format!("crate {name} has no folder"))?;
-    let (licence_text_keys, copyright_lines) = package_texts(
-        registry,
-        &PackageInfo {
-            name: &name,
-            licence_expression: expression,
-            folder: folder.as_std_path(),
-        },
-    )?;
     // A crate of the repository (no registry source) names no author.
     let own = package.source.is_none();
+    let folder = Some(folder.as_std_path());
+    // A crate names its licence (`license`), a file with it (`license-file`),
+    // or both. With only a file there is no licence id: the file is the text.
+    let declared_file = package.license_file();
+    let info = match (package.license.as_deref(), declared_file.as_ref()) {
+        (Some(expression), _) => PackageInfo {
+            declared_file: declared_file.as_ref().map(|file| file.as_std_path()),
+            ..PackageInfo::from_expression(&name, expression, folder)
+        },
+        (None, Some(file)) => PackageInfo::custom(&name, folder, file.as_std_path()),
+        (None, None) => {
+            return Err(format!(
+                "crate {name} {} has no licence field and no licence file",
+                package.version
+            ));
+        }
+    };
+    let expression = package.license.as_deref().unwrap_or(CUSTOM_LICENCE);
+    let (licence_text_keys, copyright_lines) = package_texts(registry, &info)?;
     let publisher_name = publisher_name(&package.authors).unwrap_or_else(|| {
         if own {
             OWN_PUBLISHER.to_string()
