@@ -407,6 +407,40 @@ fn launcher_scores_weigh_recent_uses_and_prune_old_ones() {
 }
 
 #[test]
+fn room_light_readings_survive_a_restart_and_old_ones_are_pruned() {
+    use super::room_light_readings::{room_light_readings, save_room_light_reading};
+
+    const HOUR: i64 = 3_600_000;
+    const DAY: i64 = 24 * HOUR;
+    let (_dir, path) = store_file();
+    let now = 100 * DAY + 5 * HOUR + 1_234;
+    {
+        let store = open(&path);
+        let connection = store.lock().unwrap();
+        save_room_light_reading(&connection, 40.0, now - 8 * DAY).unwrap();
+        save_room_light_reading(&connection, 40.0, now - 6 * DAY).unwrap();
+        save_room_light_reading(&connection, 30.0, now).unwrap();
+        save_room_light_reading(&connection, 90.0, now + 1_000).unwrap();
+        save_room_light_reading(&connection, 50.0, now + 2_000).unwrap();
+    }
+    let store = open(&path);
+    let connection = store.lock().unwrap();
+    let readings = room_light_readings(&connection, now + 3_000).unwrap();
+    // The reading of 8 days ago was pruned by the next save.
+    let rows: Vec<(i64, f64, f64)> = readings
+        .iter()
+        .map(|r| (r.reading_hour_start_ms, r.lowest_lux, r.highest_lux))
+        .collect();
+    assert_eq!(
+        rows,
+        vec![
+            (now - 6 * DAY - 1_234, 40.0, 40.0),
+            (100 * DAY + 5 * HOUR, 30.0, 90.0)
+        ]
+    );
+}
+
+#[test]
 fn migrations_validate() {
     MIGRATIONS.validate().unwrap();
 }
