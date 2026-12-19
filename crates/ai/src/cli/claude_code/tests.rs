@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering::SeqCst;
 use futures::StreamExt;
 use heem_core::ports::conversation_backend::{
     BackendConversationId, BackendEvent, ConversationBackend, OpenConversation, ToolServerAccess,
-    TurnEndReason, TurnInput,
+    TurnEndReason, TurnInput, TurnMark,
 };
 
 use super::wire::events_of_line;
@@ -413,6 +413,140 @@ async fn an_idle_close_leaves_no_task_and_the_next_turn_starts_again() {
 }
 
 #[tokio::test]
+async fn a_thrown_away_turn_goes_back_in_the_same_process() {
+    let (folder, backend) = fake_backend();
+    let conversation = backend.open(open_with_key("key")).await.unwrap();
+    turn(&backend, &conversation, "hi").await;
+    turn(&backend, &conversation, "hi").await;
+    let process = backend.running_process(&conversation).unwrap();
+    // A turn that is not there is refused.
+    assert!(
+        backend
+            .throw_away(&conversation, TurnMark { turn_index: 5 })
+            .await
+            .is_err()
+    );
+    backend
+        .throw_away(&conversation, TurnMark { turn_index: 1 })
+        .await
+        .unwrap();
+    // The tool was asked to go back to the message of the second turn.
+    let messages = std::fs::read_to_string(folder.path().join("home/messages")).unwrap();
+    let rewound = std::fs::read_to_string(folder.path().join("home/rewound")).unwrap();
+    assert_eq!(rewound.trim(), messages.lines().nth(1).unwrap());
+    // The same process takes the next turn.
+    let found = turn(&backend, &conversation, "hi").await;
+    assert_eq!(
+        found.last(),
+        Some(&BackendEvent::TurnEnded {
+            reason: TurnEndReason::Done
+        })
+    );
+    assert!(std::sync::Arc::ptr_eq(
+        &process,
+        &backend.running_process(&conversation).unwrap()
+    ));
+    backend.close(&conversation).await;
+}
+
+#[tokio::test]
+async fn a_refused_rewind_ends_the_running_turn_as_it_really_ended() {
+    let (folder, backend) = fake_backend();
+    std::fs::create_dir_all(folder.path().join("home")).unwrap();
+    std::fs::write(folder.path().join("home/refuse-rewind"), "").unwrap();
+    let conversation = backend.open(open_with_key("key")).await.unwrap();
+    let running = backend
+        .start_turn(
+            &conversation,
+            TurnInput {
+                text: "wait".to_string(),
+            },
+        )
+        .await
+        .unwrap();
+    let (thrown, found) = tokio::join!(
+        backend.throw_away(&conversation, TurnMark { turn_index: 0 }),
+        running.collect::<Vec<BackendEvent>>()
+    );
+    assert!(thrown.is_err());
+    let ends: Vec<&BackendEvent> = found
+        .iter()
+        .filter(|event| matches!(event, BackendEvent::TurnEnded { .. }))
+        .collect();
+    assert_eq!(
+        ends,
+        vec![&BackendEvent::TurnEnded {
+            reason: TurnEndReason::Interrupted
+        }]
+    );
+    backend.close(&conversation).await;
+}
+
+#[tokio::test]
+async fn an_unanswered_rewind_fails_within_its_limit_though_the_tool_keeps_writing() {
+    let (folder, mut backend) = fake_backend();
+    backend.config.rewind_answer_limit = std::time::Duration::from_millis(500);
+    std::fs::create_dir_all(folder.path().join("home")).unwrap();
+    std::fs::write(folder.path().join("home/chatty-rewind"), "").unwrap();
+    let conversation = backend.open(open_with_key("key")).await.unwrap();
+    let running = backend
+        .start_turn(
+            &conversation,
+            TurnInput {
+                text: "wait".to_string(),
+            },
+        )
+        .await
+        .unwrap();
+    let (thrown, found) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        tokio::join!(
+            backend.throw_away(&conversation, TurnMark { turn_index: 0 }),
+            running.collect::<Vec<BackendEvent>>()
+        )
+    })
+    .await
+    .unwrap();
+    assert!(thrown.is_err());
+    let ends: Vec<&BackendEvent> = found
+        .iter()
+        .filter(|event| matches!(event, BackendEvent::TurnEnded { .. }))
+        .collect();
+    assert_eq!(
+        ends,
+        vec![&BackendEvent::TurnEnded {
+            reason: TurnEndReason::Interrupted
+        }]
+    );
+    backend.close(&conversation).await;
+}
+
+#[tokio::test]
+async fn a_mark_from_before_a_restart_is_refused() {
+    let (folder, backend) = fake_backend();
+    let conversation = backend.open(open_with_key("key")).await.unwrap();
+    turn(&backend, &conversation, "hi").await;
+    let first = backend.running_process(&conversation).unwrap();
+    first.close();
+    first.reaped().await;
+    // The new process takes turn 1, not a second turn 0.
+    turn(&backend, &conversation, "hi").await;
+    assert!(
+        backend
+            .throw_away(&conversation, TurnMark { turn_index: 0 })
+            .await
+            .is_err()
+    );
+    backend
+        .throw_away(&conversation, TurnMark { turn_index: 1 })
+        .await
+        .unwrap();
+    let messages = std::fs::read_to_string(folder.path().join("home/messages")).unwrap();
+    let rewound = std::fs::read_to_string(folder.path().join("home/rewound")).unwrap();
+    assert_eq!(rewound.trim(), messages.lines().nth(1).unwrap());
+    backend.close(&conversation).await;
+}
+
+#[tokio::test]
 async fn the_operations_that_wait_refuse() {
     let backend = ClaudeCodeBackend::new(ClaudeCodeConfig::new("claude".into(), "home".into()));
     let conversation = backend
@@ -476,4 +610,50 @@ async fn real_claude_answers_a_turn() {
             reason: TurnEndReason::Done
         })
     );
+}
+
+/// A turn that planted a fact is thrown away in the running process, and
+/// the next turn does not know it. Run by hand like the test above.
+#[tokio::test]
+#[ignore = "needs the real claude, signed in"]
+async fn real_claude_forgets_a_thrown_away_turn() {
+    let binary = std::env::var("HEEM_CLAUDE_BINARY").unwrap_or_else(|_| "claude".to_string());
+    let backend = ClaudeCodeBackend::new(ClaudeCodeConfig::new(binary.into(), "".into()));
+    let conversation = backend
+        .open(OpenConversation {
+            prompt: "Answer in one word.".to_string(),
+            model_name: "haiku".to_string(),
+            tools: Vec::new(),
+            tool_server: None,
+            resume_session: None,
+        })
+        .await
+        .unwrap();
+    turn(
+        &backend,
+        &conversation,
+        "The secret word is PINEAPPLE. Say ok.",
+    )
+    .await;
+    turn(
+        &backend,
+        &conversation,
+        "The secret word is now BANANA. Say ok.",
+    )
+    .await;
+    backend
+        .throw_away(&conversation, TurnMark { turn_index: 1 })
+        .await
+        .unwrap();
+    let found = turn(&backend, &conversation, "What is the secret word?").await;
+    backend.close(&conversation).await;
+    let text: String = found
+        .iter()
+        .filter_map(|event| match event {
+            BackendEvent::Text(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(text.contains("PINEAPPLE"), "{text}");
+    assert!(!text.contains("BANANA"), "{text}");
 }

@@ -30,6 +30,7 @@ pub mod tags;
 pub mod timers;
 pub mod tls;
 pub mod vault;
+pub mod vendor_tools;
 pub mod voice;
 pub mod wallpapers;
 
