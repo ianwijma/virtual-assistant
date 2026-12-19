@@ -208,3 +208,7 @@ silence follows a false interruption the answer goes on. The numbers
   personality and purpose (decision 1021), in place of the fixed text of
   decision 1017. It is a stage 4 package, and M2 The joined screens waits
   for it (decision 1205).
+
+## Open questions
+
+None at the moment.

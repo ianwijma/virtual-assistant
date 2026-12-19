@@ -103,6 +103,13 @@ the owner.
    Reading: sign out and remove come later, in small pull requests of
    their own.
    [admin panel] [ai providers]
+4. In the package "Claude Code and Codex": how is a test of Claude Code
+   or Codex made, as they have no key and a chat call would use the
+   person's subscription? (Decision 1809 says "set up" means installed
+   and signed in, and says nothing about the test.)
+   Reading: for Claude Code and Codex the test is the tool's own check
+   (installed version and signed in), not a chat call.
+   (from decision 1809) [ai providers]
 
 ## 1. Now
 

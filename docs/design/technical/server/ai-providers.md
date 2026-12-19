@@ -121,10 +121,16 @@ signed in, and the models are a fixed list pinned with the tool version
 (Claude Code: `sonnet`, `opus`, `haiku`; Codex: `gpt-5-codex`, `gpt-5`).
 When the tool is not installed or not signed in, the person hears the
 usual "Sorry, something went wrong." and the admin log gets a line, as
-for a provider that is not set up. A provider's state is `not_set_up` (it needs a key and none is in the
-vault), `ready` (a key is stored, or none is needed) or `failing` (the
-last test failed, kept in memory). A test is a one-token chat call to the
-chosen model.
+for a provider that is not set up.
+
+A provider's state is `not_set_up`, `ready` or `failing` (the last test
+failed, kept in memory). For a provider with a key, `not_set_up` means it
+needs a key and none is in the vault, and `ready` means a key is stored,
+or none is needed. For Claude Code and Codex, `ready` means the tool is
+installed and signed in, and `not_set_up` means it is not. A test of a
+provider with a key is a one-token chat call to the chosen model.
+Reading: for Claude Code and Codex the test is the tool's own check
+(installed version and signed in), not a chat call. (To confirm.)
 
 The server sets Ollama up when it starts, with its default address
 http://localhost:11434, so that a second provider is set up beside
@@ -182,3 +188,9 @@ never kept for the new provider.
   said nothing about signing out and removing.
   Reading: sign out and remove come later, in small pull requests of
   their own. (To confirm.)
+- In the package "Claude Code and Codex": how is a test of Claude Code
+  or Codex made, as they have no key and a chat call would use the
+  person's subscription? (Decision 1809 says "set up" means installed
+  and signed in, and says nothing about the test.)
+  Reading: for Claude Code and Codex the test is the tool's own check
+  (installed version and signed in), not a chat call. (To confirm.)

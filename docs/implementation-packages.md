@@ -1923,7 +1923,7 @@ A building thread.
 - Updating a tool to the new fixed version, from its card on the page (decision 1805). Signing out and removing come later, in small pull requests of their own.
 - Our tool server (MCP, a key per conversation), so the vendors' tools call our tools through it (decision 1801).
 - Claude Code and Codex listed on the AI providers page, with fixed lists of models pinned with the tool version (decision 1809).
-- An assistant's turn runs through the tool, with the conversation's vendor session kept in a table of the package's own (decisions 1810 and 1811).
+- An assistant's turn runs through the tool, with the conversation's vendor session kept in a table of the package's own, as stored state is.
 - The types for Claude Code's protocol are written by us; those for Codex come from Codex's own crate at the tool's fixed version.
 - Its admin messages first, in a file of their own (`crates/protocol/src/vendor_tools.rs`): each tool's state, installing the vendor's signed release, updating a tool to the new fixed version, and the sign-in steps, handled in `apps/server/src/vendor_tools` and handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first. The page follows on those messages, by the backend-first rule.
 

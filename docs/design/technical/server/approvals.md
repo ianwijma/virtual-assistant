@@ -268,8 +268,10 @@ kept and answered, whatever asks it.
 A turn that Claude Code or Codex runs for the assistant (a vendor turn)
 cannot make the "one more request without tools" of decision 1225. For
 now, a tool call in a vendor turn that needs an approval is answered with
-an error and does not run. The real flow is built right after, in a pull
-request of its own: the tool server asks the approval through the turn (a
-card, the waiting call stored, decision 990) and answers "approval asked:
-tell the person and stop"; the vendor ends in its own words, and the
-settled answer starts a new vendor turn that runs the waiting tool first.
+an error and does not run. The real flow (a card, then a new vendor turn
+that runs the waiting tool first) is built right after, in a pull request
+of its own.
+
+## Open questions
+
+None at the moment.

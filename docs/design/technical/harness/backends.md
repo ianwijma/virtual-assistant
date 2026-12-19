@@ -99,7 +99,9 @@ cancels it. It keeps no conversation and does not run tools.
   [voice](voice.md) and [A2UI](../a2ui.md).
 - **The vendor's own features.** They are switched off, not mapped:
   the vendor's tools, its settings and instruction files, its own
-  memory, its skills, and its search for tools.
+  memory, its skills, and its search for tools. The exception is
+  Codex's three tools that have no switch, described under "Codex's own
+  tools without a switch" below.
 
 ### Our loop: OpenRouter and Ollama
 
@@ -203,9 +205,9 @@ OpenCode and Goose do, with a copy shipped in the server.
   in its own pull request. See [approvals](../server/approvals.md#approvals-in-a-vendor-turn).
 - **A vendor turn stores** the person's line and the final answer only.
   Tool calls are added when a history view needs them.
-- **A conversation with no vendor session** (the provider changed
-  mid-conversation, the session was lost, or a resume failed) starts with
-  our stored conversation as a plain transcript at the start of the first
+- **A conversation with no vendor session** (the provider was changed
+  halfway, the session was lost, or resuming failed) starts with our
+  stored conversation as a plain transcript at the start of the first
   turn's input.
 - **Codex's own tools without a switch.** Codex is used with the three
   that cannot be switched off: a JavaScript sandbox without files or

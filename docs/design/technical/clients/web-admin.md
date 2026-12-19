@@ -497,11 +497,11 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   it acts like an accepted code, and then the browser registers as a
   personal device, as on a normal sign-in. The address in the link is
   the server's own address that the device connected to.
-- **The provider list holds the supported providers,** OpenRouter and
-  Ollama. A provider's state is `not_set_up` (it needs a key and none is
-  in the vault), `ready` (a key is stored, or none is needed) or
-  `failing` (the last test failed, kept in memory). A test is a
-  one-token chat call to the chosen model.
+- **The provider list holds the supported providers,** OpenRouter,
+  Ollama, Claude Code and Codex. A provider's state is `not_set_up`,
+  `ready` or `failing`; what each means per kind of provider, and how a
+  test is made, is in
+  [AI providers](../server/ai-providers.md#the-provider-list-in-the-admin-panel).
 - **An admin sets a device's name and room, not its kind.** The kind
   stays fixed, and the device page only shows it, read-only.
 - **An assistant's page assigns it in a group "Assigned to",** in place of
