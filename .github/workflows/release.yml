@@ -14,9 +14,10 @@ run-name: Release ${{ inputs.version_bump }} ${{ inputs.release_type }}${{ input
 # 1. `plan` works out the new version and writes a summary. It fails on
 #    blockers (the tag or the release already exists).
 # 2. `checks` runs the same checks as ci.yml. Nothing is changed yet.
-# 3. `version` sets the version in Cargo.toml and Cargo.lock, commits it to the
-#    default branch and pushes the `vX.Y.Z[-rc.N]` tag. There is no approval
-#    step: starting the workflow is the approval.
+# 3. `version` sets the version in Cargo.toml and Cargo.lock (and in the
+#    Cargo.lock of every Tauri `src-tauri` folder), commits it to the default
+#    branch and pushes the `vX.Y.Z[-rc.N]` tag. There is no approval step:
+#    starting the workflow is the approval.
 # 4. `licences` makes the third-party list (THIRD-PARTY.txt, licences.json).
 #    `server` builds the tag, 2 architectures, and packs THIRD-PARTY.txt next
 #    to the binary. `storybook` builds the Storybook. `glass-trial` builds
@@ -201,7 +202,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           scripts/release/set-version.sh "$VERSION"
-          git commit -m "chore(release): ${TAG}" -- Cargo.toml Cargo.lock
+          git commit -m "chore(release): ${TAG}" -- Cargo.toml Cargo.lock ':(glob)**/src-tauri/Cargo.lock'
           git tag -a "$TAG" -m "$TAG"
 
       - name: Push the release commit and tag
@@ -293,6 +294,12 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.9
+
+      # The figure check packages install with npm. Same Node as ci.yml and
+      # scripts/install-tools.sh (NODE_MAJOR).
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
 
       - uses: taiki-e/install-action@v2
         with:
