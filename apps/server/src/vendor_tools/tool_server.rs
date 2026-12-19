@@ -20,6 +20,7 @@
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
@@ -37,6 +38,8 @@ use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
+use crate::conversation::STEP_LIMIT;
+
 /// The one MCP version this server speaks. `initialize` always answers it, and
 /// the client decides whether it can work with it.
 const PROTOCOL_VERSION: &str = "2025-06-18";
@@ -45,8 +48,15 @@ const PROTOCOL_VERSION: &str = "2025-06-18";
 pub const NO_APPROVAL_YET: &str =
     "this tool needs an approval, which this assistant cannot ask yet";
 
-/// What one open conversation may do.
+/// The error a call past the turn's limit of tool calls gets. The limit is the
+/// built-in loop's step limit, [`STEP_LIMIT`].
+pub const TOOL_CALL_LIMIT_REACHED: &str = "this turn has reached its limit of tool calls: call no more tools and answer the person in words";
+
+/// What one open conversation may do in its current turn.
 struct OpenedConversation {
+    /// The tool calls admitted in the current turn. A new turn gets a new
+    /// `OpenedConversation`, so the count starts again at each turn.
+    admitted_calls: AtomicUsize,
     /// Who the calls are made for.
     caller: Caller,
     /// The tools the conversation may see and call.
@@ -161,6 +171,27 @@ impl ToolServer {
             .expect("the key list is never left locked by a panic")
             .remove(&key_hash(conversation_key));
     }
+
+    /// The tool calls admitted in the conversation's current turn. Zero when
+    /// the key is not open.
+    pub fn admitted_calls(&self, conversation_key: &str) -> usize {
+        self.shared
+            .conversations
+            .lock()
+            .expect("the key list is never left locked by a panic")
+            .get(&key_hash(conversation_key))
+            .map_or(0, |opened| opened.admitted_calls.load(Ordering::SeqCst))
+    }
+
+    /// How many keys are open.
+    #[cfg(test)]
+    pub(crate) fn open_keys(&self) -> usize {
+        self.shared
+            .conversations
+            .lock()
+            .expect("the key list is never left locked by a panic")
+            .len()
+    }
 }
 
 impl Drop for ToolServer {
@@ -191,6 +222,7 @@ fn opened_conversation(caller: Caller, tools: Vec<ToolSpec>) -> Result<OpenedCon
         }
     }
     Ok(OpenedConversation {
+        admitted_calls: AtomicUsize::new(0),
         caller,
         tools,
         by_outgoing_name,
@@ -302,6 +334,23 @@ async fn handle_post(
             else {
                 return rpc_error(id, -32602, "there is no such tool");
             };
+            // A turn may make at most as many calls as the built-in loop has
+            // steps, so a vendor's loop that gets stuck calling tools stops.
+            let admitted = conversation.admitted_calls.try_update(
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+                |count| (count < STEP_LIMIT).then_some(count + 1),
+            );
+            if admitted.is_err() {
+                let refused = json!({ "error": TOOL_CALL_LIMIT_REACHED });
+                return rpc_result(
+                    id,
+                    json!({
+                        "content": [{ "type": "text", "text": refused.to_string() }],
+                        "isError": true,
+                    }),
+                );
+            }
             let arguments = request
                 .pointer("/params/arguments")
                 .cloned()
@@ -505,6 +554,42 @@ mod tests {
             json!(json!({ "error": NO_APPROVAL_YET }).to_string())
         );
         assert!(tool.calls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_call_past_the_turns_limit_is_refused_and_a_new_turn_starts_again() {
+        let (server, tool) = server().await;
+        let access = server
+            .open_conversation(caller(), vec![spec("lists.first")])
+            .unwrap();
+        let call = json!({ "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+            "params": { "name": "lists__first", "arguments": { "text": "milk" } } });
+        for _ in 0..STEP_LIMIT {
+            post_rpc(&access, &access.conversation_key, call.clone()).await;
+        }
+        let answer: Value = post_rpc(&access, &access.conversation_key, call.clone())
+            .await
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(answer["result"]["isError"], json!(true));
+        assert_eq!(
+            answer["result"]["content"][0]["text"],
+            json!(json!({ "error": TOOL_CALL_LIMIT_REACHED }).to_string())
+        );
+        assert_eq!(tool.calls().len(), STEP_LIMIT);
+        assert_eq!(server.admitted_calls(&access.conversation_key), STEP_LIMIT);
+
+        // The next turn may call again.
+        server
+            .update_conversation(
+                &access.conversation_key,
+                caller(),
+                vec![spec("lists.first")],
+            )
+            .unwrap();
+        post_rpc(&access, &access.conversation_key, call).await;
+        assert_eq!(tool.calls().len(), STEP_LIMIT + 1);
     }
 
     #[tokio::test]

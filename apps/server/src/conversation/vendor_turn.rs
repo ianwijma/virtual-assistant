@@ -145,11 +145,10 @@ impl Conversations {
                     out.piece(piece);
                 }
                 BackendEvent::ToolCallStarted { .. } => {}
-                BackendEvent::ToolCallDone { .. } => {
-                    // A tool may have stored events, such as a new list item.
-                    out.events_changed();
-                    out.begin_step();
-                }
+                // A tool may have stored events, such as a new list item. The
+                // step goes on: nothing of the turn is saved before its end, so
+                // a failure saves all its words.
+                BackendEvent::ToolCallDone { .. } => out.events_changed(),
                 BackendEvent::Usage {
                     input_tokens,
                     output_tokens,

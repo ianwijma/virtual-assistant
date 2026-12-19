@@ -497,27 +497,35 @@ fn the_sign_in_prompt_is_read_from_each_tools_output() {
 
 /// An assistant's turn through a vendor's tool, with a scripted backend.
 mod vendor_turns {
-    use std::collections::VecDeque;
+    use std::collections::{BTreeSet, VecDeque};
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
+    use std::time::Duration;
 
-    use heem_core::fakes::{FakeClock, FakePermissionCheck};
+    use heem_core::fakes::{FakeClock, FakePermissionCheck, FakeTool};
     use heem_core::ports::clock::Clock;
     use heem_core::ports::conversation_backend::{
         BackendAbilities, BackendCheck, BackendConversationId, BackendEvent, BackendQuestionId,
         Compaction, ConversationBackend, LoopRunner, OpenConversation, ProcessShare, ThrowAway,
         ToolAccess, ToolServerAccess, TurnEndReason, TurnInput, TurnMark,
     };
-    use heem_core::ports::permission::{Actor, Role};
+    use heem_core::ports::permission::{Actor, Risk, Role};
+    use heem_core::ports::tool::{Tool, ToolSpec};
     use heem_core::ports::{PortError, Stream, boxed};
-    use heem_modules::Gateway;
+    use heem_modules::gateway::AssistantModules;
+    use heem_modules::{Caller, Gateway};
     use heem_protocol::Envelope;
-    use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
+    use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
     use heem_protocol::session::Capabilities;
     use heem_protocol::vendor_tools::VendorToolName;
     use heem_protocol::voice::{Speaker, Typed, VoiceText};
+    use serde_json::json;
 
     use crate::assistants::{Assistant, AssistantStore, NewAssistant};
-    use crate::conversation::{AiProviders, Conversations, FAILED_SENTENCE, ReplySink, TurnOrigin};
+    use crate::conversation::{
+        AiProviders, Conversations, FAILED_SENTENCE, ReplySink, TurnOrigin, VendorTurnStart,
+        VendorTurns,
+    };
     use crate::db::Database;
     use crate::vault::Vault;
     use crate::vendor_tools::sessions::VendorSessionStore;
@@ -531,6 +539,11 @@ mod vendor_turns {
         turns: Mutex<VecDeque<Vec<BackendEvent>>>,
         opens: Mutex<Vec<OpenConversation>>,
         inputs: Mutex<Vec<String>>,
+        /// Set: a turn gives no event at all.
+        hang: AtomicBool,
+        /// Set: a turn of a resumed session calls this tool through the tool
+        /// server, then the backend refuses to resume the session.
+        call_then_refuse_resume: Mutex<Option<String>>,
     }
 
     impl ScriptedBackend {
@@ -573,6 +586,29 @@ mod vendor_turns {
             input: TurnInput,
         ) -> Result<Stream<'static, BackendEvent>, PortError> {
             self.inputs.lock().unwrap().push(input.text);
+            if self.hang.load(Ordering::SeqCst) {
+                return Ok(boxed(futures::stream::pending()));
+            }
+            let refusing = self.call_then_refuse_resume.lock().unwrap().clone();
+            let resumed_access = self
+                .opens
+                .lock()
+                .unwrap()
+                .last()
+                .and_then(|open| open.resume_session.as_ref().and(open.tool_server.clone()));
+            if let (Some(tool_name), Some(access)) = (refusing, resumed_access) {
+                reqwest::Client::new()
+                    .post(&access.url)
+                    .bearer_auth(&access.conversation_key)
+                    .json(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                        "params": { "name": tool_name, "arguments": {} } }))
+                    .send()
+                    .await
+                    .unwrap();
+                return Err(PortError::not_found(
+                    "no conversation found with this session id",
+                ));
+            }
             let turn = self.turns.lock().unwrap().pop_front().unwrap_or_default();
             Ok(boxed(futures::stream::iter(turn)))
         }
@@ -881,5 +917,104 @@ mod vendor_turns {
             setup.entries().last(),
             Some(&("assistant".to_string(), FAILED_SENTENCE.to_string()))
         );
+    }
+
+    fn list_tool() -> ToolSpec {
+        ToolSpec {
+            name: "lists.add_item".to_string(),
+            module: "lists".to_string(),
+            description: "Add an item.".to_string(),
+            parameters: json!({ "type": "object", "properties": {} }),
+            risk: Risk::Read,
+            approval: None,
+            touches_admin_matters: false,
+        }
+    }
+
+    /// The start of a vendor turn of the conversation.
+    fn vendor_start(conversation_id: &str, tools: Vec<ToolSpec>) -> VendorTurnStart {
+        VendorTurnStart {
+            conversation_id: conversation_id.to_string(),
+            provider_name: "claude_code".to_string(),
+            model_name: "sonnet".to_string(),
+            prompt: "You are Heem.".to_string(),
+            caller: Caller {
+                actor: Actor {
+                    device: DeviceId("device-1".to_string()),
+                    person: Some(PersonId("person-1".to_string())),
+                    role: Some(Role::Member),
+                },
+                assistant: AssistantId("assistant-1".to_string()),
+                assistant_modules: AssistantModules::Named(BTreeSet::from(["lists".to_string()])),
+                guest_assistant: false,
+                capabilities: Default::default(),
+                turn_read_outside: false,
+            },
+            tools,
+            input_text: "Put milk on the list".to_string(),
+            earlier_transcript: String::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_turn_dropped_before_its_first_event_leaves_no_open_key() {
+        let setup = setup().await;
+        setup.backend.hang.store(true, Ordering::SeqCst);
+        let turns = ServerVendorTurns::with_backends(
+            Arc::new(OneBackend(setup.backend.clone())),
+            setup.database.clone(),
+            setup.clock.clone(),
+            setup.tool_server.clone(),
+        );
+        let dropped = tokio::time::timeout(
+            Duration::from_millis(100),
+            turns.start_turn(vendor_start("conversation-1", Vec::new())),
+        )
+        .await;
+        assert!(
+            dropped.is_err(),
+            "the turn gave no event, so it never began"
+        );
+        assert_eq!(setup.backend.opens.lock().unwrap().len(), 1);
+        assert_eq!(setup.tool_server.open_keys(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_resume_refused_after_a_tool_call_ran_is_not_started_again() {
+        let setup = setup().await;
+        // The first turn stores the session `session-1`.
+        setup.backend.script(first_turn());
+        let conversations = setup.start_server();
+        setup
+            .type_text(&conversations, "Put milk on the list")
+            .await;
+        let conversation_id = setup.conversation_id();
+
+        // After a restart, resuming it: a tool call runs, then the backend
+        // refuses the session.
+        let tool = Arc::new(FakeTool::new(list_tool(), Ok(json!({ "ok": true }))));
+        let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+        gateway.register(tool.clone() as Arc<dyn Tool>);
+        let tool_server = Arc::new(ToolServer::start(Arc::new(gateway)).await.unwrap());
+        let turns = ServerVendorTurns::with_backends(
+            Arc::new(OneBackend(setup.backend.clone())),
+            setup.database.clone(),
+            setup.clock.clone(),
+            tool_server.clone(),
+        );
+        *setup.backend.call_then_refuse_resume.lock().unwrap() =
+            Some("lists__add_item".to_string());
+        setup.backend.script(answer("Added."));
+
+        let failed = turns
+            .start_turn(vendor_start(&conversation_id, vec![list_tool()]))
+            .await;
+        assert!(failed.is_err());
+        // The call ran once, and the turn was not started again without the session.
+        assert_eq!(tool.calls().len(), 1);
+        let opens = setup.backend.opens.lock().unwrap();
+        assert_eq!(opens.len(), 2);
+        assert_eq!(opens[1].resume_session, Some("session-1".to_string()));
+        assert_eq!(tool_server.open_keys(), 0);
     }
 }

@@ -66,6 +66,23 @@ impl VendorSessionStore {
         })
     }
 
+    /// A turn of the conversation completed: its session's last turn is now.
+    pub fn turn_completed(
+        &self,
+        conversation_id: &str,
+        tool: VendorToolName,
+    ) -> Result<(), PortError> {
+        let now = self.clock.now().0;
+        self.database.with(|connection| {
+            connection.execute(
+                "UPDATE vendor_conversation_sessions SET last_turn_at = ?3 \
+                 WHERE conversation_id = ?1 AND tool_name = ?2",
+                params![conversation_id, tool_key(tool), now],
+            )?;
+            Ok(())
+        })
+    }
+
     /// Forget the session: it could not be resumed.
     pub fn forget(&self, conversation_id: &str, tool: VendorToolName) -> Result<(), PortError> {
         self.database.with(|connection| {

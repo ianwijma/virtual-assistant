@@ -21,8 +21,9 @@ use heem_core::ports::conversation_backend::{
     BackendConversationId, BackendEvent, ConversationBackend, OpenConversation, TurnEndReason,
     TurnInput,
 };
-use heem_core::ports::{PortError, Stream, boxed};
+use heem_core::ports::{PortError, PortErrorKind, Stream, boxed};
 use heem_protocol::vendor_tools::VendorToolName;
+use tokio::sync::{Mutex as TurnLock, OwnedMutexGuard};
 
 use super::releases::{home_folder, tool_key};
 use super::sessions::VendorSessionStore;
@@ -102,27 +103,54 @@ impl BackendSource for VendorBackends {
     }
 }
 
-/// A conversation that is open in a backend. Memory only.
+/// A conversation that is open in a backend. Memory only. Dropping it takes
+/// its key of the tool server back, on every path, also when a turn is dropped
+/// before its first event.
 struct OpenVendorConversation {
     tool: VendorToolName,
     backend: Arc<dyn ConversationBackend>,
     backend_conversation: BackendConversationId,
+    tool_server: Arc<ToolServer>,
     conversation_key: String,
     /// Of the provider, model, prompt and tool names it was opened with.
     fingerprint: u64,
     /// When the conversation was last used, on the monotonic clock.
     last_used_ms: Arc<AtomicU64>,
+    /// Set once the backend's conversation was closed.
+    backend_closed: bool,
 }
 
-/// Interrupts the backend's turn when dropped while armed.
+impl Drop for OpenVendorConversation {
+    fn drop(&mut self) {
+        self.tool_server.close_conversation(&self.conversation_key);
+        if self.backend_closed {
+            return;
+        }
+        let backend = self.backend.clone();
+        let conversation = self.backend_conversation.clone();
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move { backend.close(&conversation).await });
+        }
+    }
+}
+
+/// Held while a turn of a conversation runs: the conversation's next turn
+/// waits for it.
+type TurnHeld = OwnedMutexGuard<()>;
+
+/// Interrupts the backend's turn when dropped while armed. Lets the
+/// conversation's next turn start only once the turn has really ended: its
+/// stream ended, or the interrupt returned.
 struct InterruptOnDrop {
     armed: Arc<AtomicBool>,
     backend: Arc<dyn ConversationBackend>,
     conversation: BackendConversationId,
+    turn_held: Option<TurnHeld>,
 }
 
 impl Drop for InterruptOnDrop {
     fn drop(&mut self) {
+        let turn_held = self.turn_held.take();
         if !self.armed.load(Ordering::SeqCst) {
             return;
         }
@@ -133,6 +161,7 @@ impl Drop for InterruptOnDrop {
                 if let Err(error) = backend.interrupt(&conversation).await {
                     tracing::warn!("a vendor turn was not interrupted: {error}");
                 }
+                drop(turn_held);
             });
         }
     }
@@ -153,6 +182,8 @@ pub struct ServerVendorTurns {
     clock: Arc<dyn Clock>,
     /// Our conversation id -> the open conversation.
     open: Mutex<HashMap<String, OpenVendorConversation>>,
+    /// Our conversation id -> what its running turn holds.
+    turns_held: Mutex<HashMap<String, Arc<TurnLock<()>>>>,
 }
 
 impl ServerVendorTurns {
@@ -180,13 +211,14 @@ impl ServerVendorTurns {
             sessions: VendorSessionStore::new(database, clock.clone()),
             clock,
             open: Mutex::new(HashMap::new()),
+            turns_held: Mutex::new(HashMap::new()),
         }
     }
 
     /// Close an open conversation and take its key back.
-    async fn close(&self, open: OpenVendorConversation) {
+    async fn close(&self, mut open: OpenVendorConversation) {
         open.backend.close(&open.backend_conversation).await;
-        self.tool_server.close_conversation(&open.conversation_key);
+        open.backend_closed = true;
     }
 
     /// Take the conversations that were not used for the idle time out of the list.
@@ -200,6 +232,16 @@ impl ServerVendorTurns {
             })
             .map(|(id, _)| id.clone())
             .collect();
+        let mut turns_held = self.turns_held.lock().unwrap();
+        for id in &idle {
+            // Kept while a turn still holds it.
+            if turns_held
+                .get(id)
+                .is_some_and(|held| Arc::strong_count(held) == 1)
+            {
+                turns_held.remove(id);
+            }
+        }
         idle.into_iter().filter_map(|id| open.remove(&id)).collect()
     }
 
@@ -230,9 +272,11 @@ impl ServerVendorTurns {
                 tool,
                 backend,
                 backend_conversation,
+                tool_server: self.tool_server.clone(),
                 conversation_key: access.conversation_key,
                 fingerprint,
                 last_used_ms: Arc::new(AtomicU64::new(self.clock.monotonic_ms())),
+                backend_closed: false,
             }),
             Err(error) => {
                 self.tool_server
@@ -243,23 +287,34 @@ impl ServerVendorTurns {
     }
 
     /// Start the turn and read up to its first words, tool call or end. A turn
-    /// that fails before any of those is the error.
-    async fn begin(open: &OpenVendorConversation, text: String) -> Result<Begun, PortError> {
-        let guard = InterruptOnDrop {
+    /// that fails before any of those is the error, given back with what the
+    /// turn held. A refusal of the backend to start the turn keeps its kind.
+    async fn begin(
+        open: &OpenVendorConversation,
+        text: String,
+        turn_held: TurnHeld,
+    ) -> Result<Begun, (PortError, TurnHeld)> {
+        let mut guard = InterruptOnDrop {
             armed: Arc::new(AtomicBool::new(true)),
             backend: open.backend.clone(),
             conversation: open.backend_conversation.clone(),
+            turn_held: Some(turn_held),
         };
+        fn failed(
+            guard: &mut InterruptOnDrop,
+            error: PortError,
+        ) -> Result<Begun, (PortError, TurnHeld)> {
+            guard.armed.store(false, Ordering::SeqCst);
+            let turn_held = guard.turn_held.take().expect("held until the turn ends");
+            Err((error, turn_held))
+        }
         let started = open
             .backend
             .start_turn(&open.backend_conversation, TurnInput { text })
             .await;
         let mut rest = match started {
             Ok(rest) => rest,
-            Err(error) => {
-                guard.armed.store(false, Ordering::SeqCst);
-                return Err(error);
-            }
+            Err(error) => return failed(&mut guard, error),
         };
         let mut first_events = Vec::new();
         let failure = loop {
@@ -283,10 +338,10 @@ impl ServerVendorTurns {
                 }
             }
         };
-        guard.armed.store(false, Ordering::SeqCst);
-        Err(PortError::other(format!(
-            "the vendor turn failed: {failure}"
-        )))
+        failed(
+            &mut guard,
+            PortError::other(format!("the vendor turn failed: {failure}")),
+        )
     }
 }
 
@@ -328,6 +383,16 @@ impl VendorTurns for ServerVendorTurns {
     async fn start_turn(&self, start: VendorTurnStart) -> Result<VendorTurn, PortError> {
         let tool = tool_for(&start.provider_name)
             .ok_or_else(|| PortError::not_found("not a vendor tool"))?;
+        // The conversation's previous turn has really ended first: its stream
+        // ended, or the backend's interrupt returned.
+        let turn_lock = self
+            .turns_held
+            .lock()
+            .unwrap()
+            .entry(start.conversation_id.clone())
+            .or_default()
+            .clone();
+        let turn_held = turn_lock.lock_owned().await;
         for idle in self.take_idle() {
             self.close(idle).await;
         }
@@ -368,29 +433,36 @@ impl VendorTurns for ServerVendorTurns {
             }
         };
 
-        let (open, begun) = match Self::begin(&open, turn_text(&start, without_session)).await {
+        let text = turn_text(&start, without_session);
+        let (open, begun) = match Self::begin(&open, text, turn_held).await {
             Ok(begun) => (open, begun),
-            // The stored session could not be resumed: start without it.
-            Err(error) if resumed_now => {
+            // The backend refused to resume the stored session: it is
+            // forgotten. The turn starts again without it only when no tool
+            // call was admitted, so no action can run twice.
+            Err((error, turn_held)) if resumed_now && error.kind == PortErrorKind::NotFound => {
+                self.sessions.forget(&start.conversation_id, tool)?;
+                let admitted = self.tool_server.admitted_calls(&open.conversation_key);
+                self.close(open).await;
+                if admitted > 0 {
+                    return Err(error);
+                }
                 tracing::warn!(
-                    "resuming the {} session of conversation {} failed, starting a new one: {error}",
+                    "the {} session of conversation {} could not be resumed, starting a new one: {error}",
                     tool_key(tool),
                     start.conversation_id
                 );
-                self.sessions.forget(&start.conversation_id, tool)?;
-                self.close(open).await;
                 let open = self
                     .open_in(&start, tool, backend, fingerprint, None)
                     .await?;
-                match Self::begin(&open, turn_text(&start, true)).await {
+                match Self::begin(&open, turn_text(&start, true), turn_held).await {
                     Ok(begun) => (open, begun),
-                    Err(error) => {
+                    Err((error, _)) => {
                         self.close(open).await;
                         return Err(error);
                     }
                 }
             }
-            Err(error) => {
+            Err((error, _)) => {
                 self.close(open).await;
                 return Err(error);
             }
@@ -426,8 +498,13 @@ impl VendorTurns for ServerVendorTurns {
                         }
                         None
                     }
-                    BackendEvent::TurnEnded { .. } => {
+                    BackendEvent::TurnEnded { ref reason } => {
                         armed.store(false, Ordering::SeqCst);
+                        if *reason == TurnEndReason::Done
+                            && let Err(error) = sessions.turn_completed(&conversation_id, tool)
+                        {
+                            tracing::warn!("a vendor session's last turn was not stored: {error}");
+                        }
                         Some(event)
                     }
                     other => Some(other),
