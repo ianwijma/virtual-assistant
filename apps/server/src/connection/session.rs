@@ -526,6 +526,14 @@ impl Session {
             if self.state.email.handle(&actor, &envelope).await? {
                 return Ok(());
             }
+            if self
+                .state
+                .vendor_tools
+                .handle(&actor, self.connection, &envelope)
+                .await?
+            {
+                return Ok(());
+            }
         }
         match envelope.kind.as_str() {
             Ping::TYPE => self.reply(re, &Pong {}),
