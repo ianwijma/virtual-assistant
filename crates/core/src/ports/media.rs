@@ -26,6 +26,8 @@ pub struct MediaSearch {
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 pub trait MediaLibrary: SendOutsideWasm + SyncOutsideWasm {
-    /// Find tracks, an album with its tracks, or videos.
+    /// Find tracks, an album with its tracks, or videos. The result goes to the
+    /// model, so it holds no play token and no stream or cover address:
+    /// `cover_url` is always None.
     async fn find(&self, ctx: &ToolContext, request: MediaSearch) -> Result<MediaFound, PortError>;
 }
