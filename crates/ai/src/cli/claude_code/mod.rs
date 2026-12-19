@@ -2,8 +2,8 @@
 //! serves one conversation, over its stream-json protocol. See
 //! `docs/design/technical/harness/backends.md`.
 //!
-//! Real now: open, start a turn, interrupt, check and close. Add to a turn,
-//! copy, answer and throw away refuse until a part needs them.
+//! Real now: open, start a turn, interrupt, throw a turn away, check and
+//! close. Add to a turn, copy and answer refuse until a part needs them.
 
 mod process;
 #[cfg(test)]
@@ -31,6 +31,10 @@ const IDLE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// How long a write to the tool's input may make no progress. After that
 /// the tool is taken to have stopped reading, and the process is closed.
 const INPUT_WRITE_LIMIT: Duration = Duration::from_secs(30);
+/// How long a throw away waits for the tool's answer, the interrupt of a
+/// running turn included. Other output from the tool does not extend it.
+/// After that the throw away fails and the process is closed.
+const REWIND_ANSWER_LIMIT: Duration = Duration::from_secs(60);
 /// What a running process takes, in bytes: the top of the 200 to 360 MB
 /// that was measured.
 const BYTES_PER_PROCESS: u64 = 360 * 1024 * 1024;
@@ -49,6 +53,9 @@ pub struct ClaudeCodeConfig {
     /// How long a write to the tool's input may make no progress. The
     /// default is 30 seconds.
     pub input_write_limit: Duration,
+    /// How long a throw away waits for the tool's answer. The default is
+    /// 60 seconds.
+    pub rewind_answer_limit: Duration,
     /// The most processes at once. Without it, the free memory sets it.
     pub max_processes: Option<usize>,
 }
@@ -60,6 +67,7 @@ impl ClaudeCodeConfig {
             home_dir,
             idle_timeout: IDLE_TIMEOUT,
             input_write_limit: INPUT_WRITE_LIMIT,
+            rewind_answer_limit: REWIND_ANSWER_LIMIT,
             max_processes: None,
         }
     }
@@ -143,6 +151,11 @@ impl ClaudeCodeBackend {
             .as_ref()
             .and_then(|process| process.session_id())
             .or_else(|| entry.open.resume_session.clone());
+        // The turns of the conversation are counted on across processes.
+        let first_turn_index = entry
+            .process
+            .as_ref()
+            .map_or(0, |process| process.turn_count());
         let process = Process::start(Launch {
             binary_path: self.config.binary_path.clone(),
             home_dir: self.config.home_dir.clone(),
@@ -150,8 +163,10 @@ impl ClaudeCodeBackend {
             model_name: entry.open.model_name.clone(),
             tool_server: entry.open.tool_server.clone(),
             resume_session,
+            first_turn_index,
             idle_timeout: self.config.idle_timeout,
             input_write_limit: self.config.input_write_limit,
+            rewind_answer_limit: self.config.rewind_answer_limit,
             slot: Slot::take(&self.live_processes),
         })?;
         entry.process = Some(process.clone());
@@ -214,9 +229,9 @@ impl ConversationBackend for ClaudeCodeBackend {
     fn abilities(&self) -> BackendAbilities {
         BackendAbilities {
             loop_runner: LoopRunner::Vendor,
-            // Throwing away, copying and prepared turns are not built
-            // (decision 1802), so the abilities say they cannot be called.
-            throw_away: ThrowAway::No,
+            // Throwing a turn away works in the running process. Copying,
+            // and so prepared turns, are not built (decision 1802).
+            throw_away: ThrowAway::AtOnce,
             copy: false,
             replaces_vendor_prompt: true,
             compaction: Compaction::Vendor,
@@ -311,12 +326,25 @@ impl ConversationBackend for ClaudeCodeBackend {
         Ok(())
     }
 
+    /// Goes back in the running process, with the tool's `rewind_conversation`
+    /// control request: the marked turn and the later ones are removed from
+    /// the conversation and the next turn continues from before them. No
+    /// new process starts. The tool refuses it while a turn runs, so a
+    /// running turn is interrupted first; it ends as thrown away only when
+    /// the tool went back, and otherwise as it really ended, with an error
+    /// here. The turns are counted across restarts of the process, but a
+    /// mark for a turn an earlier process took is refused: the message ids
+    /// to go back to belong to the process that sent them.
     async fn throw_away(
         &self,
-        _conversation: &BackendConversationId,
-        _mark: TurnMark,
+        conversation: &BackendConversationId,
+        mark: TurnMark,
     ) -> Result<(), PortError> {
-        Err(refusal("throwing a turn away"))
+        let process = self
+            .running_process(conversation)
+            .filter(|process| process.is_open())
+            .ok_or_else(|| PortError::not_found("no running process to throw a turn away in"))?;
+        process.throw_away(mark.turn_index).await
     }
 
     async fn copy(

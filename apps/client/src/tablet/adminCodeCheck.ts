@@ -1,7 +1,7 @@
 import { proofAdminCodeCheck } from "./adminCodeCheck.proof";
 
 /**
- * How the tablet checks an admin for leaving kiosk mode (decisions 1820, 1821):
+ * How the tablet checks an admin for leaving kiosk mode (decisions 1821, 1822):
  * the server mails a six-digit code to an admin's email address, and says
  * whether a code is one of an admin of this household.
  */
