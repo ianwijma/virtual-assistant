@@ -31,6 +31,13 @@ assistant, where this part works. It is to be confirmed in Rust.
   attribution) for bigger machines, then the cloud options. Whisper is
   allowed (MIT) but does not stream.
 - The first cloud provider is Deepgram.
+- **Deepgram writes down a turn with Nova-3** on its streaming endpoint,
+  with interim results and its voice activity messages. The model is a
+  setting, with Nova-3 as default. Deepgram's pause setting
+  (`endpointing`) is the early end of turn. The end of turn follows when
+  no new words come in the rest of the end-of-turn pause, counted on the
+  audio sent. New words after an early end give "turn resumed". Deepgram
+  Flux, which reports these turn events itself, is not used for now.
 - English first, built so that other languages can be added.
 - **Transcribing a request runs on the server only, for now.** Devices
   send the audio of a request to the server. Running it on capable devices
@@ -118,3 +125,7 @@ Assumed, needing a build to confirm:
 
 The timings and thresholds of this part are settings of an assistant,
 with defaults. See [assistants](assistants.md).
+
+## Open questions
+
+None at the moment.

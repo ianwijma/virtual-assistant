@@ -1961,6 +1961,7 @@ A building thread.
 
 - Reaching the server away from home.
 - The node state of an embedded Tailscale (keys, login) is kept in its own state folder inside the data folder; the vault holds only the auth key.
+- The test client "outside the home network" is a client in a network of its own on the development machine (a container that joins the tailnet with the test key) that can reach the server only on the server's tailnet address. A test from a real outside network, such as a phone on mobile data, is not part of this package.
 
 Owns: `crates/tailnet`.
 

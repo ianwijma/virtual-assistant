@@ -22,6 +22,18 @@ it is not set.
 Run them with
 `HEEM_VOICE_MODELS=<directory> cargo nextest run -p heem-voice --run-ignored all`.
 
+## Cloud tests
+
+The tests of `cloud/` call real providers and are ignored by default. Each
+needs its key in the environment and skips itself when it is missing:
+`DEEPGRAM_API_KEY`, `ELEVENLABS_API_KEY` and `CARTESIA_API_KEY`. The Deepgram
+test also needs `HEEM_VOICE_MODELS` (the Moonshine test recording).
+
+```sh
+HEEM_VOICE_MODELS=<directory> cargo nextest run -p heem-voice --run-ignored all \
+  --no-capture -E 'test(/cloud/)'
+```
+
 ## Build
 
 `sherpa-onnx` downloads its prebuilt static libraries on the first build (into
