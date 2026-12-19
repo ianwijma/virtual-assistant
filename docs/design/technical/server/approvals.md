@@ -263,6 +263,15 @@ outside the house, such as an email, needs an approval before a tool
 that sends a message, spends money or touches security. This file covers how such a question is
 kept and answered, whatever asks it.
 
+## Approvals in a vendor turn
+
+A turn that Claude Code or Codex runs for the assistant (a vendor turn)
+cannot make the "one more request without tools" of decision 1225. For
+now, a tool call in a vendor turn that needs an approval is answered with
+an error and does not run. The real flow (a card, then a new vendor turn
+that runs the waiting tool first) is built right after, in a pull request
+of its own.
+
 ## Open questions
 
 None at the moment.
