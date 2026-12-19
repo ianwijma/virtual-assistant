@@ -319,7 +319,17 @@ jobs:
           mkdir -p dist stage
           cp target/release/heem-server LICENSE stage/
           cp -r admin-panel stage/admin
-          tar -czf "dist/${name}.tar.gz" -C stage heem-server LICENSE admin
+          # espeak-ng (GPLv3): its built data goes next to the server, which
+          # points espeak-ng at it on start, and its 1.52.0 source archive
+          # ships too. Both come from the output folder of the heem-voice build
+          # script (the newest one, if the cache holds several). Decision 1052.
+          espeak_data="$(find target/release/build -type d -path '*/out/espeak-ng/share/espeak-ng-data' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+          test -d "${espeak_data}"
+          espeak_out="$(dirname "$(dirname "$(dirname "${espeak_data}")")")"
+          test -f "${espeak_out}/espeak-ng-1.52.0.tar.gz"
+          cp -r "${espeak_data}" stage/espeak-ng-data
+          cp "${espeak_out}/espeak-ng-1.52.0.tar.gz" stage/
+          tar -czf "dist/${name}.tar.gz" -C stage heem-server LICENSE admin espeak-ng-data espeak-ng-1.52.0.tar.gz
           (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
           ls -l dist
 
