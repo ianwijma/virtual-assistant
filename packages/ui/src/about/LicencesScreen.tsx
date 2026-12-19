@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { SettingsGroup } from "../composed/frames/settings-group/SettingsGroup";
 import { EmptyLine } from "../core/label/Label";
 import { BackLink, Link } from "../core/link/Link";
@@ -12,6 +12,7 @@ import {
   licenceEntryGroups,
   licenceGroupHeadings,
   licenceLabel,
+  modelKindLabel,
   textsOfEntry,
 } from "./licences";
 
@@ -30,6 +31,7 @@ const header =
 /** The line under an entry's name: version, licence and publisher. */
 function entryFacts(entry: LicenceEntry): string {
   return [
+    entry.model_kind ? modelKindLabel(entry.model_kind) : null,
     entry.entry_version,
     licenceLabel(entry.licence_name),
     `by ${entry.publisher_name}`,
@@ -51,15 +53,21 @@ function LicenceBox({ children }: { children: string }) {
 function EntryPage({
   list,
   entry,
+  headingRef,
 }: {
   list: LicenceList;
   entry: LicenceEntry;
+  headingRef: RefObject<HTMLHeadingElement | null>;
 }) {
   const texts = textsOfEntry(list, entry);
   return (
     <div className="flex min-w-[0] flex-col gap-3 px-pad py-4">
       <div className="flex flex-col gap-1">
-        <h2 className="m-[0] type-title text-text [overflow-wrap:anywhere]">
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="m-[0] type-title text-text outline-none [overflow-wrap:anywhere]"
+        >
           {entry.entry_name}
         </h2>
         <p className="m-[0] type-label text-text-2">{entryFacts(entry)}</p>
@@ -98,9 +106,32 @@ export function LicencesScreen({
     initialOpenEntry ?? null,
   );
   const body = useRef<HTMLDivElement>(null);
-  // A panel opens at its top, whatever the list was scrolled to.
-  useEffect(() => {
-    if (body.current) body.current.scrollTop = 0;
+  const entryHeading = useRef<HTMLHeadingElement>(null);
+  const listScroll = useRef(0);
+  const shownEntry = useRef(openEntry);
+
+  function open(index: number) {
+    // The list stays mounted but hidden; its scroll position is lost with the display.
+    listScroll.current = body.current?.scrollTop ?? 0;
+    setOpenEntry(index);
+  }
+
+  // A panel opens at its top, with the focus on its heading. Back returns to the
+  // scroll position of the list and the focus on the row that was opened.
+  useLayoutEffect(() => {
+    const previous = shownEntry.current;
+    if (previous === openEntry) return;
+    shownEntry.current = openEntry;
+    if (!body.current) return;
+    if (openEntry !== null) {
+      body.current.scrollTop = 0;
+      entryHeading.current?.focus();
+    } else {
+      body.current.scrollTop = listScroll.current;
+      body.current
+        .querySelector<HTMLElement>(`[data-licence-entry="${previous}"] button`)
+        ?.focus({ preventScroll: true });
+    }
   }, [openEntry]);
 
   const entry =
@@ -134,39 +165,57 @@ export function LicencesScreen({
           <EmptyLine className="p-pad">
             The licence list is not part of this build.
           </EmptyLine>
-        ) : entry ? (
-          <EntryPage list={licenceList} entry={entry} />
         ) : (
-          <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3 px-pad py-3">
-            {licenceEntryGroups.map((group) => {
-              const entries = entriesOfGroup(licenceList, group);
-              if (entries.length === 0) return null;
-              return (
-                <SettingsGroup
-                  key={group}
-                  heading={licenceGroupHeadings[group]}
-                  onGlass
-                >
-                  {entries.map((item) => (
-                    <Row
-                      key={`${item.entry_name} ${item.entry_version}`}
-                      title={item.entry_name}
-                      description={item.entry_version ?? undefined}
-                      end={
-                        <>
-                          <RowValue>{licenceLabel(item.licence_name)}</RowValue>
-                          <RowChevron />
-                        </>
+          <>
+            {entry ? (
+              <EntryPage
+                list={licenceList}
+                entry={entry}
+                headingRef={entryHeading}
+              />
+            ) : null}
+            {/* The long list stays mounted while an entry is open, so Back does not rebuild its rows. */}
+            <div hidden={entry !== undefined}>
+              <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3 px-pad py-3">
+                {licenceEntryGroups.map((group) => {
+                  const entries = entriesOfGroup(licenceList, group);
+                  if (entries.length === 0) return null;
+                  return (
+                    <SettingsGroup
+                      key={group}
+                      heading={
+                        <h2 className="m-[0] [font:inherit] [letter-spacing:inherit] [text-transform:inherit]">
+                          {licenceGroupHeadings[group]}
+                        </h2>
                       }
-                      onClick={() =>
-                        setOpenEntry(licenceList.licence_entries.indexOf(item))
-                      }
-                    />
-                  ))}
-                </SettingsGroup>
-              );
-            })}
-          </div>
+                      onGlass
+                    >
+                      {entries.map((item) => {
+                        const index = licenceList.licence_entries.indexOf(item);
+                        return (
+                          <Row
+                            key={index}
+                            data-licence-entry={index}
+                            title={item.entry_name}
+                            description={item.entry_version ?? undefined}
+                            end={
+                              <>
+                                <RowValue>
+                                  {licenceLabel(item.licence_name)}
+                                </RowValue>
+                                <RowChevron />
+                              </>
+                            }
+                            onClick={() => open(index)}
+                          />
+                        );
+                      })}
+                    </SettingsGroup>
+                  );
+                })}
+              </div>
+            </div>
+          </>
         )}
       </div>
     </Glass>

@@ -17,6 +17,7 @@
       "entry_group": "models_and_voices",
       "entry_name": "Moonshine tiny, English",
       "entry_version": null,
+      "model_kind": "speech_to_text",
       "publisher_name": "Useful Sensors",
       "source_link": "https://github.com/usefulsensors/moonshine",
       "licence_name": "MIT",

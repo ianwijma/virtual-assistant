@@ -47,12 +47,27 @@ describe("LicencesScreen", () => {
     expect(screen.queryByText(/Permission is hereby granted/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Moonshine tiny/ }));
+    expect(
+      screen.getByText("Speech to text · MIT · by Useful Sensors"),
+    ).toBeTruthy();
     expect(screen.getByText("Copyright (c) 2024 Useful Sensors")).toBeTruthy();
     expect(screen.getByText(/Permission is hereby granted/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Licences" }));
     expect(screen.queryByText(/Permission is hereby granted/)).toBeNull();
     expect(screen.getByText("Fonts")).toBeTruthy();
+  });
+
+  it("moves the focus to the heading, and back to the opened row", () => {
+    render(<LicencesScreen licenceList={licenceListSchema.parse(fixture)} />);
+    const row = screen.getByRole("button", { name: /Inter/ });
+    fireEvent.click(row);
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Inter" }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Licences" }));
+    expect(document.activeElement).toBe(row);
   });
 
   it("says so when the list is not part of the build", () => {

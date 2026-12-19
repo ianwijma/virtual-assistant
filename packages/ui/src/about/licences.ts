@@ -31,6 +31,8 @@ const licenceEntrySchema = z.object({
   copyright_lines: z.array(z.string()),
   /** Several for `MIT OR Apache-2.0`. */
   licence_text_keys: z.array(z.string()),
+  /** Only on a model: the kind as the model catalogue names it, such as `speech_to_text`. */
+  model_kind: z.string().optional(),
 });
 
 export const licenceListSchema = z.object({
@@ -56,6 +58,18 @@ export const licenceGroupHeadings: Record<LicenceEntryGroup, string> = {
 /** A licence as a person reads it: `public-domain` becomes "Public domain". */
 export function licenceLabel(licenceName: string): string {
   return licenceName === "public-domain" ? "Public domain" : licenceName;
+}
+
+const modelKindLabels: Record<string, string> = {
+  speech_to_text: "Speech to text",
+  speech_gate: "Speech gate",
+  voice: "Voice",
+  speaker: "Speaker recognition",
+};
+
+/** A model kind in plain words. A kind this build does not know is shown as written. */
+export function modelKindLabel(modelKind: string): string {
+  return modelKindLabels[modelKind] ?? modelKind;
 }
 
 /** The entries of one group, in the file's order. */
