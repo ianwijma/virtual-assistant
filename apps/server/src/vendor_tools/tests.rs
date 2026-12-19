@@ -17,6 +17,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use super::install::{ReleaseSource, install_release, sha256_of_file};
 use super::releases::{Packaging, Release};
 use super::sign_in::{PromptReader, SignInPrompt};
+use super::store::InstalledTool;
 use super::{SignInCommand, SignInSession, VendorTools};
 use crate::connection::{Command, ConnectionId, Registry};
 use crate::db::Database;
@@ -396,6 +397,20 @@ async fn a_sign_in_during_a_download_is_refused() {
         .unwrap();
     while replies.try_recv().is_ok() {}
 
+    // The installed version is an older one, so an update is not refused for
+    // being at the fixed version.
+    let installed = tools.store.installed(tool).unwrap().unwrap();
+    tools
+        .store
+        .record(
+            tool,
+            &InstalledTool {
+                installed_version: "0.0.1".to_string(),
+                ..installed
+            },
+        )
+        .unwrap();
+
     // An update is running: its mark is set, and a sign-in is refused.
     tools.live.lock().unwrap()[super::index(tool)].install =
         Some(InstallStage::Downloading { percent: 40 });
@@ -411,7 +426,10 @@ async fn a_sign_in_during_a_download_is_refused() {
         .decode::<VendorToolRefused>()
         .unwrap()
         .unwrap();
-    assert!(refused.reason.contains("running"));
+    assert_eq!(
+        refused.reason,
+        "An install or update is running. Wait for it to finish."
+    );
     assert!(
         tools.live.lock().unwrap()[super::index(tool)]
             .session
@@ -428,7 +446,10 @@ async fn a_sign_in_during_a_download_is_refused() {
             commands,
         });
     }
-    assert!(tools.begin_install(tool, true).is_err());
+    assert_eq!(
+        tools.begin_install(tool, true).err().as_deref(),
+        Some("A sign-in is running. Wait for it or cancel it first.")
+    );
 }
 
 #[test]
