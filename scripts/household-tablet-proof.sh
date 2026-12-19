@@ -285,7 +285,13 @@ set_night_hours_in_ui() { # from, to
     if tap_text "Settings" 30; then
       for i in $(seq 20); do
         if has_text "Dark from"; then opened=1; break; fi
-        echo "$(date +%T) from $1, try $try: $(grep -o ' text="[^"]\+"' "$UI_XML" | head -6 | tr -d '\n')" >>"$EVIDENCE/night-hours-open-trace.txt"
+        echo "$(date +%T) from $1, try $try: $(grep -o ' \(text\|content-desc\)="[^"]\+"' "$UI_XML" | tr -d '\n')" >>"$EVIDENCE/night-hours-open-trace.txt"
+        [ -e "$EVIDENCE/night-hours-open-full.xml" ] || cp "$UI_XML" "$EVIDENCE/night-hours-open-full.xml"
+        # Settings is taller than the screen: "Dark from" is in the page but
+        # below the fold (zero-size bounds) until the pane is scrolled.
+        if grep -q ' text="Dark from"' "$UI_XML"; then
+          adb shell input swipe $((SCREEN_W / 2)) $((SCREEN_H * 3 / 4)) $((SCREEN_W / 2)) $((SCREEN_H / 3)) 300
+        fi
         sleep 1
       done
     fi
