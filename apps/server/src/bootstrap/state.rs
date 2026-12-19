@@ -24,6 +24,7 @@ use super::device_control::RegistryDeviceCommands;
 use super::notifications::{
     HouseholdCalendar, NoReportAttachments, RegistryDeviceSender, TableDirectory,
 };
+use super::speech::models_dir;
 use super::voice::{build_summoner, default_wake_sensitivity};
 use super::voice_session::VoiceWiring;
 use crate::access_log::AccessLog;
@@ -46,6 +47,7 @@ use crate::figures::FigureCatalog;
 use crate::identity::{Identity, Permissions, SystemClock};
 use crate::layouts::{LayoutService, built_in_layouts};
 use crate::lists::{ListService, ListsEventLog, SqliteListStore};
+use crate::models::Models;
 use crate::notifications::NotificationService;
 use crate::pairing::{Announcer, DeviceInvites, SignInCodes, WaitingDevices};
 use crate::settings::SqliteSettingStore;
@@ -126,6 +128,8 @@ pub struct AppState {
     pub wallpapers: Arc<WallpaperService>,
     /// The vendors' AI tools: installing them and signing in.
     pub vendor_tools: Arc<VendorTools>,
+    /// The speech models the server downloads.
+    pub models: Arc<Models>,
     /// Notifications and their routing.
     pub notifications: Arc<NotificationService>,
     /// The newest layout of each screen.
@@ -345,6 +349,10 @@ impl AppState {
             Arc::new(HttpReleaseSource::new()),
             config.data_dir.clone(),
         ));
+        let models = Arc::new(Models::new(
+            models_dir(&config.data_dir),
+            connections.clone(),
+        ));
         let summoning_log = Arc::new(SqliteSummoningLog::new(database.clone()));
         let summoner = Arc::new(Mutex::new(build_summoner(
             clock.clone(),
@@ -382,6 +390,7 @@ impl AppState {
             admin_logs,
             wallpapers,
             vendor_tools,
+            models,
             voice_store,
             wrong_match_log,
             speaker_reports,

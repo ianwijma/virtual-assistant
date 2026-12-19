@@ -331,14 +331,33 @@ pub fn voice_loader(models_dir: PathBuf) -> VoiceLoader {
 /// notices that come during a build coalesce into one.
 ///
 /// The engines also go to the voice loop slot.
+///
+/// A second notice, `models_installed` (the model download's), builds the
+/// engines again whatever the settings are, because models that were missing
+/// are in place now.
 pub fn spawn_speech_engine_reloads_with_voice(
     database: Database,
     admin: Arc<Admin>,
     voice: Arc<VoiceWiring>,
     models_dir: PathBuf,
     written: watch::Receiver<u64>,
+    models_installed: watch::Receiver<u64>,
 ) -> JoinHandle<()> {
-    spawn_reloads(database, admin, Some(voice), models_dir, written)
+    spawn_reloads(
+        database,
+        admin,
+        Some(voice),
+        models_dir,
+        written,
+        models_installed,
+    )
+}
+
+/// Waits for the next change of a notice; for ever when its sender is gone.
+async fn changed_or_never(notice: &mut watch::Receiver<u64>) {
+    if notice.changed().await.is_err() {
+        std::future::pending::<()>().await;
+    }
 }
 
 fn spawn_reloads(
@@ -347,6 +366,7 @@ fn spawn_reloads(
     voice: Option<Arc<VoiceWiring>>,
     models_dir: PathBuf,
     mut written: watch::Receiver<u64>,
+    mut models_installed: watch::Receiver<u64>,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
         let settings = SqliteSettingStore::new(database);
@@ -356,13 +376,30 @@ fn spawn_reloads(
         // The slot's change count after this task last filled or cleared it. A slot
         // that changed since was filled by someone else (a test's fakes) and is left alone.
         let mut slot_owned_at: u64 = 0;
+        // How many installation runs this task has seen. Compared with the
+        // notice at each turn, not decided by which notice woke the task: two
+        // notices that come together are both seen.
+        let mut installations_seen: u64 = *models_installed.borrow();
         let mut first = true;
         loop {
-            if !first && written.changed().await.is_err() {
-                return;
+            if !first {
+                tokio::select! {
+                    changed = written.changed() => {
+                        if changed.is_err() {
+                            return;
+                        }
+                    }
+                    () = changed_or_never(&mut models_installed) => {}
+                }
             }
             first = false;
             written.borrow_and_update();
+            let installations = *models_installed.borrow_and_update();
+            if installations != installations_seen {
+                // Models are in place that were not: try the settings again.
+                installations_seen = installations;
+                attempted = None;
+            }
             admin.set_voices(installed_voices(&models_dir));
             let wanted = match wanted(&settings) {
                 Ok(wanted) => wanted,

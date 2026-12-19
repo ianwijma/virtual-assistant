@@ -17,6 +17,9 @@ axum ={ version = "0.8.9", default-features = false, features = ["http1", "tokio
 axum-server = { version = "0.9.2", default-features = false, features = ["tls-rustls-no-provider"] }
 # Decodes the audio the cloud voices send (MIT OR Apache-2.0).
 base64 = "0.22.1"
+# Unpacks the model archives the server downloads (MIT OR Apache-2.0). The
+# default backend is the pure Rust libbz2-rs-sys (bzip2 licence, permissive).
+bzip2 = "0.6.1"
 # Reads `cargo metadata` for the licence list (MIT).
 cargo_metadata = "0.23.1"
 claxon = "0.4.3"

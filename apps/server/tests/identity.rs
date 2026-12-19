@@ -10,13 +10,14 @@ use heem_protocol::devices::{
 };
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{ChangeId, LogId, Seq};
+use heem_protocol::models::{ModelsList, ModelsStates};
 use heem_protocol::people::{ListPeople, PeopleListed, Role};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{Capabilities, Welcome};
 use heem_protocol::setup::{SetupAiProvider, SetupHousehold, SetupNeeded, SetupSaved};
 use heem_protocol::signin::{
-    CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInCode,
-    SignInEmail, WaitingForApproval,
+    CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
+    SignInCode, SignInEmail, WaitingForApproval,
 };
 use heem_protocol::sync::{Change, Events, Follow, Push, PushResult};
 use heem_server::RunningServer;
@@ -149,6 +150,42 @@ async fn the_first_admin_sets_up_the_server() {
         heem_protocol::setup::SetupRefusedReason::AlreadySetUp
     );
     assert_eq!(server.state.identity.household_name().unwrap(), "Casa Test");
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn models_are_listed_during_set_up_for_the_confirmed_first_admin_only() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut stranger = TestClient::connect(&server).await;
+    stranger.hello(None).await;
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(&sink).await;
+
+    // No admin has confirmed an address yet.
+    let _: PermissionDenied = stranger.ask(&ModelsList {}).await;
+    let _: PermissionDenied = admin.ask(&ModelsList {}).await;
+
+    // The first admin confirms an address and has not registered a device yet.
+    let _: CodeSent = admin
+        .ask(&SignInEmail {
+            email: "admin@example.org".to_string(),
+        })
+        .await;
+    let _: SignInAccepted = admin
+        .ask(&SignInCode {
+            email: "admin@example.org".to_string(),
+            code: code_sent_to(&sink, "admin@example.org"),
+        })
+        .await;
+    let states: ModelsStates = admin.ask(&ModelsList {}).await;
+    assert!(!states.models.is_empty());
+
+    // Another connection of the household is still refused.
+    let _: PermissionDenied = stranger.ask(&ModelsList {}).await;
 
     server.shutdown().await;
 }
