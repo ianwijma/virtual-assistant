@@ -210,37 +210,42 @@ the owner.
 13. How do the interruption numbers (2000 ms, 500 ms and 4000 ms) relate
     to the silence timings of each assistant (250 ms and 600 ms, set per
     assistant)? [admin panel], [assistants]
+14. In the package "Cloud speech": which address is the ElevenLabs
+    referral link, and where is it kept? No document gives the address.
+    Feedback (19 December 2026): the owner has no referral address yet.
+    The two referral link pull requests wait for it.
+    [licensing]
 
 ### The harness and memory
 
-14. After the first release: may an assistant search a person's past
+15. After the first release: may an assistant search a person's past
     conversations, and is a short summary of each kept for that? The text
     itself is kept already. [harness memory]
-15. After the first release: does "remember this for me" go to memory
+16. After the first release: does "remember this for me" go to memory
     instead of a list entry, and are the entries kept that way before then
     moved into memory? [harness memory]
-16. Is there a memory of the household, who may add to it, and may guests
+17. Is there a memory of the household, who may add to it, and may guests
     hear it? [harness memory]
-17. Does an assistant say when it uses something it remembered, such as
+18. Does an assistant say when it uses something it remembered, such as
     "you told me last week"? Is there a switch to turn memory off for a
     person? [harness memory]
-18. After the first release: may a household install outside tool
+19. After the first release: may a household install outside tool
     servers at all, and is it enough that only an admin may? [harness
     tools]
-19. May a person have an answer remembered ("always allow this"), and for
+20. May a person have an answer remembered ("always allow this"), and for
     which risks? [harness tools]
-20. After the first release: may a household add skills, and who may: an
+21. After the first release: may a household add skills, and who may: an
     admin only, or a person for their own assistant? [harness skills]
-21. Skills with scripts: are they wanted at all, given that they need a
+22. Skills with scripts: are they wanted at all, given that they need a
     closed place to run and an admin's approval for each? [harness
     skills]
-22. After the first release: is a fast model put in front of a slow one,
+23. After the first release: is a fast model put in front of a slow one,
     so that a subscription can be used for speech without waiting for it?
     This would change decision 80, since an assistant would use two
     providers. [harness voice]
-23. Is there a limit to what one person, or one piece of background work,
+24. Is there a limit to what one person, or one piece of background work,
     may use of the AI in a day, and who sets it? [harness voice]
-24. What happens when a spoken vendor turn (a turn that Claude Code or
+25. What happens when a spoken vendor turn (a turn that Claude Code or
     Codex runs for the assistant) is cut short? Our store keeps only
     what was heard; the vendor keeps the whole answer. Options: (a)
     nothing in part 8 of "Claude Code and Codex"; (b) the next turn's
@@ -250,7 +255,7 @@ the owner.
 
 ### Clients
 
-25. Which of the three container routes brings Spotify to the media
+26. Which of the three container routes brings Spotify to the media
     player after the first release: Soloist, the desktop client, or
     go-librespot? The user adds the client; Heem ships only its own
     side. See [media sources](design/technical/media-sources.md#spotify).
@@ -258,16 +263,16 @@ the owner.
 
 ### Described screens, tokens and the repository
 
-26. Where the translations live, when a second language is added. English
+27. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-27. Which web address does the project use? heem.com, heem.app, heem.nl
+28. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-28. How does the core wait, for a time-out or the next ping, without a
+29. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -302,7 +307,7 @@ product, not a complete study.
 
 ### Data and settings
 
-29. Whether audio on the same connection is fast enough, or needs a
+30. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -315,7 +320,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-30. Which small model finds the wake word in a stream, after the first
+31. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -326,28 +331,28 @@ product, not a complete study.
 
 ### The harness
 
-31. How a local model on a small box fares with our own loop, and whether
+32. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-32. Which share of what a household says the fast path can handle. Home
+33. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-33. How fast a small box reads the kept memories at the start of a
+34. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
 
 ### Described screens, tokens and the repository
 
-34. Can a model repair a screen well enough from one mistake per round,
+35. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? This is tried with a real
     model when the cards are built. [a2ui]
-35. Does `@a2ui/react` draw a surface whose components come from two
+36. Does `@a2ui/react` draw a surface whose components come from two
     catalogues, the basic one and ours? The crate marks each component
     with its catalogue. This is tried when the renderer is built. [a2ui]
-36. Do passkeys work with the server's own certificate? They need a secure
+37. Do passkeys work with the server's own certificate? They need a secure
     page and a domain name in the browser. The owner does not want this
     worked out now. [repository]
-37. What does the renderer cost in time against plain React? This is
+38. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -363,7 +368,7 @@ detail.
 
 ### The glass
 
-38. Can the launcher find out how bright the windows behind it are? This
+39. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -377,7 +382,7 @@ detail.
 
 ### Motion and sound
 
-39. How does a sheet close: which duration and which easing? The approved
+40. How does a sheet close: which duration and which easing? The approved
     sheet page says it shrinks back into what opened it, and with reduced
     motion only fades, but gives no duration or easing for closing. The
     motion page lists Slow (420 ms) for a sheet and says sheets end with
@@ -389,7 +394,7 @@ detail.
 
 ### Tokens and components
 
-40. Should a bar over text be more solid where glass cannot be blurred?
+41. Should a bar over text be more solid where glass cannot be blurred?
     Drawn: the usual flat glass, through which the settings under the bar
     show faintly. Note: the tab bar page says without blur the bar is
     "flat, almost solid glass", but its style sets a solid ground. Built
@@ -402,7 +407,7 @@ detail.
 
 ### The clients
 
-41. How does a person reach the settings of the voice page, which has no
+42. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
 
 ### The mockups

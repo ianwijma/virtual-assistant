@@ -1,0 +1,49 @@
+//! Speech to text and text to speech by cloud providers.
+//!
+//! - [`DeepgramSpeechToText`]: Deepgram's live websocket.
+//! - [`ElevenLabsTextToSpeech`]: ElevenLabs' streaming endpoint with timestamps.
+//! - [`CartesiaTextToSpeech`]: Cartesia's websocket with word timestamps.
+//!
+//! All three speak and listen in 16 kHz mono 16-bit sound, so nothing is
+//! resampled. They need a tokio runtime. A failure before the sound starts is an
+//! `Err`; a failure on the way ends the output stream. No error message holds
+//! the API key.
+
+mod cartesia;
+mod deepgram;
+mod elevenlabs;
+mod frames;
+mod websocket;
+
+use std::future::Future;
+
+use futures::stream;
+use heem_core::ports::PortError;
+
+use crate::cancel::OutputDropped;
+
+pub use cartesia::CartesiaTextToSpeech;
+pub use deepgram::DeepgramSpeechToText;
+pub use elevenlabs::ElevenLabsTextToSpeech;
+
+/// The error for a refused or failed request, by its HTTP status.
+fn status_error(provider: &str, status: u16) -> PortError {
+    let message = format!("{provider} answered with status {status}");
+    if status == 401 || status == 403 {
+        PortError::refused(message)
+    } else {
+        PortError::unavailable(message)
+    }
+}
+
+/// The tokio runtime the work runs on, or the error to give when there is none.
+fn runtime() -> Result<tokio::runtime::Handle, PortError> {
+    tokio::runtime::Handle::try_current()
+        .map_err(|_| PortError::unavailable("cloud speech needs a tokio runtime"))
+}
+
+/// The result of `future`, or `None` when the output stream is dropped first.
+async fn until_dropped<F: Future>(dropped: &mut OutputDropped, future: F) -> Option<F::Output> {
+    let mut once = Box::pin(stream::once(future));
+    dropped.next_of(&mut once).await
+}
