@@ -21,6 +21,10 @@ uses an admin's invite, and waits for an admin's approval. See
   screen off. The voice service is its own piece in Kotlin over the Rust
   core, apart from the screens, and so is kiosk mode. See
   [phone and tablet app](mobile.md).
+- **Kiosk mode on Android** is Android lock task mode, with the app as the
+  device owner, set once at set-up (for a test, `adb shell dpm
+  set-device-owner`). A tablet whose app is not the device owner falls
+  back to screen pinning, which Android asks the person to confirm.
 - **iPad:** the app listens while it is open in the foreground, so it runs
   as a kiosk.
 - **A browser** is not a fallback in the first release. See
