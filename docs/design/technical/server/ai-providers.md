@@ -194,3 +194,19 @@ never kept for the new provider.
   and signed in, and says nothing about the test.)
   Reading: for Claude Code and Codex the test is the tool's own check
   (installed version and signed in), not a chat call. (To confirm.)
+- Which models does Codex offer? The two fixed by decision 1809
+  (`gpt-5-codex`, `gpt-5`) are not in the catalog of the pinned Codex
+  0.174.0, so a turn that sends the chosen name can fail. The catalog
+  (the app-server's `model/list`, read from the installed 0.174.0 with no
+  sign-in, hidden ones left out; the display name follows the id):
+  `gpt-6.2-sol` (GPT-6.2-Sol, the default), `gpt-6.2-astra`
+  (GPT-6.2-Astra), `gpt-6.1-terra` (GPT-6.1 Terra), `gpt-6.1-sol`
+  (GPT-6.1-Sol), `gpt-6-astra` (GPT-6-Astra), `gpt-6-sol` (GPT-6-Sol),
+  `gpt-6-luna` (GPT-6-Luna), `gpt-5.6-sol` (GPT-5.6-Sol), `gpt-5.6-terra`
+  (GPT-5.6-Terra), `gpt-5.6-luna` (GPT-5.6-Luna), `gpt-5.5` (GPT-5.5).
+  Claude Code is not affected: `sonnet`, `opus` and `haiku` are aliases
+  the `claude` program takes for `--model`.
+  Suggested answer: the fixed list is the four catalog models that are
+  not marked previous or legacy, the default first: `gpt-6.2-sol`,
+  `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6-luna`. Which of them a ChatGPT
+  sign-in may use was not checked, as the listing needs no sign-in.

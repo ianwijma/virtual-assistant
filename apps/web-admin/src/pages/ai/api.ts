@@ -90,7 +90,11 @@ export function createServerAiProvidersApi(bridge: Bridge): AiProvidersApi {
         title: texts?.title ?? one.provider_name,
         description: texts?.description ?? "",
         setUp: one.state === "ready",
-        setUpWith: one.needs_key ? "key" : "address",
+        setUpWith: one.needs_key
+          ? "key"
+          : name === "claude_code" || name === "codex"
+            ? "sign_in"
+            : "address",
       };
     });
   };
