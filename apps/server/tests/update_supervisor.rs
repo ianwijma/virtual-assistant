@@ -30,6 +30,7 @@ use tokio::net::TcpStream;
 const FIRST_VERSION: &str = "0.0.0-rc.0";
 const ADMIN_EMAIL: &str = "admin@example.org";
 const MEMBER_EMAIL: &str = "member@example.org";
+const MARKER_EMAIL: &str = "marker@example.org";
 /// How long the server has to come up, after an update or a rollback.
 const COMES_UP_WITHIN: Duration = Duration::from_secs(90);
 
@@ -277,9 +278,41 @@ async fn accept_moves_to_next_candidate() {
 
     let supervisor = setup.start(true, true);
     setup.wait_until_listening().await;
-    let mut before = admin.connect_when_running(&setup, FIRST_VERSION).await;
-    let notice = before.notice_titled("Heem 9.0.0-rc.1 is ready").await;
-    before
+    let mut first = admin.connect_when_running(&setup, FIRST_VERSION).await;
+    let notice = first.notice_titled("Heem 9.0.0-rc.1 is ready").await;
+    setup
+        .feed
+        .add_release("9.0.0-rc.2", &candidate_archive("9.0.0-rc.2", false));
+    let mut second = accept_and_wait(&setup, &admin, first, notice, "9.0.0-rc.1").await;
+
+    // The server that runs rc.1 announces rc.2 by itself; move on to it.
+    let notice = second.notice_titled("Heem 9.0.0-rc.2 is ready").await;
+    let mut third = accept_and_wait(&setup, &admin, second, notice, "9.0.0-rc.2").await;
+    assert_eq!(
+        current_version(&setup.data_dir()),
+        Some(PathBuf::from("9.0.0-rc.2"))
+    );
+    // Each copy was made of the database of the version that ran.
+    let copies: DatabaseCopies = third.client.ask(&DatabaseCopiesList {}).await;
+    let versions: Vec<&str> = copies
+        .copies
+        .iter()
+        .map(|copy| copy.version.as_str())
+        .collect();
+    assert_eq!(versions, ["9.0.0-rc.1", FIRST_VERSION]);
+    drop(supervisor);
+}
+
+/// Accept an update notice on a connection, wait for the server to stop and
+/// come back as `comes_back_as`, and give the new connection.
+async fn accept_and_wait(
+    setup: &Setup,
+    admin: &Admin,
+    mut connected: Connected,
+    notice: NotificationDelivered,
+    comes_back_as: &str,
+) -> Connected {
+    connected
         .client
         .send(&NotificationActed {
             notification_id: notice.notification.notification_id,
@@ -287,18 +320,8 @@ async fn accept_moves_to_next_candidate() {
         })
         .await;
     // The server stops for the new program and the supervisor starts it.
-    before.client.expect_closed().await;
-
-    let mut after = admin.connect_when_running(&setup, "9.0.0-rc.1").await;
-    assert_eq!(
-        current_version(&setup.data_dir()),
-        Some(PathBuf::from("9.0.0-rc.1"))
-    );
-    // The copy was made of the database of the version that ran.
-    let copies: DatabaseCopies = after.client.ask(&DatabaseCopiesList {}).await;
-    assert_eq!(copies.copies.len(), 1);
-    assert_eq!(copies.copies[0].version, FIRST_VERSION);
-    drop(supervisor);
+    connected.client.expect_closed().await;
+    admin.connect_when_running(setup, comes_back_as).await
 }
 
 #[tokio::test]
@@ -307,39 +330,37 @@ async fn failed_migration_rolls_back_and_tells_admins() {
     let admin = setup.make_admin().await;
     setup
         .feed
-        .add_release("9.0.0-rc.2", &candidate_archive("9.0.0-rc.2", true));
+        .add_release("9.0.0-rc.1", &candidate_archive("9.0.0-rc.1", false));
 
     let supervisor = setup.start(true, true);
     setup.wait_until_listening().await;
-    let mut before = admin.connect_when_running(&setup, FIRST_VERSION).await;
-    let notice = before.notice_titled("Heem 9.0.0-rc.2 is ready").await;
-    before
-        .client
-        .send(&NotificationActed {
-            notification_id: notice.notification.notification_id,
-            action: NotificationAction::Accept,
-        })
-        .await;
-    before.client.expect_closed().await;
+    let mut first = admin.connect_when_running(&setup, FIRST_VERSION).await;
+    let notice = first.notice_titled("Heem 9.0.0-rc.1 is ready").await;
+    setup
+        .feed
+        .add_release("9.0.0-rc.2", &candidate_archive("9.0.0-rc.2", true));
+    let mut second = accept_and_wait(&setup, &admin, first, notice, "9.0.0-rc.1").await;
 
-    // Three starts of rc.2 fail, then the version before runs again.
-    let mut after = admin.connect_when_running(&setup, FIRST_VERSION).await;
-    after
-        .notice_titled(&format!(
-            "Heem 9.0.0-rc.2 could not start and was rolled back to {FIRST_VERSION}"
-        ))
+    // Take the notice first: a request skips the messages that come before
+    // its answer.
+    let notice = second.notice_titled("Heem 9.0.0-rc.2 is ready").await;
+    // Written while rc.1 runs: the copy for the rollback has it.
+    second
+        .client
+        .invite_person(MARKER_EMAIL, Role::Member)
         .await;
-    // What was written before the accept is still there.
+    // Three starts of rc.2 fail, then rc.1 runs again.
+    let mut after = accept_and_wait(&setup, &admin, second, notice, "9.0.0-rc.1").await;
+    after
+        .notice_titled("Heem 9.0.0-rc.2 could not start and was rolled back to 9.0.0-rc.1")
+        .await;
     let people: PeopleListed = after.client.ask(&ListPeople {}).await;
-    assert!(
-        people
-            .people
-            .iter()
-            .any(|person| person.email == MEMBER_EMAIL)
-    );
+    for email in [MEMBER_EMAIL, MARKER_EMAIL] {
+        assert!(people.people.iter().any(|person| person.email == email));
+    }
     assert_eq!(
         current_version(&setup.data_dir()),
-        Some(PathBuf::from(FIRST_VERSION))
+        Some(PathBuf::from("9.0.0-rc.1"))
     );
     assert!(!setup.data_dir().join("update/pending").exists());
     assert!(!setup.data_dir().join("update/rolled-back").exists());
