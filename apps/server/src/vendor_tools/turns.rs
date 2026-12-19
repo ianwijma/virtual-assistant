@@ -26,6 +26,7 @@ use heem_core::ports::conversation_backend::{
 use heem_core::ports::{PortError, PortErrorKind, Stream, boxed};
 use heem_protocol::vendor_tools::VendorToolName;
 use tokio::sync::{Mutex as TurnLock, OwnedMutexGuard};
+use tokio::task::JoinSet;
 
 use super::releases::{home_folder, tool_key};
 use super::sessions::VendorSessionStore;
@@ -120,6 +121,7 @@ struct OpenVendorConversation {
     last_used_ms: Arc<AtomicU64>,
     /// Set once the backend's conversation was closed.
     backend_closed: bool,
+    closing: Closing,
 }
 
 impl Drop for OpenVendorConversation {
@@ -130,10 +132,30 @@ impl Drop for OpenVendorConversation {
         }
         let backend = self.backend.clone();
         let conversation = self.backend_conversation.clone();
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            runtime.spawn(async move { backend.close(&conversation).await });
-        }
+        spawn_closing(
+            &self.closing,
+            async move { backend.close(&conversation).await },
+        );
     }
+}
+
+/// The closing tasks that run detached, such as a cancelled turn's clean-up.
+/// Shutdown waits for them.
+type Closing = Arc<Mutex<JoinSet<()>>>;
+
+/// How long shutdown waits for the detached closing tasks: an interrupted
+/// turn's wait, then its close.
+const CLOSING_WAIT: Duration = Duration::from_secs(2 * INTERRUPT_WAIT.as_secs());
+
+/// Run a closing task detached, kept in `closing` so shutdown can wait for it.
+fn spawn_closing(closing: &Closing, task: impl Future<Output = ()> + Send + 'static) {
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    let mut closing = closing.lock().unwrap();
+    // The finished ones are let go.
+    while closing.try_join_next().is_some() {}
+    closing.spawn_on(task, &runtime);
 }
 
 /// Held while a turn of a conversation runs: the conversation's next turn
@@ -182,6 +204,7 @@ struct InterruptOnDrop {
     open: OpenList,
     sessions: VendorSessionStore,
     turn_held: Option<TurnHeld>,
+    closing: Closing,
 }
 
 impl Drop for InterruptOnDrop {
@@ -206,10 +229,7 @@ impl Drop for InterruptOnDrop {
         let tool = self.tool;
         let open = self.open.clone();
         let sessions = self.sessions.clone();
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            return;
-        };
-        runtime.spawn(async move {
+        spawn_closing(&self.closing, async move {
             if let Err(error) = backend.interrupt(&backend_conversation).await {
                 tracing::warn!("a vendor turn was not interrupted: {error}");
             }
@@ -270,6 +290,7 @@ pub struct ServerVendorTurns {
     open: OpenList,
     /// Our conversation id -> what its running turn holds.
     turns_held: Mutex<HashMap<String, Arc<TurnLock<()>>>>,
+    closing: Closing,
 }
 
 impl ServerVendorTurns {
@@ -298,6 +319,7 @@ impl ServerVendorTurns {
             clock,
             open: Arc::new(Mutex::new(HashMap::new())),
             turns_held: Mutex::new(HashMap::new()),
+            closing: Arc::new(Mutex::new(JoinSet::new())),
         }
     }
 
@@ -316,6 +338,16 @@ impl ServerVendorTurns {
         };
         for conversation in open {
             self.close(conversation).await;
+        }
+        // A cancelled turn's clean-up may have taken its conversation out of
+        // the list first: it is waited for too.
+        let mut closing = std::mem::take(&mut *self.closing.lock().unwrap());
+        let ended = tokio::time::timeout(CLOSING_WAIT, async {
+            while closing.join_next().await.is_some() {}
+        })
+        .await;
+        if ended.is_err() {
+            tracing::warn!("a vendor conversation was still closing at shutdown");
         }
     }
 
@@ -385,6 +417,7 @@ impl ServerVendorTurns {
                 fingerprint,
                 last_used_ms: Arc::new(AtomicU64::new(self.clock.monotonic_ms())),
                 backend_closed: false,
+                closing: self.closing.clone(),
             }),
             Err(error) => {
                 self.tool_server
@@ -423,6 +456,7 @@ impl ServerVendorTurns {
             open: self.open.clone(),
             sessions: self.sessions.clone(),
             turn_held: Some(turn_held),
+            closing: self.closing.clone(),
         };
         self.open
             .lock()
