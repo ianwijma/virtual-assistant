@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use futures::StreamExt;
 use heem_ai::cli::claude_code::{ClaudeCodeBackend, ClaudeCodeConfig};
+use heem_ai::cli::codex::{CodexBackend, CodexConfig};
 use heem_core::ports::clock::Clock;
 use heem_core::ports::conversation_backend::{
     BackendConversationId, BackendEvent, ConversationBackend, OpenConversation, TurnEndReason,
@@ -89,13 +90,10 @@ impl BackendSource for VendorBackends {
                 PathBuf::from(&installed.binary_path),
                 home_folder(&self.data_dir, tool),
             ))),
-            // PART 8c: the Codex backend (pull request #540) is built here.
-            // Until then a Codex assistant fails as a provider that is not set up.
-            VendorToolName::Codex => {
-                return Err(PortError::unavailable(
-                    "codex is not set up in this build yet",
-                ));
-            }
+            VendorToolName::Codex => Arc::new(CodexBackend::new(CodexConfig::new(
+                PathBuf::from(&installed.binary_path),
+                home_folder(&self.data_dir, tool),
+            ))),
         };
         built.insert(
             tool_key(tool),
@@ -551,10 +549,27 @@ impl VendorTurns for ServerVendorTurns {
                 }
                 let resume = self.sessions.get(&start.conversation_id, tool)?;
                 let resumed = resume.is_some();
-                let open = self
+                let opened = self
                     .open_in(&start, tool, backend.clone(), fingerprint, resume)
-                    .await?;
-                (open, resumed, !resumed)
+                    .await;
+                match opened {
+                    Ok(open) => (open, resumed, !resumed),
+                    // Codex refuses an unknown session when the conversation
+                    // is opened, before any turn: it starts anew.
+                    Err(error) if resumed && error.kind == PortErrorKind::NotFound => {
+                        tracing::warn!(
+                            "the {} session of conversation {} could not be resumed, starting a new one: {error}",
+                            tool_key(tool),
+                            start.conversation_id,
+                        );
+                        self.sessions.forget(&start.conversation_id, tool)?;
+                        let open = self
+                            .open_in(&start, tool, backend.clone(), fingerprint, None)
+                            .await?;
+                        (open, false, true)
+                    }
+                    Err(error) => return Err(error),
+                }
             }
         };
 

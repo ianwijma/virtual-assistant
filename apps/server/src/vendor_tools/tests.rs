@@ -545,6 +545,9 @@ mod vendor_turns {
         /// Set: a turn of a resumed session calls this tool through the tool
         /// server, then the backend refuses to resume the session.
         call_then_refuse_resume: Mutex<Option<String>>,
+        /// Set: an open that resumes a session is refused, as Codex does
+        /// for a thread it has no record of.
+        refuse_resume_on_open: AtomicBool,
         /// Set: a turn speaks, then runs until it is interrupted, and ends a
         /// little after the interrupt returned, as Claude Code does.
         end_after_interrupt: AtomicBool,
@@ -583,7 +586,12 @@ mod vendor_turns {
 
         async fn open(&self, open: OpenConversation) -> Result<BackendConversationId, PortError> {
             let mut opens = self.opens.lock().unwrap();
+            let refused =
+                open.resume_session.is_some() && self.refuse_resume_on_open.load(Ordering::SeqCst);
             opens.push(open);
+            if refused {
+                return Err(PortError::not_found("no rollout found for thread id"));
+            }
             Ok(BackendConversationId(format!("scripted-{}", opens.len())))
         }
 
@@ -1078,6 +1086,64 @@ mod vendor_turns {
         );
         assert_eq!(setup.backend.opens.lock().unwrap().len(), 1);
         assert_eq!(setup.tool_server.open_keys(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_codex_turn_stores_its_thread_and_starts_anew_when_the_resume_is_refused() {
+        let setup = setup().await;
+        let codex_start = || VendorTurnStart {
+            provider_name: "codex".to_string(),
+            model_name: "gpt-5-codex".to_string(),
+            earlier_transcript: "Person: Hi\n\nAssistant: Hello.".to_string(),
+            ..vendor_start("conversation-1", Vec::new())
+        };
+        let start_server = || {
+            ServerVendorTurns::with_backends(
+                Arc::new(OneBackend(setup.backend.clone())),
+                setup.database.clone(),
+                setup.clock.clone(),
+                setup.tool_server.clone(),
+            )
+        };
+        let sessions = VendorSessionStore::new(setup.database.clone(), setup.clock.clone());
+        setup
+            .database
+            .with(|connection| {
+                connection.execute(
+                    "INSERT INTO conversations (conversation_id, assistant_id, started_at, \
+                     last_active_at) VALUES ('conversation-1', ?1, 1, 1)",
+                    [&setup.assistant.id.0],
+                )
+            })
+            .unwrap();
+
+        setup.backend.script(first_turn());
+        let turn = start_server().start_turn(codex_start()).await.unwrap();
+        turn.events.collect::<Vec<_>>().await;
+        drop(turn.interrupt_on_drop);
+        assert_eq!(
+            sessions
+                .get("conversation-1", VendorToolName::Codex)
+                .unwrap(),
+            Some("session-1".to_string())
+        );
+
+        // After a restart Codex has no record of the thread: a new one starts
+        // with the transcript.
+        setup
+            .backend
+            .refuse_resume_on_open
+            .store(true, Ordering::SeqCst);
+        setup.backend.script(answer("Hello again."));
+        let turn = start_server().start_turn(codex_start()).await.unwrap();
+        turn.events.collect::<Vec<_>>().await;
+        let opens = setup.backend.opens.lock().unwrap();
+        assert_eq!(opens.len(), 3);
+        assert_eq!(opens[1].resume_session, Some("session-1".to_string()));
+        assert_eq!(opens[2].resume_session, None);
+        let input = setup.backend.inputs.lock().unwrap()[1].clone();
+        assert!(input.starts_with("What was said"), "{input}");
+        assert_eq!(setup.tool_server.open_keys(), 1);
     }
 
     #[tokio::test]

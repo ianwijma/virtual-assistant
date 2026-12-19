@@ -252,6 +252,18 @@ async fn a_second_open_of_an_open_thread_is_refused_before_any_resume() {
 }
 
 #[tokio::test]
+async fn a_thread_codex_has_no_record_of_is_refused_as_not_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = fake_backend(dir.path(), Duration::from_secs(600));
+    let unknown = OpenConversation {
+        resume_session: Some("unknown-thread".to_string()),
+        ..open_request()
+    };
+    let refused = backend.open(unknown).await.unwrap_err();
+    assert_eq!(refused.kind, PortErrorKind::NotFound, "{refused:?}");
+}
+
+#[tokio::test]
 async fn closing_during_a_turn_interrupts_it_and_ends_its_stream_once() {
     let dir = tempfile::tempdir().unwrap();
     let backend = fake_backend(dir.path(), Duration::from_secs(600));
