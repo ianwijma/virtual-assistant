@@ -42,6 +42,32 @@ impl VendorSessionStore {
         })
     }
 
+    /// True when a session of the conversation is stored and the conversation
+    /// went on without it: an entry before this turn was saved after the
+    /// session's last turn. `earlier_saved_until` is when the newest entry
+    /// before this turn was saved.
+    pub fn left_behind(
+        &self,
+        conversation_id: &str,
+        tool: VendorToolName,
+        earlier_saved_until: Option<i64>,
+    ) -> Result<bool, PortError> {
+        let Some(saved_until) = earlier_saved_until else {
+            return Ok(false);
+        };
+        let last_turn_at: Option<i64> = self.database.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT last_turn_at FROM vendor_conversation_sessions \
+                     WHERE conversation_id = ?1 AND tool_name = ?2",
+                    params![conversation_id, tool_key(tool)],
+                    |row| row.get(0),
+                )
+                .optional()
+        })?;
+        Ok(last_turn_at.is_some_and(|last_turn_at| saved_until > last_turn_at))
+    }
+
     /// Keep the tool's session id for the conversation, replacing an older one.
     pub fn save(
         &self,
@@ -66,7 +92,8 @@ impl VendorSessionStore {
         })
     }
 
-    /// A turn of the conversation completed: its session's last turn is now.
+    /// A turn of the conversation completed and what it said is saved: its
+    /// session's last turn is now.
     pub fn turn_completed(
         &self,
         conversation_id: &str,
@@ -83,7 +110,8 @@ impl VendorSessionStore {
         })
     }
 
-    /// Forget the session: it could not be resumed.
+    /// Forget the session: it could not be resumed, or no longer holds the
+    /// conversation.
     pub fn forget(&self, conversation_id: &str, tool: VendorToolName) -> Result<(), PortError> {
         self.database.with(|connection| {
             connection.execute(

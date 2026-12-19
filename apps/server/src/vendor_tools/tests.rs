@@ -502,6 +502,7 @@ mod vendor_turns {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
+    use futures::StreamExt;
     use heem_core::fakes::{FakeClock, FakePermissionCheck, FakeTool};
     use heem_core::ports::clock::Clock;
     use heem_core::ports::conversation_backend::{
@@ -544,6 +545,12 @@ mod vendor_turns {
         /// Set: a turn of a resumed session calls this tool through the tool
         /// server, then the backend refuses to resume the session.
         call_then_refuse_resume: Mutex<Option<String>>,
+        /// Set: a turn speaks, then runs until it is interrupted, and ends a
+        /// little after the interrupt returned, as Claude Code does.
+        end_after_interrupt: AtomicBool,
+        interrupted: Arc<tokio::sync::Notify>,
+        /// A turn is running: another is refused.
+        running: Arc<AtomicBool>,
     }
 
     impl ScriptedBackend {
@@ -585,7 +592,28 @@ mod vendor_turns {
             _conversation: &BackendConversationId,
             input: TurnInput,
         ) -> Result<Stream<'static, BackendEvent>, PortError> {
+            if self.running.load(Ordering::SeqCst) {
+                return Err(PortError::refused("a turn is already running"));
+            }
             self.inputs.lock().unwrap().push(input.text);
+            if self.end_after_interrupt.load(Ordering::SeqCst) {
+                self.running.store(true, Ordering::SeqCst);
+                let interrupted = self.interrupted.clone();
+                let running = self.running.clone();
+                let end = futures::stream::once(async move {
+                    interrupted.notified().await;
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    running.store(false, Ordering::SeqCst);
+                    BackendEvent::TurnEnded {
+                        reason: TurnEndReason::Interrupted,
+                    }
+                });
+                let spoken = vec![
+                    BackendEvent::TurnStarted,
+                    BackendEvent::Text("Let me think.".to_string()),
+                ];
+                return Ok(boxed(futures::stream::iter(spoken).chain(end)));
+            }
             if self.hang.load(Ordering::SeqCst) {
                 return Ok(boxed(futures::stream::pending()));
             }
@@ -622,6 +650,7 @@ mod vendor_turns {
         }
 
         async fn interrupt(&self, _conversation: &BackendConversationId) -> Result<(), PortError> {
+            self.interrupted.notify_one();
             Ok(())
         }
 
@@ -953,7 +982,79 @@ mod vendor_turns {
             tools,
             input_text: "Put milk on the list".to_string(),
             earlier_transcript: String::new(),
+            earlier_saved_until: None,
         }
+    }
+
+    #[tokio::test]
+    async fn a_turn_right_after_a_cancelled_one_waits_for_its_end() {
+        let setup = setup().await;
+        setup
+            .backend
+            .end_after_interrupt
+            .store(true, Ordering::SeqCst);
+        let turns = ServerVendorTurns::with_backends(
+            Arc::new(OneBackend(setup.backend.clone())),
+            setup.database.clone(),
+            setup.clock.clone(),
+            setup.tool_server.clone(),
+        );
+        let cancelled = turns
+            .start_turn(vendor_start("conversation-1", Vec::new()))
+            .await
+            .unwrap();
+        // The person cancels; the backend reports the interruption later.
+        drop(cancelled);
+
+        setup
+            .backend
+            .end_after_interrupt
+            .store(false, Ordering::SeqCst);
+        setup.backend.script(answer("Hello."));
+        let next = turns
+            .start_turn(vendor_start("conversation-1", Vec::new()))
+            .await;
+        assert!(next.is_ok(), "{:?}", next.err());
+        assert_eq!(setup.backend.inputs.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_conversation_that_went_on_without_the_session_starts_again_with_the_transcript() {
+        let setup = setup().await;
+        setup.backend.script(first_turn());
+        let conversations = setup.start_server();
+        setup
+            .type_text(&conversations, "Put milk on the list")
+            .await;
+        let conversation_id = setup.conversation_id();
+
+        // The assistant ran on another provider for a turn, saved later than
+        // the session's last turn.
+        setup
+            .database
+            .with(|connection| {
+                connection.execute(
+                    "INSERT INTO conversation_entries (conversation_id, entry_number, role, \
+                     entry_text, device_id, was_typed, created_at) VALUES \
+                     (?1, 3, 'user', 'Say hi', 'device-1', 1, 2), \
+                     (?1, 4, 'assistant', 'Hi from another provider.', 'device-1', 1, 2)",
+                    [&conversation_id],
+                )
+            })
+            .unwrap();
+
+        // Back on Claude Code, with its conversation still open.
+        setup.backend.script(answer("You asked for milk."));
+        setup.type_text(&conversations, "What did I ask?").await;
+        let opens = setup.backend.opens.lock().unwrap();
+        assert_eq!(opens.len(), 2);
+        assert_eq!(opens[1].resume_session, None);
+        let input = setup.backend.inputs.lock().unwrap()[1].clone();
+        assert!(
+            input.contains("Person: Say hi\n\nAssistant: Hi from another provider."),
+            "{input}"
+        );
+        assert!(input.ends_with("What did I ask?"), "{input}");
     }
 
     #[tokio::test]

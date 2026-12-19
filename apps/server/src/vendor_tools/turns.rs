@@ -13,6 +13,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
+use std::time::Duration;
 
 use futures::StreamExt;
 use heem_ai::cli::claude_code::{ClaudeCodeBackend, ClaudeCodeConfig};
@@ -138,13 +140,47 @@ impl Drop for OpenVendorConversation {
 /// waits for it.
 type TurnHeld = OwnedMutexGuard<()>;
 
-/// Interrupts the backend's turn when dropped while armed. Lets the
-/// conversation's next turn start only once the turn has really ended: its
-/// stream ended, or the interrupt returned.
+/// Our conversation id -> the conversation open in a backend.
+type OpenList = Arc<Mutex<HashMap<String, OpenVendorConversation>>>;
+
+/// The rest of a turn's events, shared by the turn's reader and its guard, so
+/// the guard can read the turn to its end after the reader let go.
+type SharedRest = Arc<Mutex<Option<Stream<'static, BackendEvent>>>>;
+
+/// How long an interrupted turn may take to end. Past it, its conversation
+/// starts again from our stored history.
+const INTERRUPT_WAIT: Duration = Duration::from_secs(5);
+
+/// The next event of a shared rest. None when it ended or was taken.
+fn poll_rest(rest: &SharedRest, context: &mut Context<'_>) -> Poll<Option<BackendEvent>> {
+    match rest.lock().unwrap().as_mut() {
+        Some(stream) => stream.poll_next_unpin(context),
+        None => Poll::Ready(None),
+    }
+}
+
+/// Guards a running turn. Holds the conversation's turn lock until the turn
+/// has really ended, so the next turn never meets a running one.
+///
+/// Dropped after the turn ended: a turn that completed marks its session's
+/// last turn, after what it said is saved. Dropped while armed (the turn is
+/// cancelled): the key is taken back at once; then the turn is interrupted
+/// and read to its end, at most for [`INTERRUPT_WAIT`], and the conversation
+/// is closed under the turn lock. A turn that did not end in time also loses
+/// its stored session, so the next turn starts from our stored history.
 struct InterruptOnDrop {
     armed: Arc<AtomicBool>,
+    /// The turn ended done or interrupted: the vendor's session holds it.
+    completed: Arc<AtomicBool>,
+    rest: SharedRest,
     backend: Arc<dyn ConversationBackend>,
-    conversation: BackendConversationId,
+    backend_conversation: BackendConversationId,
+    conversation_key: String,
+    conversation_id: String,
+    tool: VendorToolName,
+    tool_server: Arc<ToolServer>,
+    open: OpenList,
+    sessions: VendorSessionStore,
     turn_held: Option<TurnHeld>,
 }
 
@@ -152,26 +188,76 @@ impl Drop for InterruptOnDrop {
     fn drop(&mut self) {
         let turn_held = self.turn_held.take();
         if !self.armed.load(Ordering::SeqCst) {
+            if self.completed.load(Ordering::SeqCst)
+                && let Err(error) = self
+                    .sessions
+                    .turn_completed(&self.conversation_id, self.tool)
+            {
+                tracing::warn!("a vendor session's last turn was not stored: {error}");
+            }
             return;
         }
+        // No tool call of a cancelled turn is admitted.
+        self.tool_server.close_conversation(&self.conversation_key);
+        let rest = self.rest.lock().unwrap().take();
         let backend = self.backend.clone();
-        let conversation = self.conversation.clone();
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            runtime.spawn(async move {
-                if let Err(error) = backend.interrupt(&conversation).await {
-                    tracing::warn!("a vendor turn was not interrupted: {error}");
+        let backend_conversation = self.backend_conversation.clone();
+        let conversation_id = self.conversation_id.clone();
+        let tool = self.tool;
+        let open = self.open.clone();
+        let sessions = self.sessions.clone();
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        runtime.spawn(async move {
+            if let Err(error) = backend.interrupt(&backend_conversation).await {
+                tracing::warn!("a vendor turn was not interrupted: {error}");
+            }
+            let ended = match rest {
+                Some(mut rest) => tokio::time::timeout(INTERRUPT_WAIT, async {
+                    while let Some(event) = rest.next().await {
+                        if matches!(event, BackendEvent::TurnEnded { .. }) {
+                            break;
+                        }
+                    }
+                })
+                .await
+                .is_ok(),
+                None => false,
+            };
+            let taken = {
+                let mut open = open.lock().unwrap();
+                match open.get(&conversation_id) {
+                    Some(held) if held.backend_conversation == backend_conversation => {
+                        open.remove(&conversation_id)
+                    }
+                    _ => None,
                 }
-                drop(turn_held);
-            });
-        }
+            };
+            if let Some(mut taken) = taken {
+                taken.backend.close(&taken.backend_conversation).await;
+                taken.backend_closed = true;
+            }
+            if !ended {
+                tracing::warn!(
+                    "an interrupted {} turn of conversation {conversation_id} did not end, \
+                     its session is dropped",
+                    tool_key(tool)
+                );
+                if let Err(error) = sessions.forget(&conversation_id, tool) {
+                    tracing::warn!("a vendor session was not forgotten: {error}");
+                }
+            }
+            drop(turn_held);
+        });
     }
 }
 
-/// A turn that began: the guard, the events read so far and the rest.
+/// A turn that began: the guard and the events read so far. The rest is in
+/// the guard.
 struct Begun {
     guard: InterruptOnDrop,
     first_events: Vec<BackendEvent>,
-    rest: Stream<'static, BackendEvent>,
 }
 
 /// The vendor turns of the server. 8b wires one into the conversations.
@@ -181,7 +267,7 @@ pub struct ServerVendorTurns {
     sessions: VendorSessionStore,
     clock: Arc<dyn Clock>,
     /// Our conversation id -> the open conversation.
-    open: Mutex<HashMap<String, OpenVendorConversation>>,
+    open: OpenList,
     /// Our conversation id -> what its running turn holds.
     turns_held: Mutex<HashMap<String, Arc<TurnLock<()>>>>,
 }
@@ -210,7 +296,7 @@ impl ServerVendorTurns {
             tool_server,
             sessions: VendorSessionStore::new(database, clock.clone()),
             clock,
-            open: Mutex::new(HashMap::new()),
+            open: Arc::new(Mutex::new(HashMap::new())),
             turns_held: Mutex::new(HashMap::new()),
         }
     }
@@ -290,20 +376,40 @@ impl ServerVendorTurns {
         }
     }
 
-    /// Start the turn and read up to its first words, tool call or end. A turn
-    /// that fails before any of those is the error, given back with what the
-    /// turn held. A refusal of the backend to start the turn keeps its kind.
+    /// Take the conversation's open conversation out of the list.
+    fn take_open(&self, conversation_id: &str) -> Option<OpenVendorConversation> {
+        self.open.lock().unwrap().remove(conversation_id)
+    }
+
+    /// Put the open conversation in the list and start its turn there, so a
+    /// turn cancelled before its first event is closed under its turn lock.
+    /// On an error the conversation is still in the list.
     async fn begin(
-        open: &OpenVendorConversation,
+        &self,
+        tool: VendorToolName,
+        conversation_id: &str,
+        open: OpenVendorConversation,
         text: String,
         turn_held: TurnHeld,
     ) -> Result<Begun, (PortError, TurnHeld)> {
         let mut guard = InterruptOnDrop {
             armed: Arc::new(AtomicBool::new(true)),
+            completed: Arc::new(AtomicBool::new(false)),
+            rest: Arc::new(Mutex::new(None)),
             backend: open.backend.clone(),
-            conversation: open.backend_conversation.clone(),
+            backend_conversation: open.backend_conversation.clone(),
+            conversation_key: open.conversation_key.clone(),
+            conversation_id: conversation_id.to_string(),
+            tool,
+            tool_server: self.tool_server.clone(),
+            open: self.open.clone(),
+            sessions: self.sessions.clone(),
             turn_held: Some(turn_held),
         };
+        self.open
+            .lock()
+            .unwrap()
+            .insert(conversation_id.to_string(), open);
         fn failed(
             guard: &mut InterruptOnDrop,
             error: PortError,
@@ -312,17 +418,18 @@ impl ServerVendorTurns {
             let turn_held = guard.turn_held.take().expect("held until the turn ends");
             Err((error, turn_held))
         }
-        let started = open
+        let started = guard
             .backend
-            .start_turn(&open.backend_conversation, TurnInput { text })
+            .start_turn(&guard.backend_conversation, TurnInput { text })
             .await;
-        let mut rest = match started {
-            Ok(rest) => rest,
+        match started {
+            Ok(rest) => *guard.rest.lock().unwrap() = Some(rest),
             Err(error) => return failed(&mut guard, error),
-        };
+        }
+        let rest = guard.rest.clone();
         let mut first_events = Vec::new();
         let failure = loop {
-            match rest.next().await {
+            match futures::future::poll_fn(|context| poll_rest(&rest, context)).await {
                 None => break "the turn ended before it began".to_string(),
                 Some(BackendEvent::TurnEnded {
                     reason: TurnEndReason::Failed(message),
@@ -337,7 +444,6 @@ impl ServerVendorTurns {
                     return Ok(Begun {
                         guard,
                         first_events,
-                        rest,
                     });
                 }
             }
@@ -402,13 +508,28 @@ impl VendorTurns for ServerVendorTurns {
         }
         let backend = self.backends.backend(tool)?;
         let fingerprint = fingerprint(&start);
-        let existing = self.open.lock().unwrap().remove(&start.conversation_id);
+        // Our stored history is the truth: when it moved on without the
+        // vendor's session, such as turns of another provider, the session
+        // is dropped and the conversation starts again with the transcript.
+        let left_behind =
+            self.sessions
+                .left_behind(&start.conversation_id, tool, start.earlier_saved_until)?;
+        if left_behind {
+            tracing::info!(
+                "conversation {} went on without its {} session, starting a new one",
+                start.conversation_id,
+                tool_key(tool)
+            );
+            self.sessions.forget(&start.conversation_id, tool)?;
+        }
+        let existing = self.take_open(&start.conversation_id);
 
         // The open conversation, whether it was opened now with a stored
         // session, and whether the vendor has no session of it.
         let (open, resumed_now, without_session) = match existing {
             Some(open)
-                if open.tool == tool
+                if !left_behind
+                    && open.tool == tool
                     && open.fingerprint == fingerprint
                     && Arc::ptr_eq(&open.backend, &backend) =>
             {
@@ -437,37 +558,49 @@ impl VendorTurns for ServerVendorTurns {
             }
         };
 
+        let id = start.conversation_id.clone();
+        let last_used_ms = open.last_used_ms.clone();
         let text = turn_text(&start, without_session);
-        let (open, begun) = match Self::begin(&open, text, turn_held).await {
-            Ok(begun) => (open, begun),
+        let begun = match self.begin(tool, &id, open, text, turn_held).await {
+            Ok(begun) => begun,
             // The backend refused to resume the stored session: it is
             // forgotten. The turn starts again without it only when no tool
-            // call was admitted, so no action can run twice.
+            // call was admitted, so no action can run twice. The key is
+            // closed before the calls are counted, so none comes after.
             Err((error, turn_held)) if resumed_now && error.kind == PortErrorKind::NotFound => {
-                self.sessions.forget(&start.conversation_id, tool)?;
-                let admitted = self.tool_server.admitted_calls(&open.conversation_key);
-                self.close(open).await;
+                self.sessions.forget(&id, tool)?;
+                let open = self.take_open(&id);
+                let admitted = open.as_ref().map_or(0, |open| {
+                    self.tool_server.close_conversation(&open.conversation_key)
+                });
+                if let Some(open) = open {
+                    self.close(open).await;
+                }
                 if admitted > 0 {
                     return Err(error);
                 }
                 tracing::warn!(
-                    "the {} session of conversation {} could not be resumed, starting a new one: {error}",
+                    "the {} session of conversation {id} could not be resumed, starting a new one: {error}",
                     tool_key(tool),
-                    start.conversation_id
                 );
                 let open = self
                     .open_in(&start, tool, backend, fingerprint, None)
                     .await?;
-                match Self::begin(&open, turn_text(&start, true), turn_held).await {
-                    Ok(begun) => (open, begun),
+                let text = turn_text(&start, true);
+                match self.begin(tool, &id, open, text, turn_held).await {
+                    Ok(begun) => begun,
                     Err((error, _)) => {
-                        self.close(open).await;
+                        if let Some(open) = self.take_open(&id) {
+                            self.close(open).await;
+                        }
                         return Err(error);
                     }
                 }
             }
             Err((error, _)) => {
-                self.close(open).await;
+                if let Some(open) = self.take_open(&id) {
+                    self.close(open).await;
+                }
                 return Err(error);
             }
         };
@@ -475,22 +608,19 @@ impl VendorTurns for ServerVendorTurns {
         let Begun {
             guard,
             first_events,
-            rest,
         } = begun;
-        open.last_used_ms
-            .store(self.clock.monotonic_ms(), Ordering::SeqCst);
-        let last_used_ms = open.last_used_ms.clone();
-        self.open
-            .lock()
-            .unwrap()
-            .insert(start.conversation_id.clone(), open);
+        last_used_ms.store(self.clock.monotonic_ms(), Ordering::SeqCst);
 
         let sessions = self.sessions.clone();
         let clock = self.clock.clone();
         let armed = guard.armed.clone();
+        let completed = guard.completed.clone();
+        let rest = guard.rest.clone();
         let conversation_id = start.conversation_id;
         let events = futures::stream::iter(first_events)
-            .chain(rest)
+            .chain(futures::stream::poll_fn(move |context| {
+                poll_rest(&rest, context)
+            }))
             .filter_map(move |event| {
                 last_used_ms.store(clock.monotonic_ms(), Ordering::SeqCst);
                 let passed = match event {
@@ -502,12 +632,12 @@ impl VendorTurns for ServerVendorTurns {
                         }
                         None
                     }
+                    // The session's last turn is marked when the guard is
+                    // dropped, after the answer is saved.
                     BackendEvent::TurnEnded { ref reason } => {
                         armed.store(false, Ordering::SeqCst);
-                        if *reason == TurnEndReason::Done
-                            && let Err(error) = sessions.turn_completed(&conversation_id, tool)
-                        {
-                            tracing::warn!("a vendor session's last turn was not stored: {error}");
+                        if matches!(reason, TurnEndReason::Done | TurnEndReason::Interrupted) {
+                            completed.store(true, Ordering::SeqCst);
                         }
                         Some(event)
                     }
