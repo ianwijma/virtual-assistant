@@ -110,18 +110,6 @@ the owner.
    Reading: for Claude Code and Codex the test is the tool's own check
    (installed version and signed in), not a chat call.
    (from decision 1809) [ai providers]
-5. In the package "Cloud speech": the Speech page shows the ElevenLabs
-   link only when an ElevenLabs voice is chosen (decision 1831), but the
-   real server lists only the installed local voices, so no ElevenLabs
-   voice can be chosen there yet. How is the link on the Speech page
-   shown "against the real server", as the package's "Done when" asks?
-   Suggested answer: for now the Speech page link is shown on the
-   panel's own preview of the page, and the set-up pane against the real
-   server. Bringing the cloud voices into the server's list of voices is
-   not in the folders of Cloud speech; it is work for the thread that
-   owns the server's speech start-up, and the Speech page link shows on
-   the real server from then on.
-   (from 3. Later) [speech] [admin panel]
 
 ## 1. Now
 

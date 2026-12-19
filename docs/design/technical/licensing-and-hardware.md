@@ -133,6 +133,13 @@ such as ElevenLabs" under the lead text carries the link. In both, the
 words "Referral link" stand after the link, in the small muted text style.
 A badge is not used.
 
+The real server lists only the installed local voices, so no ElevenLabs
+voice can be chosen on the Speech page there yet. For now the Speech page
+link is shown on the admin panel's own preview of the page, and the
+set-up pane against the real server. Bringing the cloud voices into the
+server's list of voices is not part of Cloud speech. The Speech page link
+shows on the real server from then on.
+
 ## Verified and assumed
 
 Verified:
@@ -175,14 +182,3 @@ Assumed:
   The two referral link pull requests (#565, #566) are built with a
   placeholder address in one place and are not merged until the owner
   gives the real one.
-- The Speech page shows the ElevenLabs link only when an ElevenLabs
-  voice is chosen (decision 1831), but the real server lists only the
-  installed local voices, so no ElevenLabs voice can be chosen there
-  yet. How is the link on the Speech page shown "against the real
-  server", as the package's "Done when" asks?
-  Suggested answer: for now the Speech page link is shown on the panel's
-  own preview of the page, and the set-up pane against the real server.
-  Bringing the cloud voices into the server's list of voices is not in
-  the folders of Cloud speech; it is work for the thread that owns the
-  server's speech start-up, and the Speech page link shows on the real
-  server from then on.
