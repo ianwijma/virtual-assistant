@@ -4,10 +4,12 @@
 //! versions/<version>/heem-server   one folder per installed version (and admin/)
 //! versions/current                 link to the folder that runs
 //! versions/previous                link to the folder that ran before
-//! update/pending                   "<new version>\n<old version>\n<database copy file name>", until the new version is ready
-//!                                  (the copy name is empty until the supervisor has made the copy)
-//! update/ready                     the running version, written once the listeners are up
+//! update/pending                   "<new version>\n<old version>\n<database copy file name>\n<phase>", until the new version is ready
+//!                                  (the copy name is empty until the supervisor has made the copy;
+//!                                  the phase is `forward` or `rolling_back`)
+//! update/ready                     the running version, written once the migrations ran
 //! update/rolled-back               the version that could not start, until the admins are told
+//! update/not-installed             the version whose database could not be copied, until the admins are told
 //! ```
 //!
 //! The server and the supervisor read and write these files, and nothing else
@@ -54,6 +56,10 @@ pub fn rolled_back_path(data_dir: &Path) -> PathBuf {
     update_dir(data_dir).join("rolled-back")
 }
 
+pub fn not_installed_path(data_dir: &Path) -> PathBuf {
+    update_dir(data_dir).join("not-installed")
+}
+
 /// The version a link in `versions` points to, as the folder's name.
 pub fn link_version(link: &Path) -> Option<String> {
     let target = std::fs::read_link(link).ok()?;
@@ -94,12 +100,26 @@ pub struct PendingUpdate {
     pub from: String,
     /// The database copy of `from`, once the supervisor has made it.
     pub copy_name: Option<String>,
+    /// Forward, or going back to `from` (a rollback that may be finished again).
+    pub phase: UpdatePhase,
+}
+
+/// How far the pending update is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum UpdatePhase {
+    #[default]
+    Forward,
+    RollingBack,
 }
 
 impl PendingUpdate {
     pub fn to_text(&self) -> String {
+        let phase = match self.phase {
+            UpdatePhase::Forward => "forward",
+            UpdatePhase::RollingBack => "rolling_back",
+        };
         format!(
-            "{}\n{}\n{}\n",
+            "{}\n{}\n{}\n{phase}\n",
             self.target,
             self.from,
             self.copy_name.as_deref().unwrap_or_default()
@@ -114,10 +134,15 @@ impl PendingUpdate {
             .next()
             .filter(|line| !line.is_empty())
             .map(str::to_owned);
+        let phase = match lines.next() {
+            Some("rolling_back") => UpdatePhase::RollingBack,
+            _ => UpdatePhase::Forward,
+        };
         Some(Self {
             target: target.to_owned(),
             from: from.to_owned(),
             copy_name,
+            phase,
         })
     }
 }
@@ -127,7 +152,7 @@ pub fn clear_ready(data_dir: &Path) {
     let _ = std::fs::remove_file(ready_path(data_dir));
 }
 
-/// Once the migrations ran and the listeners are up: say so to the supervisor.
+/// Once the migrations ran: say so to the supervisor.
 pub fn write_ready(data_dir: &Path) {
     if let Err(error) = write_hand_off(&ready_path(data_dir), &super::running_version()) {
         tracing::warn!("cannot tell the supervisor the server is ready: {error}");

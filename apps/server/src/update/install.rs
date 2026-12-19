@@ -12,8 +12,8 @@ use heem_core::ports::PortError;
 use tokio::sync::Notify;
 
 use super::layout::{
-    PROGRAM_NAME, PendingUpdate, current_link, link_version, pending_path, point_link, version_dir,
-    versions_dir, write_hand_off,
+    PROGRAM_NAME, PendingUpdate, UpdatePhase, current_link, link_version, pending_path, point_link,
+    version_dir, versions_dir, write_hand_off,
 };
 use super::running_version;
 use super::service::Installer;
@@ -23,13 +23,16 @@ pub struct ProgramInstaller {
     data_dir: PathBuf,
     /// Told when the server must stop, so the supervisor starts the new version.
     stop_requested: Arc<Notify>,
+    /// The admin panel folder the running server serves, kept with the program.
+    admin_dir: Option<PathBuf>,
 }
 
 impl ProgramInstaller {
-    pub fn new(data_dir: PathBuf, stop_requested: Arc<Notify>) -> Self {
+    pub fn new(data_dir: PathBuf, stop_requested: Arc<Notify>, admin_dir: Option<PathBuf>) -> Self {
         Self {
             data_dir,
             stop_requested,
+            admin_dir,
         }
     }
 
@@ -42,6 +45,7 @@ impl ProgramInstaller {
             target: version.to_owned(),
             from: running,
             copy_name: None,
+            phase: UpdatePhase::Forward,
         };
         write_hand_off(&pending_path(data_dir), &pending.to_text())
     }
@@ -66,8 +70,41 @@ impl ProgramInstaller {
             std::fs::copy(&own, &kept)
                 .map_err(|e| PortError::other(format!("cannot keep the running program: {e}")))?;
         }
+        // The rest of the package, so a rollback gets all of it back.
+        if let Some(admin) = self.admin_dir.as_deref().filter(|dir| dir.is_dir()) {
+            let kept_admin = folder.join("admin");
+            let _ = std::fs::remove_dir_all(&kept_admin);
+            link_or_copy_dir(admin, &kept_admin)
+                .map_err(|e| PortError::other(format!("cannot keep the admin panel: {e}")))?;
+        }
+        if let Some(license) = own.parent().map(|dir| dir.join("LICENSE"))
+            && license.is_file()
+        {
+            let kept_license = folder.join("LICENSE");
+            let _ = std::fs::remove_file(&kept_license);
+            if std::fs::hard_link(&license, &kept_license).is_err() {
+                std::fs::copy(&license, &kept_license)
+                    .map_err(|e| PortError::other(format!("cannot keep the licence: {e}")))?;
+            }
+        }
         point_link(data_dir, &current_link(data_dir), running)
     }
+}
+
+/// Copy a folder with everything in it: a hard link per file, a copy when the
+/// link cannot be made.
+fn link_or_copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            link_or_copy_dir(&entry.path(), &target)?;
+        } else if std::fs::hard_link(entry.path(), &target).is_err() {
+            std::fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
 }
 
 /// Unpack the archive into `versions/<version>/`, replacing what was there.
@@ -96,7 +133,11 @@ fn unpack(data_dir: &Path, version: &str, archive_bytes: &[u8]) -> Result<(), Po
 #[async_trait::async_trait]
 impl Installer for ProgramInstaller {
     async fn apply(&self, version: &str, archive_bytes: Vec<u8>) -> Result<(), PortError> {
-        let installer = ProgramInstaller::new(self.data_dir.clone(), self.stop_requested.clone());
+        let installer = ProgramInstaller::new(
+            self.data_dir.clone(),
+            self.stop_requested.clone(),
+            self.admin_dir.clone(),
+        );
         let version = version.to_owned();
         tokio::task::spawn_blocking(move || installer.install(&version, &archive_bytes))
             .await

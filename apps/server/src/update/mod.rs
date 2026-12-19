@@ -47,9 +47,11 @@ pub fn start_updates(state: &AppState, stop_requested: Arc<Notify>) {
             .set_installer(Arc::new(install::ProgramInstaller::new(
                 state.config.data_dir.clone(),
                 stop_requested,
+                state.config.admin_dir.clone(),
             )));
     }
     state.update.tell_rolled_back();
+    state.update.tell_not_installed();
 }
 
 /// The version the running server reports for updates. In a debug build the

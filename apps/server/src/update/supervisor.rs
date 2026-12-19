@@ -13,8 +13,9 @@ use tokio::process::{Child, Command};
 
 use super::copies::{copies_dir, copy_file_name};
 use super::layout::{
-    PROGRAM_NAME, PendingUpdate, current_link, link_version, pending_path, point_link,
-    previous_link, ready_path, rolled_back_path, version_dir, write_hand_off,
+    PROGRAM_NAME, PendingUpdate, UpdatePhase, current_link, link_version, not_installed_path,
+    pending_path, point_link, previous_link, ready_path, rolled_back_path, version_dir,
+    write_hand_off,
 };
 
 /// How long a new version has to become ready.
@@ -169,8 +170,25 @@ fn reconcile(data_dir: &Path) -> Result<Option<PendingUpdate>, String> {
         let _ = std::fs::remove_file(pending_path(data_dir));
         return Ok(None);
     };
+    // A rollback that stopped half way is finished first, never switched
+    // forward again.
+    if pending.phase == UpdatePhase::RollingBack {
+        roll_back(data_dir)?;
+        return Ok(None);
+    }
     if pending.copy_name.is_none() {
-        pending.copy_name = Some(copy_database(data_dir, &pending.from)?);
+        match copy_database(data_dir, &pending.from) {
+            Ok(name) => pending.copy_name = Some(name),
+            Err(error) => {
+                // Nothing is switched yet: give the update up and keep running
+                // the old version. The version stays offerable.
+                tracing::error!("{} is not installed: {error}", pending.target);
+                write_hand_off(&not_installed_path(data_dir), &pending.target)
+                    .map_err(|e| e.to_string())?;
+                let _ = std::fs::remove_file(pending_path(data_dir));
+                return Ok(None);
+            }
+        }
         write_hand_off(&pending_path(data_dir), &pending.to_text()).map_err(|e| e.to_string())?;
     }
     for (link, version) in [
@@ -262,7 +280,13 @@ async fn wait_until_ready(child: &mut Child, data_dir: &Path, expected: Option<&
 fn roll_back(data_dir: &Path) -> Result<(), String> {
     let pending = std::fs::read_to_string(pending_path(data_dir))
         .map_err(|e| format!("cannot read the pending update: {e}"))?;
-    let pending = PendingUpdate::parse(&pending).ok_or("the pending update is not readable")?;
+    let mut pending = PendingUpdate::parse(&pending).ok_or("the pending update is not readable")?;
+    // From here on every step can be repeated: a stop half way is finished at
+    // the next start.
+    if pending.phase != UpdatePhase::RollingBack {
+        pending.phase = UpdatePhase::RollingBack;
+        write_hand_off(&pending_path(data_dir), &pending.to_text()).map_err(|e| e.to_string())?;
+    }
     let failed_version = pending.target;
     let copy_name = pending.copy_name.unwrap_or_default();
     // Only a plain file name: the file is read from the copies folder.
@@ -289,6 +313,86 @@ fn roll_back(data_dir: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    fn marks(data_dir: &Path) -> Vec<String> {
+        let database = rusqlite::Connection::open(data_dir.join("heem.db")).unwrap();
+        let mut statement = database.prepare("SELECT name FROM marks").unwrap();
+        statement
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    }
+
+    /// A rollback that stopped half way is finished at the next start, and
+    /// never switches forward again.
+    #[test]
+    fn a_rollback_that_stopped_half_way_is_finished() {
+        let folder = tempfile::tempdir().unwrap();
+        let data_dir = folder.path();
+        rusqlite::Connection::open(data_dir.join("heem.db"))
+            .unwrap()
+            .execute_batch("CREATE TABLE marks (name TEXT); INSERT INTO marks VALUES ('old')")
+            .unwrap();
+        let copy_name = copy_database(data_dir, "1.0.0").unwrap();
+        rusqlite::Connection::open(data_dir.join("heem.db"))
+            .unwrap()
+            .execute_batch("INSERT INTO marks VALUES ('new')")
+            .unwrap();
+        std::fs::create_dir_all(version_dir(data_dir, "1.0.0")).unwrap();
+        std::fs::create_dir_all(version_dir(data_dir, "2.0.0")).unwrap();
+        point_link(data_dir, &current_link(data_dir), "2.0.0").unwrap();
+        let pending = PendingUpdate {
+            target: "2.0.0".to_owned(),
+            from: "1.0.0".to_owned(),
+            copy_name: Some(copy_name),
+            phase: UpdatePhase::RollingBack,
+        };
+        write_hand_off(&pending_path(data_dir), &pending.to_text()).unwrap();
+
+        assert_eq!(reconcile(data_dir).unwrap(), None);
+
+        assert_eq!(
+            link_version(&current_link(data_dir)).as_deref(),
+            Some("1.0.0")
+        );
+        assert_eq!(marks(data_dir), ["old"]);
+        assert!(!pending_path(data_dir).exists());
+        assert_eq!(
+            std::fs::read_to_string(rolled_back_path(data_dir)).unwrap(),
+            "2.0.0"
+        );
+    }
+
+    /// A database that cannot be copied gives the update up: no pending, the
+    /// old version stays current, and a note for the admins is left.
+    #[test]
+    fn a_failed_database_copy_gives_the_update_up() {
+        let folder = tempfile::tempdir().unwrap();
+        let data_dir = folder.path();
+        // No heem.db: the copy fails.
+        std::fs::create_dir_all(version_dir(data_dir, "1.0.0")).unwrap();
+        point_link(data_dir, &current_link(data_dir), "1.0.0").unwrap();
+        let pending = PendingUpdate {
+            target: "2.0.0".to_owned(),
+            from: "1.0.0".to_owned(),
+            copy_name: None,
+            phase: UpdatePhase::Forward,
+        };
+        write_hand_off(&pending_path(data_dir), &pending.to_text()).unwrap();
+
+        assert_eq!(reconcile(data_dir).unwrap(), None);
+
+        assert!(!pending_path(data_dir).exists());
+        assert_eq!(
+            link_version(&current_link(data_dir)).as_deref(),
+            Some("1.0.0")
+        );
+        assert_eq!(
+            std::fs::read_to_string(not_installed_path(data_dir)).unwrap(),
+            "2.0.0"
+        );
+    }
+
     /// A target without a program cannot be launched: that counts as a failed
     /// start, and after three the old version runs again.
     #[tokio::test]
@@ -306,6 +410,7 @@ mod tests {
             target: "2.0.0".to_owned(),
             from: "1.0.0".to_owned(),
             copy_name: None,
+            phase: UpdatePhase::Forward,
         };
         write_hand_off(&pending_path(data_dir), &pending.to_text()).unwrap();
 

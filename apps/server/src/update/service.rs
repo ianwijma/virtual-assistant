@@ -17,7 +17,7 @@ use heem_protocol::update::{
 use heem_protocol::{Envelope, Message, MessageIds};
 
 use super::copies::{list_copies, remove_copy, remove_expired};
-use super::layout::rolled_back_path;
+use super::layout::{not_installed_path, rolled_back_path};
 use super::releases::{Release, ReleaseFeed, archive_name};
 use super::running_version;
 use super::signature::verify_archive;
@@ -181,6 +181,35 @@ impl UpdateService {
                     running_version()
                 ),
                 "The database of the earlier version was put back.",
+            );
+        }
+        let _ = std::fs::remove_file(path);
+    }
+
+    /// After the supervisor gave up an update because the database could not
+    /// be copied, tell every admin, then remove the note it left.
+    pub fn tell_not_installed(&self) {
+        let path = not_installed_path(&self.data_dir);
+        let Ok(version) = std::fs::read_to_string(&path) else {
+            return;
+        };
+        let version = version.trim();
+        let admins = match self.identity.list_people() {
+            Ok(people) => people,
+            Err(error) => {
+                tracing::error!("cannot tell the admins the update was not installed: {error}");
+                return;
+            }
+        };
+        for admin in admins
+            .into_iter()
+            .filter(|person| person.role == heem_protocol::people::Role::Admin && !person.removed)
+        {
+            self.notifications.post_to_person_from(
+                admin.id,
+                "update",
+                &format!("Heem {version} was not installed: the database could not be copied"),
+                &format!("You still run {}.", running_version()),
             );
         }
         let _ = std::fs::remove_file(path);

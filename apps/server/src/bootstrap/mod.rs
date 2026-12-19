@@ -202,6 +202,22 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     )
     .map_err(|e| StartError::Database(e.to_string()))?;
 
+    // The migrations ran: say so, then wait until the supervisor has committed
+    // the update (removed `pending`), so no client reaches this version before
+    // it is the one that stays.
+    crate::update::layout::write_ready(&state.config.data_dir);
+    if std::env::var_os("HEEM_SUPERVISED").is_some() {
+        let pending = crate::update::layout::pending_path(&state.config.data_dir);
+        let running = crate::update::running_version();
+        while std::fs::read_to_string(&pending)
+            .ok()
+            .and_then(|text| crate::update::layout::PendingUpdate::parse(&text))
+            .is_some_and(|update| update.target == running)
+        {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
     load_notification_settings(&state);
     load_voice_settings(&state);
     let stop_requested = Arc::new(Notify::new());
@@ -266,7 +282,6 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     }
 
     tracing::info!("HTTPS on {https_addr}, HTTP on {http_addr}");
-    crate::update::layout::write_ready(&state.config.data_dir);
     Ok(RunningServer {
         stop_requested,
         https_addr,
