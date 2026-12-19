@@ -39,7 +39,9 @@ fn io_error(error: std::io::Error) -> PortError {
 impl DeviceStore {
     /// Keep a picture of the assigned gallery, replacing the one kept before.
     /// Nothing is kept once the sign-in is gone or is not the `generation` the
-    /// work started for. `Ok(false)` then.
+    /// work started for, or when `still_wanted` says the picture left the
+    /// gallery. `Ok(false)` then. The check and the publication of the file
+    /// happen under the store lock, the one pruning takes too.
     pub fn keep_wallpaper_picture(
         &self,
         generation: Option<&SignedInGeneration>,
@@ -47,6 +49,7 @@ impl DeviceStore {
         picture_id: &str,
         media_type: &str,
         picture_bytes: &[u8],
+        still_wanted: impl FnOnce() -> bool,
     ) -> Result<bool, PortError> {
         if !is_token(picture_id) {
             return Err(PortError::other("wallpaper picture: not an id"));
@@ -62,14 +65,19 @@ impl DeviceStore {
         let written = (|| {
             let mut file = private_file(&temp_path)?;
             file.write_all(picture_bytes)?;
-            file.sync_all()?;
-            std::fs::rename(&temp_path, self.wallpapers_folder.join(&file_name))
+            file.sync_all()
         })();
         if let Err(error) = written {
             let _ = std::fs::remove_file(&temp_path);
             return Err(io_error(error));
         }
-        let connection = self.lock()?;
+        let connection = match self.lock() {
+            Ok(connection) => connection,
+            Err(error) => {
+                let _ = std::fs::remove_file(&temp_path);
+                return Err(error);
+            }
+        };
         let signed_in: bool = connection
             .query_row("SELECT EXISTS (SELECT 1 FROM kept_sign_in)", [], |row| {
                 row.get(0)
@@ -85,10 +93,14 @@ impl DeviceStore {
             .map_err(port_error)?;
         let same = now_kept.as_ref().map(|(device, at)| (device.as_str(), *at))
             == generation.map(|kept| (kept.device.0.as_str(), kept.signed_in_at_ms));
-        if !signed_in || !same {
-            drop(connection);
-            let _ = std::fs::remove_file(self.wallpapers_folder.join(&file_name));
+        if !signed_in || !same || !still_wanted() {
+            let _ = std::fs::remove_file(&temp_path);
             return Ok(false);
+        }
+        // Published only now, with the checks passed and the lock still held.
+        if let Err(error) = std::fs::rename(&temp_path, self.wallpapers_folder.join(&file_name)) {
+            let _ = std::fs::remove_file(&temp_path);
+            return Err(io_error(error));
         }
         connection
             .execute(
@@ -141,11 +153,24 @@ impl DeviceStore {
 
     /// Drop every kept picture that is not in `wanted`, with its file.
     pub fn drop_wallpaper_pictures_except(&self, wanted: &[String]) -> Result<(), PortError> {
-        for picture_id in self.kept_wallpaper_picture_ids()? {
+        // One lock for the whole prune, so a picture is not published between
+        // the listing and the delete.
+        let connection = self.lock()?;
+        let kept: Vec<String> = {
+            let mut statement = connection
+                .prepare("SELECT picture_id FROM device_wallpaper_pictures")
+                .map_err(port_error)?;
+            statement
+                .query_map([], |row| row.get(0))
+                .map_err(port_error)?
+                .collect::<Result<_, _>>()
+                .map_err(port_error)?
+        };
+        for picture_id in kept {
             if wanted.contains(&picture_id) {
                 continue;
             }
-            self.lock()?
+            connection
                 .execute(
                     "DELETE FROM device_wallpaper_pictures WHERE picture_id = ?1",
                     params![picture_id],
