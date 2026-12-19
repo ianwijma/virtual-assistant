@@ -192,6 +192,35 @@ async fn an_install_records_the_tool_and_a_wrong_checksum_fails_it() {
     assert_eq!(state.installed_version, None);
 }
 
+/// A status check on a tool whose home folder is missing leaves a private one,
+/// also when the tool makes the folder itself, with the umask, as Claude Code does.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_status_check_leaves_a_private_home_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    let program =
+        b"#!/bin/sh\nmkdir -p -m 0775 \"$CLAUDE_CONFIG_DIR\"\necho '{\"loggedIn\":false}'\n";
+    let (tools, _replies, data_dir) = build_tools(fake_source(
+        program,
+        sha256_hex(program),
+        Packaging::Program,
+    ));
+    let tool = VendorToolName::ClaudeCode;
+    let (release, _) = tools.begin_install(tool, false).unwrap();
+    tools
+        .finish_install(tool, release, CONNECTION)
+        .await
+        .unwrap();
+    let home = data_dir.path().join("tools/claude_code/home");
+    std::fs::remove_dir_all(&home).unwrap();
+
+    tools.refresh_sign_in(tool).await.unwrap();
+
+    let mode = std::fs::metadata(&home).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o700);
+    assert!(crate::files::create_private_dir(&home).is_ok());
+}
+
 #[tokio::test]
 async fn a_failing_database_write_leaves_the_install_retryable() {
     let program = b"#!/bin/sh\nexit 1\n";
