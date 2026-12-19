@@ -234,7 +234,8 @@ Status: agreed.
   recommends others.** See
   [speech to text](../technical/voice/speech-to-text.md) and
   [text to speech](../technical/voice/text-to-speech.md).
-- **A referral link is marked as one, next to the link.** See
+- **A referral link is marked as one: the words "Referral link" after the
+  link, in the small muted text style.** See
   [licensing](../technical/licensing-and-hardware.md#referral-links).
 - **An admin is told that an update is ready,** and can accept it or skip
   this version. See
