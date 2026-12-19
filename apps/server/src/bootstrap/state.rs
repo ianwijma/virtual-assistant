@@ -53,6 +53,8 @@ use crate::settings::{DeviceAccessOwners, SettingsService};
 use crate::summoning::{SqliteSummoningLog, Summoner};
 use crate::timers::{TableCopyHolders, TimerService, TimersEventLog};
 use crate::vault::Vault;
+use crate::vendor_tools::VendorTools;
+use crate::vendor_tools::install::HttpReleaseSource;
 use crate::wallpapers::{WallpaperService, WallpapersEventLog};
 
 /// The server's shared state. Clones share everything. Later parts add their
@@ -122,6 +124,8 @@ pub struct AppState {
     pub admin_logs: Arc<AdminLogs>,
     /// The wallpaper galleries and the pictures.
     pub wallpapers: Arc<WallpaperService>,
+    /// The vendors' AI tools: installing them and signing in.
+    pub vendor_tools: Arc<VendorTools>,
     /// Notifications and their routing.
     pub notifications: Arc<NotificationService>,
     /// The newest layout of each screen.
@@ -334,6 +338,13 @@ impl AppState {
             clock.clone(),
             config.data_dir.clone(),
         ));
+        let vendor_tools = Arc::new(VendorTools::new(
+            database.clone(),
+            connections.clone(),
+            clock.clone(),
+            Arc::new(HttpReleaseSource::new()),
+            config.data_dir.clone(),
+        ));
         let summoning_log = Arc::new(SqliteSummoningLog::new(database.clone()));
         let summoner = Arc::new(Mutex::new(build_summoner(
             clock.clone(),
@@ -370,6 +381,7 @@ impl AppState {
             access_log,
             admin_logs,
             wallpapers,
+            vendor_tools,
             voice_store,
             wrong_match_log,
             speaker_reports,

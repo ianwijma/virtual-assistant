@@ -11,6 +11,7 @@ async-imap = { workspace = true }
 async-trait = { workspace = true }
 axum = { workspace = true }
 axum-server = { workspace = true }
+flate2 = { workspace = true }
 futures = { workspace = true }
 getrandom = { workspace = true }
 heem-ai = { workspace = true }
@@ -36,6 +37,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 socket2 = { workspace = true }
+tar = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true }
 tokio-rustls = { workspace = true }
