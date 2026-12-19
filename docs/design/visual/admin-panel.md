@@ -97,7 +97,8 @@ Status: agreed.
   time", two time fields "Dark from" and "Light from" (with no hours
   stored, the page starts with dark from 21:00 and light from 07:00); in "Cards and
   figure" a row "Conversation closes after" in seconds (30 by default,
-  following the household); and "Pinned areas" as drawn in the agreed
+  following the household); a "Kiosk mode" switch, which when switched
+  off makes the tablet leave kiosk mode (work for the admin area); and "Pinned areas" as drawn in the agreed
   mockup ([admin.html](mockups/admin.html), Kitchen tablet). The wallpaper
   gallery is set by the wallpapers package.
 - **The page of a person holds** their name, photo, email address, role,

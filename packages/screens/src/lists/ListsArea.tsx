@@ -24,7 +24,7 @@ export type ListsAreaProps = {
   now: number;
   widthClass: WidthClass;
   /** Pin list was chosen: the caller puts the list on the bar. */
-  onPin: (listId: string) => void;
+  onPin?: (listId: string) => void;
   /** A list to open at first, for a pinned list or a list notice. */
   openListId?: string;
   /** Whether the page reaches home. "Send to a device" is dimmed without it. */
@@ -148,7 +148,7 @@ export function ListsArea({
           list_kind: list.list_kind === "note" ? "checklist" : "note",
         })
       }
-      onPin={() => onPin(list.list_id)}
+      onPin={onPin ? () => onPin(list.list_id) : undefined}
       onMakePrivate={() =>
         write("device_copy.list_make_private", { list_id: list.list_id })
       }

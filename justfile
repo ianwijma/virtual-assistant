@@ -90,6 +90,15 @@ android-voice-proof:
 phone-screens-proof:
     SCENARIO=phone-screens scripts/android-voice-proof.sh
 
+# The proof of the household tablet: a tablet emulator (AVD=heem-tablet, made
+# when missing) with the real app as the device owner, paired as a Household
+# device and approved by an admin, against a real server: kiosk mode, the idle
+# screen with its glance bars and wallpaper, dark by the hours, the wake word,
+# the chip and the wrong-match touch. Shots and clauses go to
+# target/household-tablet-proof/<PROOF_LABEL>/evidence. APK=<path> uses a prebuilt APK.
+household-tablet-proof:
+    scripts/household-tablet-proof.sh
+
 # Sign in to the built admin panel on a real server, in a browser.
 # Other browser versions on the machine are left alone (no clean-up).
 e2e: wasm-bundle

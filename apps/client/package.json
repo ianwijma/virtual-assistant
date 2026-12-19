@@ -7,7 +7,7 @@
   "scripts": {
     "wasm": "bun run --filter @heem/figure-view wasm:build",
     "dev": "bun run wasm && vite",
-    "build": "bun run wasm && vite build",
+    "build": "bun run wasm && vite build --mode ${HEEM_VITE_MODE:-production}",
     "tauri": "tauri",
     "typecheck": "tsc -p .",
     "test": "vitest run"
@@ -28,10 +28,13 @@
   "devDependencies": {
     "@tailwindcss/vite": "catalog:",
     "@tauri-apps/cli": "catalog:",
+    "@testing-library/dom": "catalog:",
+    "@testing-library/react": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@types/three": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "jsdom": "catalog:",
     "tailwindcss": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

@@ -4,9 +4,13 @@ import { useSyncExternalStore } from "react";
 export type SessionFacts = {
   /** The signed-in person, from `session.welcome`. */
   personId?: string;
+  /** This device's id, from `session.welcome` or the kept identity. */
+  deviceId?: string;
   /** The first assistant of `assistants.assigned`. */
   assistantId?: string;
   assistantName?: string;
+  /** Every assistant of `assistants.assigned`, in the server's order. */
+  assistants?: { assistantId: string; name: string }[];
   /** A signed-in session is open: from `session.welcome` to `session.connect_failed`. */
   signedIn: boolean;
 };
@@ -40,6 +44,7 @@ export function watchSession(bridge: Bridge): SessionStore {
   bridge.on("device_copy.identity", (body) =>
     update((current) => ({
       ...current,
+      deviceId: current.deviceId ?? body.device_id,
       personId: current.personId ?? body.person_id,
       assistantId: current.assistantId ?? body.assistant_id,
     })),
@@ -50,6 +55,7 @@ export function watchSession(bridge: Bridge): SessionStore {
       // A household device has no person: the live welcome replaces any
       // kept person, and a device ID is what marks the session signed in.
       personId: body.person,
+      deviceId: body.device ?? current.deviceId,
       signedIn: body.device !== undefined,
     })),
   );
@@ -73,6 +79,10 @@ export function watchSession(bridge: Bridge): SessionStore {
       ...current,
       assistantId: first.assistant,
       assistantName: first.name,
+      assistants: body.assistants.map((entry) => ({
+        assistantId: entry.assistant,
+        name: entry.name,
+      })),
     }));
   });
   bridge.send("device_copy.identity_read", {});

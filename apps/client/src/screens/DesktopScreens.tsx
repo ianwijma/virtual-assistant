@@ -26,10 +26,11 @@ import {
 import {
   type AllAreasLink,
   Avatar,
+  type ChatTextSize,
   type SideBarPerson,
   type TabArea,
 } from "@heem/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "./AssistantFigure";
 import {
@@ -59,7 +60,30 @@ export type DesktopScreensProps = {
   onOpenKeyChange?: (key: string) => void;
   /** Tiles after the areas in the all-areas sheet (narrow only). */
   links?: AllAreasLink[];
+  /** A chip beside the assistant's name on the assistant screen (wide). */
+  speakerChip?: ReactNode;
+  /** The written "Tap or say Hey" line on the assistant screen. Default true. */
+  wakeHintShown?: boolean;
+  /**
+   * A household tablet: the side bar has no pencil to change the pinned four
+   * and no person at its foot. Default false.
+   */
+  householdDevice?: boolean;
+  /**
+   * A conversation is open that this screen did not start (a wake-word turn):
+   * the assistant opens on the stage with the transcript column, Mute and End.
+   */
+  conversationOpen?: boolean;
+  /** The assistant to show and call, when it is not the first assigned one. */
+  assistant?: { assistantId: string; name: string };
+  /** Called whenever a call that a button started begins or ends. */
+  onButtonCallChange?: (callOn: boolean) => void;
+  /** The size of the text in the Chat area. Left out: medium. */
+  chatTextSize?: ChatTextSize;
 };
+
+/** The four of a household tablet with none saved: the assistant, Lists, Timeline and Chat. */
+const householdBarKeys = ["assistant", "lists", "timeline", "chat"];
 
 const accents = [
   "tide",
@@ -89,6 +113,13 @@ export function DesktopScreens({
   onSheetOpenChange,
   onOpenKeyChange,
   links,
+  speakerChip,
+  wakeHintShown,
+  householdDevice = false,
+  conversationOpen = false,
+  assistant,
+  onButtonCallChange,
+  chatTextSize,
 }: DesktopScreensProps) {
   const [openKey, setOpenKey] = useState(startArea);
   useEffect(() => onOpenKeyChange?.(openKey), [openKey, onOpenKeyChange]);
@@ -97,7 +128,10 @@ export function DesktopScreens({
     if (areaRequest) setOpenKey(areaRequest.key);
   }, [areaRequest]);
   // The four on the bar: read from the `pinned_areas` setting, saved on change.
-  const [savedBarKeys, changeBar] = usePinnedAreas(bridge);
+  const [savedBarKeys, changeBar] = usePinnedAreas(
+    bridge,
+    householdDevice ? householdBarKeys : undefined,
+  );
   const { lists, loaded: listsLoaded } = useListsCopy(bridge);
   // A list that is gone falls back to the default of its place.
   const barKeys = useMemo(
@@ -106,9 +140,10 @@ export function DesktopScreens({
         ? resolveBarKeys(
             savedBarKeys,
             new Set(lists.map((entry) => entry.list_id)),
+            householdDevice ? householdBarKeys : undefined,
           )
         : savedBarKeys,
-    [savedBarKeys, lists, listsLoaded],
+    [savedBarKeys, lists, listsLoaded, householdDevice],
   );
   // The areas of the app, and a slot for each list on the bar.
   const listIcon = screenAreas.find((area) => area.key === "lists")?.icon;
@@ -131,11 +166,15 @@ export function DesktopScreens({
   const [now, setNow] = useState(Date.now());
   const [assistantChat, setAssistantChat] = useState(false);
   const [captionsOn, setCaptionsOn] = useState(false);
+  // The mute and the transcript column of a conversation this screen did not
+  // start. Each conversation begins unmuted, with the column shown.
+  const [turnMuted, setTurnMuted] = useState(false);
+  const [turnChatShown, setTurnChatShown] = useState(true);
   const widthClass = useWidthClass();
 
   const session = useSession(bridge);
-  const assistantId = session.assistantId ?? "";
-  const assistantName = session.assistantName ?? "Assistant";
+  const assistantId = assistant?.assistantId ?? session.assistantId ?? "";
+  const assistantName = assistant?.name ?? session.assistantName ?? "Assistant";
   const notifications = useNotifications(bridge);
   const copyCode = useCopyCode(bridge, session.signedIn);
   const conversation = useConversation(bridge, assistantId);
@@ -150,6 +189,41 @@ export function DesktopScreens({
     onEnd: () => bridge.send("call.end", {}),
   });
   const resetCall = call.reset;
+  const buttonCallOn = call.callOn;
+  useEffect(() => {
+    onButtonCallChange?.(buttonCallOn);
+    // A screen that goes away takes no call with it that it still reports.
+    return () => onButtonCallChange?.(false);
+  }, [buttonCallOn, onButtonCallChange]);
+  // Mute, the transcript column and End of the call, or of a conversation
+  // this screen did not start (a wake-word turn): the server takes the same
+  // messages for both.
+  const live = call.callOn || conversationOpen;
+  const muted = call.callOn ? call.muted : turnMuted;
+  const chatOpen = call.callOn ? call.chatShown : turnChatShown;
+  const toggleMute = () => {
+    if (call.callOn) {
+      call.toggleMute();
+      return;
+    }
+    setTurnMuted(!turnMuted);
+    bridge.send("call.mute", { muted: !turnMuted });
+  };
+  const toggleChat = () => {
+    if (call.callOn) call.toggleChat();
+    else setTurnChatShown(!turnChatShown);
+  };
+  const endConversation = () => {
+    if (call.callOn) call.endCall();
+    else bridge.send("call.end", {});
+  };
+  // A conversation opens on the stage, unmuted, with its column shown.
+  useEffect(() => {
+    if (!conversationOpen) return;
+    setTurnMuted(false);
+    setTurnChatShown(true);
+    setOpenKey("assistant");
+  }, [conversationOpen]);
   // The server refused the start, or the call is gone with the session: drop
   // the local call too.
   useEffect(() => {
@@ -206,8 +280,8 @@ export function DesktopScreens({
   // Whether the chat's text of the reply is on the page, to time its tags by.
   // The narrow call screen only has captions, and the narrow assistant none.
   const replyTextShown =
-    call.callOn && openKey === "assistant" && widthClass !== "narrow"
-      ? call.chatShown
+    live && openKey === "assistant" && widthClass !== "narrow"
+      ? chatOpen
       : widthClass !== "narrow" && assistantChat;
   // The newest assistant line of the committed transcript, in code points as
   // the server counts them.
@@ -227,7 +301,7 @@ export function DesktopScreens({
       shownReply={shownReply}
     />
   );
-  const callState: "listening" | "speaking" | "thinking" | "muted" = call.muted
+  const callState: "listening" | "speaking" | "thinking" | "muted" = muted
     ? "muted"
     : conversation.deviceState === "speaking"
       ? "speaking"
@@ -245,27 +319,27 @@ export function DesktopScreens({
     figure,
     state: callState,
     time,
-    person: callPerson,
-    muted: call.muted,
-    onMute: call.toggleMute,
-    onEnd: call.endCall,
+    // A household tablet has no person of its own: the chip comes from the voice.
+    person: householdDevice ? undefined : callPerson,
+    muted,
+    onMute: toggleMute,
+    onEnd: endConversation,
     captionsOn,
     onToggleCaptions: () => setCaptionsOn((on) => !on),
   } as const;
-  const foldedCall = call.callOn
+  const foldedCall = live
     ? {
         face: <div className="size-11 rounded-full bg-accent-soft" />,
         name: assistantName,
         state: callState,
         onUnfold: () => setOpenKey("assistant"),
-        onMute: call.toggleMute,
-        onEnd: call.endCall,
+        onMute: toggleMute,
+        onEnd: endConversation,
       }
     : undefined;
 
   const open = screenAreas.find((area) => area.key === openKey);
-  const stageOn =
-    call.callOn && openKey === "assistant" && widthClass !== "narrow";
+  const stageOn = live && openKey === "assistant" && widthClass !== "narrow";
 
   const onOpen = (key: string) => {
     if (key === "settings" && onOpenSettings) {
@@ -279,9 +353,11 @@ export function DesktopScreens({
     return (
       <StageScreen
         {...callProps}
-        onChat={call.toggleChat}
-        chatShown={call.chatShown}
+        onChat={toggleChat}
+        chatShown={chatOpen}
+        speakerChip={speakerChip}
         entries={conversation.entries}
+        textSize={chatTextSize}
         onSend={conversation.sendTyped}
       />
     );
@@ -300,7 +376,8 @@ export function DesktopScreens({
       links={links}
       widthClass={widthClass}
       dotKeys={hasUnseen(notifications, personId) ? ["overview"] : []}
-      person={sidePerson}
+      person={householdDevice ? undefined : sidePerson}
+      pinsChangeable={!householdDevice}
     >
       {openKey === "overview" ? (
         <OverviewScreen
@@ -310,6 +387,7 @@ export function DesktopScreens({
           widthClass={widthClass}
           personId={personId}
           now={now}
+          settledShown={!householdDevice}
           onAcknowledge={(id) => sendActed(bridge, id, acknowledgeAction)}
           onSnooze={(id) => sendActed(bridge, id, snoozeAction)}
           onSettle={(id) => sendActed(bridge, id, settleAction)}
@@ -325,7 +403,7 @@ export function DesktopScreens({
       ) : openKey === "timeline" ? (
         <TimelineScreen entries={entries} widthClass={widthClass} now={now} />
       ) : openKey === "assistant" ? (
-        call.callOn && widthClass === "narrow" ? (
+        live && widthClass === "narrow" ? (
           <CallScreen {...callProps} onChat={() => setOpenKey("chat")} />
         ) : (
           <AssistantScreen
@@ -340,6 +418,8 @@ export function DesktopScreens({
             onToggleChat={() => setAssistantChat((shown) => !shown)}
             entries={conversation.entries}
             onSend={conversation.sendTyped}
+            speakerChip={speakerChip}
+            wakeHintShown={wakeHintShown}
           />
         )
       ) : openKey === "chat" ? (
@@ -352,6 +432,7 @@ export function DesktopScreens({
           onSend={conversation.sendTyped}
           onCall={session.signedIn ? startCall : undefined}
           foldedCall={foldedCall}
+          textSize={chatTextSize}
         />
       ) : openKey === "lists" || listIdOfSlotKey(openKey) !== undefined ? (
         <ListsArea
@@ -361,8 +442,11 @@ export function DesktopScreens({
           widthClass={widthClass}
           openListId={listIdOfSlotKey(openKey)}
           connected={session.signedIn}
-          onPin={(listId) =>
-            setPinRequest({ key: listSlotKey(listId), at: Date.now() })
+          onPin={
+            householdDevice
+              ? undefined
+              : (listId) =>
+                  setPinRequest({ key: listSlotKey(listId), at: Date.now() })
           }
         />
       ) : openKey === "timers" ? (

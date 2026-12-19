@@ -47,6 +47,11 @@ export type AppLayoutProps = {
   links?: AllAreasLink[];
   /** The signed-in person, at the foot of the side bar and the rail. */
   person?: SideBarPerson;
+  /**
+   * Whether the side bar shows the pencil that changes the pinned four.
+   * Default true. A household tablet has none: an admin sets its four.
+   */
+  pinsChangeable?: boolean;
   /** The open area's page. */
   children: ReactNode;
 };
@@ -73,6 +78,7 @@ export function AppLayout({
   onSheetOpenChange,
   links,
   person,
+  pinsChangeable = true,
   children,
 }: AppLayoutProps) {
   const measured = useWidthClass();
@@ -88,12 +94,12 @@ export function AppLayout({
   // A key waiting for the person to touch the slot it takes.
   const [pendingKey, setPendingKey] = useState<string | undefined>();
   useEffect(() => {
-    if (!pinRequest) return;
+    if (!pinRequest || !pinsChangeable) return;
     setPendingKey(pinRequest.key);
     setChosenSlot(1);
     setEditing(true);
     setSheetOpen(true);
-  }, [pinRequest]);
+  }, [pinRequest, pinsChangeable]);
   const chooseSlot = (slot: number) => {
     setChosenSlot(slot);
     if (pendingKey === undefined) return;
@@ -205,11 +211,13 @@ export function AppLayout({
             label: "Pinned",
             entries: barAreas.map(entryOf),
             lineAfter: true,
-            editLabel: "Change the four",
-            onEdit: () => {
-              setChosenSlot(1);
-              setEditing(true);
-            },
+            editLabel: pinsChangeable ? "Change the four" : undefined,
+            onEdit: pinsChangeable
+              ? () => {
+                  setChosenSlot(1);
+                  setEditing(true);
+                }
+              : undefined,
             editing,
             onDone: stopEditing,
             chosenSlot,

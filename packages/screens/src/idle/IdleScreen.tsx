@@ -1,0 +1,161 @@
+import { type GlanceBarProps, IdleShelf, type ShelfAssistant } from "@heem/ui";
+import { type ReactNode, useEffect, useState } from "react";
+import type { IdleDarkness, NightScreen } from "./darkness";
+
+/** How often the clock moves a little, to protect the screen. Not set by the design. */
+export const clockShiftIntervalMs = 5 * 60 * 1000;
+
+/** The places the clock moves between, in px from its home. Not set by the design. */
+export const clockShiftOffsets: ReadonlyArray<{ x: number; y: number }> = [
+  { x: 0, y: 0 },
+  { x: 6, y: 4 },
+  { x: 12, y: 0 },
+  { x: 6, y: -4 },
+];
+
+/** How much of the photo shows at each step of the dark. */
+const photoOpacity: Record<IdleDarkness, number> = {
+  day: 1,
+  dusk: 0.7,
+  night: 0.3,
+  dark: 0,
+};
+
+/** The clock is always shown; at the darkest it is dim. */
+const clockOpacity: Record<IdleDarkness, number> = {
+  day: 1,
+  dusk: 0.9,
+  night: 0.7,
+  dark: 0.45,
+};
+
+const figureOpacity: Record<IdleDarkness, number> = {
+  day: 1,
+  dusk: 1,
+  night: 0.5,
+  dark: 0,
+};
+
+export type IdleScreenProps = {
+  /** The wallpaper, such as a family photo. Without one, a plain ground. */
+  wallpaperUrl?: string;
+  /** The time the clock shows. The client updates it. */
+  now: Date;
+  /** The glance bars, the most pressing first. */
+  bars: GlanceBarProps[];
+  /** The whole figure of the assistant that is shown. It sleeps by the darkness. */
+  figure: ReactNode;
+  /** One for each assistant: the shelf shows dots when there are several. */
+  assistants?: ShelfAssistant[];
+  activeAssistant?: number;
+  onSelectAssistant?: (index: number) => void;
+  /** How dark it is now. With `figure_asleep` the client never passes "dark". */
+  darkness: IdleDarkness;
+  /** Which night screen is set: the clock alone, or the figure asleep. */
+  nightScreen: NightScreen;
+  /** A touch anywhere on the idle screen. */
+  onTouch: () => void;
+};
+
+const timeFormat = new Intl.DateTimeFormat(undefined, {
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const dateFormat = new Intl.DateTimeFormat(undefined, {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+});
+
+/**
+ * The household tablet's idle screen: the wallpaper, a large clock at the
+ * top left, the figure standing on the glass shelf at the bottom and the
+ * glance bars in the shelf. One screen whose parts fade as the room darkens.
+ * No hint of how to call the assistant is written on it.
+ */
+export function IdleScreen({
+  wallpaperUrl,
+  now,
+  bars,
+  figure,
+  assistants = [],
+  activeAssistant = 0,
+  onSelectAssistant,
+  darkness,
+  nightScreen,
+  onTouch,
+}: IdleScreenProps) {
+  const [shiftIndex, setShiftIndex] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(
+      () => setShiftIndex((index) => (index + 1) % clockShiftOffsets.length),
+      clockShiftIntervalMs,
+    );
+    return () => clearInterval(timer);
+  }, []);
+  const shift = clockShiftOffsets[shiftIndex] ?? clockShiftOffsets[0];
+  // `figure_asleep` stops at night: the screen is never fully black.
+  const shown: IdleDarkness =
+    nightScreen === "figure_asleep" && darkness === "dark" ? "night" : darkness;
+
+  return (
+    <div
+      data-darkness={shown}
+      // Black behind the photo, and the dark scheme for the text at night.
+      className={`absolute inset-[0px] overflow-hidden text-text ${
+        shown === "night" || shown === "dark" ? "dark" : ""
+      }`}
+      style={{ backgroundColor: "#000" }}
+    >
+      {/* A touch anywhere shows the areas. It is the lowest layer: the other
+          layers let touches through, except the buttons of the shelf (dots, bars, Stop). */}
+      <button
+        type="button"
+        aria-label="Show the areas"
+        onClick={onTouch}
+        className="absolute inset-[0px] cursor-pointer border-0 bg-transparent p-0"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-[0px] bg-cover bg-center transition-opacity duration-slow ease-standard"
+        style={{
+          backgroundImage: wallpaperUrl ? `url("${wallpaperUrl}")` : undefined,
+          backgroundColor: wallpaperUrl ? undefined : "var(--bg)",
+          opacity: photoOpacity[shown],
+        }}
+      />
+      <div
+        className="pointer-events-none absolute top-[var(--s-8)] left-[var(--s-12)] flex flex-col transition-[opacity,transform] duration-slow ease-standard"
+        style={{
+          opacity: clockOpacity[shown],
+          transform: `translate(${shift.x}px, ${shift.y}px)`,
+        }}
+      >
+        <time dateTime={now.toISOString()} className="type-display-xl">
+          {timeFormat.format(now)}
+        </time>
+        <span className="type-title text-text-2">{dateFormat.format(now)}</span>
+      </div>
+      <div
+        className="pointer-events-none absolute bottom-[calc(var(--s-3)+var(--s-16)*2)] left-[var(--s-6)] flex transition-opacity duration-slow ease-standard"
+        style={{ opacity: figureOpacity[shown] }}
+      >
+        {figure}
+      </div>
+      <IdleShelf
+        // A bar with no action of its own passes the touch on: the areas open.
+        bars={bars.map((bar) => ({
+          ...bar,
+          onOpen: bar.onOpen ?? onTouch,
+        }))}
+        assistants={assistants}
+        activeAssistant={activeAssistant}
+        onSelectAssistant={onSelectAssistant}
+        room={shown}
+        // Inert shelf space lets a touch through to the idle action; the dots,
+        // the bars and Stop are buttons and stay interactive.
+        className="pointer-events-none absolute right-[var(--s-6)] bottom-[var(--s-6)] left-[var(--s-6)] [&_button]:pointer-events-auto"
+      />
+    </div>
+  );
+}
