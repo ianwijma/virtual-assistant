@@ -80,10 +80,11 @@ async fn fetch_and_place(
             .map_err(|error| format!("the files could not be unpacked: {error}"))??;
     }
     let (staged, models_dir) = (staged.clone(), models_dir.to_path_buf());
+    let replaced = work.join("replaced");
     let installed_path = model.installed_path.clone();
     let required = required_files(model);
     tokio::task::spawn_blocking(move || {
-        place_staged(&staged, &models_dir, &installed_path, &required)
+        place_staged(&staged, &replaced, &models_dir, &installed_path, &required)
     })
     .await
     .map_err(|error| format!("the files could not be put in place: {error}"))?
@@ -185,10 +186,24 @@ fn unpack_tar_bz2(archive: &Path, staged: &Path) -> Result<(), String> {
 }
 
 /// Move the staged files into the models folder, when every file the model
-/// needs (`required`) is staged. The file or folder of `installed_path` comes
-/// last, and a folder moves whole, so a model is never in place half done.
-fn place_staged(
+/// needs (`required`) is staged.
+///
+/// A file or folder of the model that is in place already is not trusted: it
+/// may be old or half written. So in three steps:
+///
+/// 1. Everything of the model that is in place moves out to `replaced`, the
+///    file or folder of `installed_path` first. Once that one is gone the
+///    model no longer counts as installed.
+/// 2. The other staged files move in. There is no old file left beside them.
+/// 3. The file or folder of `installed_path` moves in last, in one move. It is
+///    a file `required` names, or a folder that holds the files it names.
+///
+/// A stop at any point leaves the model as it was (before the first move), or
+/// not installed (between the first move and the last), or installed with only
+/// new files (after the last). Never old and new files together.
+pub(super) fn place_staged(
     staged: &Path,
+    replaced: &Path,
     models_dir: &Path,
     installed_path: &str,
     required: &[String],
@@ -206,20 +221,28 @@ fn place_staged(
     }
     let mut others = Vec::new();
     collect_files(staged, Path::new(""), &installed, &mut others)?;
-    for relative in others {
-        let target = models_dir.join(&relative);
+    // Step 1: out of the way, `installed_path` first.
+    for relative in std::iter::once(&installed).chain(&others) {
+        let existing = models_dir.join(relative);
+        if existing.symlink_metadata().is_err() {
+            continue;
+        }
+        let moved_out = replaced.join(relative);
+        make_parent(&moved_out)?;
+        std::fs::rename(&existing, &moved_out)
+            .map_err(|error| format!("an earlier copy could not be moved away: {error}"))?;
+    }
+    // Step 2: the other files.
+    for relative in &others {
+        let target = models_dir.join(relative);
         make_parent(&target)?;
-        std::fs::rename(staged.join(&relative), &target)
+        std::fs::rename(staged.join(relative), &target)
             .map_err(|error| format!("a file could not be put in place: {error}"))?;
     }
-    let source = staged.join(&installed);
+    // Step 3: `installed_path`, last.
     let target = models_dir.join(&installed);
     make_parent(&target)?;
-    if source.is_dir() && target.is_dir() {
-        std::fs::remove_dir_all(&target)
-            .map_err(|error| format!("an earlier copy could not be removed: {error}"))?;
-    }
-    std::fs::rename(&source, &target)
+    std::fs::rename(staged.join(&installed), &target)
         .map_err(|error| format!("the model could not be put in place: {error}"))
 }
 

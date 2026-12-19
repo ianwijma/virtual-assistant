@@ -300,6 +300,42 @@ async fn a_model_with_a_file_missing_is_not_installed_and_is_downloaded_again() 
 }
 
 #[test]
+fn a_repair_that_stops_midway_leaves_the_model_not_installed() {
+    let folder = tempfile::tempdir().unwrap();
+    let write = |path: &str, bytes: &[u8]| {
+        let path = folder.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    };
+    // In place: an old voice that was never checked, and no settings file.
+    // `extra` is a file where the new files need a folder, so placing stops
+    // after the old voice has moved out and before every file is in.
+    write("models/piper/voice.onnx", b"the old voice");
+    write("models/extra", b"a file, not a folder");
+    write("work/staged/piper/voice.onnx", VOICE);
+    write("work/staged/piper/voice.onnx.json", VOICE_SETTINGS);
+    write("work/staged/extra/readme.txt", b"a note");
+    let required = [
+        "piper/voice.onnx".to_string(),
+        "piper/voice.onnx.json".to_string(),
+    ];
+
+    let result = super::download::place_staged(
+        &folder.path().join("work/staged"),
+        &folder.path().join("work/replaced"),
+        &folder.path().join("models"),
+        "piper/voice.onnx",
+        &required,
+    );
+
+    assert!(result.is_err());
+    // The old voice is not there beside a new settings file: not installed.
+    assert!(!folder.path().join("models/piper/voice.onnx").exists());
+    let old = std::fs::read(folder.path().join("work/replaced/piper/voice.onnx"));
+    assert_eq!(old.unwrap(), b"the old voice");
+}
+
+#[test]
 fn a_client_hears_the_states_in_the_order_they_happened() {
     let folder = tempfile::tempdir().unwrap();
     let registry = Arc::new(Registry::new());
