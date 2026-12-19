@@ -255,7 +255,7 @@ pick_time() { # current, wanted
   # 60 s with no touch there (the picks of one call can take longer).
   tap $((SCREEN_W - 20)) $((SCREEN_H / 2))
   local select_x
-  tap_text "$1" 20 || return 1
+  tap_text "$1" 8 || return 1
   # The list opens under the select: scroll it there, not in the middle of the screen.
   select_x="$(node_centre "$1" | cut -d' ' -f1)"
   select_x="${select_x:-$((SCREEN_W / 2))}"
@@ -269,10 +269,8 @@ pick_time() { # current, wanted
 }
 # Set one time field (an hour select and a minute select) from <current> to <wanted>, both HH:MM.
 pick_clock_time() { # current, wanted
-  local ok=1
-  pick_time "${1%%:*}" "${2%%:*}" || ok=0
-  pick_time ":${1##*:}" ":${2##*:}" || ok=0
-  [ "$ok" = 1 ]
+  # The first pick that fails ends the walk, so the fallback starts soon.
+  pick_time "${1%%:*}" "${2%%:*}" && pick_time ":${1##*:}" ":${2##*:}"
 }
 # The night hours the server holds for the tablet, "<from> <to>" (empty when not saved).
 saved_night_hours() {
@@ -311,10 +309,11 @@ set_night_hours_in_ui() { # from, to
   if [ "$ok" = 1 ]; then
     # "Light from" first: its minute then differs from the other select's, so a
     # tap on the shown minute reaches the right select.
-    pick_clock_time "$night_to_now" "$2" || ok=0
-    pick_clock_time "$night_from_now" "$1" || ok=0
-    night_to_now="$2"
-    night_from_now="$1"
+    pick_clock_time "$night_to_now" "$2" && pick_clock_time "$night_from_now" "$1" || ok=0
+    if [ "$ok" = 1 ]; then
+      night_to_now="$2"
+      night_from_now="$1"
+    fi
   fi
   shot "night-hours-settings-$1"
   tap_text "Back" 10 || ok=0
@@ -636,18 +635,19 @@ say "3 dark by the hours of the comfort settings"
 wait_for 180 "the idle screen to return" '! has_text Overview' || true
 device_epoch="$(adb shell date +%s | tr -d '\r')"
 # Where the emulator lets the clock be set,
-# it is moved to 4 minutes before the next half hour so the proof does not wait.
+# it is moved to 7 minutes before the next half hour so the proof does not wait
+# (the tablet's Settings walk and its fallback can take a few minutes).
 next_half=$(((device_epoch / 1800 + 1) * 1800))
-if [ $((next_half - device_epoch)) -gt 300 ]; then
+if [ $((next_half - device_epoch)) -gt 420 ]; then
   adb shell settings put global auto_time 0 || true
   adb root >/dev/null 2>&1 || true
   adb wait-for-device
-  adb shell date -s "@$((next_half - 240))" >/dev/null 2>&1 || echo "the device clock could not be set: the proof waits for the half hour"
+  adb shell date -s "@$((next_half - 420))" >/dev/null 2>&1 || echo "the device clock could not be set: the proof waits for the half hour"
   device_epoch="$(adb shell date +%s | tr -d '\r')"
 fi
 starts_epoch=$(((device_epoch / 1800 + 1) * 1800))
 # Leave time to set the hours before the boundary.
-if [ $((starts_epoch - device_epoch)) -lt 150 ]; then starts_epoch=$((starts_epoch + 1800)); fi
+if [ $((starts_epoch - device_epoch)) -lt 300 ]; then starts_epoch=$((starts_epoch + 1800)); fi
 starts="$(adb shell date -d "@$starts_epoch" +%H:%M | tr -d '\r')"
 ends="$(adb shell date -d "@$((starts_epoch + 3600))" +%H:%M | tr -d '\r')"
 echo "device time $(adb shell date +%H:%M:%S | tr -d '\r'); night from $starts to $ends" | tee "$EVIDENCE/night-hours.txt"
@@ -660,6 +660,11 @@ fi
 adb shell input keyevent KEYCODE_WAKEUP
 sleep 5
 shot 03a-before-boundary
+# The "before" shot counts only when it was taken before the night hours began.
+if [ "$(adb shell date +%s | tr -d '\r')" -ge "$starts_epoch" ]; then
+  echo "the before shot was taken after the night hours began" | tee -a "$EVIDENCE/night-hours.txt"
+  night_hours_failed=1
+fi
 wait_for $((starts_epoch + 75 - $(adb shell date +%s | tr -d '\r') + 120)) "the start of the night hours" "[ \$(adb shell date +%s | tr -d '\r') -ge $((starts_epoch + 75)) ]"
 sleep 3
 shot 03b-after-boundary
