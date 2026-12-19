@@ -189,12 +189,13 @@ impl SpokenClause {
         }
     }
 
-    /// The last chunk. The word times are used only when every word was found
-    /// in the clause text; otherwise they are estimated.
+    /// The last chunk. The word times are used only when they cover every word
+    /// of the clause, each found in its text; otherwise they are estimated.
     fn finish(self, clause: &Clause) -> SpeechChunk {
         let timings = timings_from_word_times(&clause.text, &self.words, &self.word_starts_seconds);
         let complete = self.words.len() == self.word_starts_seconds.len()
-            && timings.words.len() == self.words.len();
+            && timings.words.len() == self.words.len()
+            && timings.words.len() == clause.text.split_whitespace().count();
         self.audio.finish(clause, complete.then_some(timings))
     }
 }
@@ -237,6 +238,21 @@ mod tests {
         let starts: Vec<u32> = timings.words.iter().map(|word| word.start_ms).collect();
         assert_eq!(starts, vec![100, 450]);
         assert_eq!(timings.words[1].text_start, 6);
+    }
+
+    #[test]
+    fn times_for_only_the_first_words_are_estimated() {
+        let clause = Clause {
+            id: 1,
+            text: "Hello there friend".to_string(),
+        };
+        let mut spoken = SpokenClause::default();
+        spoken.absorb(
+            r#"{"type":"timestamps","word_timestamps":
+            {"words":["Hello","there"],"start":[0.1,0.45],"end":[0.4,0.8]}}"#,
+        );
+        let timings = spoken.finish(&clause).timings.expect("timings");
+        assert_eq!(timings.source, TimingSource::Estimate);
     }
 
     #[test]

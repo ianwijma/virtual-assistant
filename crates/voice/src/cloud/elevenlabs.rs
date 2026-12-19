@@ -226,7 +226,7 @@ impl SpokenClause {
     /// alignment is missing, the times are estimated instead.
     fn finish(self, clause: &Clause) -> SpeechChunk {
         let complete = self.characters.len() == self.character_start_times_ms.len()
-            && self.characters.concat().trim() == clause.text.trim();
+            && self.characters.concat() == clause.text;
         let timings = complete.then(|| {
             timings_from_character_times(&self.characters, &self.character_start_times_ms)
         });
@@ -243,6 +243,24 @@ mod tests {
     use heem_protocol::audio::FRAME_SAMPLES;
 
     use super::*;
+
+    #[test]
+    fn a_missing_piece_of_the_alignment_gives_estimated_times() {
+        let clause = Clause {
+            id: 2,
+            text: "Hi you".to_string(),
+        };
+        let mut spoken = SpokenClause::default();
+        let only_the_end = serde_json::json!({
+            "alignment": {
+                "characters": ["y", "o", "u"],
+                "character_start_times_seconds": [0.3, 0.4, 0.5],
+            },
+        });
+        spoken.absorb(only_the_end.to_string().as_bytes());
+        let timings = spoken.finish(&clause).timings.expect("timings");
+        assert_eq!(timings.source, TimingSource::Estimate);
+    }
 
     #[test]
     fn two_lines_give_frames_and_word_times() {

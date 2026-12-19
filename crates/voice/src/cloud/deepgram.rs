@@ -7,6 +7,7 @@ use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_MS};
 use serde::Deserialize;
+use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::{Error as WebSocketError, Message};
 
 use super::websocket::connect;
@@ -86,8 +87,9 @@ enum Heard {
 
 /// Send the frames, read the transcripts and send events, until the socket
 /// closes or nobody listens any more. A turn that has text is ended only when
-/// the server closes cleanly after the audio ended; a failed or early closed
-/// connection just ends the stream, without an end of turn.
+/// the server closes with the normal code (1000) after the audio ended; a
+/// failure, another close code, a bare end of the socket or an early close
+/// just ends the stream, without an end of turn.
 async fn listen<W, R>(
     settings: SttSettings,
     audio: Stream<'static, AudioFrame>,
@@ -136,11 +138,11 @@ async fn listen<W, R>(
                 Vec::new()
             }
             Heard::Server(Message::Text(text)) => turn.on_message(&parse_message(text.as_str())),
-            Heard::Server(Message::Close(_)) | Heard::SocketEnded => {
-                drained = audio_ended;
+            Heard::Server(Message::Close(frame)) => {
+                drained = audio_ended && frame.is_some_and(|frame| frame.code == CloseCode::Normal);
                 break;
             }
-            Heard::SocketFailed => break,
+            Heard::SocketFailed | Heard::SocketEnded => break,
             Heard::Server(_) => Vec::new(),
         };
         for event in turn_events {
@@ -503,9 +505,31 @@ mod tests {
         );
     }
 
+    fn close(code: CloseCode) -> Result<Message, WebSocketError> {
+        use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+        Ok(Message::Close(Some(CloseFrame {
+            code,
+            reason: "".into(),
+        })))
+    }
+
+    fn has_end_of_turn(events: &[SttEvent]) -> bool {
+        events
+            .iter()
+            .any(|event| matches!(event, SttEvent::EndOfTurn { .. }))
+    }
+
+    #[test]
+    fn an_error_close_or_a_bare_end_gives_no_end_of_turn() {
+        let error_close = listen_to(vec![final_words("hello there"), close(CloseCode::Error)]);
+        assert!(!has_end_of_turn(&error_close), "{error_close:?}");
+        let bare_end = listen_to(vec![final_words("hello there")]);
+        assert!(!has_end_of_turn(&bare_end), "{bare_end:?}");
+    }
+
     #[test]
     fn a_clean_close_after_the_audio_ends_the_turn() {
-        let events = listen_to(vec![final_words("hello there"), Ok(Message::Close(None))]);
+        let events = listen_to(vec![final_words("hello there"), close(CloseCode::Normal)]);
         assert_eq!(
             events.last(),
             Some(&SttEvent::EndOfTurn {

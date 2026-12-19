@@ -65,6 +65,9 @@ pub(super) async fn connect(
         tls.write_all(request.as_bytes())
             .await
             .map_err(|error| PortError::unavailable(format!("{provider}: {error}")))?;
+        tls.flush()
+            .await
+            .map_err(|error| PortError::unavailable(format!("{provider}: {error}")))?;
         let answer = read_answer(provider, &mut tls).await?;
         check_answer(provider, &answer, &key)?;
         Ok(WebSocketStream::from_raw_socket(tls, Role::Client, None).await)
@@ -118,7 +121,8 @@ async fn read_answer(provider: &str, tls: &mut TlsStream<TcpStream>) -> Result<S
     Ok(String::from_utf8_lossy(&answer).into_owned())
 }
 
-/// The answer must switch to the websocket protocol and prove it read our key.
+/// The answer must switch to the websocket protocol (`Upgrade: websocket`,
+/// `Connection: Upgrade`) and prove it read our key.
 fn check_answer(provider: &str, answer: &str, key: &str) -> Result<(), PortError> {
     let mut lines = answer.split("\r\n");
     let status = lines
@@ -129,13 +133,29 @@ fn check_answer(provider: &str, answer: &str, key: &str) -> Result<(), PortError
     if status != 101 {
         return Err(status_error(provider, status));
     }
-    let accept = lines.find_map(|line| {
-        let (name, value) = line.split_once(':')?;
-        name.trim()
-            .eq_ignore_ascii_case("sec-websocket-accept")
-            .then(|| value.trim())
+    let headers: Vec<(&str, &str)> = lines
+        .filter_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            Some((name.trim(), value.trim()))
+        })
+        .collect();
+    let header = |wanted: &str| {
+        headers
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(wanted))
+            .map(|(_, value)| *value)
+    };
+    let upgrades = header("upgrade").is_some_and(|value| value.eq_ignore_ascii_case("websocket"));
+    let connection_upgrades = header("connection").is_some_and(|value| {
+        value
+            .split(',')
+            .any(|token| token.trim().eq_ignore_ascii_case("upgrade"))
     });
-    if accept != Some(derive_accept_key(key.as_bytes()).as_str()) {
+    let accept = header("sec-websocket-accept");
+    if !upgrades
+        || !connection_upgrades
+        || accept != Some(derive_accept_key(key.as_bytes()).as_str())
+    {
         return Err(PortError::unavailable(format!(
             "{provider}: the handshake answer is not a websocket"
         )));
@@ -169,8 +189,12 @@ mod tests {
     fn the_answer_must_switch_and_carry_the_accept_key() {
         let key = "dGhlIHNhbXBsZSBub25jZQ==";
         let good = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\
+                    Connection: Upgrade\r\n\
                     sec-websocket-accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n";
         assert!(check_answer("test", good, key).is_ok());
+        let no_upgrade = "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\n\
+                          sec-websocket-accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n";
+        assert!(check_answer("test", no_upgrade, key).is_err());
         let refused = "HTTP/1.1 401 Unauthorized\r\n\r\n";
         assert_eq!(
             check_answer("test", refused, key).unwrap_err().kind,
