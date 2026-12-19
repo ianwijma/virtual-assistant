@@ -16,7 +16,9 @@ import {
   RadioGroup,
   Select,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { formatSize, ModelRows, overallPercent } from "../models/ModelRows";
+import { askModels, useModelStates } from "../models/modelStates";
 import { ReferralLink } from "../ReferralLink";
 import { ELEVENLABS_LINK } from "../referralLinks";
 import { type AssistantInterface, DEFAULT_ASSISTANT_NAME } from "./assistants";
@@ -513,39 +515,132 @@ function ProviderPane(props: {
   );
 }
 
+/** The server's reason as a sentence: it starts in lower case and has no full stop. */
+function asSentence(reason: string): string {
+  const text = reason.trim();
+  if (text === "") return "";
+  const first = text.charAt(0).toUpperCase() + text.slice(1);
+  return /[.!?]$/.test(first) ? first : `${first}.`;
+}
+
+/**
+ * The speech step. It lists the models the assistant starts with. On Continue
+ * it saves the speech settings, asks the server to download the models that are
+ * not in place, and waits, with progress, until they are. When a download
+ * stops, Retry asks again and "Skip for now" goes on without the models: the
+ * Speech page offers the download later.
+ */
 export function SpeechPane(props: {
   bridge: Bridge;
   language: string;
   onBack?: () => void;
   onContinue: () => void;
 }) {
+  const { bridge } = props;
   const action = useAction();
+  const { models, problem: listProblem } = useModelStates(bridge);
+  // Continue was pressed: the step goes on by itself once every model is in place.
+  const [started, setStarted] = useState(false);
+
+  const downloading =
+    models?.some((one) => one.stage.type === "downloading") ?? false;
+  const failed = (models ?? []).flatMap((one) =>
+    one.stage.type === "failed"
+      ? [{ name: one.display_name, reason: one.stage.reason }]
+      : [],
+  );
+  const stopped = !downloading && failed.length > 0;
+  const allInstalled =
+    models !== undefined &&
+    models.length > 0 &&
+    models.every((one) => one.stage.type === "installed");
+  const waiting = action.busy || downloading;
+
+  const onContinue = useRef(props.onContinue);
+  onContinue.current = props.onContinue;
+  useEffect(() => {
+    if (started && allInstalled) onContinue.current();
+  }, [started, allInstalled]);
+
   const submit = () =>
     action.run(async () => {
-      await saveSpeech(props.bridge, props.language);
-      props.onContinue();
+      await saveSpeech(bridge, props.language);
+      if (allInstalled) {
+        props.onContinue();
+        return;
+      }
+      await askModels(bridge, "models.download");
+      setStarted(true);
     });
+  const retry = () => action.run(() => askModels(bridge, "models.download"));
+
+  const lead = stopped
+    ? "The download stopped."
+    : downloading
+      ? `Downloading the models, ${overallPercent(models ?? [])}% done. This can take a few minutes.`
+      : allInstalled
+        ? "The small local models are already in place."
+        : models
+          ? `The assistant starts with small local models. About ${formatSize(models.reduce((sum, one) => sum + one.byte_count, 0))} in total.`
+          : "The assistant starts with small local models.";
+
   return (
     <SetupPane
       step={5}
       steps={STEPS}
       symbol={Microphone}
       title="Speech"
-      lead="The assistant starts with Moonshine for speech to text and the Piper voice ljspeech, small and local."
+      lead={lead}
       onBack={props.onBack}
-      waiting={action.busy}
-      onContinue={submit}
+      waiting={waiting}
+      continueLabel={stopped ? "Retry" : undefined}
+      onContinue={stopped ? retry : submit}
+      secondary={
+        stopped
+          ? { label: "Skip for now", onClick: props.onContinue }
+          : undefined
+      }
     >
-      <p className="type-label m-[0] flex flex-col items-center gap-1 text-center text-text-2">
-        <span>You can add a cloud voice later, such as</span>
-        <ReferralLink
-          href={ELEVENLABS_LINK.address}
-          isReferralAddress={ELEVENLABS_LINK.isReferralAddress}
-        >
-          ElevenLabs
-        </ReferralLink>
-      </p>
-      {action.problem ? <Banner kind="error">{action.problem}</Banner> : null}
+      {models ? (
+        <ModelRows
+          models={models}
+          showProgress={started || downloading || stopped}
+        />
+      ) : null}
+      {stopped ? (
+        <>
+          <Banner kind="error">
+            <span className="[overflow-wrap:anywhere]">
+              {/* The rows say which models failed; the reason is the first one's. */}
+              <strong>
+                Could not download{" "}
+                {failed.length === 1
+                  ? failed[0]?.name
+                  : `${failed.length} models`}
+                .
+              </strong>{" "}
+              {asSentence(failed[0]?.reason ?? "")}
+            </span>
+          </Banner>
+          <p className="type-body m-[0] text-center text-text-2">
+            You can download the models later on the Speech page.
+          </p>
+        </>
+      ) : null}
+      {!waiting && !stopped ? (
+        <p className="type-label m-[0] flex flex-col items-center gap-1 text-center text-text-2">
+          <span>You can add a cloud voice later, such as</span>
+          <ReferralLink
+            href={ELEVENLABS_LINK.address}
+            isReferralAddress={ELEVENLABS_LINK.isReferralAddress}
+          >
+            ElevenLabs
+          </ReferralLink>
+        </p>
+      ) : null}
+      {action.problem || listProblem ? (
+        <Banner kind="error">{action.problem || listProblem}</Banner>
+      ) : null}
     </SetupPane>
   );
 }

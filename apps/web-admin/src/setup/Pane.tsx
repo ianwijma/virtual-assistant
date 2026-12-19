@@ -22,7 +22,21 @@ export function SetupPane(props: {
   waiting?: boolean;
   onContinue: () => void;
   quietLink?: { label: string; onClick: () => void };
+  /** A second button beside Continue, for a step that can also be skipped. */
+  secondary?: { label: string; onClick: () => void };
 }) {
+  const primary = (
+    <Button
+      kind="primary"
+      size="large"
+      block
+      waiting={props.waiting}
+      disabled={props.continueOff}
+      onClick={props.onContinue}
+    >
+      {props.continueLabel ?? "Continue"}
+    </Button>
+  );
   return (
     <Backdrop className="flex min-h-screen flex-col">
       <div className="grid min-h-control-sm grid-cols-[1fr_auto_1fr] items-center px-2 pt-3">
@@ -56,16 +70,21 @@ export function SetupPane(props: {
               {props.quietLink.label}
             </Link>
           ) : null}
-          <Button
-            kind="primary"
-            size="large"
-            block
-            waiting={props.waiting}
-            disabled={props.continueOff}
-            onClick={props.onContinue}
-          >
-            {props.continueLabel ?? "Continue"}
-          </Button>
+          {props.secondary ? (
+            <div className="flex gap-3">
+              {primary}
+              <Button
+                size="large"
+                block
+                className="px-3"
+                onClick={props.secondary.onClick}
+              >
+                {props.secondary.label}
+              </Button>
+            </div>
+          ) : (
+            primary
+          )}
         </Glass>
       </div>
     </Backdrop>
