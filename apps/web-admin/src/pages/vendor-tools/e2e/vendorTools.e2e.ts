@@ -22,6 +22,12 @@ test("the AI tools page lists both tools as not installed", async ({
       ["claude_code", "not_installed"],
       ["codex", "not_installed"],
     ]);
+
+    // The side-bar entry opens the page: two cards, each with Install.
+    await page.getByRole("button", { name: "AI tools", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "AI tools" })).toBeVisible();
+    await expect(page.getByText("Not installed")).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "Install" })).toHaveCount(2);
   } finally {
     await server.stop();
   }
