@@ -7,11 +7,13 @@ export function licenceLabel(licenceName: string): string {
   return licenceName === "public-domain" ? "Public domain" : licenceName;
 }
 
-/** A size in decimal megabytes, or gigabytes from 1000 MB. */
+/** A size in decimal units: kilobytes below 1 MB, megabytes, gigabytes from 1000 MB. */
 export function formatSize(byteCount: number): string {
+  const kilobytes = Math.round(byteCount / 1_000);
+  if (kilobytes < 1000) return `${Math.max(1, kilobytes)} kB`;
   const megabytes = byteCount / 1_000_000;
   if (megabytes >= 1000) return `${(megabytes / 1000).toFixed(1)} GB`;
-  return `${Math.max(1, Math.round(megabytes))} MB`;
+  return `${Math.round(megabytes)} MB`;
 }
 
 /** How far all the models are, 0 to 100: each model counts by its size. */
@@ -48,20 +50,17 @@ function ModelRow(props: { model: ModelState; showProgress: boolean }) {
             </Link>
           </span>
         </span>
-        {stage.type === "installed" ? (
-          <span className="type-label flex items-center gap-1 whitespace-nowrap text-text-2">
-            <Check aria-hidden="true" />
-            Done
-          </span>
-        ) : stage.type === "failed" ? (
-          <span className="type-label whitespace-nowrap text-danger">
-            Failed
-          </span>
-        ) : (
-          <span className="type-label whitespace-nowrap text-text-2">
-            {formatSize(model.byte_count)}
-          </span>
-        )}
+        <span className="type-label flex items-center gap-1 whitespace-nowrap text-text-2">
+          {stage.type === "installed" ? (
+            <>
+              <Check aria-hidden="true" />
+              <span>Done ·</span>
+            </>
+          ) : stage.type === "failed" ? (
+            <span className="text-danger">Failed ·</span>
+          ) : null}
+          {formatSize(model.byte_count)}
+        </span>
       </div>
       {showProgress && stage.type !== "installed" ? (
         <Bar

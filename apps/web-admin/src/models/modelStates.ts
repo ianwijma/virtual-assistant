@@ -3,6 +3,9 @@ import { useEffect, useState } from "react";
 
 /** The calls and the live list of the speech models, without a screen. */
 
+export const CONNECTION_LOST =
+  "The connection to the server was lost. Try again.";
+
 /**
  * Asks the server for the models (`models.list`), or to download every one
  * that is not in place (`models.download`). The answer, and every later push
@@ -23,9 +26,36 @@ export async function askModels(
 }
 
 /**
+ * The result of `work`, unless the connection is lost first: then it rejects
+ * with {@link CONNECTION_LOST}. A request that was on its way when the
+ * connection dropped is never answered, so it would wait for ever.
+ */
+export async function unlessLost<T>(
+  bridge: Bridge,
+  work: Promise<T>,
+): Promise<T> {
+  let stop: (() => void) | undefined;
+  const lost = new Promise<never>((_, reject) => {
+    // A message kept from before is handed over inside `on`: not a new loss.
+    let armed = false;
+    stop = bridge.on("session.connect_failed", () => {
+      if (armed) reject(new Error(CONNECTION_LOST));
+    });
+    armed = true;
+  });
+  lost.catch(() => {});
+  try {
+    return await Promise.race([work, lost]);
+  } finally {
+    stop?.();
+  }
+}
+
+/**
  * The state of every model, from the server: the list at first, then each
- * push as a download moves on. `undefined` until the server has answered.
- * `problem` holds one line when the first list could not be had.
+ * push as a download moves on, and again every time the connection comes
+ * back. `undefined` until the server has answered. `problem` holds one line
+ * when the last list could not be had.
  */
 export function useModelStates(bridge: Bridge): {
   models: ModelState[] | undefined;
@@ -39,15 +69,58 @@ export function useModelStates(bridge: Bridge): {
     const stop = bridge.on("models.states", (body) => {
       if (alive) setModels(body.models);
     });
-    askModels(bridge, "models.list").catch((error: unknown) => {
-      if (alive) {
-        setProblem(error instanceof Error ? error.message : String(error));
-      }
+    const list = () =>
+      unlessLost(bridge, askModels(bridge, "models.list")).then(
+        () => {
+          if (alive) setProblem("");
+        },
+        (error: unknown) => {
+          if (alive) {
+            setProblem(error instanceof Error ? error.message : String(error));
+          }
+        },
+      );
+    // The pushes stopped with the old connection: ask again when it is back.
+    // A message kept from before is handed over inside `on`: not a new welcome.
+    let armed = false;
+    const stopWelcome = bridge.on("session.welcome", () => {
+      if (armed) void list();
     });
+    armed = true;
+    void list();
     return () => {
       alive = false;
       stop();
+      stopWelcome();
     };
   }, [bridge]);
   return { models, problem };
+}
+
+/**
+ * What the admin reads when a download stopped: a sentence to act on, not the
+ * server's reason. `names` are the models that failed; `reasons` are the
+ * server's words about them, used only to tell a lost connection from the rest.
+ * The panel knows no address a model is downloaded from, so it names none.
+ */
+export function downloadProblem(
+  names: string[],
+  reasons: string[],
+): { heading: string; sentence: string } {
+  const subject =
+    names.length === 1 ? (names[0] ?? "") : `${names.length} models`;
+  // The server's words when the request could not be sent: no connection.
+  const noConnection = reasons.some((reason) =>
+    reason.includes("error sending request"),
+  );
+  return noConnection
+    ? {
+        heading: `Could not download ${subject}.`,
+        sentence:
+          "No connection to the download server. Check the network and try again.",
+      }
+    : {
+        heading: "",
+        sentence: `The download of ${subject} failed. Try again.`,
+      };
 }

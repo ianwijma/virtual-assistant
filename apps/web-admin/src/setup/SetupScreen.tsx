@@ -18,7 +18,12 @@ import {
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import { formatSize, ModelRows, overallPercent } from "../models/ModelRows";
-import { askModels, useModelStates } from "../models/modelStates";
+import {
+  askModels,
+  downloadProblem,
+  unlessLost,
+  useModelStates,
+} from "../models/modelStates";
 import { ReferralLink } from "../ReferralLink";
 import { ELEVENLABS_LINK } from "../referralLinks";
 import { type AssistantInterface, DEFAULT_ASSISTANT_NAME } from "./assistants";
@@ -515,14 +520,6 @@ function ProviderPane(props: {
   );
 }
 
-/** The server's reason as a sentence: it starts in lower case and has no full stop. */
-function asSentence(reason: string): string {
-  const text = reason.trim();
-  if (text === "") return "";
-  const first = text.charAt(0).toUpperCase() + text.slice(1);
-  return /[.!?]$/.test(first) ? first : `${first}.`;
-}
-
 /**
  * The speech step. It lists the models the assistant starts with. On Continue
  * it saves the speech settings, asks the server to download the models that are
@@ -554,7 +551,6 @@ export function SpeechPane(props: {
     models !== undefined &&
     models.length > 0 &&
     models.every((one) => one.stage.type === "installed");
-  const waiting = action.busy || downloading;
 
   const onContinue = useRef(props.onContinue);
   onContinue.current = props.onContinue;
@@ -562,27 +558,40 @@ export function SpeechPane(props: {
     if (started && allInstalled) onContinue.current();
   }, [started, allInstalled]);
 
+  // Both Continue and Retry end here: the step goes on once every model is in place.
+  const download = async () => {
+    await askModels(bridge, "models.download");
+    setStarted(true);
+  };
   const submit = () =>
-    action.run(async () => {
-      await saveSpeech(bridge, props.language);
-      if (allInstalled) {
-        props.onContinue();
-        return;
-      }
-      await askModels(bridge, "models.download");
-      setStarted(true);
-    });
-  const retry = () => action.run(() => askModels(bridge, "models.download"));
+    action.run(() =>
+      unlessLost(
+        bridge,
+        (async () => {
+          await saveSpeech(bridge, props.language);
+          if (allInstalled) {
+            props.onContinue();
+            return;
+          }
+          await download();
+        })(),
+      ),
+    );
+  const retry = () => action.run(() => unlessLost(bridge, download()));
 
   const lead = stopped
     ? "The download stopped."
     : downloading
-      ? `Downloading the models, ${overallPercent(models ?? [])}% done. This can take a few minutes.`
+      ? "Downloading the models. This can take a few minutes."
       : allInstalled
         ? "The small local models are already in place."
         : models
           ? `The assistant starts with small local models. About ${formatSize(models.reduce((sum, one) => sum + one.byte_count, 0))} in total.`
           : "The assistant starts with small local models.";
+  const problem = downloadProblem(
+    failed.map((one) => one.name),
+    failed.map((one) => one.reason),
+  );
 
   return (
     <SetupPane
@@ -592,8 +601,16 @@ export function SpeechPane(props: {
       title="Speech"
       lead={lead}
       onBack={props.onBack}
-      waiting={waiting}
-      continueLabel={stopped ? "Retry" : undefined}
+      backOff={downloading}
+      waiting={action.busy}
+      continueOff={downloading}
+      continueLabel={
+        downloading
+          ? `Downloading ${overallPercent(models ?? [])}%`
+          : stopped
+            ? "Retry"
+            : undefined
+      }
       onContinue={stopped ? retry : submit}
       secondary={
         stopped
@@ -611,15 +628,8 @@ export function SpeechPane(props: {
         <>
           <Banner kind="error">
             <span className="[overflow-wrap:anywhere]">
-              {/* The rows say which models failed; the reason is the first one's. */}
-              <strong>
-                Could not download{" "}
-                {failed.length === 1
-                  ? failed[0]?.name
-                  : `${failed.length} models`}
-                .
-              </strong>{" "}
-              {asSentence(failed[0]?.reason ?? "")}
+              {problem.heading ? <strong>{problem.heading} </strong> : null}
+              {problem.sentence}
             </span>
           </Banner>
           <p className="type-body m-[0] text-center text-text-2">
@@ -627,7 +637,7 @@ export function SpeechPane(props: {
           </p>
         </>
       ) : null}
-      {!waiting && !stopped ? (
+      {!action.busy && !downloading && !stopped ? (
         <p className="type-label m-[0] flex flex-col items-center gap-1 text-center text-text-2">
           <span>You can add a cloud voice later, such as</span>
           <ReferralLink

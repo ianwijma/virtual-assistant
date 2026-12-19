@@ -49,6 +49,7 @@ function fakeBridge(states: () => ModelState[]) {
   const sent: string[] = [];
   const listeners = new Map<string, (body: unknown) => void>();
   const push = () => listeners.get("models.states")?.({ models: states() });
+  const emit = (type: string, body: unknown) => listeners.get(type)?.(body);
   const bridge = {
     request: async (type: string): Promise<Envelope> => {
       sent.push(type);
@@ -63,7 +64,7 @@ function fakeBridge(states: () => ModelState[]) {
       return () => listeners.delete(type);
     },
   } as unknown as Bridge;
-  return { bridge, sent, push };
+  return { bridge, sent, push, emit };
 }
 
 const show = (bridge: Bridge, onContinue: () => void) =>
@@ -75,18 +76,29 @@ const show = (bridge: Bridge, onContinue: () => void) =>
     </ReducedMotionProvider>,
   );
 
+const NO_CONNECTION = {
+  type: "failed",
+  reason:
+    "the download failed: error sending request for url (https://example.com/voice.onnx)",
+} as const;
+
 test("a failed download shows Retry and Skip for now; Skip goes on, Retry asks again", async () => {
   const states = [
     model("a", "Moonshine", { type: "installed" }),
-    model("b", "Piper voice", { type: "failed", reason: "No connection." }),
+    model("b", "Piper voice", NO_CONNECTION),
   ];
   const { bridge, sent } = fakeBridge(() => states);
   const onContinue = vi.fn();
   show(bridge, onContinue);
 
-  await screen.findByText("No connection.");
+  // A sentence to act on, not the server's reason.
+  await screen.findByText(/No connection to the download server/);
+  expect(screen.queryByText(/error sending request/)).toBeNull();
   expect(screen.getByText("The download stopped.")).toBeTruthy();
-  expect(screen.getByText("Could not download Piper voice.")).toBeTruthy();
+  expect(screen.getByText(/Could not download Piper voice\./)).toBeTruthy();
+  // The size stays next to the status.
+  expect(screen.getByText("Done ·")).toBeTruthy();
+  expect(screen.getByText("Failed ·")).toBeTruthy();
 
   await userEvent.click(screen.getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(sent).toContain("models.download"));
@@ -132,5 +144,46 @@ test("Continue downloads the models and the step goes on when every model is in 
     model("b", "Piper voice", { type: "installed" }),
   ];
   act(push);
+  await waitFor(() => expect(onContinue).toHaveBeenCalledTimes(1));
+});
+
+test("the models are listed again when the connection comes back", async () => {
+  let states = [
+    model("a", "Moonshine", { type: "downloading", percent: 10 }),
+    model("b", "Piper voice", { type: "downloading", percent: 10 }),
+  ];
+  const { bridge, sent, emit } = fakeBridge(() => states);
+  show(bridge, vi.fn());
+
+  // The button shows the overall percentage, and Back is there but disabled.
+  await screen.findByRole("button", { name: "Downloading 10%" });
+  expect(sent.filter((type) => type === "models.list")).toHaveLength(1);
+
+  // The download ended while the connection was down.
+  states = [
+    model("a", "Moonshine", { type: "installed" }),
+    model("b", "Piper voice", { type: "installed" }),
+  ];
+  act(() => emit("session.welcome", {}));
+  await screen.findByRole("button", { name: "Continue" });
+  expect(sent.filter((type) => type === "models.list")).toHaveLength(2);
+});
+
+test("Retry goes on to the next step when the models come in place, also after a reload", async () => {
+  const stopped = [
+    model("a", "Moonshine", { type: "installed" }),
+    model("b", "Piper voice", NO_CONNECTION),
+  ];
+  const done = [
+    model("a", "Moonshine", { type: "installed" }),
+    model("b", "Piper voice", { type: "installed" }),
+  ];
+  const fake = fakeBridge(() =>
+    fake.sent.includes("models.download") ? done : stopped,
+  );
+  const onContinue = vi.fn();
+  show(fake.bridge, onContinue);
+
+  await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
   await waitFor(() => expect(onContinue).toHaveBeenCalledTimes(1));
 });
