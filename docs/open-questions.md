@@ -191,9 +191,9 @@ the owner.
 ### Data and settings
 
 9. Sealed data and a password manager, after the first release: data
-   only a person's own devices can read, with a recovery sheet and a
-   recovery copy. The earlier answers on this are decisions 122 to 139.
-   [vault]
+    only a person's own devices can read, with a recovery sheet and a
+    recovery copy. The earlier answers on this are decisions 122 to 139.
+    [vault]
 10. Where does an archived conversation show, and how long after it is
     archived is it deleted? [assistants], [talking screens]
 
