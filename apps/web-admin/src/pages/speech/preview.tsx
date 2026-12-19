@@ -5,7 +5,8 @@ import { createRoot } from "react-dom/client";
 import { createFakeSpeechApi } from "./api";
 import { SpeechPage } from "./SpeechPage";
 
-// Dev only: ?state=saved (default), changed or tested.
+// Dev only: ?state=saved (default), changed, tested or elevenlabs (the
+// ElevenLabs voice chosen, which shows the referral link).
 const state = new URLSearchParams(location.search).get("state") ?? "saved";
 const speechApi = createFakeSpeechApi();
 
@@ -31,6 +32,15 @@ const changedDraft = {
   ],
 };
 
+const elevenLabsDraft = {
+  ...changedDraft,
+  settings: {
+    ...changedDraft.settings,
+    textToSpeech: "elevenlabs",
+    voice: "rachel",
+  },
+};
+
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
@@ -40,7 +50,13 @@ if (root) {
           <Backdrop className="min-h-screen p-6">
             <SpeechPage
               speechApi={speechApi}
-              initialDraft={state === "changed" ? changedDraft : undefined}
+              initialDraft={
+                state === "elevenlabs"
+                  ? elevenLabsDraft
+                  : state === "changed"
+                    ? changedDraft
+                    : undefined
+              }
               initialResults={
                 state === "tested"
                   ? {
