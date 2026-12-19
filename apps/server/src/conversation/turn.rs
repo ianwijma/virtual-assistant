@@ -298,6 +298,7 @@ impl Conversations {
         out.state(DeviceState::Thinking);
 
         let remembered = self.store.messages(&conversation)?;
+        let earlier_saved_until = self.store.last_entry_at(&conversation)?;
         self.store.append(
             &conversation,
             entry(from, ChatRole::User, typed.text.clone()),
@@ -313,7 +314,8 @@ impl Conversations {
         messages.extend(remembered);
         let fresh_from = messages.len();
         messages.push(chat(ChatRole::User, &typed.text));
-        self.run_steps(from, &assistant, &conversation, messages, fresh_from, out)
+        let fresh = (fresh_from, earlier_saved_until);
+        self.run_steps(from, &assistant, &conversation, messages, fresh, out)
             .await
     }
 
@@ -336,6 +338,7 @@ impl Conversations {
         *saved_in = Some(conversation.to_string());
 
         let remembered = self.store.messages(conversation)?;
+        let earlier_saved_until = self.store.last_entry_at(conversation)?;
         let mut messages = vec![chat(
             ChatRole::System,
             &instructions(&assistant, &from.capabilities),
@@ -386,20 +389,22 @@ impl Conversations {
             // The tool may have stored events, such as a new list item.
             out.events_changed();
         }
-        self.run_steps(from, &assistant, conversation, messages, fresh_from, out)
+        let fresh = (fresh_from, earlier_saved_until);
+        self.run_steps(from, &assistant, conversation, messages, fresh, out)
             .await
     }
 
     /// The model loop that typed turns and approval turns share. `messages` holds
     /// the system prompt, what is remembered and, from `fresh_from` on, what this
-    /// turn adds. A vendor's tool runs its own loop instead.
+    /// turn adds, and when the newest entry before this turn was saved. A
+    /// vendor's tool runs its own loop instead.
     async fn run_steps(
         &self,
         from: &TurnOrigin,
         assistant: &Assistant,
         conversation: &str,
         mut messages: Vec<ChatMessage>,
-        fresh_from: usize,
+        (fresh_from, earlier_saved_until): (usize, Option<i64>),
         out: &mut Output,
     ) -> Result<(), PortError> {
         let mut caller = caller_for(from, assistant);
@@ -420,6 +425,7 @@ impl Conversations {
                     conversation,
                     &messages,
                     fresh_from,
+                    earlier_saved_until,
                     caller,
                     tools,
                     out,

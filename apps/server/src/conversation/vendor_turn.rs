@@ -45,6 +45,10 @@ pub struct VendorTurnStart {
     /// Empty when it held nothing. Sent only when the vendor has no session of
     /// the conversation (decision 1811).
     pub earlier_transcript: String,
+    /// When the newest entry before this turn was saved, in milliseconds since
+    /// 1970. None when there was none. Tells whether the conversation went on
+    /// without the vendor's session.
+    pub earlier_saved_until: Option<i64>,
 }
 
 /// A running vendor turn.
@@ -52,7 +56,8 @@ pub struct VendorTurn {
     /// What happens in the turn. The session id is kept by [`VendorTurns`] and
     /// does not come through.
     pub events: Stream<'static, BackendEvent>,
-    /// Interrupts the running turn when dropped before the turn ended.
+    /// Interrupts the running turn when dropped before the turn ended. Dropped
+    /// after what the turn said is saved.
     pub interrupt_on_drop: Box<dyn Send>,
 }
 
@@ -114,6 +119,7 @@ impl Conversations {
         conversation: &str,
         messages: &[ChatMessage],
         fresh_from: usize,
+        earlier_saved_until: Option<i64>,
         caller: Caller,
         tools: Vec<ToolSpec>,
         out: &mut Output,
@@ -130,6 +136,7 @@ impl Conversations {
                 tools,
                 input_text: plain_text(&messages[fresh_from..], earlier),
                 earlier_transcript: transcript(earlier),
+                earlier_saved_until,
             })
             .await?;
         let VendorTurn {

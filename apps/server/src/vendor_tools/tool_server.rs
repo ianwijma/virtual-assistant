@@ -80,6 +80,9 @@ pub const NO_APPROVAL_YET: &str =
 /// built-in loop's step limit, [`STEP_LIMIT`].
 pub const TOOL_CALL_LIMIT_REACHED: &str = "this turn has reached its limit of tool calls: call no more tools and answer the person in words";
 
+/// The count of admitted calls of a closed key: no call is admitted past it.
+const KEY_CLOSED: usize = usize::MAX;
+
 /// What one open conversation may do in its current turn.
 struct OpenedConversation {
     /// The tool calls admitted in the current turn. A new turn gets a new
@@ -211,18 +214,26 @@ impl ToolServer {
         }
     }
 
-    /// The conversation closed: take its key back. The key is refused from now on.
-    pub fn close_conversation(&self, conversation_key: &str) {
-        self.shared
+    /// The conversation closed: take its key back. The key is refused from now
+    /// on, also by a request that already holds it, so no call is admitted
+    /// after this. Returns the calls admitted in its current turn; zero when
+    /// the key was not open.
+    pub fn close_conversation(&self, conversation_key: &str) -> usize {
+        let removed = self
+            .shared
             .conversations
             .lock()
             .expect("the key list is never left locked by a panic")
             .remove(&key_hash(conversation_key));
+        removed.map_or(0, |opened| {
+            opened.admitted_calls.swap(KEY_CLOSED, Ordering::SeqCst)
+        })
     }
 
     /// The tool calls admitted in the conversation's current turn. Zero when
     /// the key is not open.
-    pub fn admitted_calls(&self, conversation_key: &str) -> usize {
+    #[cfg(test)]
+    pub(crate) fn admitted_calls(&self, conversation_key: &str) -> usize {
         self.shared
             .conversations
             .lock()
@@ -394,6 +405,9 @@ async fn handle_post(
                 Ordering::SeqCst,
                 |count| (count < STEP_LIMIT).then_some(count + 1),
             );
+            if admitted == Err(KEY_CLOSED) {
+                return StatusCode::UNAUTHORIZED.into_response();
+            }
             if admitted.is_err() {
                 let refused = json!({ "error": TOOL_CALL_LIMIT_REACHED });
                 return rpc_result(

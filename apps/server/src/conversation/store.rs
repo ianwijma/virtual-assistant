@@ -335,6 +335,18 @@ impl ConversationStore {
         })
     }
 
+    /// When the conversation's newest entry was saved, in milliseconds since
+    /// 1970. None when it has no entry.
+    pub fn last_entry_at(&self, conversation: &str) -> Result<Option<i64>, PortError> {
+        self.db.with(|connection| {
+            connection.query_row(
+                "SELECT MAX(created_at) FROM conversation_entries WHERE conversation_id = ?1",
+                [conversation],
+                |row| row.get(0),
+            )
+        })
+    }
+
     /// The numbers of every entry of a conversation, oldest first.
     pub fn entry_numbers(&self, conversation: &str) -> Result<Vec<i64>, PortError> {
         self.db.with(|connection| {
