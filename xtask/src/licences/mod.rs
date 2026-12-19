@@ -18,7 +18,8 @@
 //!   from where it is installed (`just install` installs the packages of
 //!   every platform bun can; an npm project needs its own `npm ci`), with its
 //!   licence and notice files. One that no machine installs is listed with
-//!   the licence `not_installed.toml` names for it, and the standard text.
+//!   the licence `not_installed.toml` names for it, and the licence and
+//!   notice files of it that are vendored in `vendored/`.
 //!   Any other package that is not installed fails the list, so the list
 //!   does not depend on the machine. No network.
 //!
@@ -92,6 +93,22 @@ pub struct LicenceList {
 
 fn repository_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
+}
+
+/// A folder of `xtask/src/licences/vendored/`: licence and notice files
+/// copied unchanged from upstream, for what is not installed here. It must
+/// exist, so a typo in a table fails the list instead of dropping notices.
+fn vendored_path(relative: &str) -> Result<PathBuf, String> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src/licences/vendored")
+        .join(relative);
+    if path.exists() {
+        Ok(path)
+    } else {
+        Err(format!(
+            "xtask/src/licences/vendored/{relative} does not exist"
+        ))
+    }
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {

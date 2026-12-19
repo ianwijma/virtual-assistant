@@ -8,8 +8,10 @@
 # `licence_name` is an SPDX id with a text in `texts/`; `licence_statement`
 # is the text of an entry that has no standard one. An entry that holds a part
 # under another licence adds it as `[[bundled_entries.licence_notices]]`, with
-# its `licence_name` and `licence_statement`; the text is listed after the
-# licence of the entry, and the name is added to the licence name shown.
+# its `licence_name` and `licence_statement` (or `licence_statement_file`, a
+# file in `vendored/` copied unchanged from upstream); the text is listed
+# after the licence of the entry, and the name is added to the licence name
+# shown.
 # See packages/assets/LICENCES.md and docs/design/technical/licensing-and-hardware.md.
 
 [[bundled_entries]]
@@ -56,7 +58,7 @@ publisher_link = "https://github.com/k2-fsa/sherpa-onnx"
 licence_name = "Apache-2.0"
 # Upstream gives no copyright line: its LICENSE is the plain Apache-2.0 text
 # with the "[yyyy] [name of copyright owner]" template line, and it has no
-# NOTICE file (checked 2026-12-20).
+# NOTICE or third-party notices file at tag v2.0.3 (checked 2026-12-20).
 copyright_lines = []
 
 [[bundled_entries]]
@@ -67,6 +69,13 @@ publisher_link = "https://github.com/microsoft/onnxruntime"
 licence_name = "MIT"
 copyright_lines = ["Copyright (c) Microsoft Corporation"]
 
+# ONNX Runtime 1.28.2 is the version sherpa-onnx 2.0.3 links (its
+# `cmake/onnxruntime-*.cmake`). Its `ThirdPartyNotices.txt` of tag v1.28.2,
+# unchanged, holds the notices of the parts built into it.
+[[bundled_entries.licence_notices]]
+licence_name = "ONNX Runtime third-party notices"
+licence_statement_file = "onnxruntime-1.28.2/ThirdPartyNotices.txt"
+
 [[bundled_entries]]
 entry_group = "libraries"
 entry_name = "espeak-ng"
@@ -75,6 +84,10 @@ publisher_name = "The eSpeak NG authors"
 publisher_link = "https://github.com/espeak-ng/espeak-ng"
 licence_name = "GPL-3.0-or-later"
 copyright_lines = ["Copyright (C) 2005 to 2015 Jonathan Duddington", "Copyright (C) 2015 to 2016 Reece H. Dunn", "Copyright (C) eSpeak NG contributors"]
+# espeak-ng 1.52.0 has no third-party notices file. Of its other licence
+# files, `COPYING.BSD2` is for the Windows `getopt.c` and `COPYING.APACHE` for
+# the Android app (its README), neither built into the library; `COPYING.UCD`
+# is listed with libucd below (checked 2026-12-20).
 
 # Two parts that are built into espeak-ng and have an owner of their own:
 # `src/ucd-tools` (libucd) and `src/speechPlayer`, both built by

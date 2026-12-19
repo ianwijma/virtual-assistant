@@ -2321,6 +2321,7 @@ dependencies = [
  "async-trait",
  "axum",
  "axum-server",
+ "bzip2 0.6.1",
  "flate2",
  "futures",
  "getrandom 0.4.3",

@@ -54,10 +54,30 @@ struct BundledEntry {
     licence_notices: Vec<LicenceNotice>,
 }
 
+/// The text is given in `licence_statement`, or for a long upstream file in
+/// `licence_statement_file`: a path in `xtask/src/licences/vendored/`.
 #[derive(Deserialize)]
 struct LicenceNotice {
     licence_name: String,
-    licence_statement: String,
+    licence_statement: Option<String>,
+    licence_statement_file: Option<String>,
+}
+
+impl LicenceNotice {
+    fn text(&self) -> Result<String, String> {
+        match (&self.licence_statement, &self.licence_statement_file) {
+            (Some(text), None) => Ok(text.clone()),
+            (None, Some(file)) => {
+                let path = super::vendored_path(file)?;
+                std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))
+            }
+            _ => Err(format!(
+                "bundled.toml: the notice {} needs either licence_statement or \
+                 licence_statement_file",
+                self.licence_name
+            )),
+        }
+    }
 }
 
 /// One entry of the list, from the fields both files share.
@@ -85,7 +105,7 @@ fn entry(
     };
     let mut licence_name = licence_name;
     for notice in licence_notices {
-        let key = registry.statement(&notice.licence_name, owner_key, &notice.licence_statement);
+        let key = registry.statement(&notice.licence_name, owner_key, &notice.text()?);
         if !licence_text_keys.contains(&key) {
             licence_text_keys.push(key);
         }

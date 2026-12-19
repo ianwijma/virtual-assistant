@@ -258,9 +258,10 @@ fn installed_packages(folders: &[PathBuf]) -> BTreeMap<(String, String), PathBuf
 enum Source {
     /// The folder the package is installed in.
     Folder(PathBuf),
-    /// The fields of its `package.json`, for a package that no machine
-    /// installs: the licence `not_installed.toml` names.
-    Manifest(Value),
+    /// For a package that no machine installs: the licence
+    /// `not_installed.toml` names, and the vendored folder of its licence and
+    /// notice files, when it ships any.
+    NotInstalled(NotInstalled),
 }
 
 const NOT_INSTALLED: &str = include_str!("not_installed.toml");
@@ -275,17 +276,34 @@ struct NotInstalledPackage {
     package_name: String,
     package_version: String,
     licence_name: String,
+    vendored_folder: Option<String>,
 }
 
-/// The licences of the locked packages that no machine installs, by name
-/// and version, from `not_installed.toml`.
-pub fn not_installed_table() -> Result<BTreeMap<(String, String), String>, String> {
+/// A row of `not_installed.toml`: the licence, and the folder of the vendored
+/// licence and notice files.
+#[derive(Clone)]
+pub struct NotInstalled {
+    licence_name: String,
+    vendored_folder: Option<PathBuf>,
+}
+
+/// The locked packages that no machine installs, by name and version, from
+/// `not_installed.toml`.
+pub fn not_installed_table() -> Result<BTreeMap<(String, String), NotInstalled>, String> {
     let file: NotInstalledFile = toml::from_str(NOT_INSTALLED)
         .map_err(|e| format!("xtask/src/licences/not_installed.toml: {e}"))?;
     let mut table = BTreeMap::new();
     for package in file.not_installed_packages {
         let key = (package.package_name, package.package_version);
-        if table.insert(key.clone(), package.licence_name).is_some() {
+        let row = NotInstalled {
+            licence_name: package.licence_name,
+            vendored_folder: package
+                .vendored_folder
+                .as_deref()
+                .map(super::vendored_path)
+                .transpose()?,
+        };
+        if table.insert(key.clone(), row).is_some() {
             return Err(format!(
                 "xtask/src/licences/not_installed.toml lists {} {} twice",
                 key.0, key.1
@@ -320,7 +338,7 @@ fn package_folders(root: &Path) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> 
 pub fn entries(
     root: &Path,
     listed_by_hand: &BTreeSet<String>,
-    not_installed: &BTreeMap<(String, String), String>,
+    not_installed: &BTreeMap<(String, String), NotInstalled>,
     registry: &mut TextRegistry,
 ) -> Result<Vec<Entry>, String> {
     let (package_folders, projects) = package_folders(root)?;
@@ -367,9 +385,10 @@ pub fn entries(
     }
 
     // A package of `not_installed.toml` is listed with the licence it names
-    // there, wherever it is installed. Any other package is read from its
-    // folder, with its licence and notice files, and the list fails when it
-    // is not installed: so the list does not depend on the machine.
+    // there and its vendored files, wherever it is installed. Any other
+    // package is read from its folder, with its licence and notice files,
+    // and the list fails when it is not installed: so the list does not
+    // depend on the machine.
     let installed = installed_packages(&package_folders);
     let mut problems: Vec<String> = Vec::new();
     for ((name, version), install) in locked {
@@ -377,8 +396,8 @@ pub fn entries(
             continue;
         }
         let key = (name.clone(), version.clone());
-        let source = if let Some(licence) = not_installed.get(&key) {
-            Source::Manifest(serde_json::json!({ "license": licence }))
+        let source = if let Some(row) = not_installed.get(&key) {
+            Source::NotInstalled(row.clone())
         } else if let Some(folder) = installed.get(&key) {
             Source::Folder(folder.clone())
         } else {
@@ -424,7 +443,10 @@ fn entry_of(package: &Package, registry: &mut TextRegistry) -> Result<Entry, Str
             // licence: the files in its folder are not notices of it.
             (json, (!package.own).then_some(folder.as_path()))
         }
-        Source::Manifest(manifest) => (manifest.clone(), None),
+        Source::NotInstalled(row) => (
+            serde_json::json!({ "license": row.licence_name }),
+            row.vendored_folder.as_deref(),
+        ),
     };
     let expression = licence_expression(&json)
         .ok_or_else(|| format!("package {name} {version} has no licence field"))?;
