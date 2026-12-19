@@ -2404,6 +2404,9 @@ version = "0.0.1-rc.3"
 dependencies = [
  "serde",
  "serde_json",
+ "sha2",
+ "tempfile",
+ "toml",
 ]
 
 [[package]]
