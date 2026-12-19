@@ -60,7 +60,27 @@ fails with error 153. Some music videos block embedding.
 Finding from the research, not a decision: rust crates looked at were
 opensubsonic 0.7.1, submarine, jellyfin-sdk and plex-api. None is mature
 enough. Plain `reqwest` and `serde` suffice: four or five calls per
-integration, and no new dependency.
+integration. The one new dependency is `md-5`, for the OpenSubsonic login
+(see [The first release](#the-first-release)).
+
+## The first release
+
+How the package "Media sources" works in the first release (decisions
+1880 to 1890).
+
+| Subject | What is built |
+|---|---|
+| Stream address | A device's player fetches a stream with a random play token in the stream address, as an `<audio>` element sends no Bearer header. The token is kept in memory, so it is forgotten on a restart, and is valid for 12 hours |
+| Who may use a source | The whole household. Access per person comes later, in a table of its own |
+| Who may connect | An admin only connects, tests and removes a source |
+| Jellyfin login | The vault keeps only the access token. The password is used once and dropped |
+| OpenSubsonic login | Token and salt (md5), with the new dependency `md-5`. The API-key way comes later |
+| Raw or converted | The stream is sent raw (`format=raw` or `static=true`), with Range requests, so seeking works. Converting comes later |
+| YouTube keys | At most one per install. YouTube is one connected source, with the install owner's key in the vault |
+| What the tool searches | Tracks and albums. The tool finds tracks, and also an album, and returns the album's tracks. Artists and playlists come later |
+| YouTube on a device without a screen | YouTube results are left out there (`with_screen`) |
+| The card | The tool returns the found tracks (`MediaItem`s). It does not build a card. The package "Cards an assistant composes" turns the tracks into the media player card |
+| Browsing | The messages with which a device browses a source's albums and artists are built in the first release, beside search (`media.find`) |
 
 ## Not verified
 
@@ -124,49 +144,3 @@ Not verified:
 - Which of the three container routes brings Spotify to the media player
   after the first release: Soloist, the desktop client, or go-librespot?
   The user adds the client; Heem ships only its own side.
-- In the package "Media sources": how does a device's player prove it
-  may fetch a stream? An `<audio>` element sends no Bearer header.
-  Suggested answer: a random play token in the stream address, kept in
-  memory, valid for 12 hours.
-- In the package "Media sources": who may use a connected source, the
-  whole household or chosen people?
-  Suggested answer: the whole household in the first release. A
-  `media_source_people` table can come later.
-- In the package "Media sources": for Jellyfin, is the password kept, or
-  only the access token?
-  Suggested answer: only the access token is kept in the vault. The
-  password is used once and dropped.
-- In the package "Media sources": how does a found track reach a media
-  player card? No card or card type exists in code yet. This package
-  returns the found tracks (`MediaItem`s). The package "Cards an
-  assistant composes" builds the card.
-  Suggested answer: this package does not build the card. It only
-  returns the tracks, and that package turns them into the card.
-- In the package "Media sources": how does OpenSubsonic sign in, with a
-  token and salt (needs a new `md-5` dependency) or with the plain
-  `p=enc:` password?
-  Suggested answer: token and salt. The `apiKey` extension can come
-  later.
-- In the package "Media sources": is the stream sent raw or transcoded?
-  Suggested answer: raw (`format=raw` or `static=true`) with Range
-  requests in the first release. Transcoding for weak networks comes
-  later.
-- In the package "Media sources": how many YouTube keys are there?
-  Decision 1524 says "owner of each install". Is YouTube one row in
-  `media_sources`, with its key in the vault?
-  Suggested answer: yes, at most one.
-- In the package "Media sources": what does the search tool find, only
-  tracks, or also albums, artists and playlists ("play the album X")?
-  Suggested answer: tracks only in the first release (`search3` songs,
-  `Audio`). Albums come next.
-- In the package "Media sources": what does a device without a screen
-  get from YouTube? YouTube needs the video visible (decision 1524).
-  Suggested answer: YouTube is left out of the results on such a
-  device, using `with_screen`.
-- In the package "Media sources": device messages list only by search
-  (`media.find`). Is browsing a source (albums, artists) needed in the
-  first release?
-  Suggested answer: no, search only.
-- In the package "Media sources": which role may connect a source?
-  Suggested answer: admin only, as the package text says ("an admin
-  connects").

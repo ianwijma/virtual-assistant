@@ -71,6 +71,11 @@ commit one, or put one in a log. All were tested on 1 December 2026.
 | `HEEM_TEST_IMAP_HOST`, `_USER`, `_PASSWORD` | The same Gmail account | Opening the inbox read-only |
 | `HEEM_TEST_GITHUB_TOKEN` | GitHub, limited to [the feedback repository](https://github.com/ianwijma/virtual-assistant-feedback) | Creating and closing one issue |
 | `TS_AUTHKEY` | Tailscale, a reusable auth key | Joining from a container |
+| `HEEM_TEST_YOUTUBE_API_KEY` | YouTube Data API v3 | One search call |
+
+The two media servers of the package "Media sources" (an OpenSubsonic
+server and Jellyfin) have no key. They run in local Docker containers for
+the live test.
 
 Rules for using them:
 
