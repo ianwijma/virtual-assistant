@@ -473,3 +473,392 @@ fn the_sign_in_prompt_is_read_from_each_tools_output() {
         }]
     );
 }
+
+/// An assistant's turn through a vendor's tool, with a scripted backend.
+mod vendor_turns {
+    use std::collections::VecDeque;
+    use std::sync::{Arc, Mutex};
+
+    use heem_core::fakes::{FakeClock, FakePermissionCheck};
+    use heem_core::ports::clock::Clock;
+    use heem_core::ports::conversation_backend::{
+        BackendAbilities, BackendCheck, BackendConversationId, BackendEvent, BackendQuestionId,
+        Compaction, ConversationBackend, LoopRunner, OpenConversation, ProcessShare, ThrowAway,
+        ToolAccess, ToolServerAccess, TurnEndReason, TurnInput, TurnMark,
+    };
+    use heem_core::ports::permission::{Actor, Role};
+    use heem_core::ports::{PortError, Stream, boxed};
+    use heem_modules::Gateway;
+    use heem_protocol::Envelope;
+    use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
+    use heem_protocol::session::Capabilities;
+    use heem_protocol::vendor_tools::VendorToolName;
+    use heem_protocol::voice::{Speaker, Typed, VoiceText};
+
+    use crate::assistants::{Assistant, AssistantStore, NewAssistant};
+    use crate::conversation::{AiProviders, Conversations, FAILED_SENTENCE, ReplySink, TurnOrigin};
+    use crate::db::Database;
+    use crate::vault::Vault;
+    use crate::vendor_tools::sessions::VendorSessionStore;
+    use crate::vendor_tools::tool_server::ToolServer;
+    use crate::vendor_tools::turns::{BackendSource, ServerVendorTurns};
+
+    /// A backend that plays one scripted turn per `start_turn` and records
+    /// what it was given.
+    #[derive(Default)]
+    struct ScriptedBackend {
+        turns: Mutex<VecDeque<Vec<BackendEvent>>>,
+        opens: Mutex<Vec<OpenConversation>>,
+        inputs: Mutex<Vec<String>>,
+    }
+
+    impl ScriptedBackend {
+        fn script(&self, turn: Vec<BackendEvent>) {
+            self.turns.lock().unwrap().push_back(turn);
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl ConversationBackend for ScriptedBackend {
+        fn abilities(&self) -> BackendAbilities {
+            BackendAbilities {
+                loop_runner: LoopRunner::Vendor,
+                throw_away: ThrowAway::No,
+                copy: false,
+                replaces_vendor_prompt: true,
+                compaction: Compaction::Vendor,
+                tool_access: ToolAccess::ToolServer,
+                conversations_per_process: ProcessShare::One,
+                prepared_turns: false,
+            }
+        }
+
+        async fn check(&self) -> Result<BackendCheck, PortError> {
+            Ok(BackendCheck {
+                installed_version: Some("1".to_string()),
+                signed_in: true,
+            })
+        }
+
+        async fn open(&self, open: OpenConversation) -> Result<BackendConversationId, PortError> {
+            let mut opens = self.opens.lock().unwrap();
+            opens.push(open);
+            Ok(BackendConversationId(format!("scripted-{}", opens.len())))
+        }
+
+        async fn start_turn(
+            &self,
+            _conversation: &BackendConversationId,
+            input: TurnInput,
+        ) -> Result<Stream<'static, BackendEvent>, PortError> {
+            self.inputs.lock().unwrap().push(input.text);
+            let turn = self.turns.lock().unwrap().pop_front().unwrap_or_default();
+            Ok(boxed(futures::stream::iter(turn)))
+        }
+
+        async fn add_to_turn(
+            &self,
+            _conversation: &BackendConversationId,
+            _text: String,
+        ) -> Result<(), PortError> {
+            Err(PortError::refused("not scripted"))
+        }
+
+        async fn interrupt(&self, _conversation: &BackendConversationId) -> Result<(), PortError> {
+            Ok(())
+        }
+
+        async fn throw_away(
+            &self,
+            _conversation: &BackendConversationId,
+            _mark: TurnMark,
+        ) -> Result<(), PortError> {
+            Err(PortError::refused("not scripted"))
+        }
+
+        async fn copy(
+            &self,
+            _conversation: &BackendConversationId,
+            _tool_server: Option<ToolServerAccess>,
+        ) -> Result<BackendConversationId, PortError> {
+            Err(PortError::refused("not scripted"))
+        }
+
+        async fn answer(
+            &self,
+            _conversation: &BackendConversationId,
+            _question: BackendQuestionId,
+            _answer: String,
+        ) -> Result<Stream<'static, BackendEvent>, PortError> {
+            Err(PortError::refused("not scripted"))
+        }
+
+        async fn close(&self, _conversation: &BackendConversationId) {}
+    }
+
+    struct OneBackend(Arc<ScriptedBackend>);
+
+    impl BackendSource for OneBackend {
+        fn backend(
+            &self,
+            _tool: VendorToolName,
+        ) -> Result<Arc<dyn ConversationBackend>, PortError> {
+            Ok(self.0.clone())
+        }
+    }
+
+    /// Collects what a turn sends.
+    #[derive(Default)]
+    struct Collect(Mutex<Vec<Envelope>>);
+
+    impl ReplySink for Collect {
+        fn send(&self, envelope: Envelope) {
+            self.0.lock().unwrap().push(envelope);
+        }
+    }
+
+    impl Collect {
+        /// The assistant's text pieces, with whether each is the last.
+        fn assistant_text(&self) -> Vec<(String, bool)> {
+            self.0
+                .lock()
+                .unwrap()
+                .iter()
+                .filter_map(|envelope| envelope.decode::<VoiceText>())
+                .map(Result::unwrap)
+                .filter(|text| text.from == Speaker::Assistant)
+                .map(|text| (text.append, text.done))
+                .collect()
+        }
+    }
+
+    struct Setup {
+        _folder: tempfile::TempDir,
+        database: Database,
+        clock: Arc<dyn Clock>,
+        vault_path: std::path::PathBuf,
+        assistant: Assistant,
+        backend: Arc<ScriptedBackend>,
+        tool_server: Arc<ToolServer>,
+    }
+
+    async fn setup() -> Setup {
+        let folder = tempfile::tempdir().unwrap();
+        let database = Database::open(folder.path().join("test.db")).unwrap();
+        let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(Timestamp(1)));
+        let assistants = AssistantStore::new(database.clone(), clock.clone());
+        let assistant = assistants
+            .create(NewAssistant::default_household(
+                "Heem",
+                "claude_code",
+                "sonnet",
+            ))
+            .unwrap();
+        let gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+        let tool_server = Arc::new(ToolServer::start(Arc::new(gateway)).await.unwrap());
+        Setup {
+            vault_path: folder.path().join("vault.json"),
+            _folder: folder,
+            database,
+            clock,
+            assistant,
+            backend: Arc::new(ScriptedBackend::default()),
+            tool_server,
+        }
+    }
+
+    impl Setup {
+        /// The conversations as a freshly started server has them: nothing
+        /// open in memory, only what the tables hold.
+        fn start_server(&self) -> Conversations {
+            let conversations = Conversations::new(
+                self.database.clone(),
+                self.clock.clone(),
+                Arc::new(AssistantStore::new(
+                    self.database.clone(),
+                    self.clock.clone(),
+                )),
+                AiProviders::new(Vault::open(&self.vault_path).unwrap()),
+                Arc::new(Gateway::new(Arc::new(FakePermissionCheck::allow_all()))),
+            );
+            conversations.set_vendor_turns(Arc::new(ServerVendorTurns::with_backends(
+                Arc::new(OneBackend(self.backend.clone())),
+                self.database.clone(),
+                self.clock.clone(),
+                self.tool_server.clone(),
+            )));
+            conversations
+        }
+
+        async fn type_text(&self, conversations: &Conversations, text: &str) -> Arc<Collect> {
+            let sink = Arc::new(Collect::default());
+            conversations
+                .typed(
+                    TurnOrigin {
+                        actor: Actor {
+                            device: DeviceId("device-1".to_string()),
+                            person: Some(PersonId("person-1".to_string())),
+                            role: Some(Role::Admin),
+                        },
+                        capabilities: Capabilities::default(),
+                    },
+                    Typed {
+                        assistant: self.assistant.id.clone(),
+                        text: text.to_string(),
+                    },
+                    sink.clone(),
+                )
+                .await;
+            sink
+        }
+
+        /// The one conversation's id.
+        fn conversation_id(&self) -> String {
+            self.database
+                .with(|connection| {
+                    connection.query_row("SELECT conversation_id FROM conversations", [], |row| {
+                        row.get(0)
+                    })
+                })
+                .unwrap()
+        }
+
+        /// The stored entries, as (role, text).
+        fn entries(&self) -> Vec<(String, String)> {
+            self.database
+                .with(|connection| {
+                    let mut statement = connection.prepare(
+                        "SELECT role, entry_text FROM conversation_entries ORDER BY entry_number",
+                    )?;
+                    statement
+                        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                        .collect()
+                })
+                .unwrap()
+        }
+    }
+
+    fn first_turn() -> Vec<BackendEvent> {
+        vec![
+            BackendEvent::TurnStarted,
+            BackendEvent::Text("Adding milk.".to_string()),
+            BackendEvent::ToolCallStarted {
+                call_id: "call-1".to_string(),
+                tool_name: "mcp__heem__lists__add_item".to_string(),
+            },
+            BackendEvent::ToolCallDone {
+                call_id: "call-1".to_string(),
+            },
+            BackendEvent::SessionId("session-1".to_string()),
+            BackendEvent::Text(" Done.".to_string()),
+            BackendEvent::TurnEnded {
+                reason: TurnEndReason::Done,
+            },
+        ]
+    }
+
+    fn answer(words: &str) -> Vec<BackendEvent> {
+        vec![
+            BackendEvent::TurnStarted,
+            BackendEvent::Text(words.to_string()),
+            BackendEvent::TurnEnded {
+                reason: TurnEndReason::Done,
+            },
+        ]
+    }
+
+    #[tokio::test]
+    async fn a_vendor_turn_streams_saves_keeps_the_session_and_resumes_it_after_a_restart() {
+        let setup = setup().await;
+        setup.backend.script(first_turn());
+        let conversations = setup.start_server();
+        let sink = setup
+            .type_text(&conversations, "Put milk on the list")
+            .await;
+
+        assert_eq!(
+            sink.assistant_text(),
+            vec![
+                ("Adding milk.".to_string(), false),
+                (" Done.".to_string(), true)
+            ]
+        );
+        assert_eq!(
+            setup.entries(),
+            vec![
+                ("user".to_string(), "Put milk on the list".to_string()),
+                ("assistant".to_string(), "Adding milk. Done.".to_string()),
+            ]
+        );
+        let conversation_id = setup.conversation_id();
+        let sessions = VendorSessionStore::new(setup.database.clone(), setup.clock.clone());
+        assert_eq!(
+            sessions
+                .get(&conversation_id, VendorToolName::ClaudeCode)
+                .unwrap(),
+            Some("session-1".to_string())
+        );
+        {
+            let opens = setup.backend.opens.lock().unwrap();
+            assert_eq!(opens[0].resume_session, None);
+            assert_eq!(opens[0].model_name, "sonnet");
+            assert!(opens[0].tool_server.is_some());
+        }
+
+        // After a restart the conversation is opened again and resumes the session.
+        setup.backend.script(answer("You asked for milk."));
+        let conversations = setup.start_server();
+        setup.type_text(&conversations, "What did I ask?").await;
+        let opens = setup.backend.opens.lock().unwrap();
+        assert_eq!(opens.len(), 2);
+        assert_eq!(opens[1].resume_session, Some("session-1".to_string()));
+        // The vendor keeps the history: only the new line is sent.
+        assert_eq!(setup.backend.inputs.lock().unwrap()[1], "What did I ask?");
+    }
+
+    #[tokio::test]
+    async fn without_a_session_the_first_input_starts_with_the_transcript() {
+        let setup = setup().await;
+        setup.backend.script(first_turn());
+        let conversations = setup.start_server();
+        setup
+            .type_text(&conversations, "Put milk on the list")
+            .await;
+        setup
+            .database
+            .with(|connection| connection.execute("DELETE FROM vendor_conversation_sessions", []))
+            .unwrap();
+
+        setup.backend.script(answer("You asked for milk."));
+        let conversations = setup.start_server();
+        setup.type_text(&conversations, "What did I ask?").await;
+        assert_eq!(setup.backend.opens.lock().unwrap()[1].resume_session, None);
+        let input = setup.backend.inputs.lock().unwrap()[1].clone();
+        assert!(
+            input.contains("Person: Put milk on the list\n\nAssistant: Adding milk. Done."),
+            "{input}"
+        );
+        assert!(input.ends_with("What did I ask?"), "{input}");
+    }
+
+    #[tokio::test]
+    async fn a_failed_vendor_turn_says_the_failure_sentence() {
+        let setup = setup().await;
+        setup.backend.script(vec![
+            BackendEvent::TurnStarted,
+            BackendEvent::TurnEnded {
+                reason: TurnEndReason::Failed("not signed in".to_string()),
+            },
+        ]);
+        let conversations = setup.start_server();
+        let sink = setup.type_text(&conversations, "Hi").await;
+        assert_eq!(
+            sink.assistant_text(),
+            vec![(FAILED_SENTENCE.to_string(), true)]
+        );
+        assert_eq!(
+            setup.entries().last(),
+            Some(&("assistant".to_string(), FAILED_SENTENCE.to_string()))
+        );
+    }
+}

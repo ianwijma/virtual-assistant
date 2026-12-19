@@ -6,15 +6,17 @@
 //! request with a conversation's key sees and may call exactly the tools of that
 //! conversation, and a call is carried out by the tool gateway, the same one the
 //! built-in loop uses, so the checks, the arguments and the approval rule are the
-//! same. A call that needs an approval does not run and is not held open: the
-//! tool reads that an approval was asked (backends.md, "The vendor's loop").
+//! same. A call that needs an approval does not run and is not held open: for
+//! now the tool reads an error, as no approval can be asked from a vendor turn
+//! yet (decision 1808).
 //!
 //! The keys and the tool lists are kept in memory, forgotten on restart: a
 //! restarted conversation is opened again and gets a new key. Nothing is stored.
 //!
 //! The turn wiring calls [`ToolServer::start`] once, then
-//! [`ToolServer::open_conversation`] when it opens a conversation in a backend
-//! and [`ToolServer::close_conversation`] when the conversation closes.
+//! [`ToolServer::open_conversation`] when it opens a conversation in a backend,
+//! [`ToolServer::update_conversation`] at each later turn and
+//! [`ToolServer::close_conversation`] when the conversation closes.
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -38,6 +40,10 @@ use tokio::task::JoinHandle;
 /// The one MCP version this server speaks. `initialize` always answers it, and
 /// the client decides whether it can work with it.
 const PROTOCOL_VERSION: &str = "2025-06-18";
+
+/// The error a call that needs an approval gets, until a vendor turn can ask one.
+pub const NO_APPROVAL_YET: &str =
+    "this tool needs an approval, which this assistant cannot ask yet";
 
 /// What one open conversation may do.
 struct OpenedConversation {
@@ -110,40 +116,41 @@ impl ToolServer {
         caller: Caller,
         tools: Vec<ToolSpec>,
     ) -> Result<ToolServerAccess, String> {
-        let mut by_outgoing_name = HashMap::new();
-        for (place, tool) in tools.iter().enumerate() {
-            if tool.parameters.get("type") != Some(&json!("object")) {
-                return Err(format!(
-                    "the input schema of the tool {} is not an object schema (its type is not \"object\")",
-                    tool.name
-                ));
-            }
-            if let Some(earlier) = by_outgoing_name.insert(wire_name(&tool.name), place) {
-                return Err(format!(
-                    "the tools {} and {} would go out under the same name {}",
-                    tools[earlier].name,
-                    tool.name,
-                    wire_name(&tool.name)
-                ));
-            }
-        }
+        let opened = opened_conversation(caller, tools)?;
         let conversation_key = new_key();
         self.shared
             .conversations
             .lock()
             .expect("the key list is never left locked by a panic")
-            .insert(
-                key_hash(&conversation_key),
-                Arc::new(OpenedConversation {
-                    caller,
-                    tools,
-                    by_outgoing_name,
-                }),
-            );
+            .insert(key_hash(&conversation_key), Arc::new(opened));
         Ok(ToolServerAccess {
             url: format!("http://{}/mcp", self.address),
             conversation_key,
         })
+    }
+
+    /// A new turn of an open conversation: its calls run for this turn's
+    /// caller (person, device, capabilities) and tools. Refused like
+    /// [`Self::open_conversation`], and when the key is not open.
+    pub fn update_conversation(
+        &self,
+        conversation_key: &str,
+        caller: Caller,
+        tools: Vec<ToolSpec>,
+    ) -> Result<(), String> {
+        let opened = opened_conversation(caller, tools)?;
+        let mut conversations = self
+            .shared
+            .conversations
+            .lock()
+            .expect("the key list is never left locked by a panic");
+        match conversations.get_mut(&key_hash(conversation_key)) {
+            Some(slot) => {
+                *slot = Arc::new(opened);
+                Ok(())
+            }
+            None => Err("the conversation key is not open".to_string()),
+        }
     }
 
     /// The conversation closed: take its key back. The key is refused from now on.
@@ -160,6 +167,34 @@ impl Drop for ToolServer {
     fn drop(&mut self) {
         self.listening.abort();
     }
+}
+
+/// What a conversation may do with these tools. Refused, with the reason, when
+/// two tools would go out under the same name or a tool's input schema does
+/// not have the top-level type `"object"`.
+fn opened_conversation(caller: Caller, tools: Vec<ToolSpec>) -> Result<OpenedConversation, String> {
+    let mut by_outgoing_name = HashMap::new();
+    for (place, tool) in tools.iter().enumerate() {
+        if tool.parameters.get("type") != Some(&json!("object")) {
+            return Err(format!(
+                "the input schema of the tool {} is not an object schema (its type is not \"object\")",
+                tool.name
+            ));
+        }
+        if let Some(earlier) = by_outgoing_name.insert(wire_name(&tool.name), place) {
+            return Err(format!(
+                "the tools {} and {} would go out under the same name {}",
+                tools[earlier].name,
+                tool.name,
+                wire_name(&tool.name)
+            ));
+        }
+    }
+    Ok(OpenedConversation {
+        caller,
+        tools,
+        by_outgoing_name,
+    })
 }
 
 /// A key nobody can guess: 32 random bytes in hex.
@@ -278,10 +313,16 @@ async fn handle_post(
             };
             let outcome = shared.gateway.call(caller, &call).await;
             let failed = !matches!(outcome, ToolOutcome::Done(_));
+            // No approval can be asked from a vendor turn yet: the call does
+            // not run and the tool reads an error (decision 1808).
+            let result = match outcome {
+                ToolOutcome::NeedsApproval { .. } => json!({ "error": NO_APPROVAL_YET }),
+                other => other.for_model(),
+            };
             rpc_result(
                 id,
                 json!({
-                    "content": [{ "type": "text", "text": outcome.for_model().to_string() }],
+                    "content": [{ "type": "text", "text": result.to_string() }],
                     "isError": failed,
                 }),
             )
@@ -435,6 +476,35 @@ mod tests {
         let calls = tool.calls();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].1, json!({ "text": "milk" }));
+    }
+
+    #[tokio::test]
+    async fn a_call_that_needs_an_approval_gets_an_error_and_does_not_run() {
+        let mut needs_approval = spec("lists.first");
+        needs_approval.approval = Some(heem_core::approvals::ApprovalKind::Personal);
+        let tool = Arc::new(FakeTool::new(
+            needs_approval.clone(),
+            Ok(json!({ "ok": 1 })),
+        ));
+        let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+        gateway.register(tool.clone() as Arc<dyn Tool>);
+        let server = ToolServer::start(Arc::new(gateway)).await.unwrap();
+        let access = server
+            .open_conversation(caller(), vec![needs_approval])
+            .unwrap();
+        let call = json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+            "params": { "name": "lists__first", "arguments": { "text": "milk" } } });
+        let answer: Value = post_rpc(&access, &access.conversation_key, call)
+            .await
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(answer["result"]["isError"], json!(true));
+        assert_eq!(
+            answer["result"]["content"][0]["text"],
+            json!(json!({ "error": NO_APPROVAL_YET }).to_string())
+        );
+        assert!(tool.calls().is_empty());
     }
 
     #[tokio::test]
