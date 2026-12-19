@@ -125,14 +125,10 @@ jobs:
           cargo clean -p sherpa-onnx-sys
           rm -rf target/sherpa-onnx-prebuilt
 
+      # `just install` also installs the figure checks' npm packages, which
+      # `just licences` (in `just e2e`) reads.
       - name: Install TypeScript dependencies
         run: just install
-
-      # `just e2e` builds the admin panel, and `just licences` in it reads the
-      # npm project of figures/tools/external too.
-      - name: Install the figure tools' dependencies
-        run: npm ci
-        working-directory: figures/tools/external
 
       - name: End-to-end test
         run: just e2e

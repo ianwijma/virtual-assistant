@@ -219,7 +219,7 @@ jobs:
   # Versions mirror scripts/install-tools.sh. Change them together.
   admin-panel:
     name: Admin panel
-    needs: [plan, version]
+    needs: [plan, version, licences]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -256,14 +256,20 @@ jobs:
       - name: Install TypeScript dependencies
         run: bun install --frozen-lockfile
 
-      # `just licences` reads the npm project of figures/tools/external too.
-      - name: Install the figure tools' dependencies
-        run: npm ci
-        working-directory: figures/tools/external
+      # The licence list the About page reads, made once per release by the
+      # `licences` job (the generator needs the packages of every platform).
+      # The build stops without it.
+      - uses: actions/download-artifact@v8
+        with:
+          name: licences
+          path: licences
 
-      # Makes the licence list the About page reads, and the wasm bundle.
       - name: Build the admin panel
-        run: just admin-panel
+        run: |
+          mkdir -p apps/web-admin/public
+          cp licences/licences.json apps/web-admin/public/licences.json
+          just wasm-bundle
+          bun run --filter @heem/web-admin build
 
       - uses: actions/upload-artifact@v7
         with:
@@ -316,13 +322,9 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
         run: scripts/release/set-version.sh "$VERSION"
 
+      # Both installs: Bun, and the npm packages of the figure checks.
       - name: Install TypeScript dependencies
         run: just install
-
-      # The npm project of the figure checks has its own lockfile and installs.
-      - name: Install the figure check packages
-        working-directory: figures/tools/external
-        run: npm ci
 
       - name: Make the licence list
         run: just licences

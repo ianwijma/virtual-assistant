@@ -15,7 +15,7 @@ beforeAll(() => {
     }) as unknown as MediaQueryList;
 });
 
-// No generated file in the tests: the page falls back to the fixture.
+// The tests always use the fixture, not the generated file.
 it("shows the Licences screen under the title About", async () => {
   render(<AboutPage />);
   expect(await screen.findByRole("heading", { name: "Licences" })).toBeTruthy();
