@@ -127,7 +127,11 @@ pub(super) fn answer_to_server_request(method: &str) -> Option<Value> {
         "item/commandExecution/requestApproval" | "item/fileChange/requestApproval" => {
             Some(json!({"decision": "decline"}))
         }
-        "execCommandApproval" | "applyPatchApproval" => Some(json!({"decision": "denied"})),
+        // The older form's `ReviewDecision` takes `denied` only with a
+        // rejection.
+        "execCommandApproval" | "applyPatchApproval" => {
+            Some(json!({"decision": {"denied": {"rejection": "Not allowed"}}}))
+        }
         "item/permissions/requestApproval" => Some(json!({"permissions": {}, "scope": "turn"})),
         "mcpServer/elicitation/request" => Some(json!({"action": "decline"})),
         _ => None,

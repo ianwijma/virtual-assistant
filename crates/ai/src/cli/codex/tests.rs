@@ -379,6 +379,73 @@ async fn a_close_the_caller_gives_up_on_still_cleans_up() {
     assert!(backend.inner.lock().await.conversations.is_empty());
 }
 
+#[tokio::test]
+async fn a_start_whose_reply_never_comes_is_not_tried_again_and_fails_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = fake_backend(dir.path(), Duration::from_secs(600));
+    let conversation = backend.open(open_request()).await.unwrap();
+    let events = run_turn(&backend, &conversation, "vanish").await;
+    assert_eq!(ends_of(&events), 1, "{events:?}");
+    assert!(
+        matches!(
+            events.last(),
+            Some(BackendEvent::TurnEnded {
+                reason: TurnEndReason::Failed(_)
+            })
+        ),
+        "{events:?}"
+    );
+    let log = std::fs::read_to_string(dir.path().join("home/log")).unwrap();
+    assert_eq!(log.matches("turn/start").count(), 1, "{log}");
+}
+
+#[tokio::test]
+async fn a_turn_end_written_after_the_input_broke_is_delivered() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = fake_backend(dir.path(), Duration::from_secs(600));
+    let conversation = backend.open(open_request()).await.unwrap();
+    let stream = backend
+        .start_turn(
+            &conversation,
+            TurnInput {
+                text: "close input".to_string(),
+            },
+        )
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    // The write of the interrupt finds the input closed.
+    let _ = backend.interrupt(&conversation).await;
+    let events: Vec<BackendEvent> = stream.collect().await;
+    assert_eq!(events.last(), Some(&turn_end(TurnEndReason::Done)));
+}
+
+#[tokio::test]
+async fn an_open_the_caller_gives_up_on_unsubscribes_its_thread() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = fake_backend(dir.path(), Duration::from_secs(600));
+    let slow = OpenConversation {
+        prompt: "slow open".to_string(),
+        ..open_request()
+    };
+    let gave_up = tokio::time::timeout(Duration::from_millis(100), backend.open(slow)).await;
+    assert!(gave_up.is_err(), "the open was not cut short");
+    let log_path = dir.path().join("home/log");
+    for _ in 0..100 {
+        let log = std::fs::read_to_string(&log_path).unwrap_or_default();
+        if log.contains("thread/unsubscribe") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let log = std::fs::read_to_string(&log_path).unwrap();
+    assert!(
+        log.contains(r#""method":"thread/unsubscribe","params":{"threadId":"thread-1"}"#),
+        "{log}"
+    );
+    assert!(backend.inner.lock().await.conversations.is_empty());
+}
+
 /// A real turn with the installed `codex` (0.174.0). It uses the account
 /// that is signed in, in the `CODEX_HOME` of the shell. Run it by hand:
 /// `cargo nextest run -p heem-ai --run-ignored ignored-only codex`.

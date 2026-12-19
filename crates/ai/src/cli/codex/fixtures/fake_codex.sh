@@ -6,6 +6,9 @@
 # "exit" ends the process right after its last line, one that says
 # "chatter" sends a line every tenth of a second for three seconds, and one
 # that says "approve" asks to run a command and ends once it is answered.
+# One that says "vanish" ends the process before the reply, and one that
+# says "close input" stops reading, then ends the turn. An open whose
+# prompt says "slow open" is answered after half a second.
 # Every line it reads is logged. Each new thread gets the next number.
 case "$1" in
   --version)
@@ -38,6 +41,7 @@ while IFS= read -r line; do
       ;;
     *'"method":"thread/start"'*|*'"method":"thread/resume"'*)
       case "$line" in *'Bearer secret-key'*) key_in_message=yes ;; esac
+      case "$line" in *'slow open'*) sleep 0.5 ;; esac
       case "$line" in
         *'"method":"thread/start"'*)
           threads=$((threads + 1))
@@ -49,10 +53,18 @@ while IFS= read -r line; do
     *'"method":"turn/start"'*)
       turns=$((turns + 1))
       turn="turn-$turns"
+      case "$line" in *vanish*) exit 1 ;; esac
       echo "{\"id\":$id,\"result\":{\"turn\":{\"id\":\"$turn\",\"status\":\"inProgress\"}}}"
       echo "{\"method\":\"turn/started\",\"params\":{\"threadId\":\"$thread\",\"turn\":{\"id\":\"$turn\",\"status\":\"inProgress\"}}}"
       case "$line" in
         *crash*) exit 1 ;;
+        *'close input'*)
+          exec 0<&-
+          sleep 0.3
+          echo "{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"$thread\",\"turn\":{\"id\":\"$turn\",\"status\":\"completed\",\"error\":null}}}"
+          sleep 3
+          exit 0
+          ;;
         *hang*) continue ;;
         *chatter*)
           (

@@ -18,9 +18,11 @@
 //! turn of another alive.
 //!
 //! When the child ends, or stops reading its input, what it wrote is read
-//! to the end first. Then it is reaped, and only then does every waiting
-//! request fail and every listener's channel close, so each ends exactly
-//! once and a new process starts only after the old one is gone.
+//! to the end first, for a bounded time, and only then is it killed. Then
+//! it is reaped, and only then does every waiting request fail and every
+//! listener's channel close, so each ends exactly once and a new process
+//! starts only after the old one is gone. A request that failed says
+//! whether its line may have reached the process (see `RequestFailure`).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -59,7 +61,33 @@ pub(super) struct Notification {
     pub params: Value,
 }
 
-type Reply = Result<Value, String>;
+/// Why a request that was handed to the process got no usable reply.
+enum Failure {
+    /// The process answered with an error.
+    Refused(String),
+    /// The process ended before it answered.
+    Lost,
+}
+
+type Reply = Result<Value, Failure>;
+
+/// Why a request failed, and whether the process may have acted on it.
+pub(super) enum RequestFailure {
+    /// It was never handed to the process, so the process did not see it.
+    NotSent(PortError),
+    /// The process answered with an error.
+    Refused(PortError),
+    /// No answer came: the process may have acted on it.
+    Unknown(PortError),
+}
+
+impl RequestFailure {
+    pub(super) fn into_error(self) -> PortError {
+        match self {
+            Self::NotSent(error) | Self::Refused(error) | Self::Unknown(error) => error,
+        }
+    }
+}
 
 /// What a caller asks of the task that owns the child.
 enum Order {
@@ -194,25 +222,45 @@ impl Rpc {
         method: &str,
         params: impl Serialize,
     ) -> Result<Value, PortError> {
-        let params = serde_json::to_value(params)
-            .map_err(|error| PortError::other(format!("bad request: {error}")))?;
+        self.try_request(method, params)
+            .await
+            .map_err(RequestFailure::into_error)
+    }
+
+    /// Send a request and wait for its reply, and say on failure whether
+    /// the process may have acted on it.
+    pub(super) async fn try_request(
+        &self,
+        method: &str,
+        params: impl Serialize,
+    ) -> Result<Value, RequestFailure> {
+        let params = serde_json::to_value(params).map_err(|error| {
+            RequestFailure::NotSent(PortError::other(format!("bad request: {error}")))
+        })?;
         let id = self.next_request_id.fetch_add(1, Ordering::SeqCst);
         let line = json!({"id": id, "method": method, "params": params}).to_string();
         let (reply, answer) = oneshot::channel();
         self.orders
             .send(Order::Request { id, line, reply })
-            .map_err(|_| PortError::unavailable(STOPPED))?;
+            .map_err(|_| RequestFailure::NotSent(PortError::unavailable(STOPPED)))?;
         match tokio::time::timeout(REQUEST_TIMEOUT, answer).await {
             Ok(Ok(Ok(result))) => Ok(result),
-            Ok(Ok(Err(message))) => Err(PortError::other(format!(
-                "Codex refused {method}: {message}"
+            Ok(Ok(Err(Failure::Refused(message)))) => Err(RequestFailure::Refused(
+                PortError::other(format!("Codex refused {method}: {message}")),
+            )),
+            Ok(Ok(Err(Failure::Lost))) => Err(RequestFailure::Unknown(PortError::unavailable(
+                self.ending(),
             ))),
-            Ok(Err(_)) => Err(PortError::unavailable(self.ending())),
+            // The order was dropped before the task took it: its line was
+            // never written.
+            Ok(Err(_)) => Err(RequestFailure::NotSent(PortError::unavailable(
+                self.ending(),
+            ))),
             Err(_) => {
                 let _ = self.orders.send(Order::Forget(id));
-                Err(PortError::unavailable(format!(
+                Err(RequestFailure::Unknown(PortError::unavailable(format!(
                     "Codex did not answer {method}"
-                )))
+                ))))
             }
         }
     }
@@ -323,11 +371,11 @@ async fn own_child(owned: Owned) {
     orders.close();
     drop(orders);
     writer.abort();
-    let _ = child.start_kill();
     let reason = match end {
         Ending::Stopped(reason) => {
-            // Read what the child wrote before it ended, such as the end of
-            // a turn. The output stays readable after the kill, to its end.
+            // Read what the child wrote, such as the end of a turn, before
+            // it is killed: a child that stopped reading may still be
+            // writing. Bounded, as it may never close its output.
             let _ = tokio::time::timeout(DRAIN_LIMIT, async {
                 while let Ok(Some(line)) = output.next_line().await {
                     routes.handle_line(&line, &lines_out);
@@ -338,10 +386,16 @@ async fn own_child(owned: Owned) {
         }
         Ending::Kill(reason) => reason,
     };
+    let _ = child.start_kill();
     let _ = child.wait().await;
     // The reason is set before the routes close, so a listener that sees
     // its channel close can read it.
     *ending.lock().unwrap() = Some(reason);
+    // A request still waiting was handed to the process: it may have acted
+    // on it.
+    for (_, waiting) in routes.waiting.drain() {
+        let _ = waiting.send(Err(Failure::Lost));
+    }
     drop(routes);
     let _ = reaped.send(true);
 }
@@ -404,11 +458,13 @@ impl Routes {
                     return;
                 };
                 let reply = match message.get("error") {
-                    Some(error) => Err(error
-                        .get("message")
-                        .and_then(Value::as_str)
-                        .unwrap_or("unknown error")
-                        .to_string()),
+                    Some(error) => Err(Failure::Refused(
+                        error
+                            .get("message")
+                            .and_then(Value::as_str)
+                            .unwrap_or("unknown error")
+                            .to_string(),
+                    )),
                     None => Ok(message.get("result").cloned().unwrap_or(Value::Null)),
                 };
                 if let Some(waiting) = self.waiting.remove(&id) {

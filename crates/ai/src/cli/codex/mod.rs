@@ -12,9 +12,11 @@
 //! with the vendor's end, or with a `Failed` end when the process dies or
 //! stays silent too long. A new process starts only once the old one is
 //! reaped: a process is in the table from its start, so a caller that gives
-//! up during the start still leaves it to be reaped. A start of a turn whose
-//! outcome is unknown retires the process, since Codex may run the turn
-//! with nobody listening. Closing runs in a task of its own, so a caller
+//! up during the start still leaves it to be reaped. A start of a turn is
+//! tried again only when it never reached the process; one whose outcome
+//! is unknown fails once and retires the process, since Codex may run the
+//! turn with nobody listening. An open whose caller gave up unsubscribes
+//! the thread Codex made. Closing runs in a task of its own, so a caller
 //! that gives up does not leave a conversation half closed.
 //!
 //! Every thread runs in one empty folder under the tool's home, with
@@ -36,12 +38,12 @@ use heem_core::ports::conversation_backend::{
     Compaction, ConversationBackend, LoopRunner, OpenConversation, ProcessShare, ThrowAway,
     ToolAccess, ToolServerAccess, TurnEndReason, TurnInput, TurnMark,
 };
-use heem_core::ports::{PortError, PortErrorKind, Stream, boxed};
-use rpc::{Notification, Rpc};
+use heem_core::ports::{PortError, Stream, boxed};
+use rpc::{Notification, RequestFailure, Rpc};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::process::Command;
-use tokio::sync::{Mutex, mpsc, watch};
+use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use wire::{ThreadParams, ThreadResponse, TurnStartParams, TurnStartResponse};
 
 /// How long the process may stay unused before it is closed.
@@ -319,6 +321,56 @@ fn parse<T: DeserializeOwned>(value: Value, method: &str) -> Result<T, PortError
         .map_err(|error| PortError::other(format!("Codex gave an unreadable {method}: {error}")))
 }
 
+/// End a process whose state is no longer known: it takes no new work.
+fn retire(inner: &mut Inner, rpc: &Rpc, generation: u64) {
+    rpc.kill();
+    if let Some(server) = inner.server_of(generation) {
+        server.state = ServerState::Closing;
+    }
+}
+
+/// Ask Codex to start or resume a thread, in a task of its own. When the
+/// caller gives up before the reply, the thread Codex subscribed is
+/// unsubscribed again, since nothing here knows it to close it. When the
+/// outcome stays unknown, the process is retired: it may hold a thread
+/// nobody can close.
+async fn open_thread(
+    inner: Arc<Mutex<Inner>>,
+    rpc: Arc<Rpc>,
+    generation: u64,
+    method: &'static str,
+    params: ThreadParams<'_>,
+) -> Result<ThreadResponse, PortError> {
+    let params = serde_json::to_value(params)
+        .map_err(|error| PortError::other(format!("bad request: {error}")))?;
+    let (reply, answer) = oneshot::channel();
+    tokio::spawn(async move {
+        let outcome = match rpc.try_request(method, params).await {
+            Ok(value) => parse::<ThreadResponse>(value, method).map_err(RequestFailure::Unknown),
+            Err(failure) => Err(failure),
+        };
+        let unknown = matches!(outcome, Err(RequestFailure::Unknown(_)));
+        if unknown {
+            rpc.kill();
+        }
+        // The reply goes first: the caller holds the lock while it waits.
+        if let Err(Ok(response)) = reply.send(outcome.map_err(RequestFailure::into_error)) {
+            let _ = rpc
+                .request(
+                    "thread/unsubscribe",
+                    json!({"threadId": response.thread.id}),
+                )
+                .await;
+        }
+        if unknown && let Some(server) = inner.lock().await.server_of(generation) {
+            server.state = ServerState::Closing;
+        }
+    });
+    answer
+        .await
+        .unwrap_or_else(|_| Err(PortError::other("the open of a Codex thread stopped")))
+}
+
 /// Once a process has ended and was reaped, forget it.
 async fn forget_when_ended(inner: Arc<Mutex<Inner>>, rpc: Arc<Rpc>, generation: u64) {
     rpc.reaped().await;
@@ -457,21 +509,19 @@ impl ConversationBackend for CodexBackend {
         }
         let (rpc, generation) = self.ensure_server(&mut inner).await?;
         let work_dir = self.config.work_dir();
-        let response: ThreadResponse = match open.resume_session.as_deref() {
-            Some(session) => parse(
-                rpc.request(
-                    "thread/resume",
-                    ThreadParams::new(&open, Some(session), &work_dir),
-                )
-                .await?,
-                "thread/resume",
-            )?,
-            None => parse(
-                rpc.request("thread/start", ThreadParams::new(&open, None, &work_dir))
-                    .await?,
-                "thread/start",
-            )?,
+        let session = open.resume_session.as_deref();
+        let method = match session {
+            Some(_) => "thread/resume",
+            None => "thread/start",
         };
+        let response = open_thread(
+            self.inner.clone(),
+            rpc,
+            generation,
+            method,
+            ThreadParams::new(&open, session, &work_dir),
+        )
+        .await?;
         let key = response.thread.id;
         if inner.conversations.contains_key(&key) {
             return Err(PortError::refused("this conversation is already open"));
@@ -523,38 +573,44 @@ impl ConversationBackend for CodexBackend {
                 Err(error) => return Err(error),
             };
             let params = TurnStartParams::new(&key, &input.text);
-            // A refusal says the turn did not start. No answer, or one that
-            // cannot be read, from a process that still runs leaves it
-            // unknown: Codex may run the turn with nobody listening, so the
-            // process is retired and its turns fail. The same holds when the
+            // Codex starts the turn before it replies. So only a request
+            // that never reached the process is tried again, and a refusal
+            // says the turn did not start. Any other outcome is unknown:
+            // Codex may run the turn with nobody listening, so the process
+            // is retired and the turn fails once. The same holds when the
             // caller gives up while waiting.
             let mut give_up = KillOnDrop(Some(rpc.clone()));
-            let started = match rpc.request("turn/start", params).await {
+            let started = match rpc.try_request("turn/start", params).await {
                 Ok(value) => {
-                    parse::<TurnStartResponse>(value, "turn/start").map_err(|error| (error, true))
+                    parse::<TurnStartResponse>(value, "turn/start").map_err(RequestFailure::Unknown)
                 }
-                Err(error) => {
-                    let unknown = error.kind == PortErrorKind::Unavailable;
-                    Err((error, unknown))
-                }
+                Err(failure) => Err(failure),
             };
             give_up.0 = None;
             match started {
                 Ok(response) => break (rpc, generation, notes, response.turn.id),
-                Err((error, unknown)) => {
+                Err(failure) => {
                     rpc.stop_listening(&key);
-                    if unknown && !rpc.is_alive() && attempts_left > 0 {
-                        // The process ended: no turn of it can run.
-                        rpc.reaped().await;
-                        continue;
-                    }
-                    if unknown {
-                        rpc.kill();
-                        if let Some(server) = inner.server_of(generation) {
-                            server.state = ServerState::Closing;
+                    match failure {
+                        RequestFailure::NotSent(_) if attempts_left > 0 => {
+                            // The process was ending: wait for it to go.
+                            rpc.reaped().await;
+                            continue;
+                        }
+                        RequestFailure::NotSent(error) | RequestFailure::Refused(error) => {
+                            return Err(error);
+                        }
+                        RequestFailure::Unknown(error) => {
+                            retire(&mut inner, &rpc, generation);
+                            let events = [
+                                BackendEvent::SessionId(key),
+                                BackendEvent::TurnEnded {
+                                    reason: TurnEndReason::Failed(error.message),
+                                },
+                            ];
+                            return Ok(boxed(futures::stream::iter(events)));
                         }
                     }
-                    return Err(error);
                 }
             }
         };
