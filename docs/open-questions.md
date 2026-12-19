@@ -127,6 +127,23 @@ the owner.
    [tag timing](reference/tag-timing.md)). Cartesia uses `sonic-3`,
    as the package allows.
    (from 3. Later) [speech]
+7. In the package "Cloud speech": which address is the ElevenLabs
+   referral link, and where is it kept? No document gives the address.
+   Suggested answer: the owner gives the address from the project's
+   ElevenLabs referral account. It is kept in one place in the admin
+   panel's code, used by both the Speech page and the set-up. The two
+   referral link pull requests wait for the address.
+   (from 3. Later) [licensing]
+8. In the package "Cloud speech": where do the Speech page and the
+   speech pane of the set-up show the ElevenLabs link, and how does its
+   mark read? Today neither names ElevenLabs outside the provider list.
+   Suggested answer: on the Speech page a line "Get an ElevenLabs key"
+   with the link shows under the provider choice when ElevenLabs is
+   chosen. In the speech pane of the set-up a line under the lead text
+   says a cloud voice such as ElevenLabs can be added later, with the
+   link. In both the words "Referral link" stand next to the link, in
+   the small muted text style.
+   (from 3. Later) [licensing] [admin panel]
 
 ## 1. Now
 
