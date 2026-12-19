@@ -254,12 +254,17 @@ pick_time() { # current, wanted
   # list do not reach the page, and the areas go back to the idle screen after
   # 60 s with no touch there (the picks of one call can take longer).
   tap $((SCREEN_W - 20)) $((SCREEN_H / 2))
+  local select_x
   tap_text "$1" 20 || return 1
+  # The list opens under the select: scroll it there, not in the middle of the screen.
+  select_x="$(node_centre "$1" | cut -d' ' -f1)"
+  select_x="${select_x:-$((SCREEN_W / 2))}"
   for i in $(seq 30); do
     # The last match is the entry in the open list, not the closed select.
     if tap_text "$2" 2 2>/dev/null; then return 0; fi
-    adb shell input swipe $((SCREEN_W / 2)) $((SCREEN_H * 3 / 4)) $((SCREEN_W / 2)) $((SCREEN_H / 3)) 300
+    adb shell input swipe "$select_x" $((SCREEN_H * 3 / 4)) "$select_x" $((SCREEN_H / 3)) 300
   done
+  cp "$UI_XML" "$EVIDENCE/ui-pick-failed-${1#:}-$2.xml" 2>/dev/null || true
   return 1
 }
 # Set one time field (an hour select and a minute select) from <current> to <wanted>, both HH:MM.
