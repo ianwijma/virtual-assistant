@@ -1,8 +1,9 @@
 //! `cargo run -p heem-xtask -- fetch-models --to <dir> [--catalogue <file>]`:
 //! download every model of `crates/voice/models.toml` into `<dir>`, laid out
 //! as `HEEM_VOICE_MODELS` expects, and fail when a download does not match
-//! its pinned SHA-256 or size. A model whose `installed_path` is already in
-//! `<dir>` is left as it is, so a restored cache costs nothing.
+//! its pinned SHA-256 or size. A model whose `installed_path` and `saved_as`
+//! files are all in `<dir>` is left as it is. The files of a model are staged
+//! in `<dir>/.partial` and put in place together, `installed_path` last.
 //!
 //! The model job in `.github/workflows/models.yml` runs this. It reads the
 //! catalogue with its own small structs: this crate must not depend on
@@ -65,7 +66,7 @@ fn fetch(catalogue_text: &str, to: &Path) -> Result<(), String> {
         .map_err(|error| format!("cannot create {}: {error}", partial.display()))?;
     let mut failures = Vec::new();
     for model in &catalogue.catalogue_models {
-        if to.join(&model.installed_path).exists() {
+        if is_in_place(model, to) {
             println!("{}: already in place", model.model_key);
             continue;
         }
@@ -82,9 +83,26 @@ fn fetch(catalogue_text: &str, to: &Path) -> Result<(), String> {
     }
 }
 
+/// A model is in place when its `installed_path` and every `saved_as` file
+/// exist. A model that was cut short is fetched again.
+fn is_in_place(model: &Model, to: &Path) -> bool {
+    to.join(&model.installed_path).exists()
+        && model
+            .download_files
+            .iter()
+            .filter_map(|file| file.saved_as.as_ref())
+            .all(|saved_as| to.join(saved_as).exists())
+}
+
+/// Download, check and unpack every file of a model into a staging folder of
+/// its own, then put the result in place. `installed_path` goes last, so a
+/// model that was cut short is never taken for a complete one.
 fn fetch_model(model: &Model, to: &Path, partial: &Path) -> Result<(), String> {
+    let staging = partial.join(&model.model_key);
+    let _ = std::fs::remove_dir_all(&staging);
+    std::fs::create_dir_all(&staging).map_err(|error| error.to_string())?;
     for (index, file) in model.download_files.iter().enumerate() {
-        let downloaded = partial.join(format!("{}-{index}", model.model_key));
+        let downloaded = partial.join(format!("{}-{index}.download", model.model_key));
         download(&file.source_address, &downloaded)?;
         let size = std::fs::metadata(&downloaded)
             .map_err(|error| error.to_string())?
@@ -102,9 +120,65 @@ fn fetch_model(model: &Model, to: &Path, partial: &Path) -> Result<(), String> {
                 file.source_address, file.download_sha256
             ));
         }
-        place(file, &downloaded, to)?;
+        place(file, &downloaded, &staging)?;
+    }
+    publish(model, &staging, to)
+}
+
+/// Move the staged files of a model into `to`, `installed_path` last.
+fn publish(model: &Model, staging: &Path, to: &Path) -> Result<(), String> {
+    let installed = Path::new(&model.installed_path);
+    if !staging.join(installed).exists() {
+        return Err(format!("{} was not produced", model.installed_path));
+    }
+    for saved_as in model
+        .download_files
+        .iter()
+        .filter_map(|f| f.saved_as.as_ref())
+    {
+        if !staging.join(saved_as).exists() {
+            return Err(format!("{saved_as} was not produced"));
+        }
+    }
+    let mut others = Vec::new();
+    files_outside(staging, Path::new(""), installed, &mut others)
+        .map_err(|error| error.to_string())?;
+    for relative in others {
+        move_into_place(&staging.join(&relative), &to.join(&relative))?;
+    }
+    move_into_place(&staging.join(installed), &to.join(installed))
+}
+
+/// List the files under `staging/relative` that are not at or under `skip`.
+fn files_outside(
+    staging: &Path,
+    relative: &Path,
+    skip: &Path,
+    found: &mut Vec<PathBuf>,
+) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(staging.join(relative))? {
+        let path = relative.join(entry?.file_name());
+        if path == skip {
+            continue;
+        }
+        if staging.join(&path).is_dir() {
+            files_outside(staging, &path, skip, found)?;
+        } else {
+            found.push(path);
+        }
     }
     Ok(())
+}
+
+fn move_into_place(from: &Path, to: &Path) -> Result<(), String> {
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    if to.is_dir() {
+        // Left over from a run that was cut short.
+        std::fs::remove_dir_all(to).map_err(|error| error.to_string())?;
+    }
+    std::fs::rename(from, to).map_err(|error| format!("cannot place {}: {error}", to.display()))
 }
 
 fn download(address: &str, destination: &Path) -> Result<(), String> {
@@ -225,6 +299,50 @@ saved_as = "test/model.bin"
 
         assert!(error.contains("SHA-256"), "{error}");
         assert!(!to.join("test/model.bin").exists());
+    }
+
+    #[test]
+    fn a_model_whose_second_file_fails_is_not_left_half_placed() {
+        let folder = tempfile::tempdir().unwrap();
+        let first = folder.path().join("first.bin");
+        std::fs::write(&first, b"model bytes").unwrap();
+        let first_sha256 = sha256_of_file(&first).unwrap();
+        let second = folder.path().join("second.json");
+        std::fs::write(&second, b"{}").unwrap();
+        let to = folder.path().join("models");
+        let catalogue = |second_sha256: &str| {
+            format!(
+                r#"
+[[catalogue_models]]
+model_key = "two-files"
+installed_path = "test/model.bin"
+
+[[catalogue_models.download_files]]
+source_address = "file://{}"
+download_sha256 = "{first_sha256}"
+byte_count = 11
+unpack = "none"
+saved_as = "test/model.bin"
+
+[[catalogue_models.download_files]]
+source_address = "file://{}"
+download_sha256 = "{second_sha256}"
+byte_count = 2
+unpack = "none"
+saved_as = "test/model.bin.json"
+"#,
+                first.display(),
+                second.display()
+            )
+        };
+
+        fetch(&catalogue(&"0".repeat(64)), &to).unwrap_err();
+        assert!(!to.join("test/model.bin").exists());
+
+        // A retry with the right checksum fetches the whole model.
+        fetch(&catalogue(&sha256_of_file(&second).unwrap()), &to).unwrap();
+        assert!(to.join("test/model.bin").exists());
+        assert!(to.join("test/model.bin.json").exists());
     }
 
     #[test]

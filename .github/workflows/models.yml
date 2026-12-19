@@ -12,6 +12,8 @@ on:
       - "crates/voice/**"
       - "apps/server/src/models/**"
       - "xtask/src/fetch_models.rs"
+      - "xtask/src/main.rs"
+      - "xtask/Cargo.toml"
       - ".github/workflows/models.yml"
   schedule:
     - cron: "17 4 * * 1"
@@ -56,16 +58,8 @@ jobs:
           cargo clean -p sherpa-onnx-sys
           rm -rf target/sherpa-onnx-prebuilt
 
-      # Keyed on the catalogue: a change of an address or checksum downloads
-      # again. The weekly run skips the cache, so it fetches from upstream.
-      - name: Cached models
-        if: github.event_name != 'schedule'
-        uses: actions/cache@v6
-        with:
-          path: ${{ env.HEEM_VOICE_MODELS }}
-          key: models-${{ hashFiles('crates/voice/models.toml') }}
-
-      # Downloads what is not in the folder yet, fails on a wrong checksum.
+      # Always downloads from upstream, so a moved file is seen. Fails on a
+      # wrong checksum or size.
       - name: Download and check the models
         run: cargo run -q -p heem-xtask -- fetch-models --to "$HEEM_VOICE_MODELS"
 
