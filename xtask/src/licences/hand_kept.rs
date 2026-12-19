@@ -21,6 +21,7 @@ struct ModelsFile {
 #[derive(Deserialize)]
 struct CatalogueModel {
     model_key: String,
+    model_kind: String,
     display_name: String,
     publisher_name: String,
     publisher_link: String,
@@ -61,6 +62,7 @@ fn entry(
     licence_name: String,
     licence_statement: Option<String>,
     copyright_lines: Vec<String>,
+    model_kind: Option<String>,
 ) -> Result<Entry, String> {
     let licence_text_keys = match licence_statement {
         Some(statement) => vec![registry.statement(&licence_name, owner_key, &statement)],
@@ -78,6 +80,7 @@ fn entry(
         licence_name,
         copyright_lines,
         licence_text_keys,
+        model_kind,
     })
 }
 
@@ -106,6 +109,7 @@ pub fn model_entries(catalogue: &Path, registry: &mut TextRegistry) -> Result<Ve
                 model.licence_name,
                 model.licence_statement,
                 model.copyright_lines,
+                Some(model.model_kind),
             )
         })
         .collect()
@@ -134,6 +138,7 @@ pub fn bundled_entries(
             bundled.licence_name,
             bundled.licence_statement,
             bundled.copyright_lines,
+            None,
         )?);
     }
     Ok((entries, listed_packages))

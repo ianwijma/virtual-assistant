@@ -51,6 +51,9 @@ entry_name = "sherpa-onnx (native library)"
 publisher_name = "The sherpa-onnx authors"
 publisher_link = "https://github.com/k2-fsa/sherpa-onnx"
 licence_name = "Apache-2.0"
+# Upstream gives no copyright line: its LICENSE is the plain Apache-2.0 text
+# with the "[yyyy] [name of copyright owner]" template line, and it has no
+# NOTICE file (checked 2026-12-20).
 copyright_lines = []
 
 [[bundled_entries]]

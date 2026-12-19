@@ -11,6 +11,7 @@ const STANDARD_TEXTS: &[(&str, &str)] = &[
     ("MIT", include_str!("texts/MIT.txt")),
     ("Apache-2.0", include_str!("texts/Apache-2.0.txt")),
     ("BSD-3-Clause", include_str!("texts/BSD-3-Clause.txt")),
+    ("BSL-1.0", include_str!("texts/BSL-1.0.txt")),
     ("ISC", include_str!("texts/ISC.txt")),
     ("MPL-2.0", include_str!("texts/MPL-2.0.txt")),
     ("OFL-1.1", include_str!("texts/OFL-1.1.txt")),

@@ -1,82 +1,62 @@
-//! The Rust crates of the list: every normal and build dependency of the
-//! workspace members, found with `cargo metadata`.
+//! The Rust crates of the list: every crate of every manifest, found with
+//! `cargo metadata`. Nothing is left out: the crates of the repository
+//! itself (xtask too), and every normal, build and development dependency,
+//! on every platform and with every feature.
 
 use super::texts::{PackageInfo, TextRegistry, package_texts};
-use super::{Entry, EntryGroup};
-use cargo_metadata::{CargoOpt, DependencyKind, MetadataCommand, Package, PackageId};
+use super::{Entry, EntryGroup, OWN_LINK, OWN_PUBLISHER};
+use cargo_metadata::{CargoOpt, MetadataCommand, Package};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-/// The workspace members that are build tools, not part of what is shipped.
-const NOT_SHIPPED: &[&str] = &["heem-xtask"];
-
-/// The version of the workspace, and its Rust dependencies.
+/// The version of the workspace, and every Rust crate of the given manifests.
+/// The first manifest is the workspace; the others (the Tauri `src-tauri`
+/// folders) are not members of it and have a graph of their own.
 pub fn entries(
-    manifest: &Path,
+    manifests: &[PathBuf],
     offline: bool,
     registry: &mut TextRegistry,
 ) -> Result<(String, Vec<Entry>), String> {
-    let mut command = MetadataCommand::new();
-    command
-        .manifest_path(manifest)
-        .features(CargoOpt::AllFeatures);
-    if offline {
-        command.other_options(vec!["--offline".to_string()]);
-    }
-    let metadata = command
-        .exec()
-        .map_err(|e| format!("cargo metadata failed for {}: {e}", manifest.display()))?;
-    let resolve = metadata
-        .resolve
-        .as_ref()
-        .ok_or("cargo metadata gave no dependency graph")?;
-
-    let members: BTreeSet<&PackageId> = metadata.workspace_members.iter().collect();
-    let by_id: BTreeMap<&PackageId, &Package> =
-        metadata.packages.iter().map(|p| (&p.id, p)).collect();
-    let nodes: BTreeMap<&PackageId, &cargo_metadata::Node> =
-        resolve.nodes.iter().map(|n| (&n.id, n)).collect();
-
-    let shipped_members: Vec<&Package> = metadata
-        .workspace_packages()
-        .into_iter()
-        .filter(|p| !NOT_SHIPPED.contains(&p.name.as_str()))
-        .collect();
-    let version = shipped_members
-        .first()
-        .map(|p| p.version.to_string())
-        .ok_or("the workspace has no member to take the version from")?;
-
-    // Walk the graph along the normal and build edges.
-    let mut seen: BTreeSet<&PackageId> = BTreeSet::new();
-    let mut queue: Vec<&PackageId> = shipped_members.iter().map(|p| &p.id).collect();
-    while let Some(id) = queue.pop() {
-        let Some(node) = nodes.get(id) else { continue };
-        for dep in &node.deps {
-            let shipped = dep
-                .dep_kinds
-                .iter()
-                .any(|kind| kind.kind != DependencyKind::Development);
-            if shipped && seen.insert(&dep.pkg) {
-                queue.push(&dep.pkg);
+    let mut version: Option<String> = None;
+    // One package once, by name and version, however many graphs hold it.
+    let mut packages: BTreeMap<(String, String), Package> = BTreeMap::new();
+    for manifest in manifests {
+        let mut command = MetadataCommand::new();
+        command
+            .manifest_path(manifest)
+            .features(CargoOpt::AllFeatures);
+        if offline {
+            command.other_options(vec!["--offline".to_string()]);
+        }
+        let metadata = command
+            .exec()
+            .map_err(|e| format!("cargo metadata failed for {}: {e}", manifest.display()))?;
+        let resolve = metadata
+            .resolve
+            .as_ref()
+            .ok_or("cargo metadata gave no dependency graph")?;
+        if version.is_none() {
+            version = metadata
+                .workspace_packages()
+                .first()
+                .map(|p| p.version.to_string());
+        }
+        let in_graph: BTreeSet<_> = resolve.nodes.iter().map(|node| &node.id).collect();
+        for package in &metadata.packages {
+            if in_graph.contains(&package.id) {
+                packages
+                    .entry((package.name.to_string(), package.version.to_string()))
+                    .or_insert_with(|| package.clone());
             }
         }
     }
+    let version = version.ok_or("the workspace has no member to take the version from")?;
 
     // In name order, so the key of a shared text does not depend on the walk.
-    let mut packages: Vec<&Package> = Vec::new();
-    for id in seen.into_iter().filter(|id| !members.contains(id)) {
-        packages.push(
-            by_id
-                .get(id)
-                .ok_or_else(|| format!("cargo metadata does not describe {id}"))?,
-        );
-    }
-    packages.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
     // Every crate that fails is reported, not only the first.
     let mut result = Vec::new();
     let mut problems = Vec::new();
-    for package in packages {
+    for package in packages.values() {
         match entry_of(package, registry) {
             Ok(entry) => result.push(entry),
             Err(problem) => problems.push(problem),
@@ -106,7 +86,15 @@ fn entry_of(package: &Package, registry: &mut TextRegistry) -> Result<Entry, Str
             folder: folder.as_std_path(),
         },
     )?;
-    let publisher_name = publisher_name(&package.authors).unwrap_or_else(|| name.clone());
+    // A crate of the repository (no registry source) names no author.
+    let own = package.source.is_none();
+    let publisher_name = publisher_name(&package.authors).unwrap_or_else(|| {
+        if own {
+            OWN_PUBLISHER.to_string()
+        } else {
+            name.clone()
+        }
+    });
     let source_link = package
         .repository
         .as_deref()
@@ -116,7 +104,13 @@ fn entry_of(package: &Package, registry: &mut TextRegistry) -> Result<Entry, Str
                 .trim_end_matches(".git")
                 .to_string()
         })
-        .unwrap_or_else(|| format!("https://crates.io/crates/{name}"));
+        .unwrap_or_else(|| {
+            if own {
+                OWN_LINK.to_string()
+            } else {
+                format!("https://crates.io/crates/{name}")
+            }
+        });
     Ok(Entry {
         entry_group: EntryGroup::Libraries,
         entry_name: name,
@@ -126,6 +120,7 @@ fn entry_of(package: &Package, registry: &mut TextRegistry) -> Result<Entry, Str
         licence_name: expression.replace('/', " OR "),
         copyright_lines,
         licence_text_keys,
+        model_kind: None,
     })
 }
 
@@ -141,4 +136,37 @@ fn publisher_name(authors: &[String]) -> Option<String> {
     } else {
         Some(names.join(", "))
     }
+}
+
+/// The manifests to read: the workspace, and every `src-tauri` folder under
+/// `apps` and `packages` (they are not workspace members).
+pub fn manifests(root: &Path) -> Vec<PathBuf> {
+    let mut found = vec![root.join("Cargo.toml")];
+    let mut stack: Vec<PathBuf> = ["apps", "packages"]
+        .iter()
+        .map(|folder| root.join(folder))
+        .collect();
+    let mut tauri: Vec<PathBuf> = Vec::new();
+    while let Some(dir) = stack.pop() {
+        let Ok(children) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for child in children.flatten() {
+            let path = child.path();
+            let name = child.file_name();
+            if name == "node_modules" || name == "target" || !path.is_dir() {
+                continue;
+            }
+            if name == "src-tauri" {
+                if path.join("Cargo.toml").is_file() {
+                    tauri.push(path.join("Cargo.toml"));
+                }
+            } else {
+                stack.push(path);
+            }
+        }
+    }
+    tauri.sort();
+    found.extend(tauri);
+    found
 }

@@ -1,8 +1,9 @@
-//! The TypeScript packages of the list: every `dependencies` entry of every
-//! workspace package, and what those need in turn, read from `node_modules`.
+//! The TypeScript packages of the list: the root package and every workspace
+//! package, all their dependencies (development ones too), and what those
+//! need in turn, read from `node_modules`.
 
 use super::texts::{PackageInfo, TextRegistry, package_texts};
-use super::{Entry, EntryGroup};
+use super::{Entry, EntryGroup, OWN_LINK, OWN_PUBLISHER};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -53,11 +54,22 @@ fn find_package(name: &str, from: &Path) -> Option<PathBuf> {
         .find(|candidate| candidate.join("package.json").is_file())
 }
 
-fn dependency_names(package_json: &Value) -> Vec<String> {
-    package_json["dependencies"]
-        .as_object()
-        .map(|map| map.keys().cloned().collect())
-        .unwrap_or_default()
+/// The packages a package needs. Of a package of the repository that is its
+/// `dependencies` and `devDependencies`; of one from `node_modules` only its
+/// `dependencies`, because its development packages are not installed.
+fn dependency_names(package_json: &Value, with_development: bool) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    let kinds: &[&str] = if with_development {
+        &["dependencies", "devDependencies"]
+    } else {
+        &["dependencies"]
+    };
+    for kind in kinds {
+        if let Some(map) = package_json[*kind].as_object() {
+            names.extend(map.keys().cloned());
+        }
+    }
+    names
 }
 
 /// The packages that are listed by hand (`bundled.toml`, `npm_package`) are
@@ -76,6 +88,9 @@ pub fn entries(
                 .map(str::to_string)
         })
         .collect();
+    let root_name = read_package_json(root)
+        .and_then(|json| json["name"].as_str().map(str::to_string))
+        .unwrap_or_default();
     if !root.join("node_modules").is_dir() {
         return Err("node_modules is missing: run `bun install` first".to_string());
     }
@@ -85,12 +100,17 @@ pub fn entries(
     // Direct dependencies must be installed; what they need in turn may be
     // an optional or platform package that is not.
     let mut queue: Vec<(String, PathBuf, bool)> = Vec::new();
-    for folder in &workspace {
+    // The root package and every workspace package are listed too, with all
+    // their dependencies, development ones included.
+    for folder in std::iter::once(&root.to_path_buf()).chain(&workspace) {
         let Some(json) = read_package_json(folder) else {
             continue;
         };
-        for name in dependency_names(&json) {
+        for name in dependency_names(&json, true) {
             queue.push((name, folder.clone(), true));
+        }
+        if let Some(name) = json["name"].as_str() {
+            found.push((name.to_string(), folder.clone(), json.clone()));
         }
     }
     while let Some((name, from, required)) = queue.pop() {
@@ -113,7 +133,7 @@ pub fn entries(
         let Some(json) = read_package_json(&real) else {
             continue;
         };
-        for dependency in dependency_names(&json) {
+        for dependency in dependency_names(&json, false) {
             queue.push((dependency, real.clone(), false));
         }
         found.push((name, real, json));
@@ -127,6 +147,7 @@ pub fn entries(
         if listed_by_hand.contains(&name) {
             continue;
         }
+        let own = workspace_names.contains(&name) || name == root_name;
         let version = json["version"].as_str().unwrap_or("").to_string();
         if !listed.insert((name.clone(), version.clone())) {
             continue;
@@ -145,11 +166,22 @@ pub fn entries(
             entry_group: EntryGroup::Libraries,
             entry_name: name.clone(),
             entry_version: (!version.is_empty()).then_some(version),
-            publisher_name: publisher_name(&json).unwrap_or_else(|| name.clone()),
-            source_link: source_link(&json, &name),
+            publisher_name: publisher_name(&json).unwrap_or_else(|| {
+                if own {
+                    OWN_PUBLISHER.to_string()
+                } else {
+                    name.clone()
+                }
+            }),
+            source_link: if own && json["repository"].is_null() && json["homepage"].is_null() {
+                OWN_LINK.to_string()
+            } else {
+                source_link(&json, &name)
+            },
             licence_name: expression,
             copyright_lines,
             licence_text_keys,
+            model_kind: None,
         });
     }
     Ok(result)

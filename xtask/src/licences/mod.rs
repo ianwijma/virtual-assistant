@@ -3,14 +3,16 @@
 //! Licences screens) and `<dir>/THIRD-PARTY.txt` (the same list as plain
 //! text, for the release).
 //!
-//! One list for the whole workspace, the same in every app. It holds:
+//! One list with everything, the same in every app. Nothing is left out. It
+//! holds:
 //!
 //! - the models and voices of `crates/voice/models.toml`;
 //! - `bundled.toml`: fonts, icons, sounds and native libraries, by hand;
-//! - every normal and build dependency of every Rust workspace member except
-//!   `xtask`, from `cargo metadata`;
-//! - every `dependencies` entry (not `devDependencies`) of every TypeScript
-//!   workspace package, and what those need in turn, from `node_modules`.
+//! - every Rust crate of the repository (`xtask` and the Tauri `src-tauri`
+//!   crates too) and every normal, build and development dependency of
+//!   them, from `cargo metadata`;
+//! - every TypeScript package of the repository and every dependency of
+//!   them, development ones too, from `node_modules`.
 //!
 //! The list is made at build time and not kept in git (`just licences`).
 
@@ -25,6 +27,10 @@ use std::path::{Path, PathBuf};
 use texts::TextRegistry;
 
 const USAGE: &str = "usage: cargo run -p heem-xtask -- licences --out <dir>";
+
+/// Who is named for a crate or package of the repository, which has no author.
+const OWN_PUBLISHER: &str = "The Heem authors";
+const OWN_LINK: &str = "https://github.com/ianwijma/virtual-assistant";
 
 /// The groups of the list, in display order.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -64,6 +70,9 @@ pub struct Entry {
     pub licence_name: String,
     pub copyright_lines: Vec<String>,
     pub licence_text_keys: Vec<String>,
+    /// The `model_kind` of the catalogue, only for entries from the catalogue.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_kind: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -109,7 +118,7 @@ fn build(root: &Path, offline: bool) -> Result<LicenceList, String> {
     let (bundled, listed_by_hand) = hand_kept::bundled_entries(&mut registry)?;
     entries.extend(bundled);
     let (heem_version, crates) =
-        rust_crates::entries(&root.join("Cargo.toml"), offline, &mut registry)?;
+        rust_crates::entries(&rust_crates::manifests(root), offline, &mut registry)?;
     entries.extend(crates);
     entries.extend(npm_packages::entries(root, &listed_by_hand, &mut registry)?);
 
@@ -229,6 +238,7 @@ mod tests {
         );
         make_crate(&deps, "buildlib", "MIT", &[("LICENSE", &mit_one)]);
         make_crate(&deps, "devlib", "MIT", &[("LICENSE", &mit_one)]);
+        make_crate(&deps, "tauridep", "MIT", &[("LICENSE", &mit_one)]);
 
         let root = base.join("ws");
         write(
@@ -240,6 +250,12 @@ mod tests {
             "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\nlicense = \"GPL-3.0-or-later\"\n\n[dependencies]\nlibone = { path = \"../../deps/libone\" }\nlibtwo = { path = \"../../deps/libtwo\" }\nlibthree = { path = \"../../deps/libthree\" }\nlibfour = { path = \"../../deps/libfour\" }\n\n[build-dependencies]\nbuildlib = { path = \"../../deps/buildlib\" }\n\n[dev-dependencies]\ndevlib = { path = \"../../deps/devlib\" }\n",
         );
         write(&root.join("app/src/lib.rs"), "");
+        // A Tauri crate: not a member of the workspace, a workspace of its own.
+        write(
+            &root.join("apps/shell/src-tauri/Cargo.toml"),
+            "[package]\nname = \"shell\"\nversion = \"0.1.0\"\nedition = \"2021\"\nlicense = \"GPL-3.0-or-later\"\n\n[workspace]\n\n[dependencies]\ntauridep = { path = \"../../../../deps/tauridep\" }\n",
+        );
+        write(&root.join("apps/shell/src-tauri/src/lib.rs"), "");
 
         write(
             &root.join("crates/voice/models.toml"),
@@ -248,7 +264,7 @@ mod tests {
 
         write(
             &root.join("package.json"),
-            "{\"name\":\"fixture\",\"workspaces\":{\"packages\":[\"pkg/*\"]}}",
+            "{\"name\":\"fixture\",\"license\":\"GPL-3.0-or-later\",\"workspaces\":{\"packages\":[\"pkg/*\"]}}",
         );
         write(
             &root.join("pkg/web/package.json"),
@@ -293,17 +309,32 @@ mod tests {
             .filter(|e| e.entry_group == EntryGroup::Libraries)
             .map(|e| e.entry_name.as_str())
             .collect();
-        // Own crates, dev dependencies and dev packages are not listed.
+        // Everything is listed: own crates and packages, the crate outside
+        // the workspace, build and development dependencies.
         for listed in [
-            "buildlib", "libfour", "libone", "libthree", "libtwo", "tsone", "tstwo",
+            "app", "buildlib", "devlib", "fixture", "libfour", "libone", "libthree", "libtwo",
+            "shell", "tauridep", "tsdev", "tsone", "tstwo", "web",
         ] {
             assert!(
                 names.contains(&listed),
                 "{listed} is missing from {names:?}"
             );
         }
-        for unlisted in ["app", "devlib", "tsdev", "web"] {
-            assert!(!names.contains(&unlisted), "{unlisted} must not be listed");
+        assert_eq!(entry(&list, "app").publisher_name, OWN_PUBLISHER);
+        assert_eq!(entry(&list, "app").licence_text_keys, ["GPL-3.0-or-later"]);
+        assert_eq!(entry(&list, "web").source_link, OWN_LINK);
+
+        // Only an entry of the catalogue has a model kind in the JSON.
+        assert_eq!(
+            entry(&list, "Model one").model_kind.as_deref(),
+            Some("speech_to_text")
+        );
+        let json = serde_json::to_value(entry(&list, "Model one")).unwrap();
+        assert_eq!(json["model_kind"], "speech_to_text");
+        for other in ["libone", "Inter", "tsone"] {
+            assert!(entry(&list, other).model_kind.is_none());
+            let json = serde_json::to_value(entry(&list, other)).unwrap();
+            assert!(json.get("model_kind").is_none(), "{other} has a model_kind");
         }
         assert_eq!(
             entry(&list, "Model one").entry_group,
