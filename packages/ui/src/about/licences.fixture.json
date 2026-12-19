@@ -1,0 +1,59 @@
+{
+  "heem_version": "0.4.0",
+  "licence_texts": [
+    {
+      "licence_text_key": "MIT",
+      "licence_name": "MIT",
+      "full_text": "MIT License\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+    },
+    {
+      "licence_text_key": "OFL-1.1",
+      "licence_name": "OFL-1.1",
+      "full_text": "SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007\n\nPREAMBLE\nThe goals of the Open Font License (OFL) are to stimulate worldwide development of collaborative font projects, to support the font creation efforts of academic and linguistic communities, and to provide a free and open framework in which fonts may be shared and improved in partnership with others.\n\nThe OFL allows the licensed fonts to be used, studied, modified and redistributed freely as long as they are not sold by themselves. The fonts, including any derivative works, can be bundled, embedded, redistributed and/or sold with any software provided that any reserved names are not used by derivative works. The fonts and derivatives, however, cannot be released under any other type of license."
+    }
+  ],
+  "licence_entries": [
+    {
+      "entry_group": "models_and_voices",
+      "entry_name": "Moonshine tiny, English",
+      "entry_version": null,
+      "publisher_name": "Useful Sensors",
+      "source_link": "https://github.com/usefulsensors/moonshine",
+      "licence_name": "MIT",
+      "copyright_lines": ["Copyright (c) 2024 Useful Sensors"],
+      "licence_text_keys": ["MIT"]
+    },
+    {
+      "entry_group": "fonts",
+      "entry_name": "Inter",
+      "entry_version": "5.3.0",
+      "publisher_name": "The Inter Project Authors",
+      "source_link": "https://github.com/rsms/inter",
+      "licence_name": "OFL-1.1",
+      "copyright_lines": [
+        "Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)"
+      ],
+      "licence_text_keys": ["OFL-1.1"]
+    },
+    {
+      "entry_group": "icons_and_sounds",
+      "entry_name": "Phosphor Icons",
+      "entry_version": "2.1.10",
+      "publisher_name": "Phosphor Icons",
+      "source_link": "https://github.com/phosphor-icons/react",
+      "licence_name": "MIT",
+      "copyright_lines": ["Copyright (c) 2020 Phosphor Icons"],
+      "licence_text_keys": ["MIT"]
+    },
+    {
+      "entry_group": "libraries",
+      "entry_name": "react",
+      "entry_version": "19.3.1",
+      "publisher_name": "Meta Platforms, Inc. and affiliates",
+      "source_link": "https://github.com/facebook/react",
+      "licence_name": "MIT",
+      "copyright_lines": ["Copyright (c) Meta Platforms, Inc. and affiliates."],
+      "licence_text_keys": ["MIT"]
+    }
+  ]
+}
