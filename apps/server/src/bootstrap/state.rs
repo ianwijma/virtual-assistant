@@ -55,6 +55,8 @@ use crate::timers::{TableCopyHolders, TimerService, TimersEventLog};
 use crate::vault::Vault;
 use crate::vendor_tools::VendorTools;
 use crate::vendor_tools::install::HttpReleaseSource;
+use crate::vendor_tools::tool_server::ToolServer;
+use crate::vendor_tools::turns::ServerVendorTurns;
 use crate::wallpapers::{WallpaperService, WallpapersEventLog};
 
 /// The server's shared state. Clones share everything. Later parts add their
@@ -126,6 +128,8 @@ pub struct AppState {
     pub wallpapers: Arc<WallpaperService>,
     /// The vendors' AI tools: installing them and signing in.
     pub vendor_tools: Arc<VendorTools>,
+    /// The tool server the vendor tools call our tools through. Dropping it stops it.
+    pub tool_server: Arc<ToolServer>,
     /// Notifications and their routing.
     pub notifications: Arc<NotificationService>,
     /// The newest layout of each screen.
@@ -159,7 +163,7 @@ pub struct AppState {
 
 impl AppState {
     /// The state of a server whose listeners are bound and whose files are open.
-    pub fn new(
+    pub async fn new(
         config: ServerConfig,
         database: Database,
         vault: Vault,
@@ -268,13 +272,28 @@ impl AppState {
         }
         let module_names = gateway.module_names();
         let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
+        let gateway = Arc::new(gateway);
         let conversations = Arc::new(Conversations::new(
             database.clone(),
             clock.clone(),
             assistants.clone(),
             providers.clone(),
-            Arc::new(gateway),
+            gateway.clone(),
         ));
+        // A vendor tool (Claude Code, Codex) calls our tools through this
+        // server, on the loopback address.
+        let tool_server = Arc::new(
+            ToolServer::start(gateway)
+                .await
+                .map_err(|e| PortError::other(format!("the tool server did not start: {e}")))?,
+        );
+        tool_server.set_outside_read_marks(conversations.clone());
+        conversations.set_vendor_turns(Arc::new(ServerVendorTurns::new(
+            database.clone(),
+            clock.clone(),
+            config.data_dir.clone(),
+            tool_server.clone(),
+        )));
         let (settled_sender, settled_receiver) = tokio::sync::mpsc::unbounded_channel();
         let approval_items = Arc::new(NotificationApprovalItems::new(
             database.clone(),
@@ -382,6 +401,7 @@ impl AppState {
             admin_logs,
             wallpapers,
             vendor_tools,
+            tool_server,
             voice_store,
             wrong_match_log,
             speaker_reports,

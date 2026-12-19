@@ -187,6 +187,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         &identity.ca_certificate_fingerprint,
         https_addr,
     )
+    .await
     .map_err(|e| StartError::Database(e.to_string()))?;
 
     load_notification_settings(&state);
