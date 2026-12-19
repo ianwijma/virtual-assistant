@@ -12,6 +12,8 @@ import {
   Toggle,
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { ReferralLink } from "../../ReferralLink";
+import { ELEVENLABS_LINK } from "../../referralLinks";
 import {
   LANGUAGES,
   SPEECH_TO_TEXT,
@@ -220,6 +222,14 @@ export function SpeechPage(props: {
             onFavouriteChange={setFavourite}
             onChoose={(voice) => setSettings(withVoice(settings, voice))}
           />
+          {settings.textToSpeech === "elevenlabs" ? (
+            <ReferralLink
+              href={ELEVENLABS_LINK.address}
+              isReferralAddress={ELEVENLABS_LINK.isReferralAddress}
+            >
+              Get an ElevenLabs key
+            </ReferralLink>
+          ) : null}
         </SettingsLine>
         <SettingsLine>
           <Select
