@@ -184,6 +184,22 @@ impl Conversations {
         Err(PortError::other("the vendor turn ended without an end"))
     }
 
+    /// A vendor turn read text from outside the house: the conversation's last
+    /// entry, the turn's own line, gets the mark the built-in loop stores, so
+    /// the next turn starts marked. The vendor's tool results are not saved.
+    pub fn mark_read_outside(
+        &self,
+        conversation: &str,
+        email_id: Option<&str>,
+    ) -> Result<(), PortError> {
+        match self.entry_marks.get() {
+            Some(marks) => self
+                .store
+                .mark_last_entry(conversation, marks.as_ref(), email_id),
+            None => Ok(()),
+        }
+    }
+
     /// Save the answer and send its last piece.
     fn save_answer(
         &self,

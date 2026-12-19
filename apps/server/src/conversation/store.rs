@@ -314,6 +314,27 @@ impl ConversationStore {
         })
     }
 
+    /// Mark the conversation's last entry, as [`Self::append_marked`] marks a
+    /// new one. Nothing is marked when the conversation has no entry.
+    pub fn mark_last_entry(
+        &self,
+        conversation: &str,
+        marks: &dyn EntryMarks,
+        email_id: Option<&str>,
+    ) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            let last: Option<i64> = connection.query_row(
+                "SELECT MAX(entry_number) FROM conversation_entries WHERE conversation_id = ?1",
+                [conversation],
+                |row| row.get(0),
+            )?;
+            match last {
+                Some(number) => marks.mark(connection, conversation, number, email_id),
+                None => Ok(()),
+            }
+        })
+    }
+
     /// The numbers of every entry of a conversation, oldest first.
     pub fn entry_numbers(&self, conversation: &str) -> Result<Vec<i64>, PortError> {
         self.db.with(|connection| {

@@ -256,7 +256,11 @@ impl ServerVendorTurns {
     ) -> Result<OpenVendorConversation, PortError> {
         let access = self
             .tool_server
-            .open_conversation(start.caller.clone(), start.tools.clone())
+            .open_conversation(
+                &start.conversation_id,
+                start.caller.clone(),
+                start.tools.clone(),
+            )
             .map_err(PortError::other)?;
         let opened = backend
             .open(OpenConversation {

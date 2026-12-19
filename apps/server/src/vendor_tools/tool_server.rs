@@ -11,7 +11,13 @@
 //! yet (decision 1808).
 //!
 //! The keys and the tool lists are kept in memory, forgotten on restart: a
-//! restarted conversation is opened again and gets a new key. Nothing is stored.
+//! restarted conversation is opened again and gets a new key.
+//!
+//! A call whose result comes from outside the house, such as an email, marks
+//! the conversation at once (decision 1815): every later call of the key sees
+//! the mark, also in later turns. The mark is also stored through
+//! [`OutsideReadMarks`], where the built-in loop keeps it, so the next turn
+//! starts marked, also after a restart.
 //!
 //! The turn wiring calls [`ToolServer::start`] once, then
 //! [`ToolServer::open_conversation`] when it opens a conversation in a backend,
@@ -20,8 +26,8 @@
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use axum::Router;
 use axum::body::Bytes;
@@ -29,6 +35,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
+use heem_core::ports::PortError;
 use heem_core::ports::ai::ToolCall;
 use heem_core::ports::conversation_backend::ToolServerAccess;
 use heem_core::ports::tool::ToolSpec;
@@ -38,7 +45,28 @@ use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
-use crate::conversation::STEP_LIMIT;
+use crate::conversation::{Conversations, STEP_LIMIT};
+
+/// Where the tool server stores that a conversation read text from outside the
+/// house: the store the built-in loop marks.
+pub trait OutsideReadMarks: Send + Sync {
+    /// Mark the conversation. `email_id` is the email that was read, when known.
+    fn mark_read_outside(
+        &self,
+        conversation_id: &str,
+        email_id: Option<&str>,
+    ) -> Result<(), PortError>;
+}
+
+impl OutsideReadMarks for Conversations {
+    fn mark_read_outside(
+        &self,
+        conversation_id: &str,
+        email_id: Option<&str>,
+    ) -> Result<(), PortError> {
+        Conversations::mark_read_outside(self, conversation_id, email_id)
+    }
+}
 
 /// The one MCP version this server speaks. `initialize` always answers it, and
 /// the client decides whether it can work with it.
@@ -57,8 +85,13 @@ struct OpenedConversation {
     /// The tool calls admitted in the current turn. A new turn gets a new
     /// `OpenedConversation`, so the count starts again at each turn.
     admitted_calls: AtomicUsize,
-    /// Who the calls are made for.
+    /// Our conversation id.
+    conversation_id: String,
+    /// Who the calls are made for. Its outside-read mark is `read_outside`.
     caller: Caller,
+    /// The conversation has read text from outside the house. Set by a call
+    /// whose result comes from outside, and carried into the next turn.
+    read_outside: AtomicBool,
     /// The tools the conversation may see and call.
     tools: Vec<ToolSpec>,
     /// The outgoing name of each tool -> its place in `tools`. No two tools
@@ -69,6 +102,9 @@ struct OpenedConversation {
 /// What the request handler shares.
 struct Shared {
     gateway: Arc<Gateway>,
+    /// Where an outside read is stored. Without it, the mark lives only as
+    /// long as the key.
+    marks: OnceLock<Arc<dyn OutsideReadMarks>>,
     // Kept in memory, forgotten on restart: SHA-256 of the key -> conversation.
     // The key itself is not kept, and is looked up by its hash, so no key is
     // compared byte by byte.
@@ -95,6 +131,7 @@ impl ToolServer {
         let address = listener.local_addr()?;
         let shared = Arc::new(Shared {
             gateway,
+            marks: OnceLock::new(),
             conversations: Mutex::new(HashMap::new()),
         });
         let router = Router::new()
@@ -115,18 +152,25 @@ impl ToolServer {
         })
     }
 
-    /// Open a conversation: give it a new key and the tools it may use. The
-    /// access goes into `OpenConversation::tool_server`.
+    /// Store outside reads here, where the built-in loop marks: the server
+    /// wiring sets the conversations once.
+    pub fn set_outside_read_marks(&self, marks: Arc<dyn OutsideReadMarks>) {
+        let _ = self.shared.marks.set(marks);
+    }
+
+    /// Open conversation `conversation_id`: give it a new key and the tools it
+    /// may use. The access goes into `OpenConversation::tool_server`.
     ///
     /// Refused, with the reason, when two tools would go out under the same
     /// name or a tool's input schema does not have the top-level type
     /// `"object"` (the vendors' tool discovery breaks on it).
     pub fn open_conversation(
         &self,
+        conversation_id: &str,
         caller: Caller,
         tools: Vec<ToolSpec>,
     ) -> Result<ToolServerAccess, String> {
-        let opened = opened_conversation(caller, tools)?;
+        let opened = opened_conversation(conversation_id, caller, tools)?;
         let conversation_key = new_key();
         self.shared
             .conversations
@@ -140,15 +184,15 @@ impl ToolServer {
     }
 
     /// A new turn of an open conversation: its calls run for this turn's
-    /// caller (person, device, capabilities) and tools. Refused like
-    /// [`Self::open_conversation`], and when the key is not open.
+    /// caller (person, device, capabilities) and tools. An outside read of an
+    /// earlier turn stays marked. Refused like [`Self::open_conversation`], and
+    /// when the key is not open.
     pub fn update_conversation(
         &self,
         conversation_key: &str,
         caller: Caller,
         tools: Vec<ToolSpec>,
     ) -> Result<(), String> {
-        let opened = opened_conversation(caller, tools)?;
         let mut conversations = self
             .shared
             .conversations
@@ -156,6 +200,10 @@ impl ToolServer {
             .expect("the key list is never left locked by a panic");
         match conversations.get_mut(&key_hash(conversation_key)) {
             Some(slot) => {
+                let opened = opened_conversation(&slot.conversation_id, caller, tools)?;
+                if slot.read_outside.load(Ordering::SeqCst) {
+                    opened.read_outside.store(true, Ordering::SeqCst);
+                }
                 *slot = Arc::new(opened);
                 Ok(())
             }
@@ -203,7 +251,11 @@ impl Drop for ToolServer {
 /// What a conversation may do with these tools. Refused, with the reason, when
 /// two tools would go out under the same name or a tool's input schema does
 /// not have the top-level type `"object"`.
-fn opened_conversation(caller: Caller, tools: Vec<ToolSpec>) -> Result<OpenedConversation, String> {
+fn opened_conversation(
+    conversation_id: &str,
+    caller: Caller,
+    tools: Vec<ToolSpec>,
+) -> Result<OpenedConversation, String> {
     let mut by_outgoing_name = HashMap::new();
     for (place, tool) in tools.iter().enumerate() {
         if tool.parameters.get("type") != Some(&json!("object")) {
@@ -223,6 +275,8 @@ fn opened_conversation(caller: Caller, tools: Vec<ToolSpec>) -> Result<OpenedCon
     }
     Ok(OpenedConversation {
         admitted_calls: AtomicUsize::new(0),
+        conversation_id: conversation_id.to_string(),
+        read_outside: AtomicBool::new(caller.turn_read_outside),
         caller,
         tools,
         by_outgoing_name,
@@ -288,7 +342,6 @@ async fn handle_post(
     let Some(conversation) = found else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    let caller = &conversation.caller;
     let tools = &conversation.tools;
     let Ok(request) = serde_json::from_slice::<Value>(&body) else {
         return rpc_error(Value::Null, -32700, "the body is not JSON");
@@ -360,7 +413,25 @@ async fn handle_post(
                 name: tool.name.clone(),
                 args: arguments,
             };
-            let outcome = shared.gateway.call(caller, &call).await;
+            // The call sees the conversation's mark as it is now.
+            let caller = Caller {
+                turn_read_outside: conversation.read_outside.load(Ordering::SeqCst),
+                ..conversation.caller.clone()
+            };
+            let outcome = shared.gateway.call(&caller, &call).await;
+            if let ToolOutcome::Done(value) = &outcome
+                && shared.gateway.result_comes_from_outside(&call.name)
+            {
+                conversation.read_outside.store(true, Ordering::SeqCst);
+                if let Some(marks) = shared.marks.get() {
+                    let email_id = value["email_id"].as_str();
+                    if let Err(error) =
+                        marks.mark_read_outside(&conversation.conversation_id, email_id)
+                    {
+                        tracing::warn!("the outside read was not stored: {error}");
+                    }
+                }
+            }
             let failed = !matches!(outcome, ToolOutcome::Done(_));
             // No approval can be asked from a vendor turn yet: the call does
             // not run and the tool reads an error (decision 1808).
@@ -407,7 +478,7 @@ mod tests {
 
     use heem_core::fakes::{FakePermissionCheck, FakeTool};
     use heem_core::ports::permission::{Actor, Risk, Role};
-    use heem_core::ports::tool::Tool;
+    use heem_core::ports::tool::{Tool, ToolContext};
     use heem_modules::gateway::AssistantModules;
     use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 
@@ -464,7 +535,7 @@ mod tests {
     async fn a_key_sees_only_its_conversations_tools() {
         let (server, _) = server().await;
         let access = server
-            .open_conversation(caller(), vec![spec("lists.first")])
+            .open_conversation("conversation-1", caller(), vec![spec("lists.first")])
             .unwrap();
         let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
         let answer: Value = post_rpc(&access, &access.conversation_key, list)
@@ -494,7 +565,7 @@ mod tests {
     async fn an_unknown_or_returned_key_is_refused() {
         let (server, _) = server().await;
         let access = server
-            .open_conversation(caller(), vec![spec("lists.first")])
+            .open_conversation("conversation-1", caller(), vec![spec("lists.first")])
             .unwrap();
         let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
         let unknown = post_rpc(&access, "not-a-key", list.clone()).await;
@@ -508,7 +579,7 @@ mod tests {
     async fn a_call_reaches_the_tool_and_its_result_comes_back() {
         let (server, tool) = server().await;
         let access = server
-            .open_conversation(caller(), vec![spec("lists.first")])
+            .open_conversation("conversation-1", caller(), vec![spec("lists.first")])
             .unwrap();
         let call = json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call",
             "params": { "name": "lists__first", "arguments": { "text": "milk" } } });
@@ -539,7 +610,7 @@ mod tests {
         gateway.register(tool.clone() as Arc<dyn Tool>);
         let server = ToolServer::start(Arc::new(gateway)).await.unwrap();
         let access = server
-            .open_conversation(caller(), vec![needs_approval])
+            .open_conversation("conversation-1", caller(), vec![needs_approval])
             .unwrap();
         let call = json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call",
             "params": { "name": "lists__first", "arguments": { "text": "milk" } } });
@@ -556,11 +627,94 @@ mod tests {
         assert!(tool.calls().is_empty());
     }
 
+    /// A tool whose result comes from outside the house, like an email.
+    struct OutsideTool(FakeTool);
+
+    #[async_trait::async_trait]
+    impl Tool for OutsideTool {
+        fn spec(&self) -> ToolSpec {
+            self.0.spec()
+        }
+
+        async fn call(&self, ctx: &ToolContext, args: Value) -> Result<Value, PortError> {
+            self.0.call(ctx, args).await
+        }
+
+        fn result_comes_from_outside(&self) -> bool {
+            true
+        }
+    }
+
+    /// The outside reads stored: the conversation and the email.
+    #[derive(Default)]
+    struct StoredMarks(Mutex<Vec<(String, Option<String>)>>);
+
+    impl OutsideReadMarks for StoredMarks {
+        fn mark_read_outside(
+            &self,
+            conversation_id: &str,
+            email_id: Option<&str>,
+        ) -> Result<(), PortError> {
+            self.0
+                .lock()
+                .unwrap()
+                .push((conversation_id.to_string(), email_id.map(str::to_string)));
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_call_after_an_outside_read_is_made_with_the_mark() {
+        let read = spec("lists.read_email");
+        let mut send = spec("lists.send");
+        send.risk = Risk::Message;
+        let reader = OutsideTool(FakeTool::new(
+            read.clone(),
+            Ok(json!({ "email_id": "email-1" })),
+        ));
+        let sender = Arc::new(FakeTool::new(send.clone(), Ok(json!({ "sent": true }))));
+        let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+        gateway.register(Arc::new(reader));
+        gateway.register(sender.clone() as Arc<dyn Tool>);
+        let server = ToolServer::start(Arc::new(gateway)).await.unwrap();
+        let marks = Arc::new(StoredMarks::default());
+        server.set_outside_read_marks(marks.clone());
+        let access = server
+            .open_conversation("conversation-1", caller(), vec![read, send.clone()])
+            .unwrap();
+        let call = |name: &str| {
+            json!({ "jsonrpc": "2.0", "id": 6, "method": "tools/call",
+                "params": { "name": name, "arguments": { "text": "hi" } } })
+        };
+        post_rpc(&access, &access.conversation_key, call("lists__read_email")).await;
+        let answer: Value = post_rpc(&access, &access.conversation_key, call("lists__send"))
+            .await
+            .json()
+            .await
+            .unwrap();
+        // The send is marked, so it needs an approval and does not run.
+        assert_eq!(
+            answer["result"]["content"][0]["text"],
+            json!(json!({ "error": NO_APPROVAL_YET }).to_string())
+        );
+        assert!(sender.calls().is_empty());
+        assert_eq!(
+            *marks.0.lock().unwrap(),
+            [("conversation-1".to_string(), Some("email-1".to_string()))]
+        );
+        // A later turn keeps the mark.
+        server
+            .update_conversation(&access.conversation_key, caller(), vec![send])
+            .unwrap();
+        post_rpc(&access, &access.conversation_key, call("lists__send")).await;
+        assert!(sender.calls().is_empty());
+    }
+
     #[tokio::test]
     async fn a_call_past_the_turns_limit_is_refused_and_a_new_turn_starts_again() {
         let (server, tool) = server().await;
         let access = server
-            .open_conversation(caller(), vec![spec("lists.first")])
+            .open_conversation("conversation-1", caller(), vec![spec("lists.first")])
             .unwrap();
         let call = json!({ "jsonrpc": "2.0", "id": 5, "method": "tools/call",
             "params": { "name": "lists__first", "arguments": { "text": "milk" } } });
@@ -596,7 +750,7 @@ mod tests {
     async fn two_tools_with_the_same_outgoing_name_are_refused() {
         let (server, _) = server().await;
         let refused = server
-            .open_conversation(caller(), vec![spec("a.b"), spec("a__b")])
+            .open_conversation("conversation-1", caller(), vec![spec("a.b"), spec("a__b")])
             .unwrap_err();
         assert!(
             refused.contains("a.b") && refused.contains("a__b"),
@@ -614,7 +768,9 @@ mod tests {
         ] {
             let mut bad = spec("lists.first");
             bad.parameters = not_an_object;
-            let refused = server.open_conversation(caller(), vec![bad]).unwrap_err();
+            let refused = server
+                .open_conversation("conversation-1", caller(), vec![bad])
+                .unwrap_err();
             assert!(refused.contains("lists.first"), "{refused}");
         }
     }
@@ -623,7 +779,7 @@ mod tests {
     async fn initialize_always_answers_the_one_version_and_foreign_origins_are_refused() {
         let (server, _) = server().await;
         let access = server
-            .open_conversation(caller(), vec![spec("lists.first")])
+            .open_conversation("conversation-1", caller(), vec![spec("lists.first")])
             .unwrap();
         for (asked, expected) in [
             ("2025-03-26", "2025-06-18"),
@@ -672,7 +828,7 @@ mod tests {
 
         let (server, tool) = server().await;
         let access = server
-            .open_conversation(caller(), vec![spec("lists.first")])
+            .open_conversation("conversation-1", caller(), vec![spec("lists.first")])
             .unwrap();
         let config = json!({ "mcpServers": { "heem": {
             "type": "http",

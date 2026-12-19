@@ -165,6 +165,26 @@ pub(super) struct ResultLine {
     pub errors: Vec<serde_json::Value>,
     #[serde(default)]
     pub usage: Option<Usage>,
+    /// Why the process could not start, such as `resume_target_not_found`.
+    #[serde(default)]
+    pub startup_failure_reason: Option<String>,
+}
+
+/// Whether the line is the tool's refusal to resume a session it does not
+/// know. Claude Code 2.1.348 writes it as soon as it starts, before any input:
+/// a failed result with `"startup_failure_reason":"resume_target_not_found"`
+/// and the error "No conversation found with session ID: <id>".
+pub(super) fn refuses_resume(line: &str) -> bool {
+    let Ok(Output::Result(result)) = serde_json::from_str::<Output>(line) else {
+        return false;
+    };
+    result.is_error
+        && (result.startup_failure_reason.as_deref() == Some("resume_target_not_found")
+            || result.errors.iter().any(|error| {
+                error
+                    .as_str()
+                    .is_some_and(|text| text.starts_with("No conversation found with session ID"))
+            }))
 }
 
 #[derive(Deserialize, Default)]

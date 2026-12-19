@@ -13,7 +13,7 @@ use std::io::Write as _;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -24,7 +24,7 @@ use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
 
-use super::wire::{Input, events_of_line};
+use super::wire::{Input, events_of_line, refuses_resume};
 
 /// The name of our tool server in the tool's own list of servers.
 const TOOL_SERVER_NAME: &str = "heem";
@@ -89,6 +89,10 @@ pub(super) struct Process {
     /// The id of the running turn as the owning task sees it, 0 for none.
     running_turn: Arc<AtomicU64>,
     reaped: watch::Receiver<bool>,
+    /// Started to resume a session.
+    resumes: bool,
+    /// The tool refused to resume the session: it does not know it.
+    refused_resume: Arc<AtomicBool>,
 }
 
 /// The turn that is running, and where its events go.
@@ -243,6 +247,8 @@ impl Process {
         let session_id = Arc::new(Mutex::new(launch.resume_session.clone()));
         let (reaped_sender, reaped) = watch::channel(false);
         let running_turn = Arc::new(AtomicU64::new(0));
+        let resumes = launch.resume_session.is_some();
+        let refused_resume = Arc::new(AtomicBool::new(false));
         tokio::spawn(own_child(Owned {
             child,
             stdin,
@@ -250,6 +256,7 @@ impl Process {
             requests: request_receiver,
             session_id: session_id.clone(),
             running_turn: running_turn.clone(),
+            refused_resume: refused_resume.clone(),
             idle_timeout: launch.idle_timeout,
             input_write_limit: launch.input_write_limit,
             reaped: reaped_sender,
@@ -261,7 +268,19 @@ impl Process {
             session_id,
             running_turn,
             reaped,
+            resumes,
+            refused_resume,
         }))
+    }
+
+    /// Whether the process was started to resume a session.
+    pub fn resumes(&self) -> bool {
+        self.resumes
+    }
+
+    /// Whether the tool refused to resume the session, as it does not know it.
+    pub fn refused_resume(&self) -> bool {
+        self.refused_resume.load(Ordering::SeqCst)
     }
 
     /// Whether the process still takes requests. A process that does not is
@@ -336,6 +355,7 @@ struct Owned {
     requests: mpsc::UnboundedReceiver<Request>,
     session_id: Arc<Mutex<Option<String>>>,
     running_turn: Arc<AtomicU64>,
+    refused_resume: Arc<AtomicBool>,
     idle_timeout: Duration,
     input_write_limit: Duration,
     reaped: watch::Sender<bool>,
@@ -360,12 +380,21 @@ async fn own_child(owned: Owned) {
         mut requests,
         session_id,
         running_turn,
+        refused_resume,
         idle_timeout,
         input_write_limit,
         reaped,
         slot,
         mcp_file,
     } = owned;
+    // Each line the tool writes: a refusal to resume is noted, and the
+    // events go to the running turn.
+    let read_line = |line: &str, turn: &mut Option<RunningTurn>| {
+        if refuses_resume(line) {
+            refused_resume.store(true, Ordering::SeqCst);
+        }
+        hand_on(line, turn, &session_id, &running_turn);
+    };
     let mut output = BufReader::new(stdout).lines();
     let mut turn: Option<RunningTurn> = None;
     let mut last_activity = Instant::now();
@@ -388,7 +417,7 @@ async fn own_child(owned: Owned) {
             line = output.next_line() => match line {
                 Ok(Some(line)) => {
                     last_activity = Instant::now();
-                    hand_on(&line, &mut turn, &session_id, &running_turn);
+                    read_line(&line, &mut turn);
                 }
                 _ => break Ending::Stopped,
             },
@@ -451,7 +480,7 @@ async fn own_child(owned: Owned) {
             // of the turn.
             let _ = tokio::time::timeout(DRAIN_LIMIT, async {
                 while let Ok(Some(line)) = output.next_line().await {
-                    hand_on(&line, &mut turn, &session_id, &running_turn);
+                    read_line(&line, &mut turn);
                 }
             })
             .await;

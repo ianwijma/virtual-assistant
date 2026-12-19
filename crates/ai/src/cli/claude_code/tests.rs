@@ -112,6 +112,34 @@ fn a_tool_call_becomes_a_start_and_a_done() {
     );
 }
 
+#[tokio::test]
+async fn a_session_the_tool_does_not_know_is_refused_as_not_found() {
+    let (_folder, backend) = fake_backend();
+    let conversation = backend
+        .open(OpenConversation {
+            resume_session: Some("unknown-session".to_string()),
+            ..open_with_key("key-1")
+        })
+        .await
+        .unwrap();
+    let refused = backend
+        .start_turn(
+            &conversation,
+            TurnInput {
+                text: "hello".to_string(),
+            },
+        )
+        .await
+        .err()
+        .expect("the resume is refused");
+    assert_eq!(
+        refused.kind,
+        heem_core::ports::PortErrorKind::NotFound,
+        "{refused}"
+    );
+    backend.close(&conversation).await;
+}
+
 #[test]
 fn an_error_result_fails_the_turn_and_an_aborted_one_is_interrupted() {
     let line =
