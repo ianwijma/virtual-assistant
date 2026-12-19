@@ -10,7 +10,7 @@ use crate::{
     admin, admin_logs, assistants, audio, call, character, clipboard, device_control, device_copy,
     devices, email, enrolment, favourites, figure, figure_files, glance, health, ids, layouts,
     lists, models, notifications, people, permission, pinned_areas, reference, rooms, session,
-    setup, signin, speaker, sync, timer_commands, timers, vendor_tools, voice, wallpapers,
+    setup, signin, speaker, sync, timer_commands, timers, update, vendor_tools, voice, wallpapers,
 };
 
 const HEADER: &str = "\
@@ -540,6 +540,14 @@ pub fn protocol_ts() -> String {
     o.message::<vendor_tools::VendorToolSignInCancel>();
     o.message::<vendor_tools::VendorToolStateChanged>();
     o.message::<vendor_tools::VendorToolRefused>();
+    o.plain::<update::DatabaseCopy>();
+    o.message::<update::DatabaseCopiesList>();
+    o.message::<update::DatabaseCopies>();
+    o.message::<update::DatabaseCopyRemove>();
+    o.message::<update::CopyRemovalGet>();
+    o.message::<update::CopyRemovalSet>();
+    o.message::<update::CopyRemoval>();
+    o.message::<update::UpdateRefused>();
     // Models.
     o.plain::<models::ModelKind>();
     o.plain::<models::ModelDownloadStage>();

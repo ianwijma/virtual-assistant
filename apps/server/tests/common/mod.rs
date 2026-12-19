@@ -4,6 +4,7 @@
 #![allow(dead_code)] // each test file uses only some of these
 
 pub mod client;
+pub mod update_feed;
 
 use std::net::SocketAddr;
 use std::path::Path;

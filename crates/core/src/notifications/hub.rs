@@ -730,7 +730,10 @@ impl NotificationHub {
                     self.send_source_action(id, SourceRequest::Reply { text }, &mut out);
                 }
             }
-            NotificationAction::Approve | NotificationAction::Refuse => {
+            NotificationAction::Approve
+            | NotificationAction::Refuse
+            | NotificationAction::Accept
+            | NotificationAction::SkipVersion => {
                 return Err(NotificationError::NotForHub);
             }
             NotificationAction::OpenOnSource => {

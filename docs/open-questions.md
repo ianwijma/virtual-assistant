@@ -120,6 +120,22 @@ the owner.
    to it; they show as soon as the address is a referral address. With
    the plain address the two pull requests (#565, #566) may be merged.
    (from 3. Later) [licensing] [admin panel]
+6. In the package "Updates and backups": where are the ignored version
+   and the removal period of the database copies kept? (The design says
+   "a version that an admin has ignored is a setting", and the settings
+   catalogue lists neither.)
+   Reading: both are kept in tables of the update package's own
+   (`update_skipped_versions` and `database_copy_removal`), not in the
+   settings catalogue. An admin changes them through the update
+   messages.
+   (from the Updates and backups run) [server]
+7. In the package "Updates and backups": which icon and word does the
+   update notice get in the list of notifications? The design does not
+   say.
+   Reading: the icon of two arrows in a circle (`ArrowsClockwise`) and
+   the word "Update", until the visual design of the notice says
+   otherwise.
+   (from the Updates and backups run) [described screens]
 
 ## 1. Now
 

@@ -453,6 +453,14 @@ impl Session {
             if self.answer_approval(&actor, &envelope).await? {
                 return Ok(());
             }
+            if self
+                .state
+                .update
+                .act(&actor, self.connection, &envelope)
+                .await?
+            {
+                return Ok(());
+            }
             // Only an acknowledgment that really settled the notification stops
             // its timer: the service also "consumes" a refused action.
             let watched = envelope
@@ -530,6 +538,14 @@ impl Session {
             if self
                 .state
                 .vendor_tools
+                .handle(&actor, self.connection, &envelope)
+                .await?
+            {
+                return Ok(());
+            }
+            if self
+                .state
+                .update
                 .handle(&actor, self.connection, &envelope)
                 .await?
             {
@@ -1170,7 +1186,7 @@ impl Session {
         };
         let welcome = Welcome {
             version: PROTOCOL_VERSION,
-            server_version: env!("CARGO_PKG_VERSION").to_string(),
+            server_version: crate::update::running_version(),
             household_name: self.state.identity.household_name()?,
             device: self
                 .principal

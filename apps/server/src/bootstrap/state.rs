@@ -54,6 +54,7 @@ use crate::settings::SqliteSettingStore;
 use crate::settings::{DeviceAccessOwners, SettingsService};
 use crate::summoning::{SqliteSummoningLog, Summoner};
 use crate::timers::{TableCopyHolders, TimerService, TimersEventLog};
+use crate::update::{SqliteUpdateStateStore, UpdateService};
 use crate::vault::Vault;
 use crate::vendor_tools::VendorTools;
 use crate::vendor_tools::install::HttpReleaseSource;
@@ -128,6 +129,8 @@ pub struct AppState {
     pub wallpapers: Arc<WallpaperService>,
     /// The vendors' AI tools: installing them and signing in.
     pub vendor_tools: Arc<VendorTools>,
+    /// Updating the server program: the check, the notices and the install.
+    pub update: Arc<UpdateService>,
     /// The speech models the server downloads.
     pub models: Arc<Models>,
     /// Notifications and their routing.
@@ -349,6 +352,14 @@ impl AppState {
             Arc::new(HttpReleaseSource::new()),
             config.data_dir.clone(),
         ));
+        let update = Arc::new(UpdateService::new(
+            &config,
+            Arc::new(SqliteUpdateStateStore::new(database.clone())),
+            notifications.clone(),
+            identity.clone(),
+            connections.clone(),
+            clock.clone(),
+        ));
         let models = Arc::new(Models::new(
             models_dir(&config.data_dir),
             connections.clone(),
@@ -390,6 +401,7 @@ impl AppState {
             admin_logs,
             wallpapers,
             vendor_tools,
+            update,
             models,
             voice_store,
             wrong_match_log,

@@ -421,6 +421,35 @@ impl NotificationService {
         id
     }
 
+    /// Post the notice that a new version of the server is ready, to one
+    /// person. It is answered with the `accept` or `skip_version` action.
+    pub fn post_update_notice(&self, person: PersonId, title: &str, body: &str) -> NotificationId {
+        let now = self.clock.now();
+        let at = self.calendar.local_time(now);
+        let new = NewNotification {
+            owner: NotificationOwner::Person { person },
+            kind: NotificationKind::UpdateNotice,
+            source_name: "update".to_owned(),
+            title: title.to_owned(),
+            body: body.to_owned(),
+            needs_answer: true,
+            forwarded_from: None,
+            arrival_override: None,
+            timer_ring: None,
+            has_login_code: false,
+            approval_view: None,
+            list_ref: None,
+        };
+        let _order = self.send_order.lock().unwrap();
+        let mut hub = self.hub.lock().unwrap();
+        let (id, out) = hub.post(new, now, at);
+        let sends = self.envelopes(out);
+        self.save(&hub);
+        drop(hub);
+        self.send_envelopes(sends);
+        id
+    }
+
     /// Post a plain notification to a person, with the normal routing.
     pub fn post_to_person(&self, person: PersonId, title: &str, body: &str) -> NotificationId {
         self.post_to_person_from(person, "assistant", title, body)

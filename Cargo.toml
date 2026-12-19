@@ -45,6 +45,10 @@ js-sys = "0.3.107"
 lettre = { version = "0.11.26", default-features = false, features = ["ring", "rustls-native-certs", "smtp-transport", "tokio1", "tokio1-rustls"] }
 mail-parser = "1.0.4"
 mdns-sd = { version = "0.22.1", default-features = false }
+# Signs the throwaway releases of the update tests (MIT). Dev only.
+minisign = "0.11.0"
+# Checks the signature of a downloaded release (MIT).
+minisign-verify = "0.3.2"
 # `ort` runs on the ONNX Runtime that sherpa-onnx links, so nothing is downloaded
 # or linked by ort itself: `api-28` is the newest API that runtime offers, and
 # `ort-sys` with `disable-linking` leaves `OrtGetApiBase` to sherpa-onnx's library.
