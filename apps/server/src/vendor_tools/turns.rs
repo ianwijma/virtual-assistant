@@ -305,18 +305,24 @@ impl ServerVendorTurns {
         open.backend_closed = true;
     }
 
-    /// Take the conversations that were not used for the idle time out of the list.
-    fn take_idle(&self) -> Vec<OpenVendorConversation> {
+    /// Take the conversations that were not used for the idle time out of the
+    /// list. A conversation whose turn runs is never taken, except `own`,
+    /// whose turn lock the caller holds.
+    fn take_idle(&self, own: &str) -> Vec<OpenVendorConversation> {
         let now = self.clock.monotonic_ms();
         let mut open = self.open.lock().unwrap();
+        let mut turns_held = self.turns_held.lock().unwrap();
         let idle: Vec<String> = open
             .iter()
-            .filter(|(_, conversation)| {
+            .filter(|(id, conversation)| {
                 now.saturating_sub(conversation.last_used_ms.load(Ordering::SeqCst)) >= IDLE_MS
+                    && (id.as_str() == own
+                        || turns_held
+                            .get(id.as_str())
+                            .is_none_or(|held| held.try_lock().is_ok()))
             })
             .map(|(id, _)| id.clone())
             .collect();
-        let mut turns_held = self.turns_held.lock().unwrap();
         for id in &idle {
             // Kept while a turn still holds it.
             if turns_held
@@ -501,7 +507,7 @@ impl VendorTurns for ServerVendorTurns {
             .or_default()
             .clone();
         let turn_held = turn_lock.lock_owned().await;
-        for idle in self.take_idle() {
+        for idle in self.take_idle(&start.conversation_id) {
             self.close(idle).await;
         }
         let backend = self.backends.backend(tool)?;
@@ -575,6 +581,8 @@ impl VendorTurns for ServerVendorTurns {
 
         let id = start.conversation_id.clone();
         let last_used_ms = open.last_used_ms.clone();
+        // Used from the turn's start, not only from its end.
+        last_used_ms.store(self.clock.monotonic_ms(), Ordering::SeqCst);
         let text = turn_text(&start, without_session);
         let begun = match self.begin(tool, &id, open, text, turn_held).await {
             Ok(begun) => begun,

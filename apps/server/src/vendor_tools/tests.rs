@@ -1027,6 +1027,42 @@ mod vendor_turns {
     }
 
     #[tokio::test]
+    async fn the_idle_sweep_never_closes_a_conversation_whose_turn_runs() {
+        let setup = setup().await;
+        setup
+            .backend
+            .end_after_interrupt
+            .store(true, Ordering::SeqCst);
+        let clock = Arc::new(FakeClock::new(Timestamp(1)));
+        let turns = ServerVendorTurns::with_backends(
+            Arc::new(OneBackend(setup.backend.clone())),
+            setup.database.clone(),
+            clock.clone(),
+            setup.tool_server.clone(),
+        );
+        let running = turns
+            .start_turn(vendor_start("conversation-1", Vec::new()))
+            .await
+            .unwrap();
+
+        // Past the idle time, another conversation starts while the first
+        // one's turn still runs.
+        clock.advance(11 * 60 * 1000);
+        setup
+            .backend
+            .end_after_interrupt
+            .store(false, Ordering::SeqCst);
+        setup.backend.running.store(false, Ordering::SeqCst);
+        setup.backend.script(answer("Hello."));
+        let _other = turns
+            .start_turn(vendor_start("conversation-2", Vec::new()))
+            .await
+            .unwrap();
+        assert_eq!(setup.tool_server.open_keys(), 2);
+        drop(running);
+    }
+
+    #[tokio::test]
     async fn a_conversation_that_went_on_without_the_session_starts_again_with_the_transcript() {
         let setup = setup().await;
         setup.backend.script(first_turn());
