@@ -3,7 +3,7 @@
 //! video id goes to it.
 
 use heem_core::ports::PortError;
-use heem_protocol::media::{MediaItem, MediaPlayback, MediaSourceKind};
+use heem_protocol::media::{MediaItem, MediaSourceKind};
 use reqwest::Url;
 use serde_json::Value;
 
@@ -85,13 +85,13 @@ impl YouTubeClient {
                 Some(MediaItem {
                     source_id: source_id.to_owned(),
                     source_kind: MediaSourceKind::YouTube,
-                    item_id: video_id.clone(),
+                    item_id: video_id,
                     title: text(snippet, "title")?,
                     artist_name: text(snippet, "channelTitle"),
                     album_name: None,
                     duration_seconds: None,
+                    // YouTube's own public thumbnail, for a device only.
                     cover_url: text(&snippet["thumbnails"]["medium"], "url"),
-                    playback: MediaPlayback::YouTube { video_id },
                 })
             })
             .collect())

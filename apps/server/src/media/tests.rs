@@ -5,7 +5,10 @@ use std::sync::Arc;
 use heem_core::ports::media::{MediaFindKind, MediaSearch};
 use heem_core::ports::permission::{Actor, Role};
 use heem_protocol::ids::{DeviceId, PersonId};
-use heem_protocol::media::{MediaPlayback, MediaSourceConnect, MediaSourceKind};
+use heem_protocol::media::{
+    MediaFind, MediaFound, MediaPlay, MediaPlayReady, MediaPlayback, MediaSourceConnect,
+    MediaSourceKind,
+};
 use heem_protocol::{Envelope, Message, MessageId};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
@@ -192,12 +195,7 @@ async fn the_youtube_client_searches_with_the_key() {
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].title, "Clip");
     assert_eq!(items[0].artist_name.as_deref(), Some("Chan"));
-    assert_eq!(
-        items[0].playback,
-        MediaPlayback::YouTube {
-            video_id: "vid1".into()
-        }
-    );
+    assert_eq!(items[0].item_id, "vid1");
     let search = fake
         .seen()
         .into_iter()
@@ -255,20 +253,59 @@ async fn the_stream_route_passes_range_on_and_answers_206() {
 
     let found = world
         .service
-        .search(MediaSearch {
-            query: "tone".into(),
-            find_kind: MediaFindKind::Track,
-            source_id: None,
-            with_screen: false,
-        })
+        .search(
+            MediaSearch {
+                query: "tone".into(),
+                find_kind: MediaFindKind::Track,
+                source_id: None,
+                with_screen: false,
+            },
+            false,
+        )
         .await
         .unwrap();
-    let MediaPlayback::Stream { stream_url } = &found.items[0].playback else {
+    // What the assistant's tool gets holds no cover address and no token.
+    assert!(found.items.iter().all(|item| item.cover_url.is_none()));
+    assert!(!serde_json::to_string(&found).unwrap().contains("/media/"));
+
+    // A device gets the stream address from `media.play`.
+    let item_id = found.items[0].item_id.clone();
+    let ready = world
+        .send(
+            &actor(Role::Member),
+            MediaPlay {
+                source_id: found.items[0].source_id.clone(),
+                item_id,
+            },
+        )
+        .await;
+    assert_eq!(ready.kind, "media.play_ready");
+    let ready: MediaPlayReady = ready.decode().unwrap().unwrap();
+    let MediaPlayback::Stream { stream_url } = &ready.playback else {
         panic!("a music server item streams");
     };
     assert!(stream_url.starts_with("/media/stream/"));
-    let cover_url = found.items[0].cover_url.clone().unwrap();
+    let cover_url = ready.cover_url.clone().unwrap();
     assert!(cover_url.starts_with("/media/cover/"));
+
+    // A device's own `media.find` gets cover addresses.
+    let device_found = world
+        .send(
+            &actor(Role::Member),
+            MediaFind {
+                query: "tone".into(),
+                find_kind: MediaFindKind::Track,
+                source_id: None,
+            },
+        )
+        .await;
+    let device_found: MediaFound = device_found.decode().unwrap().unwrap();
+    assert!(
+        device_found.items[0]
+            .cover_url
+            .as_deref()
+            .is_some_and(|url| url.starts_with("/media/cover/"))
+    );
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();

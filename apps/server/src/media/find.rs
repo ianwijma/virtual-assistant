@@ -10,8 +10,8 @@ use heem_protocol::Envelope;
 use heem_protocol::media::{
     MediaAlbum, MediaAlbumTracksListed, MediaAlbumsListed, MediaArtist, MediaArtistsListed,
     MediaBrowseAlbumTracks, MediaBrowseAlbums, MediaBrowseArtists, MediaBrowseSources,
-    MediaBrowseSourcesListed, MediaFind, MediaFindKind, MediaFound, MediaItem, MediaPlayback,
-    MediaSourceKind, MediaSourceSummary,
+    MediaBrowseSourcesListed, MediaFind, MediaFindKind, MediaFound, MediaItem, MediaPlay,
+    MediaPlayReady, MediaPlayback, MediaSourceKind, MediaSourceSummary,
 };
 
 use super::play_tokens::PlayKind;
@@ -42,9 +42,17 @@ impl MediaService {
                         source_id: message.source_id,
                         with_screen,
                     };
-                    match self.search(request).await {
+                    match self.search(request, true).await {
                         Ok(found) => self.reply(actor, re, &found),
                         Err(error) => self.refuse(actor, re, error.into()),
+                    }
+                }
+            }
+            "media.play" => {
+                if let Some(message) = self.decode::<MediaPlay>(envelope) {
+                    match self.play(message) {
+                        Ok(ready) => self.reply(actor, re, &ready),
+                        Err(refusal) => self.refuse(actor, re, refusal),
                     }
                 }
             }
@@ -87,8 +95,50 @@ impl MediaService {
         Ok(true)
     }
 
-    /// Find tracks or videos, or an album with its tracks, in the sources that fit.
-    pub(super) async fn search(&self, request: MediaSearch) -> Result<MediaFound, PortError> {
+    /// How a device plays one item. A music server gets a play token for the
+    /// stream and one for the cover. YouTube plays by the video id, with no token.
+    fn play(&self, message: MediaPlay) -> Result<MediaPlayReady, Refusal> {
+        let record = self
+            .store
+            .get(&message.source_id)?
+            .ok_or_else(Refusal::not_found)?;
+        let (playback, cover_url) = match record.summary.source_kind {
+            MediaSourceKind::YouTube => (
+                MediaPlayback::YouTube {
+                    video_id: message.item_id.clone(),
+                },
+                None,
+            ),
+            MediaSourceKind::OpenSubsonic | MediaSourceKind::Jellyfin => {
+                let token =
+                    self.play_tokens
+                        .issue(&message.source_id, &message.item_id, PlayKind::Stream);
+                // The item's own id asks the server for its cover: a track has no
+                // separate cover id here.
+                (
+                    MediaPlayback::Stream {
+                        stream_url: format!("/media/stream/{token}"),
+                    },
+                    self.cover_url(&message.source_id, Some(&message.item_id), true),
+                )
+            }
+        };
+        Ok(MediaPlayReady {
+            source_id: message.source_id,
+            item_id: message.item_id,
+            playback,
+            cover_url,
+        })
+    }
+
+    /// Find tracks or videos, or an album with its tracks, in the sources that
+    /// fit. `for_device`: the items get cover addresses of this server. The
+    /// assistant's tool gets none, and no play token is made.
+    pub(super) async fn search(
+        &self,
+        request: MediaSearch,
+        for_device: bool,
+    ) -> Result<MediaFound, PortError> {
         let records = self.store.list()?;
         if let Some(source_id) = &request.source_id
             && !records
@@ -116,7 +166,7 @@ impl MediaService {
         let results = join_all(
             selected
                 .iter()
-                .map(|record| self.search_source(record, &request)),
+                .map(|record| self.search_source(record, &request, for_device)),
         )
         .await;
 
@@ -160,19 +210,25 @@ impl MediaService {
         &self,
         record: &MediaSourceRecord,
         request: &MediaSearch,
+        for_device: bool,
     ) -> Result<SourceFound, PortError> {
         let summary = &record.summary;
         let client = self.client_for(record)?;
         match request.find_kind {
-            MediaFindKind::Video => Ok((
-                None,
-                client
+            MediaFindKind::Video => {
+                let mut videos = client
                     .search_videos(&summary.source_id, &request.query)
-                    .await?,
-            )),
+                    .await?;
+                if !for_device {
+                    for video in &mut videos {
+                        video.cover_url = None;
+                    }
+                }
+                Ok((None, videos))
+            }
             MediaFindKind::Track => {
                 let tracks = client.search(&request.query).await?;
-                Ok((None, self.items(summary, &tracks)))
+                Ok((None, self.items(summary, &tracks, for_device)))
             }
             MediaFindKind::Album => {
                 let Some(best) = client
@@ -185,8 +241,8 @@ impl MediaService {
                 };
                 let (album, tracks) = client.album_tracks(&best.album_id).await?;
                 Ok((
-                    Some(self.album(summary, &album)),
-                    self.items(summary, &tracks),
+                    Some(self.album(summary, &album, for_device)),
+                    self.items(summary, &tracks, for_device),
                 ))
             }
         }
@@ -215,7 +271,7 @@ impl MediaService {
             offset: message.offset,
             artists: artists
                 .iter()
-                .map(|artist| self.artist(&record.summary, artist))
+                .map(|artist| self.artist(&record.summary, artist, true))
                 .collect(),
         })
     }
@@ -238,7 +294,7 @@ impl MediaService {
             offset: message.offset,
             albums: albums
                 .iter()
-                .map(|album| self.album(&record.summary, album))
+                .map(|album| self.album(&record.summary, album, true))
                 .collect(),
         })
     }
@@ -251,44 +307,59 @@ impl MediaService {
         let (album, tracks) = client.album_tracks(&message.album_id).await?;
         Ok(MediaAlbumTracksListed {
             source_id: message.source_id,
-            album: self.album(&record.summary, &album),
-            items: self.items(&record.summary, &tracks),
+            album: self.album(&record.summary, &album, true),
+            items: self.items(&record.summary, &tracks, true),
         })
     }
 
-    /// The address of a cover on this server, when there is one.
-    fn cover_url(&self, source_id: &str, cover_id: Option<&str>) -> Option<String> {
+    /// The address of a cover on this server, when there is one and the reply
+    /// goes to a device. The assistant's tool never gets one.
+    fn cover_url(
+        &self,
+        source_id: &str,
+        cover_id: Option<&str>,
+        for_device: bool,
+    ) -> Option<String> {
+        if !for_device {
+            return None;
+        }
         let token = self
             .play_tokens
             .issue(source_id, cover_id?, PlayKind::Cover);
         Some(format!("/media/cover/{token}"))
     }
 
-    fn items(&self, summary: &MediaSourceSummary, tracks: &[RemoteTrack]) -> Vec<MediaItem> {
+    fn items(
+        &self,
+        summary: &MediaSourceSummary,
+        tracks: &[RemoteTrack],
+        for_device: bool,
+    ) -> Vec<MediaItem> {
         tracks
             .iter()
-            .map(|track| {
-                let token =
-                    self.play_tokens
-                        .issue(&summary.source_id, &track.track_id, PlayKind::Stream);
-                MediaItem {
-                    source_id: summary.source_id.clone(),
-                    source_kind: summary.source_kind,
-                    item_id: track.track_id.clone(),
-                    title: track.title.clone(),
-                    artist_name: track.artist_name.clone(),
-                    album_name: track.album_name.clone(),
-                    duration_seconds: track.duration_seconds,
-                    cover_url: self.cover_url(&summary.source_id, track.cover_id.as_deref()),
-                    playback: MediaPlayback::Stream {
-                        stream_url: format!("/media/stream/{token}"),
-                    },
-                }
+            .map(|track| MediaItem {
+                source_id: summary.source_id.clone(),
+                source_kind: summary.source_kind,
+                item_id: track.track_id.clone(),
+                title: track.title.clone(),
+                artist_name: track.artist_name.clone(),
+                album_name: track.album_name.clone(),
+                duration_seconds: track.duration_seconds,
+                cover_url: self.cover_url(
+                    &summary.source_id,
+                    track.cover_id.as_deref(),
+                    for_device,
+                ),
             })
             .collect()
     }
 
-    fn album(&self, summary: &MediaSourceSummary, album: &RemoteAlbum) -> MediaAlbum {
+    fn album(
+        &self,
+        summary: &MediaSourceSummary,
+        album: &RemoteAlbum,
+        for_device: bool,
+    ) -> MediaAlbum {
         MediaAlbum {
             source_id: summary.source_id.clone(),
             source_kind: summary.source_kind,
@@ -297,18 +368,23 @@ impl MediaService {
             artist_name: album.artist_name.clone(),
             release_year: album.release_year,
             track_count: album.track_count,
-            cover_url: self.cover_url(&summary.source_id, album.cover_id.as_deref()),
+            cover_url: self.cover_url(&summary.source_id, album.cover_id.as_deref(), for_device),
         }
     }
 
-    fn artist(&self, summary: &MediaSourceSummary, artist: &RemoteArtist) -> MediaArtist {
+    fn artist(
+        &self,
+        summary: &MediaSourceSummary,
+        artist: &RemoteArtist,
+        for_device: bool,
+    ) -> MediaArtist {
         MediaArtist {
             source_id: summary.source_id.clone(),
             source_kind: summary.source_kind,
             artist_id: artist.artist_id.clone(),
             artist_name: artist.artist_name.clone(),
             album_count: artist.album_count,
-            cover_url: self.cover_url(&summary.source_id, artist.cover_id.as_deref()),
+            cover_url: self.cover_url(&summary.source_id, artist.cover_id.as_deref(), for_device),
         }
     }
 }
@@ -320,6 +396,7 @@ impl MediaLibrary for MediaService {
         _ctx: &ToolContext,
         request: MediaSearch,
     ) -> Result<MediaFound, PortError> {
-        self.search(request).await
+        // The result goes to the model: no play token and no cover address.
+        self.search(request, false).await
     }
 }

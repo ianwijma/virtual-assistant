@@ -104,6 +104,7 @@ impl MediaService {
             | "media.source.test"
             | "media.source.remove" => self.handle_admin(actor, envelope).await,
             "media.find"
+            | "media.play"
             | "media.browse.sources"
             | "media.browse.artists"
             | "media.browse.albums"
