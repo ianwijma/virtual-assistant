@@ -29,7 +29,9 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_NET_RETRY: 10
-  HEEM_VOICE_MODELS: ${{ github.workspace }}/target/test-models
+  # Outside target/: the Rust cache restores and trims that folder, and a
+  # restored half of a model would be taken for a complete one.
+  HEEM_VOICE_MODELS: ${{ github.workspace }}/test-models
 
 jobs:
   models:
