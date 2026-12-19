@@ -19,7 +19,7 @@ import {
   saveRoom,
   Toggle,
 } from "@heem/ui";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { SettingsDraft } from "./draft";
 import { ListeningPage } from "./ListeningPage";
 import type { ListeningApi } from "./listening";
@@ -90,6 +90,9 @@ const inertListeningApi: ListeningApi = {
     return () => {};
   },
 };
+
+// The About page holds the long licence list: its code and data load when it opens.
+const AboutPage = lazy(() => import("./AboutPage"));
 
 const matches = (text: string, search: string) =>
   text.toLowerCase().includes(search.trim().toLowerCase());
@@ -188,6 +191,7 @@ export function SettingsView({
   };
   const voiceShown =
     !hideListening && !search.trim() && chosenGroupId === "voice";
+  const aboutShown = !search.trim() && chosenGroupId === "about";
 
   // A search filters on the label and the sentence of a setting.
   const found = useMemo(
@@ -204,11 +208,14 @@ export function SettingsView({
       ),
     [search, showOpeningScreen, hideDesktopOnly],
   );
-  // Voice holds the listening page, which a search does not look through.
+  // Voice holds the listening page and About the licences; a search does not
+  // look through either.
   const visibleGroups = settingsGroups.filter((group) =>
     group.group_id === "voice"
       ? !hideListening && !search.trim()
-      : found.some((definition) => definition.group_id === group.group_id),
+      : group.group_id === "about"
+        ? !search.trim()
+        : found.some((definition) => definition.group_id === group.group_id),
   );
   // While searching, every group that has a hit is shown; otherwise the chosen one.
   const shownGroups = search.trim()
@@ -347,9 +354,20 @@ export function SettingsView({
           </div>
         </>
       ) : null}
+      {aboutShown ? (
+        <div
+          className={`flex min-h-[0] min-w-[0] flex-1 flex-col p-4 ${
+            settings.changeCount > 0 ? saveRoom : ""
+          }`}
+        >
+          <Suspense fallback={null}>
+            <AboutPage className="min-h-[0] flex-1" />
+          </Suspense>
+        </div>
+      ) : null}
       {/* Second column: the group's settings. */}
       <div
-        className={`${voiceShown ? "hidden" : "flex"} min-h-[0] min-w-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
+        className={`${voiceShown || aboutShown ? "hidden" : "flex"} min-h-[0] min-w-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
           settings.changeCount > 0 ? saveRoom : ""
         }`}
       >

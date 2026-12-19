@@ -93,8 +93,15 @@ jobs:
         with:
           bun-version: 1.3.9
 
+      # The client build makes the licence list (`xtask licences`, run by
+      # `bun run build`). It reads the packages of every platform and the
+      # npm project of the figure tools, so both are installed in full.
       - name: Install TypeScript dependencies
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --cpu='*' --os='*'
+
+      - name: Install the figure tools
+        working-directory: figures/tools/external
+        run: npm ci
 
       # The client build makes the figure core for the browser. The
       # wasm-bindgen version mirrors the pin in Cargo.toml and ci.yml.
