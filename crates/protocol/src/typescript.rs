@@ -9,8 +9,8 @@ use crate::{Envelope, Message, MessageId};
 use crate::{
     admin, admin_logs, assistants, audio, call, character, clipboard, device_control, device_copy,
     devices, email, enrolment, favourites, figure, figure_files, glance, health, ids, layouts,
-    lists, models, notifications, people, permission, pinned_areas, reference, rooms, session,
-    setup, signin, speaker, sync, timer_commands, timers, vendor_tools, voice, wallpapers,
+    lists, media, models, notifications, people, permission, pinned_areas, reference, rooms,
+    session, setup, signin, speaker, sync, timer_commands, timers, vendor_tools, voice, wallpapers,
 };
 
 const HEADER: &str = "\
@@ -433,6 +433,32 @@ pub fn protocol_ts() -> String {
     o.message::<email::BackgroundModelSet>();
     o.message::<email::BackgroundModelClear>();
     o.message::<email::BackgroundModelState>();
+    // Media sources.
+    o.plain::<media::MediaSourceKind>();
+    o.plain::<media::MediaFindKind>();
+    o.plain::<media::MediaSourceSummary>();
+    o.plain::<media::MediaPlayback>();
+    o.plain::<media::MediaItem>();
+    o.plain::<media::MediaAlbum>();
+    o.plain::<media::MediaArtist>();
+    o.message::<media::MediaSourcesList>();
+    o.message::<media::MediaSourcesListed>();
+    o.message::<media::MediaSourceConnect>();
+    o.message::<media::MediaSourceConnected>();
+    o.message::<media::MediaSourceTest>();
+    o.message::<media::MediaSourceTested>();
+    o.message::<media::MediaSourceRemove>();
+    o.message::<media::MediaSourceRemoved>();
+    o.message::<media::MediaFind>();
+    o.message::<media::MediaFound>();
+    o.message::<media::MediaBrowseSources>();
+    o.message::<media::MediaBrowseSourcesListed>();
+    o.message::<media::MediaBrowseArtists>();
+    o.message::<media::MediaArtistsListed>();
+    o.message::<media::MediaBrowseAlbums>();
+    o.message::<media::MediaAlbumsListed>();
+    o.message::<media::MediaBrowseAlbumTracks>();
+    o.message::<media::MediaAlbumTracksListed>();
     // Device copy.
     o.message::<device_copy::DeviceIdentityRead>();
     o.message::<device_copy::DeviceIdentity>();
