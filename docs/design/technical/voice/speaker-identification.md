@@ -318,7 +318,10 @@ what is recorded". Since when the voice is recorded is kept in the table
   they record on. Recording once is then enough for every device.
 - **For each of them it says how many recordings are kept,** and which of
   them are still to record.
-- **It says since when the voice is recorded,** when it is.
+- **It says since when the voice is recorded,** when it is. A full
+  "Record again", a submit in which every part of the list is sent anew,
+  sets the date to that moment. Recordings of only an added wake word
+  leave it as it is. Deleting the voice removes it (decision 1834).
 - **The server sends it when the person's app connects,** and again after
   a submit, a delete and a change of the wake words or of the assistants
   of the person.
@@ -342,9 +345,3 @@ with defaults. See [assistants](assistants.md).
 
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
-- Does "Record again" change since when the voice is recorded? Today the
-  date is set when the voice is first saved and removed when the voice
-  is deleted; no later submit changes it.
-  Suggested answer: a full "Record again" (every part sent anew) sets
-  the date to that moment. Recordings of only an added wake word leave
-  it as it is.
