@@ -26,6 +26,7 @@ use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{AssistantId, DeviceId, ListId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
 use heem_protocol::lists::{ListsSend, ListsSendTargetsRead};
+use heem_protocol::models::{ModelsDownload, ModelsList};
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationOwner, Section,
 };
@@ -550,6 +551,13 @@ impl Session {
             {
                 return Ok(());
             }
+            if self.state.models.handle(
+                actor.role == Some(CheckRole::Admin),
+                self.connection,
+                &envelope,
+            ) {
+                return Ok(());
+            }
         }
         match envelope.kind.as_str() {
             Ping::TYPE => self.reply(re, &Pong {}),
@@ -590,6 +598,10 @@ impl Session {
                     self.on_setup_ai_provider(re, provider).await?;
                 }
             }
+            // The speech step of the first set-up asks before the device is
+            // registered. A registered device never gets here: its messages
+            // were answered above.
+            ModelsList::TYPE | ModelsDownload::TYPE => self.on_setup_models(&envelope).await?,
             SignInEmail::TYPE => {
                 if let Some(Ok(email)) = envelope.decode::<SignInEmail>() {
                     self.on_sign_in_email(re, email).await?;
@@ -1426,6 +1438,22 @@ impl Session {
                 .await;
         }
         self.reply(re, &SetupSaved {});
+        Ok(())
+    }
+
+    /// `models.*` before the device is registered, during the first set-up. As
+    /// for the AI provider, only the first admin may ask: the household has an
+    /// admin and the address of one was confirmed on this connection. Anyone
+    /// else is told it is not theirs to ask.
+    async fn on_setup_models(&mut self, envelope: &Envelope) -> Result<(), PortError> {
+        let is_setup_admin = {
+            let lock = self.state.write_lock.clone();
+            let _held = lock.lock().await;
+            self.state.identity.has_admin()? && self.setup_open().await?
+        };
+        self.state
+            .models
+            .handle(is_setup_admin, self.connection, envelope);
         Ok(())
     }
 
