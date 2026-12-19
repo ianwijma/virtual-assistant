@@ -11,6 +11,8 @@ default:
 check:
     @echo "==> install"
     @just install
+    @echo "==> tauri-locks"
+    @just tauri-locks
     @echo "==> fmt-check"
     @just fmt-check
     @echo "==> lint"
@@ -26,6 +28,21 @@ check:
     @echo "==> e2e"
     @just e2e
     @echo "==> all checks passed"
+
+# Check that the Cargo.lock of every Tauri `src-tauri` folder is current. They
+# are not members of the workspace, so `cargo fetch --locked` misses them, and
+# `just licences` needs them current.
+tauri-locks:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for manifest in $(find apps packages -path '*/node_modules' -prune -o -path '*/src-tauri/Cargo.toml' -print | sort); do
+        if ! cargo metadata --locked --format-version 1 --manifest-path "$manifest" > /dev/null; then
+            echo "error: $(dirname "$manifest")/Cargo.lock is behind its manifest." >&2
+            echo "Refresh it with: cargo metadata --format-version 1 --manifest-path $manifest > /dev/null" >&2
+            echo "and commit the changed Cargo.lock." >&2
+            exit 1
+        fi
+    done
 
 # Install the Bun dependencies from the lockfile, for every platform.
 install:
@@ -70,6 +87,18 @@ wasm-bundle:
 # Find unused dependencies.
 unused:
     cargo shear
+
+# Make the licence list of the whole workspace: target/licences/licences.json
+# and THIRD-PARTY.txt. The apps read licences.json from their public folder,
+# where it is not kept in git. Needs both installs, `bun install` at the root
+# (`just install`) and `npm ci` in `figures/tools/external`, and the model
+# catalogue. No network: a locked package that no machine installs is read
+# from xtask/src/licences/not_installed.toml and its vendored files.
+licences:
+    cargo run -q -p heem-xtask -- licences --out target/licences
+    mkdir -p apps/web-admin/public apps/client/public
+    cp target/licences/licences.json apps/web-admin/public/licences.json
+    cp target/licences/licences.json apps/client/public/licences.json
 
 # Make the Kotlin bindings of the Android voice service. They are read from
 # the client's Android library, so that is built first.
