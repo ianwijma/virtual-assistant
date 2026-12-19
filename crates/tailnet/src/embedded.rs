@@ -95,13 +95,39 @@ impl EmbeddedNode {
         };
 
         // One deadline covers the control connection, the authorisation and the address.
-        tokio::time::timeout(START_TIMEOUT, async {
-            let device = Device::new(&config, auth_key).await.map_err(lib_error)?;
-            let not_authorized = |detail: &str| {
-                NodeError::NotAuthorized(format!(
-                    "the tailnet node is not logged in ({detail}): the auth key is missing or rejected"
-                ))
-            };
+        let deadline = tokio::time::Instant::now() + START_TIMEOUT;
+        let timed_out = || {
+            NodeError::NotAuthorized(format!(
+                "the tailnet node did not come up within {} seconds (control connection, \
+                 authorisation or address)",
+                START_TIMEOUT.as_secs()
+            ))
+        };
+
+        // `Device::new` runs in its own task: the library has no way to stop a device that is
+        // half started, and cancelling the future would lose the only handle to its runtime.
+        // On a time-out the task is left to finish, and a device that arrives late is shut down.
+        let mut creating = tokio::spawn(async move { Device::new(&config, auth_key).await });
+        let device = match tokio::time::timeout_at(deadline, &mut creating).await {
+            Ok(Ok(Ok(device))) => device,
+            Ok(Ok(Err(e))) => return Err(lib_error(e)),
+            Ok(Err(e)) => return Err(NodeError::Tailscale(e.to_string())),
+            Err(_) => {
+                tokio::spawn(async move {
+                    if let Ok(Ok(device)) = creating.await {
+                        device.shutdown(Some(SHUTDOWN_TIMEOUT)).await;
+                    }
+                });
+                return Err(timed_out());
+            }
+        };
+
+        let not_authorized = |detail: &str| {
+            NodeError::NotAuthorized(format!(
+                "the tailnet node is not logged in ({detail}): the auth key is missing or rejected"
+            ))
+        };
+        let ready = tokio::time::timeout_at(deadline, async {
             match device.is_authorized().await {
                 Ok(AuthState::Authorized) => {}
                 Ok(AuthState::NotAuthorized(_)) => {
@@ -110,16 +136,20 @@ impl EmbeddedNode {
                 Err(e) => return Err(not_authorized(&e.to_string())),
             }
             device.ipv4_addr().await.map_err(lib_error)?;
-            Ok(Self { device })
+            Ok(())
         })
-        .await
-        .unwrap_or_else(|_| {
-            Err(NodeError::NotAuthorized(format!(
-                "the tailnet node did not come up within {} seconds (control connection, \
-                 authorisation or address)",
-                START_TIMEOUT.as_secs()
-            )))
-        })
+        .await;
+        match ready {
+            Ok(Ok(())) => Ok(Self { device }),
+            Ok(Err(e)) => {
+                device.shutdown(Some(SHUTDOWN_TIMEOUT)).await;
+                Err(e)
+            }
+            Err(_) => {
+                device.shutdown(Some(SHUTDOWN_TIMEOUT)).await;
+                Err(timed_out())
+            }
+        }
     }
 
     pub async fn ipv4_addr(&self) -> Result<Ipv4Addr, NodeError> {
@@ -132,7 +162,8 @@ impl EmbeddedNode {
 
     /// Forward connections to `tailnet_port` on the node's tailnet IPv4 and IPv6 addresses
     /// to `local`. Only bytes are forwarded, so TLS stays end to end with the server.
-    /// The task ends when accepting fails [`MAX_ACCEPT_ERRORS`] times in a row on an address.
+    /// The task ends, and so does every connection it carries, when accepting fails
+    /// [`MAX_ACCEPT_ERRORS`] times in a row on either address, or when the handle is aborted.
     pub async fn forward(
         &self,
         tailnet_port: u16,
@@ -143,10 +174,10 @@ impl EmbeddedNode {
         let listener_v4 = self.device.tcp_listen(v4).await.map_err(lib_error)?;
         let listener_v6 = self.device.tcp_listen(v6).await.map_err(lib_error)?;
         Ok(tokio::spawn(async move {
-            tokio::join!(
-                accept_loop(listener_v4, local),
-                accept_loop(listener_v6, local)
-            );
+            tokio::select! {
+                () = accept_loop(listener_v4, local) => {}
+                () = accept_loop(listener_v6, local) => {}
+            }
         }))
     }
 
@@ -159,8 +190,11 @@ impl EmbeddedNode {
 /// ends the loop; one success resets the count.
 async fn accept_loop(listener: tailscale::netstack::TcpListener, local: SocketAddr) {
     let mut errors = 0;
+    // The connections belong to this loop: dropping the loop aborts them.
+    let mut connections = tokio::task::JoinSet::new();
     loop {
-        let mut remote = match listener.accept().await {
+        while connections.try_join_next().is_some() {}
+        let remote = match listener.accept().await {
             Ok(stream) => {
                 errors = 0;
                 stream
@@ -176,18 +210,40 @@ async fn accept_loop(listener: tailscale::netstack::TcpListener, local: SocketAd
                 continue;
             }
         };
-        tokio::spawn(async move {
-            let mut target = match tokio::net::TcpStream::connect(local).await {
+        connections.spawn(async move {
+            let target = match tokio::net::TcpStream::connect(local).await {
                 Ok(stream) => stream,
                 Err(e) => {
                     tracing::warn!(error = %e, %local, "tailnet forward: connect failed");
                     return;
                 }
             };
-            if let Err(e) = tokio::io::copy_bidirectional(&mut remote, &mut target).await {
-                tracing::debug!(error = %e, "tailnet forward: connection ended");
-            }
+            forward_connection(remote, target).await;
         });
+    }
+}
+
+/// Copy both ways until the local server stops sending or fails, then drop both streams.
+/// The tailnet stream has no working `shutdown`, only dropping it closes it, so the peer
+/// sees the close when this returns. A client that stops sending is passed on to the local
+/// server as a half-close, and the local server may still finish its answer.
+async fn forward_connection(remote: tailscale::netstack::TcpStream, target: tokio::net::TcpStream) {
+    use tokio::io::{AsyncWriteExt, copy, split};
+    let (mut remote_read, mut remote_write) = split(remote);
+    let (mut target_read, mut target_write) = split(target);
+    let from_client = async {
+        let result = copy(&mut remote_read, &mut target_write).await;
+        let _ = target_write.shutdown().await;
+        result
+    };
+    let from_server = copy(&mut target_read, &mut remote_write);
+    tokio::pin!(from_client, from_server);
+    let result = tokio::select! {
+        result = &mut from_server => result,
+        _ = &mut from_client => from_server.await,
+    };
+    if let Err(e) = result {
+        tracing::debug!(error = %e, "tailnet forward: connection ended");
     }
 }
 
