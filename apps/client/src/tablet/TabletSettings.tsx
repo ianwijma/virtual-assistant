@@ -42,14 +42,43 @@ const starting: Comfort = {
   nightEndsAt: startingNightEndsAt,
 };
 
-/** Every half hour of the day as HH:MM, and the saved time when it is not one of them. */
-function timeOptions(current: string): { value: string; label: string }[] {
-  const times = Array.from({ length: 48 }, (_, half) => {
-    const hour = String(Math.floor(half / 2)).padStart(2, "0");
-    return `${hour}:${half % 2 === 0 ? "00" : "30"}`;
-  });
-  if (!times.includes(current)) times.push(current);
-  return times.sort().map((time) => ({ value: time, label: time }));
+const two = (n: number) => String(n).padStart(2, "0");
+const hourOptions = Array.from({ length: 24 }, (_, hour) => ({
+  value: two(hour),
+  label: two(hour),
+}));
+const minuteOptions = Array.from({ length: 60 }, (_, minute) => ({
+  value: two(minute),
+  label: `:${two(minute)}`,
+}));
+
+/** A time of day to the minute: an hour and a minute, saved as HH:MM. */
+function TimeField({
+  label,
+  value,
+  onValueChange,
+}: {
+  label: string;
+  value: string;
+  onValueChange: (next: string) => void;
+}) {
+  const [hour = "00", minute = "00"] = value.split(":");
+  return (
+    <div className="flex gap-2">
+      <Select
+        aria-label={`${label} hour`}
+        options={hourOptions}
+        value={hour}
+        onValueChange={(next) => onValueChange(`${next}:${minute}`)}
+      />
+      <Select
+        aria-label={`${label} minute`}
+        options={minuteOptions}
+        value={minute}
+        onValueChange={(next) => onValueChange(`${hour}:${next}`)}
+      />
+    </div>
+  );
 }
 
 function percentOf(value: unknown, fallback: number): number {
@@ -258,17 +287,15 @@ export function TabletSettings({
       {comfort.darkByTime ? (
         <>
           <SettingsField label="Dark from">
-            <Select
-              aria-label="Dark from"
-              options={timeOptions(comfort.nightStartsAt)}
+            <TimeField
+              label="Dark from"
               value={comfort.nightStartsAt}
               onValueChange={(next) => saveHours("night_starts_at", next)}
             />
           </SettingsField>
           <SettingsField label="Light from">
-            <Select
-              aria-label="Light from"
-              options={timeOptions(comfort.nightEndsAt)}
+            <TimeField
+              label="Light from"
               value={comfort.nightEndsAt}
               onValueChange={(next) => saveHours("night_ends_at", next)}
             />
