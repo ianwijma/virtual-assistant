@@ -4,6 +4,7 @@ import {
   CallCaptionsButton,
   CallControls,
   CallHeader,
+  type ChatTextSize,
   type ConversationEntry,
   RoundButton,
   StageColumn,
@@ -16,6 +17,8 @@ export type StageScreenProps = CallScreenProps & {
   /** The column with the conversation is shown. */
   chatShown: boolean;
   entries: ConversationEntry[];
+  /** The text size of the chat column (the saved chat text size); small when not given. */
+  textSize?: ChatTextSize;
   onSend: (text: string) => void;
   /** The app's side bar: slides in over the dimmed stage. */
   sideBar?: React.ReactNode;
@@ -45,6 +48,7 @@ export function StageScreen({
   onEnd,
   chatShown,
   entries,
+  textSize,
   onSend,
   sideBar,
   speakerChip,
@@ -102,7 +106,7 @@ export function StageScreen({
       {chatShown ? (
         <StageColumn
           docked
-          conversation={{ entries }}
+          conversation={{ entries, textSize }}
           chatBar={{ onSend, placeholder: `Message ${assistantName}` }}
         />
       ) : null}
