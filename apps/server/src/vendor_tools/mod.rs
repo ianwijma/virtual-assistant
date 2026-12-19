@@ -16,6 +16,7 @@ pub mod sign_in;
 pub mod store;
 #[cfg(test)]
 mod tests;
+pub mod tool_server;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU8, Ordering};
