@@ -99,7 +99,9 @@ cancels it. It keeps no conversation and does not run tools.
   [voice](voice.md) and [A2UI](../a2ui.md).
 - **The vendor's own features.** They are switched off, not mapped:
   the vendor's tools, its settings and instruction files, its own
-  memory, its skills, and its search for tools.
+  memory, its skills, and its search for tools. The exception is
+  Codex's three tools that have no switch, described under "Codex's own
+  tools without a switch" below.
 
 ### Our loop: OpenRouter and Ollama
 
@@ -197,6 +199,21 @@ OpenCode and Goose do, with a copy shipped in the server.
   also build for the browser (see [repository](../repository.md)).
 - **No call is held open for an approval.** The turn ends when an
   approval is asked, and the answer starts a new one (decision 970).
+- **An approval inside a vendor turn:** for now, the tool call is
+  answered with an error and does not run. The real flow (a card, then a
+  new vendor turn that runs the waiting tool first) is built right after,
+  in its own pull request. See [approvals](../server/approvals.md#approvals-in-a-vendor-turn).
+- **A vendor turn stores** the person's line and the final answer only.
+  Tool calls are added when a history view needs them.
+- **A conversation with no vendor session** (the provider was changed
+  halfway, the session was lost, or resuming failed) starts with our
+  stored conversation as a plain transcript at the start of the first
+  turn's input.
+- **Codex's own tools without a switch.** Codex is used with the three
+  that cannot be switched off: a JavaScript sandbox without files or
+  network (`exec`/`wait`), the clock, and reading resources of our own
+  tool server. They are switched off when a Codex version offers a
+  switch.
 
 ## Verified and assumed
 
@@ -214,3 +231,9 @@ stable enough to follow.
 - To research: how a local model on a small box fares with our own
   loop, and whether Ollama keeps the start of a prompt ready between
   requests. Measured in the package "Ollama provider".
+- After the first release, with spoken vendor turns: what happens when a
+  spoken vendor turn is cut short? Our store keeps only what was heard;
+  the vendor keeps the whole answer. Options: (a) nothing in part 8 of
+  "Claude Code and Codex"; (b) the next turn's input starts with a note
+  of what was heard.
+  Suggested answer: (a) now, (b) when spoken vendor turns are built.
