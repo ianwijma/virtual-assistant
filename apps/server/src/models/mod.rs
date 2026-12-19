@@ -6,7 +6,10 @@
 //! A model counts as installed when it has a row in the table
 //! `installed_models` (see [`store`], with a row for each downloaded file in
 //! `model_file_downloads`) and every file the engine needs of it is in
-//! `<data_dir>/models` (`required_files`). The rows of a model are deleted
+//! `<data_dir>/models` (`required_files`). Its download rows must also be the
+//! files the catalogue pins now, with the same `download_sha256`: a model
+//! recorded under an older pin is not installed, and is downloaded again. The
+//! rows of a model are deleted
 //! before its files are put in place and written again after, so a stop in
 //! between leaves it without a row, never with a row that does not match its
 //! files. A model that is in place without a row, put
@@ -160,10 +163,36 @@ impl Models {
                 .all(|file| self.models_dir.join(file).is_file())
     }
 
-    /// Whether the model has a row. A database that cannot be read means no.
+    /// Whether the model has a row, and its download rows are the files the
+    /// catalogue pins now: the same files with the same `download_sha256`. A
+    /// model recorded under an older pin is not installed. A database that
+    /// cannot be read means no.
     fn is_recorded(&self, model: &CatalogueModel) -> bool {
-        match self.store.recorded(&model.model_key) {
-            Ok(row) => row.is_some(),
+        let Some(pinned) = ModelFileDownload::all_of(model) else {
+            return false;
+        };
+        let recorded = self
+            .store
+            .recorded(&model.model_key)
+            .and_then(|row| Ok((row, self.store.downloads(&model.model_key)?)));
+        match recorded {
+            Ok((Some(_), rows)) => {
+                let identity = |downloads: &[ModelFileDownload]| {
+                    let mut pairs: Vec<_> = downloads
+                        .iter()
+                        .map(|download| {
+                            (
+                                download.saved_path.clone(),
+                                download.download_sha256.clone(),
+                            )
+                        })
+                        .collect();
+                    pairs.sort();
+                    pairs
+                };
+                identity(&rows) == identity(&pinned)
+            }
+            Ok((None, _)) => false,
             Err(error) => {
                 tracing::warn!(
                     "the model {} could not be looked up: {error}",

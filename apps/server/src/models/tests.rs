@@ -460,6 +460,35 @@ async fn a_repair_deletes_the_rows_of_the_model_before_its_files_are_replaced() 
 }
 
 #[tokio::test]
+async fn a_changed_pin_of_the_catalogue_makes_the_model_not_installed() {
+    let archive = archive();
+    let (address, _requests) = upstream(archive.clone()).await;
+    let folder = tempfile::tempdir().unwrap();
+    let database = Database::open_in_memory().unwrap();
+    let models = models_with(
+        folder.path(),
+        catalogue(&address, &archive),
+        database.clone(),
+    );
+    models.run_download().await;
+    drop(models);
+
+    // The files are in place and the rows exist, but the voice is pinned to
+    // another file now.
+    let mut repinned = catalogue(&address, &archive);
+    repinned[1].download_files[0].download_sha256 = sha256_hex(b"a newer voice");
+    let models = models_with(folder.path(), repinned, database);
+
+    assert_eq!(
+        stages(&models),
+        [
+            ModelDownloadStage::Installed,
+            ModelDownloadStage::NotInstalled
+        ]
+    );
+}
+
+#[tokio::test]
 async fn only_an_admin_gets_the_states() {
     let folder = tempfile::tempdir().unwrap();
     let registry = Arc::new(Registry::new());

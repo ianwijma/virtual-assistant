@@ -113,9 +113,7 @@ impl ModelStore {
         })
     }
 
-    /// The downloaded files of the model, by `saved_path`. Nothing but the
-    /// tests reads them yet.
-    #[cfg(test)]
+    /// The downloaded files of the model, by `saved_path`.
     pub fn downloads(&self, model_key: &str) -> Result<Vec<ModelFileDownload>, PortError> {
         self.database.with(|connection| {
             let mut statement = connection.prepare(
