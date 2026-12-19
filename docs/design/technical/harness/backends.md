@@ -33,10 +33,13 @@ What the interface offers:
 A backend answers with the events of [the core](core.md).
 
 All eight operations are in the interface. In the package "Claude Code
-and Codex", open, start a turn, interrupt, check and throw away (Codex)
-are real. Add to a turn, copy and answer refuse until a part needs them.
-The backend's abilities report what can be called now, so copying shows
-as not possible until it is built, and a caller gates on that.
+and Codex", open, start a turn, interrupt, check and throw away are
+real; throwing away works in a running Claude Code. Add to a turn, copy
+and answer refuse until a part needs them. The backend's abilities
+report what can be called now, so copying shows as not possible until
+it is built, and a caller gates on that. A prepared turn runs on a copy
+(see [the core](core.md)), so until copy is built a Claude Code backend
+starts at the real end of the turn.
 
 Answering does not hold a call open: the turn ended when the question
 was asked, so the answer starts a new turn and gives back its events,
@@ -47,7 +50,7 @@ Each backend also states what it can do, since they differ:
 | It states | Our loop | Claude Code | Codex |
 |---|---|---|---|
 | Who runs the loop | We | The vendor | The vendor |
-| Throwing away a turn | At once | Needs a new process | At once |
+| Throwing away a turn | At once | At once | At once |
 | Copying a conversation, what the tool can do | At once | Yes | Yes |
 | The prompt | Ours | Ours, replaced | Ours, replaced |
 | Keeping a conversation short | We | The vendor, or switched off | The vendor, on request |
@@ -86,12 +89,9 @@ cancels it. It keeps no conversation and does not run tools.
   We can only keep the prompt and the list of tools the same, to the
   letter.
 - **Throwing away a turn.** In our loop the turn is simply not added.
-  Codex can go back in place. Claude Code needs a new process, which
-  costs 4 to 7 seconds; a spare process, already started at the last
-  confirmed turn, would hide that. No project that was read does this.
-  Whether a prepared turn can be thrown away in a running Claude Code is
-  tried inside the package "Claude Code and Codex"; until then a Claude
-  Code backend starts at the real end of the turn.
+  Codex can go back in place. So can a running Claude Code: a turn is
+  thrown away at once by rewinding to its user message
+  (`rewind_conversation`), and a running turn is interrupted first.
 - **A screen** is always written as the input of one of our tools, for
   every provider, so a wrong screen comes back as that tool's error and
   the words for speech stay apart from it. With a vendor's loop this is
@@ -222,9 +222,10 @@ interfaces of T3 Code, Zed, Goose, OpenCode and Vibe Kanban; that Codex
 can go back in place and copy a conversation; the provider quirks
 listed.
 
-Assumed: that a running Claude Code cannot go back in place; that a
-spare process hides the restart; that the vendors keep these protocols
-stable enough to follow.
+Verified against Claude Code 2.1.348: that a running Claude Code can go
+back in place.
+
+Assumed: that the vendors keep these protocols stable enough to follow.
 
 ## Open questions
 

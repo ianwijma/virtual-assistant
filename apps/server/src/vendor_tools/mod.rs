@@ -344,6 +344,9 @@ impl VendorTools {
         connection: ConnectionId,
     ) -> Result<(), PortError> {
         let folder = tool_folder(&self.data_dir, tool);
+        if let Err(error) = self.prepare_home(tool) {
+            tracing::warn!("home folder of {tool:?} could not be made: {error}");
+        }
         let last_percent = AtomicU8::new(0);
         let on_progress = |percent: u8| {
             if last_percent.swap(percent, Ordering::Relaxed) != percent {
@@ -393,6 +396,16 @@ impl VendorTools {
         Ok(())
     }
 
+    /// Make the tool's home folder, private (0700), before anything runs the
+    /// tool with it. A tool that makes the folder itself uses the umask, which
+    /// can leave others able to write it. Called before every install, status
+    /// check and sign-in.
+    fn prepare_home(&self, tool: VendorToolName) -> std::io::Result<std::path::PathBuf> {
+        let home = home_folder(&self.data_dir, tool);
+        crate::files::create_private_dir(&home)?;
+        Ok(home)
+    }
+
     /// Ask an installed tool whether someone is signed in, unless a sign-in is
     /// waiting.
     async fn refresh_sign_in(&self, tool: VendorToolName) -> Result<(), PortError> {
@@ -402,12 +415,14 @@ impl VendorTools {
         if self.live.lock().unwrap()[index(tool)].session.is_some() {
             return Ok(());
         }
-        let answer = is_signed_in(
-            tool,
-            std::path::Path::new(&installed.binary_path),
-            &home_folder(&self.data_dir, tool),
-        )
-        .await;
+        let home = match self.prepare_home(tool) {
+            Ok(home) => home,
+            Err(error) => {
+                tracing::warn!("home folder of {tool:?} could not be made: {error}");
+                return Ok(());
+            }
+        };
+        let answer = is_signed_in(tool, std::path::Path::new(&installed.binary_path), &home).await;
         let mut live = self.live.lock().unwrap();
         let live = &mut live[index(tool)];
         if live.session.is_none() {
@@ -426,7 +441,6 @@ impl VendorTools {
         re: MessageId,
         tool: VendorToolName,
     ) -> Result<(), PortError> {
-        let home = home_folder(&self.data_dir, tool);
         let (commands, command_receiver) = unbounded_channel();
         let sign_in_attempt_id = new_attempt_id();
         // The lock is held from the read of the installed row to the start of
@@ -448,9 +462,9 @@ impl VendorTools {
                 Ok(Some(_)) if live.session.is_some() => {
                     Err("A sign-in is already waiting. Cancel it first.".to_string())
                 }
-                Ok(Some(installed)) => match crate::files::create_private_dir(&home) {
+                Ok(Some(installed)) => match self.prepare_home(tool) {
                     Err(error) => Err(format!("The tool's folder could not be made: {error}")),
-                    Ok(()) => match SignInProcess::spawn(
+                    Ok(home) => match SignInProcess::spawn(
                         tool,
                         std::path::Path::new(&installed.binary_path),
                         &home,
