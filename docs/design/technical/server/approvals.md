@@ -263,18 +263,13 @@ outside the house, such as an email, needs an approval before a tool
 that sends a message, spends money or touches security. This file covers how such a question is
 kept and answered, whatever asks it.
 
-## Open questions
+## Approvals in a vendor turn
 
-- In the package "Claude Code and Codex", part 8 (a vendor turn is a
-  turn that Claude Code or Codex runs for the assistant, with our tools
-  served to it): what happens when a tool in a vendor turn needs an
-  approval? Decision 1225 lets the loop make "one more request without
-  tools", which a vendor loop cannot do. Options: (a) the tool server
-  asks the approval through the turn (card, waiting call stored,
-  decision 990) and answers "approval asked: tell the person and stop";
-  the vendor ends in its own words, and the settled answer starts a new
-  vendor turn that runs the waiting tool first; (b) for now, an error
-  result ("cannot ask an approval yet"), and (a) later; (c) (a), then
-  interrupt the vendor turn and say a fixed sentence.
-  Suggested answer: (b) in part 8, (a) in a pull request of its own
-  after it. (To confirm.)
+A turn that Claude Code or Codex runs for the assistant (a vendor turn)
+cannot make the "one more request without tools" of decision 1225. For
+now, a tool call in a vendor turn that needs an approval is answered with
+an error and does not run. The real flow is built right after, in a pull
+request of its own: the tool server asks the approval through the turn (a
+card, the waiting call stored, decision 990) and answers "approval asked:
+tell the person and stop"; the vendor ends in its own words, and the
+settled answer starts a new vendor turn that runs the waiting tool first.

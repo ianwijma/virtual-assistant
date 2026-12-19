@@ -197,6 +197,21 @@ OpenCode and Goose do, with a copy shipped in the server.
   also build for the browser (see [repository](../repository.md)).
 - **No call is held open for an approval.** The turn ends when an
   approval is asked, and the answer starts a new one (decision 970).
+- **An approval inside a vendor turn:** for now, the tool call is
+  answered with an error and does not run. The real flow (a card, then a
+  new vendor turn that runs the waiting tool first) is built right after,
+  in its own pull request. See [approvals](../server/approvals.md#approvals-in-a-vendor-turn).
+- **A vendor turn stores** the person's line and the final answer only.
+  Tool calls are added when a history view needs them.
+- **A conversation with no vendor session** (the provider changed
+  mid-conversation, the session was lost, or a resume failed) starts with
+  our stored conversation as a plain transcript at the start of the first
+  turn's input.
+- **Codex's own tools without a switch.** Codex is used with the three
+  that cannot be switched off: a JavaScript sandbox without files or
+  network (`exec`/`wait`), the clock, and reading resources of our own
+  tool server. They are switched off when a Codex version offers a
+  switch.
 
 ## Verified and assumed
 
@@ -214,46 +229,9 @@ stable enough to follow.
 - To research: how a local model on a small box fares with our own
   loop, and whether Ollama keeps the start of a prompt ready between
   requests. Measured in the package "Ollama provider".
-- In the package "Claude Code and Codex", part 8 (a vendor turn is a
-  turn that Claude Code or Codex runs for the assistant, with our tools
-  served to it): what happens when a tool in a vendor turn needs an
-  approval? Decision 1225 lets the loop make "one more request without
-  tools", which a vendor loop cannot do. Options: (a) the tool server
-  asks the approval through the turn (card, waiting call stored,
-  decision 990) and answers "approval asked: tell the person and stop";
-  the vendor ends in its own words, and the settled answer starts a new
-  vendor turn that runs the waiting tool first; (b) for now, an error
-  result ("cannot ask an approval yet"), and (a) later; (c) (a), then
-  interrupt the vendor turn and say a fixed sentence.
-  Suggested answer: (b) in part 8, (a) in a pull request of its own
-  after it. (To confirm.)
-- What does a vendor turn store in our conversation? Options: (a) the
-  person's line and the final answer only; (b) also the tool calls with
-  their arguments and results, reported by the tool server to the turn,
-  as our own loop does.
-  Suggested answer: (a); (b) when a history view needs it. (To
-  confirm.)
-- What does a conversation start with when it has no vendor session (the
-  provider changed mid-conversation, the session was lost, or a resume
-  failed)? Options: (a) empty; (b) the first turn's input starts with
-  our stored conversation as a plain transcript.
-  Suggested answer: (b). (To confirm.)
 - After the first release, with spoken vendor turns: what happens when a
   spoken vendor turn is cut short? Our store keeps only what was heard;
   the vendor keeps the whole answer. Options: (a) nothing in part 8 of
   "Claude Code and Codex"; (b) the next turn's input starts with a note
   of what was heard.
   Suggested answer: (a) now, (b) when spoken vendor turns are built.
-- In the package "Claude Code and Codex": Codex's own tools that cannot
-  be switched off. The design says the vendor's own tools are switched
-  off and only our tools are reached, through our tool server. In Codex
-  0.174.0 everything is switched off by a setting or refused through
-  approvals (commands, patches, asking the user, sub-agents, web
-  search), except three things that have no switch: a JavaScript
-  sandbox without files or network (`exec`/`wait`), the clock, and
-  reading resources of our own tool server. Is Codex used with these
-  three still on? Options: (a) yes: they cannot touch files, the
-  network or anything outside our tool server; they are switched off
-  when a Codex version offers a switch; (b) no: Codex is not offered as
-  a provider until a version can switch them off.
-  Suggested answer: (a). (To confirm.)

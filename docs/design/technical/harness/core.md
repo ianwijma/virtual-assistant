@@ -190,6 +190,9 @@ silence follows a false interruption the answer goes on. The numbers
 - A conversation can be copied, which is what a prepared turn uses.
 - It is saved in the server's SQLite database (decision 715), see
   [data and sync](../server/data-and-sync.md).
+- A turn that Claude Code or Codex runs for the assistant (a vendor
+  turn) saves the person's line and the final answer only. Its tool calls
+  are added when a history view needs them.
 
 ### What the core does not have
 
@@ -205,14 +208,3 @@ silence follows a false interruption the answer goes on. The numbers
   personality and purpose (decision 1021), in place of the fixed text of
   decision 1017. It is a stage 4 package, and M2 The joined screens waits
   for it (decision 1205).
-
-## Open questions
-
-- In the package "Claude Code and Codex", part 8: what does a vendor
-  turn (a turn that Claude Code or Codex runs for the assistant) store
-  in our conversation? Options: (a) the person's line and the final
-  answer only; (b) also the tool calls with their arguments and
-  results, reported by the tool server to the turn, as our own loop
-  does.
-  Suggested answer: (a); (b) when a history view needs it. (To
-  confirm.)

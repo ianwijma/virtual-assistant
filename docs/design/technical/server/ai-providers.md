@@ -114,8 +114,14 @@ on 30 November 2026:
 
 ## The provider list in the admin panel
 
-The list holds the supported providers, OpenRouter and Ollama. A
-provider's state is `not_set_up` (it needs a key and none is in the
+The list holds the supported providers, OpenRouter and Ollama, and Claude
+Code and Codex, added in the package "Claude Code and Codex" in a small
+pull request of its own. For these two, "set up" means installed and
+signed in, and the models are a fixed list pinned with the tool version
+(Claude Code: `sonnet`, `opus`, `haiku`; Codex: `gpt-5-codex`, `gpt-5`).
+When the tool is not installed or not signed in, the person hears the
+usual "Sorry, something went wrong." and the admin log gets a line, as
+for a provider that is not set up. A provider's state is `not_set_up` (it needs a key and none is in the
 vault), `ready` (a key is stored, or none is needed) or `failing` (the
 last test failed, kept in memory). A test is a one-token chat call to the
 chosen model.
@@ -176,18 +182,3 @@ never kept for the new provider.
   said nothing about signing out and removing.
   Reading: sign out and remove come later, in small pull requests of
   their own. (To confirm.)
-- In the package "Claude Code and Codex", part 8: do Claude Code and
-  Codex appear on the admin AI providers page? Today the server lists
-  only OpenRouter and Ollama, so an admin cannot pick them. Options: (a)
-  list them in part 8, in a small pull request of its own: "set up"
-  means installed and signed in, and the models are a fixed list pinned
-  with the tool version (Claude Code `sonnet, opus, haiku`; Codex
-  `gpt-5-codex, gpt-5`, as in the admin fake); (b) as (a), but Codex's
-  models are asked from the tool (`model/list`); (c) later, with the AI
-  tools page.
-  Suggested answer: (a). (To confirm.)
-- What does the person hear when the tool is not installed or not signed
-  in? Options: (a) the usual "Sorry, something went wrong." plus a line
-  in the admin log, as for an unset provider today; (b) a specific
-  sentence, such as "Claude is not signed in on the server."
-  Suggested answer: (a). (To confirm.)

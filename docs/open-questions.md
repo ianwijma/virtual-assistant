@@ -103,61 +103,6 @@ the owner.
    Reading: sign out and remove come later, in small pull requests of
    their own.
    [admin panel] [ai providers]
-4. In the package "Claude Code and Codex", part 8 (a vendor turn: a turn
-   that Claude Code or Codex runs for the assistant, with our tools
-   served to it): what happens when a tool in a vendor turn needs an
-   approval? Decision 1225 lets the loop make "one more request without
-   tools", which a vendor loop cannot do. Options: (a) the tool server
-   asks the approval through the turn (card, waiting call stored,
-   decision 990) and answers "approval asked: tell the person and
-   stop"; the vendor ends in its own words, and the settled answer
-   starts a new vendor turn that runs the waiting tool first; (b) for
-   now, an error result ("cannot ask an approval yet"), and (a) later;
-   (c) (a), then interrupt the vendor turn and say a fixed sentence.
-   Suggested answer: (b) in part 8, (a) in a pull request of its own
-   after it. (from 2. Next) [harness backends] [approvals]
-5. In the package "Claude Code and Codex", part 8: do Claude Code and
-   Codex appear on the admin AI providers page? Today the server lists
-   only OpenRouter and Ollama, so an admin cannot pick them. Options:
-   (a) list them in part 8, in a small pull request of its own: "set
-   up" means installed and signed in, and the models are a fixed list
-   pinned with the tool version (Claude Code `sonnet, opus, haiku`;
-   Codex `gpt-5-codex, gpt-5`, as in the admin fake); (b) as (a), but
-   Codex's models are asked from the tool (`model/list`); (c) later,
-   with the AI tools page.
-   Suggested answer: (a). (from 2. Next) [ai providers]
-6. In the package "Claude Code and Codex", part 8: what does a vendor
-   turn store in our conversation? Options: (a) the person's line and
-   the final answer only; (b) also the tool calls with their arguments
-   and results, reported by the tool server to the turn, as our own loop
-   does.
-   Suggested answer: (a); (b) when a history view needs it.
-   (from 2. Next) [harness core] [harness backends]
-7. In the package "Claude Code and Codex", part 8: what does a
-   conversation start with when it has no vendor session (the provider
-   changed mid-conversation, the session was lost, or a resume failed)?
-   Options: (a) empty; (b) the first turn's input starts with our stored
-   conversation as a plain transcript.
-   Suggested answer: (b). (from 2. Next) [harness backends]
-8. In the package "Claude Code and Codex", part 8: what does the person
-   hear when the tool is not installed or not signed in? Options: (a)
-   the usual "Sorry, something went wrong." plus a line in the admin
-   log, as for an unset provider today; (b) a specific sentence, such as
-   "Claude is not signed in on the server."
-   Suggested answer: (a). (from 2. Next) [ai providers]
-9. In the package "Claude Code and Codex": Codex's own tools that cannot
-   be switched off. The design says the vendor's own tools are switched
-   off and only our tools are reached, through our tool server. In Codex
-   0.174.0 everything is switched off by a setting or refused through
-   approvals (commands, patches, asking the user, sub-agents, web
-   search), except three things that have no switch: a JavaScript
-   sandbox without files or network (`exec`/`wait`), the clock, and
-   reading resources of our own tool server. Is Codex used with these
-   three still on? Options: (a) yes: they cannot touch files, the
-   network or anything outside our tool server; they are switched off
-   when a Codex version offers a switch; (b) no: Codex is not offered as
-   a provider until a version can switch them off.
-   Suggested answer: (a). (from 2. Next) [harness backends]
 
 ## 1. Now
 
