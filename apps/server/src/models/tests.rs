@@ -11,7 +11,9 @@ use sha2::{Digest, Sha256};
 use tokio::sync::mpsc::unbounded_channel;
 
 use super::Models;
+use super::store::ModelFileDownload;
 use crate::connection::{Command, Registry};
+use crate::db::Database;
 
 fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -144,8 +146,15 @@ fn catalogue(address: &str, archive: &[u8]) -> Vec<CatalogueModel> {
 }
 
 fn models_in(models_dir: &Path, catalogue: Vec<CatalogueModel>) -> Models {
+    models_with(models_dir, catalogue, Database::open_in_memory().unwrap())
+}
+
+/// The models of a server that uses `database`. A second one over the same
+/// database and folder is the same server after a restart.
+fn models_with(models_dir: &Path, catalogue: Vec<CatalogueModel>, database: Database) -> Models {
     Models::with_catalogue(
         catalogue,
+        database,
         models_dir.to_path_buf(),
         Arc::new(Registry::new()),
     )
@@ -198,6 +207,179 @@ async fn the_models_are_downloaded_unpacked_and_put_in_place() {
 }
 
 #[tokio::test]
+async fn the_row_of_a_model_is_written_after_its_download() {
+    let archive = archive();
+    let (address, _requests) = upstream(archive.clone()).await;
+    let folder = tempfile::tempdir().unwrap();
+    let models = models_in(folder.path(), catalogue(&address, &archive));
+    assert!(models.store.recorded("archive-model").unwrap().is_none());
+    assert!(models.store.recorded("voice-model").unwrap().is_none());
+
+    models.run_download().await;
+
+    let archive_row = models.store.recorded("archive-model").unwrap().unwrap();
+    assert_eq!(archive_row.model_kind, "speech_to_text");
+    assert_eq!(archive_row.installed_path, "fake-model");
+    assert!(archive_row.installed_at.parse::<jiff::Timestamp>().is_ok());
+    // An archive: one download row, saved at the folder it was unpacked into.
+    let archive_downloads = models.store.downloads("archive-model").unwrap();
+    assert_eq!(
+        archive_downloads,
+        [ModelFileDownload {
+            model_key: "archive-model".to_string(),
+            saved_path: "fake-model".to_string(),
+            source_address: format!("{address}/model.tar.bz2"),
+            download_sha256: sha256_hex(&archive),
+            byte_count: archive.len() as u64,
+        }]
+    );
+    // A model of two files: a row for each, with its own address and checksum.
+    let voice_row = models.store.recorded("voice-model").unwrap().unwrap();
+    assert_eq!(voice_row.installed_path, "piper/voice.onnx");
+    assert_eq!(
+        models.store.downloads("voice-model").unwrap(),
+        [
+            ModelFileDownload {
+                model_key: "voice-model".to_string(),
+                saved_path: "piper/voice.onnx".to_string(),
+                source_address: format!("{address}/voice.onnx"),
+                download_sha256: sha256_hex(VOICE),
+                byte_count: VOICE.len() as u64,
+            },
+            ModelFileDownload {
+                model_key: "voice-model".to_string(),
+                saved_path: "piper/voice.onnx.json".to_string(),
+                source_address: format!("{address}/voice.onnx.json"),
+                download_sha256: sha256_hex(VOICE_SETTINGS),
+                byte_count: VOICE_SETTINGS.len() as u64,
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn after_a_restart_the_models_are_not_downloaded_again() {
+    let archive = archive();
+    let (address, requests) = upstream(archive.clone()).await;
+    let folder = tempfile::tempdir().unwrap();
+    let database = Database::open_in_memory().unwrap();
+    let models = models_with(
+        folder.path(),
+        catalogue(&address, &archive),
+        database.clone(),
+    );
+    models.run_download().await;
+    assert_eq!(requests.load(Ordering::SeqCst), 3);
+    drop(models);
+
+    // The server starts again: nothing is remembered but the rows and the files.
+    let models = models_with(folder.path(), catalogue(&address, &archive), database);
+    let installed = models.installed_notice();
+    assert_eq!(
+        stages(&models),
+        [ModelDownloadStage::Installed, ModelDownloadStage::Installed]
+    );
+    models.run_download().await;
+
+    assert_eq!(requests.load(Ordering::SeqCst), 3);
+    assert!(!installed.has_changed().unwrap());
+}
+
+#[tokio::test]
+async fn a_row_without_its_files_is_not_installed_and_is_downloaded_again() {
+    let archive = archive();
+    let (address, requests) = upstream(archive.clone()).await;
+    let folder = tempfile::tempdir().unwrap();
+    let models = models_in(folder.path(), catalogue(&address, &archive));
+    models.run_download().await;
+    std::fs::remove_file(folder.path().join("piper/voice.onnx.json")).unwrap();
+    assert_eq!(
+        stages(&models),
+        [
+            ModelDownloadStage::Installed,
+            ModelDownloadStage::NotInstalled
+        ]
+    );
+
+    models.run_download().await;
+
+    assert_eq!(
+        stages(&models),
+        [ModelDownloadStage::Installed, ModelDownloadStage::Installed]
+    );
+    assert_eq!(requests.load(Ordering::SeqCst), 3 + 2);
+}
+
+#[tokio::test]
+async fn a_model_in_place_without_a_row_is_adopted_when_it_can_be_checked() {
+    let archive = archive();
+    let (address, requests) = upstream(archive.clone()).await;
+    let folder = tempfile::tempdir().unwrap();
+    let write = |path: &str, bytes: &[u8]| {
+        let path = folder.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    };
+    // Put there by hand: the right voice, and an unpacked archive. The voice
+    // can be checked against its pinned files; the archive cannot.
+    write("piper/voice.onnx", VOICE);
+    write("piper/voice.onnx.json", VOICE_SETTINGS);
+    for name in [
+        "preprocess.onnx",
+        "encode.int8.onnx",
+        "uncached_decode.int8.onnx",
+        "cached_decode.int8.onnx",
+        "tokens.txt",
+    ] {
+        write(&format!("fake-model/{name}"), b"by hand");
+    }
+    let models = models_in(folder.path(), catalogue(&address, &archive));
+    assert_eq!(
+        stages(&models),
+        [
+            ModelDownloadStage::NotInstalled,
+            ModelDownloadStage::NotInstalled
+        ]
+    );
+
+    models.run_download().await;
+
+    // The voice got a row and was not downloaded; the archive was downloaded.
+    assert_eq!(requests.load(Ordering::SeqCst), 1);
+    assert!(models.store.recorded("voice-model").unwrap().is_some());
+    let voice_downloads = models.store.downloads("voice-model").unwrap();
+    assert_eq!(voice_downloads.len(), 2);
+    assert_eq!(voice_downloads[0].download_sha256, sha256_hex(VOICE));
+    assert!(models.store.recorded("archive-model").unwrap().is_some());
+    assert_eq!(
+        std::fs::read(folder.path().join("fake-model/tokens.txt")).unwrap(),
+        b"the tokens"
+    );
+}
+
+#[tokio::test]
+async fn a_voice_in_place_that_is_not_the_pinned_one_is_downloaded() {
+    let archive = archive();
+    let (address, requests) = upstream(archive.clone()).await;
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(folder.path().join("piper")).unwrap();
+    std::fs::write(folder.path().join("piper/voice.onnx"), b"another voice").unwrap();
+    std::fs::write(folder.path().join("piper/voice.onnx.json"), VOICE_SETTINGS).unwrap();
+    let models = models_in(folder.path(), catalogue(&address, &archive));
+
+    models.adopt_unrecorded().await;
+    assert!(models.store.recorded("voice-model").unwrap().is_none());
+
+    models.run_download().await;
+
+    assert_eq!(requests.load(Ordering::SeqCst), 3);
+    assert_eq!(
+        std::fs::read(folder.path().join("piper/voice.onnx")).unwrap(),
+        VOICE
+    );
+}
+
+#[tokio::test]
 async fn a_download_with_the_wrong_checksum_is_refused_and_leaves_nothing() {
     let archive = archive();
     let (address, requests) = upstream(archive.clone()).await;
@@ -222,6 +404,10 @@ async fn a_download_with_the_wrong_checksum_is_refused_and_leaves_nothing() {
     assert!(reason.contains("checksum"), "{reason}");
     assert!(folder.path().join("fake-model/tokens.txt").exists());
     assert!(!folder.path().join("piper").exists(), "no half a voice");
+    // A failed download is not a row.
+    assert!(models.store.recorded("archive-model").unwrap().is_some());
+    assert!(models.store.recorded("voice-model").unwrap().is_none());
+    assert!(models.store.downloads("voice-model").unwrap().is_empty());
     assert!(!folder.path().join(".partial").exists());
     assert!(
         installed.has_changed().unwrap(),
@@ -239,6 +425,70 @@ async fn a_download_with_the_wrong_checksum_is_refused_and_leaves_nothing() {
 }
 
 #[tokio::test]
+async fn a_repair_deletes_the_rows_of_the_model_before_its_files_are_replaced() {
+    let archive = archive();
+    let (address, _requests) = upstream(archive.clone()).await;
+    let folder = tempfile::tempdir().unwrap();
+    let database = Database::open_in_memory().unwrap();
+    let models = models_with(
+        folder.path(),
+        catalogue(&address, &archive),
+        database.clone(),
+    );
+    models.run_download().await;
+    assert!(models.store.recorded("voice-model").unwrap().is_some());
+    drop(models);
+
+    // The voice loses a file, so it is repaired; its download does not match
+    // the pinned checksum, so the repair stops before it has put anything in.
+    std::fs::remove_file(folder.path().join("piper/voice.onnx.json")).unwrap();
+    let mut broken = catalogue(&address, &archive);
+    broken[1].download_files[1].download_sha256 = sha256_hex(b"another file");
+    let models = models_with(folder.path(), broken, database);
+
+    models.run_download().await;
+
+    // The old rows are gone, not left over to describe files that changed.
+    assert!(models.store.recorded("voice-model").unwrap().is_none());
+    assert!(models.store.downloads("voice-model").unwrap().is_empty());
+    assert!(matches!(
+        stages(&models)[1],
+        ModelDownloadStage::Failed { .. }
+    ));
+    // The model beside it is untouched.
+    assert!(models.store.recorded("archive-model").unwrap().is_some());
+}
+
+#[tokio::test]
+async fn a_changed_pin_of_the_catalogue_makes_the_model_not_installed() {
+    let archive = archive();
+    let (address, _requests) = upstream(archive.clone()).await;
+    let folder = tempfile::tempdir().unwrap();
+    let database = Database::open_in_memory().unwrap();
+    let models = models_with(
+        folder.path(),
+        catalogue(&address, &archive),
+        database.clone(),
+    );
+    models.run_download().await;
+    drop(models);
+
+    // The files are in place and the rows exist, but the voice is pinned to
+    // another file now.
+    let mut repinned = catalogue(&address, &archive);
+    repinned[1].download_files[0].download_sha256 = sha256_hex(b"a newer voice");
+    let models = models_with(folder.path(), repinned, database);
+
+    assert_eq!(
+        stages(&models),
+        [
+            ModelDownloadStage::Installed,
+            ModelDownloadStage::NotInstalled
+        ]
+    );
+}
+
+#[tokio::test]
 async fn only_an_admin_gets_the_states() {
     let folder = tempfile::tempdir().unwrap();
     let registry = Arc::new(Registry::new());
@@ -246,6 +496,7 @@ async fn only_an_admin_gets_the_states() {
     let connection = registry.register(commands);
     let models = Arc::new(Models::with_catalogue(
         catalogue("http://127.0.0.1:1", &archive()),
+        Database::open_in_memory().unwrap(),
         folder.path().to_path_buf(),
         registry,
     ));
@@ -343,6 +594,7 @@ fn a_client_hears_the_states_in_the_order_they_happened() {
     let connection = registry.register(commands);
     let models = Arc::new(Models::with_catalogue(
         catalogue("http://127.0.0.1:1", &archive()),
+        Database::open_in_memory().unwrap(),
         folder.path().to_path_buf(),
         registry,
     ));

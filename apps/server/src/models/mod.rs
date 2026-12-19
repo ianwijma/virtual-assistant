@@ -3,15 +3,27 @@
 //! the Speech page. Only an admin may ask. `connection` hands every
 //! `models.*` message to [`Models::handle`].
 //!
-//! A model counts as installed when every file the engine needs of it is in
-//! `<data_dir>/models` (`required_files`); nothing is recorded in the
-//! database. How far a download is, and why one failed, is kept in memory and
-//! forgotten on a restart. One download runs at a time. After a run that put a
-//! model in place, [`Models::installed_notice`] changes, so the speech engines
-//! are loaded without a restart.
+//! A model counts as installed when it has a row in the table
+//! `installed_models` (see [`store`], with a row for each downloaded file in
+//! `model_file_downloads`) and every file the engine needs of it is in
+//! `<data_dir>/models` (`required_files`). Its download rows must also be the
+//! files the catalogue pins now, with the same `download_sha256`: a model
+//! recorded under an older pin is not installed, and is downloaded again. The
+//! rows of a model are deleted
+//! before its files are put in place and written again after, so a stop in
+//! between leaves it without a row, never with a row that does not match its
+//! files. A model that is in place without a row, put
+//! there by an earlier build or by hand, is adopted: when its files are
+//! exactly the pinned downloads it is given a row and not downloaded again; a
+//! model that cannot be checked counts as not installed. How far a download
+//! is, and why one failed, is kept in memory and forgotten on a restart. One
+//! download runs at a time. After a run that put a model in place,
+//! [`Models::installed_notice`] changes, so the speech engines are loaded
+//! without a restart.
 
 mod download;
 mod handler;
+mod store;
 #[cfg(test)]
 mod tests;
 
@@ -26,8 +38,10 @@ use heem_protocol::{Envelope, MessageIds};
 use heem_voice::catalogue::{self, CatalogueModel};
 use tokio::sync::watch;
 
-use self::download::{PARTIAL_FOLDER, install_model, required_files};
+use self::download::{PARTIAL_FOLDER, install_model, matches_pinned_downloads, required_files};
+use self::store::{InstalledModel, ModelFileDownload, ModelStore};
 use crate::connection::{ConnectionId, Registry};
+use crate::db::Database;
 
 /// How long a connection to an upstream address may take to open.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -51,6 +65,7 @@ struct Live {
 pub struct Models {
     catalogue: Vec<CatalogueModel>,
     models_dir: PathBuf,
+    store: ModelStore,
     client: reqwest::Client,
     registry: Arc<Registry>,
     ids: Mutex<MessageIds>,
@@ -60,14 +75,21 @@ pub struct Models {
 }
 
 impl Models {
-    /// The models of the real catalogue, in `models_dir`.
-    pub fn new(models_dir: PathBuf, registry: Arc<Registry>) -> Self {
-        Self::with_catalogue(catalogue::catalogue_models(), models_dir, registry)
+    /// The models of the real catalogue, in `models_dir`, with their rows in
+    /// `database`.
+    pub fn new(database: Database, models_dir: PathBuf, registry: Arc<Registry>) -> Self {
+        Self::with_catalogue(
+            catalogue::catalogue_models(),
+            database,
+            models_dir,
+            registry,
+        )
     }
 
     /// The given models, in `models_dir`. A test gives its own catalogue.
     pub fn with_catalogue(
         catalogue: Vec<CatalogueModel>,
+        database: Database,
         models_dir: PathBuf,
         registry: Arc<Registry>,
     ) -> Self {
@@ -79,6 +101,7 @@ impl Models {
         Self {
             catalogue,
             models_dir,
+            store: ModelStore::new(database),
             client,
             registry,
             ids: Mutex::new(MessageIds::new()),
@@ -124,14 +147,98 @@ impl Models {
             .collect()
     }
 
-    /// Whether every file the engine needs of the model is there: an empty
-    /// folder, or a voice without its settings file, is not installed.
+    /// Whether the model has a row and every file the engine needs of it is
+    /// there: an empty folder, or a voice without its settings file, is not
+    /// installed.
     fn is_installed(&self, model: &CatalogueModel) -> bool {
+        self.files_in_place(model) && self.is_recorded(model)
+    }
+
+    /// Whether every file the engine needs of the model is there.
+    fn files_in_place(&self, model: &CatalogueModel) -> bool {
         let required = required_files(model);
         !required.is_empty()
             && required
                 .iter()
                 .all(|file| self.models_dir.join(file).is_file())
+    }
+
+    /// Whether the model has a row, and its download rows are the files the
+    /// catalogue pins now: the same files with the same `download_sha256`. A
+    /// model recorded under an older pin is not installed. A database that
+    /// cannot be read means no.
+    fn is_recorded(&self, model: &CatalogueModel) -> bool {
+        let Some(pinned) = ModelFileDownload::all_of(model) else {
+            return false;
+        };
+        let recorded = self
+            .store
+            .recorded(&model.model_key)
+            .and_then(|row| Ok((row, self.store.downloads(&model.model_key)?)));
+        match recorded {
+            Ok((Some(_), rows)) => {
+                let identity = |downloads: &[ModelFileDownload]| {
+                    let mut pairs: Vec<_> = downloads
+                        .iter()
+                        .map(|download| {
+                            (
+                                download.saved_path.clone(),
+                                download.download_sha256.clone(),
+                            )
+                        })
+                        .collect();
+                    pairs.sort();
+                    pairs
+                };
+                identity(&rows) == identity(&pinned)
+            }
+            Ok((None, _)) => false,
+            Err(error) => {
+                tracing::warn!(
+                    "the model {} could not be looked up: {error}",
+                    model.model_key
+                );
+                false
+            }
+        }
+    }
+
+    /// Write the row of a model that is in place, with a row for each file
+    /// downloaded for it, in one transaction.
+    fn record_installed(&self, model: &CatalogueModel) -> Result<(), String> {
+        let downloads = ModelFileDownload::all_of(model)
+            .ok_or("the catalogue gives the model no file to download")?;
+        let record = InstalledModel::of(model, jiff::Timestamp::now().to_string());
+        self.store
+            .record(&record, &downloads)
+            .map_err(|error| format!("the model could not be recorded: {error}"))
+    }
+
+    /// Give a row to each model that is in place without one, when its files
+    /// are exactly the pinned downloads. Nothing is downloaded. A model that
+    /// cannot be checked, such as one from an archive, is left alone and counts
+    /// as not installed.
+    pub async fn adopt_unrecorded(&self) {
+        for model in &self.catalogue {
+            if !self.files_in_place(model) || self.is_recorded(model) {
+                continue;
+            }
+            let (models_dir, candidate) = (self.models_dir.clone(), model.clone());
+            let verified = tokio::task::spawn_blocking(move || {
+                matches_pinned_downloads(&models_dir, &candidate)
+            })
+            .await
+            .unwrap_or(false);
+            if !verified {
+                continue;
+            }
+            match self.record_installed(model) {
+                Ok(()) => self.set_stage(&model.model_key, None),
+                Err(reason) => {
+                    tracing::warn!("the model {} was not adopted: {reason}", model.model_key)
+                }
+            }
+        }
     }
 
     /// Make a connection hear about the run that is going, if one is.
@@ -196,6 +303,7 @@ impl Models {
     pub(crate) async fn run_download(&self) {
         let _finish = FinishRun(self);
         let _ = tokio::fs::remove_dir_all(self.models_dir.join(PARTIAL_FOLDER)).await;
+        self.adopt_unrecorded().await;
         let mut placed_any = false;
         for model in &self.catalogue {
             if self.is_installed(model) {
@@ -213,10 +321,30 @@ impl Models {
                     );
                 }
             };
+            // The rows go before the files are replaced, so a stop from here
+            // on leaves the model without a row: not installed.
+            if let Err(error) = self.store.forget(&model.model_key) {
+                let reason = format!("the old record of the model could not be removed: {error}");
+                tracing::warn!("{reason}: {}", model.model_key);
+                self.set_stage(
+                    &model.model_key,
+                    Some(ModelDownloadStage::Failed { reason }),
+                );
+                continue;
+            }
             match install_model(&self.client, &self.models_dir, model, &on_progress).await {
                 Ok(()) => {
                     placed_any = true;
-                    self.set_stage(&model.model_key, None);
+                    match self.record_installed(model) {
+                        Ok(()) => self.set_stage(&model.model_key, None),
+                        Err(reason) => {
+                            tracing::warn!("{reason}: {}", model.model_key);
+                            self.set_stage(
+                                &model.model_key,
+                                Some(ModelDownloadStage::Failed { reason }),
+                            );
+                        }
+                    }
                 }
                 Err(reason) => {
                     tracing::warn!("the model {} was not installed: {reason}", model.model_key);
