@@ -1,9 +1,6 @@
 -- What the update service remembers: the versions the admins skipped, which
 -- version each update notice offers, and how long database copies are kept.
 
--- The notification kind of the notice that offers a new version.
-INSERT INTO notification_kinds (notification_kind) VALUES ('update_notice');
-
 -- One row per skipped version. The version that is ignored is the row with the
 -- newest `skipped_at`; a newer version than that is announced again.
 CREATE TABLE update_skipped_versions (
