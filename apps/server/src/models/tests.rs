@@ -425,6 +425,41 @@ async fn a_download_with_the_wrong_checksum_is_refused_and_leaves_nothing() {
 }
 
 #[tokio::test]
+async fn a_repair_deletes_the_rows_of_the_model_before_its_files_are_replaced() {
+    let archive = archive();
+    let (address, _requests) = upstream(archive.clone()).await;
+    let folder = tempfile::tempdir().unwrap();
+    let database = Database::open_in_memory().unwrap();
+    let models = models_with(
+        folder.path(),
+        catalogue(&address, &archive),
+        database.clone(),
+    );
+    models.run_download().await;
+    assert!(models.store.recorded("voice-model").unwrap().is_some());
+    drop(models);
+
+    // The voice loses a file, so it is repaired; its download does not match
+    // the pinned checksum, so the repair stops before it has put anything in.
+    std::fs::remove_file(folder.path().join("piper/voice.onnx.json")).unwrap();
+    let mut broken = catalogue(&address, &archive);
+    broken[1].download_files[1].download_sha256 = sha256_hex(b"another file");
+    let models = models_with(folder.path(), broken, database);
+
+    models.run_download().await;
+
+    // The old rows are gone, not left over to describe files that changed.
+    assert!(models.store.recorded("voice-model").unwrap().is_none());
+    assert!(models.store.downloads("voice-model").unwrap().is_empty());
+    assert!(matches!(
+        stages(&models)[1],
+        ModelDownloadStage::Failed { .. }
+    ));
+    // The model beside it is untouched.
+    assert!(models.store.recorded("archive-model").unwrap().is_some());
+}
+
+#[tokio::test]
 async fn only_an_admin_gets_the_states() {
     let folder = tempfile::tempdir().unwrap();
     let registry = Arc::new(Registry::new());

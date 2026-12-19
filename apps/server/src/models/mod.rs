@@ -3,11 +3,13 @@
 //! the Speech page. Only an admin may ask. `connection` hands every
 //! `models.*` message to [`Models::handle`].
 //!
-//! A model counts as installed when it has a row in the table `model_files`
-//! (see [`store`], with a row for each downloaded file in
+//! A model counts as installed when it has a row in the table
+//! `installed_models` (see [`store`], with a row for each downloaded file in
 //! `model_file_downloads`) and every file the engine needs of it is in
-//! `<data_dir>/models` (`required_files`). The row is written when a download
-//! has put the model in place. A model that is in place without a row, put
+//! `<data_dir>/models` (`required_files`). The rows of a model are deleted
+//! before its files are put in place and written again after, so a stop in
+//! between leaves it without a row, never with a row that does not match its
+//! files. A model that is in place without a row, put
 //! there by an earlier build or by hand, is adopted: when its files are
 //! exactly the pinned downloads it is given a row and not downloaded again; a
 //! model that cannot be checked counts as not installed. How far a download
@@ -34,7 +36,7 @@ use heem_voice::catalogue::{self, CatalogueModel};
 use tokio::sync::watch;
 
 use self::download::{PARTIAL_FOLDER, install_model, matches_pinned_downloads, required_files};
-use self::store::{ModelFileDownload, ModelFileRecord, ModelStore};
+use self::store::{InstalledModel, ModelFileDownload, ModelStore};
 use crate::connection::{ConnectionId, Registry};
 use crate::db::Database;
 
@@ -177,7 +179,7 @@ impl Models {
     fn record_installed(&self, model: &CatalogueModel) -> Result<(), String> {
         let downloads = ModelFileDownload::all_of(model)
             .ok_or("the catalogue gives the model no file to download")?;
-        let record = ModelFileRecord::of(model, jiff::Timestamp::now().to_string());
+        let record = InstalledModel::of(model, jiff::Timestamp::now().to_string());
         self.store
             .record(&record, &downloads)
             .map_err(|error| format!("the model could not be recorded: {error}"))
@@ -290,6 +292,17 @@ impl Models {
                     );
                 }
             };
+            // The rows go before the files are replaced, so a stop from here
+            // on leaves the model without a row: not installed.
+            if let Err(error) = self.store.forget(&model.model_key) {
+                let reason = format!("the old record of the model could not be removed: {error}");
+                tracing::warn!("{reason}: {}", model.model_key);
+                self.set_stage(
+                    &model.model_key,
+                    Some(ModelDownloadStage::Failed { reason }),
+                );
+                continue;
+            }
             match install_model(&self.client, &self.models_dir, model, &on_progress).await {
                 Ok(()) => {
                     placed_any = true;

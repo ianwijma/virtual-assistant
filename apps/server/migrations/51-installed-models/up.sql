@@ -2,9 +2,9 @@
 -- for the catalogue). One row per installed model; a model that failed to
 -- download has no row. The model's licence and attribution stay in the
 -- catalogue.
-CREATE TABLE model_files (
+CREATE TABLE installed_models (
     -- The catalogue key, such as `silero-vad`.
-    model_key TEXT PRIMARY KEY,
+    model_key TEXT NOT NULL PRIMARY KEY,
     -- `speech_to_text`, `speech_gate`, `voice` or `speaker`.
     model_kind TEXT NOT NULL,
     -- The model's file or folder, relative to the models folder in the data
@@ -19,7 +19,7 @@ CREATE TABLE model_files (
 -- has a row for each. The rows go with the model's row.
 CREATE TABLE model_file_downloads (
     -- The installed model this file belongs to.
-    model_key TEXT NOT NULL REFERENCES model_files (model_key) ON DELETE CASCADE,
+    model_key TEXT NOT NULL REFERENCES installed_models (model_key) ON DELETE CASCADE,
     -- Where the file was saved, relative to the models folder in the data
     -- folder: the file itself, or the folder an archive was unpacked into.
     saved_path TEXT NOT NULL,

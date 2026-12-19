@@ -1,5 +1,6 @@
-//! The installed models, in the tables `model_files` (one row per installed
-//! model) and `model_file_downloads` (one row per downloaded file of it).
+//! The installed models, in the tables `installed_models` (one row per
+//! installed model) and `model_file_downloads` (one row per downloaded file of
+//! it).
 
 use heem_core::ports::PortError;
 use heem_voice::catalogue::{CatalogueModel, ModelKind, Unpack};
@@ -7,9 +8,9 @@ use rusqlite::{OptionalExtension, params};
 
 use crate::db::Database;
 
-/// One installed model, as the table `model_files` holds it.
+/// One installed model, as the table `installed_models` holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ModelFileRecord {
+pub struct InstalledModel {
     pub model_key: String,
     /// `speech_to_text`, `speech_gate`, `voice` or `speaker`.
     pub model_kind: String,
@@ -31,7 +32,7 @@ pub struct ModelFileDownload {
     pub byte_count: u64,
 }
 
-impl ModelFileRecord {
+impl InstalledModel {
     /// The record of `model` as installed at `installed_at`.
     pub fn of(model: &CatalogueModel, installed_at: String) -> Self {
         Self {
@@ -92,15 +93,15 @@ impl ModelStore {
     }
 
     /// The row of the model, or `None` when it has none.
-    pub fn recorded(&self, model_key: &str) -> Result<Option<ModelFileRecord>, PortError> {
+    pub fn recorded(&self, model_key: &str) -> Result<Option<InstalledModel>, PortError> {
         self.database.with(|connection| {
             connection
                 .query_row(
                     "SELECT model_key, model_kind, installed_path, installed_at \
-                     FROM model_files WHERE model_key = ?1",
+                     FROM installed_models WHERE model_key = ?1",
                     params![model_key],
                     |row| {
-                        Ok(ModelFileRecord {
+                        Ok(InstalledModel {
                             model_key: row.get(0)?,
                             model_kind: row.get(1)?,
                             installed_path: row.get(2)?,
@@ -135,18 +136,36 @@ impl ModelStore {
         })
     }
 
+    /// Delete the row and the download rows of the model, in one transaction.
+    /// Done before its files are replaced, so a stop in between leaves the
+    /// model with no row, not a row that no longer matches its files.
+    pub fn forget(&self, model_key: &str) -> Result<(), PortError> {
+        self.database.with(|connection| {
+            let transaction = connection.transaction()?;
+            transaction.execute(
+                "DELETE FROM model_file_downloads WHERE model_key = ?1",
+                params![model_key],
+            )?;
+            transaction.execute(
+                "DELETE FROM installed_models WHERE model_key = ?1",
+                params![model_key],
+            )?;
+            transaction.commit()
+        })
+    }
+
     /// Write the model as installed, with the files downloaded for it, in one
     /// transaction. The row and the download rows of an older install of the
     /// model are replaced.
     pub fn record(
         &self,
-        record: &ModelFileRecord,
+        record: &InstalledModel,
         downloads: &[ModelFileDownload],
     ) -> Result<(), PortError> {
         self.database.with(|connection| {
             let transaction = connection.transaction()?;
             transaction.execute(
-                "INSERT INTO model_files \
+                "INSERT INTO installed_models \
                  (model_key, model_kind, installed_path, installed_at) \
                  VALUES (?1, ?2, ?3, ?4) \
                  ON CONFLICT(model_key) DO UPDATE SET \
