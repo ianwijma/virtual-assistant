@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::mpsc::unbounded_channel;
 
 use super::Models;
+use super::store::ModelFileDownload;
 use crate::connection::{Command, Registry};
 use crate::db::Database;
 
@@ -219,21 +220,40 @@ async fn the_row_of_a_model_is_written_after_its_download() {
     let archive_row = models.store.recorded("archive-model").unwrap().unwrap();
     assert_eq!(archive_row.model_kind, "speech_to_text");
     assert_eq!(archive_row.installed_path, "fake-model");
-    assert_eq!(
-        archive_row.source_address,
-        format!("{address}/model.tar.bz2")
-    );
-    assert_eq!(archive_row.download_sha256, sha256_hex(&archive));
-    assert_eq!(archive_row.byte_count, archive.len() as u64);
     assert!(archive_row.installed_at.parse::<jiff::Timestamp>().is_ok());
-    // A model of two files: the first file's address and checksum, both sizes.
+    // An archive: one download row, saved at the folder it was unpacked into.
+    let archive_downloads = models.store.downloads("archive-model").unwrap();
+    assert_eq!(
+        archive_downloads,
+        [ModelFileDownload {
+            model_key: "archive-model".to_string(),
+            saved_path: "fake-model".to_string(),
+            source_address: format!("{address}/model.tar.bz2"),
+            download_sha256: sha256_hex(&archive),
+            byte_count: archive.len() as u64,
+        }]
+    );
+    // A model of two files: a row for each, with its own address and checksum.
     let voice_row = models.store.recorded("voice-model").unwrap().unwrap();
     assert_eq!(voice_row.installed_path, "piper/voice.onnx");
-    assert_eq!(voice_row.source_address, format!("{address}/voice.onnx"));
-    assert_eq!(voice_row.download_sha256, sha256_hex(VOICE));
     assert_eq!(
-        voice_row.byte_count,
-        (VOICE.len() + VOICE_SETTINGS.len()) as u64
+        models.store.downloads("voice-model").unwrap(),
+        [
+            ModelFileDownload {
+                model_key: "voice-model".to_string(),
+                saved_path: "piper/voice.onnx".to_string(),
+                source_address: format!("{address}/voice.onnx"),
+                download_sha256: sha256_hex(VOICE),
+                byte_count: VOICE.len() as u64,
+            },
+            ModelFileDownload {
+                model_key: "voice-model".to_string(),
+                saved_path: "piper/voice.onnx.json".to_string(),
+                source_address: format!("{address}/voice.onnx.json"),
+                download_sha256: sha256_hex(VOICE_SETTINGS),
+                byte_count: VOICE_SETTINGS.len() as u64,
+            },
+        ]
     );
 }
 
@@ -326,8 +346,10 @@ async fn a_model_in_place_without_a_row_is_adopted_when_it_can_be_checked() {
 
     // The voice got a row and was not downloaded; the archive was downloaded.
     assert_eq!(requests.load(Ordering::SeqCst), 1);
-    let voice_row = models.store.recorded("voice-model").unwrap().unwrap();
-    assert_eq!(voice_row.download_sha256, sha256_hex(VOICE));
+    assert!(models.store.recorded("voice-model").unwrap().is_some());
+    let voice_downloads = models.store.downloads("voice-model").unwrap();
+    assert_eq!(voice_downloads.len(), 2);
+    assert_eq!(voice_downloads[0].download_sha256, sha256_hex(VOICE));
     assert!(models.store.recorded("archive-model").unwrap().is_some());
     assert_eq!(
         std::fs::read(folder.path().join("fake-model/tokens.txt")).unwrap(),
@@ -385,6 +407,7 @@ async fn a_download_with_the_wrong_checksum_is_refused_and_leaves_nothing() {
     // A failed download is not a row.
     assert!(models.store.recorded("archive-model").unwrap().is_some());
     assert!(models.store.recorded("voice-model").unwrap().is_none());
+    assert!(models.store.downloads("voice-model").unwrap().is_empty());
     assert!(!folder.path().join(".partial").exists());
     assert!(
         installed.has_changed().unwrap(),

@@ -4,7 +4,8 @@
 //! `models.*` message to [`Models::handle`].
 //!
 //! A model counts as installed when it has a row in the table `model_files`
-//! (see [`store`]) and every file the engine needs of it is in
+//! (see [`store`], with a row for each downloaded file in
+//! `model_file_downloads`) and every file the engine needs of it is in
 //! `<data_dir>/models` (`required_files`). The row is written when a download
 //! has put the model in place. A model that is in place without a row, put
 //! there by an earlier build or by hand, is adopted: when its files are
@@ -33,7 +34,7 @@ use heem_voice::catalogue::{self, CatalogueModel};
 use tokio::sync::watch;
 
 use self::download::{PARTIAL_FOLDER, install_model, matches_pinned_downloads, required_files};
-use self::store::{ModelFileRecord, ModelStore};
+use self::store::{ModelFileDownload, ModelFileRecord, ModelStore};
 use crate::connection::{ConnectionId, Registry};
 use crate::db::Database;
 
@@ -171,12 +172,14 @@ impl Models {
         }
     }
 
-    /// Write the row of a model that is in place.
+    /// Write the row of a model that is in place, with a row for each file
+    /// downloaded for it, in one transaction.
     fn record_installed(&self, model: &CatalogueModel) -> Result<(), String> {
-        let record = ModelFileRecord::of(model, jiff::Timestamp::now().to_string())
+        let downloads = ModelFileDownload::all_of(model)
             .ok_or("the catalogue gives the model no file to download")?;
+        let record = ModelFileRecord::of(model, jiff::Timestamp::now().to_string());
         self.store
-            .record(&record)
+            .record(&record, &downloads)
             .map_err(|error| format!("the model could not be recorded: {error}"))
     }
 
