@@ -25,7 +25,6 @@ use std::time::Duration;
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Role};
-use heem_protocol::ids::DeviceId;
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::vendor_tools::{
     InstallStage, SignInStage, SignInWarning, VendorToolInstall, VendorToolName, VendorToolRefused,
@@ -39,7 +38,7 @@ use self::install::{ReleaseSource, install_release};
 use self::releases::{Release, fixed_version, home_folder, tool_folder};
 use self::sign_in::{PromptReader, SignInProcess, is_signed_in};
 use self::store::{InstallStore, InstalledTool};
-use crate::connection::Registry;
+use crate::connection::{ConnectionId, Registry};
 use crate::db::Database;
 
 /// How long a sign-in waits for the person. Codex's one-time code runs out
@@ -174,17 +173,19 @@ impl VendorTools {
     }
 
     /// Handle a `vendor_tools.*` message. `false` means it is not one. This is
-    /// the entry point `connection` calls.
+    /// the entry point `connection` calls. `connection` is the connection the
+    /// message came in on: the replies and the state changes go to it alone.
     pub async fn handle(
         self: &Arc<Self>,
         actor: &Actor,
+        connection: ConnectionId,
         envelope: &Envelope,
     ) -> Result<bool, PortError> {
         let re = envelope.id;
         match envelope.kind.as_str() {
             "vendor_tools.list" => {
                 if self
-                    .admin_message::<VendorToolsList>(actor, envelope)
+                    .admin_message::<VendorToolsList>(actor, connection, envelope)
                     .is_none()
                 {
                     return Ok(true);
@@ -196,35 +197,43 @@ impl VendorTools {
                     .into_iter()
                     .map(|tool| self.state(tool))
                     .collect::<Result<Vec<_>, _>>()?;
-                self.reply(actor, re, &VendorToolsStates { tools });
+                self.reply(connection, re, &VendorToolsStates { tools });
             }
             "vendor_tools.install" => {
-                let Some(message) = self.admin_message::<VendorToolInstall>(actor, envelope) else {
+                let Some(message) =
+                    self.admin_message::<VendorToolInstall>(actor, connection, envelope)
+                else {
                     return Ok(true);
                 };
-                self.start_install(actor, re, message.tool_name, false)
+                self.start_install(connection, re, message.tool_name, false)
                     .await?;
             }
             "vendor_tools.update" => {
-                let Some(message) = self.admin_message::<VendorToolUpdate>(actor, envelope) else {
+                let Some(message) =
+                    self.admin_message::<VendorToolUpdate>(actor, connection, envelope)
+                else {
                     return Ok(true);
                 };
-                self.start_install(actor, re, message.tool_name, true)
+                self.start_install(connection, re, message.tool_name, true)
                     .await?;
             }
             "vendor_tools.sign_in" => {
-                let Some(message) = self.admin_message::<VendorToolSignIn>(actor, envelope) else {
+                let Some(message) =
+                    self.admin_message::<VendorToolSignIn>(actor, connection, envelope)
+                else {
                     return Ok(true);
                 };
-                self.start_sign_in(actor, re, message.tool_name).await?;
+                self.start_sign_in(connection, re, message.tool_name)
+                    .await?;
             }
             "vendor_tools.sign_in_code" => {
-                let Some(message) = self.admin_message::<VendorToolSignInCode>(actor, envelope)
+                let Some(message) =
+                    self.admin_message::<VendorToolSignInCode>(actor, connection, envelope)
                 else {
                     return Ok(true);
                 };
                 self.answer_current_sign_in(
-                    actor,
+                    connection,
                     re,
                     message.tool_name,
                     &message.sign_in_attempt_id,
@@ -232,12 +241,13 @@ impl VendorTools {
                 )?;
             }
             "vendor_tools.sign_in_cancel" => {
-                let Some(message) = self.admin_message::<VendorToolSignInCancel>(actor, envelope)
+                let Some(message) =
+                    self.admin_message::<VendorToolSignInCancel>(actor, connection, envelope)
                 else {
                     return Ok(true);
                 };
                 self.answer_current_sign_in(
-                    actor,
+                    connection,
                     re,
                     message.tool_name,
                     &message.sign_in_attempt_id,
@@ -249,16 +259,18 @@ impl VendorTools {
         Ok(true)
     }
 
-    /// The state of a tool, as the admin panel shows it.
+    /// The state of a tool, as the admin panel shows it. The live lock is taken
+    /// before the row is read, as in `begin_install`, so a finishing install
+    /// cannot clear its busy mark between the two reads.
     pub fn state(&self, tool: VendorToolName) -> Result<VendorToolState, PortError> {
+        let live = self.live.lock().unwrap();
         let installed = self.store.installed(tool)?;
-        let live = self.live.lock().unwrap()[index(tool)].clone();
-        Ok(state_from(tool, installed, &live))
+        Ok(state_from(tool, installed, &live[index(tool)]))
     }
 
     async fn start_install(
         self: &Arc<Self>,
-        actor: &Actor,
+        connection: ConnectionId,
         re: MessageId,
         tool: VendorToolName,
         update: bool,
@@ -269,15 +281,14 @@ impl VendorTools {
         let (release, state) = match self.begin_install(tool, update) {
             Ok(started) => started,
             Err(reason) => {
-                self.refuse(actor, re, tool, reason);
+                self.refuse(connection, re, tool, reason);
                 return Ok(());
             }
         };
-        self.reply(actor, re, &VendorToolStateChanged { state });
+        self.reply(connection, re, &VendorToolStateChanged { state });
         let this = Arc::clone(self);
-        let device = actor.device.clone();
         tokio::spawn(async move {
-            if let Err(error) = this.finish_install(tool, release, &device).await {
+            if let Err(error) = this.finish_install(tool, release, connection).await {
                 tracing::warn!("install of {tool:?}: {error:?}");
             }
         });
@@ -318,6 +329,9 @@ impl VendorTools {
         if matches!(live.install, Some(InstallStage::Downloading { .. })) {
             return Err("An install is already running.".to_string());
         }
+        if live.session.is_some() {
+            return Err("A sign-in is running. Wait for it or cancel it first.".to_string());
+        }
         live.install = Some(InstallStage::Downloading { percent: 0 });
         Ok((release, state_from(tool, installed, live)))
     }
@@ -327,7 +341,7 @@ impl VendorTools {
         &self,
         tool: VendorToolName,
         release: Release,
-        device: &DeviceId,
+        connection: ConnectionId,
     ) -> Result<(), PortError> {
         let folder = tool_folder(&self.data_dir, tool);
         let last_percent = AtomicU8::new(0);
@@ -335,7 +349,7 @@ impl VendorTools {
             if last_percent.swap(percent, Ordering::Relaxed) != percent {
                 self.live.lock().unwrap()[index(tool)].install =
                     Some(InstallStage::Downloading { percent });
-                self.push(device, tool);
+                self.push(connection, tool);
             }
         };
         let result =
@@ -370,12 +384,12 @@ impl VendorTools {
         };
         self.live.lock().unwrap()[index(tool)].install =
             outcome.map(|reason| InstallStage::Failed { reason });
-        self.push(device, tool);
+        self.push(connection, tool);
         // The new program tells whether someone is signed in already.
         if let Err(error) = self.refresh_sign_in(tool).await {
             tracing::warn!("sign-in check of {tool:?}: {error:?}");
         }
-        self.push(device, tool);
+        self.push(connection, tool);
         Ok(())
     }
 
@@ -408,7 +422,7 @@ impl VendorTools {
 
     async fn start_sign_in(
         self: &Arc<Self>,
-        actor: &Actor,
+        connection: ConnectionId,
         re: MessageId,
         tool: VendorToolName,
     ) -> Result<(), PortError> {
@@ -426,6 +440,11 @@ impl VendorTools {
             match self.store.installed(tool) {
                 Err(error) => Err(format!("the install state could not be read: {error:?}")),
                 Ok(None) => Err("It is not installed. Install it first.".to_string()),
+                // An update that is finishing removes the old program, which
+                // this sign-in would start.
+                Ok(Some(_)) if matches!(live.install, Some(InstallStage::Downloading { .. })) => {
+                    Err("An install or update is running. Wait for it to finish.".to_string())
+                }
                 Ok(Some(_)) if live.session.is_some() => {
                     Err("A sign-in is already waiting. Cancel it first.".to_string())
                 }
@@ -459,13 +478,12 @@ impl VendorTools {
         let ((process, lines), state) = match started {
             Ok(started) => started,
             Err(reason) => {
-                self.refuse(actor, re, tool, reason);
+                self.refuse(connection, re, tool, reason);
                 return Ok(());
             }
         };
-        self.reply(actor, re, &VendorToolStateChanged { state });
+        self.reply(connection, re, &VendorToolStateChanged { state });
         let this = Arc::clone(self);
-        let device = actor.device.clone();
         tokio::spawn(async move {
             this.run_sign_in(
                 tool,
@@ -473,7 +491,7 @@ impl VendorTools {
                 process,
                 lines,
                 command_receiver,
-                &device,
+                connection,
             )
             .await;
         });
@@ -488,7 +506,7 @@ impl VendorTools {
         mut process: SignInProcess,
         mut lines: UnboundedReceiver<String>,
         mut commands: UnboundedReceiver<SignInCommand>,
-        device: &DeviceId,
+        connection: ConnectionId,
     ) {
         let mut reader = PromptReader::new(tool);
         let mut lines_open = true;
@@ -505,7 +523,7 @@ impl VendorTools {
                                 user_code: prompt.user_code,
                                 needs_pasted_code: prompt.needs_pasted_code,
                             };
-                            self.push(device, tool);
+                            self.push(connection, tool);
                         }
                     }
                     None => lines_open = false,
@@ -552,14 +570,14 @@ impl VendorTools {
         if !failed && let Err(error) = self.refresh_sign_in(tool).await {
             tracing::warn!("sign-in check of {tool:?}: {error:?}");
         }
-        self.push(device, tool);
+        self.push(connection, tool);
     }
 
     /// A pasted code (`Some`) or a cancel (`None`) for a sign-in. Refused when
     /// the attempt is not the current one.
     fn answer_current_sign_in(
         &self,
-        actor: &Actor,
+        connection: ConnectionId,
         re: MessageId,
         tool: VendorToolName,
         sign_in_attempt_id: &str,
@@ -575,7 +593,7 @@ impl VendorTools {
         };
         let Some((session, sign_in)) = session else {
             self.refuse(
-                actor,
+                connection,
                 re,
                 tool,
                 "That sign-in is not the current one. Start it again.".to_string(),
@@ -594,7 +612,7 @@ impl VendorTools {
                 );
                 if !takes_code || code.trim().is_empty() {
                     self.refuse(
-                        actor,
+                        connection,
                         re,
                         tool,
                         "This sign-in takes no pasted code now.".to_string(),
@@ -606,7 +624,7 @@ impl VendorTools {
         };
         if session.commands.send(command).is_err() {
             self.refuse(
-                actor,
+                connection,
                 re,
                 tool,
                 "That sign-in is not the current one. Start it again.".to_string(),
@@ -614,7 +632,7 @@ impl VendorTools {
             return Ok(());
         }
         self.reply(
-            actor,
+            connection,
             re,
             &VendorToolStateChanged {
                 state: self.state(tool)?,
@@ -623,10 +641,15 @@ impl VendorTools {
         Ok(())
     }
 
-    fn admin_message<M: Message>(&self, actor: &Actor, envelope: &Envelope) -> Option<M> {
+    fn admin_message<M: Message>(
+        &self,
+        actor: &Actor,
+        connection: ConnectionId,
+        envelope: &Envelope,
+    ) -> Option<M> {
         if actor.role != Some(Role::Admin) {
             self.reply(
-                actor,
+                connection,
                 envelope.id,
                 &PermissionDenied {
                     reason: "only an admin may manage the vendors' tools".to_string(),
@@ -643,27 +666,35 @@ impl VendorTools {
         }
     }
 
-    fn reply<M: Message>(&self, actor: &Actor, re: MessageId, message: &M) {
+    /// Answer a request on the connection it came in on.
+    fn reply<M: Message>(&self, connection: ConnectionId, re: MessageId, message: &M) {
         let id = self.ids.lock().unwrap().next();
         if let Ok(envelope) = Envelope::reply(id, re, message) {
-            self.registry.send_to_device(&actor.device, envelope);
+            self.registry.send_to_connection(connection, envelope);
         }
     }
 
-    /// Tell the device that asked how a tool stands now.
-    fn push(&self, device: &DeviceId, tool: VendorToolName) {
+    /// Tell the connection that started an install or sign-in how a tool
+    /// stands now.
+    fn push(&self, connection: ConnectionId, tool: VendorToolName) {
         let Ok(state) = self.state(tool) else {
             return;
         };
         let id = self.ids.lock().unwrap().next();
         if let Ok(envelope) = Envelope::new(id, &VendorToolStateChanged { state }) {
-            self.registry.send_to_device(device, envelope);
+            self.registry.send_to_connection(connection, envelope);
         }
     }
 
-    fn refuse(&self, actor: &Actor, re: MessageId, tool: VendorToolName, reason: String) {
+    fn refuse(
+        &self,
+        connection: ConnectionId,
+        re: MessageId,
+        tool: VendorToolName,
+        reason: String,
+    ) {
         self.reply(
-            actor,
+            connection,
             re,
             &VendorToolRefused {
                 tool_name: tool,

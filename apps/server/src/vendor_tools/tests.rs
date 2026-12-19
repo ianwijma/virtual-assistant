@@ -7,8 +7,8 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Role};
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::vendor_tools::{
-    InstallStage, SignInStage, VendorToolName, VendorToolRefused, VendorToolSignInCode,
-    VendorToolStateChanged, VendorToolsList,
+    InstallStage, SignInStage, VendorToolName, VendorToolRefused, VendorToolSignIn,
+    VendorToolSignInCode, VendorToolStateChanged, VendorToolsList,
 };
 use heem_protocol::{Envelope, Message, MessageId};
 use sha2::{Digest, Sha256};
@@ -18,7 +18,7 @@ use super::install::{ReleaseSource, install_release, sha256_of_file};
 use super::releases::{Packaging, Release};
 use super::sign_in::{PromptReader, SignInPrompt};
 use super::{SignInCommand, SignInSession, VendorTools};
-use crate::connection::{Command, Registry};
+use crate::connection::{Command, ConnectionId, Registry};
 use crate::db::Database;
 
 /// A source that serves the bytes it is given, without a network.
@@ -64,6 +64,9 @@ fn fake_source(bytes: &[u8], pinned_sha256: String, packaging: Packaging) -> Fak
     }
 }
 
+/// The connection `build_tools` opens.
+const CONNECTION: ConnectionId = 0;
+
 fn actor(role: Role) -> Actor {
     Actor {
         device: DeviceId("d1".into()),
@@ -82,6 +85,7 @@ fn build_tools(
     let registry = Arc::new(Registry::new());
     let (commands, replies) = unbounded_channel();
     let connection = registry.register(commands);
+    assert_eq!(connection, CONNECTION, "the first connection of a registry");
     registry.set_device(connection, DeviceId("d1".into()));
     let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(Timestamp(1000)));
     let data_dir = tempfile::tempdir().unwrap();
@@ -151,7 +155,7 @@ async fn an_install_records_the_tool_and_a_wrong_checksum_fails_it() {
         InstallStage::Downloading { percent: 0 }
     );
     tools
-        .finish_install(tool, release, &DeviceId("d1".into()))
+        .finish_install(tool, release, CONNECTION)
         .await
         .unwrap();
     let state = tools.state(tool).unwrap();
@@ -179,7 +183,7 @@ async fn an_install_records_the_tool_and_a_wrong_checksum_fails_it() {
     ));
     let (release, _) = tools.begin_install(tool, false).unwrap();
     tools
-        .finish_install(tool, release, &DeviceId("d1".into()))
+        .finish_install(tool, release, CONNECTION)
         .await
         .unwrap();
     let state = tools.state(tool).unwrap();
@@ -210,7 +214,7 @@ async fn a_failing_database_write_leaves_the_install_retryable() {
 
     let (release, _) = tools.begin_install(tool, false).unwrap();
     tools
-        .finish_install(tool, release, &DeviceId("d1".into()))
+        .finish_install(tool, release, CONNECTION)
         .await
         .unwrap();
     let live_install = tools.live.lock().unwrap()[super::index(tool)]
@@ -309,7 +313,11 @@ async fn a_member_is_refused() {
     let (tools, mut replies, _data_dir) =
         build_tools(fake_source(b"x", sha256_hex(b"x"), Packaging::Program));
     let handled = tools
-        .handle(&actor(Role::Member), &envelope(&VendorToolsList {}))
+        .handle(
+            &actor(Role::Member),
+            CONNECTION,
+            &envelope(&VendorToolsList {}),
+        )
         .await
         .unwrap();
     assert!(handled);
@@ -345,7 +353,7 @@ async fn a_stale_sign_in_attempt_is_refused() {
     };
 
     tools
-        .handle(&actor(Role::Admin), &code("old"))
+        .handle(&actor(Role::Admin), CONNECTION, &code("old"))
         .await
         .unwrap();
     let refused = next_reply(&mut replies)
@@ -359,7 +367,7 @@ async fn a_stale_sign_in_attempt_is_refused() {
     );
 
     tools
-        .handle(&actor(Role::Admin), &code("current"))
+        .handle(&actor(Role::Admin), CONNECTION, &code("current"))
         .await
         .unwrap();
     next_reply(&mut replies)
@@ -370,6 +378,57 @@ async fn a_stale_sign_in_attempt_is_refused() {
         tool_commands.try_recv().unwrap(),
         SignInCommand::Code(code) if code == "abc#def"
     ));
+}
+
+#[tokio::test]
+async fn a_sign_in_during_a_download_is_refused() {
+    let program = b"#!/bin/sh\nexit 1\n";
+    let (tools, mut replies, _data_dir) = build_tools(fake_source(
+        program,
+        sha256_hex(program),
+        Packaging::Program,
+    ));
+    let tool = VendorToolName::ClaudeCode;
+    let (release, _) = tools.begin_install(tool, false).unwrap();
+    tools
+        .finish_install(tool, release, CONNECTION)
+        .await
+        .unwrap();
+    while replies.try_recv().is_ok() {}
+
+    // An update is running: its mark is set, and a sign-in is refused.
+    tools.live.lock().unwrap()[super::index(tool)].install =
+        Some(InstallStage::Downloading { percent: 40 });
+    tools
+        .handle(
+            &actor(Role::Admin),
+            CONNECTION,
+            &envelope(&VendorToolSignIn { tool_name: tool }),
+        )
+        .await
+        .unwrap();
+    let refused = next_reply(&mut replies)
+        .decode::<VendorToolRefused>()
+        .unwrap()
+        .unwrap();
+    assert!(refused.reason.contains("running"));
+    assert!(
+        tools.live.lock().unwrap()[super::index(tool)]
+            .session
+            .is_none()
+    );
+
+    // A sign-in that waits: an update is refused.
+    let (commands, _tool_commands) = unbounded_channel();
+    {
+        let mut live = tools.live.lock().unwrap();
+        live[super::index(tool)].install = None;
+        live[super::index(tool)].session = Some(SignInSession {
+            sign_in_attempt_id: "current".to_string(),
+            commands,
+        });
+    }
+    assert!(tools.begin_install(tool, true).is_err());
 }
 
 #[test]
