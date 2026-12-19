@@ -46,6 +46,12 @@ import {
   type LauncherListView,
   launcherActions,
 } from "./actions";
+import {
+  applicationActions,
+  fetchApplications,
+  type LauncherApplication,
+  launchApplication,
+} from "./applications";
 import { GlassPanel, LauncherBackdrop } from "./glass";
 import { matchesCtrlHint } from "./keys";
 import { onPinnedAreasChanged, onPinnedAreasRequest } from "./launcherHost";
@@ -196,6 +202,7 @@ export function LauncherView({
   // The four chips: the main window's current four, from the first event on.
   const [pinnedKeys, setPinnedKeys] = useState<string[]>(defaultBarKeys);
   const [scores, setScores] = useState<ReadonlyMap<string, number>>(new Map());
+  const [applications, setApplications] = useState<LauncherApplication[]>([]);
   const notifications = useDeliveredNotifications(bridge);
   // The reply sent and not yet settled: its message id, and its notification.
   const sentReply = useRef<
@@ -270,6 +277,16 @@ export function LauncherView({
       .catch((error) => console.warn("launcher: could not read use", error));
   };
 
+  // The installed applications are scanned again at each open, so installed
+  // and removed ones are picked up.
+  const refreshApplications = () => {
+    fetchApplications()
+      .then(setApplications)
+      .catch((error) =>
+        console.warn("launcher: could not read the applications", error),
+      );
+  };
+
   // Opened: the neutral state after a minute away, the use read again and the
   // keyboard in the search line. Closed: the time is noted.
   useEffect(() => {
@@ -290,6 +307,7 @@ export function LauncherView({
       setReplyText("");
     }
     refreshScores();
+    refreshApplications();
     // A timer sheet kept open from before takes the keyboard, not the line.
     const sheet =
       !forgotten && sheetTimerId !== undefined
@@ -409,6 +427,14 @@ export function LauncherView({
       .then(refreshScores)
       .catch((error) => console.warn("launcher: could not note use", error));
     action.run(context);
+  };
+
+  // An application leaves the launcher: start it, then hide the window.
+  const startApplication = (desktopFileId: string) => {
+    launchApplication(desktopFileId).catch((error) =>
+      console.warn("launcher: could not start the application", error),
+    );
+    onClose();
   };
 
   const notificationActions = (
@@ -544,7 +570,17 @@ export function LauncherView({
     }
     if (view === "notification") return [];
     // Home.
-    const ordered = orderActions(launcherActions(assistantName), scores, query);
+    // Applications show only when something is typed (open question).
+    const ordered = orderActions(
+      [
+        ...launcherActions(assistantName),
+        ...(query.trim() === ""
+          ? []
+          : applicationActions(applications, startApplication)),
+      ],
+      scores,
+      query,
+    );
     const groups: EntryGroup[] = [];
     if (query.trim() === "") {
       groups.push({
