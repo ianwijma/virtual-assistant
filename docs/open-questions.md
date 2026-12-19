@@ -120,6 +120,14 @@ the owner.
    to it; they show as soon as the address is a referral address. With
    the plain address the two pull requests (#565, #566) may be merged.
    (from 3. Later) [licensing] [admin panel]
+6. In the package "Voice enrolment: what is recorded": does "Record
+   again" change since when the voice is recorded? Today the date is set
+   when the voice is first saved and removed when the voice is deleted;
+   no later submit changes it.
+   Suggested answer: a full "Record again" (every part sent anew) sets
+   the date to that moment. Recordings of only an added wake word leave
+   it as it is.
+   (from the build of the package) [voice]
 
 ## 1. Now
 

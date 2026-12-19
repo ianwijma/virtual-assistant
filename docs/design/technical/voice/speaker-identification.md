@@ -342,3 +342,9 @@ with defaults. See [assistants](assistants.md).
 
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
+- Does "Record again" change since when the voice is recorded? Today the
+  date is set when the voice is first saved and removed when the voice
+  is deleted; no later submit changes it.
+  Suggested answer: a full "Record again" (every part sent anew) sets
+  the date to that moment. Recordings of only an added wake word leave
+  it as it is.
