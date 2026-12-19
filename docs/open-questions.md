@@ -213,7 +213,9 @@ the owner.
 14. In the package "Cloud speech": which address is the ElevenLabs
     referral link, and where is it kept? No document gives the address.
     Feedback (19 December 2026): the owner has no referral address yet.
-    The two referral link pull requests wait for it.
+    The two referral link pull requests (#565, #566) are built with a
+    placeholder address in one place and are not merged until the owner
+    gives the real one.
     [licensing]
 
 ### The harness and memory
