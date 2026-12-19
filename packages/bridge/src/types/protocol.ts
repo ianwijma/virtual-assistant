@@ -4619,7 +4619,7 @@ publisher_link: string, licence_name: string,
 /**
  * The size of all its files together, in bytes.
  */
-byte_count: bigint, stage: ModelDownloadStage, };
+byte_count: number, stage: ModelDownloadStage, };
 
 export type ModelsList = Record<string, never>;
 

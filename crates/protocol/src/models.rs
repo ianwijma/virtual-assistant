@@ -55,6 +55,7 @@ pub struct ModelState {
     pub publisher_link: String,
     pub licence_name: String,
     /// The size of all its files together, in bytes.
+    #[ts(type = "number")]
     pub byte_count: u64,
     pub stage: ModelDownloadStage,
 }
