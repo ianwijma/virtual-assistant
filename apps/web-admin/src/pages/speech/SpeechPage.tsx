@@ -13,7 +13,7 @@ import {
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import { ReferralLink } from "../../ReferralLink";
-import { ELEVENLABS_REFERRAL_URL } from "../../referralLinks";
+import { ELEVENLABS_LINK } from "../../referralLinks";
 import {
   LANGUAGES,
   SPEECH_TO_TEXT,
@@ -223,7 +223,10 @@ export function SpeechPage(props: {
             onChoose={(voice) => setSettings(withVoice(settings, voice))}
           />
           {settings.textToSpeech === "elevenlabs" ? (
-            <ReferralLink href={ELEVENLABS_REFERRAL_URL}>
+            <ReferralLink
+              href={ELEVENLABS_LINK.address}
+              isReferralAddress={ELEVENLABS_LINK.isReferralAddress}
+            >
               Get an ElevenLabs key
             </ReferralLink>
           ) : null}

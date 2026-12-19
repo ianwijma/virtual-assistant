@@ -110,6 +110,16 @@ the owner.
    Reading: for Claude Code and Codex the test is the tool's own check
    (installed version and signed in), not a chat call.
    (from decision 1809) [ai providers]
+5. In the package "Cloud speech": what does the ElevenLabs link show
+   until the owner has a referral address? The owner (19 December 2026,
+   dictated): "No, leave it for now. Just have it linked to the websites
+   for now until we update the actual referral links."
+   Reading: until the owner gives a referral address, the link goes to
+   the plain ElevenLabs website, `https://elevenlabs.io`. As that address
+   is not a referral link, the words "Referral link" are not shown next
+   to it; they show as soon as the address is a referral address. With
+   the plain address the two pull requests (#565, #566) may be merged.
+   (from 3. Later) [licensing] [admin panel]
 
 ## 1. Now
 
@@ -213,7 +223,8 @@ the owner.
 14. In the package "Cloud speech": which address is the ElevenLabs
     referral link, and where is it kept? No document gives the address.
     Feedback (19 December 2026): the owner has no referral address yet.
-    The two referral link pull requests wait for it.
+    The two pull requests (#565, #566) link to the plain ElevenLabs
+    website until the owner gives the address.
     [licensing]
 
 ### The harness and memory
