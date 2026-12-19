@@ -211,7 +211,7 @@ with four fields:
 - The server answers `enrolment.done`, or `enrolment.refused { reason }`.
 - `enrolment.submit` may carry only the recordings of a wake word added
   later. The old voice stays until the new one is saved.
-- A server message tells the person's own apps the state of their voice:
+- `enrolment.state` tells the person's own apps the state of their voice:
   all that is recorded, in order, and what is still to record. The server
   sends it when the app connects and after a submit, a delete and a change
   of the wake words or assistants. See

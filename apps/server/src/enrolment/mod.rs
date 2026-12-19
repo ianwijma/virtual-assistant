@@ -8,6 +8,7 @@
 mod report;
 pub mod speaker;
 mod store;
+mod voice_state;
 
 #[cfg(test)]
 mod tests;
@@ -26,7 +27,11 @@ pub use report::{
     SNIPPET_KEEP_MILLISECONDS, WrongMatchLog, WrongMatchLogEntry, WrongMatchNotice,
     WrongMatchReport, WrongMatchReportId,
 };
-pub use store::{DatabaseVoiceStore, EnrolmentRecording, RecordingKind, VoiceStore};
+pub use store::{DatabaseVoiceStore, EnrolmentRecording, RecordedVoice, RecordingKind, VoiceStore};
+pub use voice_state::{
+    AssistantWakeWords, phrases_to_record, send_voice_state_to_connected_people,
+    send_voice_state_to_person, voice_state, wake_words_of_person,
+};
 
 /// The default strictness of the speaker match: the lowest cosine similarity
 /// that counts as a match. An interim value, replaced after a test in a real
@@ -87,6 +92,8 @@ pub enum EnrolmentError {
     Store(PortError),
     /// The voice was deleted, or enrolled again, while this enrolment ran.
     Superseded,
+    /// The submit held no recording to use.
+    NothingSent,
 }
 
 impl std::fmt::Display for EnrolmentError {
@@ -106,6 +113,7 @@ impl std::fmt::Display for EnrolmentError {
             Self::Matcher(error) => write!(f, "the speaker matcher failed: {error}"),
             Self::Store(error) => write!(f, "the voice store failed: {error}"),
             Self::Superseded => write!(f, "the voice was deleted or enrolled again meanwhile"),
+            Self::NothingSent => write!(f, "no recordings were sent"),
         }
     }
 }
@@ -116,6 +124,45 @@ impl From<PortError> for EnrolmentError {
     fn from(error: PortError) -> Self {
         Self::Matcher(error)
     }
+}
+
+/// Checks the recordings hold enough of every wake word and of the sentences.
+fn check_enough_recordings(
+    wake_words: &[String],
+    recordings: &[EnrolmentRecording],
+    requirements: EnrolmentRequirements,
+) -> Result<(), EnrolmentError> {
+    for wake_word in wake_words {
+        let have = recordings
+            .iter()
+            .filter(|recording| {
+                matches!(&recording.kind, RecordingKind::WakeWord(word) if word == wake_word)
+            })
+            .count();
+        if have < requirements.recordings_per_wake_word {
+            return Err(EnrolmentError::TooFewWakeWordRecordings {
+                wake_word: wake_word.clone(),
+                have,
+                need: requirements.recordings_per_wake_word,
+            });
+        }
+    }
+    let have = recordings
+        .iter()
+        .filter_map(|recording| match recording.kind {
+            RecordingKind::Sentence(id) => Some(id),
+            RecordingKind::WakeWord(_) => None,
+        })
+        .filter(|id| ENROLMENT_SENTENCES.iter().any(|(known, _)| known == id))
+        .collect::<BTreeSet<u32>>()
+        .len();
+    if have < requirements.sentence_recordings {
+        return Err(EnrolmentError::TooFewSentenceRecordings {
+            have,
+            need: requirements.sentence_recordings,
+        });
+    }
+    Ok(())
 }
 
 /// Makes voiceprints and tells people apart by them.
@@ -130,54 +177,66 @@ impl Enrolment {
         Self { store, matcher }
     }
 
-    /// Enrol a person. Checks the recordings are enough, makes the voiceprint
-    /// from all of them, and keeps both.
+    /// Enrol a person. The sent recordings are added to the kept ones: a
+    /// sent recording replaces the kept ones of the same wake word or
+    /// sentence. Checks the result holds enough, makes the voiceprint from all
+    /// of it, and keeps both. Nothing sent is refused. When the check fails,
+    /// the kept voice and its voiceprint are left as they are, and nothing is
+    /// begun, so a refused submit never supersedes one still being made.
+    /// `recorded_at` is the time the voice is recorded since when it was not
+    /// recorded before, or when the sent recordings cover every sentence and
+    /// every wake word (a full "Record again"). Not kept when the voice was
+    /// deleted, enrolled again, or changed meanwhile.
     pub async fn enrol(
         &self,
         person: &PersonId,
         wake_words: &[String],
         recordings: Vec<EnrolmentRecording>,
         requirements: EnrolmentRequirements,
+        recorded_at: Timestamp,
     ) -> Result<Voiceprint, EnrolmentError> {
-        for wake_word in wake_words {
-            let have = recordings
+        if recordings.is_empty() {
+            return Err(EnrolmentError::NothingSent);
+        }
+        let (based_on, kept) = match self
+            .store
+            .recordings_with_version(person)
+            .map_err(EnrolmentError::Store)?
+        {
+            Some((version, kept)) => (Some(version), kept),
+            None => (None, Vec::new()),
+        };
+        let restarts_date = ENROLMENT_SENTENCES.iter().all(|(index, _)| {
+            recordings
                 .iter()
-                .filter(|recording| {
-                    matches!(&recording.kind, RecordingKind::WakeWord(word) if word == wake_word)
-                })
-                .count();
-            if have < requirements.recordings_per_wake_word {
-                return Err(EnrolmentError::TooFewWakeWordRecordings {
-                    wake_word: wake_word.clone(),
-                    have,
-                    need: requirements.recordings_per_wake_word,
-                });
-            }
-        }
-        let have = recordings
-            .iter()
-            .filter_map(|recording| match recording.kind {
-                RecordingKind::Sentence(id) => Some(id),
-                RecordingKind::WakeWord(_) => None,
-            })
-            .filter(|id| ENROLMENT_SENTENCES.iter().any(|(known, _)| known == id))
-            .collect::<BTreeSet<u32>>()
-            .len();
-        if have < requirements.sentence_recordings {
-            return Err(EnrolmentError::TooFewSentenceRecordings {
-                have,
-                need: requirements.sentence_recordings,
-            });
-        }
+                .any(|sent| sent.kind == RecordingKind::Sentence(*index))
+        }) && wake_words.iter().all(|wake_word| {
+            recordings.iter().any(
+                |sent| matches!(&sent.kind, RecordingKind::WakeWord(word) if word == wake_word),
+            )
+        });
+        let mut merged: Vec<EnrolmentRecording> = kept
+            .into_iter()
+            .filter(|kept| !recordings.iter().any(|sent| sent.kind == kept.kind))
+            .collect();
+        merged.extend(recordings);
+        check_enough_recordings(wake_words, &merged, requirements)?;
         let attempt = self
             .store
             .begin_enrolment(person)
             .map_err(EnrolmentError::Store)?;
-        let voiceprint = self.make_voiceprint(person, &recordings).await?;
-        // Not kept when the voice was deleted or enrolled again meanwhile.
+        let voiceprint = self.make_voiceprint(person, &merged).await?;
         if !self
             .store
-            .save_enrolment(person, attempt, recordings, voiceprint.clone())
+            .save_enrolment(
+                person,
+                attempt,
+                based_on,
+                merged,
+                voiceprint.clone(),
+                recorded_at,
+                restarts_date,
+            )
             .map_err(EnrolmentError::Store)?
         {
             return Err(EnrolmentError::Superseded);

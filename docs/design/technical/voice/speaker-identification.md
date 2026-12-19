@@ -288,8 +288,8 @@ Assumed, needing a build to confirm:
   the saving.** The server then sends the state message, and the app asks
   for the new wake word alone.
 - `enrolment.delete` removes the person's voiceprint and recordings.
-- A new message from the server tells the person's own apps the state
-  of their voice. See [the state message](#the-state-message).
+- `enrolment.state` tells the person's own apps the state of their
+  voice. See [the state message](#the-state-message).
 - Only a signed-in person may use them, for their own voice.
 - The messages are in the protocol crate, in a file of their own. See
   [protocol](../server/protocol.md#enrolment).
@@ -303,8 +303,9 @@ Assumed, needing a build to confirm:
 
 ## The state message
 
-The building thread names the message. It is built in the package "Voice
-enrolment: what is recorded".
+The message is `enrolment.state`, built in the package "Voice enrolment:
+what is recorded". Since when the voice is recorded is kept in the table
+`recorded_voices`.
 
 - **It lists all that is recorded for a voice, in order:** first the
   sentences, each with its stable number and its text, then for each
@@ -317,7 +318,10 @@ enrolment: what is recorded".
   they record on. Recording once is then enough for every device.
 - **For each of them it says how many recordings are kept,** and which of
   them are still to record.
-- **It says since when the voice is recorded,** when it is.
+- **It says since when the voice is recorded,** when it is. A full
+  "Record again", a submit in which every part of the list is sent anew,
+  sets the date to that moment. Recordings of only an added wake word
+  leave it as it is. Deleting the voice removes it (decision 1834).
 - **The server sends it when the person's app connects,** and again after
   a submit, a delete and a change of the wake words or of the assistants
   of the person.
