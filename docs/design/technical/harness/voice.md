@@ -158,6 +158,13 @@ as a conversation of their own.
   providers.
 - Is there a limit to what one person, or one piece of background work,
   may use of the AI in a day, and who sets it?
+- After the first release, with spoken vendor turns: what happens when a
+  spoken vendor turn (a turn that Claude Code or Codex runs for the
+  assistant) is cut short? Our store keeps only what was heard; the
+  vendor keeps the whole answer. Options: (a) nothing in part 8 of
+  "Claude Code and Codex"; (b) the next turn's input starts with a note
+  of what was heard.
+  Suggested answer: (a) now, (b) when spoken vendor turns are built.
 - To research: which share of what a household says the fast path can
   handle. Home Assistant publishes no number. Only needed if the fast
   path is wanted.
