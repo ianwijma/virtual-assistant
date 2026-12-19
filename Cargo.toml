@@ -57,6 +57,7 @@ sha2 = "0.11.3"
 sherpa-onnx = "2.0.3"
 socket2 = "0.6.5"
 sonora = "0.3.0"
+tailscale = "0.7.1"
 tar = { version = "0.4.46", default-features = false }
 tauri = { version = "2.13.0", default-features = false }
 tempfile = "3.27.0"
