@@ -3,6 +3,14 @@
 Voice input and output: audio helpers, voice activity, speech to text, text to
 speech.
 
+## Model catalogue
+
+`models.toml` lists the models Heem downloads (speech to text, voice activity,
+the Piper voice, the speaker model): address, SHA-256, size, publisher and
+licence of each. `catalogue::catalogue_models()` reads it. To add or change a
+model, download the file once and pin its SHA-256 and byte count, and take the
+publisher and licence from the upstream page.
+
 ## Models for the tests
 
 Tests marked `#[ignore]` need models. They are not in git. Put them in a

@@ -4635,6 +4635,38 @@ removal_after_days: number | null, };
 
 export type UpdateRefused = { reason: string, };
 
+export type ModelKind = "speech_to_text" | "speech_gate" | "voice" | "speaker";
+
+export type ModelDownloadStage = { "type": "not_installed" } | { "type": "downloading", 
+/**
+ * How much of the download is done, 0 to 100.
+ */
+percent: number, } | { "type": "installed" } | { "type": "failed", 
+/**
+ * Why, in words for the admin.
+ */
+reason: string, };
+
+export type ModelState = { 
+/**
+ * The key of the model in the catalogue.
+ */
+model_key: string, model_kind: ModelKind, display_name: string, publisher_name: string, 
+/**
+ * The page the "by" link opens.
+ */
+publisher_link: string, licence_name: string, 
+/**
+ * The size of all its files together, in bytes.
+ */
+byte_count: number, stage: ModelDownloadStage, };
+
+export type ModelsList = Record<string, never>;
+
+export type ModelsDownload = Record<string, never>;
+
+export type ModelsStates = { models: Array<ModelState>, };
+
 /** The body of every message, by its `type`. */
 export type Messages = {
   "session.hello": Hello,
@@ -4923,4 +4955,7 @@ export type Messages = {
   "update.copy_removal.set": CopyRemovalSet,
   "update.copy_removal": CopyRemoval,
   "update.refused": UpdateRefused,
+  "models.list": ModelsList,
+  "models.download": ModelsDownload,
+  "models.states": ModelsStates,
 };

@@ -1,0 +1,83 @@
+# The models Heem downloads. One table per model, one or more download files.
+# Read by `src/catalogue.rs`, and by xtask for the licence list.
+# Checksums and sizes are of the bytes as downloaded. Licence and publisher
+# come from the upstream pages named in each entry's publisher_link.
+
+[[catalogue_models]]
+model_key = "moonshine-tiny-en-int8"
+model_kind = "speech_to_text"
+display_name = "Moonshine tiny, English"
+publisher_name = "Useful Sensors"
+publisher_link = "https://github.com/moonshine-ai/moonshine"
+licence_name = "MIT"
+copyright_lines = ["Copyright (c) 2024 Useful Sensors"]
+installed_path = "sherpa-onnx-moonshine-tiny-en-int8"
+
+[[catalogue_models.download_files]]
+source_address = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-int8.tar.bz2"
+download_sha256 = "d5fe6ec4334fef36255b2a4010412cad4c007e33103fec62fb5d17cad88086f2"
+byte_count = 107600538
+unpack = "tar_bz2"
+
+[[catalogue_models]]
+model_key = "silero-vad"
+model_kind = "speech_gate"
+display_name = "Silero voice activity detection"
+publisher_name = "Silero Team"
+publisher_link = "https://github.com/snakers4/silero-vad"
+licence_name = "MIT"
+copyright_lines = ["Copyright (c) 2020-present Silero Team"]
+installed_path = "silero_vad.onnx"
+
+[[catalogue_models.download_files]]
+source_address = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
+download_sha256 = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+byte_count = 643854
+unpack = "none"
+saved_as = "silero_vad.onnx"
+
+[[catalogue_models]]
+model_key = "piper-en-us-ljspeech-medium"
+model_kind = "voice"
+display_name = "Piper voice ljspeech (medium)"
+publisher_name = "Bryce Beattie"
+publisher_link = "https://brycebeattie.com/files/tts/"
+licence_name = "public-domain"
+licence_statement = "The publisher releases the LJSpeech medium and high Piper model files into the public domain."
+copyright_lines = []
+installed_path = "piper/en_US-ljspeech-medium.onnx"
+voice_id = "en_US-ljspeech-medium"
+
+[[catalogue_models.download_files]]
+source_address = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx"
+download_sha256 = "6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22"
+byte_count = 63531379
+unpack = "none"
+saved_as = "piper/en_US-ljspeech-medium.onnx"
+
+[[catalogue_models.download_files]]
+source_address = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx.json"
+download_sha256 = "141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860"
+byte_count = 4972
+unpack = "none"
+saved_as = "piper/en_US-ljspeech-medium.onnx.json"
+
+[[catalogue_models]]
+model_key = "3dspeaker-campplus-zh-en"
+model_kind = "speaker"
+display_name = "3D-Speaker CAM++, Chinese and English"
+publisher_name = "Tongyi Lab (ModelScope)"
+publisher_link = "https://www.modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced"
+licence_name = "Apache-2.0"
+# Upstream publishes no copyright notice (not in the ModelScope record, not in
+# the 3D-Speaker LICENSE). Apache-2.0 asks to keep existing notices, and there
+# is none to carry.
+copyright_lines = []
+installed_path = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
+
+[[catalogue_models.download_files]]
+source_address = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
+download_sha256 = "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b"
+byte_count = 28281165
+unpack = "none"
+saved_as = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
