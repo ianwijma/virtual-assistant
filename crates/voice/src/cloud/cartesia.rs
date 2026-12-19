@@ -131,7 +131,8 @@ fn speak_request(voice: &Voice, clause: &Clause) -> String {
 #[serde(tag = "type", rename_all = "snake_case")]
 enum ServerMessage {
     Chunk {
-        data: String,
+        #[serde(rename = "data")]
+        audio_base64: String,
     },
     Timestamps {
         word_timestamps: WordTimestamps,
@@ -173,9 +174,9 @@ impl SpokenClause {
             return Absorbed::Failed;
         };
         match message {
-            ServerMessage::Chunk { data } => self
+            ServerMessage::Chunk { audio_base64 } => self
                 .audio
-                .push_base64(&data)
+                .push_base64(&audio_base64)
                 .map_or(Absorbed::Failed, Absorbed::Frames),
             ServerMessage::Timestamps { word_timestamps } => {
                 self.words.extend(word_timestamps.words);
@@ -188,9 +189,13 @@ impl SpokenClause {
         }
     }
 
+    /// The last chunk. The word times are used only when every word was found
+    /// in the clause text; otherwise they are estimated.
     fn finish(self, clause: &Clause) -> SpeechChunk {
         let timings = timings_from_word_times(&clause.text, &self.words, &self.word_starts_seconds);
-        self.audio.finish(clause, Some(timings))
+        let complete = self.words.len() == self.word_starts_seconds.len()
+            && timings.words.len() == self.words.len();
+        self.audio.finish(clause, complete.then_some(timings))
     }
 }
 

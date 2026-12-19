@@ -221,8 +221,13 @@ impl SpokenClause {
         }
     }
 
+    /// The last chunk. The character times are used only when they cover the
+    /// whole clause text, one time for each character; when a piece of the
+    /// alignment is missing, the times are estimated instead.
     fn finish(self, clause: &Clause) -> SpeechChunk {
-        let timings = (!self.characters.is_empty()).then(|| {
+        let complete = self.characters.len() == self.character_start_times_ms.len()
+            && self.characters.concat().trim() == clause.text.trim();
+        let timings = complete.then(|| {
             timings_from_character_times(&self.characters, &self.character_start_times_ms)
         });
         self.audio.finish(clause, timings)

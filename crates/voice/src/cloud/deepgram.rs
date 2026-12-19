@@ -1,13 +1,13 @@
 //! `DeepgramSpeechToText`: Deepgram's live transcription over a websocket.
 
-use futures::SinkExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use futures::stream::{self, StreamExt};
+use futures::{Sink, SinkExt};
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_MS};
 use serde::Deserialize;
-use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::{Error as WebSocketError, Message};
 
 use super::websocket::connect;
 use super::{runtime, until_dropped};
@@ -67,7 +67,8 @@ impl SpeechToText for DeepgramSpeechToText {
         .await?;
         let (events_tx, events_rx) = unbounded::<SttEvent>();
         let (events_rx, dropped) = watch(events_rx);
-        runtime.spawn(listen(settings, audio, socket, events_tx, dropped));
+        let (sink, reader) = socket.split();
+        runtime.spawn(listen(settings, audio, sink, reader, events_tx, dropped));
         Ok(boxed(events_rx))
     }
 }
@@ -77,29 +78,39 @@ enum Heard {
     Frame(AudioFrame),
     AudioEnded,
     Server(Message),
-    SocketClosed,
+    /// The socket failed.
+    SocketFailed,
+    /// The socket ended without a close message.
+    SocketEnded,
 }
 
 /// Send the frames, read the transcripts and send events, until the socket
-/// closes or nobody listens any more.
-async fn listen(
+/// closes or nobody listens any more. A turn that has text is ended only when
+/// the server closes cleanly after the audio ended; a failed or early closed
+/// connection just ends the stream, without an end of turn.
+async fn listen<W, R>(
     settings: SttSettings,
     audio: Stream<'static, AudioFrame>,
-    socket: super::websocket::Socket,
+    mut sink: W,
+    reader: R,
     events: UnboundedSender<SttEvent>,
     mut dropped: OutputDropped,
-) {
-    let (mut sink, reader) = socket.split();
+) where
+    W: Sink<Message> + Unpin,
+    R: futures::Stream<Item = Result<Message, WebSocketError>> + Unpin,
+{
     let heard = stream::select(
         audio
             .map(Heard::Frame)
             .chain(stream::once(async { Heard::AudioEnded })),
         reader
-            .map(|message| message.map_or(Heard::SocketClosed, Heard::Server))
-            .chain(stream::once(async { Heard::SocketClosed })),
+            .map(|message| message.map_or(Heard::SocketFailed, Heard::Server))
+            .chain(stream::once(async { Heard::SocketEnded })),
     );
     let mut heard = Box::pin(heard);
     let mut turn = DeepgramTurn::new(settings.early_end_ms, settings.end_ms);
+    let mut audio_ended = false;
+    let mut drained = false;
 
     while let Some(next) = dropped.next_of(&mut heard).await {
         let turn_events = match next {
@@ -109,20 +120,27 @@ async fn listen(
                     .iter()
                     .flat_map(|sample| sample.to_le_bytes())
                     .collect();
-                if sink.send(Message::binary(bytes)).await.is_err() {
+                let sent = until_dropped(&mut dropped, sink.send(Message::binary(bytes))).await;
+                if !matches!(sent, Some(Ok(()))) {
                     break;
                 }
                 turn.on_frame_sent()
             }
             Heard::AudioEnded => {
+                audio_ended = true;
                 let close = Message::text(r#"{"type":"CloseStream"}"#);
-                if sink.send(close).await.is_err() {
+                let sent = until_dropped(&mut dropped, sink.send(close)).await;
+                if !matches!(sent, Some(Ok(()))) {
                     break;
                 }
                 Vec::new()
             }
             Heard::Server(Message::Text(text)) => turn.on_message(&parse_message(text.as_str())),
-            Heard::Server(Message::Close(_)) | Heard::SocketClosed => break,
+            Heard::Server(Message::Close(_)) | Heard::SocketEnded => {
+                drained = audio_ended;
+                break;
+            }
+            Heard::SocketFailed => break,
             Heard::Server(_) => Vec::new(),
         };
         for event in turn_events {
@@ -131,7 +149,7 @@ async fn listen(
             }
         }
     }
-    if !events.is_closed() {
+    if drained && !events.is_closed() {
         for event in turn.on_close() {
             let _ = events.unbounded_send(event);
         }
@@ -151,10 +169,16 @@ pub(super) enum ServerMessage {
     Other,
 }
 
+/// Only the type, read first: the other fields differ by type (`channel` is
+/// an object in `Results` and an array in `SpeechStarted`).
 #[derive(Deserialize)]
-struct RawMessage {
+struct RawKind {
     #[serde(rename = "type", default)]
     kind: String,
+}
+
+#[derive(Deserialize)]
+struct RawResults {
     #[serde(default)]
     is_final: bool,
     #[serde(default)]
@@ -176,20 +200,25 @@ struct RawAlternative {
 
 /// Read one text message of the server.
 pub(super) fn parse_message(text: &str) -> ServerMessage {
-    let Ok(raw) = serde_json::from_str::<RawMessage>(text) else {
+    let Ok(raw) = serde_json::from_str::<RawKind>(text) else {
         return ServerMessage::Other;
     };
     match raw.kind.as_str() {
         "SpeechStarted" => ServerMessage::SpeechStarted,
-        "Results" => ServerMessage::Results {
-            transcript: raw
-                .channel
-                .and_then(|channel| channel.alternatives.into_iter().next())
-                .map(|alternative| alternative.transcript.trim().to_string())
-                .unwrap_or_default(),
-            is_final: raw.is_final,
-            speech_final: raw.speech_final,
-        },
+        "Results" => {
+            let Ok(results) = serde_json::from_str::<RawResults>(text) else {
+                return ServerMessage::Other;
+            };
+            ServerMessage::Results {
+                transcript: results
+                    .channel
+                    .and_then(|channel| channel.alternatives.into_iter().next())
+                    .map(|alternative| alternative.transcript.trim().to_string())
+                    .unwrap_or_default(),
+                is_final: results.is_final,
+                speech_final: results.speech_final,
+            }
+        }
         _ => ServerMessage::Other,
     }
 }
@@ -219,7 +248,10 @@ impl DeepgramTurn {
     pub(super) fn on_message(&mut self, message: &ServerMessage) -> Vec<SttEvent> {
         let mut events = Vec::new();
         match message {
-            ServerMessage::SpeechStarted => self.start_turn(&mut events),
+            ServerMessage::SpeechStarted => {
+                self.start_turn(&mut events);
+                self.resume_turn(&mut events);
+            }
             ServerMessage::Results {
                 transcript,
                 is_final,
@@ -227,11 +259,7 @@ impl DeepgramTurn {
             } => {
                 if !transcript.is_empty() {
                     self.start_turn(&mut events);
-                    if self.early_end_reported {
-                        self.early_end_reported = false;
-                        self.frames_since_early_end = 0;
-                        events.push(SttEvent::TurnResumed);
-                    }
+                    self.resume_turn(&mut events);
                     if *is_final {
                         if !self.committed.is_empty() {
                             self.committed.push(' ');
@@ -269,7 +297,7 @@ impl DeepgramTurn {
         self.end_turn().into_iter().collect()
     }
 
-    /// The audio or the socket ended.
+    /// The server closed the socket cleanly after the audio ended.
     pub(super) fn on_close(&mut self) -> Vec<SttEvent> {
         self.end_turn().into_iter().collect()
     }
@@ -278,6 +306,16 @@ impl DeepgramTurn {
         if !self.in_turn {
             self.in_turn = true;
             events.push(SttEvent::SpeechStarted);
+        }
+    }
+
+    /// Speech after an early end: the person went on, and the pause counts
+    /// again from the next early end.
+    fn resume_turn(&mut self, events: &mut Vec<SttEvent>) {
+        if self.early_end_reported {
+            self.early_end_reported = false;
+            self.frames_since_early_end = 0;
+            events.push(SttEvent::TurnResumed);
         }
     }
 
@@ -394,6 +432,85 @@ mod tests {
         assert_eq!(
             parse_message(r#"{"type":"Metadata"}"#),
             ServerMessage::Other
+        );
+    }
+
+    #[test]
+    fn a_real_speech_started_message_is_read() {
+        let json = r#"{"type":"SpeechStarted","channel":[0,1],"timestamp":1.24}"#;
+        assert_eq!(parse_message(json), ServerMessage::SpeechStarted);
+    }
+
+    #[test]
+    fn speech_after_an_early_end_resets_the_pause() {
+        let mut turn = DeepgramTurn::new(300, 800);
+        turn.on_message(&results("one", true, true));
+        for _ in 0..20 {
+            assert!(turn.on_frame_sent().is_empty());
+        }
+        assert_eq!(
+            turn.on_message(&ServerMessage::SpeechStarted),
+            vec![SttEvent::TurnResumed]
+        );
+        for _ in 0..30 {
+            assert!(turn.on_frame_sent().is_empty());
+        }
+    }
+
+    /// Runs the listening loop on `server` messages, with no audio, and gives
+    /// the events.
+    fn listen_to(server: Vec<Result<Message, WebSocketError>>) -> Vec<SttEvent> {
+        let (sink, _sent) = unbounded::<Message>();
+        let (events_tx, events_rx) = unbounded::<SttEvent>();
+        let (events_rx, dropped) = watch(events_rx);
+        let settings = SttSettings {
+            language: "en".to_string(),
+            early_end_ms: 300,
+            end_ms: 800,
+        };
+        futures::executor::block_on(async move {
+            listen(
+                settings,
+                boxed(stream::empty()),
+                sink,
+                stream::iter(server),
+                events_tx,
+                dropped,
+            )
+            .await;
+            events_rx.collect().await
+        })
+    }
+
+    fn final_words(words: &str) -> Result<Message, WebSocketError> {
+        Ok(Message::text(format!(
+            r#"{{"type":"Results","is_final":true,"speech_final":true,
+            "channel":{{"alternatives":[{{"transcript":"{words}"}}]}}}}"#
+        )))
+    }
+
+    #[test]
+    fn a_dropped_connection_gives_no_end_of_turn() {
+        let events = listen_to(vec![
+            final_words("hello there"),
+            Err(WebSocketError::AlreadyClosed),
+        ]);
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, SttEvent::EndOfTurn { .. })),
+            "{events:?}"
+        );
+    }
+
+    #[test]
+    fn a_clean_close_after_the_audio_ends_the_turn() {
+        let events = listen_to(vec![final_words("hello there"), Ok(Message::Close(None))]);
+        assert_eq!(
+            events.last(),
+            Some(&SttEvent::EndOfTurn {
+                text: text("hello there")
+            })
         );
     }
 
