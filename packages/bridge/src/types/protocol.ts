@@ -4617,6 +4617,18 @@ export type DatabaseCopiesList = Record<string, never>;
 
 export type DatabaseCopies = { copies: Array<DatabaseCopy>, };
 
+export type CopyRemovalGet = Record<string, never>;
+
+export type CopyRemovalSet = { removal_after_days: number | null, };
+
+export type CopyRemoval = { 
+/**
+ * Days after which a copy is removed. `null`: copies are never removed.
+ */
+removal_after_days: number | null, };
+
+export type UpdateRefused = { reason: string, };
+
 /** The body of every message, by its `type`. */
 export type Messages = {
   "session.hello": Hello,
@@ -4900,4 +4912,8 @@ export type Messages = {
   "vendor_tools.refused": VendorToolRefused,
   "update.database_copies.list": DatabaseCopiesList,
   "update.database_copies": DatabaseCopies,
+  "update.copy_removal.get": CopyRemovalGet,
+  "update.copy_removal.set": CopyRemovalSet,
+  "update.copy_removal": CopyRemoval,
+  "update.refused": UpdateRefused,
 };

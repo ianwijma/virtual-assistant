@@ -52,7 +52,7 @@ use crate::settings::SqliteSettingStore;
 use crate::settings::{DeviceAccessOwners, SettingsService};
 use crate::summoning::{SqliteSummoningLog, Summoner};
 use crate::timers::{TableCopyHolders, TimerService, TimersEventLog};
-use crate::update::{MemoryUpdateStateStore, UpdateService};
+use crate::update::{SqliteUpdateStateStore, UpdateService};
 use crate::vault::Vault;
 use crate::vendor_tools::VendorTools;
 use crate::vendor_tools::install::HttpReleaseSource;
@@ -349,13 +349,12 @@ impl AppState {
             config.data_dir.clone(),
         ));
         let update = Arc::new(UpdateService::new(
-            config.update_releases_url.clone(),
-            config.update_public_key.clone(),
-            Arc::new(MemoryUpdateStateStore::new()),
+            &config,
+            Arc::new(SqliteUpdateStateStore::new(database.clone())),
             notifications.clone(),
             identity.clone(),
             connections.clone(),
-            config.data_dir.clone(),
+            clock.clone(),
         ));
         let summoning_log = Arc::new(SqliteSummoningLog::new(database.clone()));
         let summoner = Arc::new(Mutex::new(build_summoner(

@@ -6,9 +6,9 @@
 //! (`HEEM_UPDATE_PUBLIC_KEY`). Without both, update checking is off. The check
 //! runs once at start; there is no timer yet.
 //!
-//! What the service remembers (the skipped version, which notice offers which
-//! version) is in memory for now, behind [`UpdateStateStore`]. The install
-//! itself is an [`Installer`], set by the part that unpacks and switches
+//! What the service remembers (the skipped versions, which notice offers which
+//! version, how long database copies are kept) is in tables of its own, behind
+//! [`UpdateStateStore`]. The install itself is an [`Installer`], set by the part that unpacks and switches
 //! programs; until one is set an accepted update is refused with a notice.
 
 pub mod copies;
@@ -24,7 +24,7 @@ pub mod version;
 use std::sync::Arc;
 
 pub use service::{Installer, UpdateService};
-pub use store::{MemoryUpdateStateStore, UpdateStateStore};
+pub use store::{SqliteUpdateStateStore, UpdateStateStore};
 use tokio::sync::Notify;
 
 use crate::bootstrap::AppState;

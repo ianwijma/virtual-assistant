@@ -77,6 +77,30 @@ pub fn list_copies(data_dir: &Path) -> Vec<DatabaseCopy> {
     copies
 }
 
+const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+
+/// Remove the copies made more than `removal_after_days` days before `now`.
+/// Nothing is removed when it is `None`. Only files whose names are a copy's
+/// are touched. Returns how many were removed.
+pub fn remove_expired(data_dir: &Path, now: Timestamp, removal_after_days: Option<u16>) -> usize {
+    let Some(days) = removal_after_days else {
+        return 0;
+    };
+    let limit = now.0 - i64::from(days) * DAY_MS;
+    let mut removed = 0;
+    for copy in list_copies(data_dir) {
+        if copy.made_at.0 >= limit {
+            continue;
+        }
+        let path = copies_dir(data_dir).join(&copy.file_name);
+        match std::fs::remove_file(&path) {
+            Ok(()) => removed += 1,
+            Err(error) => tracing::warn!("cannot remove {}: {error}", path.display()),
+        }
+    }
+    removed
+}
+
 /// The version and the time in a copy's file name.
 fn parse_copy_name(file_name: &str) -> Option<(String, Timestamp)> {
     let stem = file_name.strip_prefix("heem-")?.strip_suffix(".db")?;
@@ -103,5 +127,34 @@ mod tests {
         assert_eq!(made_at, Timestamp(1_797_675_010_000));
         assert!(parse_copy_name("heem-0.1.0-notatime.db").is_none());
         assert!(parse_copy_name("other.db").is_none());
+    }
+
+    #[test]
+    fn expired_copies_are_removed_only_when_the_setting_is_on() {
+        let folder = tempfile::tempdir().unwrap();
+        let now = Timestamp(1_797_675_010_000);
+        let made = |days: i64, version: &str| {
+            let moment = jiff::Timestamp::from_millisecond(now.0 - days * DAY_MS).unwrap();
+            let stamp = moment
+                .to_zoned(TimeZone::UTC)
+                .strftime(NAME_TIME_FORMAT)
+                .to_string();
+            let name = format!("heem-{version}-{stamp}.db");
+            std::fs::create_dir_all(copies_dir(folder.path())).unwrap();
+            std::fs::write(copies_dir(folder.path()).join(&name), b"copy").unwrap();
+            name
+        };
+        let old = made(100, "0.1.0");
+        let recent = made(10, "0.2.0");
+        let foreign = copies_dir(folder.path()).join("notes.txt");
+        std::fs::write(&foreign, b"mine").unwrap();
+
+        assert_eq!(remove_expired(folder.path(), now, None), 0);
+        assert!(copies_dir(folder.path()).join(&old).exists());
+
+        assert_eq!(remove_expired(folder.path(), now, Some(90)), 1);
+        assert!(!copies_dir(folder.path()).join(&old).exists());
+        assert!(copies_dir(folder.path()).join(&recent).exists());
+        assert!(foreign.exists());
     }
 }

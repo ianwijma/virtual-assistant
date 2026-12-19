@@ -41,3 +41,49 @@ pub struct DatabaseCopies {
 impl Message for DatabaseCopies {
     const TYPE: &'static str = "update.database_copies";
 }
+
+/// The days after which a database copy is removed, as they may be chosen.
+pub const COPY_REMOVAL_CHOICES_DAYS: [u16; 4] = [30, 90, 180, 365];
+
+/// Admin to server: how long are database copies kept?
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct CopyRemovalGet {}
+
+impl Message for CopyRemovalGet {
+    const TYPE: &'static str = "update.copy_removal.get";
+}
+
+/// Admin to server: choose how long database copies are kept. The days are
+/// 30, 90, 180 or 365, or `null` to keep them for ever. Any other value is
+/// refused with `update.refused`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct CopyRemovalSet {
+    pub removal_after_days: Option<u16>,
+}
+
+impl Message for CopyRemovalSet {
+    const TYPE: &'static str = "update.copy_removal.set";
+}
+
+/// Server to admin: how long database copies are kept now. 90 days until an
+/// admin chooses otherwise.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct CopyRemoval {
+    /// Days after which a copy is removed. `null`: copies are never removed.
+    pub removal_after_days: Option<u16>,
+}
+
+impl Message for CopyRemoval {
+    const TYPE: &'static str = "update.copy_removal";
+}
+
+/// Server to admin: an update request was not carried out.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct UpdateRefused {
+    pub reason: String,
+}
+
+impl Message for UpdateRefused {
+    const TYPE: &'static str = "update.refused";
+}

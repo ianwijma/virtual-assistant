@@ -543,6 +543,10 @@ pub fn protocol_ts() -> String {
     o.plain::<update::DatabaseCopy>();
     o.message::<update::DatabaseCopiesList>();
     o.message::<update::DatabaseCopies>();
+    o.message::<update::CopyRemovalGet>();
+    o.message::<update::CopyRemovalSet>();
+    o.message::<update::CopyRemoval>();
+    o.message::<update::UpdateRefused>();
     // Add new types here. A message body uses `o.message`, so it also joins `Messages`.
     o.finish()
 }

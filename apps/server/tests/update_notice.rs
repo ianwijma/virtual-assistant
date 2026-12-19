@@ -19,10 +19,12 @@ use heem_protocol::people::Role;
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::DeviceForm;
-use heem_protocol::update::{DatabaseCopies, DatabaseCopiesList};
-use heem_server::update::Installer;
+use heem_protocol::update::{
+    CopyRemoval, CopyRemovalGet, CopyRemovalSet, DatabaseCopies, DatabaseCopiesList, UpdateRefused,
+};
 use heem_server::update::copies::make_copy;
 use heem_server::update::running_version;
+use heem_server::update::{Installer, SqliteUpdateStateStore, UpdateStateStore};
 use heem_server::{AppState, RunningServer, ServerConfig, start};
 
 const MEMBER_EMAIL: &str = "member@example.org";
@@ -162,6 +164,86 @@ async fn database_copies_listed_for_admin_refused_for_member() {
     let (denied, envelope) = member.expect::<PermissionDenied>().await;
     assert_eq!(envelope.re, Some(id));
     assert!(!denied.reason.is_empty());
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn skipped_version_stays_skipped_after_restart() {
+    let folder = tempfile::tempdir().unwrap();
+    let feed = UpdateFeed::start().await;
+    feed.add_release("9.0.0-rc.1", b"first candidate");
+    let server = start_with_feed(folder.path(), &feed).await;
+    let (mut admin, member) = admin_and_member(&server).await;
+
+    server.state.update.check().await.unwrap();
+    let (notice, _) = admin.expect::<NotificationDelivered>().await;
+    admin
+        .send(&NotificationActed {
+            notification_id: notice.notification.notification_id,
+            action: NotificationAction::SkipVersion,
+        })
+        .await;
+    // The server answers in order: the skip is done when the pong comes.
+    admin.send(&Ping {}).await;
+    admin.expect::<Pong>().await;
+    drop((admin, member));
+    server.shutdown().await;
+
+    let server = start_with_feed(folder.path(), &feed).await;
+    let notices = || {
+        server
+            .state
+            .notifications
+            .ids_where(|n| n.kind == NotificationKind::UpdateNotice)
+            .len()
+    };
+    let before = notices();
+    server.state.update.check().await.unwrap();
+    assert_eq!(notices(), before);
+    let store = SqliteUpdateStateStore::new(server.state.database.clone());
+    assert_eq!(
+        store.ignored_version().unwrap().as_deref(),
+        Some("9.0.0-rc.1")
+    );
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn copy_removal_set_by_admin_refused_for_member() {
+    let folder = tempfile::tempdir().unwrap();
+    let feed = UpdateFeed::start().await;
+    let server = start_with_feed(folder.path(), &feed).await;
+    let (mut admin, mut member) = admin_and_member(&server).await;
+
+    let by_default: CopyRemoval = admin.ask(&CopyRemovalGet {}).await;
+    assert_eq!(by_default.removal_after_days, Some(90));
+    let set: CopyRemoval = admin
+        .ask(&CopyRemovalSet {
+            removal_after_days: Some(30),
+        })
+        .await;
+    assert_eq!(set.removal_after_days, Some(30));
+    let read: CopyRemoval = admin.ask(&CopyRemovalGet {}).await;
+    assert_eq!(read.removal_after_days, Some(30));
+
+    admin
+        .send(&CopyRemovalSet {
+            removal_after_days: Some(45),
+        })
+        .await;
+    admin.expect::<UpdateRefused>().await;
+
+    let id = member
+        .send(&CopyRemovalSet {
+            removal_after_days: Some(180),
+        })
+        .await;
+    let (_, envelope) = member.expect::<PermissionDenied>().await;
+    assert_eq!(envelope.re, Some(id));
+    let read: CopyRemoval = admin.ask(&CopyRemovalGet {}).await;
+    assert_eq!(read.removal_after_days, Some(30));
 
     server.shutdown().await;
 }

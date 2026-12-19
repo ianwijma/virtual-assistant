@@ -242,6 +242,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         spawn_approval_reminder_ticks(state.clone()),
         spawn_clipboard_expiry(state.clone()),
         spawn_update_check(state.clone()),
+        spawn_database_copy_removal(state.clone()),
         speech_reloads,
     ];
     complete_owed_approval_follow_ups(&state).await;
@@ -347,6 +348,21 @@ fn spawn_update_check(state: AppState) -> JoinHandle<()> {
     tokio::spawn(async move {
         if let Err(error) = state.update.check().await {
             tracing::error!("cannot check for an update: {error}");
+        }
+    })
+}
+
+/// Every hour: remove the database copies that are older than the admins chose.
+fn spawn_database_copy_removal(state: AppState) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(60 * 60));
+        loop {
+            interval.tick().await;
+            match state.update.remove_expired_copies() {
+                Ok(0) => {}
+                Ok(removed) => tracing::info!("removed {removed} old database copies"),
+                Err(error) => tracing::error!("cannot remove old database copies: {error}"),
+            }
         }
     })
 }

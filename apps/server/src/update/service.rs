@@ -4,21 +4,26 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use heem_core::ports::PortError;
+use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Role};
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationId, NotificationKind, NotificationOwner,
 };
 use heem_protocol::permission::PermissionDenied;
-use heem_protocol::update::{DatabaseCopies, DatabaseCopiesList};
+use heem_protocol::update::{
+    COPY_REMOVAL_CHOICES_DAYS, CopyRemoval, CopyRemovalGet, CopyRemovalSet, DatabaseCopies,
+    DatabaseCopiesList, UpdateRefused,
+};
 use heem_protocol::{Envelope, Message, MessageIds};
 
-use super::copies::list_copies;
+use super::copies::{list_copies, remove_expired};
 use super::layout::rolled_back_path;
 use super::releases::{Release, ReleaseFeed};
 use super::running_version;
 use super::signature::verify_archive;
 use super::store::UpdateStateStore;
 use super::version::Version;
+use crate::bootstrap::ServerConfig;
 use crate::connection::{ConnectionId, Registry};
 use crate::identity::Identity;
 use crate::notifications::NotificationService;
@@ -42,6 +47,7 @@ pub struct UpdateService {
     identity: Identity,
     registry: Arc<Registry>,
     data_dir: PathBuf,
+    clock: Arc<dyn Clock>,
     installer: OnceLock<Arc<dyn Installer>>,
     ids: Mutex<MessageIds>,
     /// Held while the check posts notices, so two checks do not post twice.
@@ -52,17 +58,17 @@ pub struct UpdateService {
 
 impl UpdateService {
     pub fn new(
-        releases_url: Option<String>,
-        public_key: Option<String>,
+        config: &ServerConfig,
         store: Arc<dyn UpdateStateStore>,
         notifications: Arc<NotificationService>,
         identity: Identity,
         registry: Arc<Registry>,
-        data_dir: PathBuf,
+        clock: Arc<dyn Clock>,
     ) -> Self {
+        let data_dir = config.data_dir.clone();
         Self {
-            releases_url,
-            public_key,
+            releases_url: config.update_releases_url.clone(),
+            public_key: config.update_public_key.clone(),
             http: reqwest::Client::builder()
                 .user_agent("heem-server")
                 .build()
@@ -72,6 +78,7 @@ impl UpdateService {
             identity,
             registry,
             data_dir,
+            clock,
             installer: OnceLock::new(),
             ids: Mutex::new(MessageIds::new()),
             check_lock: tokio::sync::Mutex::new(()),
@@ -114,10 +121,10 @@ impl UpdateService {
         if running.is_some_and(|running| newest.version <= running) {
             return Ok(());
         }
-        if self.store.ignored_version().as_deref() == Some(version_text.as_str()) {
+        if self.store.ignored_version()?.as_deref() == Some(version_text.as_str()) {
             return Ok(());
         }
-        let announced = self.notice_ids_of(&version_text);
+        let announced = self.notice_ids_of(&version_text)?;
         let admins =
             self.identity.list_people()?.into_iter().filter(|person| {
                 person.role == heem_protocol::people::Role::Admin && !person.removed
@@ -135,14 +142,14 @@ impl UpdateService {
                 continue;
             }
             let id = self.notifications.post_update_notice(
-                admin.id,
+                admin.id.clone(),
                 &format!("Heem {version_text} is ready"),
                 &format!(
                     "Accept to install it, or skip this version. You run {}.",
                     running_version()
                 ),
             );
-            self.store.link_notice(&id, &version_text);
+            self.store.link_notice(&id, &version_text, &admin.id)?;
         }
         Ok(())
     }
@@ -180,21 +187,31 @@ impl UpdateService {
     }
 
     /// The update notices of a version, in any state.
-    fn notice_ids_of(&self, version: &str) -> Vec<NotificationId> {
-        self.notifications
+    fn notice_ids_of(&self, version: &str) -> Result<Vec<NotificationId>, PortError> {
+        let mut ids = Vec::new();
+        for id in self
+            .notifications
             .ids_where(|n| n.kind == NotificationKind::UpdateNotice)
-            .into_iter()
-            .filter(|id| self.store.notice_version(id).as_deref() == Some(version))
-            .collect()
+        {
+            if self.store.notice_version(&id)?.as_deref() == Some(version) {
+                ids.push(id);
+            }
+        }
+        Ok(ids)
     }
 
     /// Skip the version a notice offers, and look again for a newer one.
-    async fn skip(&self, notification_id: &NotificationId) -> Result<(), PortError> {
-        let Some(version) = self.store.notice_version(notification_id) else {
+    async fn skip(
+        &self,
+        notification_id: &NotificationId,
+        skipped_by: Option<&heem_protocol::ids::PersonId>,
+    ) -> Result<(), PortError> {
+        let Some(version) = self.store.notice_version(notification_id)? else {
             return Ok(());
         };
-        self.store.set_ignored_version(&version);
-        self.settle_notices(&version, "Skipped");
+        self.store
+            .skip_version(&version, skipped_by, self.clock.now())?;
+        self.settle_notices(&version, "Skipped")?;
         self.check().await
     }
 
@@ -206,7 +223,7 @@ impl UpdateService {
         notification_id: &NotificationId,
         accepted_by: Option<heem_protocol::ids::PersonId>,
     ) {
-        let Some(version) = self.store.notice_version(notification_id) else {
+        let Ok(Some(version)) = self.store.notice_version(notification_id) else {
             return;
         };
         {
@@ -258,17 +275,18 @@ impl UpdateService {
         let signature_text = String::from_utf8(signature_bytes)
             .map_err(|_| PortError::other("the release signature is not text"))?;
         verify_archive(public_key, &archive_bytes, &signature_text)?;
-        self.settle_notices(version, "Accepted");
+        self.settle_notices(version, "Accepted")?;
         installer.apply(version, archive_bytes).await
     }
 
     /// Settle every notice of a version, so no admin answers it again.
-    fn settle_notices(&self, version: &str, outcome: &str) {
-        for id in self.notice_ids_of(version) {
+    fn settle_notices(&self, version: &str, outcome: &str) -> Result<(), PortError> {
+        for id in self.notice_ids_of(version)? {
             if let Err(error) = self.notifications.settle_item(&id, outcome, false) {
                 tracing::warn!("cannot settle an update notice: {error}");
             }
         }
+        Ok(())
     }
 
     /// An action on an update notice. Returns false when the message is not
@@ -286,7 +304,7 @@ impl UpdateService {
         if !matches!(
             acted.action,
             NotificationAction::Accept | NotificationAction::SkipVersion
-        ) || self.store.notice_version(&acted.notification_id).is_none()
+        ) || self.store.notice_version(&acted.notification_id)?.is_none()
         {
             return Ok(false);
         }
@@ -304,7 +322,10 @@ impl UpdateService {
         }
         match acted.action {
             NotificationAction::Accept => self.accept(&acted.notification_id, actor.person.clone()),
-            _ => self.skip(&acted.notification_id).await?,
+            _ => {
+                self.skip(&acted.notification_id, actor.person.as_ref())
+                    .await?
+            }
         }
         Ok(true)
     }
@@ -316,11 +337,52 @@ impl UpdateService {
         connection: ConnectionId,
         envelope: &Envelope,
     ) -> Result<bool, PortError> {
-        if envelope.kind != DatabaseCopiesList::TYPE {
+        if ![
+            DatabaseCopiesList::TYPE,
+            CopyRemovalGet::TYPE,
+            CopyRemovalSet::TYPE,
+        ]
+        .contains(&envelope.kind.as_str())
+        {
             return Ok(false);
         }
         if actor.role != Some(Role::Admin) {
             self.deny(connection, envelope, "only an admin may manage updates");
+            return Ok(true);
+        }
+        if envelope.kind == CopyRemovalGet::TYPE {
+            let removal_after_days = self.store.copy_removal_after_days()?;
+            self.reply(connection, envelope, &CopyRemoval { removal_after_days });
+            return Ok(true);
+        }
+        if envelope.kind == CopyRemovalSet::TYPE {
+            let Some(Ok(set)) = envelope.decode::<CopyRemovalSet>() else {
+                self.refuse(connection, envelope, "the days are not a number");
+                return Ok(true);
+            };
+            if set
+                .removal_after_days
+                .is_some_and(|days| !COPY_REMOVAL_CHOICES_DAYS.contains(&days))
+            {
+                self.refuse(
+                    connection,
+                    envelope,
+                    "copies are removed after 30, 90, 180 or 365 days, or never",
+                );
+                return Ok(true);
+            }
+            self.store.set_copy_removal_after_days(
+                set.removal_after_days,
+                actor.person.as_ref(),
+                self.clock.now(),
+            )?;
+            self.reply(
+                connection,
+                envelope,
+                &CopyRemoval {
+                    removal_after_days: set.removal_after_days,
+                },
+            );
             return Ok(true);
         }
         if envelope
@@ -337,6 +399,22 @@ impl UpdateService {
             },
         );
         Ok(true)
+    }
+
+    /// Remove the database copies that are older than the admins chose.
+    pub fn remove_expired_copies(&self) -> Result<usize, PortError> {
+        let days = self.store.copy_removal_after_days()?;
+        Ok(remove_expired(&self.data_dir, self.clock.now(), days))
+    }
+
+    fn refuse(&self, connection: ConnectionId, envelope: &Envelope, reason: &str) {
+        self.reply(
+            connection,
+            envelope,
+            &UpdateRefused {
+                reason: reason.to_string(),
+            },
+        );
     }
 
     fn deny(&self, connection: ConnectionId, envelope: &Envelope, reason: &str) {
