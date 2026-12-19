@@ -111,6 +111,13 @@ impl fmt::Display for StartError {
 
 impl std::error::Error for StartError {}
 
+/// The stores and services are set up on the database: their errors are its.
+impl From<heem_core::ports::PortError> for StartError {
+    fn from(error: heem_core::ports::PortError) -> Self {
+        Self::Database(error.to_string())
+    }
+}
+
 /// A server that is running. Stop it with [`RunningServer::shutdown`].
 pub struct RunningServer {
     /// The address the HTTPS listener is bound to (the real port when 0 was asked).
@@ -159,6 +166,10 @@ impl RunningServer {
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
+        // The vendor tools' processes end, and the tool server lets its
+        // loopback port go.
+        self.state.vendor_turns.close_all().await;
+        self.state.tool_server.shutdown().await;
     }
 }
 
@@ -187,7 +198,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         &identity.ca_certificate_fingerprint,
         https_addr,
     )
-    .map_err(|e| StartError::Database(e.to_string()))?;
+    .await?;
 
     load_notification_settings(&state);
     load_voice_settings(&state);
