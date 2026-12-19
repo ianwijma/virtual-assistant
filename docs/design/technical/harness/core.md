@@ -208,4 +208,11 @@ silence follows a false interruption the answer goes on. The numbers
 
 ## Open questions
 
-None at the moment.
+- In the package "Claude Code and Codex", part 8: what does a vendor
+  turn (a turn that Claude Code or Codex runs for the assistant) store
+  in our conversation? Options: (a) the person's line and the final
+  answer only; (b) also the tool calls with their arguments and
+  results, reported by the tool server to the turn, as our own loop
+  does.
+  Suggested answer: (a); (b) when a history view needs it. (To
+  confirm.)

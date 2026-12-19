@@ -176,3 +176,18 @@ never kept for the new provider.
   said nothing about signing out and removing.
   Reading: sign out and remove come later, in small pull requests of
   their own. (To confirm.)
+- In the package "Claude Code and Codex", part 8: do Claude Code and
+  Codex appear on the admin AI providers page? Today the server lists
+  only OpenRouter and Ollama, so an admin cannot pick them. Options: (a)
+  list them in part 8, in a small pull request of its own: "set up"
+  means installed and signed in, and the models are a fixed list pinned
+  with the tool version (Claude Code `sonnet, opus, haiku`; Codex
+  `gpt-5-codex, gpt-5`, as in the admin fake); (b) as (a), but Codex's
+  models are asked from the tool (`model/list`); (c) later, with the AI
+  tools page.
+  Suggested answer: (a). (To confirm.)
+- What does the person hear when the tool is not installed or not signed
+  in? Options: (a) the usual "Sorry, something went wrong." plus a line
+  in the admin log, as for an unset provider today; (b) a specific
+  sentence, such as "Claude is not signed in on the server."
+  Suggested answer: (a). (To confirm.)

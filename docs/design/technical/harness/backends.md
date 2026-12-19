@@ -214,3 +214,33 @@ stable enough to follow.
 - To research: how a local model on a small box fares with our own
   loop, and whether Ollama keeps the start of a prompt ready between
   requests. Measured in the package "Ollama provider".
+- In the package "Claude Code and Codex", part 8 (a vendor turn is a
+  turn that Claude Code or Codex runs for the assistant, with our tools
+  served to it): what happens when a tool in a vendor turn needs an
+  approval? Decision 1225 lets the loop make "one more request without
+  tools", which a vendor loop cannot do. Options: (a) the tool server
+  asks the approval through the turn (card, waiting call stored,
+  decision 990) and answers "approval asked: tell the person and stop";
+  the vendor ends in its own words, and the settled answer starts a new
+  vendor turn that runs the waiting tool first; (b) for now, an error
+  result ("cannot ask an approval yet"), and (a) later; (c) (a), then
+  interrupt the vendor turn and say a fixed sentence.
+  Suggested answer: (b) in part 8, (a) in a pull request of its own
+  after it. (To confirm.)
+- What does a vendor turn store in our conversation? Options: (a) the
+  person's line and the final answer only; (b) also the tool calls with
+  their arguments and results, reported by the tool server to the turn,
+  as our own loop does.
+  Suggested answer: (a); (b) when a history view needs it. (To
+  confirm.)
+- What does a conversation start with when it has no vendor session (the
+  provider changed mid-conversation, the session was lost, or a resume
+  failed)? Options: (a) empty; (b) the first turn's input starts with
+  our stored conversation as a plain transcript.
+  Suggested answer: (b). (To confirm.)
+- After the first release, with spoken vendor turns: what happens when a
+  spoken vendor turn is cut short? Our store keeps only what was heard;
+  the vendor keeps the whole answer. Options: (a) nothing in part 8 of
+  "Claude Code and Codex"; (b) the next turn's input starts with a note
+  of what was heard.
+  Suggested answer: (a) now, (b) when spoken vendor turns are built.

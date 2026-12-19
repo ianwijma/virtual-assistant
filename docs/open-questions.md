@@ -103,6 +103,48 @@ the owner.
    Reading: sign out and remove come later, in small pull requests of
    their own.
    [admin panel] [ai providers]
+4. In the package "Claude Code and Codex", part 8 (a vendor turn: a turn
+   that Claude Code or Codex runs for the assistant, with our tools
+   served to it): what happens when a tool in a vendor turn needs an
+   approval? Decision 1225 lets the loop make "one more request without
+   tools", which a vendor loop cannot do. Options: (a) the tool server
+   asks the approval through the turn (card, waiting call stored,
+   decision 990) and answers "approval asked: tell the person and
+   stop"; the vendor ends in its own words, and the settled answer
+   starts a new vendor turn that runs the waiting tool first; (b) for
+   now, an error result ("cannot ask an approval yet"), and (a) later;
+   (c) (a), then interrupt the vendor turn and say a fixed sentence.
+   Suggested answer: (b) in part 8, (a) in a pull request of its own
+   after it. (from 2. Next) [harness backends] [approvals]
+5. In the package "Claude Code and Codex", part 8: do Claude Code and
+   Codex appear on the admin AI providers page? Today the server lists
+   only OpenRouter and Ollama, so an admin cannot pick them. Options:
+   (a) list them in part 8, in a small pull request of its own: "set
+   up" means installed and signed in, and the models are a fixed list
+   pinned with the tool version (Claude Code `sonnet, opus, haiku`;
+   Codex `gpt-5-codex, gpt-5`, as in the admin fake); (b) as (a), but
+   Codex's models are asked from the tool (`model/list`); (c) later,
+   with the AI tools page.
+   Suggested answer: (a). (from 2. Next) [ai providers]
+6. In the package "Claude Code and Codex", part 8: what does a vendor
+   turn store in our conversation? Options: (a) the person's line and
+   the final answer only; (b) also the tool calls with their arguments
+   and results, reported by the tool server to the turn, as our own loop
+   does.
+   Suggested answer: (a); (b) when a history view needs it.
+   (from 2. Next) [harness core] [harness backends]
+7. In the package "Claude Code and Codex", part 8: what does a
+   conversation start with when it has no vendor session (the provider
+   changed mid-conversation, the session was lost, or a resume failed)?
+   Options: (a) empty; (b) the first turn's input starts with our stored
+   conversation as a plain transcript.
+   Suggested answer: (b). (from 2. Next) [harness backends]
+8. In the package "Claude Code and Codex", part 8: what does the person
+   hear when the tool is not installed or not signed in? Options: (a)
+   the usual "Sorry, something went wrong." plus a line in the admin
+   log, as for an unset provider today; (b) a specific sentence, such as
+   "Claude is not signed in on the server."
+   Suggested answer: (a). (from 2. Next) [ai providers]
 
 ## 1. Now
 
@@ -233,10 +275,26 @@ the owner.
     providers. [harness voice]
 23. Is there a limit to what one person, or one piece of background work,
     may use of the AI in a day, and who sets it? [harness voice]
+24. What happens when a spoken vendor turn (a turn that Claude Code or
+    Codex runs for the assistant) is cut short? Our store keeps only
+    what was heard; the vendor keeps the whole answer. Options: (a)
+    nothing in part 8 of "Claude Code and Codex"; (b) the next turn's
+    input starts with a note of what was heard.
+    Suggested answer: (a) now, (b) when spoken vendor turns are built.
+    Waits for spoken vendor turns. [harness backends], [harness voice]
+25. How does the outside-read mark (decision 983, milestone 3) work
+    inside a vendor turn? The vendor runs calls in its own order, so our
+    rule "hold the risky call until the reads of the batch are in"
+    cannot be copied. Options: (a) the tool server marks the
+    conversation after a call whose result comes from outside, and later
+    calls see the mark; (b) a marked conversation is not served through
+    a vendor tool.
+    Suggested answer: (a), built with the email feature. Waits for the
+    email feature (milestone 3). [harness tools]
 
 ### Clients
 
-24. Which of the three container routes brings Spotify to the media
+26. Which of the three container routes brings Spotify to the media
     player after the first release: Soloist, the desktop client, or
     go-librespot? The user adds the client; Heem ships only its own
     side. See [media sources](design/technical/media-sources.md#spotify).
@@ -244,16 +302,16 @@ the owner.
 
 ### Described screens, tokens and the repository
 
-25. Where the translations live, when a second language is added. English
+27. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-26. Which web address does the project use? heem.com, heem.app, heem.nl
+28. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-27. How does the core wait, for a time-out or the next ping, without a
+29. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -288,7 +346,7 @@ product, not a complete study.
 
 ### Data and settings
 
-28. Whether audio on the same connection is fast enough, or needs a
+30. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -301,7 +359,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-29. Which small model finds the wake word in a stream, after the first
+31. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -312,28 +370,28 @@ product, not a complete study.
 
 ### The harness
 
-30. How a local model on a small box fares with our own loop, and whether
+32. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-31. Which share of what a household says the fast path can handle. Home
+33. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-32. How fast a small box reads the kept memories at the start of a
+34. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
 
 ### Described screens, tokens and the repository
 
-33. Can a model repair a screen well enough from one mistake per round,
+35. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? This is tried with a real
     model when the cards are built. [a2ui]
-34. Does `@a2ui/react` draw a surface whose components come from two
+36. Does `@a2ui/react` draw a surface whose components come from two
     catalogues, the basic one and ours? The crate marks each component
     with its catalogue. This is tried when the renderer is built. [a2ui]
-35. Do passkeys work with the server's own certificate? They need a secure
+37. Do passkeys work with the server's own certificate? They need a secure
     page and a domain name in the browser. The owner does not want this
     worked out now. [repository]
-36. What does the renderer cost in time against plain React? This is
+38. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -349,7 +407,7 @@ detail.
 
 ### The glass
 
-37. Can the launcher find out how bright the windows behind it are? This
+39. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -363,7 +421,7 @@ detail.
 
 ### Motion and sound
 
-38. How does a sheet close: which duration and which easing? The approved
+40. How does a sheet close: which duration and which easing? The approved
     sheet page says it shrinks back into what opened it, and with reduced
     motion only fades, but gives no duration or easing for closing. The
     motion page lists Slow (420 ms) for a sheet and says sheets end with
@@ -375,7 +433,7 @@ detail.
 
 ### Tokens and components
 
-39. Should a bar over text be more solid where glass cannot be blurred?
+41. Should a bar over text be more solid where glass cannot be blurred?
     Drawn: the usual flat glass, through which the settings under the bar
     show faintly. Note: the tab bar page says without blur the bar is
     "flat, almost solid glass", but its style sets a solid ground. Built
@@ -388,7 +446,7 @@ detail.
 
 ### The clients
 
-40. How does a person reach the settings of the voice page, which has no
+42. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
 
 ### The mockups
