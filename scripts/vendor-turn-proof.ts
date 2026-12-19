@@ -6,11 +6,11 @@
 //   1. shows the state of the vendor tools; installs and signs in the tool
 //      you ask for when needed (you finish the sign-in in a browser);
 //   2. puts the first assistant on that tool;
-//   3. sends "Put milk on the shopping list, then tell me what is on it."
-//      and prints the answer;
-//   4. reads the lists back: milk on a list means the tool ran our tool;
-//   5. sends "What did I just ask?": an answer about milk means the session
-//      resumed.
+//   3. gives a made-up word to remember and asks to put an item with a random
+//      name on the shopping list; prints the answer;
+//   4. reads the lists back: that item on a list means the tool ran our tool;
+//   5. asks the word back: an answer that names it means the session resumed.
+//   It exits non-zero when the item or the word is missing.
 //
 //   HEEM_SERVER=localhost:8443 HEEM_ADMIN_FILE=/path/admin.json \
 //     HEEM_TOOL=claude_code HEEM_MODEL=sonnet bun scripts/vendor-turn-proof.ts
@@ -248,8 +248,17 @@ await ask(
 );
 log(`assistant ${assistant} now runs on ${tool}, model ${model}`);
 
+// Made at run time, so only this run can put them on a list or recall them.
+const letters = (count: number) =>
+  Array.from(
+    { length: count },
+    () => "bcdfghjklmnprstvz"[Math.floor(Math.random() * 17)],
+  ).join("");
+const item = `milk ${letters(6)}`;
+const word = `${letters(3)}o${letters(3)}a`;
+
 // 3. The first turn.
-const question = "Put milk on the shopping list, then tell me what is on it.";
+const question = `Remember the made-up word "${word}". Put "${item}" on the shopping list, then tell me what is on it.`;
 log(`> ${question}`);
 const answer = await say(assistant, question);
 log(`< ${answer}`);
@@ -262,26 +271,28 @@ for (const list of lists.lists)
   log(
     `list ${list.list_name}: ${list.lines.map((l) => l.item_text).join(", ")}`,
   );
-const milk = lists.lists.some((list) =>
-  list.lines.some((line) => /milk/i.test(line.item_text)),
+const added = lists.lists.some((list) =>
+  list.lines.some((line) =>
+    line.item_text.toLowerCase().includes(item.toLowerCase()),
+  ),
 );
 log(
-  milk
-    ? "PASS: milk is on a list, so the tool ran our lists tool through the tool server"
-    : "FAIL: no milk on any list",
+  added
+    ? `PASS: "${item}" is on a list, so the tool ran our lists tool through the tool server`
+    : `FAIL: "${item}" is on no list`,
 );
 
 // 5. The second turn: the session resumes.
-const followUp = "What did I just ask?";
+const followUp = "Which made-up word did I ask you to remember?";
 log(`> ${followUp}`);
 const second = await say(assistant, followUp);
 log(`< ${second}`);
-const resumed = /milk|shopping/i.test(second);
+const resumed = second.toLowerCase().includes(word);
 log(
   resumed
-    ? "PASS: the answer knows the first message, so the session resumed"
-    : "CHECK: the answer does not mention the first message; read it above",
+    ? `PASS: the answer names "${word}", so the session resumed`
+    : `FAIL: the answer does not name "${word}"`,
 );
 
 socket.close();
-process.exit(milk ? 0 : 1);
+process.exit(added && resumed ? 0 : 1);

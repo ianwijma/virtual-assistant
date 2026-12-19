@@ -305,6 +305,18 @@ impl ServerVendorTurns {
         open.backend_closed = true;
     }
 
+    /// Close every open conversation, with its backend's processes: the server
+    /// shuts down.
+    pub async fn close_all(&self) {
+        let open: Vec<OpenVendorConversation> = {
+            let mut open = self.open.lock().unwrap();
+            open.drain().map(|(_, conversation)| conversation).collect()
+        };
+        for conversation in open {
+            self.close(conversation).await;
+        }
+    }
+
     /// Take the conversations that were not used for the idle time out of the
     /// list. A conversation whose turn runs is never taken, except `own`,
     /// whose turn lock the caller holds.
