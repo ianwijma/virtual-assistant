@@ -96,6 +96,7 @@ async fn enrolment_is_refused_with_too_few_wake_word_recordings() {
             &wake_words(),
             recordings_of(100, "heem", 4),
             EnrolmentRequirements::default(),
+            Timestamp(1),
         )
         .await;
     assert_eq!(
@@ -119,6 +120,7 @@ async fn enrolled_people_are_told_apart_and_unknown_is_a_guest() {
                 &wake_words(),
                 recordings_of(value, "heem", 5),
                 EnrolmentRequirements::default(),
+                Timestamp(1),
             )
             .await
             .unwrap();
@@ -146,6 +148,7 @@ async fn deleted_person_is_no_longer_recognised() {
             &wake_words(),
             recordings_of(100, "heem", 5),
             EnrolmentRequirements::default(),
+            Timestamp(1),
         )
         .await
         .unwrap();
@@ -191,6 +194,7 @@ async fn person_deleted_during_a_match_is_unrecognised() {
             &wake_words(),
             recordings_of(100, "heem", 5),
             EnrolmentRequirements::default(),
+            Timestamp(1),
         )
         .await
         .unwrap();
@@ -239,6 +243,7 @@ async fn deleting_while_enrolling_keeps_nothing() {
             &wake_words(),
             recordings_of(100, "heem", 5),
             EnrolmentRequirements::default(),
+            Timestamp(1),
         )
         .await;
     assert_eq!(result, Err(EnrolmentError::Superseded));
@@ -255,6 +260,7 @@ async fn remade_voiceprints_come_from_kept_recordings() {
             &wake_words(),
             recordings_of(100, "heem", 5),
             EnrolmentRequirements::default(),
+            Timestamp(1),
         )
         .await
         .unwrap();
@@ -268,6 +274,7 @@ async fn remade_voiceprints_come_from_kept_recordings() {
                 person: person("ana"),
                 data: vec![0],
             },
+            Timestamp(1),
         )
         .unwrap();
     enrolment.remake_voiceprints().await.unwrap();
@@ -292,6 +299,7 @@ async fn duplicate_sentence_ids_count_once() {
             &wake_words(),
             recordings,
             EnrolmentRequirements::default(),
+            Timestamp(1),
         )
         .await;
     assert_eq!(
@@ -315,6 +323,7 @@ fn stale_voiceprint_is_not_saved_after_delete_or_new_enrolment() {
             attempt,
             recordings_of(100, "heem", 5),
             voiceprint.clone(),
+            Timestamp(1),
         )
         .unwrap();
     let (version, _) = store.recordings_with_version(&ana).unwrap().unwrap();
@@ -333,6 +342,7 @@ fn stale_voiceprint_is_not_saved_after_delete_or_new_enrolment() {
             attempt,
             recordings_of(100, "heem", 5),
             voiceprint.clone(),
+            Timestamp(1),
         )
         .unwrap();
     assert!(
@@ -368,6 +378,7 @@ async fn wrong_match_report_is_logged_and_sent_and_changes_no_voiceprint() {
             &wake_words(),
             recordings_of(100, "heem", 5),
             EnrolmentRequirements::default(),
+            Timestamp(1),
         )
         .await
         .unwrap();
@@ -429,6 +440,7 @@ async fn voices_and_reports_survive_a_restart() {
                     &wake_words(),
                     recordings_of(value, "heem", 5),
                     EnrolmentRequirements::default(),
+                    Timestamp(1),
                 )
                 .await
                 .unwrap();

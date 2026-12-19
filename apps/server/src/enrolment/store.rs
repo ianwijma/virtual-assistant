@@ -1,10 +1,10 @@
 //! Where a person's voice recordings and voiceprint are kept: the server's
-//! database, in the tables of the `10-voices` migration.
+//! database, in the tables of the `10-voices` and `51-recorded-voices` migrations.
 
 use heem_core::ports::PortError;
 use heem_core::ports::speaker_match::Voiceprint;
 use heem_protocol::audio::AudioFrame;
-use heem_protocol::ids::PersonId;
+use heem_protocol::ids::{PersonId, Timestamp};
 use rusqlite::{OptionalExtension, params};
 
 use crate::db::Database;
@@ -35,16 +35,23 @@ pub trait VoiceStore: Send + Sync {
     fn begin_enrolment(&self, person: &PersonId) -> Result<u64, PortError>;
     /// Keep the recordings and the voiceprint of a person together, replacing
     /// any earlier ones, in one step, but only while `attempt` is still the
-    /// person's current attempt. Returns whether they were kept.
+    /// person's current attempt. Returns whether they were kept. `recorded_at`
+    /// becomes the time the voice is recorded since, unless one is kept already.
     fn save_enrolment(
         &self,
         person: &PersonId,
         attempt: u64,
         recordings: Vec<EnrolmentRecording>,
         voiceprint: Voiceprint,
+        recorded_at: Timestamp,
     ) -> Result<bool, PortError>;
     /// The kept recordings of a person. Empty when there are none.
     fn recordings(&self, person: &PersonId) -> Result<Vec<EnrolmentRecording>, PortError>;
+    /// Since when a person's voice is recorded. `None` when it is not.
+    fn recorded_since(&self, person: &PersonId) -> Result<Option<Timestamp>, PortError>;
+    /// What each kept recording of a person is of, in the order they are kept,
+    /// without reading the audio.
+    fn recorded_kinds(&self, person: &PersonId) -> Result<Vec<RecordingKind>, PortError>;
     /// The kept recordings of a person with their enrolment version. The
     /// version changes on every `save_enrolment`. `None` when there are none.
     fn recordings_with_version(
@@ -136,6 +143,7 @@ impl VoiceStore for DatabaseVoiceStore {
         attempt: u64,
         recordings: Vec<EnrolmentRecording>,
         voiceprint: Voiceprint,
+        recorded_at: Timestamp,
     ) -> Result<bool, PortError> {
         let encoded: Vec<_> = recordings
             .iter()
@@ -180,6 +188,10 @@ impl VoiceStore for DatabaseVoiceStore {
                 params![person.0, voiceprint.data],
             )?;
             tx.execute(
+                "INSERT OR IGNORE INTO recorded_voices (person_id, recorded_since) VALUES (?1, ?2)",
+                params![person.0, recorded_at.0],
+            )?;
+            tx.execute(
                 "DELETE FROM voice_enrolment_attempts WHERE person_id = ?1 AND attempt_number < ?2",
                 params![person.0, attempt as i64],
             )?;
@@ -193,6 +205,37 @@ impl VoiceStore for DatabaseVoiceStore {
             .recordings_with_version(person)?
             .map(|(_, recordings)| recordings)
             .unwrap_or_default())
+    }
+
+    fn recorded_since(&self, person: &PersonId) -> Result<Option<Timestamp>, PortError> {
+        self.db.with(|conn| {
+            conn.query_row(
+                "SELECT recorded_since FROM recorded_voices WHERE person_id = ?1",
+                params![person.0],
+                |row| row.get::<_, i64>(0),
+            )
+            .optional()
+            .map(|since| since.map(Timestamp))
+        })
+    }
+
+    fn recorded_kinds(&self, person: &PersonId) -> Result<Vec<RecordingKind>, PortError> {
+        let rows: Vec<(Option<String>, Option<i64>)> = self.db.with(|conn| {
+            let mut statement = conn.prepare(
+                "SELECT wake_word, sentence_id
+                 FROM voice_recordings WHERE person_id = ?1 ORDER BY recording_position",
+            )?;
+            statement
+                .query_map(params![person.0], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect()
+        })?;
+        rows.into_iter()
+            .map(|row| match row {
+                (Some(word), _) => Ok(RecordingKind::WakeWord(word)),
+                (None, Some(id)) => Ok(RecordingKind::Sentence(id as u32)),
+                (None, None) => Err(PortError::other("stored recording has no kind")),
+            })
+            .collect()
     }
 
     fn recordings_with_version(
@@ -309,6 +352,7 @@ impl VoiceStore for DatabaseVoiceStore {
                 "voice_recordings",
                 "voiceprints",
                 "voice_enrolment_attempts",
+                "recorded_voices",
             ] {
                 tx.execute(
                     &format!("DELETE FROM {table} WHERE person_id = ?1"),
