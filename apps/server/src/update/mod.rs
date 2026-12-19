@@ -47,7 +47,7 @@ pub fn start_updates(state: &AppState, stop_requested: Arc<Notify>) {
             .set_installer(Arc::new(install::ProgramInstaller::new(
                 state.config.data_dir.clone(),
                 stop_requested,
-                state.config.admin_dir.clone(),
+                crate::bootstrap::served_admin_dir(state.config.admin_dir.clone()),
             )));
     }
     state.update.tell_rolled_back();

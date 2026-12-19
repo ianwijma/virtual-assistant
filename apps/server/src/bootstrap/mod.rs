@@ -28,6 +28,7 @@ use tokio::task::JoinHandle;
 
 pub use approvals::send_due_approval_reminders;
 pub use notifications::NOTIFICATION_ROUTING_RULES_SETTING;
+pub(crate) use routes::served_admin_dir;
 pub use routes::{http_router, https_router};
 pub use state::AppState;
 pub use voice::WAKE_WORD_SENSITIVITY_SETTING;
@@ -105,6 +106,8 @@ pub enum StartError {
     Tls(TlsError),
     /// The vault could not be opened.
     Vault(VaultError),
+    /// The supervisor did not commit this version as the update that stays.
+    NotCommitted(String),
 }
 
 impl fmt::Display for StartError {
@@ -114,6 +117,9 @@ impl fmt::Display for StartError {
             Self::Database(reason) => write!(f, "database: {reason}"),
             Self::Tls(error) => write!(f, "{error}"),
             Self::Vault(error) => write!(f, "{error}"),
+            Self::NotCommitted(version) => {
+                write!(f, "the update to {version} was not committed in time")
+            }
         }
     }
 }
@@ -174,6 +180,9 @@ impl RunningServer {
     }
 }
 
+/// How long a new version waits for the supervisor to commit it.
+const COMMIT_WAIT: Duration = Duration::from_secs(60);
+
 /// Start the server. From an empty data folder it sets itself up: the folder,
 /// the database, the certificate authority and the vault are made when missing.
 pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
@@ -203,18 +212,32 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     .map_err(|e| StartError::Database(e.to_string()))?;
 
     // The migrations ran: say so, then wait until the supervisor has committed
-    // the update (removed `pending`), so no client reaches this version before
-    // it is the one that stays.
+    // this version (written `committed`), so no client reaches it before it is
+    // the one that stays. The wait is bounded: past the bound the process exits
+    // without serving.
     crate::update::layout::write_ready(&state.config.data_dir);
     if std::env::var_os("HEEM_SUPERVISED").is_some() {
-        let pending = crate::update::layout::pending_path(&state.config.data_dir);
+        let data_dir = &state.config.data_dir;
+        let pending = crate::update::layout::pending_path(data_dir);
+        let committed = crate::update::layout::committed_path(data_dir);
         let running = crate::update::running_version();
-        while std::fs::read_to_string(&pending)
+        let candidate = std::fs::read_to_string(&pending)
             .ok()
             .and_then(|text| crate::update::layout::PendingUpdate::parse(&text))
-            .is_some_and(|update| update.target == running)
-        {
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            .is_some_and(|update| update.target == running);
+        if candidate {
+            let deadline = tokio::time::Instant::now() + COMMIT_WAIT;
+            while std::fs::read_to_string(&committed)
+                .ok()
+                .as_deref()
+                .map(str::trim)
+                != Some(running.as_str())
+            {
+                if tokio::time::Instant::now() >= deadline {
+                    return Err(StartError::NotCommitted(running));
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
         }
     }
 

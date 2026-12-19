@@ -9,6 +9,7 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Role};
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationId, NotificationKind, NotificationOwner,
+    Section,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::update::{
@@ -129,7 +130,7 @@ impl UpdateService {
         if running.is_some_and(|running| newest.version <= running) {
             return Ok(());
         }
-        if self.store.ignored_version()?.as_deref() == Some(version_text.as_str()) {
+        if self.store.is_skipped(&version_text)? {
             return Ok(());
         }
         let announced = self.notice_ids_of(&version_text)?;
@@ -223,13 +224,13 @@ impl UpdateService {
         let _ = std::fs::remove_file(path);
     }
 
-    /// The update notices of a version, in any state.
+    /// The open (not settled) update notices of a version. A settled one is an
+    /// answered offer, so the version can be offered again.
     fn notice_ids_of(&self, version: &str) -> Result<Vec<NotificationId>, PortError> {
         let mut ids = Vec::new();
-        for id in self
-            .notifications
-            .ids_where(|n| n.kind == NotificationKind::UpdateNotice)
-        {
+        for id in self.notifications.ids_where(|n| {
+            n.kind == NotificationKind::UpdateNotice && n.section != Section::Settled
+        }) {
             if self.store.notice_version(&id)?.as_deref() == Some(version) {
                 ids.push(id);
             }
@@ -347,7 +348,7 @@ impl UpdateService {
                 "Heem {version_text} is not newer than the running version"
             )));
         }
-        if self.store.ignored_version()?.as_deref() == Some(version_text) {
+        if self.store.is_skipped(version_text)? {
             return Ok(Some(format!("Heem {version_text} was skipped")));
         }
         Ok(None)

@@ -16,7 +16,10 @@ pub const DEFAULT_REMOVAL_AFTER_DAYS: u16 = 90;
 pub trait UpdateStateStore: Send + Sync {
     /// The version the admins skipped last, if any.
     fn ignored_version(&self) -> Result<Option<String>, PortError>;
-    /// Skip a version: it is not announced again.
+    /// Whether the admins skipped this version, at any time.
+    fn is_skipped(&self, version: &str) -> Result<bool, PortError>;
+    /// Skip a version: it is not announced again. Each version has a row of its
+    /// own, so a later skip of another version does not undo this one.
     fn skip_version(
         &self,
         version: &str,
@@ -66,6 +69,16 @@ impl UpdateStateStore for SqliteUpdateStateStore {
                     |row| row.get(0),
                 )
                 .optional()
+        })
+    }
+
+    fn is_skipped(&self, version: &str) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            connection.query_row(
+                "SELECT EXISTS (SELECT 1 FROM update_skipped_versions WHERE version = ?1)",
+                [version],
+                |row| row.get(0),
+            )
         })
     }
 

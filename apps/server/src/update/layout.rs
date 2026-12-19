@@ -8,7 +8,8 @@
 //!                                  (the copy name is empty until the supervisor has made the copy;
 //!                                  the phase is `forward` or `rolling_back`)
 //! update/ready                     the running version, written once the migrations ran
-//! update/rolled-back               the version that could not start, until the admins are told
+//! update/committed                 the version the supervisor committed, written when it is ready; the server waits for it before serving
+//! update/rolled-back              the version that could not start, until the admins are told
 //! update/not-installed             the version whose database could not be copied, until the admins are told
 //! ```
 //!
@@ -50,6 +51,10 @@ pub fn pending_path(data_dir: &Path) -> PathBuf {
 
 pub fn ready_path(data_dir: &Path) -> PathBuf {
     update_dir(data_dir).join("ready")
+}
+
+pub fn committed_path(data_dir: &Path) -> PathBuf {
+    update_dir(data_dir).join("committed")
 }
 
 pub fn rolled_back_path(data_dir: &Path) -> PathBuf {
@@ -147,9 +152,10 @@ impl PendingUpdate {
     }
 }
 
-/// At the start of the server: it is not ready yet.
+/// At the start of the server: it is not ready yet, and nothing is committed.
 pub fn clear_ready(data_dir: &Path) {
     let _ = std::fs::remove_file(ready_path(data_dir));
+    let _ = std::fs::remove_file(committed_path(data_dir));
 }
 
 /// Once the migrations ran: say so to the supervisor.

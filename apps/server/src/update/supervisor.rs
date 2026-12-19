@@ -13,9 +13,9 @@ use tokio::process::{Child, Command};
 
 use super::copies::{copies_dir, copy_file_name};
 use super::layout::{
-    PROGRAM_NAME, PendingUpdate, UpdatePhase, current_link, link_version, not_installed_path,
-    pending_path, point_link, previous_link, ready_path, rolled_back_path, version_dir,
-    write_hand_off,
+    PROGRAM_NAME, PendingUpdate, UpdatePhase, committed_path, current_link, link_version,
+    not_installed_path, pending_path, point_link, previous_link, ready_path, rolled_back_path,
+    version_dir, write_hand_off,
 };
 
 /// How long a new version has to become ready.
@@ -75,7 +75,14 @@ pub async fn supervise(data_dir: PathBuf, server_arguments: Vec<String>) -> Resu
                     && std::fs::read_to_string(pending_path(&data_dir)).ok()
                         == Some(started_with.to_text())
                 {
-                    let _ = std::fs::remove_file(pending_path(&data_dir));
+                    // The candidate waits for `committed`, then serves. Written
+                    // before `pending` goes, so a stop in between is retried.
+                    match write_hand_off(&committed_path(&data_dir), &started_with.target) {
+                        Ok(()) => {
+                            let _ = std::fs::remove_file(pending_path(&data_dir));
+                        }
+                        Err(error) => tracing::error!("cannot commit the update: {error}"),
+                    }
                 }
                 failures = 0;
                 tokio::select! {
@@ -183,8 +190,10 @@ fn reconcile(data_dir: &Path) -> Result<Option<PendingUpdate>, String> {
                 // Nothing is switched yet: give the update up and keep running
                 // the old version. The version stays offerable.
                 tracing::error!("{} is not installed: {error}", pending.target);
-                write_hand_off(&not_installed_path(data_dir), &pending.target)
-                    .map_err(|e| e.to_string())?;
+                // The note is best effort: the old version starts either way.
+                if let Err(error) = write_hand_off(&not_installed_path(data_dir), &pending.target) {
+                    tracing::warn!("cannot leave the not-installed note: {error}");
+                }
                 let _ = std::fs::remove_file(pending_path(data_dir));
                 return Ok(None);
             }
@@ -296,12 +305,19 @@ fn roll_back(data_dir: &Path) -> Result<(), String> {
     let copy = copies_dir(data_dir).join(&copy_name);
     let database = data_dir.join("heem.db");
     let restoring = data_dir.join("heem.db.restoring");
+    // The failed version's database is thrown away: remove it first, so its
+    // space covers the copy and no second database-sized file is needed. A stop
+    // after this is finished at the next start, which copies the same snapshot.
+    for name in ["heem.db", "heem.db-wal", "heem.db-shm"] {
+        match std::fs::remove_file(data_dir.join(name)) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("cannot remove {name}: {error}")),
+        }
+    }
     std::fs::copy(&copy, &restoring)
         .and_then(|_| std::fs::rename(&restoring, &database))
         .map_err(|e| format!("cannot restore {}: {e}", copy.display()))?;
-    for sidecar in ["heem.db-wal", "heem.db-shm"] {
-        let _ = std::fs::remove_file(data_dir.join(sidecar));
-    }
     point_link(data_dir, &current_link(data_dir), &pending.from).map_err(|e| e.to_string())?;
     write_hand_off(&rolled_back_path(data_dir), &failed_version).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(pending_path(data_dir));
@@ -348,6 +364,8 @@ mod tests {
             phase: UpdatePhase::RollingBack,
         };
         write_hand_off(&pending_path(data_dir), &pending.to_text()).unwrap();
+        // The stop came after the live database was removed.
+        std::fs::remove_file(data_dir.join("heem.db")).unwrap();
 
         assert_eq!(reconcile(data_dir).unwrap(), None);
 
