@@ -76,7 +76,7 @@ function EntryPage({
             href={entry.source_link}
             target="_blank"
             rel="noreferrer"
-            className="w-fit max-w-full overflow-hidden text-ellipsis"
+            className="w-fit max-w-full overflow-hidden pb-1 text-ellipsis"
           >
             {entry.source_link.replace(/^https?:\/\//, "")}
           </Link>
