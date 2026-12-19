@@ -10,6 +10,7 @@ import {
   Robot,
   ShieldCheck,
   SignOut as SignOutIcon,
+  TerminalWindow,
   Users,
 } from "@heem/assets/icons";
 import type { Bridge } from "@heem/bridge";
@@ -86,6 +87,11 @@ import {
   VaultPage,
 } from "../pages/vault";
 import {
+  createFakeVendorToolsApi,
+  createServerVendorToolsApi,
+  VendorToolsPage,
+} from "../pages/vendor-tools";
+import {
   keepPageLocation,
   type Opened,
   type Person,
@@ -105,6 +111,11 @@ const DESTINATIONS = [
     name: "AI providers",
     icon: Cpu,
     summary: "What the assistants think with.",
+  },
+  {
+    name: "AI tools",
+    icon: TerminalWindow,
+    summary: "Claude Code and Codex on the server.",
   },
   { name: "Speech", icon: Microphone, summary: "Listening and talking." },
   { name: "Vault", icon: Key, summary: "The secrets the server uses." },
@@ -226,6 +237,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     onServer
       ? createServerVaultApi(bridge)
       : createFakeVaultApi(["openrouter_api_key"]),
+  );
+  const [vendorToolsApi] = useState(() =>
+    onServer ? createServerVendorToolsApi(bridge) : createFakeVendorToolsApi(),
   );
   const [logsApi] = useState(() =>
     onServer ? createServerLogsApi(bridge) : createFakeLogsApi(),
@@ -409,6 +423,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     destination === "AI providers" ||
     destination === "Speech" ||
     destination === "Vault" ||
+    destination === "AI tools" ||
     logsView !== undefined ||
     featurePage !== undefined;
   // With two columns the third level (an item) turns the side bar into a rail.
@@ -623,6 +638,8 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           ) : null
         ) : destination === "Vault" ? (
           <VaultPage api={vaultApi} />
+        ) : destination === "AI tools" ? (
+          <VendorToolsPage api={vendorToolsApi} />
         ) : logsView ? (
           <LogsPage api={logsApi} view={logsView} />
         ) : featurePage ? (
