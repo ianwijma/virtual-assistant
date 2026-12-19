@@ -118,7 +118,10 @@ The list holds the supported providers, OpenRouter and Ollama, and Claude
 Code and Codex, added in the package "Claude Code and Codex" in a small
 pull request of its own. For these two, "set up" means installed and
 signed in, and the models are a fixed list pinned with the tool version
-(Claude Code: `sonnet`, `opus`, `haiku`; Codex: `gpt-5-codex`, `gpt-5`).
+(Claude Code: `sonnet`, `opus`, `haiku`; Codex: `gpt-6.2-sol`, the
+default and first, `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6-luna`). The
+Codex names are the catalog models of the pinned Codex 0.174.0 that are
+not marked previous or legacy.
 When the tool is not installed or not signed in, the person hears the
 usual "Sorry, something went wrong." and the admin log gets a line, as
 for a provider that is not set up.

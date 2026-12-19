@@ -1194,7 +1194,7 @@ mod vendor_turns {
         let setup = setup().await;
         let codex_start = || VendorTurnStart {
             provider_name: "codex".to_string(),
-            model_name: "gpt-5-codex".to_string(),
+            model_name: "gpt-6.2-sol".to_string(),
             earlier_transcript: "Person: Hi\n\nAssistant: Hello.".to_string(),
             ..vendor_start("conversation-1", Vec::new())
         };

@@ -365,6 +365,7 @@ impl AppState {
             Arc::new(HttpReleaseSource::new()),
             config.data_dir.clone(),
         ));
+        admin.set_vendor_tools(vendor_tools.clone());
         let summoning_log = Arc::new(SqliteSummoningLog::new(database.clone()));
         let summoner = Arc::new(Mutex::new(build_summoner(
             clock.clone(),

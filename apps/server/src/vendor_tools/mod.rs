@@ -275,6 +275,14 @@ impl VendorTools {
         Ok(state_from(tool, installed, &live[index(tool)]))
     }
 
+    /// The tool's own check: whether it is installed, and when it is, ask it
+    /// whether someone is signed in. The AI providers page uses it as the
+    /// state and the test of Claude Code and Codex.
+    pub async fn check(&self, tool: VendorToolName) -> Result<VendorToolState, PortError> {
+        self.refresh_sign_in(tool).await?;
+        self.state(tool)
+    }
+
     async fn start_install(
         self: &Arc<Self>,
         connection: ConnectionId,

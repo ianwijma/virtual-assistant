@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use heem_core::ports::ai::AiProvider;
+use heem_protocol::vendor_tools::VendorToolName;
 
 use crate::vault::Vault;
 
@@ -16,8 +17,53 @@ pub const OPENROUTER: &str = "openrouter";
 /// The provider name of Ollama.
 pub const OLLAMA: &str = "ollama";
 
+/// The provider name of Claude Code, the vendor's tool.
+pub const CLAUDE_CODE: &str = "claude_code";
+
+/// The provider name of Codex, the vendor's tool.
+pub const CODEX: &str = "codex";
+
 /// The providers the admin panel lists, each with whether it needs an API key.
-pub const LISTED_PROVIDERS: [(&str, bool); 2] = [(OPENROUTER, true), (OLLAMA, false)];
+/// The order is the one the admin panel shows.
+pub const LISTED_PROVIDERS: [(&str, bool); 4] = [
+    (CLAUDE_CODE, false),
+    (CODEX, false),
+    (OPENROUTER, true),
+    (OLLAMA, false),
+];
+
+/// The vendor tool behind a provider name. `None` for the other providers. Such
+/// a provider is "set up" when the tool is installed and signed in.
+pub fn vendor_tool(provider_name: &str) -> Option<VendorToolName> {
+    match provider_name {
+        CLAUDE_CODE => Some(VendorToolName::ClaudeCode),
+        CODEX => Some(VendorToolName::Codex),
+        _ => None,
+    }
+}
+
+/// The words the admin reads for a vendor tool, in a refusal or a test result.
+pub fn vendor_tool_title(tool: VendorToolName) -> &'static str {
+    match tool {
+        VendorToolName::ClaudeCode => "Claude Code",
+        VendorToolName::Codex => "Codex",
+    }
+}
+
+/// The models of a vendor tool. A fixed list, pinned with the tool version
+/// (decision 1809). Empty for the other providers.
+pub fn vendor_models(provider_name: &str) -> &'static [&'static str] {
+    match provider_name {
+        CLAUDE_CODE => &["sonnet", "opus", "haiku"],
+        CODEX => &[
+            "gpt-6.2-sol",
+            "gpt-6.2-astra",
+            "gpt-6.1-terra",
+            "gpt-6-luna",
+        ],
+        _ => &[],
+    }
+}
 
 /// The AI providers, by the name an assistant's record gives. A provider that was
 /// put in with [`AiProviders::insert`] wins. OpenRouter is built from the vault,
