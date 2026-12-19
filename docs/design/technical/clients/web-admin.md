@@ -290,8 +290,7 @@ are a plain list under the search field.
   signs in to it and updates it to the new fixed version; signing out and
   removing come later, in small pull requests of their own. The page
   shows Codex's own warning as the quote in
-  [harness research](../harness/research.md), with a link to OpenAI's
-  documentation page. See
+  [harness research](../harness/research.md), without a link for now. See
   [AI providers](../server/ai-providers.md#where-a-subscription-runs).
 - **The AI providers page** states two risks where a Claude subscription
   is signed in: a subscription is meant for ordinary, individual use, so
