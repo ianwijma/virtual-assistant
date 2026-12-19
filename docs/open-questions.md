@@ -110,6 +110,21 @@ the owner.
    Reading: for Claude Code and Codex the test is the tool's own check
    (installed version and signed in), not a chat call.
    (from decision 1809) [ai providers]
+5. In the package "Updates and backups": where are the ignored version
+   and the removal period of the database copies kept? (The design says
+   "a version that an admin has ignored is a setting", and the settings
+   catalogue lists neither.)
+   Reading: both are kept in tables of the update package's own
+   (`update_skipped_versions` and `database_copy_removal`), not in the
+   settings catalogue. An admin changes them through the update
+   messages.
+   (from the Updates and backups run) [server]
+6. In the package "Updates and backups": how often does the server look
+   for a new release? Today it looks when it starts and after an admin
+   skips a version.
+   Suggested answer: every 6 hours, and also when it starts and after a
+   skip.
+   (from the Updates and backups run) [server]
 
 ## 1. Now
 

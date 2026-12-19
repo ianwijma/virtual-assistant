@@ -132,7 +132,9 @@ as a service, and the same thing as a container image.
 - **The copies are known from the data folder.** The server reads the
   folder each time and does not keep a list of its own, so the files are
   the truth and the list survives a restore of the database. A version
-  that an admin has ignored is a setting.
+  that an admin has ignored is a setting. It is kept in a table of the
+  update part's own, as is the removal period, not in the settings
+  catalogue.
 
 - **An update can be started by a script,** not only from the
   [admin panel](../clients/web-admin.md). An admin can then script "back
@@ -176,4 +178,7 @@ when a service is ready (`sd_notify`).
 
 ## Open questions
 
-None at the moment.
+- How often does the server look for a new release? Today it looks when
+  it starts and after an admin skips a version.
+  Suggested answer: every 6 hours, and also when it starts and after a
+  skip.
