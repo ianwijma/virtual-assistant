@@ -18,7 +18,7 @@ import {
 } from "@heem/ui";
 import { useEffect, useState } from "react";
 import { ReferralLink } from "../ReferralLink";
-import { ELEVENLABS_REFERRAL_URL } from "../referralLinks";
+import { ELEVENLABS_LINK } from "../referralLinks";
 import { type AssistantInterface, DEFAULT_ASSISTANT_NAME } from "./assistants";
 import {
   confirmCode,
@@ -538,7 +538,12 @@ export function SpeechPane(props: {
     >
       <p className="type-label m-[0] flex flex-col items-center gap-1 text-center text-text-2">
         <span>You can add a cloud voice later, such as</span>
-        <ReferralLink href={ELEVENLABS_REFERRAL_URL}>ElevenLabs</ReferralLink>
+        <ReferralLink
+          href={ELEVENLABS_LINK.address}
+          isReferralAddress={ELEVENLABS_LINK.isReferralAddress}
+        >
+          ElevenLabs
+        </ReferralLink>
       </p>
       {action.problem ? <Banner kind="error">{action.problem}</Banner> : null}
     </SetupPane>
