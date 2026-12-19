@@ -92,4 +92,11 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-None at the moment.
+1. In the package "Tailscale": what counts as "a test client outside the
+   home network" for its "Done when"? (The development machine has one
+   network; the package does not say how the client gets outside it.)
+   Reading: a client in a network of its own on the development machine
+   (a container that joins the tailnet with the test key) that can reach
+   the server only on the server's tailnet address. A test from a real
+   outside network, such as a phone on mobile data, is not part of the
+   package.

@@ -35,7 +35,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("--target does not resolve")?;
     let auth_key = std::env::var("TS_AUTHKEY").ok().filter(|k| !k.is_empty());
 
-    tracing_subscriber::fmt().init();
+    // The dependency logs the auth key at trace level (`ts_control`): never enable trace.
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::INFO)
+        .init();
 
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()

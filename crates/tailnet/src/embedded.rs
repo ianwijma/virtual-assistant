@@ -16,7 +16,9 @@ pub const AUTH_KEY_VAULT_NAME: &str = "tailscale_auth_key";
 pub const STATE_FOLDER: &str = "tailnet";
 
 const KEY_FILE_NAME: &str = "keys.json";
-const AUTHORIZE_TIMEOUT: Duration = Duration::from_secs(60);
+const START_TIMEOUT: Duration = Duration::from_secs(60);
+/// Stop forwarding after this many accept errors in a row: the listener or node is gone.
+const MAX_ACCEPT_ERRORS: u32 = 10;
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The node state folder inside the data folder.
@@ -65,7 +67,13 @@ pub struct EmbeddedNode {
 
 impl EmbeddedNode {
     /// Join the tailnet. The state in `state_folder` is used when it is already logged in;
-    /// otherwise `auth_key` logs the node in. The key is never logged.
+    /// otherwise `auth_key` logs the node in. This crate never logs the key. The whole start
+    /// (control connection, authorisation, address) must finish within 60 seconds.
+    ///
+    /// Warning: the dependency logs the registration request, with the auth key, at TRACE
+    /// level during the first join (target `ts_control::client::register`, `ts_control` 0.7.1).
+    /// The application's log filter must keep that target (or all of `ts_control`) above
+    /// trace, for example `ts_control=info`.
     pub async fn start(
         state_folder: &Path,
         auth_key: Option<String>,
@@ -86,18 +94,32 @@ impl EmbeddedNode {
             ..Default::default()
         };
 
-        let device = Device::new(&config, auth_key).await.map_err(lib_error)?;
-        let not_authorized = |detail: &str| {
-            NodeError::NotAuthorized(format!(
-                "the tailnet node is not logged in ({detail}): the auth key is missing or rejected"
-            ))
-        };
-        match tokio::time::timeout(AUTHORIZE_TIMEOUT, device.is_authorized()).await {
-            Ok(Ok(AuthState::Authorized)) => Ok(Self { device }),
-            Ok(Ok(AuthState::NotAuthorized(_))) => Err(not_authorized("interactive login needed")),
-            Ok(Err(e)) => Err(not_authorized(&e.to_string())),
-            Err(_) => Err(not_authorized("timed out")),
-        }
+        // One deadline covers the control connection, the authorisation and the address.
+        tokio::time::timeout(START_TIMEOUT, async {
+            let device = Device::new(&config, auth_key).await.map_err(lib_error)?;
+            let not_authorized = |detail: &str| {
+                NodeError::NotAuthorized(format!(
+                    "the tailnet node is not logged in ({detail}): the auth key is missing or rejected"
+                ))
+            };
+            match device.is_authorized().await {
+                Ok(AuthState::Authorized) => {}
+                Ok(AuthState::NotAuthorized(_)) => {
+                    return Err(not_authorized("interactive login needed"));
+                }
+                Err(e) => return Err(not_authorized(&e.to_string())),
+            }
+            device.ipv4_addr().await.map_err(lib_error)?;
+            Ok(Self { device })
+        })
+        .await
+        .unwrap_or_else(|_| {
+            Err(NodeError::NotAuthorized(format!(
+                "the tailnet node did not come up within {} seconds (control connection, \
+                 authorisation or address)",
+                START_TIMEOUT.as_secs()
+            )))
+        })
     }
 
     pub async fn ipv4_addr(&self) -> Result<Ipv4Addr, NodeError> {
@@ -108,43 +130,64 @@ impl EmbeddedNode {
         self.device.ipv6_addr().await.map_err(lib_error)
     }
 
-    /// Forward connections to `tailnet_port` on the node's tailnet IPv4 address to `local`.
-    /// Only bytes are forwarded, so TLS stays end to end with the server.
+    /// Forward connections to `tailnet_port` on the node's tailnet IPv4 and IPv6 addresses
+    /// to `local`. Only bytes are forwarded, so TLS stays end to end with the server.
+    /// The task ends when accepting fails [`MAX_ACCEPT_ERRORS`] times in a row on an address.
     pub async fn forward(
         &self,
         tailnet_port: u16,
         local: SocketAddr,
     ) -> Result<JoinHandle<()>, NodeError> {
-        let address = (self.ipv4_addr().await?, tailnet_port).into();
-        let listener = self.device.tcp_listen(address).await.map_err(lib_error)?;
+        let v4 = (self.ipv4_addr().await?, tailnet_port).into();
+        let v6 = (self.ipv6_addr().await?, tailnet_port).into();
+        let listener_v4 = self.device.tcp_listen(v4).await.map_err(lib_error)?;
+        let listener_v6 = self.device.tcp_listen(v6).await.map_err(lib_error)?;
         Ok(tokio::spawn(async move {
-            loop {
-                let mut remote = match listener.accept().await {
-                    Ok(stream) => stream,
-                    Err(e) => {
-                        tracing::warn!(error = %e, "tailnet accept failed");
-                        tokio::time::sleep(Duration::from_millis(200)).await;
-                        continue;
-                    }
-                };
-                tokio::spawn(async move {
-                    let mut target = match tokio::net::TcpStream::connect(local).await {
-                        Ok(stream) => stream,
-                        Err(e) => {
-                            tracing::warn!(error = %e, %local, "tailnet forward: connect failed");
-                            return;
-                        }
-                    };
-                    if let Err(e) = tokio::io::copy_bidirectional(&mut remote, &mut target).await {
-                        tracing::debug!(error = %e, "tailnet forward: connection ended");
-                    }
-                });
-            }
+            tokio::join!(
+                accept_loop(listener_v4, local),
+                accept_loop(listener_v6, local)
+            );
         }))
     }
 
     pub async fn shutdown(self) {
         self.device.shutdown(Some(SHUTDOWN_TIMEOUT)).await;
+    }
+}
+
+/// The library does not tell a closed listener from a failed connection, so a run of errors
+/// ends the loop; one success resets the count.
+async fn accept_loop(listener: tailscale::netstack::TcpListener, local: SocketAddr) {
+    let mut errors = 0;
+    loop {
+        let mut remote = match listener.accept().await {
+            Ok(stream) => {
+                errors = 0;
+                stream
+            }
+            Err(e) => {
+                errors += 1;
+                tracing::warn!(error = %e, errors, "tailnet accept failed");
+                if errors >= MAX_ACCEPT_ERRORS {
+                    tracing::error!("tailnet forward stopped: too many accept errors");
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                continue;
+            }
+        };
+        tokio::spawn(async move {
+            let mut target = match tokio::net::TcpStream::connect(local).await {
+                Ok(stream) => stream,
+                Err(e) => {
+                    tracing::warn!(error = %e, %local, "tailnet forward: connect failed");
+                    return;
+                }
+            };
+            if let Err(e) = tokio::io::copy_bidirectional(&mut remote, &mut target).await {
+                tracing::debug!(error = %e, "tailnet forward: connection ended");
+            }
+        });
     }
 }
 
