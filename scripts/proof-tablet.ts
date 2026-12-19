@@ -7,6 +7,8 @@
 //   bun scripts/proof-tablet.ts <https-port> <admin-file> bytime <device-id>
 //       the device's setting light_and_dark: time_of_day (the hours are then
 //       set on the tablet, in its settings).
+//   bun scripts/proof-tablet.ts <https-port> <admin-file> nighthours <device-id> <HH:MM from> <HH:MM to>
+//       the night hours written through the admin connection (night_screen is kept).
 //   bun scripts/proof-tablet.ts <https-port> <admin-file> hours <device-id>
 //       the night hours the server holds for the device: "<from> <to>".
 //   bun scripts/proof-tablet.ts <https-port> <admin-file> wallpaper <device-id> [gallery-name]
@@ -202,6 +204,37 @@ if (mode === "approve") {
     "settings.written",
   );
   console.log(`[proof-tablet] by time: ${JSON.stringify(written)}`);
+} else if (mode === "nighthours") {
+  // The same comfort setting the tablet's Settings saves, written through the
+  // admin connection: night_screen keeps the value the tablet has, with the
+  // hours <from> (argumentTwo) and <to> (argumentThree) in it.
+  const [from, to] = [argumentTwo, process.argv[7]];
+  if (!argument || !from || !to)
+    throw new Error("usage: nighthours <device-id> <HH:MM from> <HH:MM to>");
+  const stored = (await ask(
+    "settings.read",
+    { owner: { type: "device", device: argument } },
+    "settings.values",
+  )) as { values: { setting_key: string; value: unknown }[] };
+  const current = stored.values.find(
+    (one) => one.setting_key === "night_screen",
+  )?.value;
+  const night = {
+    night_screen: "clock",
+    ...(current && typeof current === "object" ? current : {}),
+    night_starts_at: from,
+    night_ends_at: to,
+  };
+  const written = await ask(
+    "settings.write",
+    {
+      owner: { type: "device", device: argument },
+      values: [{ setting_key: "night_screen", value: night }],
+    },
+    "settings.written",
+  );
+  console.log(`[proof-tablet] night hours: ${JSON.stringify(written)}`);
+  if ((written as { denied?: unknown[] }).denied?.length) process.exitCode = 4;
 } else if (mode === "hours") {
   // The night hours the server holds for the device, as the tablet saved them:
   // prints "<starts> <ends>" and exits 3 when either is missing.
