@@ -36,7 +36,7 @@ use play_tokens::PlayTokens;
 use source::SourceClient;
 #[cfg(test)]
 pub use store::InMemoryMediaSourceStore;
-pub use store::{MediaSourceRecord, MediaSourceStore};
+pub use store::{MediaSourceRecord, MediaSourceStore, SqliteMediaSourceStore};
 
 /// How long a connection to a source may take to open.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
