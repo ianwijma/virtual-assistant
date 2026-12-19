@@ -29,18 +29,18 @@ impl MediaService {
     pub(super) async fn handle_device(
         &self,
         actor: &Actor,
+        with_screen: bool,
         envelope: &Envelope,
     ) -> Result<bool, PortError> {
         let re = envelope.id;
         match envelope.kind.as_str() {
             "media.find" => {
                 if let Some(message) = self.decode::<MediaFind>(envelope) {
-                    // A device that asks for a video itself is looking at its screen.
                     let request = MediaSearch {
                         query: message.query,
                         find_kind: message.find_kind,
                         source_id: message.source_id,
-                        with_screen: true,
+                        with_screen,
                     };
                     match self.search(request).await {
                         Ok(found) => self.reply(actor, re, &found),

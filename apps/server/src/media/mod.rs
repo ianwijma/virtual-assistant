@@ -90,7 +90,14 @@ impl MediaService {
     }
 
     /// Handle a media message of a device. `false` means it is not one.
-    pub async fn handle(&self, actor: &Actor, envelope: &Envelope) -> Result<bool, PortError> {
+    /// `with_screen` is whether the device has a screen: YouTube is only
+    /// searched for a device that has.
+    pub async fn handle(
+        &self,
+        actor: &Actor,
+        with_screen: bool,
+        envelope: &Envelope,
+    ) -> Result<bool, PortError> {
         match envelope.kind.as_str() {
             "media.sources.list"
             | "media.source.connect"
@@ -100,7 +107,7 @@ impl MediaService {
             | "media.browse.sources"
             | "media.browse.artists"
             | "media.browse.albums"
-            | "media.browse.album_tracks" => self.handle_device(actor, envelope).await,
+            | "media.browse.album_tracks" => self.handle_device(actor, with_screen, envelope).await,
             _ => Ok(false),
         }
     }

@@ -49,7 +49,7 @@ fn world() -> World {
 impl World {
     async fn send<M: Message>(&mut self, actor: &Actor, message: M) -> Envelope {
         let envelope = Envelope::new(MessageId(1), &message).unwrap();
-        assert!(self.service.handle(actor, &envelope).await.unwrap());
+        assert!(self.service.handle(actor, true, &envelope).await.unwrap());
         match self.replies.try_recv().unwrap() {
             Command::Send(reply) => reply,
             other => panic!("not a reply: {other:?}"),
