@@ -277,10 +277,22 @@ saved_night_hours() {
 night_from_now=21:00
 night_to_now=07:00
 set_night_hours_in_ui() { # from, to
-  local ok=1 held i
-  tap $((SCREEN_W / 2)) $((SCREEN_H / 2))
-  tap_text "Settings" 30 || ok=0
-  on_screen "Dark from" 30 || ok=0
+  local ok=1 held i try opened=0
+  # Opening Settings is tried up to three times; what the screen showed in
+  # between is kept in night-hours-open-trace.txt.
+  for try in 1 2 3; do
+    tap $((SCREEN_W / 2)) $((SCREEN_H / 2))
+    if tap_text "Settings" 30; then
+      for i in $(seq 20); do
+        if has_text "Dark from"; then opened=1; break; fi
+        echo "$(date +%T) from $1, try $try: $(grep -o ' text="[^"]\+"' "$UI_XML" | head -6 | tr -d '\n')" >>"$EVIDENCE/night-hours-open-trace.txt"
+        sleep 1
+      done
+    fi
+    [ "$opened" = 1 ] && break
+    shot "night-hours-open-failed-$1-$try"
+  done
+  [ "$opened" = 1 ] || ok=0
   if [ "$ok" = 1 ]; then
     # "Light from" first: its minute then differs from the other select's, so a
     # tap on the shown minute reaches the right select.
