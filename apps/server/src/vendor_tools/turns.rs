@@ -48,9 +48,14 @@ fn tool_for(provider_name: &str) -> Option<VendorToolName> {
 }
 
 /// Where the backend of a tool comes from.
+#[async_trait::async_trait]
 pub trait BackendSource: Send + Sync {
     /// The backend of the tool. Unavailable when the tool is not installed.
     fn backend(&self, tool: VendorToolName) -> Result<Arc<dyn ConversationBackend>, PortError>;
+
+    /// End the processes the backends share, such as Codex's app server: the
+    /// server shuts down, after its conversations were closed.
+    async fn shut_down(&self) {}
 }
 
 /// A backend and the installed version it was built for.
@@ -63,6 +68,8 @@ pub struct VendorBackends {
     data_dir: PathBuf,
     /// The tool's key -> its backend.
     built: Mutex<HashMap<&'static str, BuiltBackend>>,
+    /// The Codex backends built, whose shared processes shutdown ends.
+    codex: Mutex<Vec<Arc<CodexBackend>>>,
 }
 
 impl VendorBackends {
@@ -71,11 +78,20 @@ impl VendorBackends {
             installs: InstallStore::new(database),
             data_dir,
             built: Mutex::new(HashMap::new()),
+            codex: Mutex::new(Vec::new()),
         }
     }
 }
 
+#[async_trait::async_trait]
 impl BackendSource for VendorBackends {
+    async fn shut_down(&self) {
+        let codex = self.codex.lock().unwrap().clone();
+        for backend in codex {
+            backend.shut_down().await;
+        }
+    }
+
     fn backend(&self, tool: VendorToolName) -> Result<Arc<dyn ConversationBackend>, PortError> {
         let installed = self.installs.installed(tool)?.ok_or_else(|| {
             PortError::unavailable(format!("{} is not installed", tool_key(tool)))
@@ -91,10 +107,14 @@ impl BackendSource for VendorBackends {
                 PathBuf::from(&installed.binary_path),
                 home_folder(&self.data_dir, tool),
             ))),
-            VendorToolName::Codex => Arc::new(CodexBackend::new(CodexConfig::new(
-                PathBuf::from(&installed.binary_path),
-                home_folder(&self.data_dir, tool),
-            ))),
+            VendorToolName::Codex => {
+                let codex = Arc::new(CodexBackend::new(CodexConfig::new(
+                    PathBuf::from(&installed.binary_path),
+                    home_folder(&self.data_dir, tool),
+                )));
+                self.codex.lock().unwrap().push(codex.clone());
+                codex
+            }
         };
         built.insert(
             tool_key(tool),
@@ -346,6 +366,13 @@ impl ServerVendorTurns {
         .await;
         if ended.is_err() {
             tracing::warn!("a vendor conversation was still closing at shutdown");
+        }
+        // Then the processes the backends share, such as Codex's app server.
+        if tokio::time::timeout(CLOSING_WAIT, self.backends.shut_down())
+            .await
+            .is_err()
+        {
+            tracing::warn!("a vendor tool's process was still ending at shutdown");
         }
     }
 

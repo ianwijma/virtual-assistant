@@ -147,9 +147,7 @@ if (command === "states") {
   for (const state of await toolStates()) show(state);
 } else if (command === "install") {
   await ask("vendor_tools.install", { tool_name: tool }, "vendor_tools.state");
-  show(
-    await until((s) => s.install.type === "installed", 900, "the install"),
-  );
+  show(await until((s) => s.install.type === "installed", 900, "the install"));
 } else if (command === "sign-in") {
   await ask("vendor_tools.sign_in", { tool_name: tool }, "vendor_tools.state");
   // The link and the code come a moment after the start.
@@ -171,11 +169,7 @@ if (command === "states") {
     "vendor_tools.state",
   );
   show(
-    await until(
-      (s) => s.sign_in.type !== "waiting",
-      60,
-      "the sign-in to end",
-    ),
+    await until((s) => s.sign_in.type !== "waiting", 60, "the sign-in to end"),
   );
 } else if (command === "sign-in-cancel") {
   if (!attempt) throw new Error("sign-in-cancel needs <tool> <attempt id>");

@@ -312,6 +312,21 @@ impl CodexBackend {
         }
         Ok((rpc, generation))
     }
+
+    /// End the shared process now, not after the idle time, and wait until it
+    /// is reaped: the server shuts down. Close the conversations first.
+    pub async fn shut_down(&self) {
+        let rpc = {
+            let mut inner = self.inner.lock().await;
+            let Some(server) = inner.server.as_mut() else {
+                return;
+            };
+            server.state = ServerState::Closing;
+            server.rpc.clone()
+        };
+        rpc.kill();
+        rpc.reaped().await;
+    }
 }
 
 /// Ends the process it holds when dropped, unless it was emptied first.
