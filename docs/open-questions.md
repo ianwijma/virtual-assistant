@@ -120,6 +120,63 @@ the owner.
    to it; they show as soon as the address is a referral address. With
    the plain address the two pull requests (#565, #566) may be merged.
    (from 3. Later) [licensing] [admin panel]
+6. In the package "Media sources": how does a device's player prove it
+   may fetch a stream? An `<audio>` element sends no Bearer header.
+   Suggested answer: a random play token in the stream address, kept in
+   memory, valid for 12 hours.
+   (from the Media sources build) [media]
+7. In the package "Media sources": who may use a connected source, the
+   whole household or chosen people?
+   Suggested answer: the whole household in the first release. A
+   `media_source_people` table can come later.
+   (from the Media sources build) [media]
+8. In the package "Media sources": for Jellyfin, is the password kept, or
+   only the access token?
+   Suggested answer: only the access token is kept in the vault. The
+   password is used once and dropped.
+   (from the Media sources build) [media]
+9. In the package "Media sources": how does a found track reach a media
+   player card? No card or card type exists in code yet. This package
+   returns the found tracks (`MediaItem`s). The package "Cards an
+   assistant composes" builds the card.
+   Suggested answer: this package does not build the card. It only
+   returns the tracks, and that package turns them into the card.
+   (from the Media sources build) [media]
+10. In the package "Media sources": how does OpenSubsonic sign in, with a
+    token and salt (needs a new `md-5` dependency) or with the plain
+    `p=enc:` password?
+    Suggested answer: token and salt. The `apiKey` extension can come
+    later.
+    (from the Media sources build) [media]
+11. In the package "Media sources": is the stream sent raw or transcoded?
+    Suggested answer: raw (`format=raw` or `static=true`) with Range
+    requests in the first release. Transcoding for weak networks comes
+    later.
+    (from the Media sources build) [media]
+12. In the package "Media sources": how many YouTube keys are there? Decision
+    1524 says "owner of each install". Is YouTube one row in
+    `media_sources`, with its key in the vault?
+    Suggested answer: yes, at most one.
+    (from the Media sources build) [media]
+13. In the package "Media sources": what does the search tool find, only
+    tracks, or also albums, artists and playlists ("play the album X")?
+    Suggested answer: tracks only in the first release (`search3` songs,
+    `Audio`). Albums come next.
+    (from the Media sources build) [media]
+14. In the package "Media sources": what does a device without a screen
+    get from YouTube? YouTube needs the video visible (decision 1524).
+    Suggested answer: YouTube is left out of the results on such a
+    device, using `with_screen`.
+    (from the Media sources build) [media]
+15. In the package "Media sources": device messages list only by search
+    (`media.find`). Is browsing a source (albums, artists) needed in the
+    first release?
+    Suggested answer: no, search only.
+    (from the Media sources build) [media]
+16. In the package "Media sources": which role may connect a source?
+    Suggested answer: admin only, as the package text says ("an admin
+    connects").
+    (from the Media sources build) [media]
 
 ## 1. Now
 
