@@ -93,9 +93,9 @@ never needs a terminal. Every device can then use it, and nothing depends on a d
   vendor's tool. OpenAI's "Sign in with ChatGPT" is not used for now.
   The admin panel states Codex's own warning, that its sign-in is not
   meant for commercial services, where the sign-in is made. It shows the
-  quote given in [harness research](../harness/research.md), with a link
-  to OpenAI's documentation page. See
-  [harness research](../harness/research.md).
+  quote given in [harness research](../harness/research.md), without a
+  link for now: the link comes when someone confirms OpenAI's page by
+  hand. See [harness research](../harness/research.md).
 - **API keys are the other way.**
 
 Verified from
