@@ -291,10 +291,17 @@ impl CodexBackend {
         let conversation = inner.conversations.get_mut(key).expect("checked above");
         if conversation.loaded_in != generation {
             // A new process starts with no thread loaded: it reads it from
-            // Codex's own home.
+            // Codex's own home. A thread Codex has no record of is `NotFound`,
+            // as at the open, so the caller can start anew.
             let params = ThreadParams::new(&conversation.open, Some(key), &work_dir);
-            let response: ThreadResponse =
-                parse(rpc.request("thread/resume", params).await?, "thread/resume")?;
+            let response = open_thread(
+                self.inner.clone(),
+                rpc.clone(),
+                generation,
+                "thread/resume",
+                params,
+            )
+            .await?;
             conversation.turn_ids = response
                 .thread
                 .turns

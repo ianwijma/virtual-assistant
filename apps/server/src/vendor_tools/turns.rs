@@ -540,9 +540,8 @@ impl VendorTurns for ServerVendorTurns {
         }
         let existing = self.take_open(&start.conversation_id);
 
-        // The open conversation, whether it was opened now with a stored
-        // session, and whether the vendor has no session of it.
-        let (open, resumed_now, without_session) = match existing {
+        // The open conversation, and whether the vendor has no session of it.
+        let (open, without_session) = match existing {
             Some(open)
                 if !left_behind
                     && open.tool == tool
@@ -559,7 +558,7 @@ impl VendorTurns for ServerVendorTurns {
                     self.close(open).await;
                     return Err(PortError::other(reason));
                 }
-                (open, false, false)
+                (open, false)
             }
             other => {
                 if let Some(old) = other {
@@ -571,7 +570,7 @@ impl VendorTurns for ServerVendorTurns {
                     .open_in(&start, tool, backend.clone(), fingerprint, resume)
                     .await;
                 match opened {
-                    Ok(open) => (open, resumed, !resumed),
+                    Ok(open) => (open, !resumed),
                     // Codex refuses an unknown session when the conversation
                     // is opened, before any turn: it starts anew.
                     Err(error) if resumed && error.kind == PortErrorKind::NotFound => {
@@ -584,7 +583,7 @@ impl VendorTurns for ServerVendorTurns {
                         let open = self
                             .open_in(&start, tool, backend.clone(), fingerprint, None)
                             .await?;
-                        (open, false, true)
+                        (open, true)
                     }
                     Err(error) => return Err(error),
                 }
@@ -598,11 +597,12 @@ impl VendorTurns for ServerVendorTurns {
         let text = turn_text(&start, without_session);
         let begun = match self.begin(tool, &id, open, text, turn_held).await {
             Ok(begun) => begun,
-            // The backend refused to resume the stored session: it is
-            // forgotten. The turn starts again without it only when no tool
-            // call was admitted, so no action can run twice. The key is
-            // closed before the calls are counted, so none comes after.
-            Err((error, turn_held)) if resumed_now && error.kind == PortErrorKind::NotFound => {
+            // The backend refused to resume the session, opened now or kept
+            // open while its process died: it is forgotten. The turn starts
+            // again without it only when no tool call was admitted, so no
+            // action can run twice. The key is closed before the calls are
+            // counted, so none comes after.
+            Err((error, turn_held)) if error.kind == PortErrorKind::NotFound => {
                 self.sessions.forget(&id, tool)?;
                 let open = self.take_open(&id);
                 let admitted = open.as_ref().map_or(0, |open| {

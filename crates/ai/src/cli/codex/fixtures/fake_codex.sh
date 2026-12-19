@@ -43,6 +43,15 @@ while IFS= read -r line; do
       echo "{\"id\":$id,\"error\":{\"code\":-32600,\"message\":\"no rollout found for thread id unknown-thread\"}}"
       ;;
     *'"method":"thread/start"'*|*'"method":"thread/resume"'*)
+      # A file `lost` in the home: no thread can be resumed.
+      case "$line" in
+        *'"method":"thread/resume"'*)
+          if [ -f "$CODEX_HOME/lost" ]; then
+            echo "{\"id\":$id,\"error\":{\"code\":-32600,\"message\":\"no rollout found for thread id $thread\"}}"
+            continue
+          fi
+          ;;
+      esac
       case "$line" in *'Bearer secret-key'*) key_in_message=yes ;; esac
       case "$line" in *'slow open'*) sleep 0.5 ;; esac
       case "$line" in

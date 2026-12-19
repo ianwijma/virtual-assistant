@@ -220,6 +220,27 @@ async fn a_process_that_dies_ends_the_turn_once_with_failed_and_a_new_one_goes_o
 }
 
 #[tokio::test]
+async fn a_lost_thread_after_a_crash_is_refused_as_not_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = fake_backend(dir.path(), Duration::from_secs(600));
+    let conversation = backend.open(open_request()).await.unwrap();
+    run_turn(&backend, &conversation, "please crash").await;
+    // The new process has no record of the thread.
+    std::fs::write(dir.path().join("home/lost"), "").unwrap();
+    let refused = backend
+        .start_turn(
+            &conversation,
+            TurnInput {
+                text: "hi".to_string(),
+            },
+        )
+        .await
+        .err()
+        .expect("the turn cannot start");
+    assert_eq!(refused.kind, PortErrorKind::NotFound, "{refused:?}");
+}
+
+#[tokio::test]
 async fn an_idle_process_is_closed_and_the_next_turn_starts_a_new_one() {
     let dir = tempfile::tempdir().unwrap();
     let backend = fake_backend(dir.path(), Duration::from_millis(100));
