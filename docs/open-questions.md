@@ -119,12 +119,6 @@ the owner.
    settings catalogue. An admin changes them through the update
    messages.
    (from the Updates and backups run) [server]
-6. In the package "Updates and backups": how often does the server look
-   for a new release? Today it looks when it starts and after an admin
-   skips a version.
-   Suggested answer: every 6 hours, and also when it starts and after a
-   skip.
-   (from the Updates and backups run) [server]
 
 ## 1. Now
 

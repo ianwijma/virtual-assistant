@@ -86,7 +86,8 @@ The server comes in two forms: a single self-contained program that runs
 as a service, and the same thing as a container image.
 
 - **The server finds new versions** on the project's GitHub releases
-  page, and tells the admins.
+  page, and tells the admins. It looks once a day, and also when it
+  starts and after an admin has skipped a version.
 - **The server never updates itself unasked.** An admin gets a
   notification that an update exists and accepts it. This leaves room to
   make a backup first.
@@ -178,7 +179,4 @@ when a service is ready (`sd_notify`).
 
 ## Open questions
 
-- How often does the server look for a new release? Today it looks when
-  it starts and after an admin skips a version.
-  Suggested answer: every 6 hours, and also when it starts and after a
-  skip.
+None at the moment.
