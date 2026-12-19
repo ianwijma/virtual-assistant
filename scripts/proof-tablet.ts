@@ -7,6 +7,8 @@
 //   bun scripts/proof-tablet.ts <https-port> <admin-file> bytime <device-id>
 //       the device's setting light_and_dark: time_of_day (the hours are then
 //       set on the tablet, in its settings).
+//   bun scripts/proof-tablet.ts <https-port> <admin-file> hours <device-id>
+//       the night hours the server holds for the device: "<from> <to>".
 //   bun scripts/proof-tablet.ts <https-port> <admin-file> wallpaper <device-id> [gallery-name]
 //       a gallery with one generated PNG, assigned to the device.
 //   bun scripts/proof-tablet.ts <https-port> <admin-file> enrol <wav>
@@ -200,6 +202,22 @@ if (mode === "approve") {
     "settings.written",
   );
   console.log(`[proof-tablet] by time: ${JSON.stringify(written)}`);
+} else if (mode === "hours") {
+  // The night hours the server holds for the device, as the tablet saved them:
+  // prints "<starts> <ends>" and exits 3 when either is missing.
+  const stored = (await ask(
+    "settings.read",
+    { owner: { type: "device", device: argument } },
+    "settings.values",
+  )) as { values: { setting_key: string; value: unknown }[] };
+  const night = stored.values.find((one) => one.setting_key === "night_screen")
+    ?.value as { night_starts_at?: string; night_ends_at?: string } | undefined;
+  if (!night?.night_starts_at || !night?.night_ends_at) {
+    console.log(`[proof-tablet] hours: not saved ${JSON.stringify(night)}`);
+    process.exitCode = 3;
+  } else {
+    console.log(`${night.night_starts_at} ${night.night_ends_at}`);
+  }
 } else if (mode === "wallpaper") {
   const saved = (await ask(
     "wallpapers.gallery_save",

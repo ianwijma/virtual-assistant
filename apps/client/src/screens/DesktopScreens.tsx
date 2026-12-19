@@ -357,6 +357,7 @@ export function DesktopScreens({
         chatShown={chatOpen}
         speakerChip={speakerChip}
         entries={conversation.entries}
+        textSize={chatTextSize}
         onSend={conversation.sendTyped}
       />
     );

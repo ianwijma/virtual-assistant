@@ -245,37 +245,62 @@ tap_text() { # text [seconds]
   echo "tap_text: '$1' is not on the screen" >&2
   return 1
 }
-# Choose <wanted> in the time select that now shows <current> (every half hour of the day).
+# Choose <wanted> in the select that now shows <current> (an hour such as 21, or
+# a minute such as :30).
 pick_time() { # current, wanted
   local i
   [ "$1" = "$2" ] && return 0
   tap_text "$1" 20 || return 1
-  for i in $(seq 14); do
+  for i in $(seq 30); do
     # The last match is the entry in the open list, not the closed select.
     if tap_text "$2" 2 2>/dev/null; then return 0; fi
     adb shell input swipe $((SCREEN_W / 2)) $((SCREEN_H * 3 / 4)) $((SCREEN_W / 2)) $((SCREEN_H / 3)) 300
   done
   return 1
 }
+# Set one time field (an hour select and a minute select) from <current> to <wanted>, both HH:MM.
+pick_clock_time() { # current, wanted
+  local ok=1
+  pick_time "${1%%:*}" "${2%%:*}" || ok=0
+  pick_time ":${1##*:}" ":${2##*:}" || ok=0
+  [ "$ok" = 1 ]
+}
+# The night hours the server holds for the tablet, "<from> <to>" (empty when not saved).
+saved_night_hours() {
+  bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" hours "$tablet_id" 2>>"$EVIDENCE/night-hours-read.log" | tail -n 1
+}
 # Set the night hours on the tablet itself: touch, Settings, "Dark from" and
 # "Light from" (they show because the admin set light_and_dark to by time), Back.
 # The tablet starts with 21:00 and 07:00 and each call carries on from the last.
+# Succeeds only when every field took its value AND the server then holds the
+# hours (read back through the admin connection) and they are the wanted ones.
 night_from_now=21:00
 night_to_now=07:00
 set_night_hours_in_ui() { # from, to
-  local ok=1
+  local ok=1 held i
   tap $((SCREEN_W / 2)) $((SCREEN_H / 2))
   tap_text "Settings" 30 || ok=0
   on_screen "Dark from" 30 || ok=0
   if [ "$ok" = 1 ]; then
-    pick_time "$night_from_now" "$1" || ok=0
-    night_from_now="$1"
-    pick_time "$night_to_now" "$2" || ok=0
+    # "Light from" first: its minute then differs from the other select's, so a
+    # tap on the shown minute reaches the right select.
+    pick_clock_time "$night_to_now" "$2" || ok=0
+    pick_clock_time "$night_from_now" "$1" || ok=0
     night_to_now="$2"
+    night_from_now="$1"
   fi
   shot "night-hours-settings-$1"
   tap_text "Back" 10 || ok=0
-  [ "$ok" = 1 ]
+  [ "$ok" = 1 ] || return 1
+  # The save goes one after the other: read the stored hours back.
+  held=''
+  for i in $(seq 15); do
+    held="$(saved_night_hours)"
+    [ "$held" = "$1 $2" ] && break
+    sleep 1
+  done
+  echo "night hours saved on the server: '${held:-none}' (wanted '$1 $2')" | tee -a "$EVIDENCE/night-hours-saved.txt"
+  [ "$held" = "$1 $2" ]
 }
 # Tap the (only, or last) text field and type into it; check the text arrived whole.
 enter_in_field() { # text
@@ -351,7 +376,8 @@ bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" wallpaper "$tablet_id" |
 # Only an admin sets "Light and dark" (by time); the hours are set on the tablet.
 bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" bytime "$tablet_id" | tee "$EVIDENCE/admin-bytime.txt"
 # Night hours that are hours away, so the tablet starts in the light: set in the
-# tablet's own settings, on half hours (the select offers those).
+# tablet's own settings (kept on half hours here so the proof need not wait).
+night_hours_failed=0
 device_now="$(adb shell date +%s | tr -d '\r')"
 far_starts_epoch=$((((device_now + 21600) / 1800) * 1800))
 far_starts="$(adb shell date -d "@$far_starts_epoch" +%H:%M | tr -d '\r')"
@@ -360,6 +386,7 @@ if set_night_hours_in_ui "$far_starts" "$far_ends"; then
   echo "night hours $far_starts-$far_ends set in the tablet's settings" | tee "$EVIDENCE/ui-night-daytime.txt"
 else
   echo "the tablet's settings did not take the daytime night hours" | tee "$EVIDENCE/ui-night-daytime.txt"
+  night_hours_failed=1
 fi
 wait_for 150 "the idle screen to return" '! has_text Overview' || true
 bun scripts/proof-second-device.ts "$HTTPS_PORT" "$ADMIN_FILE" timer "Proof timer" 3600000 | tee "$EVIDENCE/admin-timer.txt"
@@ -550,7 +577,7 @@ say "3 dark by the hours of the comfort settings"
 # The conversation closes by itself and the idle screen returns.
 wait_for 180 "the idle screen to return" '! has_text Overview' || true
 device_epoch="$(adb shell date +%s | tr -d '\r')"
-# The tablet's select offers half hours. Where the emulator lets the clock be set,
+# Where the emulator lets the clock be set,
 # it is moved to 4 minutes before the next half hour so the proof does not wait.
 next_half=$(((device_epoch / 1800 + 1) * 1800))
 if [ $((next_half - device_epoch)) -gt 300 ]; then
@@ -570,6 +597,7 @@ if set_night_hours_in_ui "$starts" "$ends"; then
   echo "set through the tablet's settings" | tee -a "$EVIDENCE/night-hours.txt"
 else
   echo "the tablet's settings did not take the night hours" | tee -a "$EVIDENCE/night-hours.txt"
+  night_hours_failed=1
 fi
 adb shell input keyevent KEYCODE_WAKEUP
 sleep 5
@@ -577,7 +605,14 @@ shot 03a-before-boundary
 wait_for $((starts_epoch + 75 - $(adb shell date +%s | tr -d '\r') + 120)) "the start of the night hours" "[ \$(adb shell date +%s | tr -d '\r') -ge $((starts_epoch + 75)) ]"
 sleep 3
 shot 03b-after-boundary
-clause "3 dark by the hours" "see shots" "night-hours.txt 03a-before-boundary.png 03b-after-boundary.png"
+# Held only when both fields were set and saved through the tablet's settings
+# (the server's stored hours read back, in night-hours-saved.txt) and the
+# before and after shots were taken.
+if [ "$night_hours_failed" = 0 ] && [ -s "$EVIDENCE/03a-before-boundary.png" ] && [ -s "$EVIDENCE/03b-after-boundary.png" ]; then
+  clause "3 dark by the hours" held "night-hours.txt night-hours-saved.txt 03a-before-boundary.png 03b-after-boundary.png"
+else
+  clause "3 dark by the hours" "not held" "night-hours.txt night-hours-saved.txt night-hours-settings-*.png 03a-before-boundary.png 03b-after-boundary.png"
+fi
 
 adb logcat -d >"$EVIDENCE/logcat-full.txt" || true
 strip_ansi "$LOG/server.log" >"$EVIDENCE/server.log" || true
