@@ -26,6 +26,11 @@ assistant, where this part works. It is to be confirmed in Rust.
 - **The Piper voice "lessac" is not used.** It is trained on restricted
   data.
 - The first cloud providers are ElevenLabs and Cartesia.
+- **ElevenLabs speaks with Flash v2.5** (`eleven_flash_v2_5`) by default,
+  as a setting. It was the fastest in the timing research (200 ms to
+  first sound against 546 ms for v4 turbo, see
+  [tag timing](../../../reference/tag-timing.md)). Cartesia uses
+  `sonic-3`.
 - Each [assistant](assistants.md) has its own voice.
 - English first, built so that other languages can be added.
 - **Speech is produced on the server only, for now.** Devices play the
@@ -227,9 +232,4 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- Which ElevenLabs model speaks?
-  Suggested answer: Flash v2.5 (`eleven_flash_v2_5`) as default, as a
-  setting. It was the fastest in the timing research (200 ms to first
-  sound against 546 ms for v4 turbo, see
-  [tag timing](../../../reference/tag-timing.md)). Cartesia uses
-  `sonic-3`, as the package allows.
+None at the moment.
