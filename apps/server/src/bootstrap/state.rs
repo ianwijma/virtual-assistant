@@ -4,7 +4,6 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, RwLock};
 
 use heem_core::approvals::SettledApproval;
-use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::PermissionCheck;
 use heem_modules::clipboard::tools as clipboard_tools;
@@ -18,7 +17,6 @@ use heem_voice::wake::WakeSensitivity;
 
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use super::ServerConfig;
 use super::approvals::{ApprovalReminders, ConversationApprovalTurns, NotificationApprovalItems};
 use super::device_control::RegistryDeviceCommands;
 use super::notifications::{
@@ -26,6 +24,7 @@ use super::notifications::{
 };
 use super::voice::{build_summoner, default_wake_sensitivity};
 use super::voice_session::VoiceWiring;
+use super::{ServerConfig, StartError};
 use crate::access_log::AccessLog;
 use crate::admin::Admin;
 use crate::admin_logs::AdminLogs;
@@ -128,8 +127,10 @@ pub struct AppState {
     pub wallpapers: Arc<WallpaperService>,
     /// The vendors' AI tools: installing them and signing in.
     pub vendor_tools: Arc<VendorTools>,
-    /// The tool server the vendor tools call our tools through. Dropping it stops it.
+    /// The tool server the vendor tools call our tools through. Stopped at shutdown.
     pub tool_server: Arc<ToolServer>,
+    /// The turns of the assistants on a vendor's tool. Closed at shutdown.
+    pub vendor_turns: Arc<ServerVendorTurns>,
     /// Notifications and their routing.
     pub notifications: Arc<NotificationService>,
     /// The newest layout of each screen.
@@ -171,7 +172,7 @@ impl AppState {
         ca_certificate_pem: &str,
         ca_certificate_fingerprint: &str,
         https_addr: SocketAddr,
-    ) -> Result<Self, PortError> {
+    ) -> Result<Self, StartError> {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
         let identity = Identity::new(database.clone(), clock.clone());
         let sqlite_log = Arc::new(SqliteEventLog::new(
@@ -282,18 +283,18 @@ impl AppState {
         ));
         // A vendor tool (Claude Code, Codex) calls our tools through this
         // server, on the loopback address.
-        let tool_server = Arc::new(
-            ToolServer::start(gateway)
-                .await
-                .map_err(|e| PortError::other(format!("the tool server did not start: {e}")))?,
-        );
+        let tool_server =
+            Arc::new(ToolServer::start(gateway).await.map_err(|e| {
+                StartError::Io("the tool server's loopback listener".to_string(), e)
+            })?);
         tool_server.set_outside_read_marks(conversations.clone());
-        conversations.set_vendor_turns(Arc::new(ServerVendorTurns::new(
+        let vendor_turns = Arc::new(ServerVendorTurns::new(
             database.clone(),
             clock.clone(),
             config.data_dir.clone(),
             tool_server.clone(),
-        )));
+        ));
+        conversations.set_vendor_turns(vendor_turns.clone());
         let (settled_sender, settled_receiver) = tokio::sync::mpsc::unbounded_channel();
         let approval_items = Arc::new(NotificationApprovalItems::new(
             database.clone(),
@@ -402,6 +403,7 @@ impl AppState {
             wallpapers,
             vendor_tools,
             tool_server,
+            vendor_turns,
             voice_store,
             wrong_match_log,
             speaker_reports,
