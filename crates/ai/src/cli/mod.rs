@@ -3,3 +3,4 @@
 //! [`ConversationBackend`](heem_core::ports::conversation_backend::ConversationBackend).
 
 pub mod claude_code;
+pub mod codex;

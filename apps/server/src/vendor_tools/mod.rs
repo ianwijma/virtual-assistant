@@ -135,7 +135,7 @@ fn sign_in_warning(tool: VendorToolName) -> SignInWarning {
                            been permitted for commercial or hosted services\". Shared household \
                            use can also lead to the vendor closing the account."
                 .to_string(),
-            // No link for now (decision 1808): a link comes when OpenAI's page is confirmed.
+            // No link for now (decision 1814): a link comes when OpenAI's page is confirmed.
             documentation_link: None,
         },
     }
