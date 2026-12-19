@@ -55,6 +55,8 @@ export function TabletRoot({
 }) {
   const [mode, setMode] = useState<TabletMode>("idle");
   const [conversationOpen, setConversationOpen] = useState(false);
+  const conversationOpenRef = useRef(false);
+  conversationOpenRef.current = conversationOpen;
   // Whether a call that a button started is on. It lives here, not in the
   // areas, which are unmounted while the idle screen shows.
   const buttonCall = useRef(false);
@@ -88,7 +90,10 @@ export function TabletRoot({
         // or `voice.closed`. A typed turn in it also sends `idle`.
         if (body.state === "idle" && buttonCall.current) {
           setConversationOpen(true);
-        } else if (body.state === "idle") {
+        } else if (body.state === "idle" && conversationOpenRef.current) {
+          // Only a conversation that is open goes quiet: an `idle` with none
+          // open (the state at connect) must not send the areas, or the
+          // settings, back to the idle screen.
           quiet = window.setTimeout(() => {
             setConversationOpen(false);
             setMode("idle");
