@@ -245,6 +245,7 @@ const FRAME_FAKE_LINES: &[&str] = &[
     "speechApi: createFakeSpeechApi(),",
     ": createFakeVaultApi([\"openrouter_api_key\"]),",
     "onServer ? createServerLogsApi(bridge) : createFakeLogsApi(),",
+    "onServer ? createServerVendorToolsApi(bridge) : createFakeVendorToolsApi(),",
     ": createFakeFeaturesInterface(),",
 ];
 
