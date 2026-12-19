@@ -1094,23 +1094,37 @@ impl DeviceCopy {
             }
             None => None,
         };
-        // Kept only if the assignment did not change while it was fetched.
-        if let Some((media_type, bytes)) = &fetched
-            && let Ok(DeviceWallpaper { gallery: Some(now) }) = self.assigned_wallpaper().await
-            && now.gallery_id == gallery.gallery_id
+        // Served and kept only if the sign-in and the assignment did not change
+        // while it was fetched, and the picture is still in the gallery.
+        let still_assigned = fetched.is_some()
             && self.store.signed_in_generation()? == generation
-            && let Err(error) = self.store.keep_wallpaper_picture(
+            && matches!(
+                self.assigned_wallpaper().await,
+                Ok(DeviceWallpaper { gallery: Some(now) })
+                    if now.gallery_id == gallery.gallery_id
+                        && now.pictures.iter().any(|picture| picture.picture_id == picture_id)
+            );
+        let fetched = fetched.filter(|_| still_assigned);
+        if let Some((media_type, bytes)) = &fetched {
+            let gallery_id = &gallery.gallery_id.0;
+            if let Err(error) = self.store.keep_wallpaper_picture(
                 generation.as_ref(),
-                &gallery.gallery_id.0,
+                gallery_id,
                 &picture_id.0,
                 media_type,
                 bytes,
-            )
-        {
-            eprintln!(
-                "heem: could not keep wallpaper picture {}: {error}",
-                picture_id.0
-            );
+                || {
+                    let state = lock(&self.wallpaper_wanted);
+                    state.generation.as_ref() == generation.as_ref()
+                        && state.gallery_id == *gallery_id
+                        && state.picture_ids.contains(&picture_id.0)
+                },
+            ) {
+                eprintln!(
+                    "heem: could not keep wallpaper picture {}: {error}",
+                    picture_id.0
+                );
+            }
         }
         Ok(match fetched {
             Some((media_type, bytes)) => DeviceWallpaperPictureBytes {
@@ -1176,6 +1190,7 @@ async fn fetch_wallpaper_pictures<F, Fut>(
     for picture_id in missing {
         match fetch(picture_id.clone()).await {
             Ok(Some((media_type, bytes))) => {
+                // The store checks it again under its lock, before publishing.
                 if !lock(wanted).wants(generation, gallery_id, &picture_id) {
                     continue;
                 }
@@ -1185,6 +1200,7 @@ async fn fetch_wallpaper_pictures<F, Fut>(
                     &picture_id,
                     &media_type,
                     &bytes,
+                    || lock(wanted).wants(generation, gallery_id, &picture_id),
                 ) {
                     eprintln!("heem: could not keep wallpaper picture {picture_id}: {error}");
                 }
@@ -3707,11 +3723,39 @@ mod tests {
             .unwrap();
         let generation = store.signed_in_generation().unwrap();
         store
-            .keep_wallpaper_picture(generation.as_ref(), "g1", "pic1", "image/png", &[0, 1, 2])
+            .keep_wallpaper_picture(
+                generation.as_ref(),
+                "g1",
+                "pic1",
+                "image/png",
+                &[0, 1, 2],
+                || true,
+            )
             .unwrap();
         store
-            .keep_wallpaper_picture(generation.as_ref(), "g1", "pic2", "image/png", &[3, 4, 5])
+            .keep_wallpaper_picture(
+                generation.as_ref(),
+                "g1",
+                "pic2",
+                "image/png",
+                &[3, 4, 5],
+                || true,
+            )
             .unwrap();
+        // A picture that left the gallery meanwhile is not published.
+        assert!(
+            !store
+                .keep_wallpaper_picture(
+                    generation.as_ref(),
+                    "g1",
+                    "pic7",
+                    "image/png",
+                    &[9],
+                    || { false }
+                )
+                .unwrap()
+        );
+        assert_eq!(store.kept_wallpaper_picture("pic7").unwrap(), None);
 
         // Home cannot be reached: the kept picture is answered.
         let picture = copy
