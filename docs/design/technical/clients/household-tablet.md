@@ -13,9 +13,10 @@ Android tablet on Android 13 or later, set up once and left running. An
 older tablet is not a device the app is built for. Amazon Fire tablets
 are not supported. It is a voice device for everyone in the household,
 with a screen. It is the same app as the [phone app](mobile.md), chosen
-as a household device at set-up. It announces itself to the server or
-uses an admin's invite, and waits for an admin's approval. See
-[pairing](../server/pairing.md).
+as a household device at set-up. A phone may not be paired as a household
+device: the set-up offers Household only on a tablet. It announces itself
+to the server or uses an admin's invite, and waits for an admin's
+approval. See [pairing](../server/pairing.md).
 
 - **Android:** the app can keep listening for the wake word with the
   screen off. The voice service is its own piece in Kotlin over the Rust
@@ -245,14 +246,3 @@ timer set on the tablet runs on it and is sent when home is back.
 A timer the tablet rang by itself while offline is reported on
 reconnect, and the server does not ring it again. See
 [timers](../server/timers.md).
-
-## Open questions
-
-1. May a phone be paired as a household device? The set-up offers
-   Household on a phone and the server accepts it, but the design
-   describes a household device as a tablet in a room
-   ([the visual design](../../visual/README.md),
-   [identity and sharing](../server/identity-and-sharing.md)), and a
-   household phone would announce the idle screen without having one.
-   Suggested answer: no; the set-up offers Household only on a tablet.
-   [household tablet] [pairing]
