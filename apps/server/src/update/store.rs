@@ -1,60 +1,161 @@
-//! What the update service remembers: the version the admin chose to skip,
-//! and which version each update notice offers.
-//!
-//! Held in memory for now. A later change stores it in tables of its own, and
-//! then a skipped version and a notice's version survive a restart.
+//! What the update service remembers, in tables of its own: the versions the
+//! admins skipped, which version each update notice offers, and how long the
+//! database copies are kept.
 
-use std::collections::HashMap;
-use std::sync::Mutex;
-
+use heem_core::ports::PortError;
+use heem_protocol::ids::{PersonId, Timestamp};
 use heem_protocol::notifications::NotificationId;
+use rusqlite::{OptionalExtension, params};
+
+use crate::db::Database;
+
+/// How long a database copy is kept when nobody chose.
+pub const DEFAULT_REMOVAL_AFTER_DAYS: u16 = 90;
 
 /// The update service's memory.
 pub trait UpdateStateStore: Send + Sync {
-    /// The version the admins chose to skip, if any.
-    fn ignored_version(&self) -> Option<String>;
+    /// The version the admins skipped last, if any.
+    fn ignored_version(&self) -> Result<Option<String>, PortError>;
     /// Skip a version: it is not announced again.
-    fn set_ignored_version(&self, version: &str);
+    fn skip_version(
+        &self,
+        version: &str,
+        skipped_by: Option<&PersonId>,
+        skipped_at: Timestamp,
+    ) -> Result<(), PortError>;
     /// The version an update notice offers. `None` for any other notification.
-    fn notice_version(&self, notification_id: &NotificationId) -> Option<String>;
-    /// Record that a notification is the notice of a version.
-    fn link_notice(&self, notification_id: &NotificationId, version: &str);
+    fn notice_version(&self, notification_id: &NotificationId)
+    -> Result<Option<String>, PortError>;
+    /// Record that a notification is the notice of a version, for a person.
+    fn link_notice(
+        &self,
+        notification_id: &NotificationId,
+        version: &str,
+        person: &PersonId,
+    ) -> Result<(), PortError>;
+    /// Days after which a database copy is removed. `None`: copies are kept.
+    fn copy_removal_after_days(&self) -> Result<Option<u16>, PortError>;
+    /// Choose the days after which a database copy is removed. `None`: never.
+    fn set_copy_removal_after_days(
+        &self,
+        removal_after_days: Option<u16>,
+        changed_by: Option<&PersonId>,
+        changed_at: Timestamp,
+    ) -> Result<(), PortError>;
 }
 
-/// The store that keeps everything in memory.
-#[derive(Default)]
-pub struct MemoryUpdateStateStore {
-    ignored_version: Mutex<Option<String>>,
-    notice_versions: Mutex<HashMap<NotificationId, String>>,
+/// The store in the server's database.
+pub struct SqliteUpdateStateStore {
+    db: Database,
 }
 
-impl MemoryUpdateStateStore {
-    pub fn new() -> Self {
-        Self::default()
+impl SqliteUpdateStateStore {
+    pub fn new(db: Database) -> Self {
+        Self { db }
     }
 }
 
-impl UpdateStateStore for MemoryUpdateStateStore {
-    fn ignored_version(&self) -> Option<String> {
-        self.ignored_version.lock().unwrap().clone()
+impl UpdateStateStore for SqliteUpdateStateStore {
+    fn ignored_version(&self) -> Result<Option<String>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT version FROM update_skipped_versions \
+                     ORDER BY skipped_at DESC, rowid DESC LIMIT 1",
+                    [],
+                    |row| row.get(0),
+                )
+                .optional()
+        })
     }
 
-    fn set_ignored_version(&self, version: &str) {
-        *self.ignored_version.lock().unwrap() = Some(version.to_owned());
+    fn skip_version(
+        &self,
+        version: &str,
+        skipped_by: Option<&PersonId>,
+        skipped_at: Timestamp,
+    ) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection
+                .execute(
+                    "INSERT INTO update_skipped_versions (version, skipped_by, skipped_at) \
+                     VALUES (?1, ?2, ?3) \
+                     ON CONFLICT (version) DO UPDATE SET \
+                     skipped_by = excluded.skipped_by, skipped_at = excluded.skipped_at",
+                    params![version, skipped_by.map(|p| p.0.as_str()), skipped_at.0],
+                )
+                .map(|_| ())
+        })
     }
 
-    fn notice_version(&self, notification_id: &NotificationId) -> Option<String> {
-        self.notice_versions
-            .lock()
-            .unwrap()
-            .get(notification_id)
-            .cloned()
+    fn notice_version(
+        &self,
+        notification_id: &NotificationId,
+    ) -> Result<Option<String>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT version FROM update_notices WHERE notification_id = ?1",
+                    [&notification_id.0],
+                    |row| row.get(0),
+                )
+                .optional()
+        })
     }
 
-    fn link_notice(&self, notification_id: &NotificationId, version: &str) {
-        self.notice_versions
-            .lock()
-            .unwrap()
-            .insert(notification_id.clone(), version.to_owned());
+    fn link_notice(
+        &self,
+        notification_id: &NotificationId,
+        version: &str,
+        person: &PersonId,
+    ) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection
+                .execute(
+                    "INSERT OR REPLACE INTO update_notices (notification_id, version, person_id) \
+                     VALUES (?1, ?2, ?3)",
+                    params![notification_id.0, version, person.0],
+                )
+                .map(|_| ())
+        })
+    }
+
+    fn copy_removal_after_days(&self) -> Result<Option<u16>, PortError> {
+        self.db.with(|connection| {
+            let row: Option<Option<u16>> = connection
+                .query_row(
+                    "SELECT removal_after_days FROM database_copy_removal \
+                     WHERE copy_removal_id = 1",
+                    [],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            Ok(row.unwrap_or(Some(DEFAULT_REMOVAL_AFTER_DAYS)))
+        })
+    }
+
+    fn set_copy_removal_after_days(
+        &self,
+        removal_after_days: Option<u16>,
+        changed_by: Option<&PersonId>,
+        changed_at: Timestamp,
+    ) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection
+                .execute(
+                    "INSERT INTO database_copy_removal \
+                     (copy_removal_id, removal_after_days, changed_by, changed_at) \
+                     VALUES (1, ?1, ?2, ?3) \
+                     ON CONFLICT (copy_removal_id) DO UPDATE SET \
+                     removal_after_days = excluded.removal_after_days, \
+                     changed_by = excluded.changed_by, changed_at = excluded.changed_at",
+                    params![
+                        removal_after_days,
+                        changed_by.map(|p| p.0.as_str()),
+                        changed_at.0
+                    ],
+                )
+                .map(|_| ())
+        })
     }
 }
