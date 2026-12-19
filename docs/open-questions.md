@@ -119,6 +119,13 @@ the owner.
    settings catalogue. An admin changes them through the update
    messages.
    (from the Updates and backups run) [server]
+6. In the package "Updates and backups": which icon and word does the
+   update notice get in the list of notifications? The design does not
+   say.
+   Reading: the icon of two arrows in a circle (`ArrowsClockwise`) and
+   the word "Update", until the visual design of the notice says
+   otherwise.
+   (from the Updates and backups run) [described screens]
 
 ## 1. Now
 
