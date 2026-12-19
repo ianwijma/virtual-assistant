@@ -1,0 +1,556 @@
+//! Our tool server for the vendors' AI tools (Claude Code and Codex).
+//!
+//! It is a small MCP server (JSON-RPC over the streamable HTTP transport, plain
+//! JSON answers) on the loopback address, so only programs on this machine can
+//! reach it. Each conversation gets its own key, sent as a bearer token. A
+//! request with a conversation's key sees and may call exactly the tools of that
+//! conversation, and a call is carried out by the tool gateway, the same one the
+//! built-in loop uses, so the checks, the arguments and the approval rule are the
+//! same. A call that needs an approval does not run and is not held open: the
+//! tool reads that an approval was asked (backends.md, "The vendor's loop").
+//!
+//! The keys and the tool lists are kept in memory, forgotten on restart: a
+//! restarted conversation is opened again and gets a new key. Nothing is stored.
+//!
+//! The turn wiring calls [`ToolServer::start`] once, then
+//! [`ToolServer::open_conversation`] when it opens a conversation in a backend
+//! and [`ToolServer::close_conversation`] when the conversation closes.
+
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
+
+use axum::Router;
+use axum::body::Bytes;
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::post;
+use heem_core::ports::ai::ToolCall;
+use heem_core::ports::conversation_backend::ToolServerAccess;
+use heem_core::ports::tool::ToolSpec;
+use heem_modules::gateway::{Caller, Gateway, ToolOutcome};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use tokio::net::TcpListener;
+use tokio::task::JoinHandle;
+
+/// The one MCP version this server speaks. `initialize` always answers it, and
+/// the client decides whether it can work with it.
+const PROTOCOL_VERSION: &str = "2025-06-18";
+
+/// What one open conversation may do.
+struct OpenedConversation {
+    /// Who the calls are made for.
+    caller: Caller,
+    /// The tools the conversation may see and call.
+    tools: Vec<ToolSpec>,
+    /// The outgoing name of each tool -> its place in `tools`. No two tools
+    /// share an outgoing name, so a call reaches exactly the tool it names.
+    by_outgoing_name: HashMap<String, usize>,
+}
+
+/// What the request handler shares.
+struct Shared {
+    gateway: Arc<Gateway>,
+    // Kept in memory, forgotten on restart: SHA-256 of the key -> conversation.
+    // The key itself is not kept, and is looked up by its hash, so no key is
+    // compared byte by byte.
+    conversations: Mutex<HashMap<[u8; 32], Arc<OpenedConversation>>>,
+}
+
+/// The hash a conversation's key is kept under.
+fn key_hash(key: &str) -> [u8; 32] {
+    Sha256::digest(key.as_bytes()).into()
+}
+
+/// The tool server. Dropping it stops the listening.
+pub struct ToolServer {
+    shared: Arc<Shared>,
+    address: SocketAddr,
+    listening: JoinHandle<()>,
+}
+
+impl ToolServer {
+    /// Start listening on a free port of the loopback address. Calls go
+    /// through `gateway`.
+    pub async fn start(gateway: Arc<Gateway>) -> std::io::Result<Self> {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+        let address = listener.local_addr()?;
+        let shared = Arc::new(Shared {
+            gateway,
+            conversations: Mutex::new(HashMap::new()),
+        });
+        let router = Router::new()
+            .route(
+                "/mcp",
+                post(handle_post).get(refuse_method).delete(refuse_method),
+            )
+            .with_state(shared.clone());
+        let listening = tokio::spawn(async move {
+            if let Err(error) = axum::serve(listener, router).await {
+                tracing::warn!("the tool server stopped: {error}");
+            }
+        });
+        Ok(Self {
+            shared,
+            address,
+            listening,
+        })
+    }
+
+    /// Open a conversation: give it a new key and the tools it may use. The
+    /// access goes into `OpenConversation::tool_server`.
+    ///
+    /// Refused, with the reason, when two tools would go out under the same
+    /// name or a tool's input schema does not have the top-level type
+    /// `"object"` (the vendors' tool discovery breaks on it).
+    pub fn open_conversation(
+        &self,
+        caller: Caller,
+        tools: Vec<ToolSpec>,
+    ) -> Result<ToolServerAccess, String> {
+        let mut by_outgoing_name = HashMap::new();
+        for (place, tool) in tools.iter().enumerate() {
+            if tool.parameters.get("type") != Some(&json!("object")) {
+                return Err(format!(
+                    "the input schema of the tool {} is not an object schema (its type is not \"object\")",
+                    tool.name
+                ));
+            }
+            if let Some(earlier) = by_outgoing_name.insert(wire_name(&tool.name), place) {
+                return Err(format!(
+                    "the tools {} and {} would go out under the same name {}",
+                    tools[earlier].name,
+                    tool.name,
+                    wire_name(&tool.name)
+                ));
+            }
+        }
+        let conversation_key = new_key();
+        self.shared
+            .conversations
+            .lock()
+            .expect("the key list is never left locked by a panic")
+            .insert(
+                key_hash(&conversation_key),
+                Arc::new(OpenedConversation {
+                    caller,
+                    tools,
+                    by_outgoing_name,
+                }),
+            );
+        Ok(ToolServerAccess {
+            url: format!("http://{}/mcp", self.address),
+            conversation_key,
+        })
+    }
+
+    /// The conversation closed: take its key back. The key is refused from now on.
+    pub fn close_conversation(&self, conversation_key: &str) {
+        self.shared
+            .conversations
+            .lock()
+            .expect("the key list is never left locked by a panic")
+            .remove(&key_hash(conversation_key));
+    }
+}
+
+impl Drop for ToolServer {
+    fn drop(&mut self) {
+        self.listening.abort();
+    }
+}
+
+/// A key nobody can guess: 32 random bytes in hex.
+fn new_key() -> String {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).expect("the system has a source of random numbers");
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// The name the vendor's tool sees: the vendors allow letters, digits, `_` and
+/// `-` only, so a dot is written as `__`, as the AI providers do.
+fn wire_name(name: &str) -> String {
+    name.replace('.', "__")
+}
+
+async fn refuse_method() -> StatusCode {
+    StatusCode::METHOD_NOT_ALLOWED
+}
+
+/// Whether an `Origin` header names this machine. A web page in a browser sends
+/// its origin, and a page of another site must not reach the server.
+fn is_loopback_origin(origin: &str) -> bool {
+    let Some((scheme, rest)) = origin.split_once("://") else {
+        return false;
+    };
+    if scheme != "http" && scheme != "https" {
+        return false;
+    }
+    let host = if rest.starts_with('[') {
+        rest.find(']').map(|end| &rest[..=end])
+    } else {
+        rest.split([':', '/']).next()
+    };
+    matches!(host, Some("localhost" | "127.0.0.1" | "[::1]"))
+}
+
+async fn handle_post(
+    State(shared): State<Arc<Shared>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Some(origin) = headers.get(header::ORIGIN)
+        && !origin.to_str().is_ok_and(is_loopback_origin)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let key = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "));
+    let found = key.and_then(|key| {
+        shared
+            .conversations
+            .lock()
+            .expect("the key list is never left locked by a panic")
+            .get(&key_hash(key))
+            .cloned()
+    });
+    let Some(conversation) = found else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let caller = &conversation.caller;
+    let tools = &conversation.tools;
+    let Ok(request) = serde_json::from_slice::<Value>(&body) else {
+        return rpc_error(Value::Null, -32700, "the body is not JSON");
+    };
+    let id = request.get("id").cloned();
+    let method = request.get("method").and_then(Value::as_str).unwrap_or("");
+    let Some(id) = id else {
+        // A notification, such as `notifications/initialized`: no answer.
+        return StatusCode::ACCEPTED.into_response();
+    };
+    match method {
+        "initialize" => rpc_result(
+            id,
+            json!({
+                "protocolVersion": PROTOCOL_VERSION,
+                "capabilities": { "tools": {} },
+                "serverInfo": { "name": "heem", "version": env!("CARGO_PKG_VERSION") },
+            }),
+        ),
+        "ping" => rpc_result(id, json!({})),
+        "tools/list" => {
+            let listed: Vec<Value> = tools
+                .iter()
+                .map(|tool| {
+                    json!({
+                        "name": wire_name(&tool.name),
+                        "description": tool.description,
+                        "inputSchema": tool.parameters,
+                    })
+                })
+                .collect();
+            rpc_result(id, json!({ "tools": listed }))
+        }
+        "tools/call" => {
+            let asked = request
+                .pointer("/params/name")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let Some(tool) = conversation
+                .by_outgoing_name
+                .get(asked)
+                .map(|place| &tools[*place])
+            else {
+                return rpc_error(id, -32602, "there is no such tool");
+            };
+            let arguments = request
+                .pointer("/params/arguments")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            let call = ToolCall {
+                id: id.to_string(),
+                name: tool.name.clone(),
+                args: arguments,
+            };
+            let outcome = shared.gateway.call(caller, &call).await;
+            let failed = !matches!(outcome, ToolOutcome::Done(_));
+            rpc_result(
+                id,
+                json!({
+                    "content": [{ "type": "text", "text": outcome.for_model().to_string() }],
+                    "isError": failed,
+                }),
+            )
+        }
+        _ => rpc_error(id, -32601, "the method is not known"),
+    }
+}
+
+fn rpc_result(id: Value, result: Value) -> Response {
+    json_response(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+}
+
+fn rpc_error(id: Value, code: i32, message: &str) -> Response {
+    json_response(json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "error": { "code": code, "message": message },
+    }))
+}
+
+fn json_response(body: Value) -> Response {
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "application/json")],
+        body.to_string(),
+    )
+        .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use heem_core::fakes::{FakePermissionCheck, FakeTool};
+    use heem_core::ports::permission::{Actor, Risk, Role};
+    use heem_core::ports::tool::Tool;
+    use heem_modules::gateway::AssistantModules;
+    use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
+
+    use super::*;
+
+    fn spec(name: &str) -> ToolSpec {
+        ToolSpec {
+            name: name.to_string(),
+            module: "lists".to_string(),
+            description: "A fake tool.".to_string(),
+            parameters: json!({ "type": "object", "properties": { "text": { "type": "string" } } }),
+            risk: Risk::Read,
+            approval: None,
+            touches_admin_matters: false,
+        }
+    }
+
+    fn caller() -> Caller {
+        Caller {
+            actor: Actor {
+                device: DeviceId("device-1".to_string()),
+                person: Some(PersonId("person-1".to_string())),
+                role: Some(Role::Member),
+            },
+            assistant: AssistantId("assistant-1".to_string()),
+            assistant_modules: AssistantModules::Named(BTreeSet::from(["lists".to_string()])),
+            guest_assistant: false,
+            capabilities: Default::default(),
+            turn_read_outside: false,
+        }
+    }
+
+    /// A server with two fake tools, `lists.first` and `lists.second`.
+    async fn server() -> (ToolServer, Arc<FakeTool>) {
+        let first = Arc::new(FakeTool::new(spec("lists.first"), Ok(json!({ "ok": 1 }))));
+        let second = Arc::new(FakeTool::new(spec("lists.second"), Ok(json!({ "ok": 2 }))));
+        let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+        gateway.register(first.clone() as Arc<dyn Tool>);
+        gateway.register(second);
+        (ToolServer::start(Arc::new(gateway)).await.unwrap(), first)
+    }
+
+    async fn post_rpc(access: &ToolServerAccess, key: &str, body: Value) -> reqwest::Response {
+        reqwest::Client::new()
+            .post(&access.url)
+            .bearer_auth(key)
+            .json(&body)
+            .send()
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_key_sees_only_its_conversations_tools() {
+        let (server, _) = server().await;
+        let access = server
+            .open_conversation(caller(), vec![spec("lists.first")])
+            .unwrap();
+        let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+        let answer: Value = post_rpc(&access, &access.conversation_key, list)
+            .await
+            .json()
+            .await
+            .unwrap();
+        let names: Vec<&str> = answer["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["lists__first"]);
+        // A tool of the gateway that is not on the conversation's list is not callable.
+        let call = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": { "name": "lists__second", "arguments": {} } });
+        let answer: Value = post_rpc(&access, &access.conversation_key, call)
+            .await
+            .json()
+            .await
+            .unwrap();
+        assert!(answer.get("error").is_some());
+    }
+
+    #[tokio::test]
+    async fn an_unknown_or_returned_key_is_refused() {
+        let (server, _) = server().await;
+        let access = server
+            .open_conversation(caller(), vec![spec("lists.first")])
+            .unwrap();
+        let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+        let unknown = post_rpc(&access, "not-a-key", list.clone()).await;
+        assert_eq!(unknown.status(), StatusCode::UNAUTHORIZED);
+        server.close_conversation(&access.conversation_key);
+        let returned = post_rpc(&access, &access.conversation_key, list).await;
+        assert_eq!(returned.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn a_call_reaches_the_tool_and_its_result_comes_back() {
+        let (server, tool) = server().await;
+        let access = server
+            .open_conversation(caller(), vec![spec("lists.first")])
+            .unwrap();
+        let call = json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": { "name": "lists__first", "arguments": { "text": "milk" } } });
+        let answer: Value = post_rpc(&access, &access.conversation_key, call)
+            .await
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(answer["result"]["isError"], json!(false));
+        assert_eq!(
+            answer["result"]["content"][0]["text"],
+            json!(json!({ "ok": 1 }).to_string())
+        );
+        let calls = tool.calls();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].1, json!({ "text": "milk" }));
+    }
+
+    #[tokio::test]
+    async fn two_tools_with_the_same_outgoing_name_are_refused() {
+        let (server, _) = server().await;
+        let refused = server
+            .open_conversation(caller(), vec![spec("a.b"), spec("a__b")])
+            .unwrap_err();
+        assert!(
+            refused.contains("a.b") && refused.contains("a__b"),
+            "{refused}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_tool_whose_input_schema_is_not_an_object_is_refused() {
+        let (server, _) = server().await;
+        for not_an_object in [
+            json!(true),
+            json!({ "type": "string" }),
+            json!({ "properties": {} }),
+        ] {
+            let mut bad = spec("lists.first");
+            bad.parameters = not_an_object;
+            let refused = server.open_conversation(caller(), vec![bad]).unwrap_err();
+            assert!(refused.contains("lists.first"), "{refused}");
+        }
+    }
+
+    #[tokio::test]
+    async fn initialize_always_answers_the_one_version_and_foreign_origins_are_refused() {
+        let (server, _) = server().await;
+        let access = server
+            .open_conversation(caller(), vec![spec("lists.first")])
+            .unwrap();
+        for (asked, expected) in [
+            ("2025-03-26", "2025-06-18"),
+            ("2024-11-05", "2025-06-18"),
+            ("1999-01-01", "2025-06-18"),
+        ] {
+            let initialize = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": { "protocolVersion": asked } });
+            let answer: Value = post_rpc(&access, &access.conversation_key, initialize)
+                .await
+                .json()
+                .await
+                .unwrap();
+            assert_eq!(answer["result"]["protocolVersion"], json!(expected));
+        }
+        let ping = json!({ "jsonrpc": "2.0", "id": 2, "method": "ping" });
+        let foreign = reqwest::Client::new()
+            .post(&access.url)
+            .bearer_auth(&access.conversation_key)
+            .header("Origin", "https://example.com")
+            .json(&ping)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(foreign.status(), StatusCode::FORBIDDEN);
+        let local = reqwest::Client::new()
+            .post(&access.url)
+            .bearer_auth(&access.conversation_key)
+            .header("Origin", "http://localhost:3000")
+            .json(&ping)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(local.status(), StatusCode::OK);
+        let delete = reqwest::Client::new().delete(&access.url).send().await;
+        assert_eq!(delete.unwrap().status(), StatusCode::METHOD_NOT_ALLOWED);
+    }
+
+    /// The proof with the real `claude`: run by hand, with
+    /// `cargo nextest run -p heem-server --run-ignored only real_claude`.
+    #[tokio::test]
+    #[ignore = "needs the claude tool, signed in, and the network"]
+    async fn real_claude_lists_and_calls_a_tool() {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+
+        let (server, tool) = server().await;
+        let access = server
+            .open_conversation(caller(), vec![spec("lists.first")])
+            .unwrap();
+        let config = json!({ "mcpServers": { "heem": {
+            "type": "http",
+            "url": access.url,
+            "headers": { "Authorization": format!("Bearer {}", access.conversation_key) },
+        } } });
+        // The key goes in a private file, not in the process arguments.
+        let folder = tempfile::tempdir().unwrap();
+        let config_path = folder.path().join("mcp.json");
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&config_path)
+            .unwrap()
+            .write_all(config.to_string().as_bytes())
+            .unwrap();
+        let output = tokio::process::Command::new("claude")
+            .args([
+                "-p",
+                "Call the tool lists__first once with text \"milk\", then say done.",
+                "--mcp-config",
+                config_path.to_str().unwrap(),
+                "--strict-mcp-config",
+                "--allowedTools",
+                "mcp__heem__lists__first",
+                "--output-format",
+                "text",
+            ])
+            .output()
+            .await
+            .unwrap();
+        println!("{}", String::from_utf8_lossy(&output.stdout));
+        assert_eq!(tool.calls().len(), 1);
+    }
+}
