@@ -19,6 +19,8 @@ const KEY_FILE_NAME: &str = "keys.json";
 const START_TIMEOUT: Duration = Duration::from_secs(60);
 /// Stop forwarding after this many accept errors in a row: the listener or node is gone.
 const MAX_ACCEPT_ERRORS: u32 = 10;
+/// How long the client may go on sending after the local server has stopped sending.
+const HALF_CLOSE_GRACE: Duration = Duration::from_secs(5);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The node state folder inside the data folder.
@@ -141,12 +143,13 @@ impl EmbeddedNode {
         .await;
         match ready {
             Ok(Ok(())) => Ok(Self { device }),
+            // The shutdown finishes in the background: the caller is not kept waiting.
             Ok(Err(e)) => {
-                device.shutdown(Some(SHUTDOWN_TIMEOUT)).await;
+                tokio::spawn(device.shutdown(Some(SHUTDOWN_TIMEOUT)));
                 Err(e)
             }
             Err(_) => {
-                device.shutdown(Some(SHUTDOWN_TIMEOUT)).await;
+                tokio::spawn(device.shutdown(Some(SHUTDOWN_TIMEOUT)));
                 Err(timed_out())
             }
         }
@@ -239,7 +242,11 @@ async fn forward_connection(remote: tailscale::netstack::TcpStream, target: toki
     let from_server = copy(&mut target_read, &mut remote_write);
     tokio::pin!(from_client, from_server);
     let result = tokio::select! {
-        result = &mut from_server => result,
+        result = &mut from_server => {
+            // The client may still be sending: let it finish, but not for ever.
+            let _ = tokio::time::timeout(HALF_CLOSE_GRACE, &mut from_client).await;
+            result
+        }
         _ = &mut from_client => from_server.await,
     };
     if let Err(e) = result {
