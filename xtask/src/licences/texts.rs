@@ -480,8 +480,14 @@ pub struct LicenceFile {
 
 impl LicenceFile {
     fn read(path: &Path) -> Option<Self> {
-        let text = read_text(path)?;
         let name = path.file_name()?.to_string_lossy().to_string();
+        Self::read_named(path, name)
+    }
+
+    /// A file shown under a name of its own: its path in the package, for a
+    /// file in a folder (`LICENSES/MIT.txt`).
+    fn read_named(path: &Path, name: String) -> Option<Self> {
+        let text = read_text(path)?;
         let words = words_of(&text);
         Some(Self {
             name,
@@ -506,48 +512,164 @@ fn read_text(path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).to_string())
 }
 
-/// The files of a package folder that start with one of the given names, in
-/// any case and with any suffix, in name order.
-fn files_named(folder: Option<&Path>, starts: &[&str]) -> Vec<LicenceFile> {
-    let mut paths: Vec<PathBuf> = folder
-        .and_then(|folder| std::fs::read_dir(folder).ok())
+/// What a file of a package folder is to the list, by its name.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FileKind {
+    /// `LICENSE`, `LICENCE`, `COPYING`, `UNLICENSE`, with any suffix: the
+    /// files the licences of the package are matched to.
+    Licence,
+    /// `NOTICE`, `NOTICES`, `NOTICE.txt`. The Apache licence asks for them to
+    /// be passed on with the work.
+    Notice,
+    /// Any other file that names a licence, a notice, a copyright, third
+    /// parties or patents (`THIRD-PARTY-LICENSE`, `ThirdPartyNotices.txt`,
+    /// `COPYRIGHT`, `PATENTS`, `ROME-LICENSE-MIT`), and an `AUTHORS` file
+    /// with copyright lines: listed as it is, after the licences.
+    Extra,
+    /// `AUTHORS`, an extra only when it holds copyright lines.
+    Authors,
+    Other,
+}
+
+/// The words in a file name that make it an extra file of the package.
+const EXTRA_NAME_WORDS: &[&str] = &[
+    "license",
+    "licence",
+    "copying",
+    "copyright",
+    "notice",
+    "third-party",
+    "third_party",
+    "thirdparty",
+    "patents",
+];
+
+/// Files of code or settings, whatever their name (`license.js`,
+/// `.licenserc.yaml`): they are no texts to pass on.
+const CODE_SUFFIXES: &[&str] = &[
+    ".rs", ".js", ".mjs", ".cjs", ".ts", ".json", ".yaml", ".yml", ".toml", ".py", ".sh",
+];
+
+fn file_kind(name: &str) -> FileKind {
+    let lower = name.to_lowercase();
+    if lower.starts_with('.') || CODE_SUFFIXES.iter().any(|suffix| lower.ends_with(suffix)) {
+        return FileKind::Other;
+    }
+    if ["license", "licence", "copying", "unlicense"]
+        .iter()
+        .any(|start| lower.starts_with(start))
+    {
+        FileKind::Licence
+    } else if lower.starts_with("notice") {
+        FileKind::Notice
+    } else if EXTRA_NAME_WORDS.iter().any(|word| lower.contains(word)) {
+        FileKind::Extra
+    } else if lower.starts_with("authors") {
+        FileKind::Authors
+    } else {
+        FileKind::Other
+    }
+}
+
+/// The entries of a folder, in name order.
+fn entries(folder: &Path) -> Vec<PathBuf> {
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(folder)
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|entry| {
-            let lower = entry.file_name().to_string_lossy().to_lowercase();
-            starts.iter().any(|start| lower.starts_with(start)) && entry.path().is_file()
-        })
         .map(|entry| entry.path())
         .collect();
     paths.sort();
     paths
-        .iter()
-        .filter_map(|path| LicenceFile::read(path))
-        .collect()
 }
 
-/// The licence files of a package folder: `LICENSE`, `LICENCE`, `COPYING`,
-/// `UNLICENSE`, with any suffix, by name; and the file the package declares
-/// (`license-file`), when it has one, read from exactly the path it names.
-fn licence_files(folder: Option<&Path>, declared: Option<&Path>) -> Vec<LicenceFile> {
-    let mut files = files_named(folder, &["license", "licence", "copying", "unlicense"]);
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_default()
+}
+
+/// The licence, notice and extra files of a package.
+struct PackageFiles {
+    licences: Vec<LicenceFile>,
+    notices: Vec<LicenceFile>,
+    extras: Vec<LicenceFile>,
+}
+
+/// The files of a package folder that the list reads. At the top of the
+/// folder each file by its kind; the files of a `LICENSES` folder (REUSE) as
+/// licence files; the licence, notice and extra files of a `third_party`
+/// folder and of each folder in it as extras. And the file the package
+/// declares (`license-file`), when it has one, read from exactly the path it
+/// names.
+fn package_files(folder: Option<&Path>, declared: Option<&Path>) -> PackageFiles {
+    let mut found = PackageFiles {
+        licences: Vec::new(),
+        notices: Vec::new(),
+        extras: Vec::new(),
+    };
+    let add = |found: &mut PackageFiles, path: &Path, name: String, kind: FileKind| {
+        if kind == FileKind::Other {
+            return;
+        }
+        let Some(file) = LicenceFile::read_named(path, name) else {
+            return;
+        };
+        match kind {
+            FileKind::Licence => found.licences.push(file),
+            FileKind::Notice => found.notices.push(file),
+            FileKind::Extra => found.extras.push(file),
+            FileKind::Authors if !copyright_lines(&file.text).is_empty() => {
+                found.extras.push(file);
+            }
+            FileKind::Authors | FileKind::Other => {}
+        }
+    };
+    for path in folder.map(entries).unwrap_or_default() {
+        let name = file_name(&path);
+        let lower = name.to_lowercase();
+        if path.is_file() {
+            add(&mut found, &path, name.clone(), file_kind(&name));
+        } else if path.is_dir() && (lower == "licenses" || lower == "licences") {
+            for inner in entries(&path).iter().filter(|inner| inner.is_file()) {
+                let inner_name = format!("{name}/{}", file_name(inner));
+                add(&mut found, inner, inner_name, FileKind::Licence);
+            }
+        } else if path.is_dir()
+            && ["third_party", "third-party", "thirdparty"].contains(&lower.as_str())
+        {
+            let mut files: Vec<PathBuf> = Vec::new();
+            for inner in entries(&path) {
+                if inner.is_dir() {
+                    files.extend(entries(&inner));
+                } else {
+                    files.push(inner);
+                }
+            }
+            for file in files.iter().filter(|file| file.is_file()) {
+                let kind = match file_kind(&file_name(file)) {
+                    kind @ (FileKind::Other | FileKind::Authors) => kind,
+                    _ => FileKind::Extra,
+                };
+                let shown = file.strip_prefix(folder.unwrap_or(Path::new("")));
+                let shown = shown.unwrap_or(file).to_string_lossy().to_string();
+                add(&mut found, file, shown, kind);
+            }
+        }
+    }
     if let Some(path) = declared {
         let real = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         let declared_real = real(path);
-        if !files.iter().any(|file| real(&file.path) == declared_real)
+        if !found
+            .licences
+            .iter()
+            .any(|file| real(&file.path) == declared_real)
             && let Some(file) = LicenceFile::read(path)
         {
-            files.push(file);
+            found.licences.push(file);
         }
     }
-    files
-}
-
-/// The notice files of a package folder: `NOTICE`, `NOTICES`, `NOTICE.txt`.
-/// The Apache licence asks for them to be passed on with the work.
-fn notice_files(folder: Option<&Path>) -> Vec<LicenceFile> {
-    files_named(folder, &["notice"])
+    found
 }
 
 /// What a package says about itself.
@@ -597,14 +719,18 @@ pub const CUSTOM_LICENCE: &str = "Custom licence";
 /// gets its standard text; the exception of a licence keeps its text. A
 /// package that names a licence file and no licence (`license-file`) gets
 /// exactly that file. After the licences come the texts of the package that
-/// no licence took (a `LICENSE-THIRD-PARTY`, a `COPYING` note) and its
-/// notice files, so no notice it ships is left out.
+/// no licence took (a `LICENSE-THIRD-PARTY`, a `COPYING` note), its extra
+/// files (`THIRD-PARTY-LICENSE`, `COPYRIGHT`) and its notice files, so no
+/// notice it ships is left out.
 pub fn package_texts(
     registry: &mut TextRegistry,
     package: &PackageInfo,
 ) -> Result<(Vec<String>, Vec<String>), String> {
-    let files = licence_files(package.folder, package.declared_file);
-    let notices = notice_files(package.folder);
+    let PackageFiles {
+        licences: files,
+        notices,
+        extras,
+    } = package_files(package.folder, package.declared_file);
     let terms = &package.terms;
     let has_standard: Vec<bool> = terms
         .iter()
@@ -678,10 +804,10 @@ pub fn package_texts(
             }
         }
     }
-    // A licence file no licence took is a notice of the package too, unless
-    // it says what a file that was taken says, or the standard words of a
-    // licence of the package.
-    for file in unclaimed(&chosen) {
+    // A licence file no licence took, and each extra file, is a notice of
+    // the package too, unless it says what a file that was taken says, or the
+    // standard words of a licence of the package.
+    for file in unclaimed(&chosen).into_iter().chain(&extras) {
         let repeats_a_taken_file = chosen
             .iter()
             .flatten()
@@ -708,7 +834,7 @@ pub fn package_texts(
     // The copyright lines of every licence and notice file of the package
     // are notices of it, whichever licence the file is for.
     let mut copyright: Vec<String> = Vec::new();
-    for file in files.iter().chain(&notices) {
+    for file in files.iter().chain(&notices).chain(&extras) {
         for line in copyright_lines(&file.text) {
             if !copyright.contains(&line) {
                 copyright.push(line);
@@ -841,6 +967,51 @@ mod tests {
             ["Apache-2.0", "LICENSE-THIRD-PARTY:pkg", "NOTICE:pkg"]
         );
         assert_eq!(found.copyright, ["Copyright 2021 Pkg Makers"]);
+    }
+
+    #[test]
+    fn every_licence_or_notice_file_of_a_package_is_read() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let mit = include_str!("texts/MIT.txt");
+        std::fs::create_dir_all(root.join("LICENSES")).unwrap();
+        std::fs::write(root.join("LICENSES/MIT.txt"), mit).unwrap();
+        std::fs::create_dir_all(root.join("third_party/x")).unwrap();
+        std::fs::write(
+            root.join("third_party/x/LICENSE"),
+            "Copyright 2019 X Makers\nX words.",
+        )
+        .unwrap();
+        std::fs::write(root.join("third_party/x/lib.c"), "int x;").unwrap();
+        let found = package_in(
+            root,
+            "MIT",
+            &[
+                ("THIRD-PARTY-LICENSE", "Bundled Y, under words of its own."),
+                ("COPYRIGHT", "Copyright 2020 Pkg Makers"),
+                ("AUTHORS", "Copyright 2021 An Author"),
+                ("AUTHORS.md", "A list of names"),
+                (".licenserc.yaml", "header: settings"),
+            ],
+        );
+        assert_eq!(
+            found.keys,
+            [
+                "MIT",
+                "AUTHORS:pkg",
+                "COPYRIGHT:pkg",
+                "THIRD-PARTY-LICENSE:pkg",
+                "third_party/x/LICENSE:pkg"
+            ]
+        );
+        assert_eq!(
+            found.copyright,
+            [
+                "Copyright 2021 An Author",
+                "Copyright 2020 Pkg Makers",
+                "Copyright 2019 X Makers"
+            ]
+        );
     }
 
     #[test]
