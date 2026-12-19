@@ -2,10 +2,11 @@
 
 import type { Bridge, Envelope, VendorToolState } from "@heem/bridge";
 import { ReducedMotionProvider } from "@heem/ui";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, expect, test } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { createServerVendorToolsApi, VendorToolsPage } from "./index";
+import { RELIST_MS } from "./VendorToolsPage";
 
 afterEach(cleanup);
 
@@ -50,9 +51,10 @@ const waiting: VendorToolState = {
   },
 };
 
-/** A bridge that records the requests and answers each with a tool's state. */
+/** A bridge that records the requests and answers each with a tool's state. The test may change `tools`. */
 function fakeBridge(tools: VendorToolState[]) {
   const sent: { type: string; body: unknown }[] = [];
+  const listeners = new Map<string, (body: unknown) => void>();
   const bridge = {
     request: async (type: string, body: unknown): Promise<Envelope> => {
       sent.push({ type, body });
@@ -61,9 +63,13 @@ function fakeBridge(tools: VendorToolState[]) {
       }
       return { type: "vendor_tools.state", id: 1, body: { state: tools[0] } };
     },
-    on: () => () => {},
+    on: (type: string, listener: (body: unknown) => void) => {
+      listeners.set(type, listener);
+      return () => listeners.delete(type);
+    },
   } as unknown as Bridge;
-  return { bridge, sent };
+  const push = (type: string, body: unknown) => listeners.get(type)?.(body);
+  return { bridge, sent, push };
 }
 
 const show = (bridge: Bridge) =>
@@ -109,4 +115,42 @@ test("a waiting sign-in shows the link and sends the pasted code", async () => {
       },
     }),
   );
+});
+
+test("a late waiting state of a cancelled attempt is ignored", async () => {
+  const tools = [waiting, notInstalled("codex")];
+  const { bridge, push } = fakeBridge(tools);
+  show(bridge);
+  await screen.findByRole("link", { name: "https://example.com/sign-in" });
+  tools[0] = { ...waiting, sign_in: { type: "signed_out" } };
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await screen.findByRole("button", { name: "Sign in" });
+  act(() => push("vendor_tools.state", { state: waiting }));
+  expect(
+    screen.queryByRole("link", { name: "https://example.com/sign-in" }),
+  ).toBeNull();
+  expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
+});
+
+test("a stuck download ends on the state the list gives", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    const tools: VendorToolState[] = [
+      {
+        ...notInstalled("claude_code"),
+        install: { type: "downloading", percent: 40 },
+      },
+      notInstalled("codex"),
+    ];
+    const { bridge } = fakeBridge(tools);
+    show(bridge);
+    await screen.findByText("Downloading and checking: 40%");
+    // The end of the download went to another connection.
+    tools[0] = { ...waiting, sign_in: { type: "signed_out" } };
+    await act(() => vi.advanceTimersByTimeAsync(RELIST_MS));
+    expect(await screen.findByText("Installed: version 1.0.0")).toBeTruthy();
+    expect(screen.queryByText(/Downloading/)).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

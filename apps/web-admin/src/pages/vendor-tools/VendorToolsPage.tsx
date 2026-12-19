@@ -10,8 +10,11 @@ import {
   SettingsGroup,
   SettingsLine,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { TOOL_TITLES, type VendorToolsApi } from "./api";
+
+/** How often the list is asked again while a stage is under way. */
+export const RELIST_MS = 3000;
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong.";
@@ -47,30 +50,49 @@ function signInChip(state: VendorToolState) {
 function ToolCard(props: {
   state: VendorToolState;
   api: VendorToolsApi;
+  /** Goes up when the connection is lost or back: a request from before gets no answer. */
+  connection: number;
   onState: (state: VendorToolState) => void;
+  /** The server refused: the page asks the list again. */
+  onRefused: () => void;
+  onCancelled: (signInAttemptId: string) => void;
 }) {
-  const { state, api, onState } = props;
+  const { state, api, connection, onState, onRefused, onCancelled } = props;
   const toolName = state.tool_name;
   const [problem, setProblem] = useState("");
-  const [working, setWorking] = useState(false);
-  const [pastedCode, setPastedCode] = useState("");
+  // The connection a request is on its way on; a newer one drops it.
+  const [workingOn, setWorkingOn] = useState<number | null>(null);
+  const working = workingOn === connection;
+  const latestConnection = useRef(connection);
+  latestConnection.current = connection;
+  const { install, sign_in: signIn } = state;
+  // The pasted code belongs to one waiting attempt.
+  const attemptId =
+    signIn.type === "waiting" ? signIn.sign_in_attempt_id : null;
+  const [pasted, setPasted] = useState({ attemptId, code: "" });
+  const pastedCode = pasted.attemptId === attemptId ? pasted.code : "";
+  const setPastedCode = (code: string) => setPasted({ attemptId, code });
 
-  const run = (action: () => Promise<VendorToolState>) => {
-    setWorking(true);
+  const run = (action: () => Promise<VendorToolState>, before?: () => void) => {
+    const startedOn = connection;
+    setWorkingOn(startedOn);
     setProblem("");
     action().then(
       (changed) => {
+        if (latestConnection.current !== startedOn) return;
+        before?.();
         onState(changed);
-        setWorking(false);
+        setWorkingOn(null);
       },
       (error: unknown) => {
+        if (latestConnection.current !== startedOn) return;
         setProblem(messageOf(error));
-        setWorking(false);
+        setWorkingOn(null);
+        onRefused();
       },
     );
   };
 
-  const { install, sign_in: signIn } = state;
   const installed = state.installed_version !== null;
   const downloading = install.type === "downloading";
   const outdated = installed && state.installed_version !== state.fixed_version;
@@ -202,9 +224,11 @@ function ToolCard(props: {
                 className="self-start"
                 disabled={working}
                 onClick={() => {
+                  const cancelling = signIn.sign_in_attempt_id;
                   setPastedCode("");
-                  run(() =>
-                    api.cancelSignIn(toolName, signIn.sign_in_attempt_id),
+                  run(
+                    () => api.cancelSignIn(toolName, cancelling),
+                    () => onCancelled(cancelling),
                   );
                 }}
               >
@@ -232,31 +256,90 @@ export function VendorToolsPage(props: { api: VendorToolsApi }) {
   const { api } = props;
   const [tools, setTools] = useState<VendorToolState[]>([]);
   const [loadProblem, setLoadProblem] = useState("");
+  const [connection, setConnection] = useState(0);
+  const alive = useRef(true);
+  // A list request on its way; one at a time. A lost connection drops it.
+  const listing = useRef(false);
+  // Sign-in attempts this page cancelled: a late state of one is ignored.
+  const cancelled = useRef(new Set<string>());
 
-  const replace = (changed: VendorToolState) =>
-    setTools((now) =>
-      now.map((one) => (one.tool_name === changed.tool_name ? changed : one)),
-    );
+  const isCancelled = useCallback(
+    (state: VendorToolState) =>
+      state.sign_in.type === "waiting" &&
+      cancelled.current.has(state.sign_in.sign_in_attempt_id),
+    [],
+  );
 
-  useEffect(() => {
-    let current = true;
-    // A state pushed while the list is on its way is kept by the list's own answer.
-    const stop = api.onStateChanged((changed) => {
-      if (current) replace(changed);
-    });
+  const replace = useCallback(
+    (changed: VendorToolState) => {
+      if (!alive.current || isCancelled(changed)) return;
+      setTools((now) =>
+        now.map((one) => (one.tool_name === changed.tool_name ? changed : one)),
+      );
+    },
+    [isCancelled],
+  );
+
+  // The list always gives the server's true state of both tools.
+  const relist = useCallback(() => {
+    if (listing.current) return;
+    listing.current = true;
     api.list().then(
       (listed) => {
-        if (current) setTools(listed);
+        listing.current = false;
+        if (!alive.current) return;
+        setLoadProblem("");
+        setTools((now) =>
+          listed.map((one) =>
+            isCancelled(one)
+              ? (now.find((kept) => kept.tool_name === one.tool_name) ?? one)
+              : one,
+          ),
+        );
       },
       (error: unknown) => {
-        if (current) setLoadProblem(messageOf(error));
+        listing.current = false;
+        if (alive.current) setLoadProblem(messageOf(error));
       },
     );
+  }, [api, isCancelled]);
+
+  useEffect(() => {
+    alive.current = true;
+    // A state pushed while the list is on its way is kept by the list's own answer.
+    const stopState = api.onStateChanged(replace);
+    const stopConnection = api.onConnection((event) => {
+      listing.current = false;
+      setConnection((now) => now + 1);
+      if (event === "back") relist();
+    });
+    relist();
     return () => {
-      current = false;
-      stop();
+      alive.current = false;
+      stopState();
+      stopConnection();
     };
-  }, [api]);
+  }, [api, replace, relist]);
+
+  // While a stage is under way, ask again: the end of it may have gone to
+  // another connection, or the attempt may have run out.
+  const underWay = tools.some(
+    (one) =>
+      one.install.type === "downloading" || one.sign_in.type === "waiting",
+  );
+  useEffect(() => {
+    if (!underWay) return;
+    const timer = setInterval(relist, RELIST_MS);
+    return () => clearInterval(timer);
+  }, [underWay, relist]);
+
+  const onCancelled = useCallback(
+    (signInAttemptId: string) => {
+      cancelled.current.add(signInAttemptId);
+      relist();
+    },
+    [relist],
+  );
 
   const order: VendorToolName[] = ["claude_code", "codex"];
   const sorted = [...tools].sort(
@@ -275,7 +358,10 @@ export function VendorToolsPage(props: { api: VendorToolsApi }) {
           key={state.tool_name}
           state={state}
           api={api}
+          connection={connection}
           onState={replace}
+          onRefused={relist}
+          onCancelled={onCancelled}
         />
       ))}
     </div>
