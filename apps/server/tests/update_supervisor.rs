@@ -234,12 +234,22 @@ impl Connected {
     }
 }
 
+/// A port the server can bind later. The ports of the operating system's
+/// own choice (`bind` on port 0) come from the range that outgoing
+/// connections and other tests use, so another one can take the port before
+/// the server binds it. These ports lie below that range, spread by process
+/// id, and are checked to be free when handed out.
 fn free_port() -> u16 {
-    std::net::TcpListener::bind(("127.0.0.1", 0))
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    loop {
+        let step = NEXT.fetch_add(1, Ordering::Relaxed);
+        let port = 15_000 + (std::process::id().wrapping_mul(37) + step * 101) % 15_000;
+        let port = u16::try_from(port).unwrap();
+        if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            return port;
+        }
+    }
 }
 
 /// A release that is a script starting the real program as `version`.
