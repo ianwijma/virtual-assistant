@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use heem_server::update::supervisor::supervise;
 use heem_server::{ServerConfig, start};
 use tracing_subscriber::filter::{LevelFilter, Targets};
 use tracing_subscriber::layer::SubscriberExt;
@@ -69,8 +70,15 @@ async fn main() {
                 .with_target("async_imap", LevelFilter::OFF),
         )
         .init();
+    // `heem-server supervise [options]` runs the server as a child, to restart
+    // it after an update; the options are the server's own.
+    let mut arguments: Vec<String> = std::env::args().skip(1).collect();
+    let supervising = arguments.first().is_some_and(|first| first == "supervise");
+    if supervising {
+        arguments.remove(0);
+    }
     let config = match read_config(
-        std::env::args().skip(1),
+        arguments.clone().into_iter(),
         std::env::var("HEEM_DATA_DIR").ok(),
         std::env::var("HEEM_ADMIN_DIR").ok(),
         std::env::var("HEEM_UPDATE_RELEASES_URL").ok(),
@@ -82,6 +90,13 @@ async fn main() {
             std::process::exit(2);
         }
     };
+    if supervising {
+        if let Err(error) = supervise(config.data_dir, arguments).await {
+            tracing::error!("the supervisor stopped: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let server = match start(config).await {
         Ok(server) => server,
         Err(error) => {
@@ -89,8 +104,14 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    if let Err(error) = tokio::signal::ctrl_c().await {
-        tracing::error!("cannot wait for Ctrl-C: {error}");
+    // Stops on Ctrl-C, or when an installed update asks for the new program.
+    tokio::select! {
+        result = tokio::signal::ctrl_c() => {
+            if let Err(error) = result {
+                tracing::error!("cannot wait for Ctrl-C: {error}");
+            }
+        }
+        () = server.stop_requested.notified() => {}
     }
     tracing::info!("stopping");
     server.shutdown().await;

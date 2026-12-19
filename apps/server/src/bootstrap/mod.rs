@@ -23,6 +23,7 @@ use axum_server::tls_rustls::RustlsConfig;
 use heem_core::approvals::ApprovalOrigin;
 use heem_core::ports::tool::Tool;
 use socket2::{Domain, Protocol, Socket, Type};
+use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
 pub use approvals::send_due_approval_reminders;
@@ -133,6 +134,9 @@ pub struct RunningServer {
     pub ca_certificate_fingerprint: String,
     /// The shared state of the running server.
     pub state: AppState,
+    /// Notified when an installed update needs the server to stop, so the
+    /// supervisor starts the new program.
+    pub stop_requested: Arc<Notify>,
     https_handle: Handle<SocketAddr>,
     http_handle: Handle<SocketAddr>,
     tasks: Vec<JoinHandle<()>>,
@@ -175,6 +179,7 @@ impl RunningServer {
 pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     crate::files::create_private_dir(&config.data_dir)
         .map_err(|e| StartError::Io(format!("data folder {}", config.data_dir.display()), e))?;
+    crate::update::layout::clear_ready(&config.data_dir);
 
     let database = Database::open(config.data_dir.join("heem.db"))
         .map_err(|e| StartError::Database(e.to_string()))?;
@@ -199,6 +204,8 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
 
     load_notification_settings(&state);
     load_voice_settings(&state);
+    let stop_requested = Arc::new(Notify::new());
+    crate::update::start_updates(&state, stop_requested.clone());
 
     // Without models the server still starts: the speech tests are refused.
     let models = speech::models_dir(&state.config.data_dir);
@@ -258,7 +265,9 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     }
 
     tracing::info!("HTTPS on {https_addr}, HTTP on {http_addr}");
+    crate::update::layout::write_ready(&state.config.data_dir);
     Ok(RunningServer {
+        stop_requested,
         https_addr,
         http_addr,
         server_key_fingerprint: identity.server_key_fingerprint,

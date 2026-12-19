@@ -23,8 +23,8 @@ pub fn copies_dir(data_dir: &Path) -> PathBuf {
 }
 
 /// Copy the database, taken at one moment: the connection is held, so writes
-/// wait until the copy is done. `version` is the version that is about to be
-/// installed. Returns the path of the copy.
+/// wait until the copy is done. `version` is the version that runs now, since
+/// the copy holds its database. Returns the path of the copy.
 pub fn make_copy(
     database: &Database,
     data_dir: &Path,

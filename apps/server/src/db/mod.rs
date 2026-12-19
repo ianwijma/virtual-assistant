@@ -72,6 +72,11 @@ impl Database {
         connection
             .pragma_update(None, "foreign_keys", "ON")
             .map_err(port_error)?;
+        // A test makes a version that cannot start, to try the rollback.
+        #[cfg(debug_assertions)]
+        if std::env::var_os("HEEM_TEST_FAIL_MIGRATION").is_some() {
+            return Err(PortError::other("migration: made to fail by a test"));
+        }
         MIGRATIONS
             .to_latest(&mut connection)
             .map_err(|e| PortError::other(format!("migration: {e}")))?;

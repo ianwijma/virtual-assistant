@@ -12,14 +12,47 @@
 //! programs; until one is set an accepted update is refused with a notice.
 
 pub mod copies;
+pub mod install;
+pub mod layout;
 pub mod releases;
 mod service;
 pub mod signature;
 pub mod store;
+pub mod supervisor;
 pub mod version;
+
+use std::sync::Arc;
 
 pub use service::{Installer, UpdateService};
 pub use store::{MemoryUpdateStateStore, UpdateStateStore};
+use tokio::sync::Notify;
+
+use crate::bootstrap::AppState;
+
+/// Set when the supervisor started this server: only then can an update
+/// restart it as a new program. A server that nobody restarts does not install.
+const SUPERVISED_VARIABLE: &str = "HEEM_SUPERVISED";
+
+/// At the start of the server, once its state is built: let an accepted update
+/// install as a program (when update checking is on and the supervisor runs this
+/// server), and tell the admins about an update that was rolled back.
+/// `stop_requested` is notified when the server must stop for the new program.
+///
+/// A container is not told apart from the program form: it is supervised or not
+/// by the same rule, so a container that does not run `supervise` installs nothing.
+pub fn start_updates(state: &AppState, stop_requested: Arc<Notify>) {
+    if state.update.is_enabled() && std::env::var_os(SUPERVISED_VARIABLE).is_some() {
+        state
+            .update
+            .set_installer(Arc::new(install::ProgramInstaller::new(
+                state.database.clone(),
+                state.config.data_dir.clone(),
+                state.clock.clone(),
+                stop_requested,
+            )));
+    }
+    state.update.tell_rolled_back();
+}
 
 /// The version the running server reports for updates. In a debug build the
 /// environment variable `HEEM_TEST_VERSION` replaces it, so a test can run as

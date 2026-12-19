@@ -13,6 +13,7 @@ use heem_protocol::update::{DatabaseCopies, DatabaseCopiesList};
 use heem_protocol::{Envelope, Message, MessageIds};
 
 use super::copies::list_copies;
+use super::layout::rolled_back_path;
 use super::releases::{Release, ReleaseFeed};
 use super::running_version;
 use super::signature::verify_archive;
@@ -144,6 +145,38 @@ impl UpdateService {
             self.store.link_notice(&id, &version_text);
         }
         Ok(())
+    }
+
+    /// After a rollback, tell every admin which version could not start, then
+    /// remove the note the supervisor left.
+    pub fn tell_rolled_back(&self) {
+        let path = rolled_back_path(&self.data_dir);
+        let Ok(failed_version) = std::fs::read_to_string(&path) else {
+            return;
+        };
+        let failed_version = failed_version.trim();
+        let admins = match self.identity.list_people() {
+            Ok(people) => people,
+            Err(error) => {
+                tracing::error!("cannot tell the admins about the rollback: {error}");
+                return;
+            }
+        };
+        for admin in admins
+            .into_iter()
+            .filter(|person| person.role == heem_protocol::people::Role::Admin && !person.removed)
+        {
+            self.notifications.post_to_person_from(
+                admin.id,
+                "update",
+                &format!(
+                    "Heem {failed_version} could not start and was rolled back to {}",
+                    running_version()
+                ),
+                "The database of the earlier version was put back.",
+            );
+        }
+        let _ = std::fs::remove_file(path);
     }
 
     /// The update notices of a version, in any state.

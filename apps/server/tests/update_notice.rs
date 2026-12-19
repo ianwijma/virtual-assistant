@@ -22,6 +22,7 @@ use heem_protocol::signin::DeviceForm;
 use heem_protocol::update::{DatabaseCopies, DatabaseCopiesList};
 use heem_server::update::Installer;
 use heem_server::update::copies::make_copy;
+use heem_server::update::running_version;
 use heem_server::{AppState, RunningServer, ServerConfig, start};
 
 const MEMBER_EMAIL: &str = "member@example.org";
@@ -70,7 +71,7 @@ impl Installer for RecordingInstaller {
         make_copy(
             &state.database,
             &state.config.data_dir,
-            version,
+            &running_version(),
             state.clock.now(),
         )?;
         self.installed
@@ -153,7 +154,8 @@ async fn database_copies_listed_for_admin_refused_for_member() {
 
     let copies: DatabaseCopies = admin.ask(&DatabaseCopiesList {}).await;
     assert_eq!(copies.copies.len(), 1);
-    assert_eq!(copies.copies[0].version, "9.0.0-rc.1");
+    // The copy holds the database of the version that runs, not the new one.
+    assert_eq!(copies.copies[0].version, running_version());
     assert!(copies.copies[0].size_bytes > 0);
 
     let id = member.send(&DatabaseCopiesList {}).await;
