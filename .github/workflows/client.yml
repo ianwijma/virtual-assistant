@@ -91,6 +91,12 @@ jobs:
         with:
           bun-version: 1.3.9
 
+      # The figure check packages install with npm. Same Node as ci.yml and
+      # scripts/install-tools.sh (NODE_MAJOR).
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
       # The frontend build makes the licence list (`xtask licences`, run by
       # `bun run build`). It reads the packages of every platform and the
       # npm project of the figure tools, so both are installed in full.

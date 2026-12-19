@@ -33,6 +33,11 @@ on:
         description: The app version, for example 0.0.2-rc.1
         type: string
         required: true
+      licences:
+        description: Use the licence list of the `licences` artifact of this run, instead of making it
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -93,9 +98,16 @@ jobs:
         with:
           bun-version: 1.3.9
 
+      # The figure check packages install with npm. Same Node as ci.yml and
+      # scripts/install-tools.sh (NODE_MAJOR).
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
       # The client build makes the licence list (`xtask licences`, run by
-      # `bun run build`). It reads the packages of every platform and the
-      # npm project of the figure tools, so both are installed in full.
+      # `bun run build`), unless a release hands it the list its `licences`
+      # job made (below). The generator reads the packages of every platform
+      # and the npm project of the figure tools, so both are installed in full.
       - name: Install TypeScript dependencies
         run: bun install --frozen-lockfile --cpu='*' --os='*'
 
@@ -109,10 +121,21 @@ jobs:
         with:
           tool: wasm-bindgen@0.2.130
 
+      # In a release the list is made once, by the `licences` job, with the
+      # new version applied (also in a dry run, where this job builds the
+      # commit without the version bump and its lockfiles). The build copies
+      # it and does not run the generator again.
+      - uses: actions/download-artifact@v8
+        if: ${{ inputs.licences }}
+        with:
+          name: licences
+          path: licences
+
       - name: Build
         working-directory: apps/client
         env:
           VERSION: ${{ inputs.version || '0.0.1-pr' }}
+          HEEM_LICENCES_JSON: ${{ inputs.licences && format('{0}/licences/licences.json', github.workspace) || '' }}
         run: |
           bun run tauri android build --apk --target aarch64 x86_64 --ci \
             --config "{\"version\":\"${VERSION}\"}"
