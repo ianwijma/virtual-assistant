@@ -4,7 +4,7 @@
 //! The release list is a GitHub releases page (`HEEM_UPDATE_RELEASES_URL`) and
 //! every download is checked against the minisign key
 //! (`HEEM_UPDATE_PUBLIC_KEY`). Without both, update checking is off. The check
-//! runs once at start; there is no timer yet.
+//! runs at start, once a day after that, and after an admin skips a version.
 //!
 //! What the service remembers (the skipped versions, which notice offers which
 //! version, how long database copies are kept) is in tables of its own, behind

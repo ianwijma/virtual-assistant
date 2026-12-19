@@ -343,11 +343,19 @@ fn spawn_notification_ticks(state: AppState) -> JoinHandle<()> {
     })
 }
 
-/// Once at start: look for a newer release, when update checking is on.
+/// How long the server waits between two looks for a newer release.
+const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// At start, then once a day: look for a newer release, when update checking
+/// is on. (Skipping a version looks again on its own.)
 fn spawn_update_check(state: AppState) -> JoinHandle<()> {
     tokio::spawn(async move {
-        if let Err(error) = state.update.check().await {
-            tracing::error!("cannot check for an update: {error}");
+        let mut interval = tokio::time::interval(UPDATE_CHECK_INTERVAL);
+        loop {
+            interval.tick().await;
+            if let Err(error) = state.update.check().await {
+                tracing::error!("cannot check for an update: {error}");
+            }
         }
     })
 }
