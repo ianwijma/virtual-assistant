@@ -47,6 +47,8 @@ pub enum NotificationKind {
     RefusedChange,
     /// A report about a voice match.
     VoiceMatchReport,
+    /// A notice that a new version of the server is ready to install.
+    UpdateNotice,
 }
 
 /// The part of the list a notification sits in.
@@ -229,6 +231,10 @@ pub enum NotificationAction {
     Approve,
     /// Refuse the request of an approval item.
     Refuse,
+    /// Accept the update a notice offers.
+    Accept,
+    /// Skip the version a notice offers: it is not announced again.
+    SkipVersion,
     /// Hide it for a while.
     Snooze {
         /// Until when. Without it: until tomorrow morning.

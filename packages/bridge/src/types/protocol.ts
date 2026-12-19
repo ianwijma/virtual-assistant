@@ -843,7 +843,7 @@ export type NotificationOwner = { "type": "person",
  */
 person: PersonId, } | { "type": "household" };
 
-export type NotificationKind = "notification" | "reminder" | "approval" | "question" | "timer" | "refused_change" | "voice_match_report";
+export type NotificationKind = "notification" | "reminder" | "approval" | "question" | "timer" | "refused_change" | "voice_match_report" | "update_notice";
 
 export type Section = "needs_attention" | "being_worked_on" | "settled";
 
@@ -1007,7 +1007,7 @@ export type NotificationAction = { "type": "open" } | { "type": "open_on_source"
 /**
  * The reply.
  */
-text: string, } | { "type": "approve" } | { "type": "refuse" } | { "type": "snooze", 
+text: string, } | { "type": "approve" } | { "type": "refuse" } | { "type": "accept" } | { "type": "skip_version" } | { "type": "snooze", 
 /**
  * Until when. Without it: until tomorrow morning.
  */
@@ -4595,6 +4595,28 @@ export type VendorToolStateChanged = { state: VendorToolState, };
 
 export type VendorToolRefused = { tool_name: VendorToolName, reason: string, };
 
+export type DatabaseCopy = { 
+/**
+ * The name of the file in the copies folder.
+ */
+file_name: string, 
+/**
+ * When the copy was made.
+ */
+made_at: Timestamp, 
+/**
+ * The version of the server program that made it.
+ */
+version: string, 
+/**
+ * The size of the file, in bytes.
+ */
+size_bytes: bigint, };
+
+export type DatabaseCopiesList = Record<string, never>;
+
+export type DatabaseCopies = { copies: Array<DatabaseCopy>, };
+
 /** The body of every message, by its `type`. */
 export type Messages = {
   "session.hello": Hello,
@@ -4876,4 +4898,6 @@ export type Messages = {
   "vendor_tools.sign_in_cancel": VendorToolSignInCancel,
   "vendor_tools.state": VendorToolStateChanged,
   "vendor_tools.refused": VendorToolRefused,
+  "update.database_copies.list": DatabaseCopiesList,
+  "update.database_copies": DatabaseCopies,
 };
