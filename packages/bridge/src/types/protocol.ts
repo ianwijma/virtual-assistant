@@ -3599,13 +3599,12 @@ album_name: string | null,
  */
 duration_seconds: number | null, 
 /**
- * A URL of the cover picture.
+ * The cover picture. Filled only in replies to a device (browse, and a
+ * device's `media.find`). Always a Heem proxy address
+ * (`/media/cover/{token}`) for a self-hosted source, never an upstream
+ * URL. None in what the assistant's tool gets.
  */
-cover_url: string | null, 
-/**
- * How to play it.
- */
-playback: MediaPlayback, };
+cover_url: string | null, };
 
 export type MediaAlbum = { 
 /**
@@ -3637,7 +3636,9 @@ release_year: number | null,
  */
 track_count: number | null, 
 /**
- * A URL of the cover picture.
+ * The cover picture. Filled only in replies to a device, and always a
+ * Heem proxy address (`/media/cover/{token}`) for a self-hosted source,
+ * never an upstream URL. None in what the assistant's tool gets.
  */
 cover_url: string | null, };
 
@@ -3663,7 +3664,9 @@ artist_name: string,
  */
 album_count: number | null, 
 /**
- * A URL of the cover picture.
+ * The cover picture. Filled only in replies to a device, and always a
+ * Heem proxy address (`/media/cover/{token}`) for a self-hosted source,
+ * never an upstream URL. None in what the assistant's tool gets.
  */
 cover_url: string | null, };
 
@@ -3766,6 +3769,34 @@ album: MediaAlbum | null,
  * The tracks or videos found.
  */
 items: Array<MediaItem>, };
+
+export type MediaPlay = { 
+/**
+ * The source the item comes from.
+ */
+source_id: string, 
+/**
+ * The item's id in the source.
+ */
+item_id: string, };
+
+export type MediaPlayReady = { 
+/**
+ * The source the item comes from.
+ */
+source_id: string, 
+/**
+ * The item's id in the source.
+ */
+item_id: string, 
+/**
+ * How to play it.
+ */
+playback: MediaPlayback, 
+/**
+ * The cover picture, as a Heem proxy address. None for YouTube.
+ */
+cover_url: string | null, };
 
 export type MediaBrowseSources = Record<string, never>;
 
@@ -5173,6 +5204,8 @@ export type Messages = {
   "media.source.removed": MediaSourceRemoved,
   "media.find": MediaFind,
   "media.found": MediaFound,
+  "media.play": MediaPlay,
+  "media.play_ready": MediaPlayReady,
   "media.browse.sources": MediaBrowseSources,
   "media.browse.sources_listed": MediaBrowseSourcesListed,
   "media.browse.artists": MediaBrowseArtists,

@@ -451,6 +451,8 @@ pub fn protocol_ts() -> String {
     o.message::<media::MediaSourceRemoved>();
     o.message::<media::MediaFind>();
     o.message::<media::MediaFound>();
+    o.message::<media::MediaPlay>();
+    o.message::<media::MediaPlayReady>();
     o.message::<media::MediaBrowseSources>();
     o.message::<media::MediaBrowseSourcesListed>();
     o.message::<media::MediaBrowseArtists>();

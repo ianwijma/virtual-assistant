@@ -52,7 +52,8 @@ pub struct MediaSourceSummary {
     pub account_name: Option<String>,
 }
 
-/// How a device plays a media item.
+/// How a device plays a media item. It is only sent in `media.play_ready`:
+/// no item, album or artist carries a stream address.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(rename_all = "snake_case")]
@@ -89,10 +90,11 @@ pub struct MediaItem {
     pub album_name: Option<String>,
     /// How long it plays, in seconds.
     pub duration_seconds: Option<u32>,
-    /// A URL of the cover picture.
+    /// The cover picture. Filled only in replies to a device (browse, and a
+    /// device's `media.find`). Always a Heem proxy address
+    /// (`/media/cover/{token}`) for a self-hosted source, never an upstream
+    /// URL. None in what the assistant's tool gets.
     pub cover_url: Option<String>,
-    /// How to play it.
-    pub playback: MediaPlayback,
 }
 
 /// An album in a source.
@@ -112,7 +114,9 @@ pub struct MediaAlbum {
     pub release_year: Option<u16>,
     /// How many tracks it has.
     pub track_count: Option<u32>,
-    /// A URL of the cover picture.
+    /// The cover picture. Filled only in replies to a device, and always a
+    /// Heem proxy address (`/media/cover/{token}`) for a self-hosted source,
+    /// never an upstream URL. None in what the assistant's tool gets.
     pub cover_url: Option<String>,
 }
 
@@ -129,7 +133,9 @@ pub struct MediaArtist {
     pub artist_name: String,
     /// How many albums the artist has.
     pub album_count: Option<u32>,
-    /// A URL of the cover picture.
+    /// The cover picture. Filled only in replies to a device, and always a
+    /// Heem proxy address (`/media/cover/{token}`) for a self-hosted source,
+    /// never an upstream URL. None in what the assistant's tool gets.
     pub cover_url: Option<String>,
 }
 
@@ -160,7 +166,7 @@ impl Message for MediaSourcesListed {
 /// Admin to server: connect a source. The server tests the connection first.
 /// When the test fails, the reply is `media.source.tested` with `works: false`
 /// and nothing is stored.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct MediaSourceConnect {
     /// What kind of source it is.
     pub source_kind: MediaSourceKind,
@@ -172,6 +178,18 @@ pub struct MediaSourceConnect {
     pub account_name: Option<String>,
     /// The password, or the API key for YouTube. Sent to the server only.
     pub secret: String,
+}
+
+impl std::fmt::Debug for MediaSourceConnect {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MediaSourceConnect")
+            .field("source_kind", &self.source_kind)
+            .field("display_name", &self.display_name)
+            .field("base_url", &self.base_url)
+            .field("account_name", &self.account_name)
+            .field("secret", &"..")
+            .finish()
+    }
 }
 
 impl Message for MediaSourceConnect {
@@ -273,6 +291,38 @@ pub struct MediaFound {
 
 impl Message for MediaFound {
     const TYPE: &'static str = "media.found";
+}
+
+/// Device to server: get what is needed to play one item. The server makes a
+/// short-lived play token for a self-hosted source.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MediaPlay {
+    /// The source the item comes from.
+    pub source_id: String,
+    /// The item's id in the source.
+    pub item_id: String,
+}
+
+impl Message for MediaPlay {
+    const TYPE: &'static str = "media.play";
+}
+
+/// Server to device: how to play the item. For YouTube the video id is the
+/// item id and no token is made.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MediaPlayReady {
+    /// The source the item comes from.
+    pub source_id: String,
+    /// The item's id in the source.
+    pub item_id: String,
+    /// How to play it.
+    pub playback: MediaPlayback,
+    /// The cover picture, as a Heem proxy address. None for YouTube.
+    pub cover_url: Option<String>,
+}
+
+impl Message for MediaPlayReady {
+    const TYPE: &'static str = "media.play_ready";
 }
 
 /// Device to server: list the sources that can be browsed (not YouTube).
