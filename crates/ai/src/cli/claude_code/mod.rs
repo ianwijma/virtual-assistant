@@ -31,6 +31,10 @@ const IDLE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// How long a write to the tool's input may make no progress. After that
 /// the tool is taken to have stopped reading, and the process is closed.
 const INPUT_WRITE_LIMIT: Duration = Duration::from_secs(30);
+/// How long a throw away waits for the tool's answer, the interrupt of a
+/// running turn included. Other output from the tool does not extend it.
+/// After that the throw away fails and the process is closed.
+const REWIND_ANSWER_LIMIT: Duration = Duration::from_secs(60);
 /// What a running process takes, in bytes: the top of the 200 to 360 MB
 /// that was measured.
 const BYTES_PER_PROCESS: u64 = 360 * 1024 * 1024;
@@ -49,6 +53,9 @@ pub struct ClaudeCodeConfig {
     /// How long a write to the tool's input may make no progress. The
     /// default is 30 seconds.
     pub input_write_limit: Duration,
+    /// How long a throw away waits for the tool's answer. The default is
+    /// 60 seconds.
+    pub rewind_answer_limit: Duration,
     /// The most processes at once. Without it, the free memory sets it.
     pub max_processes: Option<usize>,
 }
@@ -60,6 +67,7 @@ impl ClaudeCodeConfig {
             home_dir,
             idle_timeout: IDLE_TIMEOUT,
             input_write_limit: INPUT_WRITE_LIMIT,
+            rewind_answer_limit: REWIND_ANSWER_LIMIT,
             max_processes: None,
         }
     }
@@ -158,6 +166,7 @@ impl ClaudeCodeBackend {
             first_turn_index,
             idle_timeout: self.config.idle_timeout,
             input_write_limit: self.config.input_write_limit,
+            rewind_answer_limit: self.config.rewind_answer_limit,
             slot: Slot::take(&self.live_processes),
         })?;
         entry.process = Some(process.clone());

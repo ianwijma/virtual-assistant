@@ -483,6 +483,44 @@ async fn a_refused_rewind_ends_the_running_turn_as_it_really_ended() {
 }
 
 #[tokio::test]
+async fn an_unanswered_rewind_fails_within_its_limit_though_the_tool_keeps_writing() {
+    let (folder, mut backend) = fake_backend();
+    backend.config.rewind_answer_limit = std::time::Duration::from_millis(500);
+    std::fs::create_dir_all(folder.path().join("home")).unwrap();
+    std::fs::write(folder.path().join("home/chatty-rewind"), "").unwrap();
+    let conversation = backend.open(open_with_key("key")).await.unwrap();
+    let running = backend
+        .start_turn(
+            &conversation,
+            TurnInput {
+                text: "wait".to_string(),
+            },
+        )
+        .await
+        .unwrap();
+    let (thrown, found) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        tokio::join!(
+            backend.throw_away(&conversation, TurnMark { turn_index: 0 }),
+            running.collect::<Vec<BackendEvent>>()
+        )
+    })
+    .await
+    .unwrap();
+    assert!(thrown.is_err());
+    let ends: Vec<&BackendEvent> = found
+        .iter()
+        .filter(|event| matches!(event, BackendEvent::TurnEnded { .. }))
+        .collect();
+    assert_eq!(
+        ends,
+        vec![&BackendEvent::TurnEnded {
+            reason: TurnEndReason::Interrupted
+        }]
+    );
+    backend.close(&conversation).await;
+}
+
+#[tokio::test]
 async fn a_mark_from_before_a_restart_is_refused() {
     let (folder, backend) = fake_backend();
     let conversation = backend.open(open_with_key("key")).await.unwrap();

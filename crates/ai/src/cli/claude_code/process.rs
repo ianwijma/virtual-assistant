@@ -67,6 +67,9 @@ pub(super) struct Launch {
     pub idle_timeout: Duration,
     /// How long a write to the tool's input may make no progress.
     pub input_write_limit: Duration,
+    /// How long a throw away may wait for the tool's answer, whatever else
+    /// the tool writes meanwhile.
+    pub rewind_answer_limit: Duration,
     /// Held until the child is reaped.
     pub slot: Slot,
 }
@@ -102,6 +105,9 @@ struct Rewind {
     /// once the tool has answered: thrown away only when it went back.
     held_end: Option<(RunningTurn, TurnEndReason)>,
     reply: oneshot::Sender<Result<(), PortError>>,
+    /// When the process is closed if the tool has not answered. Output
+    /// does not move it.
+    deadline: Instant,
 }
 
 impl Rewind {
@@ -318,6 +324,7 @@ impl Process {
             turn_count: turn_count.clone(),
             idle_timeout: launch.idle_timeout,
             input_write_limit: launch.input_write_limit,
+            rewind_answer_limit: launch.rewind_answer_limit,
             reaped: reaped_sender,
             slot: launch.slot,
             mcp_file,
@@ -429,6 +436,7 @@ struct Owned {
     turn_count: Arc<AtomicU32>,
     idle_timeout: Duration,
     input_write_limit: Duration,
+    rewind_answer_limit: Duration,
     reaped: watch::Sender<bool>,
     slot: Slot,
     mcp_file: Option<PrivateFile>,
@@ -455,6 +463,7 @@ async fn own_child(owned: Owned) {
         turn_count,
         idle_timeout,
         input_write_limit,
+        rewind_answer_limit,
         reaped,
         slot,
         mcp_file,
@@ -479,25 +488,20 @@ async fn own_child(owned: Owned) {
         } else {
             idle_timeout
         };
+        let rewind_deadline = rewind.as_ref().map(|waiting| waiting.deadline);
         tokio::select! {
-            // Output first, so a line the tool wrote is read before its end.
             biased;
+            // Before the output, so a tool that keeps writing cannot hold
+            // it off.
+            () = tokio::time::sleep_until(rewind_deadline.unwrap_or(last_activity)),
+                if rewind_deadline.is_some() => {
+                break Ending::Kill("claude did not answer the throw away");
+            }
+            // Output next, so a line the tool wrote is read before its end.
             line = output.next_line() => match line {
                 Ok(Some(line)) => {
                     last_activity = Instant::now();
-                    if let Some((request_id, outcome)) = control_answer_of_line(&line)
-                        && let Some(done) = rewind
-                            .take_if(|rewind| rewind.request_id.as_deref() == Some(request_id.as_str()))
-                    {
-                        if outcome.is_ok() {
-                            turn_messages.truncate(done.process_turn);
-                            let kept = u32::try_from(turn_messages.len()).unwrap_or(u32::MAX);
-                            turn_count.store(first_turn_index + kept, Ordering::SeqCst);
-                        }
-                        done.finish(outcome.map_err(|reason| {
-                            PortError::other(format!("claude did not go back: {reason}"))
-                        }));
-                    }
+                    answer_rewind(&line, &mut rewind, &mut turn_messages, &turn_count, first_turn_index);
                     let held = hand_on(&line, &mut turn, &session_id, &running_turn, rewind.is_some());
                     if let Some(waiting) = rewind.as_mut()
                         && held.is_some()
@@ -587,6 +591,7 @@ async fn own_child(owned: Owned) {
                         request_id: None,
                         held_end: None,
                         reply,
+                        deadline: Instant::now() + rewind_answer_limit,
                     };
                     // The tool goes back only between turns.
                     let line = if turn.is_some() {
@@ -616,6 +621,13 @@ async fn own_child(owned: Owned) {
             // of the turn.
             let _ = tokio::time::timeout(DRAIN_LIMIT, async {
                 while let Ok(Some(line)) = output.next_line().await {
+                    answer_rewind(
+                        &line,
+                        &mut rewind,
+                        &mut turn_messages,
+                        &turn_count,
+                        first_turn_index,
+                    );
                     let held = hand_on(
                         &line,
                         &mut turn,
@@ -652,6 +664,33 @@ async fn own_child(owned: Owned) {
     // take it.
     drop(slot);
     let _ = reaped.send(true);
+}
+
+/// If the line is the tool's answer to the waiting throw away, finish it:
+/// on success the turns from the one thrown away on are forgotten.
+fn answer_rewind(
+    line: &str,
+    rewind: &mut Option<Rewind>,
+    turn_messages: &mut Vec<String>,
+    turn_count: &AtomicU32,
+    first_turn_index: u32,
+) {
+    let Some((request_id, outcome)) = control_answer_of_line(line) else {
+        return;
+    };
+    let Some(done) =
+        rewind.take_if(|waiting| waiting.request_id.as_deref() == Some(request_id.as_str()))
+    else {
+        return;
+    };
+    if outcome.is_ok() {
+        turn_messages.truncate(done.process_turn);
+        let kept = u32::try_from(turn_messages.len()).unwrap_or(u32::MAX);
+        turn_count.store(first_turn_index + kept, Ordering::SeqCst);
+    }
+    done.finish(
+        outcome.map_err(|reason| PortError::other(format!("claude did not go back: {reason}"))),
+    );
 }
 
 /// The line that asks the tool to go back, and the id to know its answer by.
