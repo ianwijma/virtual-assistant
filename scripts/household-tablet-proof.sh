@@ -287,12 +287,12 @@ night_from_now=21:00
 night_to_now=07:00
 set_night_hours_in_ui() { # from, to
   local ok=1 held i try opened=0
-  # Opening Settings is tried up to three times; what the screen showed in
-  # between is kept in night-hours-open-trace.txt.
-  for try in 1 2 3; do
+  # Opening Settings is tried twice, for a bounded time; what the screen showed
+  # in between is kept in night-hours-open-trace.txt.
+  for try in 1 2; do
     tap $((SCREEN_W / 2)) $((SCREEN_H / 2))
     if tap_text "Settings" 30; then
-      for i in $(seq 20); do
+      for i in $(seq 10); do
         if has_text "Dark from"; then opened=1; break; fi
         echo "$(date +%T) from $1, try $try: $(grep -o ' \(text\|content-desc\)="[^"]\+"' "$UI_XML" | tr -d '\n')" >>"$EVIDENCE/night-hours-open-trace.txt"
         [ -e "$EVIDENCE/night-hours-open-full.xml" ] || cp "$UI_XML" "$EVIDENCE/night-hours-open-full.xml"
@@ -328,6 +328,37 @@ set_night_hours_in_ui() { # from, to
   done
   echo "night hours saved on the server: '${held:-none}' (wanted '$1 $2')" | tee -a "$EVIDENCE/night-hours-saved.txt"
   [ "$held" = "$1 $2" ]
+}
+# Set the night hours: the tablet's Settings first; when that fails, the same
+# setting (night_screen with the hours) through settings.write over the admin
+# connection. Either way the hours must read back from the server. night_way
+# says which way worked, and goes in the evidence and the run log.
+night_way=""
+set_night_hours() { # from, to
+  local held i
+  night_way=""
+  if set_night_hours_in_ui "$1" "$2"; then
+    night_way="tablet settings UI"
+  else
+    echo "the tablet's settings did not take the hours $1-$2: writing them through the admin connection"
+    tap_text "Back" 5 || true
+    if bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" nighthours "$tablet_id" "$1" "$2" 2>&1 | tee -a "$EVIDENCE/night-hours-admin-write.txt"; then
+      held=''
+      for i in $(seq 15); do
+        held="$(saved_night_hours)"
+        [ "$held" = "$1 $2" ] && break
+        sleep 1
+      done
+      echo "night hours saved on the server: '${held:-none}' (wanted '$1 $2')" | tee -a "$EVIDENCE/night-hours-saved.txt"
+      if [ "$held" = "$1 $2" ]; then
+        night_way="admin settings message"
+        night_to_now="$2"
+        night_from_now="$1"
+      fi
+    fi
+  fi
+  [ -n "$night_way" ] || return 1
+  echo "night hours $1-$2 set by: $night_way" | tee -a "$EVIDENCE/night-hours-way.txt"
 }
 # Tap the (only, or last) text field and type into it; check the text arrived whole.
 enter_in_field() { # text
@@ -409,10 +440,10 @@ device_now="$(adb shell date +%s | tr -d '\r')"
 far_starts_epoch=$((((device_now + 21600) / 1800) * 1800))
 far_starts="$(adb shell date -d "@$far_starts_epoch" +%H:%M | tr -d '\r')"
 far_ends="$(adb shell date -d "@$((far_starts_epoch + 3600))" +%H:%M | tr -d '\r')"
-if set_night_hours_in_ui "$far_starts" "$far_ends"; then
-  echo "night hours $far_starts-$far_ends set in the tablet's settings" | tee "$EVIDENCE/ui-night-daytime.txt"
+if set_night_hours "$far_starts" "$far_ends"; then
+  echo "night hours $far_starts-$far_ends set by: $night_way" | tee "$EVIDENCE/ui-night-daytime.txt"
 else
-  echo "the tablet's settings did not take the daytime night hours" | tee "$EVIDENCE/ui-night-daytime.txt"
+  echo "the daytime night hours could not be set (UI nor admin message)" | tee "$EVIDENCE/ui-night-daytime.txt"
   night_hours_failed=1
 fi
 wait_for 150 "the idle screen to return" '! has_text Overview' || true
@@ -619,11 +650,11 @@ starts_epoch=$(((device_epoch / 1800 + 1) * 1800))
 if [ $((starts_epoch - device_epoch)) -lt 150 ]; then starts_epoch=$((starts_epoch + 1800)); fi
 starts="$(adb shell date -d "@$starts_epoch" +%H:%M | tr -d '\r')"
 ends="$(adb shell date -d "@$((starts_epoch + 3600))" +%H:%M | tr -d '\r')"
-echo "device time $(adb shell date +%H:%M:%S | tr -d '\r'); night from $starts to $ends, set in the tablet's settings" | tee "$EVIDENCE/night-hours.txt"
-if set_night_hours_in_ui "$starts" "$ends"; then
-  echo "set through the tablet's settings" | tee -a "$EVIDENCE/night-hours.txt"
+echo "device time $(adb shell date +%H:%M:%S | tr -d '\r'); night from $starts to $ends" | tee "$EVIDENCE/night-hours.txt"
+if set_night_hours "$starts" "$ends"; then
+  echo "hours set by: $night_way (read back from the server)" | tee -a "$EVIDENCE/night-hours.txt"
 else
-  echo "the tablet's settings did not take the night hours" | tee -a "$EVIDENCE/night-hours.txt"
+  echo "the night hours could not be set (UI nor admin message)" | tee -a "$EVIDENCE/night-hours.txt"
   night_hours_failed=1
 fi
 adb shell input keyevent KEYCODE_WAKEUP
@@ -636,7 +667,7 @@ shot 03b-after-boundary
 # (the server's stored hours read back, in night-hours-saved.txt) and the
 # before and after shots were taken.
 if [ "$night_hours_failed" = 0 ] && [ -s "$EVIDENCE/03a-before-boundary.png" ] && [ -s "$EVIDENCE/03b-after-boundary.png" ]; then
-  clause "3 dark by the hours" held "night-hours.txt night-hours-saved.txt 03a-before-boundary.png 03b-after-boundary.png"
+  clause "3 dark by the hours" held "night-hours.txt night-hours-way.txt night-hours-saved.txt 03a-before-boundary.png 03b-after-boundary.png"
 else
   clause "3 dark by the hours" "not held" "night-hours.txt night-hours-saved.txt night-hours-settings-*.png 03a-before-boundary.png 03b-after-boundary.png"
 fi

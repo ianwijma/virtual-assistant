@@ -186,7 +186,14 @@ export function TabletRoot({
     />
   ) : (
     // A touch anywhere in the areas starts the wait again.
-    <div className="h-dvh w-full" onPointerDownCapture={armReturn}>
+    <div
+      className="h-dvh w-full"
+      onPointerDownCapture={armReturn}
+      onChangeCapture={armReturn}
+      onInputCapture={armReturn}
+      onFocusCapture={armReturn}
+      onKeyDownCapture={armReturn}
+    >
       <DesktopScreens
         bridge={bridge}
         wakeHintShown={false}
@@ -225,6 +232,10 @@ export function TabletRoot({
         <div
           className="absolute inset-0 z-20 bg-bg text-text"
           onPointerDownCapture={armReturn}
+          onChangeCapture={armReturn}
+          onInputCapture={armReturn}
+          onFocusCapture={armReturn}
+          onKeyDownCapture={armReturn}
         >
           <TabletSettings
             bridge={bridge}
