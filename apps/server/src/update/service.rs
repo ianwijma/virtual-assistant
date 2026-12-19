@@ -1,6 +1,7 @@
 //! The update service: the check, the notices and the accepted install.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use heem_core::ports::PortError;
@@ -54,6 +55,11 @@ pub struct UpdateService {
     check_lock: tokio::sync::Mutex<()>,
     /// The version an accept is working on. One at a time.
     accepting: Mutex<Option<String>>,
+    /// Held while a skip is recorded and while an accept decides to install,
+    /// so a skip and an accept cannot both win.
+    decision_lock: tokio::sync::Mutex<()>,
+    /// Set once an install was staged: no second install after it.
+    installing: AtomicBool,
 }
 
 impl UpdateService {
@@ -83,6 +89,8 @@ impl UpdateService {
             ids: Mutex::new(MessageIds::new()),
             check_lock: tokio::sync::Mutex::new(()),
             accepting: Mutex::new(None),
+            decision_lock: tokio::sync::Mutex::new(()),
+            installing: AtomicBool::new(false),
         }
     }
 
@@ -238,9 +246,12 @@ impl UpdateService {
         let Some(version) = self.store.notice_version(notification_id)? else {
             return Ok(());
         };
-        self.store
-            .skip_version(&version, skipped_by, self.clock.now())?;
-        self.settle_notices(&version, "Skipped")?;
+        {
+            let _decision = self.decision_lock.lock().await;
+            self.store
+                .skip_version(&version, skipped_by, self.clock.now())?;
+            self.settle_notices(&version, "Skipped")?;
+        }
         self.check().await
     }
 
@@ -309,20 +320,25 @@ impl UpdateService {
             &signature_text,
             &archive_name(&release_version),
         )?;
+        // Decide under the lock: a skip that came in during the download wins.
+        let _decision = self.decision_lock.lock().await;
+        if let Some(reason) = self.not_acceptable(version)? {
+            return Err(PortError::other(reason));
+        }
+        if self.installing.load(Ordering::SeqCst) {
+            return Err(PortError::other("an update is already being installed"));
+        }
+        installer.apply(version, archive_bytes).await?;
+        self.installing.store(true, Ordering::SeqCst);
+        // Only now, so a failed download or unpack leaves the offer open.
         self.settle_all_notices("Accepted");
-        installer.apply(version, archive_bytes).await
+        Ok(())
     }
 
-    /// Why the version of a notice may not be installed now: it is not newer
-    /// than the running version, or it is the ignored version.
-    fn not_acceptable(
-        &self,
-        notification_id: &NotificationId,
-    ) -> Result<Option<String>, PortError> {
-        let Some(version_text) = self.store.notice_version(notification_id)? else {
-            return Ok(None);
-        };
-        let offered = Version::parse(&version_text);
+    /// Why a version may not be installed now: it is not newer than the
+    /// running version, or it is the ignored version.
+    fn not_acceptable(&self, version_text: &str) -> Result<Option<String>, PortError> {
+        let offered = Version::parse(version_text);
         let running = Version::parse(&running_version());
         if let (Some(offered), Some(running)) = (offered, running)
             && offered <= running
@@ -331,7 +347,7 @@ impl UpdateService {
                 "Heem {version_text} is not newer than the running version"
             )));
         }
-        if self.store.ignored_version()?.as_deref() == Some(version_text.as_str()) {
+        if self.store.ignored_version()?.as_deref() == Some(version_text) {
             return Ok(Some(format!("Heem {version_text} was skipped")));
         }
         Ok(None)
@@ -393,7 +409,9 @@ impl UpdateService {
         }
         match acted.action {
             NotificationAction::Accept => {
-                if let Some(reason) = self.not_acceptable(&acted.notification_id)? {
+                if let Some(version) = self.store.notice_version(&acted.notification_id)?
+                    && let Some(reason) = self.not_acceptable(&version)?
+                {
                     self.refuse(connection, envelope, &reason);
                     return Ok(true);
                 }
