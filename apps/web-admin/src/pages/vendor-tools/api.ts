@@ -27,6 +27,12 @@ export type VendorToolsApi = {
   ): Promise<VendorToolState>;
   /** Every state the server pushes as an install or a sign-in moves on. Gives a function that stops it. */
   onStateChanged(listener: (state: VendorToolState) => void): () => void;
+  /**
+   * The connection was lost ("lost": a request on its way gets no answer) or
+   * is back ("back": the server welcomed the page again). Gives a function
+   * that stops it.
+   */
+  onConnection(listener: (event: "lost" | "back") => void): () => void;
 };
 
 /** The name the admin reads for each tool. */
@@ -79,6 +85,21 @@ export function createServerVendorToolsApi(bridge: Bridge): VendorToolsApi {
       }),
     onStateChanged: (listener) =>
       bridge.on("vendor_tools.state", (body) => listener(body.state)),
+    onConnection(listener) {
+      // A message kept from before is handed over inside `on`: not a new event.
+      let armed = false;
+      const stopLost = bridge.on("session.connect_failed", () => {
+        if (armed) listener("lost");
+      });
+      const stopBack = bridge.on("session.welcome", () => {
+        if (armed) listener("back");
+      });
+      armed = true;
+      return () => {
+        stopLost();
+        stopBack();
+      };
+    },
   };
 }
 
@@ -154,5 +175,6 @@ export function createFakeVendorToolsApi(): VendorToolsApi {
         listeners.delete(listener);
       };
     },
+    onConnection: () => () => {},
   };
 }
