@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::str::FromStr;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use ashpd::desktop::Session;
 use ashpd::desktop::global_shortcuts::{Activated, Deactivated, GlobalShortcuts, NewShortcut};
@@ -31,7 +31,7 @@ pub(super) fn push_to_talk_id(key: &str) -> String {
 }
 
 /// The app id the portal knows this app by (`identifier` in `tauri.conf.json`).
-const APP_ID: &str = "app.heem.client";
+pub(crate) const APP_ID: &str = "app.heem.client";
 
 /// What the portal tells about a shortcut: pressed or let go. The events are
 /// handled in the order the messages came from the bus.
@@ -39,17 +39,66 @@ const APP_ID: &str = "app.heem.client";
 pub struct PortalEvent {
     pub shortcut_id: String,
     pub held: bool,
+    /// The grant to bring a window forward for this press (portal version 2,
+    /// on a press only).
+    pub activation_token: Option<String>,
 }
 
+/// Tells the launcher's key when push-to-talk's first bind (at start-up) is
+/// still running: both keys go through the portal, and when two binds overlap
+/// on GNOME the first one is lost. Until both keys share one portal session,
+/// the launcher key binds after push-to-talk.
+pub(crate) struct BindGate {
+    pending: tokio::sync::watch::Sender<bool>,
+}
+
+impl BindGate {
+    fn new() -> Self {
+        Self {
+            pending: tokio::sync::watch::channel(false).0,
+        }
+    }
+
+    /// A bind has begun. The gate opens again when the guard is dropped: the
+    /// bind worked, failed, was cancelled, or its task panicked.
+    pub(crate) fn begin(&self) -> BindGuard {
+        self.pending.send_replace(true);
+        BindGuard {
+            pending: self.pending.clone(),
+        }
+    }
+
+    /// Wait until no bind is running. There is no time limit: the launcher key
+    /// comes after push-to-talk, whatever its dialog takes.
+    pub(crate) async fn wait(&self) {
+        let mut pending = self.pending.subscribe();
+        let _ = pending.wait_for(|pending| !*pending).await;
+    }
+}
+
+/// Holds the gate shut while a bind runs; dropping it opens the gate.
+pub(crate) struct BindGuard {
+    pending: tokio::sync::watch::Sender<bool>,
+}
+
+impl Drop for BindGuard {
+    fn drop(&mut self) {
+        self.pending.send_replace(false);
+    }
+}
+
+/// The start-up bind of push-to-talk.
+pub(crate) static STARTUP_BIND: LazyLock<BindGate> = LazyLock::new(BindGate::new);
+
 /// The portal's bus name.
-const PORTAL_BUS_NAME: &str = "org.freedesktop.portal.Desktop";
+pub(crate) const PORTAL_BUS_NAME: &str = "org.freedesktop.portal.Desktop";
 const SHORTCUTS_INTERFACE: &str = "org.freedesktop.portal.GlobalShortcuts";
 const SESSION_INTERFACE: &str = "org.freedesktop.portal.Session";
 
 /// What the stream of the listener carries: an event of the session's
 /// shortcuts, or a reason the session no longer counts.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum SessionItem {
+pub(crate) enum SessionItem {
     Event(PortalEvent),
     /// The session was closed.
     Closed,
@@ -79,7 +128,7 @@ pub fn on_portal_event(
 /// A signal of the portal as an item of the session at `session_path`: an
 /// Activated or Deactivated of the GlobalShortcuts interface for this session,
 /// or the Closed of this session. Any other message is `None`.
-fn session_item(message: &zbus::Message, session_path: &str) -> Option<SessionItem> {
+pub(crate) fn session_item(message: &zbus::Message, session_path: &str) -> Option<SessionItem> {
     let header = message.header();
     let interface = header.interface()?.as_str();
     let member = header.member()?.as_str();
@@ -93,13 +142,19 @@ fn session_item(message: &zbus::Message, session_path: &str) -> Option<SessionIt
         return None;
     }
     let body = message.body();
-    let (held, session, shortcut_id) = match member {
+    let (held, session, shortcut_id, activation_token) = match member {
         "Activated" => {
             let signal: Activated = body.deserialize().ok()?;
+            let activation_token = signal
+                .options()
+                .get("activation_token")
+                .and_then(|token| token.downcast_ref::<&str>().ok())
+                .map(str::to_owned);
             (
                 true,
                 signal.session_handle().to_string(),
                 signal.shortcut_id().to_owned(),
+                activation_token,
             )
         }
         "Deactivated" => {
@@ -108,11 +163,16 @@ fn session_item(message: &zbus::Message, session_path: &str) -> Option<SessionIt
                 false,
                 signal.session_handle().to_string(),
                 signal.shortcut_id().to_owned(),
+                None,
             )
         }
         _ => return None,
     };
-    (session == session_path).then_some(SessionItem::Event(PortalEvent { shortcut_id, held }))
+    (session == session_path).then_some(SessionItem::Event(PortalEvent {
+        shortcut_id,
+        held,
+        activation_token,
+    }))
 }
 
 /// Follow the items of a session, in order, and apply its events. Returns at
@@ -296,7 +356,9 @@ pub struct BindOutcome {
 /// Every signal of the portal on the session bus, in the order they arrive:
 /// one stream, so a press cannot be applied after the close that came before
 /// it. The subscription is made when this returns.
-async fn portal_signals(connection: &zbus::Connection) -> Result<zbus::MessageStream, String> {
+pub(crate) async fn portal_signals(
+    connection: &zbus::Connection,
+) -> Result<zbus::MessageStream, String> {
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .sender(PORTAL_BUS_NAME)
@@ -309,7 +371,7 @@ async fn portal_signals(connection: &zbus::Connection) -> Result<zbus::MessageSt
 
 /// Told when the portal leaves the bus (its name has no owner any more). The
 /// subscription is made when this returns.
-async fn owner_loss_items(
+pub(crate) async fn owner_loss_items(
     connection: &zbus::Connection,
 ) -> Result<impl Stream<Item = SessionItem> + Unpin + use<>, String> {
     let bus = zbus::fdo::DBusProxy::new(connection)
@@ -330,7 +392,7 @@ async fn owner_loss_items(
 }
 
 /// The object path of a session.
-fn session_path(session: &Session<GlobalShortcuts>) -> Result<OwnedObjectPath, String> {
+pub(crate) fn session_path(session: &Session<GlobalShortcuts>) -> Result<OwnedObjectPath, String> {
     let context = Context::new(wire::LE, 0);
     let bytes = wire::to_bytes(context, session).map_err(|error| error.to_string())?;
     bytes
@@ -478,6 +540,8 @@ async fn open_session(
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     #[test]
@@ -497,6 +561,21 @@ mod tests {
         assert!(xdg_trigger("Control+Banana").is_err());
         assert!(xdg_trigger("Control+Shift").is_err());
         assert!(xdg_trigger("Control+A+B").is_err());
+    }
+
+    #[tokio::test]
+    async fn the_launcher_key_waits_until_the_bind_is_over() {
+        let gate = BindGate::new();
+        gate.wait().await;
+        let guard = gate.begin();
+        // Still shut after a while: there is no time limit.
+        let waited = tokio::time::timeout(Duration::from_millis(200), gate.wait()).await;
+        assert!(waited.is_err());
+        // Dropping the guard (also on a panic or a cancel) opens it.
+        drop(guard);
+        tokio::time::timeout(Duration::from_secs(5), gate.wait())
+            .await
+            .unwrap();
     }
 
     #[test]

@@ -284,6 +284,15 @@ are a plain list under the search field.
   [text to speech](../voice/text-to-speech.md).
 - **The AI providers page has no list column,** like Speech and Feedback;
   its page takes the room of the second column.
+- **The vendors' AI tools have an own side-bar entry, "AI tools",** right
+  after "AI providers", with one card per tool. The Claude Code and Codex
+  rows of the AI providers page link to it. A card installs the tool,
+  signs in to it and updates it to the new fixed version; signing out and
+  removing come later, in small pull requests of their own. The page
+  shows Codex's own warning as the quote in
+  [harness research](../harness/research.md), with a link to OpenAI's
+  documentation page. See
+  [AI providers](../server/ai-providers.md#where-a-subscription-runs).
 - **The AI providers page** states two risks where a Claude subscription
   is signed in: a subscription is meant for ordinary, individual use, so
   shared household use can put the account at risk; and Anthropic's terms
@@ -537,4 +546,9 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
-
+- In the package "Claude Code and Codex": what can an admin do with an
+  installed tool besides install, sign in and update? The owner decided
+  that updating to the new fixed version is built in the package, and
+  said nothing about signing out and removing.
+  Reading: sign out and remove come later, in small pull requests of
+  their own. (To confirm.)

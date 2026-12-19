@@ -7,10 +7,10 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    admin, admin_logs, assistants, audio, call, character, clipboard, device_copy, devices, email,
-    enrolment, favourites, figure, figure_files, glance, health, ids, layouts, lists,
-    notifications, people, permission, pinned_areas, reference, rooms, session, setup, signin,
-    speaker, sync, timer_commands, timers, voice, wallpapers,
+    admin, admin_logs, assistants, audio, call, character, clipboard, device_control, device_copy,
+    devices, email, enrolment, favourites, figure, figure_files, glance, health, ids, layouts,
+    lists, notifications, people, permission, pinned_areas, reference, rooms, session, setup,
+    signin, speaker, sync, timer_commands, timers, vendor_tools, voice, wallpapers,
 };
 
 const HEADER: &str = "\
@@ -66,6 +66,7 @@ pub fn protocol_ts() -> String {
     o.plain::<ids::PictureId>();
     o.plain::<ids::TimerId>();
     o.plain::<ids::ChangeId>();
+    o.plain::<ids::CommandKey>();
     o.plain::<ids::Credential>();
     o.plain::<ids::LogId>();
     o.plain::<ids::Seq>();
@@ -193,6 +194,12 @@ pub fn protocol_ts() -> String {
     o.message::<notifications::NotificationForwarded>();
     o.message::<notifications::NotificationActed>();
     o.message::<notifications::SourceActionRequested>();
+    // Device control.
+    o.plain::<device_control::WindowActionKind>();
+    o.plain::<device_control::DeviceCommandKind>();
+    o.plain::<device_control::DeviceCommandResult>();
+    o.message::<device_control::DeviceCommand>();
+    o.message::<device_control::DeviceCommandOutcome>();
     // Layouts.
     o.plain::<layouts::ScreenLayoutVersion>();
     o.message::<layouts::LayoutsHeld>();
@@ -518,6 +525,21 @@ pub fn protocol_ts() -> String {
     o.plain::<wallpapers::GalleryRemovedEvent>();
     o.plain::<wallpapers::GalleryPictureAddedEvent>();
     o.plain::<wallpapers::GalleryPictureRemovedEvent>();
+    // Vendor tools.
+    o.plain::<vendor_tools::VendorToolName>();
+    o.plain::<vendor_tools::InstallStage>();
+    o.plain::<vendor_tools::SignInStage>();
+    o.plain::<vendor_tools::SignInWarning>();
+    o.plain::<vendor_tools::VendorToolState>();
+    o.message::<vendor_tools::VendorToolsList>();
+    o.message::<vendor_tools::VendorToolsStates>();
+    o.message::<vendor_tools::VendorToolInstall>();
+    o.message::<vendor_tools::VendorToolUpdate>();
+    o.message::<vendor_tools::VendorToolSignIn>();
+    o.message::<vendor_tools::VendorToolSignInCode>();
+    o.message::<vendor_tools::VendorToolSignInCancel>();
+    o.message::<vendor_tools::VendorToolStateChanged>();
+    o.message::<vendor_tools::VendorToolRefused>();
     // Add new types here. A message body uses `o.message`, so it also joins `Messages`.
     o.finish()
 }

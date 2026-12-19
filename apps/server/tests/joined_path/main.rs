@@ -280,6 +280,7 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
                     "notifications_actions": false,
                     "clipboard": false,
                     "window_control": false,
+                    "open_settings": false,
                     "start_applications": false,
                     "always_on": false,
                     "idle_screen": false,

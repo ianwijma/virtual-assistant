@@ -39,10 +39,11 @@ if (
     mode !== "list" &&
     mode !== "lists" &&
     mode !== "watch" &&
+    mode !== "commands" &&
     mode !== "stop")
 )
   throw new Error(
-    "usage: proof-second-device.ts <https-port> <admin-file> timer [label] [duration-ms] | follow [seconds] | route <device-id> | notify [text] | list <name> <item> | lists | watch <seconds>",
+    "usage: proof-second-device.ts <https-port> <admin-file> timer [label] [duration-ms] | follow [seconds] | route <device-id> | notify [text] | list <name> <item> | lists | watch <seconds> | commands <seconds>",
   );
 const admin = JSON.parse(readFileSync(adminFile, "utf8")) as {
   credential: string;
@@ -264,6 +265,29 @@ if (mode === "route") {
 } else if (mode === "lists") {
   const reply = await ask("lists.household_read", {}, "lists.household");
   console.log(`[second-device] lists ${JSON.stringify(reply)}`);
+  socket.close();
+} else if (mode === "commands") {
+  // Listen, and print every device_control.command this device receives.
+  // It must stay silent: the server sends a command to the device spoken to.
+  const until = Date.now() + Number(argument ?? 30) * 1000;
+  console.log(`[second-device] listening for commands; ready at ${Date.now()}`);
+  let received = 0;
+  const seen = (message: Envelope) => {
+    if (message.type !== "device_control.command") return;
+    received += 1;
+    console.log(`[second-device] command ${JSON.stringify(message.body)}`);
+  };
+  inbox.forEach(seen);
+  inbox.length = 0;
+  while (Date.now() < until) {
+    const message = inbox.shift();
+    if (!message) {
+      await sleep(100);
+      continue;
+    }
+    seen(message);
+  }
+  console.log(`[second-device] commands received: ${received}`);
   socket.close();
 } else if (mode === "watch") {
   const logs: unknown[] = ["household"];

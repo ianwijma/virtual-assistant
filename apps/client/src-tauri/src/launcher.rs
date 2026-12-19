@@ -75,6 +75,8 @@ const MAIN_WINDOW: &str = "main";
 /// The page of a main window made again by the launcher: the shared screens,
 /// not the set-up.
 const MAIN_PAGE: &str = "index.html?view=main";
+/// The main window's page, opened on the settings.
+const SETTINGS_PAGE: &str = "index.html?view=settings";
 
 /// The page of the launcher window: the same bundle as the main window.
 const LAUNCHER_PAGE: &str = "index.html?window=launcher";
@@ -171,8 +173,8 @@ pub fn launcher_hand_over(app: AppHandle, command: LauncherCommand) -> Result<()
 /// The page of a main window made again, opened where the command asks.
 fn main_page_for(command: &LauncherCommand) -> String {
     match command {
-        // The settings open in the launcher's own window now.
-        LauncherCommand::OpenSettings => MAIN_PAGE.to_owned(),
+        // The page reads `?view=settings` at start and opens the settings.
+        LauncherCommand::OpenSettings => SETTINGS_PAGE.to_owned(),
         // Area keys are plain words; anything else opens the shared screens.
         LauncherCommand::OpenArea { area_key }
             if area_key
@@ -191,6 +193,7 @@ pub fn register_launcher_key(app: &AppHandle) {
         .global_shortcut()
         .on_shortcut(LAUNCHER_OPEN_KEY, |app, _shortcut, event| {
             if event.state == ShortcutState::Pressed {
+                eprintln!("heem: launcher key pressed (x11)");
                 bring_launcher_forward(app);
             }
         });
@@ -201,7 +204,13 @@ pub fn register_launcher_key(app: &AppHandle) {
 
 /// Show the launcher centred on the monitor that holds the pointer, focus it,
 /// and tell its page it opened. Already in front: hide it instead.
-fn bring_launcher_forward(app: &AppHandle) {
+pub(crate) fn bring_launcher_forward(app: &AppHandle) {
+    bring_launcher_forward_with(app, None);
+}
+
+/// As [`bring_launcher_forward`], with the activation token the portal gave for
+/// the key press: a Wayland desktop only lets the window take focus with it.
+pub(crate) fn bring_launcher_forward_with(app: &AppHandle, activation_token: Option<&str>) {
     let Some(window) = app.get_webview_window(LAUNCHER_WINDOW) else {
         return;
     };
@@ -224,6 +233,19 @@ fn bring_launcher_forward(app: &AppHandle) {
         }
     };
     centre(&window);
+    #[cfg(target_os = "linux")]
+    if let Some(token) = activation_token {
+        // GTK uses the startup id as the activation token when it presents the
+        // window. Queued on the main thread before the show and focus below.
+        let (token, target) = (token.to_owned(), window.clone());
+        let _ = window.run_on_main_thread(move || {
+            if let Ok(gtk_window) = target.gtk_window() {
+                gtk::prelude::GtkWindowExt::set_startup_id(&gtk_window, &token);
+            }
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = activation_token;
     let _ = window.show();
     centre(&window);
     let _ = window.set_focus();
@@ -251,5 +273,15 @@ pub fn launcher_set_size(app: AppHandle, width: f64, height: f64) {
         let x = area.position.x + (area.size.width as i32 - (width * scale) as i32) / 2;
         let y = area.position.y + (area.size.height as i32 - (height * scale) as i32) / 2;
         let _ = window.set_position(PhysicalPosition::new(x, y));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_main_window_made_again_for_open_settings_opens_the_settings() {
+        assert!(main_page_for(&LauncherCommand::OpenSettings).contains("view=settings"));
     }
 }

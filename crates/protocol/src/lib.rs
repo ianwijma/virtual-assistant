@@ -7,6 +7,7 @@ pub mod audio;
 pub mod call;
 pub mod character;
 pub mod clipboard;
+pub mod device_control;
 pub mod device_copy;
 pub mod devices;
 pub mod email;
@@ -34,6 +35,7 @@ pub mod sync;
 pub mod timer_commands;
 pub mod timers;
 pub mod typescript;
+pub mod vendor_tools;
 pub mod voice;
 pub mod wallpapers;
 

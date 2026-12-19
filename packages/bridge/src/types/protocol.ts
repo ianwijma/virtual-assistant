@@ -40,6 +40,8 @@ export type TimerId = string;
 
 export type ChangeId = string;
 
+export type CommandKey = string;
+
 export type Credential = string;
 
 export type LogId = "household" | { "person": PersonId };
@@ -111,6 +113,10 @@ clipboard?: boolean,
  * It can control windows.
  */
 window_control?: boolean, 
+/**
+ * It can open its own settings when asked.
+ */
+open_settings?: boolean, 
 /**
  * It can start applications.
  */
@@ -1116,6 +1122,48 @@ source_key: string,
  * What to do.
  */
 request: SourceRequest, };
+
+export type WindowActionKind = "bring_forward" | "minimize" | "maximize" | "close";
+
+export type DeviceCommandKind = { "type": "open_settings" } | { "type": "window_action", 
+/**
+ * What to do with the window.
+ */
+action: WindowActionKind, 
+/**
+ * Part of the application's name, or `None` to ignore it.
+ */
+application_name: string | null, 
+/**
+ * Part of the window's title, or `None` to ignore it.
+ */
+window_title: string | null, };
+
+export type DeviceCommandResult = { "type": "done" } | { "type": "no_match" } | { "type": "ambiguous", 
+/**
+ * The titles of the windows that matched.
+ */
+window_titles: Array<string>, } | { "type": "failed" };
+
+export type DeviceCommand = { 
+/**
+ * Names this command, so the device's reply can say which one it answers.
+ */
+command_key: CommandKey, 
+/**
+ * What the device is asked to do.
+ */
+command: DeviceCommandKind, };
+
+export type DeviceCommandOutcome = { 
+/**
+ * The command this answers.
+ */
+command_key: CommandKey, 
+/**
+ * What came of it.
+ */
+outcome: DeviceCommandResult, };
 
 export type ScreenLayoutVersion = { 
 /**
@@ -4460,6 +4508,93 @@ picture_id: PictureId,
  */
 gallery_id: GalleryId, };
 
+export type VendorToolName = "claude_code" | "codex";
+
+export type InstallStage = { "type": "not_installed" } | { "type": "downloading", 
+/**
+ * How much of the download is done, 0 to 100.
+ */
+percent: number, } | { "type": "installed" } | { "type": "failed", 
+/**
+ * Why, in words for the admin.
+ */
+reason: string, };
+
+export type SignInStage = { "type": "unknown" } | { "type": "signed_out" } | { "type": "waiting", 
+/**
+ * Names this sign-in. A pasted code or a cancel carries it, so a
+ * stale one cannot reach a newer sign-in.
+ */
+sign_in_attempt_id: string, 
+/**
+ * The page the person opens to sign in.
+ */
+link: string | null, 
+/**
+ * The code shown to the person, which they type on that page, when
+ * the vendor gives one.
+ */
+user_code: string | null, 
+/**
+ * Whether the page gives a code that the person pastes back.
+ */
+needs_pasted_code: boolean, } | { "type": "signed_in" } | { "type": "failed", 
+/**
+ * Why, in words for the admin.
+ */
+reason: string, };
+
+export type SignInWarning = { 
+/**
+ * The warning, in the vendor's words.
+ */
+warning_text: string, 
+/**
+ * The vendor's documentation page about it, when there is one.
+ */
+documentation_link: string | null, };
+
+export type VendorToolState = { tool_name: VendorToolName, 
+/**
+ * The warning the page states at the sign-in. Either tool can fill it.
+ */
+sign_in_warning: SignInWarning | null, 
+/**
+ * The version this build installs, fixed in the code.
+ */
+fixed_version: string, 
+/**
+ * The version on the server, or `None` when not installed. The page
+ * offers an update when it differs from `fixed_version`.
+ */
+installed_version: string | null, install: InstallStage, sign_in: SignInStage, };
+
+export type VendorToolsList = Record<string, never>;
+
+export type VendorToolsStates = { tools: Array<VendorToolState>, };
+
+export type VendorToolInstall = { tool_name: VendorToolName, };
+
+export type VendorToolUpdate = { tool_name: VendorToolName, };
+
+export type VendorToolSignIn = { tool_name: VendorToolName, };
+
+export type VendorToolSignInCode = { tool_name: VendorToolName, 
+/**
+ * The sign-in the code belongs to, from `SignInStage::Waiting`.
+ */
+sign_in_attempt_id: string, pasted_code: string, };
+
+export type VendorToolSignInCancel = { tool_name: VendorToolName, 
+/**
+ * The sign-in to stop, from `SignInStage::Waiting`.
+ */
+sign_in_attempt_id: string, };
+
+export type VendorToolStateChanged = { state: VendorToolState, };
+
+export type VendorToolRefused = { tool_name: VendorToolName, reason: string, };
+
 /** The body of every message, by its `type`. */
 export type Messages = {
   "session.hello": Hello,
@@ -4529,6 +4664,8 @@ export type Messages = {
   "notifications.forwarded": NotificationForwarded,
   "notifications.acted": NotificationActed,
   "notifications.source_action": SourceActionRequested,
+  "device_control.command": DeviceCommand,
+  "device_control.outcome": DeviceCommandOutcome,
   "layouts.held": LayoutsHeld,
   "layouts.update": LayoutUpdate,
   "character.tag": TagEvent,
@@ -4730,4 +4867,13 @@ export type Messages = {
   "wallpapers.picture_removed": WallpaperPictureRemoved,
   "wallpapers.assign": WallpaperAssign,
   "wallpapers.assigned": WallpaperAssigned,
+  "vendor_tools.list": VendorToolsList,
+  "vendor_tools.states": VendorToolsStates,
+  "vendor_tools.install": VendorToolInstall,
+  "vendor_tools.update": VendorToolUpdate,
+  "vendor_tools.sign_in": VendorToolSignIn,
+  "vendor_tools.sign_in_code": VendorToolSignInCode,
+  "vendor_tools.sign_in_cancel": VendorToolSignInCancel,
+  "vendor_tools.state": VendorToolStateChanged,
+  "vendor_tools.refused": VendorToolRefused,
 };

@@ -13,6 +13,7 @@ use heem_core::sync::{Positions, SyncSession};
 use heem_protocol::admin::SignInLink;
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::clipboard::{ClipboardSearch, ClipboardSendTargetsRead};
+use heem_protocol::device_control::DeviceCommandOutcome;
 use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
     RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
@@ -698,6 +699,17 @@ impl Session {
                             output_delay_ms: played.output_delay_ms,
                         },
                         played.playback_stopped,
+                    );
+                }
+            }
+            DeviceCommandOutcome::TYPE => {
+                if let (Some(Ok(outcome)), Some(principal)) =
+                    (envelope.decode::<DeviceCommandOutcome>(), &self.principal)
+                {
+                    self.state.connections.device_commands.resolve(
+                        &principal.device,
+                        self.connection,
+                        outcome,
                     );
                 }
             }

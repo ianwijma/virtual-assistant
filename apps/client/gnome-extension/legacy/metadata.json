@@ -1,0 +1,8 @@
+{
+  "uuid": "shell@app.heem.client",
+  "name": "Heem",
+  "version": 1,
+  "heem-build": "legacy",
+  "description": "Lets the Heem desktop client own the notifications of this desktop.",
+  "shell-version": ["42", "43", "44"]
+}

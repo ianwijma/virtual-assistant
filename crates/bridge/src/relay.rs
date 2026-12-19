@@ -196,7 +196,7 @@ fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
 fn is_sign_in(envelope: &Envelope) -> bool {
     match envelope.decode::<Welcome>() {
         Some(Ok(welcome)) => welcome.device.is_some(),
-        _ => envelope.is::<Granted>(),
+        _ => matches!(envelope.decode::<Granted>(), Some(Ok(_))),
     }
 }
 
