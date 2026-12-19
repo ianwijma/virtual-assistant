@@ -250,6 +250,10 @@ tap_text() { # text [seconds]
 pick_time() { # current, wanted
   local i
   [ "$1" = "$2" ] && return 0
+  # A touch on the empty edge of the pane first: the touches inside a select's
+  # list do not reach the page, and the areas go back to the idle screen after
+  # 60 s with no touch there (the picks of one call can take longer).
+  tap $((SCREEN_W - 20)) $((SCREEN_H / 2))
   tap_text "$1" 20 || return 1
   for i in $(seq 30); do
     # The last match is the entry in the open list, not the closed select.
