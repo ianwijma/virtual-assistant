@@ -9,7 +9,8 @@
 //   3. gives a made-up word to remember and asks to put an item with a random
 //      name on the shopping list; prints the answer;
 //   4. reads the lists back: that item on a list means the tool ran our tool;
-//   5. asks the word back: an answer that names it means the session resumed.
+//   5. asks the word back: an answer that names it means the second turn
+//      recalled the word.
 //   It exits non-zero when the item or the word is missing.
 //
 //   HEEM_SERVER=localhost:8443 HEEM_ADMIN_FILE=/path/admin.json \
@@ -195,7 +196,13 @@ if (state.sign_in.type !== "signed_in") {
     if (state.sign_in.type === "failed")
       throw new Error(`sign-in failed: ${state.sign_in.reason}`);
     const waiting = state.sign_in;
-    if (waiting.type === "waiting" && waiting.sign_in_attempt_id !== told) {
+    // The link can come a poll or two after the attempt: tell it once it is
+    // there, on whichever poll that is.
+    if (
+      waiting.type === "waiting" &&
+      (waiting.link || waiting.user_code) &&
+      waiting.sign_in_attempt_id !== told
+    ) {
       told = waiting.sign_in_attempt_id ?? "";
       log(`open ${waiting.link ?? "(no link)"}`);
       if (waiting.user_code) log(`and type the code ${waiting.user_code}`);
@@ -282,17 +289,18 @@ log(
     : `FAIL: "${item}" is on no list`,
 );
 
-// 5. The second turn: the session resumes.
+// 5. The second turn recalls the word. This does not tell a resumed vendor
+// session from a new one: a new one gets the word from our stored transcript.
 const followUp = "Which made-up word did I ask you to remember?";
 log(`> ${followUp}`);
 const second = await say(assistant, followUp);
 log(`< ${second}`);
-const resumed = second.toLowerCase().includes(word);
+const recalled = second.toLowerCase().includes(word);
 log(
-  resumed
-    ? `PASS: the answer names "${word}", so the session resumed`
+  recalled
+    ? `PASS: the answer names "${word}", so the second turn recalled the word`
     : `FAIL: the answer does not name "${word}"`,
 );
 
 socket.close();
-process.exit(added && resumed ? 0 : 1);
+process.exit(added && recalled ? 0 : 1);
