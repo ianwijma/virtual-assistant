@@ -244,3 +244,16 @@ stable enough to follow.
   "Claude Code and Codex"; (b) the next turn's input starts with a note
   of what was heard.
   Suggested answer: (a) now, (b) when spoken vendor turns are built.
+- In the package "Claude Code and Codex": Codex's own tools that cannot
+  be switched off. The design says the vendor's own tools are switched
+  off and only our tools are reached, through our tool server. In Codex
+  0.174.0 everything is switched off by a setting or refused through
+  approvals (commands, patches, asking the user, sub-agents, web
+  search), except three things that have no switch: a JavaScript
+  sandbox without files or network (`exec`/`wait`), the clock, and
+  reading resources of our own tool server. Is Codex used with these
+  three still on? Options: (a) yes: they cannot touch files, the
+  network or anything outside our tool server; they are switched off
+  when a Codex version offers a switch; (b) no: Codex is not offered as
+  a provider until a version can switch them off.
+  Suggested answer: (a). (To confirm.)

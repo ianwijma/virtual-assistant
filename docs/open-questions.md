@@ -145,6 +145,19 @@ the owner.
    log, as for an unset provider today; (b) a specific sentence, such as
    "Claude is not signed in on the server."
    Suggested answer: (a). (from 2. Next) [ai providers]
+9. In the package "Claude Code and Codex": Codex's own tools that cannot
+   be switched off. The design says the vendor's own tools are switched
+   off and only our tools are reached, through our tool server. In Codex
+   0.174.0 everything is switched off by a setting or refused through
+   approvals (commands, patches, asking the user, sub-agents, web
+   search), except three things that have no switch: a JavaScript
+   sandbox without files or network (`exec`/`wait`), the clock, and
+   reading resources of our own tool server. Is Codex used with these
+   three still on? Options: (a) yes: they cannot touch files, the
+   network or anything outside our tool server; they are switched off
+   when a Codex version offers a switch; (b) no: Codex is not offered as
+   a provider until a version can switch them off.
+   Suggested answer: (a). (from 2. Next) [harness backends]
 
 ## 1. Now
 
