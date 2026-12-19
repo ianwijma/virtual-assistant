@@ -452,7 +452,8 @@ Moonshine and the Piper voice `ljspeech`. On Continue it sends
 `text_to_speech_provider`, each `local` (see
 [settings](../server/settings.md)),
 voice `ljspeech` (decision 722), and the language chosen on the welcome
-step.
+step. The voice id it sends is the file name `en_US-ljspeech-medium`;
+"ljspeech" is the voice's short name. (Reading, to confirm.)
 
 The speech step lists each model it downloads in one row: its name, its
 licence, "by <publisher>" with a link, its size and its progress. The
@@ -564,3 +565,10 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   said nothing about signing out and removing.
   Reading: sign out and remove come later, in small pull requests of
   their own. (To confirm.)
+- Package "Models and notices": how does the Speech page offer the model
+  download after "Skip for now"? Options: (a) a box at the top of the
+  Speech page with the same model rows and a Download button, shown only
+  while a model is missing; (b) a download control in the voice selector
+  rows; (c) a banner that links to a separate Models page.
+  Suggested answer: (a). It reuses the rows of the set-up. Needs a
+  preview.

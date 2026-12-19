@@ -191,6 +191,11 @@ not shipped in the release.
   Fonts, Icons and sounds, Libraries). A row opens the copyright lines
   and the full licence text.
 - The list is one list for the whole workspace, the same in every app.
+  It holds the Rust crates that are not only for development (normal and
+  build dependencies) of every workspace member except `xtask`, and the
+  `dependencies` (not `devDependencies`) of every TypeScript package,
+  with what they pull in. Tools that only build are not listed. (Reading,
+  to confirm.)
   The client also lists the server's models. It is made at build time by
   `xtask licences` and ignored by git. Type checks and Storybook use a
   small fixture.

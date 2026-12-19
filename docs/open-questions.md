@@ -110,6 +110,30 @@ the owner.
    Reading: for Claude Code and Codex the test is the tool's own check
    (installed version and signed in), not a chat call.
    (from decision 1809) [ai providers]
+5. In the package "Models and notices": what does "one list for the
+   whole workspace" (decision 1869) cover?
+   Reading: the Rust crates that are not only for development (normal
+   and build dependencies) of every workspace member except `xtask`, and
+   the `dependencies` (not `devDependencies`) of every TypeScript
+   package, with what they pull in. Tools that only build are not
+   listed.
+   (from decision 1869) [licensing and hardware]
+6. In the package "Models and notices": which voice id does the set-up
+   speech step send, `ljspeech` (the design text) or
+   `en_US-ljspeech-medium` (what `apps/web-admin/src/setup/firstRun.ts`
+   sends)?
+   Reading: the voice id is the file name `en_US-ljspeech-medium`.
+   "ljspeech" in the design text is the voice's short name.
+   (from decisions 722 and 1865) [web admin]
+7. In the package "Models and notices": how does the Speech page offer
+   the model download after "Skip for now"? Options: (a) a box at the
+   top of the Speech page with the same model rows and a Download
+   button, shown only while a model is missing; (b) a download control
+   in the voice selector rows; (c) a banner that links to a separate
+   Models page.
+   Suggested answer: (a). It reuses the rows of the set-up. Needs a
+   preview.
+   (from decision 1861) [web admin]
 
 ## 1. Now
 
