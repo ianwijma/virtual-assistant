@@ -1,0 +1,162 @@
+# The npm packages of `bun.lock` that `just install` installs on no machine,
+# with the licence each declares, kept by hand. `bun.lock` names no licence,
+# and these have no folder to read one from: a package whose `cpu` or `os`
+# is `none`, a wasm package that is bundled into another, and what only
+# those depend on. They are listed with the licence below and its standard
+# text, also on a machine where one of them happens to be installed, so the
+# list does not depend on the machine.
+#
+# A test fails when a locked package that is not installed is missing here,
+# or when a package here is no longer in `bun.lock`. Take the licence from
+# the `license` field of that exact version on the npm registry
+# (https://registry.npmjs.org/<name>/<version>).
+
+[[not_installed_packages]]
+package_name = "@emnapi/core"
+package_version = "1.11.0"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@emnapi/core"
+package_version = "1.9.2"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@emnapi/runtime"
+package_version = "1.11.0"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@emnapi/runtime"
+package_version = "1.9.2"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@emnapi/wasi-threads"
+package_version = "1.2.1"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@emnapi/wasi-threads"
+package_version = "1.2.2"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@esbuild/linux-loong64"
+package_version = "0.28.2"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@esbuild/linux-mips64el"
+package_version = "0.28.2"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@esbuild/linux-riscv64"
+package_version = "0.28.2"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@esbuild/netbsd-arm64"
+package_version = "0.28.2"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@esbuild/netbsd-x64"
+package_version = "0.28.2"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@esbuild/openharmony-arm64"
+package_version = "0.28.2"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@napi-rs/wasm-runtime"
+package_version = "1.2.7"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@oxc-parser/binding-linux-riscv64-gnu"
+package_version = "0.127.0"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@oxc-parser/binding-linux-riscv64-musl"
+package_version = "0.127.0"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@oxc-parser/binding-openharmony-arm64"
+package_version = "0.127.0"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@oxc-parser/binding-wasm32-wasi"
+package_version = "0.127.0"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@oxc-resolver/binding-linux-riscv64-gnu"
+package_version = "11.21.2"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@oxc-resolver/binding-linux-riscv64-musl"
+package_version = "11.21.2"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@oxc-resolver/binding-openharmony-arm64"
+package_version = "11.21.2"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@oxc-resolver/binding-wasm32-wasi"
+package_version = "11.21.2"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@rolldown/binding-openharmony-arm64"
+package_version = "1.3.4"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@rolldown/binding-wasm32-wasi"
+package_version = "1.3.4"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@tauri-apps/cli-linux-riscv64-gnu"
+package_version = "2.13.0"
+licence_name = "Apache-2.0 OR MIT"
+
+[[not_installed_packages]]
+package_name = "@tybys/wasm-util"
+package_version = "0.10.5"
+licence_name = "MIT"
+
+[[not_installed_packages]]
+package_name = "@typescript/typescript-linux-loong64"
+package_version = "7.0.2"
+licence_name = "Apache-2.0"
+
+[[not_installed_packages]]
+package_name = "@typescript/typescript-linux-mips64el"
+package_version = "7.0.2"
+licence_name = "Apache-2.0"
+
+[[not_installed_packages]]
+package_name = "@typescript/typescript-linux-riscv64"
+package_version = "7.0.2"
+licence_name = "Apache-2.0"
+
+[[not_installed_packages]]
+package_name = "@typescript/typescript-netbsd-arm64"
+package_version = "7.0.2"
+licence_name = "Apache-2.0"
+
+[[not_installed_packages]]
+package_name = "@typescript/typescript-netbsd-x64"
+package_version = "7.0.2"
+licence_name = "Apache-2.0"

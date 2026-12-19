@@ -16,9 +16,11 @@
 //!   its own such as `figures/tools/external`): development, optional and
 //!   peer packages, of every platform, each version once. A package is read
 //!   from where it is installed (`just install` installs the packages of
-//!   every platform bun can). One that is not installed anywhere is listed
-//!   with the licence the lockfile or the npm registry names for it, and the
-//!   standard text of that licence.
+//!   every platform bun can; an npm project needs its own `npm ci`), with its
+//!   licence and notice files. One that no machine installs is listed with
+//!   the licence `not_installed.toml` names for it, and the standard text.
+//!   Any other package that is not installed fails the list, so the list
+//!   does not depend on the machine. No network.
 //!
 //! The list is made at build time and not kept in git (`just licences`).
 
@@ -129,7 +131,7 @@ fn build(root: &Path, offline: bool) -> Result<LicenceList, String> {
     entries.extend(npm_packages::entries(
         root,
         &listed_by_hand,
-        offline,
+        &npm_packages::not_installed_table()?,
         &mut registry,
     )?);
 
@@ -245,7 +247,7 @@ mod tests {
             &deps,
             "libfour",
             "Zlib",
-            &[("LICENSE", "Copyright 2018 Y\nThe  zlib words")],
+            &[("LICENSE", "Copyright 2019 Z\r\nThe  zlib\r\nwords\r\n")],
         );
         make_crate(&deps, "buildlib", "MIT", &[("LICENSE", &mit_one)]);
         make_crate(&deps, "devlib", "MIT", &[("LICENSE", &mit_one)]);
@@ -308,8 +310,7 @@ mod tests {
             &root.join("node_modules/.bun/tsplat@3.0.0/node_modules/tsplat/LICENSE"),
             &mit_one,
         );
-        // An npm project of its own, with a package that is not installed
-        // and a lockfile that names its licence.
+        // An npm project of its own, with its own lockfile and `node_modules`.
         write(
             &root.join("tools/external/package.json"),
             "{\"name\":\"extproj\",\"private\":true,\"license\":\"GPL-3.0-only\",\"dependencies\":{\"extdep\":\"1\"}}",
@@ -317,6 +318,10 @@ mod tests {
         write(
             &root.join("tools/external/package-lock.json"),
             "{\"name\":\"extproj\",\"lockfileVersion\":3,\"packages\":{\"\":{\"name\":\"extproj\",\"license\":\"GPL-3.0-only\"},\"node_modules/extdep\":{\"version\":\"1.0.0\",\"license\":\"MIT\"}}}",
+        );
+        write(
+            &root.join("tools/external/node_modules/extdep/package.json"),
+            "{\"name\":\"extdep\",\"version\":\"1.0.0\",\"license\":\"MIT\"}",
         );
         write(
             &root.join("node_modules/tsone/package.json"),
@@ -369,7 +374,8 @@ mod tests {
             );
         }
         assert_eq!(entry(&list, "app").publisher_name, OWN_PUBLISHER);
-        assert_eq!(entry(&list, "app").licence_text_keys, ["GPL-3.0-or-later"]);
+        // `-only` and `-or-later` have the same text, listed once.
+        assert_eq!(entry(&list, "app").licence_text_keys, ["GPL-3.0"]);
         assert_eq!(entry(&list, "web").source_link, OWN_LINK);
 
         // Only an entry of the catalogue has a model kind in the JSON.
@@ -399,7 +405,8 @@ mod tests {
             entry(&list, "libone").copyright_lines,
             ["Copyright (c) 2020 One Author"]
         );
-        // A text of its own words gets a key of its own, shared by equal words.
+        // A text of its own words gets a key of its own, shared by the same
+        // text with other whitespace and line endings.
         assert_eq!(
             entry(&list, "libtwo").licence_text_keys,
             ["MIT", "Apache-2.0:libtwo"]
@@ -447,16 +454,20 @@ mod tests {
         assert_eq!(platform.licence_text_keys, ["MIT"]);
         assert_eq!(platform.copyright_lines, ["Copyright (c) 2020 One Author"]);
 
-        // A package that is not installed, and an npm project of its own:
-        // the licence the lockfile names, with the standard text.
-        let not_installed = entry(&list, "extdep");
-        assert_eq!(not_installed.licence_name, "MIT");
-        assert_eq!(not_installed.licence_text_keys, ["MIT"]);
+        // A package of an npm project of its own, from its `node_modules`.
+        let external = entry(&list, "extdep");
+        assert_eq!(external.licence_name, "MIT");
+        assert_eq!(external.licence_text_keys, ["MIT"]);
         assert_eq!(entry(&list, "extproj").publisher_name, OWN_PUBLISHER);
-        assert_eq!(entry(&list, "extproj").licence_text_keys, ["GPL-3.0-only"]);
+        assert_eq!(entry(&list, "extproj").licence_text_keys, ["GPL-3.0"]);
 
-        // A locked package that is not installed and has no licence named
-        // is no guess: the list fails and says what to install.
+        // A locked package that is not installed, and not in
+        // `not_installed.toml`, is no guess: the list fails and says what to
+        // install.
+        fs::remove_dir_all(root.join("tools/external/node_modules")).unwrap();
+        let message = build(&root, true).unwrap_err();
+        assert!(message.contains("extdep 1.0.0"), "{message}");
+        assert!(message.contains("npm ci"), "{message}");
         let lock = fs::read_to_string(root.join("bun.lock")).unwrap();
         fs::write(
             root.join("bun.lock"),

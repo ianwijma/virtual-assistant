@@ -3,26 +3,91 @@
 
 use super::LicenceText;
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-/// The standard texts, by SPDX id. The GPL text is the licence file of the
-/// repository itself (the same words serve `-only` and `-or-later`).
-const STANDARD_TEXTS: &[(&str, &str)] = &[
-    ("MIT", include_str!("texts/MIT.txt")),
-    ("Apache-2.0", include_str!("texts/Apache-2.0.txt")),
-    ("BSD-3-Clause", include_str!("texts/BSD-3-Clause.txt")),
-    ("BSL-1.0", include_str!("texts/BSL-1.0.txt")),
-    ("ISC", include_str!("texts/ISC.txt")),
-    ("MPL-2.0", include_str!("texts/MPL-2.0.txt")),
-    ("OFL-1.1", include_str!("texts/OFL-1.1.txt")),
-    ("GPL-3.0-only", include_str!("../../../LICENSE")),
-    ("GPL-3.0-or-later", include_str!("../../../LICENSE")),
+/// The standard texts: SPDX id, the key of the text, and the text. The GPL
+/// text is the licence file of the repository itself: `-only` and
+/// `-or-later` have the same words, so they share one key.
+const STANDARD_TEXTS: &[(&str, &str, &str)] = &[
+    ("MIT", "MIT", include_str!("texts/MIT.txt")),
+    (
+        "Apache-2.0",
+        "Apache-2.0",
+        include_str!("texts/Apache-2.0.txt"),
+    ),
+    (
+        "BSD-3-Clause",
+        "BSD-3-Clause",
+        include_str!("texts/BSD-3-Clause.txt"),
+    ),
+    ("BSL-1.0", "BSL-1.0", include_str!("texts/BSL-1.0.txt")),
+    ("ISC", "ISC", include_str!("texts/ISC.txt")),
+    ("MPL-2.0", "MPL-2.0", include_str!("texts/MPL-2.0.txt")),
+    ("OFL-1.1", "OFL-1.1", include_str!("texts/OFL-1.1.txt")),
+    ("GPL-3.0-only", "GPL-3.0", include_str!("../../../LICENSE")),
+    (
+        "GPL-3.0-or-later",
+        "GPL-3.0",
+        include_str!("../../../LICENSE"),
+    ),
 ];
 
 /// The standard texts of the exceptions that follow `WITH`, by SPDX id. The
 /// text of `A WITH B` is the text of `A` followed by the text of `B`.
-const EXCEPTION_TEXTS: &[(&str, &str)] =
-    &[("LLVM-exception", include_str!("texts/LLVM-exception.txt"))];
+const EXCEPTION_TEXTS: &[(&str, &str, &str)] = &[(
+    "LLVM-exception",
+    "LLVM-exception",
+    include_str!("texts/LLVM-exception.txt"),
+)];
+
+/// The appendix of the Apache licence ("How to apply"). Many files of the
+/// licence end with it and the standard text does not; it adds no terms.
+const APACHE_APPENDIX: &str = include_str!("texts/Apache-2.0-appendix.txt");
+
+/// The words a title above a standard text may have (`The MIT License
+/// (MIT)`, `BSD 3-Clause License`). A file with any other word around the
+/// standard words has a text of its own: nothing it adds is dropped.
+const TITLE_WORDS: &[&str] = &[
+    "the",
+    "mit",
+    "expat",
+    "license",
+    "licence",
+    "apache",
+    "version",
+    "2.0",
+    "january",
+    "2004",
+    "http",
+    "https",
+    "www.apache.org",
+    "licenses",
+    "bsd",
+    "3",
+    "clause",
+    "new",
+    "revised",
+    "modified",
+    "isc",
+    "boost",
+    "software",
+    "1.0",
+    "mozilla",
+    "public",
+    "sil",
+    "open",
+    "font",
+    "1.1",
+    "ofl",
+    "spdx",
+    "identifier",
+];
+
+/// A text with its whitespace and line endings made the same: two texts
+/// with the same words in the same order, wrapped differently, are one.
+fn normalised(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
 
 /// One licence of an SPDX expression: an id and, for `A WITH B`, its
 /// exception.
@@ -78,31 +143,35 @@ pub fn licence_terms(expression: &str) -> Vec<Term> {
     unique
 }
 
-/// The texts a list uses. A package whose own licence file says the same as
-/// the standard text shares the standard key (`MIT`); one that says something
-/// else gets `<licence>:<package>`, shared again by every package with the
-/// same licence and the same words. Two different texts never share a key.
+/// The texts a list uses. A package whose own licence file says the standard
+/// words, with at most a title and its copyright lines, shares the standard
+/// key (`MIT`); one that says anything more gets `<licence>:<package>`. A
+/// text is listed once: every text with the same words, whitespace and line
+/// endings aside, has one key, and two different texts never share a key.
 pub struct TextRegistry {
     standard: BTreeMap<&'static str, StandardText>,
     exceptions: BTreeMap<&'static str, StandardText>,
+    appendix_words: String,
     used: BTreeMap<String, LicenceText>,
-    /// The key of every own text, by licence name and its words.
-    own_keys: BTreeMap<(String, String), String>,
+    /// The key of every text, by its normalised full text.
+    keys_by_text: BTreeMap<String, String>,
 }
 
-/// A standard text and its words.
+/// A standard text, its key and its words.
 struct StandardText {
+    key: &'static str,
     text: String,
     words: String,
 }
 
 impl TextRegistry {
     pub fn new() -> Self {
-        let table = |texts: &[(&'static str, &str)]| {
+        let table = |texts: &[(&'static str, &'static str, &str)]| {
             texts
                 .iter()
-                .map(|(id, text)| {
+                .map(|(id, key, text)| {
                     let standard = StandardText {
+                        key,
                         text: (*text).to_string(),
                         words: words_of(text),
                     };
@@ -113,24 +182,80 @@ impl TextRegistry {
         Self {
             standard: table(STANDARD_TEXTS),
             exceptions: table(EXCEPTION_TEXTS),
+            appendix_words: words_of(APACHE_APPENDIX),
             used: BTreeMap::new(),
-            own_keys: BTreeMap::new(),
+            keys_by_text: BTreeMap::new(),
         }
     }
 
-    /// The standard text of a licence, followed by the text of its
-    /// exception. `None` when either has no standard text.
-    fn standard_text(&self, term: &Term) -> Option<String> {
+    /// The key and the standard text of a licence, followed by the text of
+    /// its exception. `None` when either has no standard text.
+    fn standard_text(&self, term: &Term) -> Option<(String, String)> {
         let licence = self.standard.get(term.id.as_str())?;
         match &term.exception {
-            None => Some(licence.text.clone()),
+            None => Some((licence.key.to_string(), licence.text.clone())),
             Some(exception) => {
                 let exception = self.exceptions.get(exception.as_str())?;
-                Some(format!(
-                    "{}\n\n{}",
-                    licence.text.trim_end(),
-                    exception.text.trim()
+                Some((
+                    format!("{} WITH {}", licence.key, exception.key),
+                    format!("{}\n\n{}", licence.text.trim_end(), exception.text.trim()),
                 ))
+            }
+        }
+    }
+
+    /// Whether the words of a file are the standard words of a licence and
+    /// nothing more: at most a title before them; after them, for the
+    /// Apache licence, its appendix; then the exception of the licence, when
+    /// it has one, or else an exception that another licence of the same
+    /// package has (`Apache-2.0 WITH LLVM-exception OR Apache-2.0` ships one
+    /// file for both). Copyright lines are not in the words: they are kept
+    /// apart.
+    fn says_the_standard_words(
+        &self,
+        words: &str,
+        term: &Term,
+        sibling_exceptions: &[String],
+    ) -> bool {
+        let Some(licence) = self.standard.get(term.id.as_str()) else {
+            return false;
+        };
+        let standard_words = licence.words.as_str();
+        let Some(start) = words.find(standard_words) else {
+            return false;
+        };
+        let end = start + standard_words.len();
+        let at_word_start = start == 0 || words[..start].ends_with(' ');
+        let at_word_end = end == words.len() || words[end..].starts_with(' ');
+        if !at_word_start || !at_word_end {
+            return false;
+        }
+        let title_only = words[..start]
+            .split(|c: char| !(c.is_alphanumeric() || c == '.'))
+            .map(|word| word.trim_matches('.'))
+            .filter(|word| !word.is_empty())
+            .all(|word| TITLE_WORDS.contains(&word));
+        if !title_only {
+            return false;
+        }
+        let mut tail = words[end..].trim();
+        if term.id == "Apache-2.0"
+            && let Some(rest) = tail.strip_prefix(self.appendix_words.as_str())
+        {
+            tail = rest.trim();
+        }
+        let exception_words = |id: &str| {
+            self.exceptions
+                .get(id)
+                .map(|exception| exception.words.as_str())
+        };
+        match &term.exception {
+            Some(exception) => exception_words(exception) == Some(tail),
+            None => {
+                tail.is_empty()
+                    || sibling_exceptions
+                        .iter()
+                        .any(|exception| exception_words(exception) == Some(tail))
             }
         }
     }
@@ -138,28 +263,29 @@ impl TextRegistry {
     /// The key of the text of one licence. `found` is the text of the
     /// package's own licence file for it, when it has one (with the words of
     /// the exception, if the licence has one); `owner` names the package, for
-    /// the key and for errors.
+    /// the key and for errors; `sibling_exceptions` are the exceptions of the
+    /// other licences of the package.
     pub fn key_for(
         &mut self,
         term: &Term,
         found: Option<&str>,
         owner: &str,
+        sibling_exceptions: &[String],
     ) -> Result<String, String> {
         let name = term.name();
         let standard = self.standard_text(term);
         let Some(found) = found else {
-            let Some(standard) = standard else {
+            let Some((key, standard)) = standard else {
                 return Err(self.missing_text(term, owner));
             };
-            return Ok(self.use_standard(&name, standard));
+            return Ok(self.add(&key, &key, &standard));
         };
-        let words = words_of(found);
-        if let Some(standard) = standard
-            && says_the_standard_words(&words, &words_of(&standard))
+        if let Some((key, standard)) = standard
+            && self.says_the_standard_words(&words_of(found), term, sibling_exceptions)
         {
-            return Ok(self.use_standard(&name, standard));
+            return Ok(self.add(&key, &key, &standard));
         }
-        Ok(self.add_own(&name, owner, found, words))
+        Ok(self.add_own(&name, owner, found))
     }
 
     fn missing_text(&self, term: &Term, owner: &str) -> String {
@@ -180,16 +306,15 @@ impl TextRegistry {
     }
 
     /// A text that belongs to one entry alone (a public domain note, a
-    /// pointer to a licence). The same words under the same name share a key.
+    /// pointer to a licence, a notice file).
     pub fn statement(&mut self, licence_name: &str, owner: &str, text: &str) -> String {
-        let identity = text.split_whitespace().collect::<Vec<_>>().join(" ");
-        self.add_own(licence_name, owner, text, identity)
+        self.add_own(licence_name, owner, text)
     }
 
     /// Add a text of its own under `<licence>:<owner>`, or the same key with
     /// a number when that key holds other words.
-    fn add_own(&mut self, name: &str, owner: &str, text: &str, identity: String) -> String {
-        if let Some(key) = self.own_keys.get(&(name.to_string(), identity.clone())) {
+    fn add_own(&mut self, name: &str, owner: &str, text: &str) -> String {
+        if let Some(key) = self.keys_by_text.get(&normalised(text)) {
             return key.clone();
         }
         let base = format!("{name}:{owner}");
@@ -199,28 +324,27 @@ impl TextRegistry {
             key = format!("{base}#{number}");
             number += 1;
         }
-        self.own_keys
-            .insert((name.to_string(), identity), key.clone());
-        self.used.insert(
-            key.clone(),
-            LicenceText {
-                licence_text_key: key.clone(),
-                licence_name: name.to_string(),
-                full_text: text.trim().to_string(),
-            },
-        );
-        key
+        self.add(&key, name, text)
     }
 
-    fn use_standard(&mut self, name: &str, text: String) -> String {
-        self.used
-            .entry(name.to_string())
-            .or_insert_with(|| LicenceText {
-                licence_text_key: name.to_string(),
+    /// The key of a text: the key that already holds the same text, or
+    /// `key`, which then holds it.
+    fn add(&mut self, key: &str, name: &str, text: &str) -> String {
+        let full_text = text.trim().to_string();
+        let identity = normalised(&full_text);
+        if let Some(existing) = self.keys_by_text.get(&identity) {
+            return existing.clone();
+        }
+        self.keys_by_text.insert(identity, key.to_string());
+        self.used.insert(
+            key.to_string(),
+            LicenceText {
+                licence_text_key: key.to_string(),
                 licence_name: name.to_string(),
-                full_text: text.trim().to_string(),
-            });
-        name.to_string()
+                full_text,
+            },
+        );
+        key.to_string()
     }
 
     /// The texts that were used, in key order.
@@ -325,13 +449,6 @@ fn words_of(text: &str) -> String {
         .to_lowercase()
 }
 
-/// Whether a text says the standard words, with at most a title, a short
-/// header or the appendix of the Apache licence around them.
-fn says_the_standard_words(words: &str, standard_words: &str) -> bool {
-    const EXTRA_CHARS: usize = 1500;
-    words.contains(standard_words) && words.len() <= standard_words.len() + EXTRA_CHARS
-}
-
 /// Whether the words name a licence id (`MIT-0`, `CC0-1.0`) as words of their
 /// own: `SPDX-License-Identifier: Apache-2.0 OR MIT-0`, `CC0 1.0 Universal`.
 /// Marks between the words do not count, so `(MIT-0)` and `MIT 0` are the same.
@@ -356,14 +473,22 @@ fn mentions(words: &str, id: &str) -> bool {
 /// A licence file of a package: its name, its text and the words of it.
 pub struct LicenceFile {
     name: String,
+    path: PathBuf,
     text: String,
     words: String,
 }
 
 impl LicenceFile {
-    fn new(name: String, text: String) -> Self {
+    fn read(path: &Path) -> Option<Self> {
+        let text = read_text(path)?;
+        let name = path.file_name()?.to_string_lossy().to_string();
         let words = words_of(&text);
-        Self { name, text, words }
+        Some(Self {
+            name,
+            path: path.to_path_buf(),
+            text,
+            words,
+        })
     }
 }
 
@@ -381,42 +506,48 @@ fn read_text(path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).to_string())
 }
 
-/// The licence files of a package folder: `LICENSE`, `LICENCE`, `COPYING`,
-/// `UNLICENSE`, with any suffix, by name; and the file the package declares
-/// (`license-file`), when it has one.
-fn licence_files(folder: Option<&Path>, declared: Option<&Path>) -> Vec<LicenceFile> {
-    let mut files: Vec<LicenceFile> = Vec::new();
-    let entries = folder
+/// The files of a package folder that start with one of the given names, in
+/// any case and with any suffix, in name order.
+fn files_named(folder: Option<&Path>, starts: &[&str]) -> Vec<LicenceFile> {
+    let mut paths: Vec<PathBuf> = folder
         .and_then(|folder| std::fs::read_dir(folder).ok())
         .into_iter()
         .flatten()
-        .flatten();
-    for entry in entries {
-        let name = entry.file_name().to_string_lossy().to_string();
-        let lower = name.to_lowercase();
-        let is_licence = ["license", "licence", "copying", "unlicense"]
-            .iter()
-            .any(|start| lower.starts_with(start));
-        if !is_licence || !entry.path().is_file() {
-            continue;
-        }
-        if let Some(text) = read_text(&entry.path()) {
-            files.push(LicenceFile::new(name, text));
-        }
-    }
+        .flatten()
+        .filter(|entry| {
+            let lower = entry.file_name().to_string_lossy().to_lowercase();
+            starts.iter().any(|start| lower.starts_with(start)) && entry.path().is_file()
+        })
+        .map(|entry| entry.path())
+        .collect();
+    paths.sort();
+    paths
+        .iter()
+        .filter_map(|path| LicenceFile::read(path))
+        .collect()
+}
+
+/// The licence files of a package folder: `LICENSE`, `LICENCE`, `COPYING`,
+/// `UNLICENSE`, with any suffix, by name; and the file the package declares
+/// (`license-file`), when it has one, read from exactly the path it names.
+fn licence_files(folder: Option<&Path>, declared: Option<&Path>) -> Vec<LicenceFile> {
+    let mut files = files_named(folder, &["license", "licence", "copying", "unlicense"]);
     if let Some(path) = declared {
-        let name = path
-            .file_name()
-            .map(|name| name.to_string_lossy().to_string())
-            .unwrap_or_default();
-        if !files.iter().any(|file| file.name == name)
-            && let Some(text) = read_text(path)
+        let real = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let declared_real = real(path);
+        if !files.iter().any(|file| real(&file.path) == declared_real)
+            && let Some(file) = LicenceFile::read(path)
         {
-            files.push(LicenceFile::new(name, text));
+            files.push(file);
         }
     }
-    files.sort_by(|a, b| a.name.cmp(&b.name));
     files
+}
+
+/// The notice files of a package folder: `NOTICE`, `NOTICES`, `NOTICE.txt`.
+/// The Apache licence asks for them to be passed on with the work.
+fn notice_files(folder: Option<&Path>) -> Vec<LicenceFile> {
+    files_named(folder, &["notice"])
 }
 
 /// What a package says about itself.
@@ -461,22 +592,37 @@ impl<'a> PackageInfo<'a> {
 pub const CUSTOM_LICENCE: &str = "Custom licence";
 
 /// The texts of a package: their keys, and the copyright lines found in its
-/// licence files. Each licence of the package gets its own file, found by
-/// the words of the file and by its name; a licence with no file gets its
-/// standard text; the exception of a licence keeps its text.
+/// licence and notice files. Each licence of the package gets its own file,
+/// found by the words of the file and by its name; a licence with no file
+/// gets its standard text; the exception of a licence keeps its text. A
+/// package that names a licence file and no licence (`license-file`) gets
+/// exactly that file. After the licences come the texts of the package that
+/// no licence took (a `LICENSE-THIRD-PARTY`, a `COPYING` note) and its
+/// notice files, so no notice it ships is left out.
 pub fn package_texts(
     registry: &mut TextRegistry,
     package: &PackageInfo,
 ) -> Result<(Vec<String>, Vec<String>), String> {
     let files = licence_files(package.folder, package.declared_file);
+    let notices = notice_files(package.folder);
     let terms = &package.terms;
     let has_standard: Vec<bool> = terms
         .iter()
         .map(|term| registry.standard_text(term).is_some())
         .collect();
+    let declared = package.declared_file.and_then(|path| {
+        let real = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        files.iter().find(|file| real(&file.path) == real(path))
+    });
     let mut chosen: Vec<Option<&LicenceFile>> = terms
         .iter()
-        .map(|term| registry.pick_file(&files, term))
+        .map(|term| {
+            if term.id == CUSTOM_LICENCE {
+                declared
+            } else {
+                registry.pick_file(&files, term)
+            }
+        })
         .collect();
     // The files that no licence has taken.
     let unclaimed = |chosen: &[Option<&LicenceFile>]| -> Vec<&LicenceFile> {
@@ -516,11 +662,15 @@ pub fn package_texts(
         chosen[*only] = Some(file);
     }
 
+    let exceptions: Vec<String> = terms
+        .iter()
+        .filter_map(|term| term.exception.clone())
+        .collect();
     let mut keys: Vec<String> = Vec::new();
     let mut problem: Option<String> = None;
     for (term, file) in terms.iter().zip(&chosen) {
         let text = file.map(|file| with_exception(registry, term, &file.text));
-        match registry.key_for(term, text.as_deref(), package.name) {
+        match registry.key_for(term, text.as_deref(), package.name, &exceptions) {
             Ok(key) if !keys.contains(&key) => keys.push(key),
             Ok(_) => {}
             Err(message) => {
@@ -528,10 +678,37 @@ pub fn package_texts(
             }
         }
     }
-    // The copyright lines of every licence file of the package are notices
-    // of it, whichever licence the file is for.
+    // A licence file no licence took is a notice of the package too, unless
+    // it says what a file that was taken says, or the standard words of a
+    // licence of the package.
+    for file in unclaimed(&chosen) {
+        let repeats_a_taken_file = chosen
+            .iter()
+            .flatten()
+            .any(|taken| taken.words == file.words);
+        let says_a_standard_text = terms
+            .iter()
+            .any(|term| registry.says_the_standard_words(&file.words, term, &exceptions));
+        if !repeats_a_taken_file && !says_a_standard_text {
+            let key = registry.statement(&file.name, package.name, &file.text);
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+    }
+    for file in &notices {
+        if file.text.trim().is_empty() {
+            continue;
+        }
+        let key = registry.statement("NOTICE", package.name, &file.text);
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    // The copyright lines of every licence and notice file of the package
+    // are notices of it, whichever licence the file is for.
     let mut copyright: Vec<String> = Vec::new();
-    for file in &files {
+    for file in files.iter().chain(&notices) {
         for line in copyright_lines(&file.text) {
             if !copyright.contains(&line) {
                 copyright.push(line);
@@ -571,13 +748,13 @@ mod tests {
         let mut registry = TextRegistry::new();
         let zlib = Term::plain("Zlib");
         let first = registry
-            .key_for(&zlib, Some("The zlib words, first version"), "pkg")
+            .key_for(&zlib, Some("The zlib words, first version"), "pkg", &[])
             .unwrap();
         let second = registry
-            .key_for(&zlib, Some("The zlib words, second version"), "pkg")
+            .key_for(&zlib, Some("The zlib words, second version"), "pkg", &[])
             .unwrap();
         let first_again = registry
-            .key_for(&zlib, Some("The  zlib words,\nfirst version"), "pkg")
+            .key_for(&zlib, Some("The  zlib words,\nfirst version"), "pkg", &[])
             .unwrap();
         assert_ne!(first, second);
         assert_eq!(first, first_again);
@@ -619,6 +796,69 @@ mod tests {
             copyright,
             texts: registry.finish(),
         }
+    }
+
+    #[test]
+    fn a_text_with_more_than_a_title_is_kept_and_notices_are_listed() {
+        let mit = include_str!("texts/MIT.txt");
+        let apache = include_str!("texts/Apache-2.0.txt");
+        let appendix = include_str!("texts/Apache-2.0-appendix.txt");
+
+        // A title and the Apache appendix add nothing: the standard key.
+        let folder = tempfile::tempdir().unwrap();
+        let titled = format!("The MIT License (MIT)\n\nCopyright (c) 2020 A\n\n{mit}");
+        let found = package_in(folder.path(), "MIT", &[("LICENSE", &titled)]);
+        assert_eq!(found.keys, ["MIT"]);
+        let folder = tempfile::tempdir().unwrap();
+        let with_appendix = format!("{apache}\n{appendix}");
+        let found = package_in(folder.path(), "Apache-2.0", &[("LICENSE", &with_appendix)]);
+        assert_eq!(found.keys, ["Apache-2.0"]);
+
+        // A term after the standard words is kept, in a text of its own.
+        let folder = tempfile::tempdir().unwrap();
+        let extra = format!("{mit}\nThe Software shall not be used for evil.\n");
+        let found = package_in(folder.path(), "MIT", &[("LICENSE", &extra)]);
+        assert_eq!(found.keys, ["MIT:pkg"]);
+        assert!(found.texts[0].full_text.contains("not be used for evil"));
+
+        // A notice file and a licence file that no licence took are listed
+        // after the licence.
+        let folder = tempfile::tempdir().unwrap();
+        let found = package_in(
+            folder.path(),
+            "Apache-2.0",
+            &[
+                ("LICENSE", apache),
+                (
+                    "NOTICE.txt",
+                    "Pkg\nCopyright 2021 Pkg Makers\nIncludes code of X.",
+                ),
+                ("LICENSE-THIRD-PARTY", "X is under these words of its own."),
+            ],
+        );
+        assert_eq!(
+            found.keys,
+            ["Apache-2.0", "LICENSE-THIRD-PARTY:pkg", "NOTICE:pkg"]
+        );
+        assert_eq!(found.copyright, ["Copyright 2021 Pkg Makers"]);
+    }
+
+    #[test]
+    fn a_declared_licence_file_is_read_from_its_own_path() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::create_dir(folder.path().join("legal")).unwrap();
+        std::fs::write(folder.path().join("legal/LICENSE"), "The declared words").unwrap();
+        std::fs::write(folder.path().join("LICENSE"), "Other words at the root").unwrap();
+        let declared = folder.path().join("legal/LICENSE");
+        let mut registry = TextRegistry::new();
+        let package = PackageInfo::custom("pkg", Some(folder.path()), &declared);
+        let (keys, _) = package_texts(&mut registry, &package).unwrap();
+        let texts = registry.finish();
+        let text_of = |key: &str| {
+            let text = texts.iter().find(|t| t.licence_text_key == key);
+            text.unwrap().full_text.clone()
+        };
+        assert_eq!(text_of(&keys[0]), "The declared words");
     }
 
     #[test]

@@ -8,6 +8,7 @@
 
 use super::texts::{PackageInfo, TextRegistry, package_texts};
 use super::{Entry, EntryGroup, OWN_LINK, OWN_PUBLISHER};
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -156,9 +157,8 @@ fn bun_locked(root: &Path) -> Result<Vec<(String, String)>, String> {
     Ok(locked)
 }
 
-/// Every package of a `package-lock.json`: name, version and, when the
-/// lockfile says so, its licence.
-fn npm_locked(folder: &Path) -> Result<Vec<(String, String, Option<String>)>, String> {
+/// Every package of a `package-lock.json`: name and version.
+fn npm_locked(folder: &Path) -> Result<Vec<(String, String)>, String> {
     let path = folder.join("package-lock.json");
     let text = std::fs::read_to_string(&path)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
@@ -182,8 +182,7 @@ fn npm_locked(folder: &Path) -> Result<Vec<(String, String, Option<String>)>, St
             continue;
         };
         let name = value["name"].as_str().unwrap_or(last);
-        let licence = value["license"].as_str().map(str::to_string);
-        locked.push((name.to_string(), version.to_string(), licence));
+        locked.push((name.to_string(), version.to_string()));
     }
     Ok(locked)
 }
@@ -259,49 +258,41 @@ fn installed_packages(folders: &[PathBuf]) -> BTreeMap<(String, String), PathBuf
 enum Source {
     /// The folder the package is installed in.
     Folder(PathBuf),
-    /// The fields of its `package.json`, for a package that is not installed
-    /// on this machine: from the lockfile (the licence) or the npm registry.
+    /// The fields of its `package.json`, for a package that no machine
+    /// installs: the licence `not_installed.toml` names.
     Manifest(Value),
 }
 
-/// The manifest of one version of a package, from the npm registry. A
-/// lockfile of `bun` holds no licences, and some packages it locks can be
-/// installed nowhere (`"cpu": "none"`, a wasm package that is bundled into
-/// another), so the licence a package declares is read from where it is
-/// published. Needs the network and `curl`.
-fn registry_manifest(name: &str, version: &str) -> Result<Value, String> {
-    let url = format!(
-        "https://registry.npmjs.org/{}/{version}",
-        name.replace('/', "%2F")
-    );
-    let output = std::process::Command::new("curl")
-        .args([
-            "--silent",
-            "--show-error",
-            "--fail",
-            "--location",
-            "--max-time",
-            "30",
-            "--retry",
-            "2",
-        ])
-        .arg(&url)
-        .output()
-        .map_err(|e| format!("{name} {version}: cannot run curl: {e}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "{name} {version}: the npm registry gave no answer: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+const NOT_INSTALLED: &str = include_str!("not_installed.toml");
+
+#[derive(Deserialize)]
+struct NotInstalledFile {
+    not_installed_packages: Vec<NotInstalledPackage>,
+}
+
+#[derive(Deserialize)]
+struct NotInstalledPackage {
+    package_name: String,
+    package_version: String,
+    licence_name: String,
+}
+
+/// The licences of the locked packages that no machine installs, by name
+/// and version, from `not_installed.toml`.
+pub fn not_installed_table() -> Result<BTreeMap<(String, String), String>, String> {
+    let file: NotInstalledFile = toml::from_str(NOT_INSTALLED)
+        .map_err(|e| format!("xtask/src/licences/not_installed.toml: {e}"))?;
+    let mut table = BTreeMap::new();
+    for package in file.not_installed_packages {
+        let key = (package.package_name, package.package_version);
+        if table.insert(key.clone(), package.licence_name).is_some() {
+            return Err(format!(
+                "xtask/src/licences/not_installed.toml lists {} {} twice",
+                key.0, key.1
+            ));
+        }
     }
-    let manifest: Value = serde_json::from_slice(&output.stdout)
-        .map_err(|e| format!("{name} {version}: the npm registry sent no manifest: {e}"))?;
-    if manifest["name"].as_str() != Some(name) || manifest["version"].as_str() != Some(version) {
-        return Err(format!(
-            "{name} {version}: the npm registry sent the manifest of another package"
-        ));
-    }
-    Ok(manifest)
+    Ok(table)
 }
 
 struct Package {
@@ -312,19 +303,27 @@ struct Package {
     own: bool,
 }
 
+/// The folders whose `node_modules` hold the packages: the root, every
+/// workspace package and every npm project of its own.
+fn package_folders(root: &Path) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
+    let workspace = workspace_folders(root)?;
+    let projects = npm_projects(root, &workspace);
+    let mut folders = vec![root.to_path_buf()];
+    folders.extend(workspace);
+    folders.extend(projects.iter().cloned());
+    Ok((folders, projects))
+}
+
 /// The packages that are listed by hand (`bundled.toml`, `npm_package`) are
-/// left out here, so they appear once.
+/// left out here, so they appear once. `not_installed` is the table of
+/// `not_installed.toml`.
 pub fn entries(
     root: &Path,
     listed_by_hand: &BTreeSet<String>,
-    offline: bool,
+    not_installed: &BTreeMap<(String, String), String>,
     registry: &mut TextRegistry,
 ) -> Result<Vec<Entry>, String> {
-    let workspace = workspace_folders(root)?;
-    let projects = npm_projects(root, &workspace);
-    let mut package_folders = vec![root.to_path_buf()];
-    package_folders.extend(workspace.iter().cloned());
-    package_folders.extend(projects.iter().cloned());
+    let (package_folders, projects) = package_folders(root)?;
 
     // The packages of the repository: the root, every workspace package and
     // the root of every npm project of its own.
@@ -350,47 +349,41 @@ pub fn entries(
         );
     }
 
-    // Everything the lockfiles hold, each version once, with the licence the
-    // lockfile names for it, if it does.
-    let mut locked: BTreeMap<(String, String), Option<String>> = BTreeMap::new();
+    // Everything the lockfiles hold, each version once, with the command
+    // that installs it.
+    let mut locked: BTreeMap<(String, String), String> = BTreeMap::new();
     for (name, version) in bun_locked(root)? {
-        locked.entry((name, version)).or_insert(None);
+        locked
+            .entry((name, version))
+            .or_insert_with(|| "just install".to_string());
     }
     for project in &projects {
-        for (name, version, licence) in npm_locked(project)? {
-            let declared = locked.entry((name, version)).or_insert(None);
-            if declared.is_none() {
-                *declared = licence;
-            }
+        let relative = project.strip_prefix(root).unwrap_or(project);
+        for key in npm_locked(project)? {
+            locked
+                .entry(key)
+                .or_insert_with(|| format!("(cd {} && npm ci)", relative.display()));
         }
     }
 
-    // A package that is installed is read from its folder, with its licence
-    // files. One that is not (another platform, or one that no machine
-    // installs) is listed with the licence it declares: the lockfile's, or
-    // the registry's.
+    // A package of `not_installed.toml` is listed with the licence it names
+    // there, wherever it is installed. Any other package is read from its
+    // folder, with its licence and notice files, and the list fails when it
+    // is not installed: so the list does not depend on the machine.
     let installed = installed_packages(&package_folders);
     let mut problems: Vec<String> = Vec::new();
-    for ((name, version), declared) in locked {
+    for ((name, version), install) in locked {
         if listed_by_hand.contains(&name) || own_names.contains(&name) {
             continue;
         }
         let key = (name.clone(), version.clone());
-        let source = if let Some(folder) = installed.get(&key) {
-            Source::Folder(folder.clone())
-        } else if let Some(licence) = declared {
+        let source = if let Some(licence) = not_installed.get(&key) {
             Source::Manifest(serde_json::json!({ "license": licence }))
-        } else if offline {
-            problems.push(format!("{name} {version}: not installed"));
-            continue;
+        } else if let Some(folder) = installed.get(&key) {
+            Source::Folder(folder.clone())
         } else {
-            match registry_manifest(&name, &version) {
-                Ok(manifest) => Source::Manifest(manifest),
-                Err(problem) => {
-                    problems.push(problem);
-                    continue;
-                }
-            }
+            problems.push(format!("{name} {version}: not installed; run `{install}`"));
+            continue;
         };
         packages.insert(
             key,
@@ -404,10 +397,9 @@ pub fn entries(
     }
     if !problems.is_empty() {
         return Err(format!(
-            "{} packages are in a lockfile and not installed on this machine, and their licence \
-             could not be had: the lockfile names none, and the npm registry (it needs the \
-             network and curl) did not give it. `just install` installs the packages of every \
-             platform.\n{}",
+            "{} packages are in a lockfile and not installed on this machine, so their licence \
+             and notice files cannot be read. Install them with the command named. A package \
+             that no machine installs goes in xtask/src/licences/not_installed.toml.\n{}",
             problems.len(),
             problems.join("\n")
         ));
@@ -525,4 +517,43 @@ fn source_link(json: &Value, name: &str) -> String {
     from_repository
         .or_else(|| json["homepage"].as_str().map(str::to_string))
         .unwrap_or_else(|| format!("https://www.npmjs.com/package/{name}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every package of the repository's `bun.lock` that `just install` did
+    /// not install is in `not_installed.toml`, and every package there is
+    /// still locked. CI installs before the tests.
+    #[test]
+    fn not_installed_table_matches_the_lockfile() {
+        let root = super::super::repository_root();
+        assert!(
+            root.join("node_modules").is_dir(),
+            "run `just install` before this test: it compares bun.lock with what is installed"
+        );
+        let table = not_installed_table().unwrap();
+        let (folders, _) = package_folders(&root).unwrap();
+        let installed = installed_packages(&folders);
+        let locked: BTreeSet<(String, String)> = bun_locked(&root).unwrap().into_iter().collect();
+        let missing: Vec<String> = locked
+            .iter()
+            .filter(|key| !installed.contains_key(*key) && !table.contains_key(*key))
+            .map(|(name, version)| format!("{name} {version}"))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "locked and not installed, missing from not_installed.toml: {missing:?}"
+        );
+        let stale: Vec<String> = table
+            .keys()
+            .filter(|key| !locked.contains(*key))
+            .map(|(name, version)| format!("{name} {version}"))
+            .collect();
+        assert!(
+            stale.is_empty(),
+            "in not_installed.toml and no longer in bun.lock: {stale:?}"
+        );
+    }
 }

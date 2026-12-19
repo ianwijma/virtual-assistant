@@ -80,7 +80,7 @@ fn entry(
         Some(statement) => vec![registry.statement(&licence_name, owner_key, &statement)],
         None => licence_terms(&licence_name)
             .iter()
-            .map(|term| registry.key_for(term, None, &name))
+            .map(|term| registry.key_for(term, None, &name, &[]))
             .collect::<Result<Vec<_>, _>>()?,
     };
     let mut licence_name = licence_name;
