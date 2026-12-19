@@ -1,6 +1,7 @@
 //! The Heem server program: reads its options, starts the server and runs until Ctrl-C.
 
-use std::path::PathBuf;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 
 use heem_server::update::supervisor::supervise;
 use heem_server::{ServerConfig, start};
@@ -58,8 +59,38 @@ fn read_config(
     Ok(config)
 }
 
-#[tokio::main]
-async fn main() {
+/// The `espeak-ng-data` folder the release puts next to the server, when
+/// `ESPEAK_DATA_PATH` is not set and that folder exists.
+fn bundled_espeak_data(
+    executable: &Path,
+    espeak_data_path_from_environment: Option<&OsStr>,
+) -> Option<PathBuf> {
+    if espeak_data_path_from_environment.is_some() {
+        return None;
+    }
+    let data_dir = executable.parent()?.join("espeak-ng-data");
+    data_dir.is_dir().then_some(data_dir)
+}
+
+fn main() {
+    // Runs before the runtime starts any thread: changing the environment is
+    // only safe while the program has one thread.
+    let executable = std::env::current_exe().ok();
+    let bundled = executable.as_deref().and_then(|executable| {
+        bundled_espeak_data(executable, std::env::var_os("ESPEAK_DATA_PATH").as_deref())
+    });
+    if let Some(data_dir) = bundled {
+        // SAFETY: the program is still single threaded here.
+        unsafe { std::env::set_var("ESPEAK_DATA_PATH", data_dir) };
+    }
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("start the async runtime")
+        .block_on(run());
+}
+
+async fn run() {
     // The IMAP client traces the raw lines it sends and reads, a sign-in and
     // whole emails included: those lines are never written, at any level.
     tracing_subscriber::registry()
@@ -115,4 +146,33 @@ async fn main() {
     }
     tracing::info!("stopping");
     server.shutdown().await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundled_espeak_data_is_used_only_when_present_and_unset() {
+        let release_dir =
+            std::env::temp_dir().join(format!("heem-espeak-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&release_dir);
+        std::fs::create_dir_all(&release_dir).expect("create the release folder");
+        let executable = release_dir.join("heem-server");
+
+        // No folder next to the server.
+        assert_eq!(bundled_espeak_data(&executable, None), None);
+
+        std::fs::create_dir(release_dir.join("espeak-ng-data")).expect("create the data folder");
+        assert_eq!(
+            bundled_espeak_data(&executable, None),
+            Some(release_dir.join("espeak-ng-data"))
+        );
+        // ESPEAK_DATA_PATH wins.
+        assert_eq!(
+            bundled_espeak_data(&executable, Some(OsStr::new("/elsewhere"))),
+            None
+        );
+        let _ = std::fs::remove_dir_all(&release_dir);
+    }
 }

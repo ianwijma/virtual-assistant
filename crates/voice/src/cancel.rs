@@ -39,11 +39,12 @@ pub(crate) fn watch<S: Stream + Unpin>(output: S) -> (Watched<S>, OutputDropped)
 
 impl OutputDropped {
     /// The next item of `upstream`, or `None` when it ends or the output
-    /// stream is dropped first.
+    /// stream is dropped first. The drop is checked first, so a dropped output
+    /// wins over an item that is ready too.
     pub(crate) async fn next_of<S: Stream + Unpin>(&mut self, upstream: &mut S) -> Option<S::Item> {
-        match select(upstream.next(), &mut self.0).await {
-            Either::Left((item, _)) => item,
-            Either::Right(_) => None,
+        match select(&mut self.0, upstream.next()).await {
+            Either::Left(_) => None,
+            Either::Right((item, _)) => item,
         }
     }
 }

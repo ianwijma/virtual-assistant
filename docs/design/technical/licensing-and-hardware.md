@@ -126,6 +126,20 @@ referral link with its mark where the Speech page and the set-up suggest
 ElevenLabs, in two small pull requests: one in the admin panel's Speech
 page and one in the speech pane of the first-run set-up (decision 1619).
 
+On the Speech page, a line "Get an ElevenLabs key" with the link shows
+under the household voice choice when an ElevenLabs voice is chosen. In
+the speech pane of the set-up, the line "You can add a cloud voice later,
+such as ElevenLabs" under the lead text carries the link. In both, the
+words "Referral link" stand after the link, in the small muted text style.
+A badge is not used.
+
+The real server lists only the installed local voices, so no ElevenLabs
+voice can be chosen on the Speech page there yet. For now the Speech page
+link is shown on the admin panel's own preview of the page, and the
+set-up pane against the real server. Bringing the cloud voices into the
+server's list of voices is not part of Cloud speech. The Speech page link
+shows on the real server from then on.
+
 ## Verified and assumed
 
 Verified:
@@ -162,4 +176,9 @@ Assumed:
 
 ## Open questions
 
-None at the moment.
+- Which address is the ElevenLabs referral link, and where is it kept?
+  No document gives the address.
+  Feedback (19 December 2026): the owner has no referral address yet.
+  The two referral link pull requests (#565, #566) are built with a
+  placeholder address in one place and are not merged until the owner
+  gives the real one.
