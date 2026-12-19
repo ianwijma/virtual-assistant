@@ -25,7 +25,10 @@ import {
   SettingsView,
   tauriListeningApi,
 } from "./settings";
+import { deviceForm } from "./setup/device-form";
 import { SetupScreen } from "./setup/SetupScreen";
+import { isHouseholdTablet } from "./tablet/isHouseholdTablet";
+import { TabletRoot } from "./tablet/TabletRoot";
 
 type Screen = "setup" | "main" | "settings";
 
@@ -215,7 +218,18 @@ export function App(props: { walk?: boolean }) {
 
   // The phone's All sheet has a tile that opens the admin panel signed in,
   // for a person (a household device has none, and gets no tile).
-  const { personId } = useSession(notificationHub.bridge);
+  const { personId, identityKnown, unauthenticated } = useSession(
+    notificationHub.bridge,
+  );
+  // The kiosk is asked for only once the stored identity says no person.
+  const form = deviceForm();
+  const awaitingIdentity =
+    screen !== "setup" && form === "tablet" && !identityKnown;
+  const kiosk =
+    screen !== "setup" &&
+    identityKnown &&
+    !unauthenticated &&
+    isHouseholdTablet(form, personId);
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminError, setAdminError] = useState<string>();
   const adminLink: AllAreasLink = {
@@ -288,16 +302,20 @@ export function App(props: { walk?: boolean }) {
       )}
       {reached.has("main") && (
         <div className={slot("main")}>
-          <DesktopScreens
-            bridge={notificationHub.bridge}
-            startArea={areaAtStart}
-            onOpenSettings={openSettings}
-            areaRequest={areaRequest}
-            sheetOpen={phone ? sheetOpen : undefined}
-            onSheetOpenChange={phone ? setSheetOpen : undefined}
-            onOpenKeyChange={phone ? setOpenKey : undefined}
-            links={phone && personId !== undefined ? [adminLink] : undefined}
-          />
+          {awaitingIdentity ? null : kiosk ? (
+            <TabletRoot bridge={notificationHub.bridge} />
+          ) : (
+            <DesktopScreens
+              bridge={notificationHub.bridge}
+              startArea={areaAtStart}
+              onOpenSettings={openSettings}
+              areaRequest={areaRequest}
+              sheetOpen={phone ? sheetOpen : undefined}
+              onSheetOpenChange={phone ? setSheetOpen : undefined}
+              onOpenKeyChange={phone ? setOpenKey : undefined}
+              links={phone && personId !== undefined ? [adminLink] : undefined}
+            />
+          )}
         </div>
       )}
       {reached.has("settings") && (

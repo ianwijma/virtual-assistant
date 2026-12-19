@@ -236,11 +236,17 @@ pub struct RelayCore {
     session_observer: Option<SessionObserver>,
     /// What the hello says this device can do.
     capabilities: Capabilities,
+    /// Adjusts the capabilities each time a hello is sent, from the host's
+    /// current state, such as who is signed in.
+    capabilities_resolver: Option<CapabilitiesResolver>,
     /// How often the outbox is checked while connected.
     outbox_interval: Duration,
     connect_requests: UnboundedSender<Request>,
     connect_inbox: Mutex<Option<UnboundedReceiver<Request>>>,
 }
+
+/// Adjusts the capabilities of a hello from the host's current state.
+type CapabilitiesResolver = Arc<dyn Fn(Capabilities) -> Capabilities + Send + Sync>;
 
 /// What the host does with the text of a message from the server.
 type ServerMessageObserver = Arc<dyn Fn(&str) + Send + Sync>;
@@ -405,6 +411,7 @@ impl RelayCore {
                 text_input: true,
                 ..Capabilities::default()
             },
+            capabilities_resolver: None,
             outbox_interval: OUTBOX_CHECK_INTERVAL,
             connect_requests,
             connect_inbox: Mutex::new(Some(inbox)),
@@ -515,6 +522,16 @@ impl RelayCore {
     /// The capabilities the hello carries. The default is a screen and text input.
     pub fn with_capabilities(mut self, capabilities: Capabilities) -> Self {
         self.capabilities = capabilities;
+        self
+    }
+
+    /// Adjusts the capabilities at every hello, so a change since the process
+    /// started, such as a new sign-in, is announced on the next connection.
+    pub fn with_capabilities_resolver(
+        mut self,
+        resolver: impl Fn(Capabilities) -> Capabilities + Send + Sync + 'static,
+    ) -> Self {
+        self.capabilities_resolver = Some(Arc::new(resolver));
         self
     }
 
@@ -750,6 +767,10 @@ impl RelayCore {
         let mut incoming = connection.incoming();
         let key = self.verified_key();
 
+        let capabilities = match &self.capabilities_resolver {
+            Some(resolve) => resolve(self.capabilities.clone()),
+            None => self.capabilities.clone(),
+        };
         let mut hello_generation = 0;
         let hello = {
             let mut state = lock(&self.state);
@@ -768,7 +789,7 @@ impl RelayCore {
                             .get(url)
                             .filter(|(pin, _)| *pin == key)
                             .map(|(_, credential)| credential.clone()),
-                        capabilities: self.capabilities.clone(),
+                        capabilities,
                     },
                 ))
             } else {

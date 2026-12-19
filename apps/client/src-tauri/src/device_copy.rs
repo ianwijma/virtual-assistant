@@ -286,9 +286,7 @@ impl DeviceCopy {
         self.clipboard_notice.clone()
     }
 
-    /// The notice fired when the assigned wallpaper gallery changed. Its use
-    /// from `relay_bridge` is wired in the pull request that wires the root.
-    #[allow(dead_code)]
+    /// The notice fired when the assigned wallpaper gallery changed.
     pub fn wallpaper_notice(&self) -> Arc<Notice<()>> {
         self.wallpaper_notice.clone()
     }
