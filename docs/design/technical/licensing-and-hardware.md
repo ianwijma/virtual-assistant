@@ -172,4 +172,17 @@ Assumed:
 - Which address is the ElevenLabs referral link, and where is it kept?
   No document gives the address.
   Feedback (19 December 2026): the owner has no referral address yet.
-  The two referral link pull requests wait for it.
+  The two referral link pull requests (#565, #566) are built with a
+  placeholder address in one place and are not merged until the owner
+  gives the real one.
+- The Speech page shows the ElevenLabs link only when an ElevenLabs
+  voice is chosen (decision 1831), but the real server lists only the
+  installed local voices, so no ElevenLabs voice can be chosen there
+  yet. How is the link on the Speech page shown "against the real
+  server", as the package's "Done when" asks?
+  Suggested answer: for now the Speech page link is shown on the panel's
+  own preview of the page, and the set-up pane against the real server.
+  Bringing the cloud voices into the server's list of voices is not in
+  the folders of Cloud speech; it is work for the thread that owns the
+  server's speech start-up, and the Speech page link shows on the real
+  server from then on.
