@@ -4,7 +4,8 @@ import { HeemIconProvider } from "@heem/assets/icons";
 import { ReducedMotionProvider } from "@heem/ui";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test } from "vitest";
-import { ELEVENLABS_REFERRAL_URL } from "../../referralLinks";
+import { ReferralLink } from "../../ReferralLink";
+import { ELEVENLABS_LINK } from "../../referralLinks";
 import { createFakeSpeechApi } from "./api";
 import { SpeechPage } from "./SpeechPage";
 
@@ -50,14 +51,32 @@ function renderPage(textToSpeech: string, voice: string) {
   );
 }
 
-test("the ElevenLabs link and its referral mark show when an ElevenLabs voice is chosen", async () => {
+test("the ElevenLabs link shows when an ElevenLabs voice is chosen", async () => {
   renderPage("elevenlabs", "rachel");
   const link = await screen.findByRole("link", {
     name: "Get an ElevenLabs key",
   });
-  expect(link.getAttribute("href")).toBe(ELEVENLABS_REFERRAL_URL);
+  expect(link.getAttribute("href")).toBe(ELEVENLABS_LINK.address);
   expect(link.getAttribute("target")).toBe("_blank");
+  expect(screen.queryByText("Referral link") !== null).toBe(
+    ELEVENLABS_LINK.isReferralAddress,
+  );
+});
+
+test("the mark follows whether the address is a referral address", () => {
+  const { unmount } = render(
+    <ReferralLink href="https://example.org" isReferralAddress={true}>
+      A link
+    </ReferralLink>,
+  );
   expect(screen.getByText("Referral link")).toBeTruthy();
+  unmount();
+  render(
+    <ReferralLink href="https://example.org" isReferralAddress={false}>
+      A link
+    </ReferralLink>,
+  );
+  expect(screen.queryByText("Referral link")).toBeNull();
 });
 
 test("the link does not show for another voice", async () => {

@@ -1,9 +1,11 @@
 /**
- * The ElevenLabs referral link (see licensing-and-hardware.md, "Referral
- * links"). Every place that suggests ElevenLabs uses this one constant.
+ * The ElevenLabs link (see licensing-and-hardware.md, "Referral links"). Every
+ * place that suggests ElevenLabs uses this one value.
  *
- * PLACEHOLDER: the owner has no referral address yet. Replace it with his
- * address before this is merged.
+ * When the owner gives the referral address, set it here and set
+ * `isReferralAddress` to true.
  */
-export const ELEVENLABS_REFERRAL_URL =
-  "https://elevenlabs.io/?from=REFERRAL-PLACEHOLDER";
+export const ELEVENLABS_LINK = {
+  address: "https://elevenlabs.io",
+  isReferralAddress: false,
+};
