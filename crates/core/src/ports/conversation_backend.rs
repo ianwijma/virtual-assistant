@@ -121,10 +121,9 @@ pub enum ToolAccess {
 /// them. For the vendors' backends (Claude Code, Codex) these are fixed:
 /// `loop_runner` is [`LoopRunner::Vendor`], `replaces_vendor_prompt` is
 /// true and `tool_access` is [`ToolAccess::ToolServer`]. `copy` is false
-/// until it is built (decision 1802). `prepared_turns` is true where a turn
-/// can be thrown away in place (Claude Code, decision 982) and false until
-/// it is built elsewhere. They differ in `throw_away`,
-/// `conversations_per_process` and `compaction`.
+/// and `prepared_turns` is false until they are built (decision 1802).
+/// They differ in `throw_away`, `conversations_per_process` and
+/// `compaction`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BackendAbilities {
     /// Who runs the loop.

@@ -33,10 +33,13 @@ What the interface offers:
 A backend answers with the events of [the core](core.md).
 
 All eight operations are in the interface. In the package "Claude Code
-and Codex", open, start a turn, interrupt, check and throw away (Codex)
-are real. Add to a turn, copy and answer refuse until a part needs them.
-The backend's abilities report what can be called now, so copying shows
-as not possible until it is built, and a caller gates on that.
+and Codex", open, start a turn, interrupt, check and throw away are
+real; throwing away works in a running Claude Code. Add to a turn, copy
+and answer refuse until a part needs them. The backend's abilities
+report what can be called now, so copying shows as not possible until
+it is built, and a caller gates on that. A prepared turn runs on a copy
+(see [the core](core.md)), so until copy is built a Claude Code backend
+starts at the real end of the turn.
 
 Answering does not hold a call open: the turn ended when the question
 was asked, so the answer starts a new turn and gives back its events,
@@ -86,14 +89,9 @@ cancels it. It keeps no conversation and does not run tools.
   We can only keep the prompt and the list of tools the same, to the
   letter.
 - **Throwing away a turn.** In our loop the turn is simply not added.
-  Codex can go back in place. So can Claude Code 2.1.348: the control
-  request `rewind_conversation` over stream-json, with the id of the user
-  message to go back to (we give each message an id), removes that turn
-  and the later ones. The same process and session go on, and a next
-  turn did not know a fact planted in the removed turn. The tool refuses
-  it while a turn runs (`turn_running`), so a running turn is
-  interrupted first. The control request is not in the tool's public
-  documentation, so it is checked again when the pinned version changes.
+  Codex can go back in place. So can a running Claude Code: a turn is
+  thrown away at once by rewinding to its user message
+  (`rewind_conversation`), and a running turn is interrupted first.
 - **A screen** is always written as the input of one of our tools, for
   every provider, so a wrong screen comes back as that tool's error and
   the words for speech stay apart from it. With a vendor's loop this is
@@ -207,9 +205,10 @@ interfaces of T3 Code, Zed, Goose, OpenCode and Vibe Kanban; that Codex
 can go back in place and copy a conversation; the provider quirks
 listed.
 
-Assumed: that a running Claude Code cannot go back in place; that a
-spare process hides the restart; that the vendors keep these protocols
-stable enough to follow.
+Verified against Claude Code 2.1.348: that a running Claude Code can go
+back in place.
+
+Assumed: that the vendors keep these protocols stable enough to follow.
 
 ## Open questions
 

@@ -48,9 +48,15 @@ while IFS= read -r line; do
       echo '{"type":"result","subtype":"success","is_error":false,"result":"done"}'
       ;;
     # A rewind writes the id it was asked to go back to, and says it did.
+    # With a file "refuse-rewind" in its home it refuses, as the real tool
+    # does.
     *'"rewind_conversation"'*)
       id=${line#*\"request_id\":\"}
       id=${id%%\"*}
+      if [ -e "$CLAUDE_CONFIG_DIR/refuse-rewind" ]; then
+        echo "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"$id\",\"response\":{\"rewound\":false,\"error\":\"target not found\",\"reason\":\"target_not_found\"}}}"
+        continue
+      fi
       target=${line#*\"target_message_uuid\":\"}
       target=${target%%\"*}
       echo "$target" > "$CLAUDE_CONFIG_DIR/rewound"

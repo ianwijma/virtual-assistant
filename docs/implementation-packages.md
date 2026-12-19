@@ -1918,7 +1918,7 @@ A building thread.
 - The two vendor tools as providers.
 - Installing and signing in from the admin panel, on a page of its own.
 - The backend is a new interface beside `AiProvider`, added first in a small pull request of its own.
-- Tries throwing away a prepared turn in a running Claude Code; until that works, it starts at the real end of the turn.
+- Throws a turn away in a running Claude Code. A prepared turn still starts at the real end of the turn until copy is built.
 - The admin panel states Codex's warning at its sign-in.
 - Updating a tool to the new fixed version, from its card on the page (decision 1805). Signing out and removing come later, in small pull requests of their own.
 - Our tool server (MCP, a key per conversation), so the vendors' tools call our tools through it (decision 1801).

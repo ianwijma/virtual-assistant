@@ -13,7 +13,7 @@ use std::io::Write as _;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -61,6 +61,9 @@ pub(super) struct Launch {
     pub model_name: String,
     pub tool_server: Option<ToolServerAccess>,
     pub resume_session: Option<String>,
+    /// The index in the conversation of the first turn this process takes:
+    /// the turns of the processes before it are counted on.
+    pub first_turn_index: u32,
     pub idle_timeout: Duration,
     /// How long a write to the tool's input may make no progress.
     pub input_write_limit: Duration,
@@ -78,8 +81,8 @@ enum Request {
     Interrupt {
         turn_id: u64,
     },
-    /// Go back to before the turn with this index, counted from the first
-    /// turn this process took. A running turn is interrupted first.
+    /// Go back to before the turn with this index in the conversation. A
+    /// running turn is interrupted first.
     ThrowAway {
         turn_index: u32,
         reply: oneshot::Sender<Result<(), PortError>>,
@@ -89,12 +92,31 @@ enum Request {
 
 /// A throw-away that is not answered yet.
 struct Rewind {
-    turn_index: usize,
+    /// The turn to go back to, counted from the first turn of this process.
+    process_turn: usize,
     target_message_uuid: String,
     /// Set once the request is written, which waits for the running turn
     /// to end.
     request_id: Option<String>,
+    /// The turn that was running, and how it really ended. Its end is told
+    /// once the tool has answered: thrown away only when it went back.
+    held_end: Option<(RunningTurn, TurnEndReason)>,
     reply: oneshot::Sender<Result<(), PortError>>,
+}
+
+impl Rewind {
+    /// Tell the held turn how it ended and the caller how the rewind went.
+    fn finish(self, outcome: Result<(), PortError>) {
+        if let Some((held, reason)) = self.held_end {
+            let reason = if outcome.is_ok() {
+                TurnEndReason::ThrownAway
+            } else {
+                reason
+            };
+            let _ = held.events.send(BackendEvent::TurnEnded { reason });
+        }
+        let _ = self.reply.send(outcome);
+    }
 }
 
 /// A message id that no other message of the session has: the time and a
@@ -127,6 +149,8 @@ pub(super) struct Process {
     session_id: Arc<Mutex<Option<String>>>,
     /// The id of the running turn as the owning task sees it, 0 for none.
     running_turn: Arc<AtomicU64>,
+    /// How many turns the conversation has, the earlier processes' included.
+    turn_count: Arc<AtomicU32>,
     reaped: watch::Receiver<bool>,
 }
 
@@ -282,6 +306,7 @@ impl Process {
         let session_id = Arc::new(Mutex::new(launch.resume_session.clone()));
         let (reaped_sender, reaped) = watch::channel(false);
         let running_turn = Arc::new(AtomicU64::new(0));
+        let turn_count = Arc::new(AtomicU32::new(launch.first_turn_index));
         tokio::spawn(own_child(Owned {
             child,
             stdin,
@@ -289,6 +314,8 @@ impl Process {
             requests: request_receiver,
             session_id: session_id.clone(),
             running_turn: running_turn.clone(),
+            first_turn_index: launch.first_turn_index,
+            turn_count: turn_count.clone(),
             idle_timeout: launch.idle_timeout,
             input_write_limit: launch.input_write_limit,
             reaped: reaped_sender,
@@ -299,8 +326,15 @@ impl Process {
             requests,
             session_id,
             running_turn,
+            turn_count,
             reaped,
         }))
+    }
+
+    /// How many turns the conversation has, the earlier processes' included.
+    /// The next process counts on from here.
+    pub fn turn_count(&self) -> u32 {
+        self.turn_count.load(Ordering::SeqCst)
     }
 
     /// Whether the process still takes requests. A process that does not is
@@ -361,10 +395,12 @@ impl Process {
         }
     }
 
-    /// Go back to before the turn with this index, in this process, so the
-    /// conversation goes on as if that turn and the later ones never
-    /// happened. A turn that is running is interrupted first, and ends as
-    /// thrown away. Returns when the tool has answered.
+    /// Go back to before the turn with this index in the conversation, in
+    /// this process, so the conversation goes on as if that turn and the
+    /// later ones never happened. A turn that is running is interrupted
+    /// first; it ends as thrown away only when the tool went back. A turn
+    /// an earlier process took is refused. Returns when the tool has
+    /// answered.
     pub async fn throw_away(&self, turn_index: u32) -> Result<(), PortError> {
         let (reply, answer) = oneshot::channel();
         self.requests
@@ -389,6 +425,8 @@ struct Owned {
     requests: mpsc::UnboundedReceiver<Request>,
     session_id: Arc<Mutex<Option<String>>>,
     running_turn: Arc<AtomicU64>,
+    first_turn_index: u32,
+    turn_count: Arc<AtomicU32>,
     idle_timeout: Duration,
     input_write_limit: Duration,
     reaped: watch::Sender<bool>,
@@ -413,6 +451,8 @@ async fn own_child(owned: Owned) {
         mut requests,
         session_id,
         running_turn,
+        first_turn_index,
+        turn_count,
         idle_timeout,
         input_write_limit,
         reaped,
@@ -424,7 +464,8 @@ async fn own_child(owned: Owned) {
     let mut last_activity = Instant::now();
     let mut next_request: u64 = 1;
     let mut next_turn: u64 = 1;
-    // The id of the user message that started each turn, by turn index.
+    // The id of the user message that started each turn of this process,
+    // from the turn with index `first_turn_index` on.
     let mut turn_messages: Vec<String> = Vec::new();
     let mut rewind: Option<Rewind> = None;
     // What is still to be written to the tool's input. It is written a
@@ -449,13 +490,20 @@ async fn own_child(owned: Owned) {
                             .take_if(|rewind| rewind.request_id.as_deref() == Some(request_id.as_str()))
                     {
                         if outcome.is_ok() {
-                            turn_messages.truncate(done.turn_index);
+                            turn_messages.truncate(done.process_turn);
+                            let kept = u32::try_from(turn_messages.len()).unwrap_or(u32::MAX);
+                            turn_count.store(first_turn_index + kept, Ordering::SeqCst);
                         }
-                        let _ = done.reply.send(outcome.map_err(|reason| {
+                        done.finish(outcome.map_err(|reason| {
                             PortError::other(format!("claude did not go back: {reason}"))
                         }));
                     }
-                    hand_on(&line, &mut turn, &session_id, &running_turn, rewind.is_some());
+                    let held = hand_on(&line, &mut turn, &session_id, &running_turn, rewind.is_some());
+                    if let Some(waiting) = rewind.as_mut()
+                        && held.is_some()
+                    {
+                        waiting.held_end = held;
+                    }
                     // The turn that was in the way has ended: go back now.
                     if turn.is_none()
                         && let Some(waiting) = rewind.as_mut()
@@ -490,6 +538,7 @@ async fn own_child(owned: Owned) {
                     }
                     let message_uuid = new_message_uuid();
                     turn_messages.push(message_uuid.clone());
+                    turn_count.fetch_add(1, Ordering::SeqCst);
                     queue_line(
                         &mut outgoing,
                         &mut write_deadline,
@@ -520,17 +569,23 @@ async fn own_child(owned: Owned) {
                         let _ = reply.send(Err(PortError::refused("a throw away is running")));
                         continue;
                     }
-                    let index = usize::try_from(turn_index).unwrap_or(usize::MAX);
-                    let Some(target) = turn_messages.get(index).cloned() else {
-                        let _ = reply.send(Err(PortError::not_found(
-                            "no such turn in this process",
+                    // Message ids do not carry over to a restarted process.
+                    let Some(index) = turn_index.checked_sub(first_turn_index) else {
+                        let _ = reply.send(Err(PortError::refused(
+                            "the turn was taken before claude restarted, and cannot be thrown away",
                         )));
                         continue;
                     };
+                    let index = usize::try_from(index).unwrap_or(usize::MAX);
+                    let Some(target) = turn_messages.get(index).cloned() else {
+                        let _ = reply.send(Err(PortError::not_found("no such turn")));
+                        continue;
+                    };
                     let mut waiting = Rewind {
-                        turn_index: index,
+                        process_turn: index,
                         target_message_uuid: target,
                         request_id: None,
+                        held_end: None,
                         reply,
                     };
                     // The tool goes back only between turns.
@@ -561,13 +616,18 @@ async fn own_child(owned: Owned) {
             // of the turn.
             let _ = tokio::time::timeout(DRAIN_LIMIT, async {
                 while let Ok(Some(line)) = output.next_line().await {
-                    hand_on(
+                    let held = hand_on(
                         &line,
                         &mut turn,
                         &session_id,
                         &running_turn,
                         rewind.is_some(),
                     );
+                    if let Some(waiting) = rewind.as_mut()
+                        && held.is_some()
+                    {
+                        waiting.held_end = held;
+                    }
                 }
             })
             .await;
@@ -585,7 +645,7 @@ async fn own_child(owned: Owned) {
         });
     }
     if let Some(waiting) = rewind.take() {
-        let _ = waiting.reply.send(Err(PortError::unavailable(reason)));
+        waiting.finish(Err(PortError::unavailable(reason)));
     }
     drop(mcp_file);
     // The place is free before anyone is told, so a waiting caller can
@@ -603,33 +663,34 @@ fn start_rewind(rewind: &mut Rewind, next_request: &mut u64) -> String {
 }
 
 /// Hand the events of one line to the running turn. The turn ends with its
-/// result, as thrown away when it was interrupted for a throw away.
+/// result. While a throw away waits (`hold_end`), the end is not told but
+/// given back with the turn, to be told once the tool has answered.
 fn hand_on(
     line: &str,
     turn: &mut Option<RunningTurn>,
     session_id: &Mutex<Option<String>>,
     running_turn: &AtomicU64,
-    throwing_away: bool,
-) {
-    for mut event in events_of_line(line) {
+    hold_end: bool,
+) -> Option<(RunningTurn, TurnEndReason)> {
+    for event in events_of_line(line) {
         if let BackendEvent::SessionId(id) = &event {
             *session_id.lock().unwrap() = Some(id.clone());
         }
-        if throwing_away
-            && let BackendEvent::TurnEnded { reason } = &mut event
-            && *reason == TurnEndReason::Interrupted
-        {
-            *reason = TurnEndReason::ThrownAway;
-        }
-        let ends = matches!(event, BackendEvent::TurnEnded { .. });
-        if let Some(running) = turn.as_ref() {
-            let _ = running.events.send(event);
-            if ends {
-                *turn = None;
-                running_turn.store(0, Ordering::SeqCst);
+        let Some(running) = turn.as_ref() else {
+            continue;
+        };
+        if let BackendEvent::TurnEnded { reason } = event {
+            running_turn.store(0, Ordering::SeqCst);
+            let ended = turn.take()?;
+            if hold_end {
+                return Some((ended, reason));
             }
+            let _ = ended.events.send(BackendEvent::TurnEnded { reason });
+        } else {
+            let _ = running.events.send(event);
         }
     }
+    None
 }
 
 /// Add a line to what is still to be written. The deadline starts when

@@ -143,6 +143,11 @@ impl ClaudeCodeBackend {
             .as_ref()
             .and_then(|process| process.session_id())
             .or_else(|| entry.open.resume_session.clone());
+        // The turns of the conversation are counted on across processes.
+        let first_turn_index = entry
+            .process
+            .as_ref()
+            .map_or(0, |process| process.turn_count());
         let process = Process::start(Launch {
             binary_path: self.config.binary_path.clone(),
             home_dir: self.config.home_dir.clone(),
@@ -150,6 +155,7 @@ impl ClaudeCodeBackend {
             model_name: entry.open.model_name.clone(),
             tool_server: entry.open.tool_server.clone(),
             resume_session,
+            first_turn_index,
             idle_timeout: self.config.idle_timeout,
             input_write_limit: self.config.input_write_limit,
             slot: Slot::take(&self.live_processes),
@@ -214,16 +220,15 @@ impl ConversationBackend for ClaudeCodeBackend {
     fn abilities(&self) -> BackendAbilities {
         BackendAbilities {
             loop_runner: LoopRunner::Vendor,
-            // Copying is not built (decision 1802). Throwing a turn away
-            // works in the running process (decision 982), so a turn may
-            // be prepared ahead.
+            // Throwing a turn away works in the running process. Copying,
+            // and so prepared turns, are not built (decision 1802).
             throw_away: ThrowAway::AtOnce,
             copy: false,
             replaces_vendor_prompt: true,
             compaction: Compaction::Vendor,
             tool_access: ToolAccess::ToolServer,
             conversations_per_process: ProcessShare::One,
-            prepared_turns: true,
+            prepared_turns: false,
         }
     }
 
@@ -316,9 +321,11 @@ impl ConversationBackend for ClaudeCodeBackend {
     /// control request: the marked turn and the later ones are removed from
     /// the conversation and the next turn continues from before them. No
     /// new process starts. The tool refuses it while a turn runs, so a
-    /// running turn is interrupted first and ends as thrown away. The turns
-    /// are counted from the first one of the running process, so a mark
-    /// before a restart of the process is refused.
+    /// running turn is interrupted first; it ends as thrown away only when
+    /// the tool went back, and otherwise as it really ended, with an error
+    /// here. The turns are counted across restarts of the process, but a
+    /// mark for a turn an earlier process took is refused: the message ids
+    /// to go back to belong to the process that sent them.
     async fn throw_away(
         &self,
         conversation: &BackendConversationId,

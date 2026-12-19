@@ -450,6 +450,65 @@ async fn a_thrown_away_turn_goes_back_in_the_same_process() {
 }
 
 #[tokio::test]
+async fn a_refused_rewind_ends_the_running_turn_as_it_really_ended() {
+    let (folder, backend) = fake_backend();
+    std::fs::create_dir_all(folder.path().join("home")).unwrap();
+    std::fs::write(folder.path().join("home/refuse-rewind"), "").unwrap();
+    let conversation = backend.open(open_with_key("key")).await.unwrap();
+    let running = backend
+        .start_turn(
+            &conversation,
+            TurnInput {
+                text: "wait".to_string(),
+            },
+        )
+        .await
+        .unwrap();
+    let (thrown, found) = tokio::join!(
+        backend.throw_away(&conversation, TurnMark { turn_index: 0 }),
+        running.collect::<Vec<BackendEvent>>()
+    );
+    assert!(thrown.is_err());
+    let ends: Vec<&BackendEvent> = found
+        .iter()
+        .filter(|event| matches!(event, BackendEvent::TurnEnded { .. }))
+        .collect();
+    assert_eq!(
+        ends,
+        vec![&BackendEvent::TurnEnded {
+            reason: TurnEndReason::Interrupted
+        }]
+    );
+    backend.close(&conversation).await;
+}
+
+#[tokio::test]
+async fn a_mark_from_before_a_restart_is_refused() {
+    let (folder, backend) = fake_backend();
+    let conversation = backend.open(open_with_key("key")).await.unwrap();
+    turn(&backend, &conversation, "hi").await;
+    let first = backend.running_process(&conversation).unwrap();
+    first.close();
+    first.reaped().await;
+    // The new process takes turn 1, not a second turn 0.
+    turn(&backend, &conversation, "hi").await;
+    assert!(
+        backend
+            .throw_away(&conversation, TurnMark { turn_index: 0 })
+            .await
+            .is_err()
+    );
+    backend
+        .throw_away(&conversation, TurnMark { turn_index: 1 })
+        .await
+        .unwrap();
+    let messages = std::fs::read_to_string(folder.path().join("home/messages")).unwrap();
+    let rewound = std::fs::read_to_string(folder.path().join("home/rewound")).unwrap();
+    assert_eq!(rewound.trim(), messages.lines().nth(1).unwrap());
+    backend.close(&conversation).await;
+}
+
+#[tokio::test]
 async fn the_operations_that_wait_refuse() {
     let backend = ClaudeCodeBackend::new(ClaudeCodeConfig::new("claude".into(), "home".into()));
     let conversation = backend

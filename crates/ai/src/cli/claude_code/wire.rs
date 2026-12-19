@@ -222,8 +222,8 @@ struct RewindAnswer {
 }
 
 /// The answer to a control request in this line, by the id of the request:
-/// `Ok` when the tool rewound, otherwise why it did not. `None` for any other
-/// line.
+/// `Ok` only when the tool says `rewound: true`, otherwise why it did not.
+/// `None` for any other line.
 pub(super) fn control_answer_of_line(line: &str) -> Option<(String, Result<(), String>)> {
     let line = serde_json::from_str::<ControlResponseLine>(line).ok()?;
     if line.line_type != "control_response" {
@@ -236,10 +236,11 @@ pub(super) fn control_answer_of_line(line: &str) -> Option<(String, Result<(), S
     } = line.response;
     let outcome = match (error, response) {
         (Some(error), _) => Err(error),
-        (None, Some(answer)) if !answer.rewound => Err(answer
+        (None, Some(answer)) if answer.rewound => Ok(()),
+        (None, Some(answer)) => Err(answer
             .reason
             .unwrap_or_else(|| "the tool did not rewind".to_string())),
-        _ => Ok(()),
+        (None, None) => Err("the tool did not say it rewound".to_string()),
     };
     Some((request_id, outcome))
 }
