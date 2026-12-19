@@ -2034,6 +2034,7 @@ name = "heem-voice"
 version = "0.0.1-rc.3"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "claxon",
  "cmake",
  "cpal",
@@ -2044,10 +2045,16 @@ dependencies = [
  "hound",
  "ort",
  "ort-sys",
+ "reqwest",
+ "rustls",
+ "rustls-native-certs",
  "serde",
  "serde_json",
  "sha2",
  "sherpa-onnx",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
 ]
 
 [[package]]
