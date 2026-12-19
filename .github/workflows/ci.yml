@@ -128,5 +128,11 @@ jobs:
       - name: Install TypeScript dependencies
         run: just install
 
+      # `just e2e` builds the admin panel, and `just licences` in it reads the
+      # npm project of figures/tools/external too.
+      - name: Install the figure tools' dependencies
+        run: npm ci
+        working-directory: figures/tools/external
+
       - name: End-to-end test
         run: just e2e

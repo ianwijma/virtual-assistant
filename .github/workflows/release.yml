@@ -254,10 +254,14 @@ jobs:
       - name: Install TypeScript dependencies
         run: bun install --frozen-lockfile
 
+      # `just licences` reads the npm project of figures/tools/external too.
+      - name: Install the figure tools' dependencies
+        run: npm ci
+        working-directory: figures/tools/external
+
+      # Makes the licence list the About page reads, and the wasm bundle.
       - name: Build the admin panel
-        run: |
-          just wasm-bundle
-          bun run --filter @heem/web-admin build
+        run: just admin-panel
 
       - uses: actions/upload-artifact@v7
         with:
