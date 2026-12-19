@@ -364,5 +364,21 @@ async fn failed_migration_rolls_back_and_tells_admins() {
     );
     assert!(!setup.data_dir().join("update/pending").exists());
     assert!(!setup.data_dir().join("update/rolled-back").exists());
+    // The failing candidate committed a table to the live file before it
+    // failed. The rollback put the copy back, so the table is gone.
+    drop(after);
     drop(supervisor);
+    let database = rusqlite::Connection::open_with_flags(
+        setup.data_dir().join("heem.db"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap();
+    let marker_tables: i64 = database
+        .query_row(
+            "SELECT count(*) FROM sqlite_master WHERE name = 'failed_candidate_marker'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(marker_tables, 0, "the live database was not restored");
 }

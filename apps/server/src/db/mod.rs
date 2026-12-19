@@ -72,9 +72,16 @@ impl Database {
         connection
             .pragma_update(None, "foreign_keys", "ON")
             .map_err(port_error)?;
-        // A test makes a version that cannot start, to try the rollback.
+        // A test makes a version that cannot start, to try the rollback. It
+        // first commits a change to the file, so the test can see that the
+        // rollback put the copy back.
         #[cfg(debug_assertions)]
         if std::env::var_os("HEEM_TEST_FAIL_MIGRATION").is_some() {
+            connection
+                .execute_batch(
+                    "CREATE TABLE IF NOT EXISTS failed_candidate_marker (written INTEGER);",
+                )
+                .map_err(port_error)?;
             return Err(PortError::other("migration: made to fail by a test"));
         }
         MIGRATIONS
