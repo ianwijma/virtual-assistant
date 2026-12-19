@@ -1,0 +1,71 @@
+# What is bundled and not found by `cargo metadata` or in `node_modules`:
+# fonts, icons, sounds and the native libraries. Kept by hand.
+#
+# The fields are those of a model in `crates/voice/models.toml`, without the
+# download fields, plus `entry_group` (`fonts`, `icons_and_sounds`,
+# `libraries`) and, when the entry stands for an npm package that the
+# TypeScript step would list too, `npm_package` (so it appears once).
+# `licence_name` is an SPDX id with a text in `texts/`; `licence_statement`
+# is the text of an entry that has no standard one.
+# See packages/assets/LICENCES.md and docs/design/technical/licensing-and-hardware.md.
+
+[[bundled_entries]]
+entry_group = "fonts"
+entry_name = "Inter"
+publisher_name = "The Inter Project Authors"
+publisher_link = "https://github.com/rsms/inter"
+licence_name = "OFL-1.1"
+copyright_lines = ["Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)"]
+npm_package = "@fontsource-variable/inter"
+
+[[bundled_entries]]
+entry_group = "fonts"
+entry_name = "JetBrains Mono"
+publisher_name = "The JetBrains Mono Project Authors"
+publisher_link = "https://github.com/JetBrains/JetBrainsMono"
+licence_name = "OFL-1.1"
+copyright_lines = ["Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)"]
+npm_package = "@fontsource-variable/jetbrains-mono"
+
+[[bundled_entries]]
+entry_group = "icons_and_sounds"
+entry_name = "Phosphor icons"
+publisher_name = "Phosphor Icons"
+publisher_link = "https://phosphoricons.com"
+licence_name = "MIT"
+copyright_lines = ["Copyright (c) 2020 Phosphor Icons"]
+npm_package = "@phosphor-icons/react"
+
+[[bundled_entries]]
+entry_group = "icons_and_sounds"
+entry_name = "Heem sounds"
+publisher_name = "The Heem authors"
+publisher_link = "https://github.com/ianwijma/virtual-assistant"
+licence_name = "CC-BY-SA-4.0"
+licence_statement = "These sounds are licensed under the Creative Commons Attribution-ShareAlike 4.0 International Public License. The full licence is at https://creativecommons.org/licenses/by-sa/4.0/legalcode."
+copyright_lines = []
+
+[[bundled_entries]]
+entry_group = "libraries"
+entry_name = "sherpa-onnx (native library)"
+publisher_name = "The sherpa-onnx authors"
+publisher_link = "https://github.com/k2-fsa/sherpa-onnx"
+licence_name = "Apache-2.0"
+copyright_lines = []
+
+[[bundled_entries]]
+entry_group = "libraries"
+entry_name = "ONNX Runtime"
+publisher_name = "Microsoft"
+publisher_link = "https://github.com/microsoft/onnxruntime"
+licence_name = "MIT"
+copyright_lines = ["Copyright (c) Microsoft Corporation"]
+
+[[bundled_entries]]
+entry_group = "libraries"
+entry_name = "espeak-ng"
+entry_version = "1.52.0"
+publisher_name = "The eSpeak NG authors"
+publisher_link = "https://github.com/espeak-ng/espeak-ng"
+licence_name = "GPL-3.0-or-later"
+copyright_lines = ["Copyright (C) 2005 to 2015 Jonathan Duddington", "Copyright (C) 2015 to 2016 Reece H. Dunn", "Copyright (C) eSpeak NG contributors"]

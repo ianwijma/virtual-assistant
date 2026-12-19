@@ -71,6 +71,15 @@ wasm-bundle:
 unused:
     cargo shear
 
+# Make the licence list of the whole workspace: target/licences/licences.json
+# and THIRD-PARTY.txt. The apps read licences.json from their public folder,
+# where it is not kept in git. Needs `just install` and the model catalogue.
+licences:
+    cargo run -q -p heem-xtask -- licences --out target/licences
+    mkdir -p apps/web-admin/public apps/client/public
+    cp target/licences/licences.json apps/web-admin/public/licences.json
+    cp target/licences/licences.json apps/client/public/licences.json
+
 # Make the Kotlin bindings of the Android voice service. They are read from
 # the client's Android library, so that is built first.
 android-bindings:

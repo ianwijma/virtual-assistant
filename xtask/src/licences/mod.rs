@@ -1,0 +1,367 @@
+//! `cargo run -p heem-xtask -- licences --out <dir>`: the list of everything
+//! third party that ships with Heem, as `<dir>/licences.json` (read by the
+//! Licences screens) and `<dir>/THIRD-PARTY.txt` (the same list as plain
+//! text, for the release).
+//!
+//! One list for the whole workspace, the same in every app. It holds:
+//!
+//! - the models and voices of `crates/voice/models.toml`;
+//! - `bundled.toml`: fonts, icons, sounds and native libraries, by hand;
+//! - every normal and build dependency of every Rust workspace member except
+//!   `xtask`, from `cargo metadata`;
+//! - every `dependencies` entry (not `devDependencies`) of every TypeScript
+//!   workspace package, and what those need in turn, from `node_modules`.
+//!
+//! The list is made at build time and not kept in git (`just licences`).
+
+mod hand_kept;
+mod npm_packages;
+mod rust_crates;
+mod texts;
+
+use serde::{Deserialize, Serialize};
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use texts::TextRegistry;
+
+const USAGE: &str = "usage: cargo run -p heem-xtask -- licences --out <dir>";
+
+/// The groups of the list, in display order.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum EntryGroup {
+    ModelsAndVoices,
+    Fonts,
+    IconsAndSounds,
+    Libraries,
+}
+
+impl EntryGroup {
+    fn title(self) -> &'static str {
+        match self {
+            Self::ModelsAndVoices => "Models and voices",
+            Self::Fonts => "Fonts",
+            Self::IconsAndSounds => "Icons and sounds",
+            Self::Libraries => "Libraries",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct LicenceText {
+    pub licence_text_key: String,
+    pub licence_name: String,
+    pub full_text: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Entry {
+    pub entry_group: EntryGroup,
+    pub entry_name: String,
+    pub entry_version: Option<String>,
+    pub publisher_name: String,
+    pub source_link: String,
+    pub licence_name: String,
+    pub copyright_lines: Vec<String>,
+    pub licence_text_keys: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LicenceList {
+    pub heem_version: String,
+    pub licence_texts: Vec<LicenceText>,
+    pub licence_entries: Vec<Entry>,
+}
+
+fn repository_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
+}
+
+pub fn run(args: &[String]) -> Result<(), String> {
+    let out = match args {
+        [flag, dir] if flag == "--out" => PathBuf::from(dir),
+        _ => return Err(USAGE.to_string()),
+    };
+    let list = build(&repository_root(), false)?;
+    std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let json = serde_json::to_string_pretty(&list).map_err(|e| e.to_string())?;
+    std::fs::write(out.join("licences.json"), format!("{json}\n"))
+        .map_err(|e| format!("licences.json: {e}"))?;
+    std::fs::write(out.join("THIRD-PARTY.txt"), plain_text(&list))
+        .map_err(|e| format!("THIRD-PARTY.txt: {e}"))?;
+    println!(
+        "wrote {} entries and {} licence texts to {}",
+        list.licence_entries.len(),
+        list.licence_texts.len(),
+        out.display()
+    );
+    Ok(())
+}
+
+/// Make the list for the workspace at `root`. `offline` keeps `cargo
+/// metadata` from using the network (the test fixture has no registry).
+fn build(root: &Path, offline: bool) -> Result<LicenceList, String> {
+    let mut registry = TextRegistry::new();
+    // The catalogue comes first: it is the file that may be missing, and the
+    // cheapest to check.
+    let mut entries =
+        hand_kept::model_entries(&root.join("crates/voice/models.toml"), &mut registry)?;
+    let (bundled, listed_by_hand) = hand_kept::bundled_entries(&mut registry)?;
+    entries.extend(bundled);
+    let (heem_version, crates) =
+        rust_crates::entries(&root.join("Cargo.toml"), offline, &mut registry)?;
+    entries.extend(crates);
+    entries.extend(npm_packages::entries(root, &listed_by_hand, &mut registry)?);
+
+    entries.sort_by_cached_key(|entry| {
+        (
+            entry.entry_group,
+            entry.entry_name.to_lowercase(),
+            entry.entry_version.clone(),
+        )
+    });
+    entries.dedup_by(|a, b| {
+        a.entry_group == b.entry_group
+            && a.entry_name == b.entry_name
+            && a.entry_version == b.entry_version
+    });
+    Ok(LicenceList {
+        heem_version,
+        licence_texts: registry.finish(),
+        licence_entries: entries,
+    })
+}
+
+/// The same list as plain text.
+fn plain_text(list: &LicenceList) -> String {
+    let mut text = format!(
+        "Third-party notices for Heem {}\n\nThe models, fonts, icons, sounds and libraries below are part of Heem.\nTheir licence texts follow the list.\n",
+        list.heem_version
+    );
+    let mut group: Option<EntryGroup> = None;
+    for entry in &list.licence_entries {
+        if group != Some(entry.entry_group) {
+            group = Some(entry.entry_group);
+            let _ = write!(text, "\n\n==== {} ====\n", entry.entry_group.title());
+        }
+        let version = entry.entry_version.as_deref().unwrap_or("");
+        let _ = write!(text, "\n{} {version}\n", entry.entry_name);
+        let _ = writeln!(
+            text,
+            "  by {} ({})",
+            entry.publisher_name, entry.source_link
+        );
+        let _ = writeln!(text, "  Licence: {}", entry.licence_name);
+        for line in &entry.copyright_lines {
+            let _ = writeln!(text, "  {line}");
+        }
+        let _ = writeln!(
+            text,
+            "  Licence text: {}",
+            entry.licence_text_keys.join(", ")
+        );
+    }
+    let _ = write!(text, "\n\n==== Licence texts ====\n");
+    for licence in &list.licence_texts {
+        let _ = write!(
+            text,
+            "\n---- {} ----\n\n{}\n",
+            licence.licence_text_key, licence.full_text
+        );
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn write(path: &Path, text: &str) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    /// A crate outside the workspace folder, as a path dependency.
+    fn make_crate(base: &Path, name: &str, licence: &str, files: &[(&str, &str)]) {
+        let dir = base.join(name);
+        write(
+            &dir.join("Cargo.toml"),
+            &format!(
+                "[package]\nname = \"{name}\"\nversion = \"1.0.0\"\nedition = \"2021\"\nlicense = \"{licence}\"\nauthors = [\"{name} Authors <a@example.org>\"]\nrepository = \"https://example.org/{name}.git\"\n"
+            ),
+        );
+        write(&dir.join("src/lib.rs"), "");
+        for (file, text) in files {
+            write(&dir.join(file), text);
+        }
+    }
+
+    const MIT_BODY: &str = include_str!("texts/MIT.txt");
+
+    /// A workspace with one member, crates that differ in licence files, a
+    /// dev dependency, a TypeScript package and a catalogue.
+    fn make_fixture(base: &Path) -> PathBuf {
+        let deps = base.join("deps");
+        let mit_one = format!("Copyright (c) 2020 One Author\n\n{MIT_BODY}");
+        let mit_two = format!("Copyright (c) 2021 Two Author\n\n{MIT_BODY}");
+        make_crate(&deps, "libone", "MIT", &[("LICENSE", &mit_one)]);
+        make_crate(
+            &deps,
+            "libtwo",
+            "MIT OR Apache-2.0",
+            &[
+                ("LICENSE-MIT", &mit_two),
+                ("LICENSE-APACHE", "Apache with its own words"),
+            ],
+        );
+        make_crate(
+            &deps,
+            "libthree",
+            "Zlib",
+            &[("LICENSE", "Copyright 2019 Z\nThe zlib words")],
+        );
+        make_crate(
+            &deps,
+            "libfour",
+            "Zlib",
+            &[("LICENSE", "Copyright 2018 Y\nThe  zlib words")],
+        );
+        make_crate(&deps, "buildlib", "MIT", &[("LICENSE", &mit_one)]);
+        make_crate(&deps, "devlib", "MIT", &[("LICENSE", &mit_one)]);
+
+        let root = base.join("ws");
+        write(
+            &root.join("Cargo.toml"),
+            "[workspace]\nresolver = \"2\"\nmembers = [\"app\"]\n",
+        );
+        write(
+            &root.join("app/Cargo.toml"),
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\nlicense = \"GPL-3.0-or-later\"\n\n[dependencies]\nlibone = { path = \"../../deps/libone\" }\nlibtwo = { path = \"../../deps/libtwo\" }\nlibthree = { path = \"../../deps/libthree\" }\nlibfour = { path = \"../../deps/libfour\" }\n\n[build-dependencies]\nbuildlib = { path = \"../../deps/buildlib\" }\n\n[dev-dependencies]\ndevlib = { path = \"../../deps/devlib\" }\n",
+        );
+        write(&root.join("app/src/lib.rs"), "");
+
+        write(
+            &root.join("crates/voice/models.toml"),
+            "[[catalogue_models]]\nmodel_key = \"model-one\"\nmodel_kind = \"speech_to_text\"\ndisplay_name = \"Model one\"\npublisher_name = \"Model Maker\"\npublisher_link = \"https://example.org/model\"\nlicence_name = \"MIT\"\ncopyright_lines = [\"Copyright (c) 2024 Model Maker\"]\ninstalled_path = \"model-one\"\n",
+        );
+
+        write(
+            &root.join("package.json"),
+            "{\"name\":\"fixture\",\"workspaces\":{\"packages\":[\"pkg/*\"]}}",
+        );
+        write(
+            &root.join("pkg/web/package.json"),
+            "{\"name\":\"web\",\"license\":\"GPL-3.0-or-later\",\"dependencies\":{\"tsone\":\"1\"},\"devDependencies\":{\"tsdev\":\"1\"}}",
+        );
+        write(
+            &root.join("node_modules/tsone/package.json"),
+            "{\"name\":\"tsone\",\"version\":\"1.2.3\",\"license\":\"ISC\",\"author\":\"T One <t@example.org>\",\"repository\":\"github:one/tsone\",\"dependencies\":{\"tstwo\":\"1\"}}",
+        );
+        write(
+            &root.join("node_modules/tsone/LICENSE"),
+            "Copyright (c) T One\nISC words",
+        );
+        write(
+            &root.join("node_modules/tstwo/package.json"),
+            "{\"name\":\"tstwo\",\"version\":\"2.0.0\",\"license\":\"MIT\"}",
+        );
+        write(&root.join("node_modules/tstwo/LICENSE"), &mit_two);
+        write(
+            &root.join("node_modules/tsdev/package.json"),
+            "{\"name\":\"tsdev\",\"version\":\"1.0.0\",\"license\":\"MIT\"}",
+        );
+        root
+    }
+
+    fn entry<'a>(list: &'a LicenceList, name: &str) -> &'a Entry {
+        list.licence_entries
+            .iter()
+            .find(|entry| entry.entry_name == name)
+            .unwrap_or_else(|| panic!("no entry {name}"))
+    }
+
+    #[test]
+    fn fixture_workspace_gives_expected_entries_and_shared_texts() {
+        let base = tempfile::tempdir().unwrap();
+        let root = make_fixture(base.path());
+        let list = build(&root, true).unwrap();
+
+        let names: Vec<&str> = list
+            .licence_entries
+            .iter()
+            .filter(|e| e.entry_group == EntryGroup::Libraries)
+            .map(|e| e.entry_name.as_str())
+            .collect();
+        // Own crates, dev dependencies and dev packages are not listed.
+        for listed in [
+            "buildlib", "libfour", "libone", "libthree", "libtwo", "tsone", "tstwo",
+        ] {
+            assert!(
+                names.contains(&listed),
+                "{listed} is missing from {names:?}"
+            );
+        }
+        for unlisted in ["app", "devlib", "tsdev", "web"] {
+            assert!(!names.contains(&unlisted), "{unlisted} must not be listed");
+        }
+        assert_eq!(
+            entry(&list, "Model one").entry_group,
+            EntryGroup::ModelsAndVoices
+        );
+        assert_eq!(entry(&list, "Inter").entry_group, EntryGroup::Fonts);
+        assert_eq!(list.heem_version, "0.1.0");
+
+        // Texts that say the standard words share the standard key.
+        assert_eq!(entry(&list, "libone").licence_text_keys, ["MIT"]);
+        assert_eq!(entry(&list, "buildlib").licence_text_keys, ["MIT"]);
+        assert_eq!(entry(&list, "tstwo").licence_text_keys, ["MIT"]);
+        assert_eq!(
+            entry(&list, "libone").copyright_lines,
+            ["Copyright (c) 2020 One Author"]
+        );
+        // A text of its own words gets a key of its own, shared by equal words.
+        assert_eq!(
+            entry(&list, "libtwo").licence_text_keys,
+            ["MIT", "Apache-2.0:libtwo"]
+        );
+        assert_eq!(
+            entry(&list, "libthree").licence_text_keys,
+            entry(&list, "libfour").licence_text_keys
+        );
+        assert_eq!(entry(&list, "tsone").licence_text_keys, ["ISC:tsone"]);
+        assert_eq!(
+            entry(&list, "tsone").source_link,
+            "https://github.com/one/tsone"
+        );
+
+        // Every key of an entry has a text, and no text is listed twice.
+        let keys: Vec<&str> = list
+            .licence_texts
+            .iter()
+            .map(|t| t.licence_text_key.as_str())
+            .collect();
+        let mut unique = keys.clone();
+        unique.dedup();
+        assert_eq!(keys, unique);
+        for entry in &list.licence_entries {
+            for key in &entry.licence_text_keys {
+                assert!(
+                    keys.contains(&key.as_str()),
+                    "no text {key} for {}",
+                    entry.entry_name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn missing_catalogue_fails_with_a_clear_message() {
+        let base = tempfile::tempdir().unwrap();
+        let root = make_fixture(base.path());
+        fs::remove_file(root.join("crates/voice/models.toml")).unwrap();
+        let message = build(&root, true).unwrap_err();
+        assert!(message.contains("model catalogue"), "{message}");
+        assert!(message.contains("models.toml"), "{message}");
+    }
+}
