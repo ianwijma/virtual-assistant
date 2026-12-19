@@ -84,7 +84,8 @@ impl Setup {
             .args(["--http-port", &self.http_port.to_string()])
             .env("HEEM_TEST_VERSION", FIRST_VERSION)
             .env_remove("HEEM_ADMIN_DIR")
-            .stdout(Stdio::null())
+            // The tracing output goes to stdout.
+            .stdout(Stdio::from(log.try_clone().unwrap()))
             .stderr(log);
         if update_checking {
             command

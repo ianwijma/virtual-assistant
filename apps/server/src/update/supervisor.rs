@@ -37,6 +37,9 @@ pub async fn supervise(data_dir: PathBuf, server_arguments: Vec<String>) -> Resu
     let mut failures = 0u32;
     loop {
         let _ = std::fs::remove_file(ready_path(&data_dir));
+        // The update this child is the first start of. An update the child
+        // installs itself, before this loop sees it ready, is not this one.
+        let pending_at_start = std::fs::read_to_string(pending_path(&data_dir)).ok();
         let mut child = spawn_child(&data_dir, &server_arguments)?;
         let started = tokio::select! {
             started = wait_until_ready(&mut child, &data_dir) => started,
@@ -44,7 +47,9 @@ pub async fn supervise(data_dir: PathBuf, server_arguments: Vec<String>) -> Resu
         };
         match started {
             Start::Ready => {
-                if pending_path(&data_dir).exists() {
+                if pending_at_start.is_some()
+                    && std::fs::read_to_string(pending_path(&data_dir)).ok() == pending_at_start
+                {
                     let _ = std::fs::remove_file(pending_path(&data_dir));
                 }
                 failures = 0;
