@@ -454,6 +454,19 @@ Moonshine and the Piper voice `ljspeech`. On Continue it sends
 voice `ljspeech` (decision 722), and the language chosen on the welcome
 step.
 
+The speech step lists each model it downloads in one row: its name, its
+licence, "by <publisher>" with a link, its size and its progress. The
+download starts on Continue, and the step waits, with progress shown,
+until it is done. When it fails or there is no network, the step shows
+an error with Retry and "Skip for now". Set-up can then finish, and the
+Speech page offers the download later. The models, where they come from
+and how they are checked are in
+[licensing and hardware](../licensing-and-hardware.md#models-and-notices).
+
+The side bar has an "About" entry. It opens the Licences screen, which
+lists the same licences as the client does (see
+[licensing and hardware](../licensing-and-hardware.md#models-and-notices)).
+
 ## How it is built
 
 A TypeScript front end, drawn with the shared component library, written
@@ -551,28 +564,3 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   said nothing about signing out and removing.
   Reading: sign out and remove come later, in small pull requests of
   their own. (To confirm.)
-- Package "Models and notices": when does the download of the speech
-  models start? Options: (a) on the speech step's Continue, and the step
-  waits until it is done; (b) in the background as soon as set-up
-  starts, and the speech step shows progress and waits only if it is not
-  done; (c) after set-up ends, shown on the Speech page.
-  Suggested answer: (b). The download is about 200 MB and takes time; the
-  earlier steps hide it. Needs a preview.
-- Package "Models and notices": what happens when the download fails or
-  there is no network? Options: (a) an error with Retry, and set-up
-  cannot finish without the models; (b) an error with Retry and "Skip for
-  now", set-up finishes, and the Speech page offers the download later.
-  Suggested answer: (b). A box must not be stuck in set-up because of a
-  mirror. Needs a preview.
-- Package "Models and notices": how is attribution shown in the set-up
-  speech pane? Options: (a) one row per model with its name, licence,
-  "by <publisher>" with a link, and size; (b) one line under the lead
-  text, such as "Downloads Moonshine (MIT) and Piper ljspeech (public
-  domain)", with a "Details" link.
-  Suggested answer: (a), with the size and the progress in the same row.
-  Needs a preview.
-- Package "Models and notices": where is About in each app? Options: (a)
-  web-admin: a side-bar entry "About"; client: Settings -> About; (b)
-  web-admin: under Settings; client: Settings -> About; (c) a link in the
-  footer of each app.
-  Suggested answer: (a). Needs a preview, most of all for web-admin.
