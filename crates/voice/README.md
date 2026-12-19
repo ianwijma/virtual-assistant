@@ -17,6 +17,12 @@ Tests marked `#[ignore]` need models. They are not in git. Put them in a
 directory and set `HEEM_VOICE_MODELS` to it. The tests stop with a message when
 it is not set.
 
+`cargo run -p heem-xtask -- fetch-models --to <directory>` downloads the models
+of `models.toml` into it and checks each against its pinned SHA-256. The model
+job in CI (`.github/workflows/models.yml`) does that and runs the tests, on
+pull requests that touch this crate and every week. Kokoro and LibriSpeech
+(below) are not in the catalogue, so that job skips the tests that need them.
+
 - `sherpa-onnx-moonshine-tiny-en-int8/`, from
   <https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-int8.tar.bz2>
 - `silero_vad.onnx`, from
