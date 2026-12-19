@@ -1,6 +1,7 @@
 //! Installing a verified release as a program: unpack it next to the others,
-//! copy the database, switch the `current` link and ask the server to stop so
-//! the supervisor starts the new program.
+//! write the pending update and ask the server to stop. The supervisor then
+//! copies the database and switches the `current` link, once the server has
+//! stopped, so no write lands after the copy.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -8,38 +9,26 @@ use std::sync::Arc;
 
 use flate2::read::GzDecoder;
 use heem_core::ports::PortError;
-use heem_core::ports::clock::Clock;
 use tokio::sync::Notify;
 
-use super::copies::make_copy;
 use super::layout::{
-    PROGRAM_NAME, current_link, link_version, pending_path, point_link, previous_link, version_dir,
+    PROGRAM_NAME, PendingUpdate, current_link, link_version, pending_path, point_link, version_dir,
     versions_dir, write_hand_off,
 };
 use super::running_version;
 use super::service::Installer;
-use crate::db::Database;
 
 /// Installs a release into the `versions` folder of the data folder.
 pub struct ProgramInstaller {
-    database: Database,
     data_dir: PathBuf,
-    clock: Arc<dyn Clock>,
     /// Told when the server must stop, so the supervisor starts the new version.
     stop_requested: Arc<Notify>,
 }
 
 impl ProgramInstaller {
-    pub fn new(
-        database: Database,
-        data_dir: PathBuf,
-        clock: Arc<dyn Clock>,
-        stop_requested: Arc<Notify>,
-    ) -> Self {
+    pub fn new(data_dir: PathBuf, stop_requested: Arc<Notify>) -> Self {
         Self {
-            database,
             data_dir,
-            clock,
             stop_requested,
         }
     }
@@ -49,21 +38,12 @@ impl ProgramInstaller {
         let running = running_version();
         self.keep_running_program(&running)?;
         unpack(data_dir, version, archive_bytes)?;
-        // The copy holds the database of the version that runs now, which is
-        // what a rollback needs.
-        let copy = make_copy(&self.database, data_dir, &running, self.clock.now())?;
-        let copy_name = copy
-            .file_name()
-            .and_then(|name| name.to_str())
-            .ok_or_else(|| PortError::other("the copy's name is not text"))?;
-        if let Some(before) = link_version(&current_link(data_dir)) {
-            point_link(data_dir, &previous_link(data_dir), &before)?;
-        }
-        point_link(data_dir, &current_link(data_dir), version)?;
-        write_hand_off(
-            &pending_path(data_dir),
-            &format!("{version}\n{copy_name}\n"),
-        )
+        let pending = PendingUpdate {
+            target: version.to_owned(),
+            from: running,
+            copy_name: None,
+        };
+        write_hand_off(&pending_path(data_dir), &pending.to_text())
     }
 
     /// The first install: there is no `current` yet, so the program that runs
@@ -116,12 +96,7 @@ fn unpack(data_dir: &Path, version: &str, archive_bytes: &[u8]) -> Result<(), Po
 #[async_trait::async_trait]
 impl Installer for ProgramInstaller {
     async fn apply(&self, version: &str, archive_bytes: Vec<u8>) -> Result<(), PortError> {
-        let installer = ProgramInstaller::new(
-            self.database.clone(),
-            self.data_dir.clone(),
-            self.clock.clone(),
-            self.stop_requested.clone(),
-        );
+        let installer = ProgramInstaller::new(self.data_dir.clone(), self.stop_requested.clone());
         let version = version.to_owned();
         tokio::task::spawn_blocking(move || installer.install(&version, &archive_bytes))
             .await

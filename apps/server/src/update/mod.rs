@@ -45,9 +45,7 @@ pub fn start_updates(state: &AppState, stop_requested: Arc<Notify>) {
         state
             .update
             .set_installer(Arc::new(install::ProgramInstaller::new(
-                state.database.clone(),
                 state.config.data_dir.clone(),
-                state.clock.clone(),
                 stop_requested,
             )));
     }

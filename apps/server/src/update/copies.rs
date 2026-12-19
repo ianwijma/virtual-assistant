@@ -22,6 +22,17 @@ pub fn copies_dir(data_dir: &Path) -> PathBuf {
     data_dir.join(COPIES_FOLDER)
 }
 
+/// The file name of a copy of `version`'s database made at `now`.
+pub fn copy_file_name(version: &str, now: Timestamp) -> Result<String, PortError> {
+    let made_at = jiff::Timestamp::from_millisecond(now.0)
+        .map_err(|e| PortError::other(format!("bad time: {e}")))?;
+    let stamp = made_at
+        .to_zoned(TimeZone::UTC)
+        .strftime(NAME_TIME_FORMAT)
+        .to_string();
+    Ok(format!("heem-{version}-{stamp}.db"))
+}
+
 /// Copy the database, taken at one moment: the connection is held, so writes
 /// wait until the copy is done. `version` is the version that runs now, since
 /// the copy holds its database. Returns the path of the copy.
@@ -34,13 +45,7 @@ pub fn make_copy(
     let folder = copies_dir(data_dir);
     std::fs::create_dir_all(&folder)
         .map_err(|e| PortError::other(format!("cannot make {}: {e}", folder.display())))?;
-    let made_at = jiff::Timestamp::from_millisecond(now.0)
-        .map_err(|e| PortError::other(format!("bad time: {e}")))?;
-    let stamp = made_at
-        .to_zoned(TimeZone::UTC)
-        .strftime(NAME_TIME_FORMAT)
-        .to_string();
-    let path = folder.join(format!("heem-{version}-{stamp}.db"));
+    let path = folder.join(copy_file_name(version, now)?);
     let target = path
         .to_str()
         .ok_or_else(|| PortError::other("the copy's path is not text"))?

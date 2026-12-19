@@ -4,7 +4,8 @@
 //! versions/<version>/heem-server   one folder per installed version (and admin/)
 //! versions/current                 link to the folder that runs
 //! versions/previous                link to the folder that ran before
-//! update/pending                   "<new version>\n<database copy file name>", until the new version is ready
+//! update/pending                   "<new version>\n<old version>\n<database copy file name>", until the new version is ready
+//!                                  (the copy name is empty until the supervisor has made the copy)
 //! update/ready                     the running version, written once the listeners are up
 //! update/rolled-back               the version that could not start, until the admins are told
 //! ```
@@ -69,14 +70,56 @@ pub fn point_link(data_dir: &Path, link: &Path, version: &str) -> Result<(), Por
         .map_err(|e| PortError::other(format!("cannot point {}: {e}", link.display())))
 }
 
-/// Write a hand-off file, making the `update` folder when needed.
+/// Write a hand-off file in one step (a temporary file, then a rename), making
+/// the `update` folder when needed.
 pub fn write_hand_off(path: &Path, text: &str) -> Result<(), PortError> {
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)
             .map_err(|e| PortError::other(format!("cannot make {}: {e}", folder.display())))?;
     }
-    std::fs::write(path, text)
+    let mut staging_name = path.file_name().unwrap_or_default().to_os_string();
+    staging_name.push(".tmp");
+    let staging = path.with_file_name(staging_name);
+    std::fs::write(&staging, text)
+        .and_then(|()| std::fs::rename(&staging, path))
         .map_err(|e| PortError::other(format!("cannot write {}: {e}", path.display())))
+}
+
+/// The update that is installed but not yet ready, in `update/pending`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingUpdate {
+    /// The version to start.
+    pub target: String,
+    /// The version that ran when the update was accepted, to go back to.
+    pub from: String,
+    /// The database copy of `from`, once the supervisor has made it.
+    pub copy_name: Option<String>,
+}
+
+impl PendingUpdate {
+    pub fn to_text(&self) -> String {
+        format!(
+            "{}\n{}\n{}\n",
+            self.target,
+            self.from,
+            self.copy_name.as_deref().unwrap_or_default()
+        )
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut lines = text.lines();
+        let target = lines.next().filter(|line| !line.is_empty())?;
+        let from = lines.next().filter(|line| !line.is_empty())?;
+        let copy_name = lines
+            .next()
+            .filter(|line| !line.is_empty())
+            .map(str::to_owned);
+        Some(Self {
+            target: target.to_owned(),
+            from: from.to_owned(),
+            copy_name,
+        })
+    }
 }
 
 /// At the start of the server: it is not ready yet.
