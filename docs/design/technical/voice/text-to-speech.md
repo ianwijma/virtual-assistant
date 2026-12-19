@@ -224,3 +224,12 @@ Assumed, needing a build to confirm:
   checked. See [Local voices](#local-voices).
 - Kokoro sounds the same with espeak-ng's phonemes as with misaki. It was
   not compared by ear.
+
+## Open questions
+
+- Which ElevenLabs model speaks?
+  Suggested answer: Flash v2.5 (`eleven_flash_v2_5`) as default, as a
+  setting. It was the fastest in the timing research (200 ms to first
+  sound against 546 ms for v4 turbo, see
+  [tag timing](../../../reference/tag-timing.md)). Cartesia uses
+  `sonic-3`, as the package allows.

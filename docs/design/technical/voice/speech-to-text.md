@@ -118,3 +118,15 @@ Assumed, needing a build to confirm:
 
 The timings and thresholds of this part are settings of an assistant,
 with defaults. See [assistants](assistants.md).
+
+## Open questions
+
+- Which Deepgram model writes down a turn, and how are its messages
+  turned into the turn events?
+  Suggested answer: Nova-3 on Deepgram's streaming endpoint, with
+  interim results and its voice activity messages. Deepgram's pause
+  setting (`endpointing`) is the early end of turn; the end of turn
+  follows when no new words come in the rest of the end-of-turn pause,
+  counted on the audio sent. New words after an early end give "turn
+  resumed". The model is a setting with Nova-3 as default. Deepgram
+  Flux, which reports these turn events itself, is the alternative.
