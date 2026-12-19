@@ -534,6 +534,9 @@ impl Session {
             {
                 return Ok(());
             }
+            if self.state.models.handle(&actor, self.connection, &envelope) {
+                return Ok(());
+            }
         }
         match envelope.kind.as_str() {
             Ping::TYPE => self.reply(re, &Pong {}),

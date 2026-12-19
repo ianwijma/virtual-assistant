@@ -203,6 +203,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         state.voice.clone(),
         models,
         state.settings.household_settings_written(),
+        state.models.installed_notice(),
     );
 
     let https_handle = Handle::new();
