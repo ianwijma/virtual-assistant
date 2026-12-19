@@ -53,11 +53,13 @@ impl UpdateFeed {
     /// Add a release of `version` (such as `9.0.0-rc.1`) whose archive holds
     /// `archive_bytes`, signed with the feed's key.
     pub fn add_release(&self, version: &str, archive_bytes: &[u8]) {
+        let name = archive_name(&Version::parse(version).unwrap());
+        let trusted_comment = format!("timestamp:1\tfile:{name}");
         let signature_text = sign(
             Some(&self.keys.pk),
             &self.keys.sk,
             Cursor::new(archive_bytes),
-            None,
+            Some(&trusted_comment),
             None,
         )
         .unwrap()

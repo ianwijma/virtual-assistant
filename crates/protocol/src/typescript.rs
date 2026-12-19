@@ -543,6 +543,7 @@ pub fn protocol_ts() -> String {
     o.plain::<update::DatabaseCopy>();
     o.message::<update::DatabaseCopiesList>();
     o.message::<update::DatabaseCopies>();
+    o.message::<update::DatabaseCopyRemove>();
     o.message::<update::CopyRemovalGet>();
     o.message::<update::CopyRemovalSet>();
     o.message::<update::CopyRemoval>();

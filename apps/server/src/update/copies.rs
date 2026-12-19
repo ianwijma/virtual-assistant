@@ -57,6 +57,9 @@ pub fn make_copy(
 /// The copies in the folder, newest first. A file whose name is not a copy's
 /// is skipped.
 pub fn list_copies(data_dir: &Path) -> Vec<DatabaseCopy> {
+    if !folder_is_real(data_dir) {
+        return Vec::new();
+    }
     let Ok(entries) = std::fs::read_dir(copies_dir(data_dir)) else {
         return Vec::new();
     };
@@ -65,7 +68,11 @@ pub fn list_copies(data_dir: &Path) -> Vec<DatabaseCopy> {
         .filter_map(|entry| {
             let file_name = entry.file_name().to_str()?.to_owned();
             let (version, made_at) = parse_copy_name(&file_name)?;
-            let size_bytes = entry.metadata().ok()?.len();
+            let metadata = std::fs::symlink_metadata(entry.path()).ok()?;
+            if !metadata.is_file() {
+                return None;
+            }
+            let size_bytes = metadata.len();
             Some(DatabaseCopy {
                 file_name,
                 made_at,
@@ -104,6 +111,32 @@ pub fn remove_expired(data_dir: &Path, now: Timestamp, removal_after_days: Optio
         }
     }
     removed
+}
+
+/// Remove one copy by its file name. The name must be a copy's name, with no
+/// path part, and the file a regular file in the copies folder.
+pub fn remove_copy(data_dir: &Path, file_name: &str) -> Result<(), String> {
+    if file_name.contains(['/', '\\']) || file_name.contains("..") {
+        return Err("that is not the name of a database copy".to_owned());
+    }
+    if parse_copy_name(file_name).is_none() {
+        return Err("that is not the name of a database copy".to_owned());
+    }
+    if !folder_is_real(data_dir) {
+        return Err("there is no database copies folder".to_owned());
+    }
+    let path = copies_dir(data_dir).join(file_name);
+    match std::fs::symlink_metadata(&path) {
+        Ok(metadata) if metadata.is_file() => {
+            std::fs::remove_file(&path).map_err(|e| format!("cannot remove the copy: {e}"))
+        }
+        _ => Err("that database copy does not exist".to_owned()),
+    }
+}
+
+/// Whether the copies folder is a real folder, not a link to somewhere else.
+fn folder_is_real(data_dir: &Path) -> bool {
+    std::fs::symlink_metadata(copies_dir(data_dir)).is_ok_and(|metadata| metadata.is_dir())
 }
 
 /// The version and the time in a copy's file name.

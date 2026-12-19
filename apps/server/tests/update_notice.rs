@@ -20,7 +20,8 @@ use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::DeviceForm;
 use heem_protocol::update::{
-    CopyRemoval, CopyRemovalGet, CopyRemovalSet, DatabaseCopies, DatabaseCopiesList, UpdateRefused,
+    CopyRemoval, CopyRemovalGet, CopyRemovalSet, DatabaseCopies, DatabaseCopiesList,
+    DatabaseCopyRemove, UpdateRefused,
 };
 use heem_server::update::copies::make_copy;
 use heem_server::update::running_version;
@@ -164,6 +165,40 @@ async fn database_copies_listed_for_admin_refused_for_member() {
     let (denied, envelope) = member.expect::<PermissionDenied>().await;
     assert_eq!(envelope.re, Some(id));
     assert!(!denied.reason.is_empty());
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn admin_removes_a_database_copy_and_member_is_refused() {
+    let folder = tempfile::tempdir().unwrap();
+    let feed = UpdateFeed::start().await;
+    let server = start_with_feed(folder.path(), &feed).await;
+    let (mut admin, mut member) = admin_and_member(&server).await;
+    let copies_folder = folder.path().join("database-copies");
+    std::fs::create_dir_all(&copies_folder).unwrap();
+    let name = "heem-0.1.0-20261219T101010Z.db";
+    std::fs::write(copies_folder.join(name), b"copy").unwrap();
+
+    let before: DatabaseCopies = admin.ask(&DatabaseCopiesList {}).await;
+    assert_eq!(before.copies.len(), 1);
+
+    let id = member
+        .send(&DatabaseCopyRemove {
+            file_name: name.to_owned(),
+        })
+        .await;
+    let (_, envelope) = member.expect::<PermissionDenied>().await;
+    assert_eq!(envelope.re, Some(id));
+    assert!(copies_folder.join(name).exists());
+
+    let after: DatabaseCopies = admin
+        .ask(&DatabaseCopyRemove {
+            file_name: name.to_owned(),
+        })
+        .await;
+    assert!(after.copies.is_empty());
+    assert!(!copies_folder.join(name).exists());
 
     server.shutdown().await;
 }

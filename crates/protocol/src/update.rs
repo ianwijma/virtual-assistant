@@ -42,6 +42,18 @@ impl Message for DatabaseCopies {
     const TYPE: &'static str = "update.database_copies";
 }
 
+/// Admin to server: remove one database copy. Answered with `update.database_copies`
+/// (the new list), or `update.refused` when the name is not a copy's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DatabaseCopyRemove {
+    /// The name of the file in the copies folder.
+    pub file_name: String,
+}
+
+impl Message for DatabaseCopyRemove {
+    const TYPE: &'static str = "update.database_copies.remove";
+}
+
 /// The days after which a database copy is removed, as they may be chosen.
 pub const COPY_REMOVAL_CHOICES_DAYS: [u16; 4] = [30, 90, 180, 365];
 

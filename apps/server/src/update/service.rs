@@ -12,13 +12,13 @@ use heem_protocol::notifications::{
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::update::{
     COPY_REMOVAL_CHOICES_DAYS, CopyRemoval, CopyRemovalGet, CopyRemovalSet, DatabaseCopies,
-    DatabaseCopiesList, UpdateRefused,
+    DatabaseCopiesList, DatabaseCopyRemove, UpdateRefused,
 };
 use heem_protocol::{Envelope, Message, MessageIds};
 
-use super::copies::{list_copies, remove_expired};
+use super::copies::{list_copies, remove_copy, remove_expired};
 use super::layout::rolled_back_path;
-use super::releases::{Release, ReleaseFeed};
+use super::releases::{Release, ReleaseFeed, archive_name};
 use super::running_version;
 use super::signature::verify_archive;
 use super::store::UpdateStateStore;
@@ -263,9 +263,9 @@ impl UpdateService {
             .ok_or_else(|| PortError::other("update checking is off"))?;
         let feed = self.feed()?;
         let Release {
+            version: release_version,
             archive_url,
             signature_url,
-            ..
         } = feed
             .release_of(version)
             .await?
@@ -274,9 +274,51 @@ impl UpdateService {
         let signature_bytes = feed.download(&signature_url).await?;
         let signature_text = String::from_utf8(signature_bytes)
             .map_err(|_| PortError::other("the release signature is not text"))?;
-        verify_archive(public_key, &archive_bytes, &signature_text)?;
-        self.settle_notices(version, "Accepted")?;
+        verify_archive(
+            public_key,
+            &archive_bytes,
+            &signature_text,
+            &archive_name(&release_version),
+        )?;
+        self.settle_all_notices("Accepted");
         installer.apply(version, archive_bytes).await
+    }
+
+    /// Why the version of a notice may not be installed now: it is not newer
+    /// than the running version, or it is the ignored version.
+    fn not_acceptable(
+        &self,
+        notification_id: &NotificationId,
+    ) -> Result<Option<String>, PortError> {
+        let Some(version_text) = self.store.notice_version(notification_id)? else {
+            return Ok(None);
+        };
+        let offered = Version::parse(&version_text);
+        let running = Version::parse(&running_version());
+        if let (Some(offered), Some(running)) = (offered, running)
+            && offered <= running
+        {
+            return Ok(Some(format!(
+                "Heem {version_text} is not newer than the running version"
+            )));
+        }
+        if self.store.ignored_version()?.as_deref() == Some(version_text.as_str()) {
+            return Ok(Some(format!("Heem {version_text} was skipped")));
+        }
+        Ok(None)
+    }
+
+    /// Settle every open update notice of every version, so no admin answers
+    /// an older offer after an install has begun.
+    fn settle_all_notices(&self, outcome: &str) {
+        for id in self
+            .notifications
+            .ids_where(|n| n.kind == NotificationKind::UpdateNotice)
+        {
+            if let Err(error) = self.notifications.settle_item(&id, outcome, false) {
+                tracing::warn!("cannot settle an update notice: {error}");
+            }
+        }
     }
 
     /// Settle every notice of a version, so no admin answers it again.
@@ -321,7 +363,13 @@ impl UpdateService {
             return Ok(true);
         }
         match acted.action {
-            NotificationAction::Accept => self.accept(&acted.notification_id, actor.person.clone()),
+            NotificationAction::Accept => {
+                if let Some(reason) = self.not_acceptable(&acted.notification_id)? {
+                    self.refuse(connection, envelope, &reason);
+                    return Ok(true);
+                }
+                self.accept(&acted.notification_id, actor.person.clone())
+            }
             _ => {
                 self.skip(&acted.notification_id, actor.person.as_ref())
                     .await?
@@ -339,6 +387,7 @@ impl UpdateService {
     ) -> Result<bool, PortError> {
         if ![
             DatabaseCopiesList::TYPE,
+            DatabaseCopyRemove::TYPE,
             CopyRemovalGet::TYPE,
             CopyRemovalSet::TYPE,
         ]
@@ -348,6 +397,24 @@ impl UpdateService {
         }
         if actor.role != Some(Role::Admin) {
             self.deny(connection, envelope, "only an admin may manage updates");
+            return Ok(true);
+        }
+        if envelope.kind == DatabaseCopyRemove::TYPE {
+            let Some(Ok(remove)) = envelope.decode::<DatabaseCopyRemove>() else {
+                self.refuse(connection, envelope, "the copy has no file name");
+                return Ok(true);
+            };
+            if let Err(reason) = remove_copy(&self.data_dir, &remove.file_name) {
+                self.refuse(connection, envelope, &reason);
+                return Ok(true);
+            }
+            self.reply(
+                connection,
+                envelope,
+                &DatabaseCopies {
+                    copies: list_copies(&self.data_dir),
+                },
+            );
             return Ok(true);
         }
         if envelope.kind == CopyRemovalGet::TYPE {

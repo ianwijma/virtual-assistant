@@ -4617,6 +4617,12 @@ export type DatabaseCopiesList = Record<string, never>;
 
 export type DatabaseCopies = { copies: Array<DatabaseCopy>, };
 
+export type DatabaseCopyRemove = { 
+/**
+ * The name of the file in the copies folder.
+ */
+file_name: string, };
+
 export type CopyRemovalGet = Record<string, never>;
 
 export type CopyRemovalSet = { removal_after_days: number | null, };
@@ -4912,6 +4918,7 @@ export type Messages = {
   "vendor_tools.refused": VendorToolRefused,
   "update.database_copies.list": DatabaseCopiesList,
   "update.database_copies": DatabaseCopies,
+  "update.database_copies.remove": DatabaseCopyRemove,
   "update.copy_removal.get": CopyRemovalGet,
   "update.copy_removal.set": CopyRemovalSet,
   "update.copy_removal": CopyRemoval,
