@@ -25,7 +25,7 @@ export function SetupPane(props: {
   onContinue: () => void;
   quietLink?: { label: string; onClick: () => void };
   /** A second button beside Continue, for a step that can also be skipped. */
-  secondary?: { label: string; onClick: () => void };
+  secondary?: { label: string; onClick: () => void; disabled?: boolean };
 }) {
   const primary = (
     <Button
@@ -85,6 +85,7 @@ export function SetupPane(props: {
                 size="large"
                 block
                 className="px-3"
+                disabled={props.secondary.disabled}
                 onClick={props.secondary.onClick}
               >
                 {props.secondary.label}

@@ -6,6 +6,7 @@ import { ReducedMotionProvider } from "@heem/ui";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { CONNECTION_LOST, unlessLost } from "../models/modelStates";
 import { SpeechPane } from "./SetupScreen";
 
 afterEach(cleanup);
@@ -45,7 +46,11 @@ const model = (
  * A bridge that records the requests. `models.list` and `models.download` are
  * answered with `states`, the way the server does: as the answer and as a push.
  */
-function fakeBridge(states: () => ModelState[]) {
+function fakeBridge(
+  states: () => ModelState[],
+  /** Holds the answer to a request until the promise it gives is settled. */
+  hold?: (type: string) => Promise<void> | undefined,
+) {
   const sent: string[] = [];
   const listeners = new Map<string, (body: unknown) => void>();
   const push = () => listeners.get("models.states")?.({ models: states() });
@@ -53,6 +58,7 @@ function fakeBridge(states: () => ModelState[]) {
   const bridge = {
     request: async (type: string): Promise<Envelope> => {
       sent.push(type);
+      await hold?.(type);
       if (type === "models.list" || type === "models.download") {
         push();
         return { type: "models.states", id: 1, body: { models: states() } };
@@ -82,12 +88,19 @@ const NO_CONNECTION = {
     "the download failed: error sending request for url (https://example.com/voice.onnx)",
 } as const;
 
-test("a failed download shows Retry and Skip for now; Skip goes on, Retry asks again", async () => {
+test("a failed download shows Retry and Skip for now; both save the settings first, Skip waits while Retry is pending", async () => {
   const states = [
     model("a", "Moonshine", { type: "installed" }),
     model("b", "Piper voice", NO_CONNECTION),
   ];
-  const { bridge, sent } = fakeBridge(() => states);
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { bridge, sent } = fakeBridge(
+    () => states,
+    (type) => (type === "models.download" ? gate : undefined),
+  );
   const onContinue = vi.fn();
   show(bridge, onContinue);
 
@@ -100,12 +113,31 @@ test("a failed download shows Retry and Skip for now; Skip goes on, Retry asks a
   expect(screen.getByText("Done ·")).toBeTruthy();
   expect(screen.getByText("Failed ·")).toBeTruthy();
 
+  // The step opened with the failure already there: Retry still saves first.
   await userEvent.click(screen.getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(sent).toContain("models.download"));
+  expect(sent.indexOf("setup.speech")).toBeLessThan(
+    sent.indexOf("models.download"),
+  );
   expect(onContinue).not.toHaveBeenCalled();
 
-  await userEvent.click(screen.getByRole("button", { name: "Skip for now" }));
-  expect(onContinue).toHaveBeenCalledTimes(1);
+  // While the request is pending, Skip cannot be used.
+  const skip = screen.getByRole("button", { name: "Skip for now" });
+  expect((skip as HTMLButtonElement).disabled).toBe(true);
+  release();
+  await waitFor(() => expect((skip as HTMLButtonElement).disabled).toBe(false));
+
+  await userEvent.click(skip);
+  await waitFor(() => expect(onContinue).toHaveBeenCalledTimes(1));
+  // Saved once, not again for Skip.
+  expect(sent.filter((type) => type === "setup.speech")).toHaveLength(1);
+});
+
+test("a request nobody answers ends in the lost-connection line", async () => {
+  const bridge = { on: () => () => {} } as unknown as Bridge;
+  await expect(
+    unlessLost(bridge, new Promise<never>(() => {}), 20),
+  ).rejects.toThrow(CONNECTION_LOST);
 });
 
 test("Continue downloads the models and the step goes on when every model is in place", async () => {

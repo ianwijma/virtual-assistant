@@ -16,7 +16,7 @@ import {
   RadioGroup,
   Select,
 } from "@heem/ui";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { formatSize, ModelRows, overallPercent } from "../models/ModelRows";
 import {
   askModels,
@@ -525,7 +525,8 @@ function ProviderPane(props: {
  * it saves the speech settings, asks the server to download the models that are
  * not in place, and waits, with progress, until they are. When a download
  * stops, Retry asks again and "Skip for now" goes on without the models: the
- * Speech page offers the download later.
+ * Speech page offers the download later. Every way on saves the speech
+ * settings first, and every call to the server has a time limit.
  */
 export function SpeechPane(props: {
   bridge: Bridge;
@@ -554,30 +555,42 @@ export function SpeechPane(props: {
 
   const onContinue = useRef(props.onContinue);
   onContinue.current = props.onContinue;
+  // The step goes on once, however it is reached: by itself, or by Skip.
+  const gone = useRef(false);
+  const goOn = useCallback(() => {
+    if (gone.current) return;
+    gone.current = true;
+    onContinue.current();
+  }, []);
   useEffect(() => {
-    if (started && allInstalled) onContinue.current();
-  }, [started, allInstalled]);
+    if (started && allInstalled) goOn();
+  }, [started, allInstalled, goOn]);
 
-  // Both Continue and Retry end here: the step goes on once every model is in place.
-  const download = async () => {
-    await askModels(bridge, "models.download");
-    setStarted(true);
+  // Every way on from here saves the speech settings first, once: a second
+  // save of the same values would only add rows to the audit log. Each call to
+  // the server has a time limit, so the step never waits for ever.
+  const savedFor = useRef<string | undefined>(undefined);
+  const save = async () => {
+    if (savedFor.current === props.language) return;
+    await unlessLost(bridge, saveSpeech(bridge, props.language));
+    savedFor.current = props.language;
   };
+  // Continue and Retry end here: the step goes on once every model is in place.
   const submit = () =>
-    action.run(() =>
-      unlessLost(
-        bridge,
-        (async () => {
-          await saveSpeech(bridge, props.language);
-          if (allInstalled) {
-            props.onContinue();
-            return;
-          }
-          await download();
-        })(),
-      ),
-    );
-  const retry = () => action.run(() => unlessLost(bridge, download()));
+    action.run(async () => {
+      await save();
+      if (allInstalled) {
+        goOn();
+        return;
+      }
+      await unlessLost(bridge, askModels(bridge, "models.download"));
+      setStarted(true);
+    });
+  const skip = () =>
+    action.run(async () => {
+      await save();
+      goOn();
+    });
 
   const lead = stopped
     ? "The download stopped."
@@ -611,10 +624,10 @@ export function SpeechPane(props: {
             ? "Retry"
             : undefined
       }
-      onContinue={stopped ? retry : submit}
+      onContinue={submit}
       secondary={
         stopped
-          ? { label: "Skip for now", onClick: props.onContinue }
+          ? { label: "Skip for now", onClick: skip, disabled: action.busy }
           : undefined
       }
     >

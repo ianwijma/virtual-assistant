@@ -25,17 +25,24 @@ export async function askModels(
   );
 }
 
+/** How long the server gets to answer one request about the models. */
+const ANSWER_WAIT_MS = 10_000;
+
 /**
- * The result of `work`, unless the connection is lost first: then it rejects
- * with {@link CONNECTION_LOST}. A request that was on its way when the
- * connection dropped is never answered, so it would wait for ever.
+ * The result of `work`, unless the connection is lost first or the server does
+ * not answer in time: then it rejects with {@link CONNECTION_LOST}. A request
+ * that was on its way when the connection dropped is never answered, and one
+ * sent after the drop is lost without a word, so either would wait for ever.
  */
 export async function unlessLost<T>(
   bridge: Bridge,
   work: Promise<T>,
+  waitMs = ANSWER_WAIT_MS,
 ): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   let stop: (() => void) | undefined;
   const lost = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(CONNECTION_LOST)), waitMs);
     // A message kept from before is handed over inside `on`: not a new loss.
     let armed = false;
     stop = bridge.on("session.connect_failed", () => {
@@ -47,6 +54,7 @@ export async function unlessLost<T>(
   try {
     return await Promise.race([work, lost]);
   } finally {
+    clearTimeout(timer);
     stop?.();
   }
 }
