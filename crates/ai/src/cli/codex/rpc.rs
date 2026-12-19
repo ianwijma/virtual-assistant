@@ -9,14 +9,18 @@
 //!
 //! A message is one JSON object on one line. A reply is matched to its
 //! request by id. A notification is passed to whoever listens to its
-//! thread. A request from the server (an approval, a question to a
-//! person) is refused: Codex runs without approvals, and nothing here can
-//! answer it.
+//! thread. A request from the server for an approval of Codex's own tools
+//! (a command, a file change, more permissions) is denied; any other is
+//! refused. See `wire::answer_to_server_request`.
 //!
-//! When the child ends, what it wrote is read to the end first. Then it is
-//! reaped, and only then does every waiting request fail and every
-//! listener's channel close, so each ends exactly once and a new process
-//! starts only after the old one is gone.
+//! Each listened thread has its own silence deadline: only a line about
+//! that thread moves it on, so a busy conversation does not keep a hung
+//! turn of another alive.
+//!
+//! When the child ends, or stops reading its input, what it wrote is read
+//! to the end first. Then it is reaped, and only then does every waiting
+//! request fail and every listener's channel close, so each ends exactly
+//! once and a new process starts only after the old one is gone.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -32,6 +36,8 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
+
+use super::wire;
 
 /// How long a request may wait for its reply.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -234,13 +240,21 @@ struct Owned {
 #[derive(Default)]
 struct Routes {
     waiting: HashMap<u64, oneshot::Sender<Reply>>,
-    listeners: HashMap<String, mpsc::UnboundedSender<Notification>>,
+    listeners: HashMap<String, Listener>,
+}
+
+/// A thread that is listened to, while its turn runs.
+struct Listener {
+    sender: mpsc::UnboundedSender<Notification>,
+    /// When the process last said something about this thread.
+    last_heard: Instant,
 }
 
 /// Why the task stopped taking work.
 enum Ending {
-    /// The child ended, or its output did: what it wrote is still read.
-    Stopped,
+    /// The child ended, its output did, or it stopped reading its input:
+    /// what it wrote is still read, for this reason.
+    Stopped(&'static str),
     /// We end it, for this reason.
     Kill(&'static str),
 }
@@ -260,23 +274,23 @@ async fn own_child(owned: Owned) {
     let mut writer = tokio::spawn(write_lines(stdin, lines_in));
     let mut output = BufReader::new(stdout).lines();
     let mut routes = Routes::default();
-    let mut last_line = Instant::now();
     let end = loop {
         // Silence counts only while a turn runs, that is while a thread is
-        // listened to.
-        let silence_deadline = (!routes.listeners.is_empty()).then(|| last_line + silence_limit);
+        // listened to, and for each thread on its own.
+        let silence_deadline = routes
+            .listeners
+            .values()
+            .map(|listener| listener.last_heard + silence_limit)
+            .min();
         tokio::select! {
             // Output first, so a line is read before the end it comes with.
             biased;
             line = output.next_line() => match line {
-                Ok(Some(line)) => {
-                    last_line = Instant::now();
-                    routes.handle_line(&line, &lines_out);
-                }
-                _ => break Ending::Stopped,
+                Ok(Some(line)) => routes.handle_line(&line, &lines_out),
+                _ => break Ending::Stopped(STOPPED),
             },
-            _ = child.wait() => break Ending::Stopped,
-            _ = &mut writer => break Ending::Kill("Codex stopped reading its input"),
+            _ = child.wait() => break Ending::Stopped(STOPPED),
+            _ = &mut writer => break Ending::Stopped("Codex stopped reading its input"),
             order = orders.recv() => match order {
                 Some(Order::Request { id, line, reply }) => {
                     routes.waiting.insert(id, reply);
@@ -289,10 +303,13 @@ async fn own_child(owned: Owned) {
                     let _ = lines_out.send(line);
                 }
                 Some(Order::Listen { thread_id, sender }) => {
-                    if routes.listeners.is_empty() {
-                        last_line = Instant::now();
-                    }
-                    routes.listeners.insert(thread_id, sender);
+                    routes.listeners.insert(
+                        thread_id,
+                        Listener {
+                            sender,
+                            last_heard: Instant::now(),
+                        },
+                    );
                 }
                 Some(Order::StopListening(thread_id)) => {
                     routes.listeners.remove(&thread_id);
@@ -305,22 +322,22 @@ async fn own_child(owned: Owned) {
     // No more work. Orders still queued are dropped, which fails them.
     orders.close();
     drop(orders);
+    writer.abort();
+    let _ = child.start_kill();
     let reason = match end {
-        Ending::Stopped => {
+        Ending::Stopped(reason) => {
             // Read what the child wrote before it ended, such as the end of
-            // a turn.
+            // a turn. The output stays readable after the kill, to its end.
             let _ = tokio::time::timeout(DRAIN_LIMIT, async {
                 while let Ok(Some(line)) = output.next_line().await {
                     routes.handle_line(&line, &lines_out);
                 }
             })
             .await;
-            STOPPED
+            reason
         }
         Ending::Kill(reason) => reason,
     };
-    writer.abort();
-    let _ = child.start_kill();
     let _ = child.wait().await;
     // The reason is set before the routes close, so a listener that sees
     // its channel close can read it.
@@ -360,16 +377,27 @@ impl Routes {
             return;
         };
         let method = message.get("method").and_then(Value::as_str);
+        // A line about a thread moves that thread's silence deadline on.
+        if let Some(listener) = message
+            .get("params")
+            .and_then(|params| params.get("threadId"))
+            .and_then(Value::as_str)
+            .and_then(|thread_id| self.listeners.get_mut(thread_id))
+        {
+            listener.last_heard = Instant::now();
+        }
         match (message.get("id"), method) {
-            // A request of the server. Nothing here can answer it.
-            (Some(id), Some(_)) => {
-                let _ = lines_out.send(
-                    json!({
+            // A request of the server: an approval of Codex's own tools is
+            // denied, anything else is refused.
+            (Some(id), Some(method)) => {
+                let answer = match wire::answer_to_server_request(method) {
+                    Some(result) => json!({"id": id, "result": result}),
+                    None => json!({
                         "id": id,
                         "error": {"code": METHOD_NOT_FOUND, "message": "not supported by this client"},
-                    })
-                    .to_string(),
-                );
+                    }),
+                };
+                let _ = lines_out.send(answer.to_string());
             }
             (Some(id), None) => {
                 let Some(id) = id.as_u64() else {
@@ -393,7 +421,7 @@ impl Routes {
                     return;
                 };
                 if let Some(listener) = self.listeners.get(thread_id) {
-                    let _ = listener.send(Notification {
+                    let _ = listener.sender.send(Notification {
                         method: method.to_string(),
                         params,
                     });

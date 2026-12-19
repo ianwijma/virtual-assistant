@@ -2,9 +2,11 @@
 # A stand-in for `codex`, for the tests. It answers the few calls the
 # backend makes. A turn echoes how the process was started, so the test can
 # see it. A turn whose text says "crash" ends the process in the middle,
-# one that says "hang" goes silent until it is interrupted, and one that
-# says "exit" ends the process right after its last line. Every request is
-# logged.
+# one that says "hang" goes silent until it is interrupted, one that says
+# "exit" ends the process right after its last line, one that says
+# "chatter" sends a line every tenth of a second for three seconds, and one
+# that says "approve" asks to run a command and ends once it is answered.
+# Every line it reads is logged. Each new thread gets the next number.
 case "$1" in
   --version)
     echo "codex-cli 0.174.0"
@@ -16,6 +18,7 @@ case "$1" in
     ;;
 esac
 
+threads=0
 turns=0
 key_in_message=no
 while IFS= read -r line; do
@@ -24,34 +27,63 @@ while IFS= read -r line; do
   id=${id%%,*}
   echo "$line" >> "$CODEX_HOME/log"
   case "$line" in
+    *'"threadId":"'*)
+      thread=${line#*\"threadId\":\"}
+      thread=${thread%%\"*}
+      ;;
+  esac
+  case "$line" in
     *'"method":"initialize"'*)
       echo "{\"id\":$id,\"result\":{\"userAgent\":\"fake\",\"codexHome\":\"x\"}}"
       ;;
     *'"method":"thread/start"'*|*'"method":"thread/resume"'*)
       case "$line" in *'Bearer secret-key'*) key_in_message=yes ;; esac
-      echo "{\"id\":$id,\"result\":{\"thread\":{\"id\":\"thread-1\",\"turns\":[]}}}"
+      case "$line" in
+        *'"method":"thread/start"'*)
+          threads=$((threads + 1))
+          thread="thread-$threads"
+          ;;
+      esac
+      echo "{\"id\":$id,\"result\":{\"thread\":{\"id\":\"$thread\",\"turns\":[]}}}"
       ;;
     *'"method":"turn/start"'*)
       turns=$((turns + 1))
       turn="turn-$turns"
       echo "{\"id\":$id,\"result\":{\"turn\":{\"id\":\"$turn\",\"status\":\"inProgress\"}}}"
-      echo "{\"method\":\"turn/started\",\"params\":{\"threadId\":\"thread-1\",\"turn\":{\"id\":\"$turn\",\"status\":\"inProgress\"}}}"
+      echo "{\"method\":\"turn/started\",\"params\":{\"threadId\":\"$thread\",\"turn\":{\"id\":\"$turn\",\"status\":\"inProgress\"}}}"
       case "$line" in
         *crash*) exit 1 ;;
         *hang*) continue ;;
+        *chatter*)
+          (
+            for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+              echo "{\"method\":\"item/agentMessage/delta\",\"params\":{\"threadId\":\"$thread\",\"turnId\":\"$turn\",\"itemId\":\"m\",\"delta\":\".\"}}"
+              sleep 0.1
+            done
+          ) &
+          continue
+          ;;
+        *approve*)
+          echo "{\"id\":\"approval-1\",\"method\":\"item/commandExecution/requestApproval\",\"params\":{\"threadId\":\"$thread\",\"turnId\":\"$turn\",\"itemId\":\"cmd-1\",\"command\":\"touch x\"}}"
+          continue
+          ;;
       esac
-      echo "{\"method\":\"item/started\",\"params\":{\"item\":{\"type\":\"mcpToolCall\",\"id\":\"call-$turns\",\"tool\":\"lists_add_item\"},\"threadId\":\"thread-1\",\"turnId\":\"$turn\"}}"
-      echo "{\"method\":\"item/completed\",\"params\":{\"item\":{\"type\":\"mcpToolCall\",\"id\":\"call-$turns\",\"tool\":\"lists_add_item\"},\"threadId\":\"thread-1\",\"turnId\":\"$turn\"}}"
-      echo "{\"method\":\"item/agentMessage/delta\",\"params\":{\"threadId\":\"thread-1\",\"turnId\":\"$turn\",\"itemId\":\"m\",\"delta\":\"home=$CODEX_HOME args=$* key_in_message=$key_in_message\"}}"
-      echo "{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"thread-1\",\"turn\":{\"id\":\"$turn\",\"status\":\"completed\",\"error\":null}}}"
+      echo "{\"method\":\"item/started\",\"params\":{\"item\":{\"type\":\"mcpToolCall\",\"id\":\"call-$turns\",\"tool\":\"lists_add_item\"},\"threadId\":\"$thread\",\"turnId\":\"$turn\"}}"
+      echo "{\"method\":\"item/completed\",\"params\":{\"item\":{\"type\":\"mcpToolCall\",\"id\":\"call-$turns\",\"tool\":\"lists_add_item\"},\"threadId\":\"$thread\",\"turnId\":\"$turn\"}}"
+      echo "{\"method\":\"item/agentMessage/delta\",\"params\":{\"threadId\":\"$thread\",\"turnId\":\"$turn\",\"itemId\":\"m\",\"delta\":\"home=$CODEX_HOME args=$* key_in_message=$key_in_message\"}}"
+      echo "{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"$thread\",\"turn\":{\"id\":\"$turn\",\"status\":\"completed\",\"error\":null}}}"
       case "$line" in *exit*) exit 0 ;; esac
+      ;;
+    *'"id":"approval-1"'*)
+      # The answer to the approval: the turn ends.
+      echo "{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"$thread\",\"turn\":{\"id\":\"$turn\",\"status\":\"completed\",\"error\":null}}}"
       ;;
     *'"method":"turn/interrupt"'*)
       echo "{\"id\":$id,\"result\":{}}"
-      echo "{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"thread-1\",\"turn\":{\"id\":\"$turn\",\"status\":\"interrupted\",\"error\":null}}}"
+      echo "{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"$thread\",\"turn\":{\"id\":\"$turn\",\"status\":\"interrupted\",\"error\":null}}}"
       ;;
     *'"method":"thread/revert"'*)
-      echo "{\"id\":$id,\"result\":{\"thread\":{\"id\":\"thread-1\"}}}"
+      echo "{\"id\":$id,\"result\":{\"thread\":{\"id\":\"$thread\"}}}"
       ;;
     *'"method":"thread/unsubscribe"'*)
       echo "{\"id\":$id,\"result\":{}}"

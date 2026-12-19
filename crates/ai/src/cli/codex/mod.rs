@@ -11,11 +11,15 @@
 //! does not leave it half over, and a turn's stream ends exactly once:
 //! with the vendor's end, or with a `Failed` end when the process dies or
 //! stays silent too long. A new process starts only once the old one is
-//! reaped.
+//! reaped: a process is in the table from its start, so a caller that gives
+//! up during the start still leaves it to be reaped. A start of a turn whose
+//! outcome is unknown retires the process, since Codex may run the turn
+//! with nobody listening. Closing runs in a task of its own, so a caller
+//! that gives up does not leave a conversation half closed.
 //!
 //! Every thread runs in one empty folder under the tool's home, with
-//! Codex's own tools, instruction files and memory switched off (see
-//! `wire`).
+//! Codex's own tools, instruction files and memory switched off, and its
+//! commands and patches denied (see `wire`).
 
 mod rpc;
 #[cfg(test)]
@@ -32,7 +36,7 @@ use heem_core::ports::conversation_backend::{
     Compaction, ConversationBackend, LoopRunner, OpenConversation, ProcessShare, ThrowAway,
     ToolAccess, ToolServerAccess, TurnEndReason, TurnInput, TurnMark,
 };
-use heem_core::ports::{PortError, Stream, boxed};
+use heem_core::ports::{PortError, PortErrorKind, Stream, boxed};
 use rpc::{Notification, Rpc};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -88,6 +92,9 @@ impl CodexConfig {
 
 /// What the running process is doing.
 enum ServerState {
+    /// It is being started. Seen by a later caller, it means the start was
+    /// given up: the process is ended and waited for.
+    Starting,
     /// No turn runs, since this moment.
     Idle { since: Instant },
     /// This many turns run.
@@ -205,7 +212,11 @@ impl CodexBackend {
     /// ending is waited for until it is reaped, before another starts.
     async fn ensure_server(&self, inner: &mut Inner) -> Result<(Arc<Rpc>, u64), PortError> {
         if let Some(server) = &inner.server {
-            if !matches!(server.state, ServerState::Closing) && server.rpc.is_alive() {
+            if matches!(
+                server.state,
+                ServerState::Idle { .. } | ServerState::InUse { .. }
+            ) && server.rpc.is_alive()
+            {
                 return Ok((server.rpc.clone(), server.generation));
             }
             let old = server.rpc.clone();
@@ -219,33 +230,40 @@ impl CodexBackend {
             work_dir: &self.config.work_dir(),
             silence_limit: self.config.turn_silence_limit,
         })?;
-        let hello = rpc
-            .request(
-                "initialize",
-                json!({"clientInfo": {"name": "heem", "version": env!("CARGO_PKG_VERSION")}}),
-            )
-            .await;
-        if let Err(error) = hello {
-            rpc.kill();
-            rpc.reaped().await;
-            return Err(error);
-        }
-        rpc.notify("initialized");
-
+        // In the table before the first wait, so a caller that gives up
+        // here leaves the process to be ended and reaped, not forgotten.
         inner.last_generation += 1;
         let generation = inner.last_generation;
         inner.server = Some(Server {
             generation,
             rpc: rpc.clone(),
-            state: ServerState::Idle {
-                since: Instant::now(),
-            },
+            state: ServerState::Starting,
         });
         tokio::spawn(forget_when_ended(
             self.inner.clone(),
             rpc.clone(),
             generation,
         ));
+        let mut give_up = KillOnDrop(Some(rpc.clone()));
+        let hello = rpc
+            .request(
+                "initialize",
+                json!({"clientInfo": {"name": "heem", "version": env!("CARGO_PKG_VERSION")}}),
+            )
+            .await;
+        give_up.0 = None;
+        if let Err(error) = hello {
+            rpc.kill();
+            rpc.reaped().await;
+            inner.server = None;
+            return Err(error);
+        }
+        rpc.notify("initialized");
+        if let Some(server) = inner.server_of(generation) {
+            server.state = ServerState::Idle {
+                since: Instant::now(),
+            };
+        }
         tokio::spawn(close_when_idle(
             self.inner.clone(),
             generation,
@@ -284,6 +302,17 @@ impl CodexBackend {
     }
 }
 
+/// Ends the process it holds when dropped, unless it was emptied first.
+struct KillOnDrop(Option<Arc<Rpc>>);
+
+impl Drop for KillOnDrop {
+    fn drop(&mut self) {
+        if let Some(rpc) = &self.0 {
+            rpc.kill();
+        }
+    }
+}
+
 /// Read a reply as the type the backend expects.
 fn parse<T: DeserializeOwned>(value: Value, method: &str) -> Result<T, PortError> {
     serde_json::from_value(value)
@@ -314,7 +343,7 @@ async fn close_when_idle(inner: Arc<Mutex<Inner>>, generation: u64, idle_timeout
                     return;
                 }
                 ServerState::Idle { since } => idle_timeout - since.elapsed(),
-                ServerState::InUse { .. } => idle_timeout,
+                ServerState::Starting | ServerState::InUse { .. } => idle_timeout,
                 ServerState::Closing => return,
             }
         };
@@ -475,26 +504,58 @@ impl ConversationBackend for CodexBackend {
     ) -> Result<Stream<'static, BackendEvent>, PortError> {
         let key = conversation.0.clone();
         let mut inner = self.inner.lock().await;
-        let (rpc, generation) = self.ready(&mut inner, &key).await?;
-        let known = inner.conversations.get(&key).expect("ready checked it");
-        if known.running.is_some() {
-            return Err(PortError::refused("a turn is already running"));
-        }
-        // Listen before asking, so no notification is missed.
-        let notes = rpc.listen(&key)?;
-        let params = TurnStartParams {
-            thread_id: &key,
-            input: [wire::TextInput::new(&input.text)],
-        };
-        let started = match rpc.request("turn/start", params).await {
-            Ok(value) => parse::<TurnStartResponse>(value, "turn/start"),
-            Err(error) => Err(error),
-        };
-        let turn_id = match started {
-            Ok(response) => response.turn.id,
-            Err(error) => {
-                rpc.stop_listening(&key);
-                return Err(error);
+        // A process that was ending as the turn came is replaced once.
+        let mut attempts_left = 2;
+        let (rpc, generation, notes, turn_id) = loop {
+            attempts_left -= 1;
+            let (rpc, generation) = self.ready(&mut inner, &key).await?;
+            let known = inner.conversations.get(&key).expect("ready checked it");
+            if known.running.is_some() {
+                return Err(PortError::refused("a turn is already running"));
+            }
+            // Listen before asking, so no notification is missed.
+            let notes = match rpc.listen(&key) {
+                Ok(notes) => notes,
+                Err(_) if attempts_left > 0 => {
+                    rpc.reaped().await;
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
+            let params = TurnStartParams::new(&key, &input.text);
+            // A refusal says the turn did not start. No answer, or one that
+            // cannot be read, from a process that still runs leaves it
+            // unknown: Codex may run the turn with nobody listening, so the
+            // process is retired and its turns fail. The same holds when the
+            // caller gives up while waiting.
+            let mut give_up = KillOnDrop(Some(rpc.clone()));
+            let started = match rpc.request("turn/start", params).await {
+                Ok(value) => {
+                    parse::<TurnStartResponse>(value, "turn/start").map_err(|error| (error, true))
+                }
+                Err(error) => {
+                    let unknown = error.kind == PortErrorKind::Unavailable;
+                    Err((error, unknown))
+                }
+            };
+            give_up.0 = None;
+            match started {
+                Ok(response) => break (rpc, generation, notes, response.turn.id),
+                Err((error, unknown)) => {
+                    rpc.stop_listening(&key);
+                    if unknown && !rpc.is_alive() && attempts_left > 0 {
+                        // The process ended: no turn of it can run.
+                        rpc.reaped().await;
+                        continue;
+                    }
+                    if unknown {
+                        rpc.kill();
+                        if let Some(server) = inner.server_of(generation) {
+                            server.state = ServerState::Closing;
+                        }
+                    }
+                    return Err(error);
+                }
             }
         };
         let (ended, ended_receiver) = watch::channel(false);
@@ -615,55 +676,65 @@ impl ConversationBackend for CodexBackend {
     }
 
     async fn close(&self, conversation: &BackendConversationId) {
-        // A running turn is interrupted and its stream ended first, so
-        // Codex is not left with a turn nobody follows.
-        let running_turn = {
-            let inner = &mut *self.inner.lock().await;
-            let Some(known) = inner.conversations.get_mut(&conversation.0) else {
-                return;
-            };
-            if known.closing {
-                return;
-            }
-            known.closing = true;
-            let running = known
-                .running
-                .as_ref()
-                .map(|running| (running.turn_id.clone(), running.ended.clone()));
-            let server = inner
-                .server
-                .as_ref()
-                .filter(|server| server.generation == known.loaded_in && server.rpc.is_alive());
-            if let (Some((turn_id, _)), Some(server)) = (&running, server) {
-                // The turn then ends with the vendor's "interrupted". If
-                // Codex does not answer, the silence limit ends it.
-                let _ = server
-                    .rpc
-                    .request(
-                        "turn/interrupt",
-                        json!({"threadId": conversation.0, "turnId": turn_id}),
-                    )
-                    .await;
-            }
-            running.map(|(_, ended)| ended)
-        };
-        if let Some(mut ended) = running_turn {
-            let _ = ended.wait_for(|ended| *ended).await;
-        }
-        let mut inner = self.inner.lock().await;
-        let Some(known) = inner.conversations.remove(&conversation.0) else {
+        // A task of the backend does the work, so a caller that gives up
+        // waiting does not leave the conversation half closed.
+        let closing = tokio::spawn(close_conversation(
+            self.inner.clone(),
+            conversation.0.clone(),
+        ));
+        let _ = closing.await;
+    }
+}
+
+/// Close a conversation. A running turn is interrupted and its stream ended
+/// first, so Codex is not left with a turn nobody follows.
+async fn close_conversation(inner: Arc<Mutex<Inner>>, key: String) {
+    let running_turn = {
+        let inner = &mut *inner.lock().await;
+        let Some(known) = inner.conversations.get_mut(&key) else {
             return;
         };
-        if let Some(server) = inner
+        if known.closing {
+            return;
+        }
+        known.closing = true;
+        let running = known
+            .running
+            .as_ref()
+            .map(|running| (running.turn_id.clone(), running.ended.clone()));
+        let server = inner
             .server
             .as_ref()
-            .filter(|server| server.generation == known.loaded_in && server.rpc.is_alive())
-        {
-            // Best effort: the thread stays in Codex's home to be resumed.
+            .filter(|server| server.generation == known.loaded_in && server.rpc.is_alive());
+        if let (Some((turn_id, _)), Some(server)) = (&running, server) {
+            // The turn then ends with the vendor's "interrupted". If Codex
+            // does not answer, the silence limit ends it.
             let _ = server
                 .rpc
-                .request("thread/unsubscribe", json!({"threadId": conversation.0}))
+                .request(
+                    "turn/interrupt",
+                    json!({"threadId": key, "turnId": turn_id}),
+                )
                 .await;
         }
+        running.map(|(_, ended)| ended)
+    };
+    if let Some(mut ended) = running_turn {
+        let _ = ended.wait_for(|ended| *ended).await;
+    }
+    let mut inner = inner.lock().await;
+    let Some(known) = inner.conversations.remove(&key) else {
+        return;
+    };
+    if let Some(server) = inner
+        .server
+        .as_ref()
+        .filter(|server| server.generation == known.loaded_in && server.rpc.is_alive())
+    {
+        // Best effort: the thread stays in Codex's home to be resumed.
+        let _ = server
+            .rpc
+            .request("thread/unsubscribe", json!({"threadId": key}))
+            .await;
     }
 }

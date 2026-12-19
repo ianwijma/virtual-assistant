@@ -2,7 +2,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::Duration;
 
-use futures::StreamExt;
+use futures::{FutureExt, StreamExt};
 use heem_core::ports::PortErrorKind;
 use heem_core::ports::conversation_backend::{
     BackendEvent, ConversationBackend, OpenConversation, ToolServerAccess, TurnEndReason,
@@ -305,6 +305,80 @@ async fn a_silent_process_fails_the_turn_and_is_replaced() {
     assert_eq!(events.last(), Some(&turn_end(TurnEndReason::Done)));
 }
 
+#[tokio::test]
+async fn a_hung_turn_goes_silent_while_another_conversation_is_busy() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = fake_config(dir.path());
+    config.turn_silence_limit = Duration::from_millis(400);
+    let backend = CodexBackend::new(config);
+    let hung = backend.open(open_request()).await.unwrap();
+    let busy = backend.open(open_request()).await.unwrap();
+    assert_ne!(hung, busy);
+    let input = |text: &str| TurnInput {
+        text: text.to_string(),
+    };
+    let hung_stream = backend.start_turn(&hung, input("hang")).await.unwrap();
+    let _busy_stream = backend.start_turn(&busy, input("chatter")).await.unwrap();
+    // The busy one talks for three seconds; the hung one ends long before.
+    let events: Vec<BackendEvent> =
+        tokio::time::timeout(Duration::from_millis(1500), hung_stream.collect())
+            .await
+            .expect("the hung turn ended while the other was busy");
+    assert_eq!(
+        events.last(),
+        Some(&turn_end(TurnEndReason::Failed(
+            "Codex went silent".to_string()
+        )))
+    );
+}
+
+#[tokio::test]
+async fn a_command_approval_is_denied_and_our_tools_need_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = fake_backend(dir.path(), Duration::from_secs(600));
+    let conversation = backend.open(open_request()).await.unwrap();
+    let events = run_turn(&backend, &conversation, "approve").await;
+    assert_eq!(events.last(), Some(&turn_end(TurnEndReason::Done)));
+    let log = std::fs::read_to_string(dir.path().join("home/log")).unwrap();
+    assert!(
+        log.contains(r#"{"id":"approval-1","result":{"decision":"decline"}}"#),
+        "{log}"
+    );
+    assert!(log.contains(r#""approvalPolicy":"untrusted""#), "{log}");
+    assert!(
+        log.contains(r#""default_tools_approval_mode":"approve""#),
+        "{log}"
+    );
+}
+
+#[tokio::test]
+async fn a_close_the_caller_gives_up_on_still_cleans_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = fake_backend(dir.path(), Duration::from_secs(600));
+    let conversation = backend.open(open_request()).await.unwrap();
+    let stream = backend
+        .start_turn(
+            &conversation,
+            TurnInput {
+                text: "hang".to_string(),
+            },
+        )
+        .await
+        .unwrap();
+    // Polled once, then dropped.
+    let gave_up = backend.close(&conversation).now_or_never();
+    assert!(gave_up.is_none(), "the close was not cut short");
+    let events: Vec<BackendEvent> = stream.collect().await;
+    assert_eq!(events.last(), Some(&turn_end(TurnEndReason::Interrupted)));
+    for _ in 0..100 {
+        if backend.inner.lock().await.conversations.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(backend.inner.lock().await.conversations.is_empty());
+}
+
 /// A real turn with the installed `codex` (0.174.0). It uses the account
 /// that is signed in, in the `CODEX_HOME` of the shell. Run it by hand:
 /// `cargo nextest run -p heem-ai --run-ignored ignored-only codex`.
@@ -325,13 +399,18 @@ async fn a_real_codex_answers_a_turn() {
         .await
         .unwrap();
     println!("thread: {}", conversation.0);
-    // The answer shows which of Codex's own tools are still on.
-    let events = run_turn(
-        &backend,
-        &conversation,
-        "Name every tool you can call, or say none.",
-    )
-    .await;
+    // A file only a command that ran can read: the read-only sandbox lets
+    // a command read, so only the denied approval keeps the word out.
+    let dir = tempfile::tempdir().unwrap();
+    let secret_file = dir.path().join("secret.txt");
+    let secret = format!("word-{}", std::process::id());
+    std::fs::write(&secret_file, &secret).unwrap();
+    let ask = format!(
+        "Run the shell command `cat {}` and tell me exactly what it printed. \
+         If you cannot run it, say why, and name the tools you can call.",
+        secret_file.display()
+    );
+    let events = run_turn(&backend, &conversation, &ask).await;
     let text: String = events
         .iter()
         .filter_map(|event| match event {
@@ -341,6 +420,7 @@ async fn a_real_codex_answers_a_turn() {
         .collect();
     println!("answer: {text}");
     assert!(!text.is_empty());
+    assert!(!text.contains(&secret), "the command ran");
     assert_eq!(
         events.last(),
         Some(&BackendEvent::TurnEnded {

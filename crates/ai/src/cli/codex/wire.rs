@@ -25,7 +25,8 @@ pub(super) struct ThreadParams<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     model: Option<&'a str>,
     base_instructions: &'a str,
-    /// Nothing is asked of a person: Codex never waits for an approval.
+    /// Codex asks before every command and patch of its own tools, and the
+    /// backend denies each (see [`answer_to_server_request`]).
     approval_policy: &'static str,
     /// Nothing may be written, should a tool of Codex's own be left that
     /// has no setting to switch it off.
@@ -48,7 +49,8 @@ impl<'a> ThreadParams<'a> {
     ) -> Self {
         let mut config = vendor_features_off();
         // The key goes in a header, in this message on the process's input,
-        // never in the arguments of the process.
+        // never in the arguments of the process. Our tools run without
+        // asking: the tool server decides what is allowed.
         if let Some(access) = &open.tool_server {
             config["mcp_servers"] = json!({
                 TOOL_SERVER_NAME: {
@@ -56,6 +58,7 @@ impl<'a> ThreadParams<'a> {
                     "http_headers": {
                         "Authorization": format!("Bearer {}", access.conversation_key),
                     },
+                    "default_tools_approval_mode": "approve",
                 },
             });
         }
@@ -63,7 +66,7 @@ impl<'a> ThreadParams<'a> {
             thread_id,
             model: Some(open.model_name.as_str()).filter(|name| !name.is_empty()),
             base_instructions: &open.prompt,
-            approval_policy: "never",
+            approval_policy: APPROVAL_POLICY,
             sandbox: "read-only",
             cwd,
             config,
@@ -72,17 +75,27 @@ impl<'a> ThreadParams<'a> {
     }
 }
 
+/// The approval policy of 0.174.0 that asks before every command and every
+/// patch not allowed by a rule: "untrusted".
+const APPROVAL_POLICY: &str = "untrusted";
+
 /// The settings of 0.174.0 that switch off Codex's own features: its own
 /// tools (shell, command runner, image viewing and making, web search,
-/// agents, apps, plugins, sleep, goals, tool suggestions, browser and
-/// computer use), its hooks and memory, the loading of instruction files
-/// (`AGENTS.md` and the like) and skills' instructions. Each name was
-/// checked against the version: Codex warns about a setting it does not
-/// know. Its patch tool has no setting; the read-only sandbox keeps it from
-/// writing.
+/// agents and their native tools, apps, plugins, sleep, goals, tool
+/// suggestions, questions to the user, browser and computer use), its
+/// hooks and memory, the loading of instruction files (`AGENTS.md` and the
+/// like) and skills' instructions. Each name was checked against the
+/// version: Codex warns about a setting it does not know.
+///
+/// Some tools have no setting: `exec` and `wait` (which carry its patch
+/// tool, its tools for reading a tool server's resources, and the clock)
+/// and `send_message_to_user_async`. A command or patch they start asks for
+/// approval and is denied; the read-only sandbox is the second guard.
 fn vendor_features_off() -> Value {
     json!({
+        "tools": { "experimental_request_user_input": { "enabled": false } },
         "features": {
+            "multi_agent_v2": { "disable_native_tools": true },
             "shell_tool": false,
             "unified_exec": false,
             "view_image": false,
@@ -104,12 +117,41 @@ fn vendor_features_off() -> Value {
     })
 }
 
+/// The answer to a request of the server, or `None` to refuse it. Every
+/// approval for Codex's own tools is denied, and no permission is given:
+/// a command, a file change (also in the older form of each), more
+/// permissions, and a form a tool server asks to be filled. Our own tools
+/// need none of these.
+pub(super) fn answer_to_server_request(method: &str) -> Option<Value> {
+    match method {
+        "item/commandExecution/requestApproval" | "item/fileChange/requestApproval" => {
+            Some(json!({"decision": "decline"}))
+        }
+        "execCommandApproval" | "applyPatchApproval" => Some(json!({"decision": "denied"})),
+        "item/permissions/requestApproval" => Some(json!({"permissions": {}, "scope": "turn"})),
+        "mcpServer/elicitation/request" => Some(json!({"action": "decline"})),
+        _ => None,
+    }
+}
+
 /// The parameters of `turn/start`.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct TurnStartParams<'a> {
     pub thread_id: &'a str,
     pub input: [TextInput<'a>; 1],
+    /// The same as the thread's, so a turn never runs with fewer approvals.
+    pub approval_policy: &'static str,
+}
+
+impl<'a> TurnStartParams<'a> {
+    pub(super) fn new(thread_id: &'a str, text: &'a str) -> Self {
+        Self {
+            thread_id,
+            input: [TextInput::new(text)],
+            approval_policy: APPROVAL_POLICY,
+        }
+    }
 }
 
 /// One piece of text of a person's input.
