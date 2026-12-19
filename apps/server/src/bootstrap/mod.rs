@@ -55,6 +55,11 @@ pub struct ServerConfig {
     pub admin_dir: Option<PathBuf>,
     /// Tools added at start-up, besides the modules' tools. Used by tests.
     pub extra_tools: Vec<Arc<dyn Tool>>,
+    /// The address of the releases list (a GitHub releases page as JSON). Update
+    /// checking is on only when this and `update_public_key` are both set.
+    pub update_releases_url: Option<String>,
+    /// The minisign public key (base64) the releases are signed with.
+    pub update_public_key: Option<String>,
 }
 
 impl fmt::Debug for ServerConfig {
@@ -66,6 +71,7 @@ impl fmt::Debug for ServerConfig {
             .field("announce_on_mdns", &self.announce_on_mdns)
             .field("admin_dir", &self.admin_dir)
             .field("extra_tools", &self.extra_tools.len())
+            .field("update_releases_url", &self.update_releases_url)
             .finish()
     }
 }
@@ -81,6 +87,8 @@ impl ServerConfig {
             announce_on_mdns: true,
             admin_dir: None,
             extra_tools: Vec::new(),
+            update_releases_url: None,
+            update_public_key: None,
         }
     }
 }
@@ -226,6 +234,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         voice::spawn_summoning_ticks(state.clone()),
         spawn_approval_reminder_ticks(state.clone()),
         spawn_clipboard_expiry(state.clone()),
+        spawn_update_check(state.clone()),
         speech_reloads,
     ];
     complete_owed_approval_follow_ups(&state).await;
@@ -320,6 +329,15 @@ fn spawn_notification_ticks(state: AppState) -> JoinHandle<()> {
             }
             settle_ignored_approvals_of_stopped_conversations(&state).await;
             complete_owed_approval_follow_ups(&state).await;
+        }
+    })
+}
+
+/// Once at start: look for a newer release, when update checking is on.
+fn spawn_update_check(state: AppState) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        if let Err(error) = state.update.check().await {
+            tracing::error!("cannot check for an update: {error}");
         }
     })
 }

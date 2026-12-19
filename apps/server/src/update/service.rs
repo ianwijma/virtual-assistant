@@ -1,0 +1,325 @@
+//! The update service: the check, the notices and the accepted install.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use heem_core::ports::PortError;
+use heem_core::ports::permission::{Actor, Role};
+use heem_protocol::notifications::{
+    NotificationActed, NotificationAction, NotificationId, NotificationKind, NotificationOwner,
+};
+use heem_protocol::permission::PermissionDenied;
+use heem_protocol::update::{DatabaseCopies, DatabaseCopiesList};
+use heem_protocol::{Envelope, Message, MessageIds};
+
+use super::copies::list_copies;
+use super::releases::{Release, ReleaseFeed};
+use super::running_version;
+use super::signature::verify_archive;
+use super::store::UpdateStateStore;
+use super::version::Version;
+use crate::connection::{ConnectionId, Registry};
+use crate::identity::Identity;
+use crate::notifications::NotificationService;
+
+/// Puts a verified release in place and makes the server run it. The real one
+/// unpacks the archive, makes a database copy and asks the supervisor to start
+/// the new program.
+#[async_trait::async_trait]
+pub trait Installer: Send + Sync {
+    /// Install `version` from the bytes of its `.tar.gz`, which are verified.
+    async fn apply(&self, version: &str, archive_bytes: Vec<u8>) -> Result<(), PortError>;
+}
+
+/// The handlers of the update messages and the update notices.
+pub struct UpdateService {
+    releases_url: Option<String>,
+    public_key: Option<String>,
+    http: reqwest::Client,
+    store: Arc<dyn UpdateStateStore>,
+    notifications: Arc<NotificationService>,
+    identity: Identity,
+    registry: Arc<Registry>,
+    data_dir: PathBuf,
+    installer: OnceLock<Arc<dyn Installer>>,
+    ids: Mutex<MessageIds>,
+    /// Held while the check posts notices, so two checks do not post twice.
+    check_lock: tokio::sync::Mutex<()>,
+    /// The version an accept is working on. One at a time.
+    accepting: Mutex<Option<String>>,
+}
+
+impl UpdateService {
+    pub fn new(
+        releases_url: Option<String>,
+        public_key: Option<String>,
+        store: Arc<dyn UpdateStateStore>,
+        notifications: Arc<NotificationService>,
+        identity: Identity,
+        registry: Arc<Registry>,
+        data_dir: PathBuf,
+    ) -> Self {
+        Self {
+            releases_url,
+            public_key,
+            http: reqwest::Client::builder()
+                .user_agent("heem-server")
+                .build()
+                .unwrap_or_default(),
+            store,
+            notifications,
+            identity,
+            registry,
+            data_dir,
+            installer: OnceLock::new(),
+            ids: Mutex::new(MessageIds::new()),
+            check_lock: tokio::sync::Mutex::new(()),
+            accepting: Mutex::new(None),
+        }
+    }
+
+    /// Say how a verified release is installed. Set once.
+    pub fn set_installer(&self, installer: Arc<dyn Installer>) {
+        if self.installer.set(installer).is_err() {
+            tracing::warn!("the installer was already set");
+        }
+    }
+
+    /// Whether update checking is on: the releases address and the public key are both set.
+    pub fn is_enabled(&self) -> bool {
+        self.releases_url.is_some() && self.public_key.is_some()
+    }
+
+    fn feed(&self) -> Result<ReleaseFeed, PortError> {
+        let url = self
+            .releases_url
+            .clone()
+            .ok_or_else(|| PortError::other("update checking is off"))?;
+        Ok(ReleaseFeed::new(self.http.clone(), url))
+    }
+
+    /// Look for a newer release and tell every admin. A version that was
+    /// skipped, or that an admin already has a notice for, is not announced again.
+    pub async fn check(&self) -> Result<(), PortError> {
+        if !self.is_enabled() {
+            return Ok(());
+        }
+        let _held = self.check_lock.lock().await;
+        let Some(newest) = self.feed()?.newest().await? else {
+            return Ok(());
+        };
+        let version_text = newest.version.to_string();
+        let running = Version::parse(&running_version());
+        if running.is_some_and(|running| newest.version <= running) {
+            return Ok(());
+        }
+        if self.store.ignored_version().as_deref() == Some(version_text.as_str()) {
+            return Ok(());
+        }
+        let announced = self.notice_ids_of(&version_text);
+        let admins =
+            self.identity.list_people()?.into_iter().filter(|person| {
+                person.role == heem_protocol::people::Role::Admin && !person.removed
+            });
+        for admin in admins {
+            let owner = NotificationOwner::Person {
+                person: admin.id.clone(),
+            };
+            let has_notice = announced.iter().any(|id| {
+                self.notifications
+                    .notification(id)
+                    .is_some_and(|notice| notice.owner == owner)
+            });
+            if has_notice {
+                continue;
+            }
+            let id = self.notifications.post_update_notice(
+                admin.id,
+                &format!("Heem {version_text} is ready"),
+                &format!(
+                    "Accept to install it, or skip this version. You run {}.",
+                    running_version()
+                ),
+            );
+            self.store.link_notice(&id, &version_text);
+        }
+        Ok(())
+    }
+
+    /// The update notices of a version, in any state.
+    fn notice_ids_of(&self, version: &str) -> Vec<NotificationId> {
+        self.notifications
+            .ids_where(|n| n.kind == NotificationKind::UpdateNotice)
+            .into_iter()
+            .filter(|id| self.store.notice_version(id).as_deref() == Some(version))
+            .collect()
+    }
+
+    /// Skip the version a notice offers, and look again for a newer one.
+    async fn skip(&self, notification_id: &NotificationId) -> Result<(), PortError> {
+        let Some(version) = self.store.notice_version(notification_id) else {
+            return Ok(());
+        };
+        self.store.set_ignored_version(&version);
+        self.settle_notices(&version, "Skipped");
+        self.check().await
+    }
+
+    /// Download, verify and install the version a notice offers. Done in the
+    /// background: the caller is not kept waiting for the download. A failure
+    /// is told to the admin who accepted.
+    fn accept(
+        self: &Arc<Self>,
+        notification_id: &NotificationId,
+        accepted_by: Option<heem_protocol::ids::PersonId>,
+    ) {
+        let Some(version) = self.store.notice_version(notification_id) else {
+            return;
+        };
+        {
+            let mut accepting = self.accepting.lock().unwrap();
+            if accepting.is_some() {
+                tracing::warn!("an update is already being installed");
+                return;
+            }
+            *accepting = Some(version.clone());
+        }
+        let service = self.clone();
+        tokio::spawn(async move {
+            let result = service.download_and_install(&version).await;
+            *service.accepting.lock().unwrap() = None;
+            if let Err(error) = result {
+                tracing::error!("cannot install {version}: {error}");
+                if let Some(person) = accepted_by {
+                    service.notifications.post_to_person_from(
+                        person,
+                        "update",
+                        &format!("Heem {version} could not be installed"),
+                        &error.to_string(),
+                    );
+                }
+            }
+        });
+    }
+
+    async fn download_and_install(&self, version: &str) -> Result<(), PortError> {
+        let installer = self
+            .installer
+            .get()
+            .ok_or_else(|| PortError::other("this server cannot install updates"))?;
+        let public_key = self
+            .public_key
+            .as_deref()
+            .ok_or_else(|| PortError::other("update checking is off"))?;
+        let feed = self.feed()?;
+        let Release {
+            archive_url,
+            signature_url,
+            ..
+        } = feed
+            .release_of(version)
+            .await?
+            .ok_or_else(|| PortError::other(format!("release {version} is not on the list")))?;
+        let archive_bytes = feed.download(&archive_url).await?;
+        let signature_bytes = feed.download(&signature_url).await?;
+        let signature_text = String::from_utf8(signature_bytes)
+            .map_err(|_| PortError::other("the release signature is not text"))?;
+        verify_archive(public_key, &archive_bytes, &signature_text)?;
+        self.settle_notices(version, "Accepted");
+        installer.apply(version, archive_bytes).await
+    }
+
+    /// Settle every notice of a version, so no admin answers it again.
+    fn settle_notices(&self, version: &str, outcome: &str) {
+        for id in self.notice_ids_of(version) {
+            if let Err(error) = self.notifications.settle_item(&id, outcome, false) {
+                tracing::warn!("cannot settle an update notice: {error}");
+            }
+        }
+    }
+
+    /// An action on an update notice. Returns false when the message is not
+    /// an accept or a skip on an update notice, so the notification service
+    /// handles it (and refuses what it cannot do).
+    pub async fn act(
+        self: &Arc<Self>,
+        actor: &Actor,
+        connection: ConnectionId,
+        envelope: &Envelope,
+    ) -> Result<bool, PortError> {
+        let Some(Ok(acted)) = envelope.decode::<NotificationActed>() else {
+            return Ok(false);
+        };
+        if !matches!(
+            acted.action,
+            NotificationAction::Accept | NotificationAction::SkipVersion
+        ) || self.store.notice_version(&acted.notification_id).is_none()
+        {
+            return Ok(false);
+        }
+        let open = self
+            .notifications
+            .notification(&acted.notification_id)
+            .is_some_and(|notice| notice.section != heem_protocol::notifications::Section::Settled);
+        if actor.role != Some(Role::Admin) || !open {
+            self.deny(
+                connection,
+                envelope,
+                "only an admin may answer an open update notice",
+            );
+            return Ok(true);
+        }
+        match acted.action {
+            NotificationAction::Accept => self.accept(&acted.notification_id, actor.person.clone()),
+            _ => self.skip(&acted.notification_id).await?,
+        }
+        Ok(true)
+    }
+
+    /// The update messages of an admin. Returns true when it handled the message.
+    pub async fn handle(
+        &self,
+        actor: &Actor,
+        connection: ConnectionId,
+        envelope: &Envelope,
+    ) -> Result<bool, PortError> {
+        if envelope.kind != DatabaseCopiesList::TYPE {
+            return Ok(false);
+        }
+        if actor.role != Some(Role::Admin) {
+            self.deny(connection, envelope, "only an admin may manage updates");
+            return Ok(true);
+        }
+        if envelope
+            .decode::<DatabaseCopiesList>()
+            .is_none_or(|m| m.is_err())
+        {
+            return Ok(true);
+        }
+        self.reply(
+            connection,
+            envelope,
+            &DatabaseCopies {
+                copies: list_copies(&self.data_dir),
+            },
+        );
+        Ok(true)
+    }
+
+    fn deny(&self, connection: ConnectionId, envelope: &Envelope, reason: &str) {
+        self.reply(
+            connection,
+            envelope,
+            &PermissionDenied {
+                reason: reason.to_string(),
+            },
+        );
+    }
+
+    fn reply<M: Message>(&self, connection: ConnectionId, envelope: &Envelope, message: &M) {
+        let id = self.ids.lock().unwrap().next();
+        if let Ok(reply) = Envelope::reply(id, envelope.id, message) {
+            self.registry.send_to_connection(connection, reply);
+        }
+    }
+}

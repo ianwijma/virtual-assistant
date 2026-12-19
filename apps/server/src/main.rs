@@ -13,10 +13,14 @@ const DEFAULT_DATA_DIR: &str = "/var/lib/heem";
 /// Read the options: `--data-dir`, `--admin-dir`, `--https-port` and
 /// `--http-port`. The data folder can also come from the `HEEM_DATA_DIR`
 /// environment variable, and the admin panel's folder from `HEEM_ADMIN_DIR`.
+/// Update checking is on when `HEEM_UPDATE_RELEASES_URL` and
+/// `HEEM_UPDATE_PUBLIC_KEY` are both set.
 fn read_config(
     mut arguments: impl Iterator<Item = String>,
     data_dir_from_environment: Option<String>,
     admin_dir_from_environment: Option<String>,
+    update_releases_url: Option<String>,
+    update_public_key: Option<String>,
 ) -> Result<ServerConfig, String> {
     let mut data_dir = data_dir_from_environment.map(PathBuf::from);
     let mut admin_dir = admin_dir_from_environment.map(PathBuf::from);
@@ -48,6 +52,8 @@ fn read_config(
     config.https_port = https_port;
     config.http_port = http_port;
     config.admin_dir = admin_dir;
+    config.update_releases_url = update_releases_url;
+    config.update_public_key = update_public_key;
     Ok(config)
 }
 
@@ -67,6 +73,8 @@ async fn main() {
         std::env::args().skip(1),
         std::env::var("HEEM_DATA_DIR").ok(),
         std::env::var("HEEM_ADMIN_DIR").ok(),
+        std::env::var("HEEM_UPDATE_RELEASES_URL").ok(),
+        std::env::var("HEEM_UPDATE_PUBLIC_KEY").ok(),
     ) {
         Ok(config) => config,
         Err(error) => {
