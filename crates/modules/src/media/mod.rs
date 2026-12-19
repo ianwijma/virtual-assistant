@@ -114,7 +114,12 @@ impl Tool for FindMedia {
                     with_screen,
                 },
             )
-            .await?;
+            .await
+            .map_err(|error| {
+                // The detail may name a server address. The model gets a fixed text.
+                tracing::warn!(?error, "media.find failed");
+                PortError::other("the media source could not be searched")
+            })?;
         if find_kind != MediaFindKind::Album {
             found.items.truncate(MAX_ITEMS);
         }
@@ -123,6 +128,11 @@ impl Tool for FindMedia {
 
     fn fits_device(&self, capabilities: &Capabilities) -> bool {
         capabilities.media
+    }
+
+    /// Titles and names come from a media server, outside the house.
+    fn result_comes_from_outside(&self) -> bool {
+        true
     }
 }
 
@@ -138,7 +148,7 @@ mod tests {
     use heem_core::ports::media::MediaItem;
     use heem_core::ports::permission::{Actor, Role};
     use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
-    use heem_protocol::media::{MediaPlayback, MediaSourceKind};
+    use heem_protocol::media::MediaSourceKind;
 
     use super::*;
 
@@ -166,9 +176,6 @@ mod tests {
                     album_name: None,
                     duration_seconds: Some(180),
                     cover_url: None,
-                    playback: MediaPlayback::Stream {
-                        stream_url: format!("/media/stream/{number}"),
-                    },
                 })
                 .collect();
             Ok(MediaFound {
@@ -221,6 +228,29 @@ mod tests {
 
         assert!(result["items"].as_array().unwrap().is_empty());
         assert!(library.requests.lock().unwrap().is_empty());
+    }
+
+    struct FailingLibrary;
+
+    #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+    #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+    impl MediaLibrary for FailingLibrary {
+        async fn find(
+            &self,
+            _ctx: &ToolContext,
+            _request: MediaSearch,
+        ) -> Result<MediaFound, PortError> {
+            Err(PortError::other("GET http://nas/rest?p=secret failed"))
+        }
+    }
+
+    #[test]
+    fn a_library_error_reaches_the_model_as_a_fixed_text() {
+        let tool = FindMedia::new(Arc::new(FailingLibrary));
+        let error =
+            block_on(tool.call(&context(true, false), json!({ "query": "blue" }))).unwrap_err();
+        assert_eq!(error.message, "the media source could not be searched");
+        assert!(tool.result_comes_from_outside());
     }
 
     #[test]
