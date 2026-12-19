@@ -86,9 +86,11 @@ async fn an_enrolled_voice_is_known_after_a_restart() {
         .save_enrolment(
             &person,
             attempt,
+            None,
             Vec::new(),
             voiceprint.clone(),
             Timestamp(1),
+            false,
         )
         .unwrap();
     assert!(kept);

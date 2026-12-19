@@ -251,6 +251,80 @@ async fn deleting_while_enrolling_keeps_nothing() {
     assert!(store.voiceprint(&person("ana")).unwrap().is_none());
 }
 
+/// A matcher that, once switched on, holds an enrolment until it is released.
+struct HoldingMatcher {
+    holding: std::sync::atomic::AtomicBool,
+    entered: tokio::sync::Notify,
+    release: tokio::sync::Notify,
+}
+
+#[async_trait]
+impl SpeakerMatcher for HoldingMatcher {
+    async fn enrol(
+        &self,
+        person: &PersonId,
+        recordings: Vec<Vec<AudioFrame>>,
+    ) -> Result<Voiceprint, PortError> {
+        if self.holding.load(std::sync::atomic::Ordering::SeqCst) {
+            self.entered.notify_one();
+            self.release.notified().await;
+        }
+        FirstSampleMatcher.enrol(person, recordings).await
+    }
+
+    async fn identify(
+        &self,
+        utterance: &[AudioFrame],
+        enrolled: &[Voiceprint],
+        strictness: f32,
+    ) -> Result<SpeakerMatch, PortError> {
+        FirstSampleMatcher
+            .identify(utterance, enrolled, strictness)
+            .await
+    }
+}
+
+#[tokio::test]
+async fn a_refused_submit_does_not_supersede_one_being_made() {
+    let store = memory_store();
+    let matcher = Arc::new(HoldingMatcher {
+        holding: std::sync::atomic::AtomicBool::new(false),
+        entered: tokio::sync::Notify::new(),
+        release: tokio::sync::Notify::new(),
+    });
+    let enrolment = Arc::new(Enrolment::new(store.clone(), matcher.clone()));
+    let enrol = |value: i16, wake_word_count: usize| {
+        let enrolment = enrolment.clone();
+        async move {
+            enrolment
+                .enrol(
+                    &person("ana"),
+                    &wake_words(),
+                    recordings_of(value, "heem", wake_word_count),
+                    EnrolmentRequirements::default(),
+                    Timestamp(1),
+                )
+                .await
+        }
+    };
+    enrol(100, 5).await.unwrap();
+
+    matcher
+        .holding
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let valid = tokio::spawn(enrol(200, 5));
+    matcher.entered.notified().await;
+    // Meanwhile a submit with too few recordings is refused.
+    assert!(matches!(
+        enrol(300, 1).await,
+        Err(EnrolmentError::TooFewWakeWordRecordings { .. })
+    ));
+    matcher.release.notify_one();
+    valid.await.unwrap().unwrap();
+    let kept = store.voiceprint(&person("ana")).unwrap().unwrap();
+    assert_eq!(kept.data, 200_i16.to_le_bytes().to_vec());
+}
+
 #[tokio::test]
 async fn remade_voiceprints_come_from_kept_recordings() {
     let (enrolment, store) = service();
@@ -265,16 +339,22 @@ async fn remade_voiceprints_come_from_kept_recordings() {
         .await
         .unwrap();
     let attempt = store.begin_enrolment(&person("ana")).unwrap();
+    let based_on = store
+        .recordings_with_version(&person("ana"))
+        .unwrap()
+        .map(|(version, _)| version);
     store
         .save_enrolment(
             &person("ana"),
             attempt,
+            based_on,
             recordings_of(100, "heem", 5),
             Voiceprint {
                 person: person("ana"),
                 data: vec![0],
             },
             Timestamp(1),
+            false,
         )
         .unwrap();
     enrolment.remake_voiceprints().await.unwrap();
@@ -321,9 +401,11 @@ fn stale_voiceprint_is_not_saved_after_delete_or_new_enrolment() {
         .save_enrolment(
             &ana,
             attempt,
+            None,
             recordings_of(100, "heem", 5),
             voiceprint.clone(),
             Timestamp(1),
+            false,
         )
         .unwrap();
     let (version, _) = store.recordings_with_version(&ana).unwrap().unwrap();
@@ -340,9 +422,11 @@ fn stale_voiceprint_is_not_saved_after_delete_or_new_enrolment() {
         .save_enrolment(
             &ana,
             attempt,
+            None,
             recordings_of(100, "heem", 5),
             voiceprint.clone(),
             Timestamp(1),
+            false,
         )
         .unwrap();
     assert!(

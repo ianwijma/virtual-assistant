@@ -24,10 +24,10 @@ use heem_protocol::ids::PersonId;
 use heem_server::bootstrap::VoiceEngines;
 use heem_voice::stream::LoudnessGate;
 
-/// A matcher whose voiceprint is the first sample of the first clip. It notes how many
-/// clips each enrolment got.
+/// A matcher whose voiceprint is the first sample of the first clip. It notes the first
+/// sample of every clip each enrolment got.
 struct CountingMatcher {
-    clips_per_enrolment: Arc<Mutex<Vec<usize>>>,
+    samples_per_enrolment: Arc<Mutex<Vec<Vec<i16>>>>,
 }
 
 #[async_trait]
@@ -37,10 +37,10 @@ impl SpeakerMatcher for CountingMatcher {
         person: &PersonId,
         recordings: Vec<Vec<AudioFrame>>,
     ) -> Result<Voiceprint, PortError> {
-        self.clips_per_enrolment
+        self.samples_per_enrolment
             .lock()
             .unwrap()
-            .push(recordings.len());
+            .push(recordings.iter().map(|clip| clip[0].samples[0]).collect());
         Ok(Voiceprint {
             person: person.clone(),
             data: recordings[0][0].samples[0].to_le_bytes().to_vec(),
@@ -89,29 +89,55 @@ fn draft(wake_phrases: &[&str]) -> AssistantDraft {
     }
 }
 
-fn sound() -> Vec<AudioFrame> {
+/// The first recording of the voice has this sample: the voiceprint of the test matcher.
+const FIRST_SAMPLE: i16 = 1000;
+
+fn sound(sample: i16) -> Vec<AudioFrame> {
     vec![AudioFrame {
-        samples: vec![1000; FRAME_SAMPLES],
+        samples: vec![sample; FRAME_SAMPLES],
     }]
 }
 
-fn wake_word_recordings(phrase: &str, count: usize) -> Vec<EnrolmentRecording> {
-    (0..count)
-        .map(|_| EnrolmentRecording {
-            kind: RecordingKind::WakeWord {
-                phrase: phrase.to_string(),
-            },
-            frames: sound(),
-        })
-        .collect()
+/// Makes recordings that each have a sample of their own.
+struct Recorder {
+    next_sample: i16,
 }
 
-fn sentence_recordings() -> Vec<EnrolmentRecording> {
-    (0..5)
-        .map(|index| EnrolmentRecording {
-            kind: RecordingKind::Sentence { index },
-            frames: sound(),
-        })
+impl Recorder {
+    fn new() -> Self {
+        Self {
+            next_sample: FIRST_SAMPLE,
+        }
+    }
+
+    fn recording(&mut self, kind: RecordingKind) -> EnrolmentRecording {
+        let frames = sound(self.next_sample);
+        self.next_sample += 1;
+        EnrolmentRecording { kind, frames }
+    }
+
+    fn wake_words(&mut self, phrase: &str, count: usize) -> Vec<EnrolmentRecording> {
+        (0..count)
+            .map(|_| {
+                self.recording(RecordingKind::WakeWord {
+                    phrase: phrase.to_string(),
+                })
+            })
+            .collect()
+    }
+
+    fn sentences(&mut self) -> Vec<EnrolmentRecording> {
+        (0..5)
+            .map(|index| self.recording(RecordingKind::Sentence { index }))
+            .collect()
+    }
+}
+
+/// The first sample of every recording, in order.
+fn samples_of(recordings: &[EnrolmentRecording]) -> Vec<i16> {
+    recordings
+        .iter()
+        .map(|recording| recording.frames[0].samples[0])
         .collect()
 }
 
@@ -139,12 +165,12 @@ async fn the_voice_state_follows_what_is_recorded() {
     let granted = admin.sign_in_personal(&sink, "admin@example.org").await;
     let person = granted.person.clone().expect("a personal device");
 
-    let clips_per_enrolment = Arc::new(Mutex::new(Vec::new()));
+    let samples_per_enrolment = Arc::new(Mutex::new(Vec::new()));
     server.state.voice.set_engines(VoiceEngines {
         speech_to_text: Arc::new(FakeSpeechToText::new("", 1)),
         text_to_speech: Arc::new(FakeTextToSpeech::new()),
         speaker_matcher: Arc::new(CountingMatcher {
-            clips_per_enrolment: clips_per_enrolment.clone(),
+            samples_per_enrolment: samples_per_enrolment.clone(),
         }),
         speech_gate: Arc::new(|| Box::new(LoudnessGate)),
     });
@@ -192,8 +218,10 @@ async fn the_voice_state_follows_what_is_recorded() {
     );
 
     // Submitting everything records the voice.
-    let mut recordings = wake_word_recordings("Hey Jeff", 5);
-    recordings.extend(sentence_recordings());
+    let mut recorder = Recorder::new();
+    let mut recordings = recorder.wake_words("Hey Jeff", 5);
+    recordings.extend(recorder.sentences());
+    let first_samples = samples_of(&recordings);
     app.send(&Submit { recordings }).await;
     app.expect::<Done>().await;
     let (state, _) = app.expect::<EnrolmentState>().await;
@@ -215,7 +243,7 @@ async fn the_voice_state_follows_what_is_recorded() {
 
     // Too few recordings of it are refused, and the old voice is still recognised.
     app.send(&Submit {
-        recordings: wake_word_recordings("Hello Jeff", 3),
+        recordings: recorder.wake_words("Hello Jeff", 3),
     })
     .await;
     let (refused, _) = app.expect::<EnrolmentRefused>().await;
@@ -224,20 +252,53 @@ async fn the_voice_state_follows_what_is_recorded() {
     assert_eq!(phrases_to_record(&state), vec!["Hello Jeff".to_string()]);
     let enrolment = server.state.voice.enrolment().unwrap();
     assert_eq!(
-        enrolment.identify(&sound(), 0.6).await,
+        enrolment.identify(&sound(FIRST_SAMPLE), 0.6).await,
         SpeakerMatch::Person(person)
     );
 
     // The new phrase alone is enough: the rest is kept, and the voiceprint is made from all.
+    let hello_jeff = recorder.wake_words("Hello Jeff", 5);
+    let hello_jeff_samples = samples_of(&hello_jeff);
     app.send(&Submit {
-        recordings: wake_word_recordings("Hello Jeff", 5),
+        recordings: hello_jeff,
     })
     .await;
     app.expect::<Done>().await;
     let (state, _) = app.expect::<EnrolmentState>().await;
     assert!(phrases_to_record(&state).is_empty());
     assert_eq!(state.recorded_since, Some(recorded_since));
-    assert_eq!(clips_per_enrolment.lock().unwrap().last(), Some(&15));
+    let mut expected: Vec<i16> = first_samples
+        .iter()
+        .chain(&hello_jeff_samples)
+        .copied()
+        .collect();
+    expected.sort_unstable();
+    let mut made_from = samples_per_enrolment
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .clone();
+    made_from.sort_unstable();
+    assert_eq!(made_from, expected);
+
+    // Recording everything again sets the date to that moment.
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    let mut again = recorder.wake_words("Hey Jeff", 5);
+    again.extend(recorder.wake_words("Hello Jeff", 5));
+    again.extend(recorder.sentences());
+    app.send(&Submit { recordings: again }).await;
+    app.expect::<Done>().await;
+    let (state, _) = app.expect::<EnrolmentState>().await;
+    assert!(state.recorded_since.expect("still recorded") > recorded_since);
+
+    // A submit without recordings is refused.
+    app.send(&Submit {
+        recordings: Vec::new(),
+    })
+    .await;
+    let (refused, _) = app.expect::<EnrolmentRefused>().await;
+    assert_eq!(refused.reason, "no recordings");
 
     drop(app);
     drop(admin);

@@ -804,6 +804,7 @@ impl Session {
         };
         let Some(enrolment) = self.state.voice.enrolment() else {
             self.refuse_enrolment(re, "voice is not available");
+            self.tell_voice_state(&person);
             return;
         };
         // The server decides which wake words must be recorded: the first spelling of
@@ -814,11 +815,13 @@ impl Session {
                 Err(error) => {
                     tracing::warn!("the wake words to record could not be read: {error}");
                     self.refuse_enrolment(re, "enrolment failed");
+                    self.tell_voice_state(&person);
                     return;
                 }
             };
         if wake_words.is_empty() {
             self.refuse_enrolment(re, "no wake word to record");
+            self.tell_voice_state(&person);
             return;
         }
         let mut recordings = Vec::new();
@@ -862,6 +865,7 @@ impl Session {
                     let reason = match error {
                         EnrolmentError::TooFewWakeWordRecordings { .. }
                         | EnrolmentError::TooFewSentenceRecordings { .. } => "too few recordings",
+                        EnrolmentError::NothingSent => "no recordings",
                         _ => "enrolment failed",
                     };
                     Envelope::reply(
@@ -998,19 +1002,24 @@ impl Session {
         match self.state.voice_store.delete_person(&person) {
             Ok(()) => {
                 self.reply(re, &WireDone {});
-                send_voice_state_to_person(
-                    &self.state.connections,
-                    &self.state.assistants,
-                    &self.state.identity,
-                    &*self.state.voice_store,
-                    &person,
-                );
+                self.tell_voice_state(&person);
             }
             Err(error) => {
                 tracing::warn!("an enrolment could not be deleted: {error}");
                 self.refuse_enrolment(re, "the voice could not be deleted");
             }
         }
+    }
+
+    /// Tell the person's apps the state of their voice.
+    fn tell_voice_state(&self, person: &PersonId) {
+        send_voice_state_to_person(
+            &self.state.connections,
+            &self.state.assistants,
+            &self.state.identity,
+            &*self.state.voice_store,
+            person,
+        );
     }
 
     /// Answer an enrolment message with a refusal.
@@ -2090,6 +2099,7 @@ impl Session {
             }
         };
         // The lock is released: now the other connections are told.
+        let was_registered = waiting.is_none();
         match waiting {
             Some(live) => {
                 if let Some(live) = live {
@@ -2103,6 +2113,15 @@ impl Session {
             None => self.state.connections.close_device(&revoke.device),
         }
         self.reply(re, &DeviceDone {});
+        if was_registered {
+            // The wake words a person records may have changed with the device.
+            crate::enrolment::send_voice_state_to_connected_people(
+                &self.state.connections,
+                &self.state.assistants,
+                &self.state.identity,
+                &*self.state.voice_store,
+            );
+        }
         Ok(())
     }
 

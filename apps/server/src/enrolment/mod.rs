@@ -27,7 +27,7 @@ pub use report::{
     SNIPPET_KEEP_MILLISECONDS, WrongMatchLog, WrongMatchLogEntry, WrongMatchNotice,
     WrongMatchReport, WrongMatchReportId,
 };
-pub use store::{DatabaseVoiceStore, EnrolmentRecording, RecordingKind, VoiceStore};
+pub use store::{DatabaseVoiceStore, EnrolmentRecording, RecordedVoice, RecordingKind, VoiceStore};
 pub use voice_state::{
     AssistantWakeWords, phrases_to_record, send_voice_state_to_connected_people,
     send_voice_state_to_person, voice_state, wake_words_of_person,
@@ -92,6 +92,8 @@ pub enum EnrolmentError {
     Store(PortError),
     /// The voice was deleted, or enrolled again, while this enrolment ran.
     Superseded,
+    /// The submit held no recording to use.
+    NothingSent,
 }
 
 impl std::fmt::Display for EnrolmentError {
@@ -111,6 +113,7 @@ impl std::fmt::Display for EnrolmentError {
             Self::Matcher(error) => write!(f, "the speaker matcher failed: {error}"),
             Self::Store(error) => write!(f, "the voice store failed: {error}"),
             Self::Superseded => write!(f, "the voice was deleted or enrolled again meanwhile"),
+            Self::NothingSent => write!(f, "no recordings were sent"),
         }
     }
 }
@@ -177,9 +180,13 @@ impl Enrolment {
     /// Enrol a person. The sent recordings are added to the kept ones: a
     /// sent recording replaces the kept ones of the same wake word or
     /// sentence. Checks the result holds enough, makes the voiceprint from all
-    /// of it, and keeps both. When the check fails, the kept voice and its
-    /// voiceprint are left as they are. `recorded_at` is the time the voice is
-    /// recorded since, when it was not recorded before.
+    /// of it, and keeps both. Nothing sent is refused. When the check fails,
+    /// the kept voice and its voiceprint are left as they are, and nothing is
+    /// begun, so a refused submit never supersedes one still being made.
+    /// `recorded_at` is the time the voice is recorded since when it was not
+    /// recorded before, or when the sent recordings cover every sentence and
+    /// every wake word (a full "Record again"). Not kept when the voice was
+    /// deleted, enrolled again, or changed meanwhile.
     pub async fn enrol(
         &self,
         person: &PersonId,
@@ -188,26 +195,48 @@ impl Enrolment {
         requirements: EnrolmentRequirements,
         recorded_at: Timestamp,
     ) -> Result<Voiceprint, EnrolmentError> {
-        // First, so a save that commits after this one is superseded by it.
-        let attempt = self
+        if recordings.is_empty() {
+            return Err(EnrolmentError::NothingSent);
+        }
+        let (based_on, kept) = match self
             .store
-            .begin_enrolment(person)
-            .map_err(EnrolmentError::Store)?;
-        let kept = self
-            .store
-            .recordings(person)
-            .map_err(EnrolmentError::Store)?;
+            .recordings_with_version(person)
+            .map_err(EnrolmentError::Store)?
+        {
+            Some((version, kept)) => (Some(version), kept),
+            None => (None, Vec::new()),
+        };
+        let restarts_date = ENROLMENT_SENTENCES.iter().all(|(index, _)| {
+            recordings
+                .iter()
+                .any(|sent| sent.kind == RecordingKind::Sentence(*index))
+        }) && wake_words.iter().all(|wake_word| {
+            recordings.iter().any(
+                |sent| matches!(&sent.kind, RecordingKind::WakeWord(word) if word == wake_word),
+            )
+        });
         let mut merged: Vec<EnrolmentRecording> = kept
             .into_iter()
             .filter(|kept| !recordings.iter().any(|sent| sent.kind == kept.kind))
             .collect();
         merged.extend(recordings);
         check_enough_recordings(wake_words, &merged, requirements)?;
+        let attempt = self
+            .store
+            .begin_enrolment(person)
+            .map_err(EnrolmentError::Store)?;
         let voiceprint = self.make_voiceprint(person, &merged).await?;
-        // Not kept when the voice was deleted or enrolled again meanwhile.
         if !self
             .store
-            .save_enrolment(person, attempt, merged, voiceprint.clone(), recorded_at)
+            .save_enrolment(
+                person,
+                attempt,
+                based_on,
+                merged,
+                voiceprint.clone(),
+                recorded_at,
+                restarts_date,
+            )
             .map_err(EnrolmentError::Store)?
         {
             return Err(EnrolmentError::Superseded);

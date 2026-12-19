@@ -86,8 +86,9 @@ pub fn voice_state(
     person: &PersonId,
     requirements: EnrolmentRequirements,
 ) -> Result<EnrolmentState, PortError> {
-    let kinds = store.recorded_kinds(person)?;
-    let count_of = |wanted: &RecordingKind| kinds.iter().filter(|kind| *kind == wanted).count();
+    let recorded = store.recorded_voice(person)?;
+    let count_of =
+        |wanted: &RecordingKind| recorded.kinds.iter().filter(|kind| *kind == wanted).count();
     let part_state = |part, kept: usize, needed: usize| VoicePartState {
         part,
         recordings_kept: kept as u32,
@@ -120,7 +121,7 @@ pub fn voice_state(
         }
     }
     Ok(EnrolmentState {
-        recorded_since: store.recorded_since(person)?,
+        recorded_since: recorded.recorded_since,
         parts,
     })
 }

@@ -27,6 +27,15 @@ pub struct EnrolmentRecording {
     pub audio: Vec<AudioFrame>,
 }
 
+/// What is kept of a person's voice, without the audio.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordedVoice {
+    /// What each kept recording is of, in the order they are kept.
+    pub kinds: Vec<RecordingKind>,
+    /// Since when the voice is recorded. `None` when it is not.
+    pub recorded_since: Option<Timestamp>,
+}
+
 /// Storage for voice recordings and voiceprints.
 pub trait VoiceStore: Send + Sync {
     /// Start an enrolment attempt for a person, before the voiceprint is
@@ -35,23 +44,27 @@ pub trait VoiceStore: Send + Sync {
     fn begin_enrolment(&self, person: &PersonId) -> Result<u64, PortError>;
     /// Keep the recordings and the voiceprint of a person together, replacing
     /// any earlier ones, in one step, but only while `attempt` is still the
-    /// person's current attempt. Returns whether they were kept. `recorded_at`
-    /// becomes the time the voice is recorded since, unless one is kept already.
+    /// person's current attempt and the kept recordings are still the ones
+    /// the new ones were merged with (`based_on` is their enrolment version, or
+    /// `None` when none were kept). Returns whether they were kept. `recorded_at`
+    /// becomes the time the voice is recorded since when `restarts_date`, or
+    /// when none is kept yet; otherwise the kept date stays.
+    #[allow(clippy::too_many_arguments)]
     fn save_enrolment(
         &self,
         person: &PersonId,
         attempt: u64,
+        based_on: Option<u64>,
         recordings: Vec<EnrolmentRecording>,
         voiceprint: Voiceprint,
         recorded_at: Timestamp,
+        restarts_date: bool,
     ) -> Result<bool, PortError>;
     /// The kept recordings of a person. Empty when there are none.
     fn recordings(&self, person: &PersonId) -> Result<Vec<EnrolmentRecording>, PortError>;
-    /// Since when a person's voice is recorded. `None` when it is not.
-    fn recorded_since(&self, person: &PersonId) -> Result<Option<Timestamp>, PortError>;
-    /// What each kept recording of a person is of, in the order they are kept,
-    /// without reading the audio.
-    fn recorded_kinds(&self, person: &PersonId) -> Result<Vec<RecordingKind>, PortError>;
+    /// What is kept of a person's voice, without reading the audio, read in one
+    /// step so the kinds and the date agree.
+    fn recorded_voice(&self, person: &PersonId) -> Result<RecordedVoice, PortError>;
     /// The kept recordings of a person with their enrolment version. The
     /// version changes on every `save_enrolment`. `None` when there are none.
     fn recordings_with_version(
@@ -137,13 +150,16 @@ impl VoiceStore for DatabaseVoiceStore {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn save_enrolment(
         &self,
         person: &PersonId,
         attempt: u64,
+        based_on: Option<u64>,
         recordings: Vec<EnrolmentRecording>,
         voiceprint: Voiceprint,
         recorded_at: Timestamp,
+        restarts_date: bool,
     ) -> Result<bool, PortError> {
         let encoded: Vec<_> = recordings
             .iter()
@@ -157,6 +173,15 @@ impl VoiceStore for DatabaseVoiceStore {
                 |row| row.get(0),
             )?;
             if current != Some(attempt as i64) {
+                return Ok(false);
+            }
+            // The kept recordings must still be the ones the new ones were merged with.
+            let kept_version: Option<i64> = tx.query_row(
+                "SELECT MAX(attempt_number) FROM voice_recordings WHERE person_id = ?1",
+                params![person.0],
+                |row| row.get(0),
+            )?;
+            if kept_version != based_on.map(|version| version as i64) {
                 return Ok(false);
             }
             tx.execute(
@@ -187,10 +212,12 @@ impl VoiceStore for DatabaseVoiceStore {
                 "INSERT OR REPLACE INTO voiceprints (person_id, voiceprint_bytes) VALUES (?1, ?2)",
                 params![person.0, voiceprint.data],
             )?;
-            tx.execute(
-                "INSERT OR IGNORE INTO recorded_voices (person_id, recorded_since) VALUES (?1, ?2)",
-                params![person.0, recorded_at.0],
-            )?;
+            let write_date = if restarts_date {
+                "INSERT OR REPLACE INTO recorded_voices (person_id, recorded_since) VALUES (?1, ?2)"
+            } else {
+                "INSERT OR IGNORE INTO recorded_voices (person_id, recorded_since) VALUES (?1, ?2)"
+            };
+            tx.execute(write_date, params![person.0, recorded_at.0])?;
             tx.execute(
                 "DELETE FROM voice_enrolment_attempts WHERE person_id = ?1 AND attempt_number < ?2",
                 params![person.0, attempt as i64],
@@ -207,35 +234,40 @@ impl VoiceStore for DatabaseVoiceStore {
             .unwrap_or_default())
     }
 
-    fn recorded_since(&self, person: &PersonId) -> Result<Option<Timestamp>, PortError> {
-        self.db.with(|conn| {
-            conn.query_row(
-                "SELECT recorded_since FROM recorded_voices WHERE person_id = ?1",
-                params![person.0],
-                |row| row.get::<_, i64>(0),
-            )
-            .optional()
-            .map(|since| since.map(Timestamp))
-        })
-    }
-
-    fn recorded_kinds(&self, person: &PersonId) -> Result<Vec<RecordingKind>, PortError> {
-        let rows: Vec<(Option<String>, Option<i64>)> = self.db.with(|conn| {
-            let mut statement = conn.prepare(
-                "SELECT wake_word, sentence_id
-                 FROM voice_recordings WHERE person_id = ?1 ORDER BY recording_position",
-            )?;
-            statement
-                .query_map(params![person.0], |row| Ok((row.get(0)?, row.get(1)?)))?
-                .collect()
+    fn recorded_voice(&self, person: &PersonId) -> Result<RecordedVoice, PortError> {
+        type Row = (Option<String>, Option<i64>);
+        let (rows, recorded_since): (Vec<Row>, Option<i64>) = self.db.with(|conn| {
+            let tx = conn.transaction()?;
+            let rows = {
+                let mut statement = tx.prepare(
+                    "SELECT wake_word, sentence_id
+                     FROM voice_recordings WHERE person_id = ?1 ORDER BY recording_position",
+                )?;
+                statement
+                    .query_map(params![person.0], |row| Ok((row.get(0)?, row.get(1)?)))?
+                    .collect::<rusqlite::Result<Vec<Row>>>()?
+            };
+            let recorded_since = tx
+                .query_row(
+                    "SELECT recorded_since FROM recorded_voices WHERE person_id = ?1",
+                    params![person.0],
+                    |row| row.get::<_, i64>(0),
+                )
+                .optional()?;
+            Ok((rows, recorded_since))
         })?;
-        rows.into_iter()
+        let kinds = rows
+            .into_iter()
             .map(|row| match row {
                 (Some(word), _) => Ok(RecordingKind::WakeWord(word)),
                 (None, Some(id)) => Ok(RecordingKind::Sentence(id as u32)),
                 (None, None) => Err(PortError::other("stored recording has no kind")),
             })
-            .collect()
+            .collect::<Result<_, PortError>>()?;
+        Ok(RecordedVoice {
+            kinds,
+            recorded_since: recorded_since.map(Timestamp),
+        })
     }
 
     fn recordings_with_version(
