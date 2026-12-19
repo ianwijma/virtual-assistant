@@ -3,8 +3,8 @@
 //! the Speech page. Only an admin may ask. `connection` hands every
 //! `models.*` message to [`Models::handle`].
 //!
-//! A model counts as installed when the file or folder the catalogue names
-//! (`installed_path`) is in `<data_dir>/models`; nothing is recorded in the
+//! A model counts as installed when every file the engine needs of it is in
+//! `<data_dir>/models` (`required_files`); nothing is recorded in the
 //! database. How far a download is, and why one failed, is kept in memory and
 //! forgotten on a restart. One download runs at a time. After a run that put a
 //! model in place, [`Models::installed_notice`] changes, so the speech engines
@@ -26,7 +26,7 @@ use heem_protocol::{Envelope, MessageIds};
 use heem_voice::catalogue::{self, CatalogueModel};
 use tokio::sync::watch;
 
-use self::download::{PARTIAL_FOLDER, install_model};
+use self::download::{PARTIAL_FOLDER, install_model, required_files};
 use crate::connection::{ConnectionId, Registry};
 
 /// How long a connection to an upstream address may take to open.
@@ -124,8 +124,14 @@ impl Models {
             .collect()
     }
 
+    /// Whether every file the engine needs of the model is there: an empty
+    /// folder, or a voice without its settings file, is not installed.
     fn is_installed(&self, model: &CatalogueModel) -> bool {
-        self.models_dir.join(&model.installed_path).exists()
+        let required = required_files(model);
+        !required.is_empty()
+            && required
+                .iter()
+                .all(|file| self.models_dir.join(file).is_file())
     }
 
     /// Make a connection hear about the run that is going, if one is.

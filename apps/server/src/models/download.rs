@@ -11,6 +11,36 @@ use tokio::io::AsyncWriteExt;
 /// The folder under the models folder where downloads are made.
 pub const PARTIAL_FOLDER: &str = ".partial";
 
+/// The files the speech to text engine loads from the folder of an archive
+/// (Moonshine, the one archive of the catalogue; see `LocalSpeechToText::new`
+/// in `heem-voice`). A folder without all of them cannot be used.
+const ARCHIVE_ENGINE_FILES: [&str; 5] = [
+    "preprocess.onnx",
+    "encode.int8.onnx",
+    "uncached_decode.int8.onnx",
+    "cached_decode.int8.onnx",
+    "tokens.txt",
+];
+
+/// The files, as paths under the models folder, that must all be there for a
+/// model to count as installed: every file that is saved as it is, and for an
+/// archive the files the engine loads from its folder. A model with a file
+/// missing, or an empty folder, is not installed.
+pub fn required_files(model: &CatalogueModel) -> Vec<String> {
+    let mut files = Vec::new();
+    for file in &model.download_files {
+        match file.unpack {
+            Unpack::None => files.extend(file.saved_as.clone()),
+            Unpack::TarBz2 => files.extend(
+                ARCHIVE_ENGINE_FILES
+                    .iter()
+                    .map(|name| format!("{}/{name}", model.installed_path)),
+            ),
+        }
+    }
+    files
+}
+
 /// Download, check, unpack and place one model. `progress` is told how many
 /// bytes of the whole model have arrived. The partial folder of the model is
 /// gone afterwards, whatever the outcome. The error is a reason in words for
@@ -51,9 +81,12 @@ async fn fetch_and_place(
     }
     let (staged, models_dir) = (staged.clone(), models_dir.to_path_buf());
     let installed_path = model.installed_path.clone();
-    tokio::task::spawn_blocking(move || place_staged(&staged, &models_dir, &installed_path))
-        .await
-        .map_err(|error| format!("the files could not be put in place: {error}"))?
+    let required = required_files(model);
+    tokio::task::spawn_blocking(move || {
+        place_staged(&staged, &models_dir, &installed_path, &required)
+    })
+    .await
+    .map_err(|error| format!("the files could not be put in place: {error}"))?
 }
 
 /// Stream one file to `destination`, hashing it on the way, and refuse it
@@ -151,15 +184,25 @@ fn unpack_tar_bz2(archive: &Path, staged: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Move the staged files into the models folder. The files that tell the
-/// model is installed come last, so the model counts as installed only when
-/// every file of it is there.
-fn place_staged(staged: &Path, models_dir: &Path, installed_path: &str) -> Result<(), String> {
+/// Move the staged files into the models folder, when every file the model
+/// needs (`required`) is staged. The file or folder of `installed_path` comes
+/// last, and a folder moves whole, so a model is never in place half done.
+fn place_staged(
+    staged: &Path,
+    models_dir: &Path,
+    installed_path: &str,
+    required: &[String],
+) -> Result<(), String> {
     let installed = safe_relative(installed_path)?;
+    let missing =
+        |file: &str| format!("the download does not hold {file}, which the catalogue says it does");
     if !staged.join(&installed).exists() {
-        return Err(format!(
-            "the download does not hold {installed_path}, which the catalogue says it does"
-        ));
+        return Err(missing(installed_path));
+    }
+    for file in required {
+        if !staged.join(safe_relative(file)?).is_file() {
+            return Err(missing(file));
+        }
     }
     let mut others = Vec::new();
     collect_files(staged, Path::new(""), &installed, &mut others)?;

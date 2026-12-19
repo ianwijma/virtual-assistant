@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use heem_core::ports::permission::{Actor, Role};
 use heem_protocol::models::{ModelsDownload, ModelsList, ModelsStates};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message};
@@ -11,18 +10,20 @@ use super::Models;
 use crate::connection::ConnectionId;
 
 impl Models {
-    /// Handle a `models.*` message. `false` means it is not one. `connection`
-    /// is the connection the message came in on: the replies and the progress
-    /// go to it.
+    /// Handle a `models.*` message. `false` means it is not one. `is_admin`
+    /// says whether the sender is an admin: a registered device of an admin,
+    /// or the first admin during set-up, before the device is registered.
+    /// `connection` is the connection the message came in on: the replies and
+    /// the progress go to it.
     pub fn handle(
         self: &Arc<Self>,
-        actor: &Actor,
+        is_admin: bool,
         connection: ConnectionId,
         envelope: &Envelope,
     ) -> bool {
         match envelope.kind.as_str() {
             ModelsList::TYPE => {
-                if !self.admin_message::<ModelsList>(actor, connection, envelope) {
+                if !self.admin_message::<ModelsList>(is_admin, connection, envelope) {
                     return true;
                 }
                 // A panel that was opened while a download runs hears about it.
@@ -30,7 +31,7 @@ impl Models {
                 self.reply_states(connection, envelope);
             }
             ModelsDownload::TYPE => {
-                if !self.admin_message::<ModelsDownload>(actor, connection, envelope) {
+                if !self.admin_message::<ModelsDownload>(is_admin, connection, envelope) {
                     return true;
                 }
                 let started = self.begin_run(connection);
@@ -50,11 +51,11 @@ impl Models {
     /// logged and dropped.
     fn admin_message<M: Message>(
         &self,
-        actor: &Actor,
+        is_admin: bool,
         connection: ConnectionId,
         envelope: &Envelope,
     ) -> bool {
-        if actor.role != Some(Role::Admin) {
+        if !is_admin {
             self.reply(
                 connection,
                 envelope,
@@ -74,8 +75,12 @@ impl Models {
         }
     }
 
+    /// Answer with how the models stand. The snapshot is taken and the reply
+    /// queued under the lock the pushes are queued under, so a push can never
+    /// land between them: what a client hears is in the order things happened.
     fn reply_states(&self, connection: ConnectionId, envelope: &Envelope) {
-        let models = self.states();
+        let live = self.live.lock().unwrap();
+        let models = self.states_of(&live);
         self.reply(connection, envelope, &ModelsStates { models });
     }
 

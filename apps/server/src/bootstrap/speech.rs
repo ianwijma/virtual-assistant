@@ -376,6 +376,10 @@ fn spawn_reloads(
         // The slot's change count after this task last filled or cleared it. A slot
         // that changed since was filled by someone else (a test's fakes) and is left alone.
         let mut slot_owned_at: u64 = 0;
+        // How many installation runs this task has seen. Compared with the
+        // notice at each turn, not decided by which notice woke the task: two
+        // notices that come together are both seen.
+        let mut installations_seen: u64 = *models_installed.borrow();
         let mut first = true;
         loop {
             if !first {
@@ -385,15 +389,17 @@ fn spawn_reloads(
                             return;
                         }
                     }
-                    () = changed_or_never(&mut models_installed) => {
-                        // Models are in place that were not: try the settings again.
-                        attempted = None;
-                    }
+                    () = changed_or_never(&mut models_installed) => {}
                 }
             }
             first = false;
             written.borrow_and_update();
-            models_installed.borrow_and_update();
+            let installations = *models_installed.borrow_and_update();
+            if installations != installations_seen {
+                // Models are in place that were not: try the settings again.
+                installations_seen = installations;
+                attempted = None;
+            }
             admin.set_voices(installed_voices(&models_dir));
             let wanted = match wanted(&settings) {
                 Ok(wanted) => wanted,
