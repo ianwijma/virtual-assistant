@@ -1933,6 +1933,8 @@ Needs: S3 AI and tools, Research: agent runtime, Admin backend, Admin panel on t
 
 Done when: An assistant runs a turn through each tool, signed in on the development machine, and the tool calls one of our tools through the tool server; and against the real server, an admin installs a tool, signs in to it and updates it from its page.
 
+The owner has put off the turn through each real, signed-in tool until the tools are in use (decision 1817). The rest of "Done when" stands.
+
 Design: [ai-providers](design/technical/server/ai-providers.md), [harness backends](design/technical/harness/backends.md).
 
 ### Cloud speech
