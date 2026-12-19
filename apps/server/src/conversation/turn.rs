@@ -298,6 +298,7 @@ impl Conversations {
         out.state(DeviceState::Thinking);
 
         let remembered = self.store.messages(&conversation)?;
+        let earlier_saved_until = self.store.last_entry_at(&conversation)?;
         self.store.append(
             &conversation,
             entry(from, ChatRole::User, typed.text.clone()),
@@ -311,8 +312,10 @@ impl Conversations {
         }
         let mut messages = vec![chat(ChatRole::System, &system)];
         messages.extend(remembered);
+        let fresh_from = messages.len();
         messages.push(chat(ChatRole::User, &typed.text));
-        self.run_steps(from, &assistant, &conversation, messages, out)
+        let fresh = (fresh_from, earlier_saved_until);
+        self.run_steps(from, &assistant, &conversation, messages, fresh, out)
             .await
     }
 
@@ -335,11 +338,13 @@ impl Conversations {
         *saved_in = Some(conversation.to_string());
 
         let remembered = self.store.messages(conversation)?;
+        let earlier_saved_until = self.store.last_entry_at(conversation)?;
         let mut messages = vec![chat(
             ChatRole::System,
             &instructions(&assistant, &from.capabilities),
         )];
         messages.extend(remembered);
+        let fresh_from = messages.len();
         // The note is not kept in the conversation: only this turn tells the model.
         messages.push(chat(ChatRole::System, &settlement_note(settled)));
 
@@ -384,20 +389,49 @@ impl Conversations {
             // The tool may have stored events, such as a new list item.
             out.events_changed();
         }
-        self.run_steps(from, &assistant, conversation, messages, out)
+        let fresh = (fresh_from, earlier_saved_until);
+        self.run_steps(from, &assistant, conversation, messages, fresh, out)
             .await
     }
 
     /// The model loop that typed turns and approval turns share. `messages` holds
-    /// the system prompt, what is remembered and what this turn adds.
+    /// the system prompt, what is remembered and, from `fresh_from` on, what this
+    /// turn adds, and when the newest entry before this turn was saved. A
+    /// vendor's tool runs its own loop instead.
     async fn run_steps(
         &self,
         from: &TurnOrigin,
         assistant: &Assistant,
         conversation: &str,
         mut messages: Vec<ChatMessage>,
+        (fresh_from, earlier_saved_until): (usize, Option<i64>),
         out: &mut Output,
     ) -> Result<(), PortError> {
+        let mut caller = caller_for(from, assistant);
+        // A turn starts marked when an entry it loads is marked.
+        caller.turn_read_outside = match self.entry_marks.get() {
+            Some(marks) => marks.any_marked(conversation, &self.store.entry_numbers(conversation)?),
+            None => false,
+        };
+        let tools = self.gateway.tools_for(&caller).await;
+        if let Some(vendor) = self.vendor_turns.get()
+            && vendor.handles(&assistant.provider_name)
+        {
+            return self
+                .run_vendor_turn(
+                    vendor.as_ref(),
+                    from,
+                    assistant,
+                    conversation,
+                    &messages,
+                    fresh_from,
+                    earlier_saved_until,
+                    caller,
+                    tools,
+                    out,
+                )
+                .await;
+        }
         let provider = self
             .providers
             .get(&assistant.provider_name)
@@ -407,13 +441,6 @@ impl Conversations {
                     assistant.provider_name
                 ))
             })?;
-        let mut caller = caller_for(from, assistant);
-        // A turn starts marked when an entry it loads is marked.
-        caller.turn_read_outside = match self.entry_marks.get() {
-            Some(marks) => marks.any_marked(conversation, &self.store.entry_numbers(conversation)?),
-            None => false,
-        };
-        let tools = self.gateway.tools_for(&caller).await;
         // Set once a call asked for an approval: the next request has no tools, so
         // the assistant says that it asked, and the turn ends (decision 970).
         let mut tools_off = false;

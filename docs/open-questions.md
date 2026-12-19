@@ -252,19 +252,10 @@ the owner.
     input starts with a note of what was heard.
     Suggested answer: (a) now, (b) when spoken vendor turns are built.
     Waits for spoken vendor turns. [harness backends], [harness voice]
-26. How does the outside-read mark (decision 983, milestone 3) work
-    inside a vendor turn? The vendor runs calls in its own order, so our
-    rule "hold the risky call until the reads of the batch are in"
-    cannot be copied. Options: (a) the tool server marks the
-    conversation after a call whose result comes from outside, and later
-    calls see the mark; (b) a marked conversation is not served through
-    a vendor tool.
-    Suggested answer: (a), built with the email feature. Waits for the
-    email feature (milestone 3). [harness tools]
 
 ### Clients
 
-27. Which of the three container routes brings Spotify to the media
+26. Which of the three container routes brings Spotify to the media
     player after the first release: Soloist, the desktop client, or
     go-librespot? The user adds the client; Heem ships only its own
     side. See [media sources](design/technical/media-sources.md#spotify).
@@ -272,16 +263,16 @@ the owner.
 
 ### Described screens, tokens and the repository
 
-28. Where the translations live, when a second language is added. English
+27. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-29. Which web address does the project use? heem.com, heem.app, heem.nl
+28. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-30. How does the core wait, for a time-out or the next ping, without a
+29. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -316,7 +307,7 @@ product, not a complete study.
 
 ### Data and settings
 
-31. Whether audio on the same connection is fast enough, or needs a
+30. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -329,7 +320,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-32. Which small model finds the wake word in a stream, after the first
+31. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -340,28 +331,28 @@ product, not a complete study.
 
 ### The harness
 
-33. How a local model on a small box fares with our own loop, and whether
+32. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-34. Which share of what a household says the fast path can handle. Home
+33. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-35. How fast a small box reads the kept memories at the start of a
+34. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
 
 ### Described screens, tokens and the repository
 
-36. Can a model repair a screen well enough from one mistake per round,
+35. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? This is tried with a real
     model when the cards are built. [a2ui]
-37. Does `@a2ui/react` draw a surface whose components come from two
+36. Does `@a2ui/react` draw a surface whose components come from two
     catalogues, the basic one and ours? The crate marks each component
     with its catalogue. This is tried when the renderer is built. [a2ui]
-38. Do passkeys work with the server's own certificate? They need a secure
+37. Do passkeys work with the server's own certificate? They need a secure
     page and a domain name in the browser. The owner does not want this
     worked out now. [repository]
-39. What does the renderer cost in time against plain React? This is
+38. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -377,7 +368,7 @@ detail.
 
 ### The glass
 
-40. Can the launcher find out how bright the windows behind it are? This
+39. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -391,7 +382,7 @@ detail.
 
 ### Motion and sound
 
-41. How does a sheet close: which duration and which easing? The approved
+40. How does a sheet close: which duration and which easing? The approved
     sheet page says it shrinks back into what opened it, and with reduced
     motion only fades, but gives no duration or easing for closing. The
     motion page lists Slow (420 ms) for a sheet and says sheets end with
@@ -403,7 +394,7 @@ detail.
 
 ### Tokens and components
 
-42. Should a bar over text be more solid where glass cannot be blurred?
+41. Should a bar over text be more solid where glass cannot be blurred?
     Drawn: the usual flat glass, through which the settings under the bar
     show faintly. Note: the tab bar page says without blur the bar is
     "flat, almost solid glass", but its style sets a solid ground. Built
@@ -416,7 +407,7 @@ detail.
 
 ### The clients
 
-43. How does a person reach the settings of the voice page, which has no
+42. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
 
 ### The mockups
