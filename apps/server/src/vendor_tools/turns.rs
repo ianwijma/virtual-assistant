@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use futures::StreamExt;
 use heem_ai::cli::claude_code::{ClaudeCodeBackend, ClaudeCodeConfig};
+use heem_ai::cli::codex::{CodexBackend, CodexConfig};
 use heem_core::ports::clock::Clock;
 use heem_core::ports::conversation_backend::{
     BackendConversationId, BackendEvent, ConversationBackend, OpenConversation, TurnEndReason,
@@ -47,9 +48,14 @@ fn tool_for(provider_name: &str) -> Option<VendorToolName> {
 }
 
 /// Where the backend of a tool comes from.
+#[async_trait::async_trait]
 pub trait BackendSource: Send + Sync {
     /// The backend of the tool. Unavailable when the tool is not installed.
     fn backend(&self, tool: VendorToolName) -> Result<Arc<dyn ConversationBackend>, PortError>;
+
+    /// End the processes the backends share, such as Codex's app server: the
+    /// server shuts down, after its conversations were closed.
+    async fn shut_down(&self) {}
 }
 
 /// A backend and the installed version it was built for.
@@ -62,6 +68,8 @@ pub struct VendorBackends {
     data_dir: PathBuf,
     /// The tool's key -> its backend.
     built: Mutex<HashMap<&'static str, BuiltBackend>>,
+    /// The Codex backends built, whose shared processes shutdown ends.
+    codex: Mutex<Vec<Arc<CodexBackend>>>,
 }
 
 impl VendorBackends {
@@ -70,11 +78,20 @@ impl VendorBackends {
             installs: InstallStore::new(database),
             data_dir,
             built: Mutex::new(HashMap::new()),
+            codex: Mutex::new(Vec::new()),
         }
     }
 }
 
+#[async_trait::async_trait]
 impl BackendSource for VendorBackends {
+    async fn shut_down(&self) {
+        let codex = self.codex.lock().unwrap().clone();
+        for backend in codex {
+            backend.shut_down().await;
+        }
+    }
+
     fn backend(&self, tool: VendorToolName) -> Result<Arc<dyn ConversationBackend>, PortError> {
         let installed = self.installs.installed(tool)?.ok_or_else(|| {
             PortError::unavailable(format!("{} is not installed", tool_key(tool)))
@@ -90,12 +107,13 @@ impl BackendSource for VendorBackends {
                 PathBuf::from(&installed.binary_path),
                 home_folder(&self.data_dir, tool),
             ))),
-            // PART 8c: the Codex backend (pull request #540) is built here.
-            // Until then a Codex assistant fails as a provider that is not set up.
             VendorToolName::Codex => {
-                return Err(PortError::unavailable(
-                    "codex is not set up in this build yet",
-                ));
+                let codex = Arc::new(CodexBackend::new(CodexConfig::new(
+                    PathBuf::from(&installed.binary_path),
+                    home_folder(&self.data_dir, tool),
+                )));
+                self.codex.lock().unwrap().push(codex.clone());
+                codex
             }
         };
         built.insert(
@@ -349,6 +367,13 @@ impl ServerVendorTurns {
         if ended.is_err() {
             tracing::warn!("a vendor conversation was still closing at shutdown");
         }
+        // Then the processes the backends share, such as Codex's app server.
+        if tokio::time::timeout(CLOSING_WAIT, self.backends.shut_down())
+            .await
+            .is_err()
+        {
+            tracing::warn!("a vendor tool's process was still ending at shutdown");
+        }
     }
 
     /// Take the conversations that were not used for the idle time out of the
@@ -576,9 +601,8 @@ impl VendorTurns for ServerVendorTurns {
         }
         let existing = self.take_open(&start.conversation_id);
 
-        // The open conversation, whether it was opened now with a stored
-        // session, and whether the vendor has no session of it.
-        let (open, resumed_now, without_session) = match existing {
+        // The open conversation, and whether the vendor has no session of it.
+        let (open, without_session) = match existing {
             Some(open)
                 if !left_behind
                     && open.tool == tool
@@ -595,7 +619,7 @@ impl VendorTurns for ServerVendorTurns {
                     self.close(open).await;
                     return Err(PortError::other(reason));
                 }
-                (open, false, false)
+                (open, false)
             }
             other => {
                 if let Some(old) = other {
@@ -603,10 +627,27 @@ impl VendorTurns for ServerVendorTurns {
                 }
                 let resume = self.sessions.get(&start.conversation_id, tool)?;
                 let resumed = resume.is_some();
-                let open = self
+                let opened = self
                     .open_in(&start, tool, backend.clone(), fingerprint, resume)
-                    .await?;
-                (open, resumed, !resumed)
+                    .await;
+                match opened {
+                    Ok(open) => (open, !resumed),
+                    // Codex refuses an unknown session when the conversation
+                    // is opened, before any turn: it starts anew.
+                    Err(error) if resumed && error.kind == PortErrorKind::NotFound => {
+                        tracing::warn!(
+                            "the {} session of conversation {} could not be resumed, starting a new one: {error}",
+                            tool_key(tool),
+                            start.conversation_id,
+                        );
+                        self.sessions.forget(&start.conversation_id, tool)?;
+                        let open = self
+                            .open_in(&start, tool, backend.clone(), fingerprint, None)
+                            .await?;
+                        (open, true)
+                    }
+                    Err(error) => return Err(error),
+                }
             }
         };
 
@@ -617,11 +658,12 @@ impl VendorTurns for ServerVendorTurns {
         let text = turn_text(&start, without_session);
         let begun = match self.begin(tool, &id, open, text, turn_held).await {
             Ok(begun) => begun,
-            // The backend refused to resume the stored session: it is
-            // forgotten. The turn starts again without it only when no tool
-            // call was admitted, so no action can run twice. The key is
-            // closed before the calls are counted, so none comes after.
-            Err((error, turn_held)) if resumed_now && error.kind == PortErrorKind::NotFound => {
+            // The backend refused to resume the session, opened now or kept
+            // open while its process died: it is forgotten. The turn starts
+            // again without it only when no tool call was admitted, so no
+            // action can run twice. The key is closed before the calls are
+            // counted, so none comes after.
+            Err((error, turn_held)) if error.kind == PortErrorKind::NotFound => {
                 self.sessions.forget(&id, tool)?;
                 let open = self.take_open(&id);
                 let admitted = open.as_ref().map_or(0, |open| {

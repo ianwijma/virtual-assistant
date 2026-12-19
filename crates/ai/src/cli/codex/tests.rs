@@ -220,6 +220,47 @@ async fn a_process_that_dies_ends_the_turn_once_with_failed_and_a_new_one_goes_o
 }
 
 #[tokio::test]
+async fn a_lost_thread_after_a_crash_is_refused_as_not_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = fake_backend(dir.path(), Duration::from_secs(600));
+    let conversation = backend.open(open_request()).await.unwrap();
+    run_turn(&backend, &conversation, "please crash").await;
+    // The new process has no record of the thread.
+    std::fs::write(dir.path().join("home/lost"), "").unwrap();
+    let refused = backend
+        .start_turn(
+            &conversation,
+            TurnInput {
+                text: "hi".to_string(),
+            },
+        )
+        .await
+        .err()
+        .expect("the turn cannot start");
+    assert_eq!(refused.kind, PortErrorKind::NotFound, "{refused:?}");
+}
+
+#[tokio::test]
+async fn a_shut_down_ends_the_shared_process_before_its_idle_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = fake_backend(dir.path(), Duration::from_secs(600));
+    let conversation = backend.open(open_request()).await.unwrap();
+    run_turn(&backend, &conversation, "hi").await;
+    backend.close(&conversation).await;
+    let server = backend.inner.lock().await;
+    let rpc = server.server.as_ref().unwrap().rpc.clone();
+    drop(server);
+    assert!(rpc.is_alive());
+
+    tokio::time::timeout(Duration::from_secs(5), backend.shut_down())
+        .await
+        .unwrap();
+    assert!(!rpc.is_alive());
+    let reaped = rpc.reaped().now_or_never();
+    assert!(reaped.is_some(), "the child has exited");
+}
+
+#[tokio::test]
 async fn an_idle_process_is_closed_and_the_next_turn_starts_a_new_one() {
     let dir = tempfile::tempdir().unwrap();
     let backend = fake_backend(dir.path(), Duration::from_millis(100));
@@ -249,6 +290,18 @@ async fn a_second_open_of_an_open_thread_is_refused_before_any_resume() {
     assert_eq!(refused.kind, PortErrorKind::Refused);
     let log = std::fs::read_to_string(dir.path().join("home/log")).unwrap();
     assert!(!log.contains("thread/resume"), "{log}");
+}
+
+#[tokio::test]
+async fn a_thread_codex_has_no_record_of_is_refused_as_not_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = fake_backend(dir.path(), Duration::from_secs(600));
+    let unknown = OpenConversation {
+        resume_session: Some("unknown-thread".to_string()),
+        ..open_request()
+    };
+    let refused = backend.open(unknown).await.unwrap_err();
+    assert_eq!(refused.kind, PortErrorKind::NotFound, "{refused:?}");
 }
 
 #[tokio::test]
