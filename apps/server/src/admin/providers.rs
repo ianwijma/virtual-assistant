@@ -290,7 +290,15 @@ mod tests {
 
         for (provider_name, expected) in [
             ("claude_code", json!(["sonnet", "opus", "haiku"])),
-            ("codex", json!(["gpt-5-codex", "gpt-5"])),
+            (
+                "codex",
+                json!([
+                    "gpt-6.2-sol",
+                    "gpt-6.2-astra",
+                    "gpt-6.1-terra",
+                    "gpt-6-luna"
+                ]),
+            ),
         ] {
             harness
                 .send(

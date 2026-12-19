@@ -20,7 +20,7 @@
 // HEEM_ADMIN_FILE a JSON file with the admin device's `credential`; the file
 //                 proof-setup.ts writes when PROOF_ADMIN_FILE is set (required)
 // HEEM_TOOL       claude_code (default) or codex
-// HEEM_MODEL      the model name (default: sonnet, or gpt-5-codex for codex)
+// HEEM_MODEL      the model name (default: sonnet, or gpt-6.2-sol for codex)
 import { readFileSync } from "node:fs";
 
 const server = process.env.HEEM_SERVER;
@@ -33,7 +33,7 @@ const tool = process.env.HEEM_TOOL ?? "claude_code";
 if (tool !== "claude_code" && tool !== "codex")
   throw new Error(`HEEM_TOOL must be claude_code or codex, not ${tool}`);
 const model =
-  process.env.HEEM_MODEL ?? (tool === "codex" ? "gpt-5-codex" : "sonnet");
+  process.env.HEEM_MODEL ?? (tool === "codex" ? "gpt-6.2-sol" : "sonnet");
 const admin = JSON.parse(readFileSync(adminFile, "utf8")) as {
   credential: string;
 };

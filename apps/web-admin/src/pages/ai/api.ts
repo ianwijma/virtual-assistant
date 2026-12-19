@@ -151,7 +151,7 @@ const FAKE_MODELS: Partial<Record<ProviderName, readonly string[]>> = {
   ],
   ollama: ["llama3.2", "qwen3:8b", "mistral-nemo", "gemma3:12b"],
   claude_code: ["sonnet", "opus", "haiku"],
-  codex: ["gpt-5-codex", "gpt-5"],
+  codex: ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6-luna"],
 };
 
 /** A fake that keeps the providers in memory. OpenRouter is set up, as after the set-up. */

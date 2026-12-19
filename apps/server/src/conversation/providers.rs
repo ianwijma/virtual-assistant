@@ -55,7 +55,12 @@ pub fn vendor_tool_title(tool: VendorToolName) -> &'static str {
 pub fn vendor_models(provider_name: &str) -> &'static [&'static str] {
     match provider_name {
         CLAUDE_CODE => &["sonnet", "opus", "haiku"],
-        CODEX => &["gpt-5-codex", "gpt-5"],
+        CODEX => &[
+            "gpt-6.2-sol",
+            "gpt-6.2-astra",
+            "gpt-6.1-terra",
+            "gpt-6-luna",
+        ],
         _ => &[],
     }
 }
