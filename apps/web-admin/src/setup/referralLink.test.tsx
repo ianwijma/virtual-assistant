@@ -26,7 +26,7 @@ beforeAll(() => {
     }) as unknown as MediaQueryList;
 });
 
-test("the speech pane suggests ElevenLabs as a link marked as a referral link", () => {
+test("the speech pane suggests ElevenLabs as a link", () => {
   render(
     <ReducedMotionProvider reduced={false}>
       <HeemIconProvider>
