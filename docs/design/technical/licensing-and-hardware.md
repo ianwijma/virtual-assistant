@@ -173,3 +173,67 @@ Assumed:
   No document gives the address.
   Feedback (19 December 2026): the owner has no referral address yet.
   The two referral link pull requests wait for it.
+- Package "Models and notices": where does the model catalogue live?
+  Options: (a) Rust code in `crates/voice/src/catalogue.rs`, and xtask
+  depends on heem-voice; (b) a data file (`crates/voice/models.toml`)
+  read by the server (`include_str!`) and by xtask.
+  Suggested answer: (b). xtask then does not build sherpa-onnx and
+  espeak-ng.
+- Package "Models and notices": where are the models downloaded from?
+  Options: (a) upstream: k2-fsa GitHub releases and Hugging Face
+  `rhasspy/piper-voices`, with a pinned SHA-256; (b) our own copies in a
+  GitHub release of this repository.
+  Suggested answer: (a) for now. No hosting is needed and the checksums
+  guard against changes. Decision 918 says the server patches Piper
+  files on load, so the checksum is of the downloaded file.
+- Package "Models and notices": which models are downloaded at set-up?
+  Options: (a) Moonshine tiny en int8, silero VAD, Piper ljspeech medium
+  and 3D-Speaker CAM++ (decision 923); (b) the same plus Kokoro.
+  Suggested answer: (a). It is what the server loads today; Kokoro stays
+  a later choice.
+- Package "Models and notices": which variants are downloaded: Moonshine
+  tiny or base, and Piper ljspeech medium or high?
+  Suggested answer: Moonshine tiny int8 and Piper ljspeech medium, as the
+  code and tests use today and as "Set-up starts small" says.
+- Package "Models and notices": where is About in each app? Options: (a)
+  web-admin: a side-bar entry "About"; client: Settings -> About; (b)
+  web-admin: under Settings; client: Settings -> About; (c) a link in the
+  footer of each app.
+  Suggested answer: (a). Needs a preview, most of all for web-admin.
+- Package "Models and notices": what is the layout of the Licences
+  screen? Options: (a) one list grouped by kind, and a row opens the full
+  text on a second panel; (b) the groups as tabs; (c) one long page with
+  every text expanded.
+  Suggested answer: (a). It is a short list on a phone and has the same
+  drill-in as the voice selector. Needs a preview.
+- Package "Models and notices": which crates and packages does the
+  Licences screen list? Options: (a) per app, only the crates linked into
+  that app's binary and the npm packages bundled into its front end; (b)
+  one list for the whole workspace in every app.
+  Suggested answer: (a). It is what each app ships; build tools are not
+  listed.
+- Package "Models and notices": is the generated licence list committed
+  or made at build time only? Options: (a) made at build time and
+  git-ignored, with typecheck and Storybook using a small fixture; (b)
+  committed, and CI checks that it is current.
+  Suggested answer: (a). Decision 740 says "generated at build time",
+  and it keeps a large file out of git.
+- Package "Models and notices": what is "the model step in
+  `.github/workflows`"? Options: (a) a CI job that downloads the
+  catalogue files, checks the checksums and runs the ignored model tests;
+  (b) a release step that bundles the models (this contradicts decision
+  863); (c) a scheduled job that only checks that the upstream addresses
+  still give the pinned files.
+  Suggested answer: (a), also on a weekly schedule, so that a moved
+  upstream file is seen early.
+- Package "Models and notices": which models does the client's Licences
+  screen list? Options: (a) only those the client itself runs or ships;
+  (b) also the server's models, since the product uses them.
+  Suggested answer: (a). The admin panel, served by the server, lists the
+  server's models.
+- Package "Models and notices": does the release also ship a plain-text
+  third-party notice next to the server? Options: (a) no, the admin
+  panel's Licences screen is enough; (b) yes, `THIRD-PARTY.txt` from the
+  same xtask output.
+  Suggested answer: (b). It is cheap and covers the binary when no panel
+  runs.
