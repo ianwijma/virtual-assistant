@@ -2,6 +2,7 @@
 //! folder, checked against its pinned SHA-256, unpacked, and only then moved
 //! into the models folder. A failed download leaves nothing in place.
 
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 use heem_voice::catalogue::{CatalogueModel, DownloadFile, Unpack};
@@ -39,6 +40,49 @@ pub fn required_files(model: &CatalogueModel) -> Vec<String> {
         }
     }
     files
+}
+
+/// Lower-case hex of a checksum.
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Whether the model's files on disk are exactly the pinned downloads: each
+/// has the pinned size and SHA-256. Only a file that is saved as it is can be
+/// checked. What was unpacked from an archive cannot be compared with the
+/// archive's checksum, so a model from an archive is never verified.
+pub fn matches_pinned_downloads(models_dir: &Path, model: &CatalogueModel) -> bool {
+    !model.download_files.is_empty()
+        && model.download_files.iter().all(|file| {
+            file.unpack == Unpack::None
+                && file
+                    .saved_as
+                    .as_deref()
+                    .and_then(|saved_as| safe_relative(saved_as).ok())
+                    .is_some_and(|saved_as| file_matches(&models_dir.join(saved_as), file))
+        })
+}
+
+fn file_matches(path: &Path, file: &DownloadFile) -> bool {
+    let Ok(mut opened) = std::fs::File::open(path) else {
+        return false;
+    };
+    let is_pinned_size = opened
+        .metadata()
+        .is_ok_and(|metadata| metadata.is_file() && metadata.len() == file.byte_count);
+    if !is_pinned_size {
+        return false;
+    }
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; 64 * 1024];
+    loop {
+        match opened.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(read) => hasher.update(&buffer[..read]),
+            Err(_) => return false,
+        }
+    }
+    hex(&hasher.finalize()) == file.download_sha256
 }
 
 /// Download, check, unpack and place one model. `progress` is told how many
@@ -134,12 +178,7 @@ async fn download_file(
         .flush()
         .await
         .map_err(|error| format!("the download could not be saved: {error}"))?;
-    let download_sha256: String = hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    if download_sha256 != file.download_sha256 {
+    if hex(&hasher.finalize()) != file.download_sha256 {
         return Err(
             "the download does not match the checksum pinned in this server, so it was thrown away"
                 .to_string(),

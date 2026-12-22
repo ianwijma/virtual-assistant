@@ -180,6 +180,20 @@ impl Ui {
         self.shared.push_text(text);
         Ok(())
     }
+
+    /// Queue an envelope for the UI without handing it over yet. A caller
+    /// fixes the order under its own lock and calls [`Ui::flush`] after
+    /// releasing it, so the listener never runs under that lock.
+    pub(crate) fn enqueue(&self, envelope: &Envelope) {
+        if let Ok(text) = envelope.to_json() {
+            lock(&self.shared.state).queue.push_back(text);
+        }
+    }
+
+    /// Hand what is queued to the listener, in order.
+    pub(crate) fn flush(&self) {
+        self.shared.drain();
+    }
 }
 
 /// The bridge between the UI and the core.

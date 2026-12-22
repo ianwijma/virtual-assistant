@@ -17,13 +17,13 @@ import {
   Select,
 } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { formatSize, ModelRows, overallPercent } from "../models/ModelRows";
 import {
-  askModels,
-  downloadProblem,
-  unlessLost,
-  useModelStates,
-} from "../models/modelStates";
+  DownloadFailure,
+  formatSize,
+  ModelRows,
+  overallPercent,
+} from "../models/ModelRows";
+import { askModels, unlessLost, useModelStates } from "../models/modelStates";
 import { ReferralLink } from "../ReferralLink";
 import { ELEVENLABS_LINK } from "../referralLinks";
 import { type AssistantInterface, DEFAULT_ASSISTANT_NAME } from "./assistants";
@@ -542,12 +542,9 @@ export function SpeechPane(props: {
 
   const downloading =
     models?.some((one) => one.stage.type === "downloading") ?? false;
-  const failed = (models ?? []).flatMap((one) =>
-    one.stage.type === "failed"
-      ? [{ name: one.display_name, reason: one.stage.reason }]
-      : [],
-  );
-  const stopped = !downloading && failed.length > 0;
+  const stopped =
+    !downloading &&
+    (models?.some((one) => one.stage.type === "failed") ?? false);
   const allInstalled =
     models !== undefined &&
     models.length > 0 &&
@@ -601,10 +598,6 @@ export function SpeechPane(props: {
         : models
           ? `The assistant starts with small local models. About ${formatSize(models.reduce((sum, one) => sum + one.byte_count, 0))} in total.`
           : "The assistant starts with small local models.";
-  const problem = downloadProblem(
-    failed.map((one) => one.name),
-    failed.map((one) => one.reason),
-  );
 
   return (
     <SetupPane
@@ -639,12 +632,7 @@ export function SpeechPane(props: {
       ) : null}
       {stopped ? (
         <>
-          <Banner kind="error">
-            <span className="[overflow-wrap:anywhere]">
-              {problem.heading ? <strong>{problem.heading} </strong> : null}
-              {problem.sentence}
-            </span>
-          </Banner>
+          <DownloadFailure models={models ?? []} />
           <p className="type-body m-[0] text-center text-text-2">
             You can download the models later on the Speech page.
           </p>

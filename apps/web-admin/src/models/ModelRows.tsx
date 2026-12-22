@@ -1,6 +1,34 @@
 import { Check } from "@heem/assets/icons";
 import type { ModelState } from "@heem/bridge";
-import { Bar, Link, Surface } from "@heem/ui";
+import { Banner, Bar, Link, Surface } from "@heem/ui";
+import type { ReactNode } from "react";
+import { downloadProblem } from "./modelStates";
+
+/** The line about the models whose download failed; nothing when none did. */
+export function DownloadFailure(props: {
+  models: ModelState[];
+  /** A button at the end, such as Retry. */
+  action?: ReactNode;
+}) {
+  const failed = props.models.flatMap((one) =>
+    one.stage.type === "failed"
+      ? [{ name: one.display_name, reason: one.stage.reason }]
+      : [],
+  );
+  if (failed.length === 0) return null;
+  const problem = downloadProblem(
+    failed.map((one) => one.name),
+    failed.map((one) => one.reason),
+  );
+  return (
+    <Banner kind="error" action={props.action}>
+      <span className="[overflow-wrap:anywhere]">
+        {problem.heading ? <strong>{problem.heading} </strong> : null}
+        {problem.sentence}
+      </span>
+    </Banner>
+  );
+}
 
 /** "public-domain" is shown as words; a standard licence id as it is. */
 export function licenceLabel(licenceName: string): string {
