@@ -127,32 +127,13 @@ the owner.
    Reading: either control downloads every model that is missing, as in
    the set-up, because `models.download` names no model.
    (from decision 1876) [admin panel]
-7. In the package "Voice enrolment screens": where do the recorder's
-   defaults of decision 1941 live (650 ms, 10 s, 4 s, -40 dBFS)? The
-   decision says "The numbers are settings with defaults"; the design
-   adds that they may be tuned after a test.
-   Reading: they are named defaults in one place in the recorder's code
-   in the app, not settings of an assistant and not shown to a person; a
-   tuning after a test changes them there.
-   (from decision 1941) [speaker identification]
-8. In the package "Voice enrolment screens": which speech detector ends
-   an enrolment recording on the device? Decision 1940 says "the speech
-   detector that exists (Silero)", but Silero runs only on the server
-   (`apps/server/src/bootstrap/speech.rs:295-305`; its model is a server
-   download, `crates/voice/models.toml`). The desktop app and the phone
-   have none: the wake word and the end of speech are found on the server
-   (`apps/client/src-tauri/src/voice/mod.rs:1-4`), and the phone leaves
-   `heem-voice` out (`apps/client/src-tauri/Cargo.toml:47`).
-   Options: (a) a loudness gate on the device, in Rust shared by both
-   apps, with the numbers of decision 1941: small, works the same on
-   both, weaker in noise; (b) the server finds the end of each recording
-   with its Silero, over new messages: needs protocol and server work
-   outside this package; (c) Silero on the device, its model fetched from
-   the server: adds onnxruntime to the phone, several MB, and a model
-   path on the desktop.
-   Suggested answer: (a) for now, behind the same commands and events on
-   both apps, so (c) can replace it later without changing the screens.
-   (from decision 1940) [speaker identification]
+7. In the package "Voice enrolment screens": what is the level of the
+   enrolment recorder's loudness gate (decision 1945)? Speech starts when
+   the sound rises above it and ends after 650 ms below it.
+   Suggested answer: -50 dBFS, below the -40 dBFS of "very quiet"
+   (decision 1941), so a quiet recording is still caught and named in the
+   list at the end. A fixed value in the recorder's code (decision 1946).
+   (from decision 1945) [speaker identification]
 
 ## 1. Now
 

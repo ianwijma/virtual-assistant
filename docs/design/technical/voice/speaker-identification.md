@@ -349,23 +349,27 @@ How the desktop app and the phone app record a person's voice for the
 screens.
 
 - **A recorder in the app's Rust side records the clips** (decision
-  1940). It takes the same microphone sound as the wake word listener, on
-  the desktop and on the phone. While a recording runs the wake word does
-  not listen, so saying "Hey Juno" does not wake the assistant. It opens
-  the microphone itself when listening is off.
+  1940). It takes the same microphone sound the app streams to the server.
+  The wake word is found in the server's transcript, so while a recording
+  runs the microphone sound is not streamed to the server, and saying
+  "Hey Juno" does not wake the assistant. It opens the microphone itself
+  when listening is off.
 - **It gives the screens** the live sound level, each finished recording,
   and "microphone not allowed" or "not found".
-- **Each recording ends by itself** (decision 1941). The speech detector
-  that exists (Silero) hears speech stop, and the recording ends 650 ms
-  later. It waits for speech as long as it takes. The limits count from
+- **A loudness gate on the device finds the speech** (decision 1945).
+  Speech starts when the sound rises above the gate's level, and ends
+  after 650 ms below it. It is Rust shared by both apps, behind the same
+  commands and events, so a speech detector such as Silero on the device
+  can replace it later without changing the screens.
+- **Each recording ends by itself** (decision 1941), 650 ms after speech
+  ends. It waits for speech as long as it takes. The limits count from
   the moment speech is first heard: a sentence is cut 10 seconds after
   that, and a wake word 4 seconds after.
 - **A recording is very quiet** when the loudness of its speech part is
   below -40 dBFS. The check is made on the device.
-- These numbers are settings with defaults, and may be tuned after a
-  test. They are named defaults in one place in the recorder's code in
-  the app, not settings of an assistant and not shown to a person; a
-  tuning changes them there.
+- **The numbers are fixed values in one place in the recorder's code**
+  (decision 1946), not settings in the app or of an assistant, and not
+  shown to a person. A tuning after a test changes them there.
 - **The app's core keeps the last `enrolment.state` in memory**
   (decision 1942), forgotten on restart; the server sends it again when
   the app connects. The screens read it as they read the lists: with a
@@ -388,17 +392,6 @@ The defaults of the enrolment recorder are not; they are in
 
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
-- Which speech detector ends an enrolment recording on the device?
-  Silero runs only on the server; the desktop app and the phone have
-  none, and the phone leaves `heem-voice` out. Options: a loudness gate
-  on the device; the server ends each recording with its Silero over new
-  messages; Silero on the device with its model fetched from the server.
-  Suggested answer: a loudness gate on the device for now, in Rust
-  shared by both apps, behind the same commands and events, so Silero on
-  the device can replace it later without changing the screens.
-- Where do the enrolment recorder's defaults of decision 1941 live? The
-  decision says they are settings with defaults; this design adds that
-  they may be tuned after a test.
-  Reading: they are named defaults in one place in the recorder's code in
-  the app, not settings of an assistant and not shown to a person; a
-  tuning after a test changes them there.
+- What is the level of the enrolment recorder's loudness gate?
+  Suggested answer: -50 dBFS, below the -40 dBFS of "very quiet", so a
+  quiet recording is still caught and named in the list at the end.
