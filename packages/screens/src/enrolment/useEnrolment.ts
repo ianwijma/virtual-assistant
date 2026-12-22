@@ -398,6 +398,9 @@ export function useEnrolment(options: UseEnrolmentOptions): UseEnrolment {
   const [levelDbfs, setLevelDbfs] = useState(silentDbfs);
   const modelRef = useRef(model);
   modelRef.current = model;
+  // Whether the running take has ended by itself. Only a take that is still
+  // running is dropped with a pause, which also ends the recorder's run.
+  const takeEndedRef = useRef(false);
   const { phase } = model;
 
   // What is recorded: read from the core's copy, again when it changes.
@@ -425,7 +428,10 @@ export function useEnrolment(options: UseEnrolmentOptions): UseEnrolment {
   useEffect(() => {
     const stops = [
       recorder.onLevel(setLevelDbfs),
-      recorder.onTake((take) => dispatch({ type: "take", take })),
+      recorder.onTake((take) => {
+        takeEndedRef.current = true;
+        dispatch({ type: "take", take });
+      }),
       recorder.onFailed((reason) => dispatch({ type: "failed", reason })),
       bridge.on("enrolment.done", () => dispatch({ type: "sent" })),
       bridge.on("enrolment.refused", () => dispatch({ type: "refused" })),
@@ -445,9 +451,10 @@ export function useEnrolment(options: UseEnrolmentOptions): UseEnrolment {
   const takeKind = runningTake?.kind;
   useEffect(() => {
     if (!running || !takeKind) return;
+    takeEndedRef.current = false;
     void recorder.start(takeKind);
     return () => {
-      recorder.pause();
+      if (!takeEndedRef.current) recorder.pause();
       setLevelDbfs(silentDbfs);
     };
   }, [running, runKey, takeKind, recorder]);
