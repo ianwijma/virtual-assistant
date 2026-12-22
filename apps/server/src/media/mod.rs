@@ -68,8 +68,12 @@ impl MediaService {
     /// A service over a store of sources. `registry` is where replies go.
     pub fn new(store: Arc<dyn MediaSourceStore>, vault: Vault, registry: Arc<Registry>) -> Self {
         // No total timeout: a stream may run for hours.
+        // A redirect is not followed and no `Referer` is sent: both could carry
+        // a login to another address.
         let http = reqwest::Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none())
+            .referer(false)
             .build()
             .unwrap_or_default();
         Self {

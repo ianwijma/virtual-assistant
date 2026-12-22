@@ -11,8 +11,10 @@ use axum::body::{Body, Bytes};
 use axum::extract::{Path, State};
 use axum::http::header::{
     ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, IF_RANGE, RANGE,
+    X_CONTENT_TYPE_OPTIONS,
 };
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::middleware::map_response;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use futures::stream;
@@ -25,7 +27,16 @@ pub fn router(service: Arc<MediaService>) -> Router {
     Router::new()
         .route("/media/stream/{token}", get(get_stream))
         .route("/media/cover/{token}", get(get_cover))
+        .layer(map_response(no_sniffing))
         .with_state(service)
+}
+
+/// Every answer tells the browser to trust the content type and not to guess.
+async fn no_sniffing(mut response: Response) -> Response {
+    response
+        .headers_mut()
+        .insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    response
 }
 
 /// `GET /media/stream/{token}`. `Range` and `If-Range` go on to the source.
@@ -78,7 +89,7 @@ async fn pass_on(
         }
     }
     match service.http.execute(request).await {
-        Ok(upstream) => answer(upstream),
+        Ok(upstream) => answer(upstream, kind),
         Err(error) => failed(super::remote::unreachable(error)),
     }
 }
@@ -88,9 +99,42 @@ fn failed(error: heem_core::ports::PortError) -> Response {
     StatusCode::BAD_GATEWAY.into_response()
 }
 
+/// Whether the source may send this content type for what the token stands for.
+/// A stream is audio. A cover is a raster picture, never SVG, which can hold a
+/// script.
+fn allowed_content_type(upstream: &reqwest::Response, kind: PlayKind) -> bool {
+    let Some(content_type) = upstream
+        .headers()
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+    else {
+        return false;
+    };
+    let essence = content_type
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    match kind {
+        PlayKind::Stream => essence.starts_with("audio/") || essence == "application/ogg",
+        PlayKind::Cover => matches!(
+            essence.as_str(),
+            "image/jpeg" | "image/png" | "image/gif" | "image/webp" | "image/avif"
+        ),
+    }
+}
+
 /// The source's answer as ours: its status, the headers a player needs, and the
 /// body passed on chunk by chunk.
-fn answer(upstream: reqwest::Response) -> Response {
+fn answer(upstream: reqwest::Response, kind: PlayKind) -> Response {
+    if upstream.status().is_redirection() {
+        return failed(super::remote::status_error(upstream.status()));
+    }
+    if !allowed_content_type(&upstream, kind) {
+        tracing::warn!("media stream: the source sent a content type we do not pass on");
+        return StatusCode::BAD_GATEWAY.into_response();
+    }
     let mut headers = HeaderMap::new();
     for name in [CONTENT_TYPE, CONTENT_LENGTH, CONTENT_RANGE, ACCEPT_RANGES] {
         if let Some(value) = upstream.headers().get(&name) {

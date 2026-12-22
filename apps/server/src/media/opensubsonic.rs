@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use super::remote::{
     API_TIMEOUT, RemoteAlbum, RemoteArtist, RemoteTrack, bad_address, list, page, small_number,
-    text, unreachable,
+    status_error, text, unreachable,
 };
 use crate::identity::secrets::new_id;
 
@@ -83,19 +83,20 @@ impl OpenSubsonicClient {
             .await
             .map_err(unreachable)?;
         if !response.status().is_success() {
-            return Err(PortError::unavailable(format!(
-                "the server answered {}",
-                response.status()
-            )));
+            return Err(status_error(response.status()));
         }
         let mut body: Value = response.json().await.map_err(unreachable)?;
         let answer = body["subsonic-response"].take();
         if answer["status"] == "ok" {
             return Ok(answer);
         }
-        let message = text(&answer["error"], "message")
-            .unwrap_or_else(|| "the server did not accept the request".to_owned());
-        Err(PortError::refused(message))
+        // The server's own text can echo the login: only its error code counts.
+        Err(match answer["error"]["code"].as_u64() {
+            Some(40 | 41 | 44) => PortError::refused("the server did not accept the login"),
+            Some(50) => PortError::refused("this account may not do that"),
+            Some(70) => PortError::not_found("the server does not have that"),
+            _ => PortError::refused("the server did not accept the request"),
+        })
     }
 
     /// Whether the server answers and accepts the login.
