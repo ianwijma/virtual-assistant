@@ -127,69 +127,6 @@ the owner.
    Reading: either control downloads every model that is missing, as in
    the set-up, because `models.download` names no model.
    (from decision 1876) [admin panel]
-7. In the package "Voice enrolment screens": how does a screen record a
-   clip from the device's microphone? Today no command or event gives the
-   app's screens the microphone, a sound level or the end of speech, on
-   the desktop (cpal) or on the phone (`VoiceService`), and the wake word
-   listener holds the microphone, so "Hey Juno" said five times would wake
-   the assistant.
-   Suggested answer: a recorder in the app's Rust side takes the same
-   microphone sound as the wake word listener on both apps, stops the wake
-   word from listening while a recording runs, ends each recording with
-   the speech detector that exists (Silero), and gives the screens the live
-   level, each finished recording, and "microphone not allowed" or "not
-   found". It opens the microphone itself when listening is off. It is
-   built in a small pull request of its own in the voice folders of the
-   apps, before the screens.
-   (from the voice enrolment screens plan) [speaker identification]
-8. In the package "Voice enrolment screens": what silence ends a
-   recording, how long may one last, and below what level is a recording
-   "very quiet"? (The screens page leaves the level to the technical
-   design; the film shows about 650 ms from the end of speech to the dot.)
-   Suggested answer: a recording ends 650 ms after the speech detector
-   hears speech stop; it waits for speech as long as it takes; it is cut
-   at 10 seconds for a sentence and 4 seconds for a wake word; it is very
-   quiet when the loudness of its speech part is below -40 dBFS. The
-   numbers are settings with defaults and may be tuned after a test.
-   (from the voice enrolment screens plan) [speaker identification]
-9. In the package "Voice enrolment screens": how does a screen get the
-   state of the voice? The server sends `enrolment.state` when the app
-   connects, before any screen is open, and no message asks for it again.
-   Suggested answer: the app's core keeps the last `enrolment.state` in
-   memory (forgotten on restart; the server sends it again on connect),
-   and the screens read it as they read the lists, with a read request
-   and a "changed" notice. A small pull request in the bridge, merged
-   before the screens.
-   (from the voice enrolment screens plan) [speaker identification]
-   [bridge]
-10. In the package "Voice enrolment screens": the approved desktop page
-    has a microphone picker, "the same setting as in Sound", but the
-    desktop app has no microphone setting; it always uses the system's
-    default microphone.
-    Suggested answer: the first build leaves the picker out and uses the
-    system's microphone, as the phone does. The microphone setting is
-    added to Sound later, in a small pull request of the desktop voice
-    folders, and then shown on the recording page too.
-    (from the voice enrolment screens plan) [visual voice enrolment]
-11. In the package "Voice enrolment screens": where does the desktop or
-    phone app keep that the card in the assistant's area was closed on
-    that device?
-    Suggested answer: in the app's own database, a new table
-    `closed_cards` with a row for each card closed on the device:
-    `card_name` (text, the key, for example `voice_enrolment`) and
-    `closed_at` (time). Added with its own migration in a small pull
-    request; the owner reviews the table there.
-    (from the voice enrolment screens plan) [visual voice enrolment]
-12. In the package "Voice enrolment screens": what do the page, the
-    set-up step and "Record again" say when the person uses several
-    assistants? The drawn texts name one: "Teach Juno your voice" and
-    "Read five sentences, then say “Hey Juno” five times. About 40
-    seconds."
-    Suggested answer: the title names the assistant of the first wake
-    word in the list; the sentence names every wake word, "then say “Hey
-    Juno” and “Hey Bo” five times each"; the time adds 15 seconds for
-    each further wake word.
-    (from the voice enrolment screens plan) [visual voice enrolment]
 
 ## 1. Now
 

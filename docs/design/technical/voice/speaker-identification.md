@@ -343,6 +343,31 @@ what is recorded". Since when the voice is recorded is kept in the table
   refused for too few recordings the server sends the message again, and
   the app waits for it before it goes on.
 
+## Recording on the device
+
+How the desktop app and the phone app record a person's voice for the
+screens.
+
+- **A recorder in the app's Rust side records the clips** (decision
+  1940). It takes the same microphone sound as the wake word listener, on
+  the desktop and on the phone. While a recording runs the wake word does
+  not listen, so saying "Hey Juno" does not wake the assistant. It opens
+  the microphone itself when listening is off.
+- **It gives the screens** the live sound level, each finished recording,
+  and "microphone not allowed" or "not found".
+- **Each recording ends by itself** (decision 1941). The speech detector
+  that exists (Silero) hears speech stop, and the recording ends 650 ms
+  later. It waits for speech as long as it takes. A sentence is cut at 10
+  seconds and a wake word at 4 seconds.
+- **A recording is very quiet** when the loudness of its speech part is
+  below -40 dBFS. The check is made on the device.
+- These numbers are settings with defaults, and may be tuned after a
+  test.
+- **The app's core keeps the last `enrolment.state` in memory**
+  (decision 1942), forgotten on restart; the server sends it again when
+  the app connects. The screens read it as they read the lists: with a
+  read request, and a "changed" notice when a new one arrives.
+
 ## Settings
 
 The timings and thresholds of this part are settings of an assistant,
@@ -358,27 +383,3 @@ with defaults. See [assistants](assistants.md).
 
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
-- How does a screen record a clip from the device's microphone? No
-  command or event gives the app's screens the microphone, a sound level
-  or the end of speech, on the desktop (cpal) or the phone
-  (`VoiceService`), and the wake word listener holds the microphone.
-  Suggested answer: a recorder in the app's Rust side takes the same
-  microphone sound as the wake word listener on both apps, stops the wake
-  word from listening while a recording runs, ends each recording with
-  the speech detector that exists (Silero), and gives the screens the live
-  level, each finished recording, and "microphone not allowed" or "not
-  found". It opens the microphone itself when listening is off. Built in
-  a small pull request in the voice folders of the apps, before the
-  screens.
-- What silence ends an enrolment recording, how long may one last, and
-  below what level is it "very quiet"?
-  Suggested answer: it ends 650 ms after speech stops; it waits for
-  speech as long as it takes; it is cut at 10 seconds for a sentence and
-  4 seconds for a wake word; it is very quiet when the loudness of its
-  speech part is below -40 dBFS. Settings with defaults.
-- How does a screen get the state of the voice, which the server sends
-  on connect before any screen is open?
-  Suggested answer: the app's core keeps the last `enrolment.state` in
-  memory (forgotten on restart) and the screens read it as they read the
-  lists, with a read request and a "changed" notice. A small pull request
-  in the bridge, merged before the screens.

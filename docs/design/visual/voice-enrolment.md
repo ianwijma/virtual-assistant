@@ -75,25 +75,32 @@ The recording step in motion is on
 The options that were weighed are on
 [the second voice enrolment board](examples/voice-enrolment-board-2.html).
 
+### With several assistants
+
+- **Each wake word is named** (decision 1944). The title of the page, the
+  set-up step and "Record again" names the assistant of the first wake
+  word in the list. The sentence names every wake word: "then say “Hey
+  Juno” and “Hey Bo” five times each". The time adds 15 seconds for each
+  further wake word.
+
+### The microphone on the desktop
+
+- **The desktop app gets a microphone setting in Sound, built now**
+  (decision 1943), in this package, as a small pull request of the
+  desktop voice folders. The recording page shows the same setting as its
+  picker. Until a microphone is chosen the system's default is used.
+- It is a setting of the device in the settings catalogue, kept like the
+  other Sound settings: a new column `microphone_name` of the device's
+  settings, added in its own database pull request. See
+  [settings](../technical/server/settings.md).
+
+### Where a closed card is kept
+
+- The app keeps that the card was closed in its own database, in the
+  table `closed_cards`: a row for each card closed on the device, with
+  `card_name` (the key, for example `voice_enrolment`) and `closed_at`.
+  The building thread chose it; the owner reviews it in the pull request.
+
 ## Open questions
 
-- The desktop page has a microphone picker, "the same setting as in
-  Sound", but the desktop app has no microphone setting; it always uses
-  the system's default microphone.
-  Suggested answer: the first build leaves the picker out and uses the
-  system's microphone, as the phone does. The setting is added to Sound
-  later, in a small pull request of the desktop voice folders, and then
-  shown on the recording page too.
-- Where does the app keep that the card in the assistant's area was
-  closed on that device?
-  Suggested answer: in the app's own database, a new table `closed_cards`
-  with a row for each card closed on the device: `card_name` (text, the
-  key, for example `voice_enrolment`) and `closed_at` (time). Added with
-  its own migration in a small pull request.
-- What do the page, the set-up step and "Record again" say when the
-  person uses several assistants? The drawn texts name one ("Teach Juno
-  your voice", "say “Hey Juno” five times. About 40 seconds").
-  Suggested answer: the title names the assistant of the first wake word
-  in the list; the sentence names every wake word, "then say “Hey Juno”
-  and “Hey Bo” five times each"; the time adds 15 seconds for each
-  further wake word.
+None at the moment.
