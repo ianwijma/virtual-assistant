@@ -6,8 +6,6 @@ use rusqlite::{OptionalExtension, params};
 
 use super::{DeviceStore, port_error};
 
-// No command uses these yet: the microphone setting comes in the next change.
-#[allow(dead_code)]
 impl DeviceStore {
     /// Choose a microphone by name. An empty name clears the choice, which
     /// means the system default.
