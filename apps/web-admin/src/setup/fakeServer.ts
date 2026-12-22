@@ -1,7 +1,30 @@
-import type { Envelope, Transport } from "@heem/bridge";
+import type { Envelope, ModelState, Transport } from "@heem/bridge";
 
 // The code the fake server accepts.
 const RIGHT_CODE = "123456";
+
+const MOCK_MODELS: ModelState[] = [
+  {
+    model_key: "moonshine-tiny-en-int8",
+    model_kind: "speech_to_text",
+    display_name: "Moonshine tiny, English",
+    publisher_name: "Useful Sensors",
+    publisher_link: "https://github.com/usefulsensors/moonshine",
+    licence_name: "MIT",
+    byte_count: 107_600_538,
+    stage: { type: "installed" },
+  },
+  {
+    model_key: "piper-en-us-ljspeech-medium",
+    model_kind: "voice",
+    display_name: "Piper voice ljspeech (medium)",
+    publisher_name: "Bryce Beattie",
+    publisher_link: "https://brycebeattie.com/files/tts/",
+    licence_name: "public-domain",
+    byte_count: 63_536_351,
+    stage: { type: "installed" },
+  },
+];
 
 /**
  * A transport whose far side is a fake server that answers by rules, like the
@@ -54,6 +77,11 @@ export function createFakeServerTransport(): Transport {
       case "setup.household":
       case "setup.speech":
         send("setup.saved", {}, sent.id);
+        break;
+      case "models.list":
+      case "models.download":
+        // The mock has nothing to download: every model is in place.
+        send("models.states", { models: MOCK_MODELS }, sent.id);
         break;
     }
   };
