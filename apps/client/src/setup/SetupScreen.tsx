@@ -1,6 +1,13 @@
 import { HandWaving, HardDrives, Users } from "@heem/assets/icons";
 import type { Bridge, DeviceKind, Granted, MessageId } from "@heem/bridge";
 import {
+  EnrolmentArea,
+  EnrolmentSetupStep,
+  type WakeWordName,
+  wakeWordNames,
+} from "@heem/screens";
+import {
+  Backdrop,
   Banner,
   Chip,
   ChoiceCard,
@@ -10,9 +17,12 @@ import {
   RadioGroup,
   Row,
   Select,
+  SetupTop,
 } from "@heem/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { connectServer } from "../chat/conversation";
+import { tauriEnrolmentRecorder } from "../enrolment/tauriEnrolment";
+import { isPhone } from "../phone";
 import { DevicePane } from "./DevicePane";
 import { PairingScreen } from "./PairingScreen";
 import { SetupPane } from "./Pane";
@@ -23,15 +33,28 @@ import {
   watchServers,
 } from "./serverSearch";
 import { useWalk, walkVariant } from "./useWalk";
+import { readVoiceState, showsVoiceStep } from "./voiceStep";
 
-const STEPS = 5;
+// Five panes, and the voice step after them for a person's own device.
+const STEPS = 6;
 
 // English is the only language at first.
 const LANGUAGES = [{ value: "en", label: "English" }];
 
-type Pane = "welcome" | "server" | "kind" | "signin" | "device";
+type Pane =
+  | "welcome"
+  | "server"
+  | "kind"
+  | "signin"
+  | "device"
+  | "voice"
+  | "recording";
 
-/** The five panes of setting up a device, one after the other. */
+/**
+ * The panes of setting up a device, one after the other. A person's own device
+ * ends with the voice step (offer, then the recording), unless the server has
+ * the voice already.
+ */
 export function SetupScreen(props: {
   bridge: Bridge;
   walk: boolean;
@@ -62,6 +85,12 @@ export function SetupScreen(props: {
   // Why the last `session.connect` failed. Shown on the server pane.
   const [connectProblem, setConnectProblem] = useState("");
   const connectId = useRef<MessageId | null>(null);
+  // The grant of the registered device, kept while the voice step runs. The
+  // app opens only after it.
+  const [grantedNow, setGrantedNow] = useState<Granted>();
+  const [wakeWords, setWakeWords] = useState<WakeWordName[]>([]);
+  const handled = useRef(false);
+  const recorder = useMemo(() => tauriEnrolmentRecorder(), []);
 
   // A failed or dropped connection answers the `session.connect`: go back to
   // the server pane, so a person can choose again.
@@ -74,6 +103,26 @@ export function SetupScreen(props: {
         setPane("server");
       }),
     [bridge],
+  );
+
+  // The device is registered. A person's own device then gets the voice step,
+  // unless the server has the voice already or its state is not known: then
+  // the app opens as before.
+  const afterGranted = useCallback(
+    async (granted: Granted) => {
+      if (handled.current) return;
+      handled.current = true;
+      const state =
+        kind === "personal" ? await readVoiceState(bridge) : undefined;
+      if (!showsVoiceStep(kind, state)) {
+        onGranted(granted);
+        return;
+      }
+      setWakeWords(state ? wakeWordNames(state, "all") : []);
+      setGrantedNow(granted);
+      setPane("voice");
+    },
+    [bridge, kind, onGranted],
   );
 
   if (pane === "welcome") {
@@ -136,6 +185,35 @@ export function SetupScreen(props: {
       />
     );
   }
+  if (pane === "voice" && grantedNow) {
+    return (
+      <EnrolmentSetupStep
+        assistantName={wakeWords[0]?.assistantName ?? "your assistant"}
+        wakeWords={wakeWords}
+        stepCount={STEPS}
+        stepIndex={5}
+        onStart={() => setPane("recording")}
+        onNotNow={() => onGranted(grantedNow)}
+      />
+    );
+  }
+  if (pane === "recording" && grantedNow) {
+    return (
+      <Backdrop className="flex min-h-screen flex-col">
+        <SetupTop stepCount={STEPS} step={5} />
+        <div className="mx-auto flex min-h-0 w-full max-w-[480px] flex-1 flex-col p-3">
+          <EnrolmentArea
+            bridge={bridge}
+            recorder={recorder}
+            app={isPhone() ? "phone" : "desktop"}
+            startAtOnce
+            onDone={() => onGranted(grantedNow)}
+            onStopped={() => onGranted(grantedNow)}
+          />
+        </div>
+      </Backdrop>
+    );
+  }
   return (
     <DevicePane
       bridge={bridge}
@@ -144,7 +222,7 @@ export function SetupScreen(props: {
       walk={walk}
       kind={kind}
       onBack={() => setPane("signin")}
-      onGranted={onGranted}
+      onGranted={afterGranted}
     />
   );
 }

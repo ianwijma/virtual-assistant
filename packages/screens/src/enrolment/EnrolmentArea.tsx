@@ -17,6 +17,12 @@ export type EnrolmentAreaProps = {
   onOpenSystemSettings?: () => void;
   /** The assistant's whole figure at a size; without it the placeholder stands in. */
   figure?: EnrolmentViewProps["figure"];
+  /** The first set-up: record as soon as the state has arrived. */
+  startAtOnce?: boolean;
+  /** "Done" was pressed after the voice was saved. */
+  onDone?: () => void;
+  /** The run was stopped or left: nothing is kept. */
+  onStopped?: () => void;
 };
 
 /**
@@ -32,12 +38,18 @@ export function EnrolmentArea({
   microphonePicker,
   onOpenSystemSettings,
   figure,
+  startAtOnce,
+  onDone,
+  onStopped,
 }: EnrolmentAreaProps) {
   const { screen, actions, levelDbfs } = useEnrolment({
     bridge,
     recorder,
     connected,
     onOpenSystemSettings,
+    startAtOnce,
+    onDone,
+    onStopped,
   });
   if (!screen) return null;
   return (

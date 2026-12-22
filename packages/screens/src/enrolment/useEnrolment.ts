@@ -433,6 +433,15 @@ export type UseEnrolmentOptions = {
   onOpenSystemSettings?: () => void;
   /** Forces what Start records; else it follows the page that shows. */
   mode?: RecordingMode;
+  /**
+   * The first set-up: Start was pressed on its own pane, so the recording
+   * begins as soon as the state has arrived.
+   */
+  startAtOnce?: boolean;
+  /** "Done" on screen 12 was pressed: the voice is saved. */
+  onDone?: () => void;
+  /** A run was stopped, or left from a failure: nothing is kept. */
+  onStopped?: () => void;
 };
 
 export type UseEnrolment = {
@@ -455,6 +464,10 @@ const silentDbfs = -90;
 export function useEnrolment(options: UseEnrolmentOptions): UseEnrolment {
   const { bridge, recorder, onOpenSystemSettings } = options;
   const connected = options.connected ?? true;
+  const onDoneRef = useRef(options.onDone);
+  onDoneRef.current = options.onDone;
+  const onStoppedRef = useRef(options.onStopped);
+  onStoppedRef.current = options.onStopped;
   const [model, dispatch] = useReducer(enrolmentReducer, initialModel);
   const [levelDbfs, setLevelDbfs] = useState(silentDbfs);
   const modelRef = useRef(model);
@@ -579,6 +592,15 @@ export function useEnrolment(options: UseEnrolmentOptions): UseEnrolment {
     [options.mode],
   );
 
+  // The first set-up: record at once, one time, when the state has arrived.
+  const startedAtOnce = useRef(false);
+  const hasVoiceState = model.voice !== undefined;
+  useEffect(() => {
+    if (!options.startAtOnce || !hasVoiceState || startedAtOnce.current) return;
+    startedAtOnce.current = true;
+    startRun("page");
+  }, [options.startAtOnce, hasVoiceState, startRun]);
+
   const actions: EnrolmentActions = useMemo(
     () => ({
       start: () =>
@@ -601,11 +623,13 @@ export function useEnrolment(options: UseEnrolmentOptions): UseEnrolment {
       stop: () => {
         recorder.cancel();
         dispatch({ type: "stop" });
+        onStoppedRef.current?.();
       },
       sendAnyway: () => dispatch({ type: "send_anyway" }),
       tryAgain: () => dispatch({ type: "try_again" }),
       finishDone: () => {
         dispatch({ type: "finish_done" });
+        onDoneRef.current?.();
       },
       recordAgain: () => dispatch({ type: "record_again" }),
       askDelete: () => dispatch({ type: "ask_delete" }),
@@ -615,7 +639,19 @@ export function useEnrolment(options: UseEnrolmentOptions): UseEnrolment {
         dispatch({ type: "delete_voice" });
       },
       openSystemSettings: () => onOpenSystemSettings?.(),
-      back: () => dispatch({ type: "back" }),
+      back: () => {
+        const left = modelRef.current.phase.name;
+        dispatch({ type: "back" });
+        // These screens go back to the page: a run that is left.
+        if (left === "done") onDoneRef.current?.();
+        if (
+          left === "microphone_failed" ||
+          left === "very_quiet" ||
+          left === "not_saved"
+        ) {
+          onStoppedRef.current?.();
+        }
+      },
     }),
     [bridge, recorder, startRun, onOpenSystemSettings],
   );
