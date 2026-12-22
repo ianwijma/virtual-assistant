@@ -28,4 +28,19 @@ pub trait SummonCheck: Send + Sync {
 
     /// A turn ended with no words, so no `check` follows.
     async fn on_turn_without_words(&self) {}
+
+    /// The push-to-talk key went down. An answer in progress goes on. False: the press is
+    /// not taken (a call is on, or the session is closed).
+    async fn on_push_to_talk_pressed(&self) -> bool {
+        true
+    }
+
+    /// The device now listens for the held key: words were heard over an answer, an answer
+    /// ended by itself during the hold, or the held request is about to be checked. It may
+    /// be called more than once. `cut_answer_ends_later`: a cut answer's `finish` is still
+    /// to come.
+    async fn on_push_to_talk_listening(&self, _cut_answer_ends_later: bool) {}
+
+    /// The hold is over: no request came of it, or its request was checked.
+    async fn on_push_to_talk_ended(&self, _cancelled: bool) {}
 }

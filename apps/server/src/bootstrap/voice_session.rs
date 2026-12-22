@@ -839,6 +839,10 @@ pub struct SessionLink {
     /// The utterance of a lone wake phrase, matched together with the request that
     /// follows.
     wake_utterance: Mutex<Vec<AudioFrame>>,
+    /// Some while the push-to-talk key is held: the assistant of the hold. A reply that
+    /// ends during the hold clears the summoner's, so the hold keeps its own. While it is
+    /// some, no listen timer runs. Memory only.
+    push_to_talk_assistant: Mutex<Option<AssistantId>>,
     /// The chips of the household devices, and the connection that owns this session's
     /// chips. The device's chip is forgotten when the session closes.
     turns: OnceLock<(Arc<TurnSpeakers>, ConnectionId)>,
@@ -865,6 +869,7 @@ impl SessionLink {
             stopped_while_thinking: AtomicBool::new(false),
             muted: Arc::new(AtomicBool::new(false)),
             wake_utterance: Mutex::new(Vec::new()),
+            push_to_talk_assistant: Mutex::new(None),
             turns: OnceLock::new(),
         }
     }
@@ -1028,6 +1033,11 @@ impl SessionLink {
     fn start_listen_timer(self: &Arc<Self>) {
         // A call listens until it ends: no time is set.
         if self.summoner.lock().unwrap().in_call(&self.device) {
+            return;
+        }
+        // A held key listens until it is let go: the late end of a cut answer must not
+        // start the time that ends the hold.
+        if self.push_to_talk_assistant.lock().unwrap().is_some() {
             return;
         }
         let generation = self.lone_wake.lock().unwrap().start();
@@ -1203,6 +1213,21 @@ impl SummonerCheck {
     /// What this check shares with the answer side of its session.
     pub fn link(&self) -> Arc<SessionLink> {
         self.link.clone()
+    }
+
+    /// The assistant of a held key when no turn is open: the first one assigned to the
+    /// device, else the session's own.
+    fn first_assistant_of_device(&self) -> AssistantId {
+        match self.assistants.for_device(&self.device) {
+            Ok(records) => records
+                .into_iter()
+                .next()
+                .map_or_else(|| self.assistant.clone(), |record| record.id),
+            Err(error) => {
+                tracing::warn!(%error, "cannot read the assistants of the device");
+                self.assistant.clone()
+            }
+        }
     }
 
     /// The summoner's state for the device, after it has done what is due.
@@ -1446,6 +1471,73 @@ impl SummonCheck for SummonerCheck {
 
     async fn on_turn_without_words(&self) {
         self.link.turn_ended_without_request();
+    }
+
+    async fn on_push_to_talk_pressed(&self) -> bool {
+        // The open turn's assistant, else the first assigned to the device, else the session's.
+        let open_turn = self
+            .summoner
+            .lock()
+            .unwrap()
+            .assistant(&self.device)
+            .cloned();
+        let assistant = open_turn.unwrap_or_else(|| self.first_assistant_of_device());
+        let listening = {
+            let mut summoner = self.summoner.lock().unwrap();
+            // Read under the summoner lock, where the close sets it.
+            if self.link.is_closed() {
+                return false;
+            }
+            if !summoner.on_push_to_talk_pressed(&self.device, assistant.clone()) {
+                return false;
+            }
+            // Set before the lock is let go, so no late end of an answer starts a timer.
+            *self.link.push_to_talk_assistant.lock().unwrap() = Some(assistant);
+            summoner.state(&self.device) == SummoningState::Listening
+        };
+        self.link.cancel_listen_timer();
+        // A reply that plays must not be told to stop: only a listening device is told.
+        if listening {
+            self.state_sink.refresh();
+        }
+        true
+    }
+
+    async fn on_push_to_talk_listening(&self, cut_answer_ends_later: bool) {
+        let Some(assistant) = self.link.push_to_talk_assistant.lock().unwrap().clone() else {
+            return;
+        };
+        {
+            let mut summoner = self.summoner.lock().unwrap();
+            if self.link.is_closed() {
+                return;
+            }
+            // The cut answer's end, when it comes, leaves the new turn alone.
+            if cut_answer_ends_later {
+                self.link.mark_talked_over_early();
+            }
+            summoner.on_push_to_talk_listening(&self.device, assistant);
+        }
+        self.state_sink.refresh();
+    }
+
+    async fn on_push_to_talk_ended(&self, cancelled: bool) {
+        *self.link.push_to_talk_assistant.lock().unwrap() = None;
+        let went_idle = {
+            let mut summoner = self.summoner.lock().unwrap();
+            if self.link.is_closed() {
+                return;
+            }
+            let was_listening = summoner.state(&self.device) == SummoningState::Listening;
+            summoner.on_push_to_talk_ended(&self.device, cancelled);
+            was_listening && summoner.state(&self.device) == SummoningState::Idle
+        };
+        // Only a device that went Idle is told: `refresh` says Listening to a device that
+        // speaks or thinks, which would stop its reply.
+        if went_idle {
+            self.link.take_wake_utterance();
+            self.state_sink.refresh();
+        }
     }
 
     async fn check(&self, heard_text: &str, utterance: &[AudioFrame]) -> SummonVerdict {
@@ -2696,5 +2788,127 @@ mod tests {
             SummonVerdict::NotForAssistant
         );
         assert_eq!(state_of(&summoner), SummoningState::Listening);
+    }
+
+    /// The answer side of the check's session, over a model that is never asked.
+    fn answer_side(
+        check: &SummonerCheck,
+        summoner: &Arc<Mutex<Summoner>>,
+        state_sink: &Arc<DeviceStateSink>,
+    ) -> (ConversationVoiceAssistant, tempfile::TempDir) {
+        let database = check.link().database.clone();
+        let folder = tempfile::tempdir().unwrap();
+        let providers = crate::conversation::AiProviders::new(
+            crate::vault::Vault::open(folder.path().join("vault.json")).unwrap(),
+        );
+        providers.insert(
+            "openrouter",
+            Arc::new(heem_core::fakes::ScriptedAiProvider::new(Vec::new())),
+        );
+        let conversations = Arc::new(Conversations::new(
+            database.clone(),
+            Arc::new(RunningClock(std::time::Instant::now())),
+            check.assistants.clone(),
+            providers,
+            Arc::new(heem_modules::Gateway::new(Arc::new(
+                heem_core::fakes::FakePermissionCheck::allow_all(),
+            ))),
+        ));
+        let answer_side = ConversationVoiceAssistant::new(
+            conversations,
+            TurnOrigin {
+                actor: heem_core::ports::permission::Actor {
+                    device: kitchen(),
+                    person: None,
+                    role: None,
+                },
+                capabilities: heem_protocol::session::Capabilities::default(),
+            },
+            check.assistant.clone(),
+            summoner.clone(),
+            check.speaker.policy,
+            state_sink.clone(),
+            check.assistants.clone(),
+            database,
+            check.link(),
+        );
+        (answer_side, folder)
+    }
+
+    /// The device speaks a reply, and has been told so.
+    async fn speaking_device() -> (
+        SummonerCheck,
+        Arc<Mutex<Summoner>>,
+        Arc<DeviceStateSink>,
+        Arc<Sent>,
+    ) {
+        let (check, summoner, state_sink, sent) = rig();
+        check.check("Hey Jeff what time is it", &[]).await;
+        answer_ready(&summoner);
+        assert_eq!(state_of(&summoner), SummoningState::Speaking);
+        state_sink.send(state_message(DeviceState::Speaking));
+        assert_eq!(sent.states().last(), Some(&DeviceState::Speaking));
+        (check, summoner, state_sink, sent)
+    }
+
+    #[tokio::test]
+    async fn a_tap_over_a_reply_tells_the_device_nothing() {
+        let (check, summoner, _, sent) = speaking_device().await;
+        let told = sent.states();
+
+        assert!(check.on_push_to_talk_pressed().await);
+        assert!(
+            check
+                .link()
+                .push_to_talk_assistant
+                .lock()
+                .unwrap()
+                .is_some()
+        );
+        // `refresh` would say Listening, which tells the device to stop its reply.
+        assert_eq!(sent.states(), told);
+        check.on_push_to_talk_ended(false).await;
+        assert!(
+            check
+                .link()
+                .push_to_talk_assistant
+                .lock()
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(state_of(&summoner), SummoningState::Speaking);
+        assert_eq!(sent.states(), told);
+    }
+
+    #[tokio::test]
+    async fn words_over_a_reply_listen_and_the_late_end_of_the_cut_reply_leaves_the_hold() {
+        let (check, summoner, _, sent) = speaking_device().await;
+        // A listen timer of 30 ms would end the hold at once.
+        set_listening_window(&check, 30);
+        let (answer_side, _folder) = answer_side(&check, &summoner, &check.state_sink);
+
+        assert!(check.on_push_to_talk_pressed().await);
+        // The loop heard words and cuts the reply: the device listens first.
+        check.on_push_to_talk_listening(true).await;
+        assert_eq!(state_of(&summoner), SummoningState::Listening);
+        assert_eq!(sent.states().last(), Some(&DeviceState::Listening));
+        let told = sent.states();
+
+        // The device's stop report ends the cut reply: the new turn is left alone.
+        answer_side
+            .finish(AnswerOutcome::Interrupted {
+                heard_text: "it is".into(),
+            })
+            .await;
+        // An end that comes without the mark would start the timer: the hold has none.
+        check.link().start_listen_timer();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(state_of(&summoner), SummoningState::Listening);
+        assert_eq!(sent.states(), told);
+
+        // Let go with nothing said: the device goes Idle and is told.
+        check.on_push_to_talk_ended(false).await;
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+        assert_eq!(sent.states().last(), Some(&DeviceState::Idle));
     }
 }

@@ -642,6 +642,60 @@ impl Summoner {
         }
     }
 
+    /// The push-to-talk key went down. The device listens without the wake word, unless
+    /// it is busy with a reply, a refusal or a ring: that goes on, and the state stays.
+    /// A call already listens: the press is ignored. False then.
+    pub fn on_push_to_talk_pressed(&mut self, device: &DeviceId, assistant: AssistantId) -> bool {
+        if self.in_call(device) {
+            self.ignore(device, SummoningReason::PushToTalkIgnoredInCall);
+            return false;
+        }
+        match self.state(device) {
+            SummoningState::Idle
+            | SummoningState::FollowUp
+            | SummoningState::ChoosingDevice
+            | SummoningState::Listening => {
+                self.listen_for_push_to_talk(device, assistant, SummoningReason::PushToTalkPressed);
+            }
+            SummoningState::Thinking
+            | SummoningState::Speaking
+            | SummoningState::Refusing
+            | SummoningState::Ringing => self.stay(device, SummoningReason::PushToTalkPressed),
+        }
+        true
+    }
+
+    /// The device listens for the held key now: words were heard over a reply, a reply
+    /// ended by itself during the hold, or the held request is about to be checked.
+    /// Nothing changes, and nothing is logged, when it listens already, rings or is in
+    /// a call.
+    pub fn on_push_to_talk_listening(&mut self, device: &DeviceId, assistant: AssistantId) {
+        if self.in_call(device)
+            || matches!(
+                self.state(device),
+                SummoningState::Listening | SummoningState::Ringing
+            )
+        {
+            return;
+        }
+        self.listen_for_push_to_talk(device, assistant, SummoningReason::PushToTalkListening);
+    }
+
+    /// The hold is over without a request: a device that still listens goes Idle. In any
+    /// other state nothing changes, and nothing is logged: after a tap the reply speaks
+    /// on, and after a request the device thinks.
+    pub fn on_push_to_talk_ended(&mut self, device: &DeviceId, cancelled: bool) {
+        if self.state(device) != SummoningState::Listening {
+            return;
+        }
+        let reason = if cancelled {
+            SummoningReason::PushToTalkCancelled
+        } else {
+            SummoningReason::PushToTalkNothingSaid
+        };
+        self.change(device, SummoningState::Idle, reason);
+    }
+
     /// The device's connection closed: whatever the state, the device goes
     /// Idle. A choosing round forgets the device, and its follow-up and
     /// listening end with the state. Nothing changes, and nothing is logged,
@@ -724,6 +778,31 @@ impl Summoner {
         } else {
             self.ignore(device, SummoningReason::WordIgnored);
         }
+    }
+
+    /// The device listens for the push-to-talk key. An Idle device takes the given
+    /// assistant, any other state keeps its own. A known speaker stays, as when the person
+    /// talks over a reply; a refused voice is forgotten.
+    fn listen_for_push_to_talk(
+        &mut self,
+        device: &DeviceId,
+        assistant: AssistantId,
+        reason: SummoningReason,
+    ) {
+        let idle = self.state(device) == SummoningState::Idle;
+        let refusing = self.state(device) == SummoningState::Refusing;
+        let slot = self.slot(device);
+        if idle || slot.assistant.is_none() {
+            slot.assistant = Some(assistant);
+        }
+        if refusing {
+            slot.speaker = None;
+        }
+        slot.keep_speaker = slot.speaker.is_some();
+        slot.answer_waiting = false;
+        slot.wake = None;
+        self.refresh_conversation(device);
+        self.change(device, SummoningState::Listening, reason);
     }
 
     fn slot(&mut self, device: &DeviceId) -> &mut DeviceSlot {
