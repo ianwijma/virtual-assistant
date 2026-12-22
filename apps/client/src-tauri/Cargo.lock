@@ -2302,6 +2302,7 @@ dependencies = [
  "heem-core",
  "heem-protocol",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]

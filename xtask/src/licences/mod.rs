@@ -31,6 +31,7 @@ mod rust_crates;
 mod texts;
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use texts::TextRegistry;
@@ -171,42 +172,107 @@ fn build(root: &Path, offline: bool) -> Result<LicenceList, String> {
     })
 }
 
-/// The same list as plain text.
+/// The width the list part of `THIRD-PARTY.txt` is wrapped to. The licence
+/// texts are kept as they are: their line breaks are part of them.
+const TEXT_WIDTH: usize = 78;
+
+/// `text` wrapped to `TEXT_WIDTH`, the first line after `first`, the others
+/// after `next`. A word longer than the line (a link) stays whole.
+fn wrapped(text: &str, first: &str, next: &str) -> String {
+    let mut out = String::new();
+    let mut line = first.to_string();
+    let mut line_has_word = false;
+    for word in text.split_whitespace() {
+        if line_has_word && line.chars().count() + 1 + word.chars().count() > TEXT_WIDTH {
+            out.push_str(&line);
+            out.push('\n');
+            line = next.to_string();
+            line_has_word = false;
+        }
+        if line_has_word {
+            line.push(' ');
+        }
+        line.push_str(word);
+        line_has_word = true;
+    }
+    out.push_str(&line);
+    out.push('\n');
+    out
+}
+
+/// How an entry is named in the text: its name and version.
+fn entry_label(entry: &Entry) -> String {
+    match &entry.entry_version {
+        Some(version) => format!("{} {version}", entry.entry_name),
+        None => entry.entry_name.clone(),
+    }
+}
+
+/// The same list as plain text, UTF-8, for the release: first the entries
+/// grouped as the Licences screen groups them, then every licence text once,
+/// under its key, with the entries that use it. The same order every run.
 fn plain_text(list: &LicenceList) -> String {
     let mut text = format!(
-        "Third-party notices for Heem {}\n\nThe models, fonts, icons, sounds and libraries below are part of Heem.\nTheir licence texts follow the list.\n",
+        "Third-party notices for Heem {}\n\nThe models, fonts, icons, sounds and libraries below are part of Heem.\nTheir licence texts follow the list, each once, with the entries that use it.\n",
         list.heem_version
     );
+    let mut users: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     let mut group: Option<EntryGroup> = None;
     for entry in &list.licence_entries {
         if group != Some(entry.entry_group) {
             group = Some(entry.entry_group);
             let _ = write!(text, "\n\n==== {} ====\n", entry.entry_group.title());
         }
-        let version = entry.entry_version.as_deref().unwrap_or("");
-        let _ = write!(text, "\n{} {version}\n", entry.entry_name);
-        let _ = writeln!(
-            text,
-            "  by {} ({})",
-            entry.publisher_name, entry.source_link
-        );
-        let _ = writeln!(text, "  Licence: {}", entry.licence_name);
-        for line in &entry.copyright_lines {
-            let _ = writeln!(text, "  {line}");
+        let label = entry_label(entry);
+        text.push('\n');
+        text.push_str(&wrapped(&label, "", "  "));
+        text.push_str(&wrapped(
+            &format!("Licence: {}", entry.licence_name),
+            "  ",
+            "    ",
+        ));
+        if !entry.publisher_name.is_empty() {
+            text.push_str(&wrapped(
+                &format!("By: {}", entry.publisher_name),
+                "  ",
+                "    ",
+            ));
         }
-        let _ = writeln!(
-            text,
-            "  Licence text: {}",
-            entry.licence_text_keys.join(", ")
-        );
+        if !entry.source_link.is_empty() {
+            text.push_str(&wrapped(
+                &format!("Source: {}", entry.source_link),
+                "  ",
+                "    ",
+            ));
+        }
+        for line in &entry.copyright_lines {
+            text.push_str(&wrapped(line, "  ", "    "));
+        }
+        text.push_str(&wrapped(
+            &format!("Licence text: {}", entry.licence_text_keys.join(", ")),
+            "  ",
+            "    ",
+        ));
+        for key in &entry.licence_text_keys {
+            users.entry(key).or_default().push(label.clone());
+        }
     }
     let _ = write!(text, "\n\n==== Licence texts ====\n");
     for licence in &list.licence_texts {
         let _ = write!(
             text,
-            "\n---- {} ----\n\n{}\n",
-            licence.licence_text_key, licence.full_text
+            "\n---- {} ({}) ----\n\n",
+            licence.licence_text_key, licence.licence_name
         );
+        if let Some(names) = users.get(licence.licence_text_key.as_str()) {
+            text.push_str(&wrapped(
+                &format!("Used by: {}", names.join(", ")),
+                "",
+                "  ",
+            ));
+            text.push('\n');
+        }
+        let _ = writeln!(text, "{}", licence.full_text.trim_end());
     }
     text
 }
@@ -497,6 +563,45 @@ mod tests {
         let message = build(&root, true).unwrap_err();
         assert!(message.contains("tsgone 4.0.0"), "{message}");
         assert!(message.contains("just install"), "{message}");
+    }
+
+    #[test]
+    fn plain_text_has_each_entry_and_each_licence_text_once() {
+        let make = |name: &str, group, keys: &[&str]| Entry {
+            entry_group: group,
+            entry_name: name.to_string(),
+            entry_version: Some("1.0.0".to_string()),
+            publisher_name: "A Publisher".to_string(),
+            source_link: "https://example.org/a-link".to_string(),
+            licence_name: "MIT".to_string(),
+            copyright_lines: vec!["Copyright (c) 2024 A Publisher".to_string()],
+            licence_text_keys: keys.iter().map(|key| key.to_string()).collect(),
+            model_kind: None,
+        };
+        let list = LicenceList {
+            heem_version: "0.1.0".to_string(),
+            licence_texts: vec![LicenceText {
+                licence_text_key: "MIT".to_string(),
+                licence_name: "MIT".to_string(),
+                full_text: "The MIT words\nin two lines\n".to_string(),
+            }],
+            licence_entries: vec![
+                make("Model one", EntryGroup::ModelsAndVoices, &["MIT"]),
+                make("libone", EntryGroup::Libraries, &["MIT"]),
+            ],
+        };
+        let text = plain_text(&list);
+        assert_eq!(text, plain_text(&list), "the same text every time");
+        // One heading per group, in order, and each entry once.
+        assert!(text.find("==== Models and voices ====") < text.find("==== Libraries ===="));
+        assert_eq!(text.matches("\nModel one 1.0.0\n").count(), 1);
+        assert_eq!(text.matches("\nlibone 1.0.0\n").count(), 1);
+        assert!(text.contains("  Source: https://example.org/a-link\n"));
+        // The text is there once, with both entries that use it.
+        assert_eq!(text.matches("The MIT words\nin two lines\n").count(), 1);
+        assert_eq!(text.matches("\n---- MIT (MIT) ----\n").count(), 1);
+        assert!(text.contains("Used by: Model one 1.0.0, libone 1.0.0\n"));
+        assert!(text.lines().all(|line| line.chars().count() <= TEXT_WIDTH));
     }
 
     #[test]
