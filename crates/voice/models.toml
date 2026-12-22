@@ -47,6 +47,7 @@ licence_statement = "The publisher releases the LJSpeech medium and high Piper m
 copyright_lines = []
 installed_path = "piper/en_US-ljspeech-medium.onnx"
 voice_id = "en_US-ljspeech-medium"
+voice_name = "ljspeech"
 
 [[catalogue_models.download_files]]
 source_address = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx"

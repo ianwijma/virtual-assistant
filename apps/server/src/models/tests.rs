@@ -102,6 +102,7 @@ fn catalogue_model(
         copyright_lines: Vec::new(),
         installed_path: installed_path.to_string(),
         voice_id: None,
+        voice_name: None,
         download_files,
     }
 }

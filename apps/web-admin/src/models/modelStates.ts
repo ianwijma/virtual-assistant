@@ -63,15 +63,16 @@ export async function unlessLost<T>(
  * The state of every model, from the server: the list at first, then each
  * push as a download moves on, and again every time the connection comes
  * back. `undefined` until the server has answered. `problem` holds one line
- * when the last list could not be had.
+ * when the last list could not be had. Without a bridge it asks nothing.
  */
-export function useModelStates(bridge: Bridge): {
+export function useModelStates(bridge: Bridge | undefined): {
   models: ModelState[] | undefined;
   problem: string;
 } {
   const [models, setModels] = useState<ModelState[] | undefined>();
   const [problem, setProblem] = useState("");
   useEffect(() => {
+    if (!bridge) return;
     let alive = true;
     // The answer to a request comes through here too, in the order it was sent.
     const stop = bridge.on("models.states", (body) => {
