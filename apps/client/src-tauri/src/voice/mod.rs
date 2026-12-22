@@ -33,6 +33,9 @@ mod far_end;
 #[cfg(test)]
 mod joined_tests;
 mod outbox;
+mod own_sounds;
+#[cfg(test)]
+mod own_sounds_tests;
 mod playback;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -44,6 +47,7 @@ use heem_bridge::enrolment_run::{
     MicrophoneWanted,
 };
 use outbox::{SharedOutbox, send_outgoing};
+use own_sounds::{OwnSpeaker, mixed};
 use playback::{Command, PlaybackMachine};
 
 /// Bytes in one frame on the wire.
@@ -100,6 +104,24 @@ enum Incoming {
     Unlocked(bool),
     /// The enrolment screens ask the recorder for something.
     Enrolment(EnrolmentCommand),
+    /// One of the app's own sounds, as 16 kHz mono samples.
+    OwnSound(Vec<i16>),
+}
+
+/// Plays the app's own sounds on the second speaker. They are not speech:
+/// the reply's reports and stops never see them.
+#[derive(Clone)]
+pub struct OwnSoundSender {
+    incoming: UnboundedSender<Incoming>,
+}
+
+impl OwnSoundSender {
+    /// Play a sound now, after any own sound that still plays. Ignored when
+    /// the voice runs without own sounds.
+    #[allow(dead_code, reason = "wired in by sounds and vibration part 4")]
+    pub fn play(&self, samples: Vec<i16>) {
+        let _ = self.incoming.unbounded_send(Incoming::OwnSound(samples));
+    }
 }
 
 /// Switches the microphone on and off. Listening starts off. The listening
@@ -120,6 +142,14 @@ impl ListeningSwitch {
     /// cancelled at a lock and refused until unlocked.
     pub fn set_unlocked(&self, unlocked: bool) {
         let _ = self.incoming.unbounded_send(Incoming::Unlocked(unlocked));
+    }
+
+    /// Where the app's own sounds are played, for the same voice.
+    #[allow(dead_code, reason = "wired in by sounds and vibration part 4")]
+    pub fn own_sounds(&self) -> OwnSoundSender {
+        OwnSoundSender {
+            incoming: self.incoming.clone(),
+        }
     }
 
     /// The control the enrolment screens use, for the same voice.
@@ -172,6 +202,7 @@ pub struct DesktopVoice {
     echo: EchoCancelling,
     incoming: UnboundedReceiver<Incoming>,
     heard_watcher: Option<HeardWatcher>,
+    own_sounds: Option<Arc<dyn SoundOut>>,
     enrolment: Option<EnrolmentEvents>,
     /// The number the microphone stamps its frames with; the enrolment
     /// recorder raises it at each run start and end.
@@ -197,6 +228,7 @@ pub fn desktop_voice(
             echo,
             incoming,
             heard_watcher: None,
+            own_sounds: None,
             enrolment: None,
             capture_generation: CaptureGeneration::default(),
         },
@@ -237,6 +269,16 @@ impl DesktopVoice {
         }
     }
 
+    /// Play the app's own sounds on `speaker`, a second speaker apart from the
+    /// reply's. Without it they are ignored.
+    #[allow(dead_code, reason = "wired in by sounds and vibration part 4")]
+    pub fn with_own_sounds(self, speaker: Arc<dyn SoundOut>) -> Self {
+        Self {
+            own_sounds: Some(speaker),
+            ..self
+        }
+    }
+
     /// Let the enrolment screens record takes from the microphone: `events`
     /// hears the levels, the takes and the failures.
     pub fn with_enrolment(self, events: EnrolmentEvents) -> Self {
@@ -268,17 +310,24 @@ impl DesktopVoice {
             echo,
             incoming,
             heard_watcher,
+            own_sounds,
             enrolment,
             capture_generation,
         } = self;
         let outbox = Arc::new(SharedOutbox::default());
+        let speech = Speech {
+            machine: PlaybackMachine::new(),
+            far_end: FarEnd::default(),
+            sound_out,
+            outbox: outbox.clone(),
+            heard_watcher,
+            own: own_sounds.map(OwnSpeaker::new),
+        };
         let voice = std::pin::pin!(voice_loop(
             sound_in,
-            sound_out,
             echo,
             incoming,
-            outbox.clone(),
-            heard_watcher,
+            speech,
             enrolment
                 .map(|events| EnrolmentRun::with_capture_generation(events, capture_generation)),
         ));
@@ -362,6 +411,8 @@ struct Speech {
     sound_out: Arc<dyn SoundOut>,
     outbox: Arc<SharedOutbox>,
     heard_watcher: Option<HeardWatcher>,
+    /// The second speaker. Nothing above sees it.
+    own: Option<OwnSpeaker>,
 }
 
 impl Speech {
@@ -437,11 +488,9 @@ async fn open_microphone(
 
 async fn voice_loop(
     sound_in: Arc<dyn SoundIn>,
-    sound_out: Arc<dyn SoundOut>,
     echo: EchoCancelling,
     incoming: UnboundedReceiver<Incoming>,
-    outbox: Arc<SharedOutbox>,
-    heard_watcher: Option<HeardWatcher>,
+    mut speech: Speech,
     mut enrolment: Option<EnrolmentRun>,
 ) {
     let mut microphone: Option<Stream<'static, AudioFrame>> = None;
@@ -453,13 +502,6 @@ async fn voice_loop(
     let mut unlocked = false;
     let mut incoming = incoming.fuse();
     let mut tick = Delay::new(TICK);
-    let mut speech = Speech {
-        machine: PlaybackMachine::new(),
-        far_end: FarEnd::default(),
-        sound_out,
-        outbox,
-        heard_watcher,
-    };
     loop {
         let wake = futures::select! {
             frame = next_frame(&mut microphone).fuse() => Wake::Frame(frame),
@@ -480,7 +522,10 @@ async fn voice_loop(
             }
             Wake::Frame(Some(frame)) => {
                 let heard = speech.sound_out.position().samples_played;
-                let far_end = speech.far_end.frame(heard);
+                let mut far_end = speech.far_end.frame(heard);
+                if let Some(own) = speech.own.as_mut() {
+                    far_end = mixed(far_end, &own.far_end_frame());
+                }
                 let cleaned = match canceller.as_mut() {
                     Some(canceller) => {
                         canceller.push_played(&far_end);
@@ -600,6 +645,11 @@ async fn voice_loop(
                         )
                         .await;
                     }
+                }
+            }
+            Wake::Event(Some(Incoming::OwnSound(samples))) => {
+                if let Some(own) = speech.own.as_mut() {
+                    own.play(samples).await;
                 }
             }
             Wake::Event(Some(Incoming::Speech(bytes))) => {

@@ -1,0 +1,56 @@
+//! This device's alert settings, read when a sound or a vibration is due.
+//!
+//! The device store follows changes made here and in the admin panel, so
+//! reading it each time keeps the sounds live.
+
+use heem_core::settings::SettingOwner;
+
+use crate::storage::DeviceStore;
+use crate::storage::setting_values::StoredSettingValue;
+
+/// The three settings, with the defaults of `settings.md`: conversation
+/// sounds off, other sounds on, vibration off. A missing value is the
+/// default.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlertSettings {
+    pub conversation_sounds: bool,
+    pub other_sounds: bool,
+    /// `on`, `off_in_conversation` or `off`.
+    pub vibration: String,
+}
+
+impl Default for AlertSettings {
+    fn default() -> Self {
+        Self {
+            conversation_sounds: false,
+            other_sounds: true,
+            vibration: "off".into(),
+        }
+    }
+}
+
+/// The settings of the device `device_id`, from the device store.
+pub fn alert_settings(store: &DeviceStore, device_id: &str) -> AlertSettings {
+    store.setting_values().map_or_else(
+        |_| AlertSettings::default(),
+        |values| alert_settings_from(&values, device_id),
+    )
+}
+
+fn alert_settings_from(values: &[StoredSettingValue], device_id: &str) -> AlertSettings {
+    let mut settings = AlertSettings::default();
+    let own = values.iter().filter(
+        |stored| matches!(&stored.owner, SettingOwner::Device(device) if device.0 == device_id),
+    );
+    for stored in own {
+        match (stored.setting_key.as_str(), &stored.value) {
+            ("conversation_sounds", serde_json::Value::Bool(on)) => {
+                settings.conversation_sounds = *on;
+            }
+            ("other_sounds", serde_json::Value::Bool(on)) => settings.other_sounds = *on,
+            ("vibration", serde_json::Value::String(value)) => settings.vibration.clone_from(value),
+            _ => {}
+        }
+    }
+    settings
+}

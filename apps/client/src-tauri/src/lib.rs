@@ -33,6 +33,7 @@ mod launcher;
 mod linux;
 #[cfg(desktop)]
 mod listening;
+mod sounds;
 mod storage;
 mod stored_server;
 // A desktop runs the timers runner with rings; a phone only keeps the copy.

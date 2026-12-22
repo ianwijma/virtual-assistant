@@ -2272,6 +2272,7 @@ dependencies = [
  "heem-server",
  "heem-voice",
  "heem-window-blur",
+ "hound",
  "image",
  "include_dir",
  "mdns-sd",
