@@ -77,4 +77,23 @@ The options that were weighed are on
 
 ## Open questions
 
-None at the moment.
+- The desktop page has a microphone picker, "the same setting as in
+  Sound", but the desktop app has no microphone setting; it always uses
+  the system's default microphone.
+  Suggested answer: the first build leaves the picker out and uses the
+  system's microphone, as the phone does. The setting is added to Sound
+  later, in a small pull request of the desktop voice folders, and then
+  shown on the recording page too.
+- Where does the app keep that the card in the assistant's area was
+  closed on that device?
+  Suggested answer: in the app's own database, a new table `closed_cards`
+  with a row for each card closed on the device: `card_name` (text, the
+  key, for example `voice_enrolment`) and `closed_at` (time). Added with
+  its own migration in a small pull request.
+- What do the page, the set-up step and "Record again" say when the
+  person uses several assistants? The drawn texts name one ("Teach Juno
+  your voice", "say “Hey Juno” five times. About 40 seconds").
+  Suggested answer: the title names the assistant of the first wake word
+  in the list; the sentence names every wake word, "then say “Hey Juno”
+  and “Hey Bo” five times each"; the time adds 15 seconds for each
+  further wake word.
