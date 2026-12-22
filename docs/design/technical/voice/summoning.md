@@ -201,12 +201,11 @@ A shortcut also mutes the microphone for the assistant.
 - **Push-to-talk with the global shortcut is the default way to start on
   a desktop.** No keys are set for it at first; a person chooses them in
   the settings of the desktop client. Always listening is switched on by the person.
-- **Push-to-talk for now only opens the microphone while the key is
-  held.** The wake word is still needed, and the microphone closes at
-  release. The package "Push-to-talk message" of stage 5, before the
-  first release, adds a "push-to-talk pressed / released" voice message,
-  so the server listens without the wake word and ends the request at
-  release (decision 1621).
+- **Push-to-talk makes the server listen without the wake word.** The
+  desktop opens the microphone while the key is held and sends a
+  "push-to-talk pressed / released" voice message with the frames. The
+  server listens from the press and ends the request at the release
+  (decision 1621). The microphone closes at release.
 - **A desktop that listens always still needs the wake word,** and
   accepts only its owner's voice, by
   [speaker identification](speaker-identification.md).
@@ -222,6 +221,56 @@ A shortcut also mutes the microphone for the assistant.
   streams. It is assumed that call applications mark themselves as
   recording.
 
+### Push-to-talk with the message
+
+How a held key is handled, as the bullet above says.
+
+- **The assistant that answers** is the one of the open conversation,
+  otherwise the first assistant assigned to the device. The message names
+  no assistant (decision 1980).
+- **A hold that ends without a release is dropped.** This happens when
+  the computer locks or the keys are changed. The message has a third
+  value, "cancelled", for it (decision 1981).
+- **Pressing while the reply plays: it stops when you speak.** The reply
+  plays on until the person really says something, and then it stops
+  (decision 1982). This does not change decision 1100, which stays for
+  speech without the key.
+- **(reading)** While the key is held, the reply stops for good at the
+  first recognised words, without the 2 seconds of speech of decision
+  1100. With a recogniser that gives no text while someone speaks, that
+  is the first short pause or the release.
+- **(reading)** A tap, or a hold with no words, leaves the reply playing
+  to its end.
+- **(reading)** Words said from the press on belong to the request, also
+  those said before the reply stopped. The reply's own sound does not
+  count as words.
+- **Pressing while the assistant is thinking** replaces the request that
+  is being worked on. What tools already did stays done (decision 1983).
+- **(reading)** The request being worked on is replaced only once words
+  are said in the hold. A tap while thinking changes nothing.
+- **There is no longest hold for now** (decision 1986).
+- **A wake phrase said while the key is held** ("Hey Jeff, what time is
+  it") does not wake or choose anybody on this device. The whole text
+  goes to the assistant of decision 1980 (decision 1987).
+- **(reading)** A press during a call started with a button is ignored,
+  since a call listens without a wake word until End (see
+  [how a conversation closes](#how-a-conversation-closes)). The call
+  still answers at each pause.
+
 ## Open questions
 
-None at the moment.
+- Push-to-talk, the reply while the key is held (decision 1982).
+  Reading: while the key is held, the reply stops for good at the first
+  recognised words, without the 2 seconds of speech of decision 1100,
+  which stay for speech without the key. With a recogniser that gives no
+  text while someone speaks, that is the first short pause or the
+  release. A tap, or a hold with no words, leaves the reply playing to
+  its end. Words said from the press on belong to the request, also those
+  said before the reply stopped. The reply's own sound does not count as
+  words.
+- Push-to-talk, pressing while the assistant is thinking (decision 1983).
+  Reading: the request being worked on is replaced only once words are
+  said in the hold. A tap while thinking changes nothing.
+- Push-to-talk, pressing during a call started with a button.
+  Reading: the press is ignored, since a call listens without a wake
+  word until End. The call still answers at each pause.

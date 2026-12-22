@@ -120,6 +120,28 @@ the owner.
    to it; they show as soon as the address is a referral address. With
    the plain address the two pull requests (#565, #566) may be merged.
    (from 3. Later) [licensing] [admin panel]
+6. Push-to-talk: what does pressing do while the reply plays? The owner
+   chose "Stops when you speak: the reply plays on until you really say
+   something, then it stops" (decision 1982).
+   Reading: while the key is held, the reply stops for good at the first
+   recognised words, without the 2 seconds of speech of decision 1100,
+   which stay for speech without the key. With a recogniser that gives no
+   text while someone speaks, that is the first short pause or the
+   release. A tap, or a hold with no words, leaves the reply playing to
+   its end. Words said from the press on belong to the request, also
+   those said before the reply stopped. The reply's own sound does not
+   count as words. (from decision 1982) [summoning]
+7. Push-to-talk: what does pressing do while the assistant is still
+   thinking? The owner approved that the new request replaces the one
+   being worked on (decision 1983).
+   Reading: the request being worked on is replaced only once words are
+   said in the hold. A tap while thinking changes nothing.
+   (from decision 1983) [summoning]
+8. Push-to-talk: what does pressing do during a call started with a
+   button (`call.start`)?
+   Reading: the press is ignored, since a call listens without a wake
+   word until End. The call still answers at each pause.
+   (from the review of #613) [summoning]
 
 ## 1. Now
 
