@@ -20,10 +20,12 @@ import { useSession, watchSession } from "./screens/useSession";
 import {
   bridgeSettingsStore,
   fakeListeningApi,
+  fakeMicrophoneApi,
   previewFromUrl,
   type SettingsStore,
   SettingsView,
   tauriListeningApi,
+  tauriMicrophoneApi,
 } from "./settings";
 import { SetupScreen } from "./setup/SetupScreen";
 
@@ -58,6 +60,8 @@ const listeningApi =
   import.meta.env.DEV && inMock
     ? fakeListeningApi(listeningPreview.status)
     : tauriListeningApi();
+const microphoneApi =
+  import.meta.env.DEV && inMock ? fakeMicrophoneApi() : tauriMicrophoneApi();
 // `?settings=voice/listening` opens the Voice group.
 const settingsGroupAtStart = new URLSearchParams(location.search)
   .get("settings")
@@ -305,6 +309,7 @@ export function App(props: { walk?: boolean }) {
           <SettingsView
             store={phone ? watchedStore : settingsStore}
             listeningApi={listeningApi}
+            microphoneApi={microphoneApi}
             initialListeningDraft={
               import.meta.env.DEV && inMock ? listeningPreview.draft : undefined
             }
