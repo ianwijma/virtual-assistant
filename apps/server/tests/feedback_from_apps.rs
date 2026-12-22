@@ -1,0 +1,102 @@
+//! A device files a bug report in the real server: the admins are told, and the
+//! preview shows the app's facts and the log lines of the app and of the server.
+
+mod common;
+
+use common::client::TestClient;
+use common::{SmtpSink, start_server};
+use heem_protocol::admin::{ListReports, PreviewReport, ReportPreviewed, ReportsListed};
+use heem_protocol::feedback::{FeedbackFiled, FeedbackKind, FileFeedback};
+use heem_protocol::notifications::NotificationDelivered;
+use heem_protocol::people::Role;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
+
+const FIRST_ADMIN: &str = "admin@example.org";
+const SECOND_ADMIN: &str = "second-admin@example.org";
+const MEMBER: &str = "member@example.org";
+
+#[tokio::test]
+async fn a_bug_report_from_a_device_reaches_every_admin_with_both_sets_of_log_lines() {
+    let _ = tracing_subscriber::registry()
+        .with(heem_server::feedback::server_log_layer())
+        .try_init();
+    tracing::info!("feedback test marker");
+
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+
+    let mut first_admin = TestClient::connect(&server).await;
+    first_admin.hello(None).await;
+    first_admin.set_mail_account(&sink).await;
+    first_admin.sign_in_personal(&sink, FIRST_ADMIN).await;
+    first_admin.invite_person(SECOND_ADMIN, Role::Admin).await;
+    first_admin.invite_person(MEMBER, Role::Member).await;
+
+    let mut second_admin = TestClient::connect(&server).await;
+    second_admin.hello(None).await;
+    second_admin.sign_in_personal(&sink, SECOND_ADMIN).await;
+
+    let mut filing_device = TestClient::connect(&server).await;
+    filing_device.hello(None).await;
+    filing_device.sign_in_personal(&sink, MEMBER).await;
+
+    let filed: FeedbackFiled = filing_device
+        .ask(&FileFeedback {
+            kind: FeedbackKind::BugReport,
+            words: "The lights page stays empty.\nIt happens every morning.".to_string(),
+            app_version: "1.2.3".to_string(),
+            platform: "linux".to_string(),
+            device_type: "Desktop".to_string(),
+            app_log_lines: vec!["app line one".to_string(), "app line two".to_string()],
+        })
+        .await;
+    assert!(!filed.report_key.is_empty());
+
+    for admin in [&mut first_admin, &mut second_admin] {
+        let (delivered, _) = admin.expect::<NotificationDelivered>().await;
+        assert!(
+            delivered
+                .notification
+                .title
+                .contains("The lights page stays empty.")
+                || delivered
+                    .notification
+                    .body
+                    .contains("The lights page stays empty.")
+        );
+    }
+
+    let listed: ReportsListed = second_admin.ask(&ListReports {}).await;
+    assert_eq!(listed.reports.len(), 1);
+    assert_eq!(listed.reports[0].report_key, filed.report_key);
+    let preview: ReportPreviewed = second_admin
+        .ask(&PreviewReport {
+            report_key: filed.report_key,
+        })
+        .await;
+    for expected in [
+        "1.2.3",
+        "linux",
+        "Desktop",
+        "[app] app line one",
+        "[app] app line two",
+    ] {
+        assert!(
+            preview.body.contains(expected),
+            "the preview lacks {expected:?}:\n{}",
+            preview.body
+        );
+    }
+    let marker_line = preview
+        .body
+        .lines()
+        .find(|line| line.contains("[server] ") && line.contains("feedback test marker"));
+    assert!(
+        marker_line.is_some(),
+        "the preview has no server marker line:\n{}",
+        preview.body
+    );
+    server.shutdown().await;
+}
