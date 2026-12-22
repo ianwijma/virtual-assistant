@@ -122,4 +122,25 @@ In reduced motion every timing is at most a 100 ms fade.
 
 ## Open questions
 
-None at the moment.
+1. At which moments does the phone vibrate, once vibration is on?
+   Suggested answer: when a notification arrives that is not silent, and
+   when an assistant starts to listen. With "Off in a conversation" only
+   for a notification outside a conversation.
+2. When does the listening tone play, once it is on?
+   Suggested answer: only when a conversation starts, not each time the
+   assistant listens again after an answer.
+3. How does the phone play the notification sound?
+   Suggested answer: Android plays our own sound with the notification, so
+   the phone's volume and Do Not Disturb keep working.
+4. Several notifications arrive at once, for example after a reconnect.
+   How many sounds are heard on the desktop?
+   Suggested answer: one. A notification that arrives while the sound
+   plays does not start it again.
+5. The main window of the desktop app is closed, so no card appears. Does
+   a notification still make a sound?
+   Suggested answer: no. The sound goes with the card. That no card
+   appears then becomes a GitHub issue of its own.
+6. How are the three values of vibration (on, off in a conversation, off)
+   shown on the phone's settings page?
+   Suggested answer: one row with a segmented choice, like the other
+   rows, if the words fit at phone width.
