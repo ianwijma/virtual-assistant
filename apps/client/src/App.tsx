@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { openBridge } from "./bridge";
 import { watchAssignedAssistant } from "./chat/conversation";
 import { devNotificationFeed } from "./devFeed";
+import { tauriEnrolmentRecorder } from "./enrolment/tauriEnrolment";
 import { onLauncherCommand } from "./launcher/launcherHost";
 import { createNotificationHub } from "./notificationHub";
 import { NotificationCards, useNotificationCards } from "./notifications";
@@ -62,6 +63,8 @@ const listeningApi =
     : tauriListeningApi();
 const microphoneApi =
   import.meta.env.DEV && inMock ? fakeMicrophoneApi() : tauriMicrophoneApi();
+// The recorder of the page "Your voice" in the settings.
+const enrolmentRecorder = tauriEnrolmentRecorder();
 // `?settings=voice/listening` opens the Voice group.
 const settingsGroupAtStart = new URLSearchParams(location.search)
   .get("settings")
@@ -219,7 +222,7 @@ export function App(props: { walk?: boolean }) {
 
   // The phone's All sheet has a tile that opens the admin panel signed in,
   // for a person (a household device has none, and gets no tile).
-  const { personId } = useSession(notificationHub.bridge);
+  const { personId, signedIn } = useSession(notificationHub.bridge);
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminError, setAdminError] = useState<string>();
   const adminLink: AllAreasLink = {
@@ -317,6 +320,12 @@ export function App(props: { walk?: boolean }) {
             active={screen === "settings" && !cardListOpen}
             onLeave={goBack}
             hideListening={phone}
+            yourVoice={{
+              bridge: notificationHub.bridge,
+              recorder: enrolmentRecorder,
+              app: phone ? "phone" : "desktop",
+              connected: signedIn,
+            }}
             hideDesktopOnly={phone}
             showOpeningScreen={phone}
           />
