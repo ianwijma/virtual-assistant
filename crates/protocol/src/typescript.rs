@@ -169,6 +169,9 @@ pub fn protocol_ts() -> String {
     o.message::<enrolment::Done>();
     o.message::<enrolment::EnrolmentRefused>();
     o.message::<enrolment::Delete>();
+    o.plain::<enrolment::VoicePart>();
+    o.plain::<enrolment::VoicePartState>();
+    o.message::<enrolment::EnrolmentState>();
     // Notifications.
     o.plain::<notifications::NotificationId>();
     o.plain::<notifications::DeliveryId>();

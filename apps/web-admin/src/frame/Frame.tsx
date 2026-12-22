@@ -2,6 +2,7 @@ import {
   Cpu,
   Desktop,
   Ear,
+  Info,
   Key,
   ListMagnifyingGlass,
   Microphone,
@@ -29,7 +30,15 @@ import {
   Row,
   Search,
 } from "@heem/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AiProvidersPage } from "../pages/ai";
 import {
   type AiProvider,
@@ -103,6 +112,11 @@ import {
   createMemberSpeechApi,
 } from "./memberApis";
 
+// About is its own chunk: the licence list is large and is read only there.
+const AboutPage = lazy(() =>
+  import("../pages/about").then((page) => ({ default: page.AboutPage })),
+);
+
 const DESTINATIONS = [
   { name: "People", icon: Users, summary: "The people of your household." },
   { name: "Assistants", icon: Robot, summary: "The assistants you made." },
@@ -136,6 +150,7 @@ const DESTINATIONS = [
     icon: page.icon,
     summary: page.summary,
   })),
+  { name: "About", icon: Info, summary: "Licences of everything in Heem." },
 ];
 
 const LOGS_VIEWS: Record<string, LogsView | undefined> = {
@@ -424,6 +439,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     destination === "Speech" ||
     destination === "Vault" ||
     destination === "AI tools" ||
+    destination === "About" ||
     logsView !== undefined ||
     featurePage !== undefined;
   // With two columns the third level (an item) turns the side bar into a rail.
@@ -640,6 +656,10 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           <VaultPage api={vaultApi} />
         ) : destination === "AI tools" ? (
           <VendorToolsPage api={vendorToolsApi} />
+        ) : destination === "About" ? (
+          <Suspense fallback={null}>
+            <AboutPage />
+          </Suspense>
         ) : logsView ? (
           <LogsPage api={logsApi} view={logsView} />
         ) : featurePage ? (

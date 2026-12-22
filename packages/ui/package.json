@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./styles.css": "./src/styles.css"
+    "./styles.css": "./src/styles.css",
+    "./licences.fixture.json": "./src/about/licences.fixture.json"
   },
   "scripts": {
     "typecheck": "tsc -p .",

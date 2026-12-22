@@ -148,8 +148,8 @@ if [ "$SCENARIO" != phone-screens ]; then
   STUB_PORT="$STUB_PORT" STUB_TITLE_FILE="$TITLE_FILE" STUB_TOOL_ARGS="{\"device\":\"$DEVICE_NAME\",\"title\":\"Heem proof\",\"body\":\"Sent by the assistant\"}" \
     start stub-ollama bun scripts/stub-ollama.ts
 fi
-# The phone proof's Admin panel tile needs the built admin panel (bun run --filter
-# @heem/web-admin build, after `just wasm-bundle`); the server serves it when found.
+# The phone proof's Admin panel tile needs the built admin panel (`just admin-panel`);
+# the server serves it when found.
 if [ "$SCENARIO" = phone-screens ] && [ -z "${ADMIN_DIR:-}" ] && [ -f "$REPO/apps/web-admin/dist/index.html" ]; then
   ADMIN_DIR="$REPO/apps/web-admin/dist"
 fi

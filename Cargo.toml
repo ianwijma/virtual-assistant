@@ -20,6 +20,8 @@ base64 = "0.22.1"
 # Unpacks the model archives the server downloads (MIT OR Apache-2.0). The
 # default backend is the pure Rust libbz2-rs-sys (bzip2 licence, permissive).
 bzip2 = "0.6.1"
+# Reads `cargo metadata` for the licence list (MIT).
+cargo_metadata = "0.23.1"
 claxon = "0.4.3"
 cmake = "0.1.58"
 cpal = "0.18.2"
