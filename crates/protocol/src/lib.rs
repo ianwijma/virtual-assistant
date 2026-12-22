@@ -27,6 +27,7 @@ pub mod notifications;
 pub mod people;
 pub mod permission;
 pub mod pinned_areas;
+pub mod push_to_talk;
 pub mod reference;
 pub mod rooms;
 pub mod session;
