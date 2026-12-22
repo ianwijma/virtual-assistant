@@ -2059,6 +2059,8 @@ Needs: Design: voice enrolment screens, Voice enrolment: what is recorded, Voice
 
 Done when: On the desktop app with a test server, a person records the wake word and reads the five sentences and the server answers `enrolment.done`; their voice is then recognised in a request; after they delete their voice, the same voice is treated as a guest; and the same screens enrol a person on the phone on the emulator, with recorded sound fed to its microphone.
 
+The phone part of "Done when" is proven after the merge, when the emulator can run (decision 1988).
+
 Design: [speaker-identification](design/technical/voice/speaker-identification.md), [voice-enrolment](design/visual/voice-enrolment.md), [desktop](design/visual/desktop.md), [phone](design/visual/phone.md).
 
 ### Launcher: applications
@@ -2210,7 +2212,6 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Voice session, reply tags and enrolment not built in the running server; no audio frames on the connection | `apps/server/src/bootstrap/state.rs`, `apps/server/src/connection/session.rs` | Voice wired in the server |
 | No microphone or speaker in the desktop app (`device-sound` of `crates/voice` unused) | `apps/client/src-tauri` | Desktop voice |
 | No stored listening setting, push-to-talk key or lock check in the desktop app (decision 1469) | `apps/client/src-tauri` | Desktop listening setting |
-| No "push-to-talk pressed / released" voice message: the desktop only opens the microphone while the key is held and the wake word is still needed | `apps/client/src-tauri/src/listening`, `crates/protocol` | Push-to-talk message |
 | No microphone or speaker on the phone and the tablet | `apps/client/src-tauri/gen/android` | Android voice service (done) |
 | A notification that arrives spoken is shown on the phone and not spoken (decision 1519) | `apps/client/src-tauri/gen/android` (`VoiceNotifications`), `apps/server/src/notifications` | Notifications wired in the server |
 | Household devices waiting for approval held only in memory | `apps/server/src/bootstrap/state.rs` (`WaitingDevices`) | Sign-in codes kept |
