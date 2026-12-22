@@ -96,7 +96,10 @@ Installed applications are in this list too, with two differences
 application is listed before anything is typed once it has been started
 from the launcher at least once, and one use of an application counts as
 three quarters of a use of an action (on a tie the action comes first),
-so an application the person opens often shows up in the list. This
+so an application the person opens often shows up in the list. Only a
+start that worked counts as a use, and the use history covers 90 days:
+an application not started for 90 days leaves the list, as ranking by
+popularity implies. This
 holds only before anything is typed: a search lists every matching
 application, in the order searching already has. An application shows its
 own icon, in every row, when it has one that can be found (decision

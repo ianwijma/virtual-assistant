@@ -1062,8 +1062,11 @@ async function main() {
     );
   const iconIsShown = async () => {
     const icon = await waitFor(
-      "the proof application's own icon in its row",
-      proofRowIcon,
+      "the proof application's own icon in its row, loaded (natural width above 0)",
+      async () => {
+        const found = await proofRowIcon();
+        return found?.loaded ? found : null;
+      },
       15,
     );
     if (!icon.src.startsWith("data:image/png;base64,") || !icon.loaded)

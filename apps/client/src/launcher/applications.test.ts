@@ -3,6 +3,9 @@ import {
   applicationActions,
   applicationsBeforeTyping,
   applicationUseWeight,
+  iconBatchSize,
+  nextIconBatch,
+  startApplicationAndNoteUse,
 } from "./applications";
 import { orderActions } from "./order";
 
@@ -40,6 +43,42 @@ describe("applicationActions", () => {
       undefined,
       "data:image/png;base64,AAAA",
     ]);
+  });
+});
+
+describe("starting an application", () => {
+  it("notes the use only after the start worked", async () => {
+    const used = vi.fn(async () => {});
+    await startApplicationAndNoteUse(async () => {}, used, "a.desktop");
+    expect(used).toHaveBeenCalledWith("application:a.desktop");
+
+    const notUsed = vi.fn(async () => {});
+    await expect(
+      startApplicationAndNoteUse(
+        async () => {
+          throw new Error("could not start");
+        },
+        notUsed,
+        "b.desktop",
+      ),
+    ).rejects.toThrow("could not start");
+    expect(notUsed).not.toHaveBeenCalled();
+  });
+});
+
+describe("nextIconBatch", () => {
+  it("takes the next few rows not asked for, in order", () => {
+    const wanted = Array.from({ length: 40 }, (_, n) => `app${n}.desktop`);
+    const asked = new Set(["app0.desktop"]);
+    const first = nextIconBatch(wanted, asked);
+    expect(first).toHaveLength(iconBatchSize);
+    expect(first[0]).toBe("app1.desktop");
+    for (const id of first) asked.add(id);
+    expect(nextIconBatch(wanted, asked)[0]).toBe(
+      `app${iconBatchSize + 1}.desktop`,
+    );
+    for (const id of wanted) asked.add(id);
+    expect(nextIconBatch(wanted, asked)).toEqual([]);
   });
 });
 

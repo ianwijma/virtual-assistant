@@ -125,6 +125,8 @@ pub async fn launcher_application_icons(
             return Ok(HashMap::new());
         };
         let mut icons = HashMap::new();
+        // The person's icon theme is read once for the whole batch.
+        let theme = icon::current_theme();
         for desktop_file_id in desktop_file_ids.into_iter().take(MAX_ICONS_PER_ASK) {
             let application = {
                 let connection = store.lock().map_err(|error| error.to_string())?;
@@ -134,7 +136,7 @@ pub async fn launcher_application_icons(
             let Some(icon_name) = application.and_then(|application| application.icon_name) else {
                 continue;
             };
-            if let Some(url) = icon::icon_data_url(&icon_name) {
+            if let Some(url) = icon::icon_data_url(&icon_name, &theme) {
                 icons.insert(desktop_file_id, url);
             }
         }

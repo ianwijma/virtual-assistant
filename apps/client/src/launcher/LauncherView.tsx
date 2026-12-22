@@ -47,12 +47,15 @@ import {
   launcherActions,
 } from "./actions";
 import {
+  applicationActionPrefix,
   applicationActions,
   applicationsBeforeTyping,
   fetchApplicationIcons,
   fetchApplications,
   type LauncherApplication,
   launchApplication,
+  nextIconBatch,
+  startApplicationAndNoteUse,
 } from "./applications";
 import { GlassPanel, LauncherBackdrop } from "./glass";
 import { matchesCtrlHint } from "./keys";
@@ -212,6 +215,9 @@ export function LauncherView({
   >({});
   const iconsAsked = useRef(new Set<string>());
   const iconsWanted = useRef<string[]>([]);
+  const iconsBusy = useRef(false);
+  // Counts finished icon batches, so the next batch is asked for.
+  const [, setIconsRound] = useState(0);
   const notifications = useDeliveredNotifications(bridge);
   // The reply sent and not yet settled: its message id, and its notification.
   const sentReply = useRef<
@@ -296,21 +302,27 @@ export function LauncherView({
       );
   };
 
-  // The rows on show that are applications ask for their icons, once each.
+  // The application rows ask for their icons in small batches, top rows
+  // first, one batch at a time, once each: a long list gets every icon
+  // without one big read.
   useEffect(() => {
-    const missing = iconsWanted.current.filter(
-      (id) => !iconsAsked.current.has(id),
-    );
-    if (missing.length === 0) return;
-    for (const id of missing) iconsAsked.current.add(id);
-    fetchApplicationIcons(missing)
+    if (iconsBusy.current) return;
+    const batch = nextIconBatch(iconsWanted.current, iconsAsked.current);
+    if (batch.length === 0) return;
+    iconsBusy.current = true;
+    for (const id of batch) iconsAsked.current.add(id);
+    fetchApplicationIcons(batch)
       .then((found) => {
         if (Object.keys(found).length > 0)
           setApplicationIcons((known) => ({ ...known, ...found }));
       })
       .catch((error) =>
         console.warn("launcher: could not read the application icons", error),
-      );
+      )
+      .finally(() => {
+        iconsBusy.current = false;
+        setIconsRound((round) => round + 1);
+      });
   });
 
   // Opened: the neutral state after a minute away, the use read again and the
@@ -448,18 +460,27 @@ export function LauncherView({
   };
 
   const runAction = (action: LauncherAction) => {
-    usage
-      .used(action.name)
-      .then(refreshScores)
-      .catch((error) => console.warn("launcher: could not note use", error));
+    // An application's use is noted when it has started (startApplication).
+    if (!action.name.startsWith(applicationActionPrefix))
+      usage
+        .used(action.name)
+        .then(refreshScores)
+        .catch((error) => console.warn("launcher: could not note use", error));
     action.run(context);
   };
 
-  // An application leaves the launcher: start it, then hide the window.
+  // An application leaves the launcher: start it, then hide the window. Only
+  // a start that worked counts as a use.
   const startApplication = (desktopFileId: string) => {
-    launchApplication(desktopFileId).catch((error) =>
-      console.warn("launcher: could not start the application", error),
-    );
+    startApplicationAndNoteUse(
+      launchApplication,
+      (name) => usage.used(name),
+      desktopFileId,
+    )
+      .then(refreshScores)
+      .catch((error) =>
+        console.warn("launcher: could not start the application", error),
+      );
     onClose();
   };
 
@@ -615,9 +636,8 @@ export function LauncherView({
       query,
     );
     iconsWanted.current = ordered
-      .filter((action) => action.name.startsWith("application:"))
-      .slice(0, 12)
-      .map((action) => action.name.slice("application:".length));
+      .filter((action) => action.name.startsWith(applicationActionPrefix))
+      .map((action) => action.name.slice(applicationActionPrefix.length));
     const groups: EntryGroup[] = [];
     if (query.trim() === "") {
       groups.push({

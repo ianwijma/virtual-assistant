@@ -18,29 +18,53 @@ const MAX_ICON_BYTES: u64 = 256 * 1024;
 const LOOKUP_SIZE: u16 = 48;
 
 /// The data address of the icon this `Icon` key names, if there is one to show.
-pub fn icon_data_url(icon: &str) -> Option<String> {
+/// `theme` is the directory ID of the person's icon theme, from [`current_theme`].
+pub fn icon_data_url(icon: &str, theme: &str) -> Option<String> {
     let path = if icon.starts_with('/') {
         PathBuf::from(icon)
     } else if icon.is_empty() || icon.contains('/') {
         return None;
     } else {
-        theme_icon_path(icon)?
+        theme_icon_path(icon, theme)?
     };
     data_url_of_file(&path)
 }
 
+/// The directory ID of the person's icon theme (what `gsettings` holds, such
+/// as `Yaru-blue`, not the theme's display name), `hicolor` when it is not
+/// known. It starts a process, so it is read once for a batch of icons.
+pub fn current_theme() -> String {
+    #[cfg(target_os = "linux")]
+    {
+        let output = std::process::Command::new("gsettings")
+            .args(["get", "org.gnome.desktop.interface", "icon-theme"])
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output();
+        if let Ok(output) = output
+            && output.status.success()
+            && let Ok(text) = String::from_utf8(output.stdout)
+        {
+            let id = text.trim().trim_matches('\'');
+            if !id.is_empty() && !id.contains('/') {
+                return id.to_owned();
+            }
+        }
+    }
+    "hicolor".to_owned()
+}
+
 #[cfg(target_os = "linux")]
-fn theme_icon_path(name: &str) -> Option<PathBuf> {
-    let theme = freedesktop_icons::default_theme_gtk().unwrap_or_else(|| "hicolor".to_owned());
+fn theme_icon_path(name: &str, theme: &str) -> Option<PathBuf> {
     freedesktop_icons::lookup(name)
-        .with_theme(&theme)
+        .with_theme(theme)
         .with_size(LOOKUP_SIZE)
         .with_cache()
         .find()
 }
 
 #[cfg(not(target_os = "linux"))]
-fn theme_icon_path(_name: &str) -> Option<PathBuf> {
+fn theme_icon_path(_name: &str, _theme: &str) -> Option<PathBuf> {
     None
 }
 

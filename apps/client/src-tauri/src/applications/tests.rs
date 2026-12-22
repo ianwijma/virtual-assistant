@@ -117,7 +117,7 @@ fn icons_are_png_or_svg_small_and_real() {
     let xpm = tmp.path().join("a.xpm");
     fs::write(&xpm, "/* XPM */").unwrap();
 
-    let url = |path: &std::path::Path| icon_data_url(&path.to_string_lossy());
+    let url = |path: &std::path::Path| icon_data_url(&path.to_string_lossy(), "hicolor");
     assert!(url(&png).unwrap().starts_with("data:image/png;base64,"));
     assert!(url(&svg).unwrap().starts_with("data:image/svg+xml;base64,"));
     assert!(
@@ -131,9 +131,11 @@ fn icons_are_png_or_svg_small_and_real() {
         data_url_of_file(tmp.path()).is_none(),
         "a folder is not an icon"
     );
-    assert!(icon_data_url("").is_none());
-    assert!(icon_data_url("../escape").is_none());
-    assert!(icon_data_url("heem-no-such-icon-name-xyz").is_none());
+    assert!(icon_data_url("", "hicolor").is_none());
+    assert!(icon_data_url("../escape", "hicolor").is_none());
+    assert!(icon_data_url("heem-no-such-icon-name-xyz", "hicolor").is_none());
+    let theme = super::icon::current_theme();
+    assert!(!theme.is_empty() && !theme.contains('/'), "{theme}");
 }
 
 #[test]

@@ -41,6 +41,33 @@ export async function launchApplication(desktopFileId: string): Promise<void> {
   await invoke("launch_application", { desktopFileId });
 }
 
+/** The start of an application action's name; the desktop file ID follows. */
+export const applicationActionPrefix = "application:";
+
+/** How many icons one ask names. */
+export const iconBatchSize = 16;
+
+/** The next few desktop file IDs, in order, whose icons were not asked for yet. */
+export function nextIconBatch(
+  wanted: readonly string[],
+  asked: ReadonlySet<string>,
+): string[] {
+  return wanted.filter((id) => !asked.has(id)).slice(0, iconBatchSize);
+}
+
+/**
+ * Start an application, and only when that worked note its use (a start that
+ * fails is not a use). Rejects with the start's error.
+ */
+export async function startApplicationAndNoteUse(
+  launch: (desktopFileId: string) => Promise<void>,
+  used: (actionName: string) => Promise<void>,
+  desktopFileId: string,
+): Promise<void> {
+  await launch(desktopFileId);
+  await used(`${applicationActionPrefix}${desktopFileId}`);
+}
+
 /**
  * One action per installed application. The name carries the desktop file ID,
  * so its use is counted and ordered like any action's. `icons` holds the
@@ -52,7 +79,7 @@ export function applicationActions(
   icons: Readonly<Record<string, string>> = {},
 ): LauncherAction[] {
   return applications.map((application) => ({
-    name: `application:${application.desktop_file_id}`,
+    name: `${applicationActionPrefix}${application.desktop_file_id}`,
     title: application.application_name,
     icon: AppWindow,
     iconUrl: icons[application.desktop_file_id],

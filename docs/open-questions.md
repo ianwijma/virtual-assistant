@@ -127,7 +127,10 @@ the owner.
    it has been started at least once from the launcher; one use of an
    application counts as three quarters of a use of an action; on a tie
    the action comes first. This holds only before anything is typed;
-   search results keep their order.
+   search results keep their order. The use history covers 90 days, so
+   an application not started for 90 days leaves the opening list; that
+   fits ranking by popularity, and needs no new storage. Only a start
+   that worked counts as a use.
    (from decision 1920) [desktop]
 
 ## 1. Now
