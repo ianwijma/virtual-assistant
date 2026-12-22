@@ -1353,7 +1353,7 @@ impl Core for RelayCore {
         // `session.connect` is for the relay itself and never goes to the server.
         if envelope.is::<Connect>() {
             if let Some(Ok(connect)) = envelope.decode::<Connect>() {
-                let attempt = {
+                {
                     // A new attempt with its own empty queue: from now on UI
                     // messages wait for the new connection, and the old
                     // attempt is abandoned.
@@ -1369,12 +1369,14 @@ impl Core for RelayCore {
                     // server. Under the same lock, so no frame of the old
                     // attempt is kept after it.
                     state.clear_enrolment(ui);
-                    state.attempt
-                };
+                    // Submitted under the lock, so requests reach the inbox in
+                    // attempt order, and before the listener runs: a connect it
+                    // starts comes after this one.
+                    let _ =
+                        self.connect_requests
+                            .unbounded_send((envelope.id, connect, state.attempt));
+                }
                 ui.flush();
-                let _ = self
-                    .connect_requests
-                    .unbounded_send((envelope.id, connect, attempt));
             }
             return;
         }
