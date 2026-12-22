@@ -20,11 +20,20 @@ The recording step in motion is on
 - **The page "Your voice" is in the Voice group of the settings,** in both
   apps.
 - **The app's first set-up has a step for it,** which a person can skip
-  with "Not now". It is the last pane, after the device's name, room and
-  microphone, on a person's own phone or computer. It is left out when
-  the server already has their voice.
+  with "Not now". It is the last step, right after the pane with the
+  device's name and room (decision 1957), on a person's own phone or
+  computer. The set-up has six dots. It is left out when the server
+  already has their voice.
+- **The set-up waits up to 2 seconds for the voice's state** (decision
+  1958). When none has arrived, the step is left out and the set-up
+  finishes. The card in the assistant's area and the page "Your voice"
+  still offer it.
 - **Start in the set-up records there.** The dots on top stay, and the
-  app opens after it.
+  app opens after it. The recording shows the same screens as "Your
+  voice", with the desktop's microphone picker and the phone's "Open
+  settings" (decision 1960). Stop or leaving a recording returns to the
+  voice step (screen 2), where the person can start again or choose "Not
+  now" (decision 1959).
 - **A small card in the assistant's area offers it** while no voice is
   recorded. A cross closes the card, and it does not come back on that
   device. The page in the settings stays.
@@ -71,6 +80,9 @@ The recording step in motion is on
     no one place to allow it.
 - **Leaving halfway asks first:** "Stop recording? Nothing is kept." The
   recordings are then thrown away.
+- **"Saving your voice" waits 30 seconds for the server's answer,** then
+  shows "Your voice was not saved" for a lost connection (screen 13a)
+  (decision 1956). The value is fixed in the screens' code.
 - **When the voice is not saved the page says why,** and Try again sends
   the same recordings. They are kept only while the page is open. When
   the wake words changed meanwhile, the app takes the new list and records
@@ -95,6 +107,11 @@ The recording step in motion is on
 - **Deleting asks one question,** in a sheet with Delete in the danger
   colour and Keep. No word is typed. The first page then says "Your voice
   is deleted."
+- **A refused delete keeps the page "Your voice"** (screen 14) with the
+  warning banner "Your voice was not deleted. Try again." (decision
+  1955). The same when the device is offline or the server does not
+  answer within 30 seconds. "Your voice is deleted." shows only once the
+  server confirms.
 
 The options that were weighed are on
 [the second voice enrolment board](examples/voice-enrolment-board-2.html).
@@ -138,32 +155,4 @@ The options that were weighed are on
 
 ## Open questions
 
-1. What does the page "Your voice" show when the server refuses to
-   delete the voice? The board draws only the deleted voice (screen 18).
-   Suggested answer: the page stays on screen 14, with a warning banner
-   "Your voice was not deleted. Try again." The banner "Your voice is
-   deleted." shows only once the server confirms.
-2. How long does screen 11 ("Saving your voice") wait for the server's
-   answer before it shows "Your voice was not saved" for a lost
-   connection (screen 13a)?
-   Suggested answer: 30 seconds. Making the voice takes a few seconds
-   ("This takes a few seconds."), so 30 seconds leaves room for a slow
-   server without leaving a person on a spinner. A fixed value in the
-   screens' code.
-3. Where in the first set-up does the voice step sit? The set-up has no
-   microphone pane.
-   Suggested answer: last, right after the pane with the device's name
-   and room; the set-up then has six dots.
-4. What does the set-up do when it does not know yet whether the server
-   has the person's voice?
-   Suggested answer: it waits up to 2 seconds for the voice state; when
-   none has arrived, the step is left out and the set-up finishes. The
-   card in the assistant's area and the page "Your voice" still offer it.
-5. What do Stop and leaving a recording do inside the set-up?
-   Suggested answer: they go back to the set-up's voice step (screen 2),
-   where the person can start again or choose "Not now".
-6. Does the recording inside the set-up show the desktop's microphone
-   picker and, on the phone, "Open settings" when the microphone is not
-   allowed? Screen 2 draws neither.
-   Suggested answer: yes, the same as on the page "Your voice": the
-   recording screens are the same wherever they run.
+None at the moment.
