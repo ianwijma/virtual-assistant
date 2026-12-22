@@ -654,3 +654,7 @@ are not gates.
   ones included, because the owner uses an older GNOME; the build for
   GNOME before 45 is tested in a real older shell, not only
   syntax-checked.
+- Are applications whose desktop entry says `Terminal=true` listed in
+  the launcher? Starting one needs a choice of terminal program.
+  Suggested answer: they are left out of the first release, as they are
+  today.

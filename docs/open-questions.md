@@ -120,6 +120,12 @@ the owner.
    to it; they show as soon as the address is a referral address. With
    the plain address the two pull requests (#565, #566) may be merged.
    (from 3. Later) [licensing] [admin panel]
+6. In the package "Launcher: applications": are applications whose
+   desktop entry says `Terminal=true` listed in the launcher? Starting
+   one needs a choice of terminal program.
+   Suggested answer: they are left out of the first release, as they are
+   today.
+   (from 2. Next) [desktop]
 
 ## 1. Now
 

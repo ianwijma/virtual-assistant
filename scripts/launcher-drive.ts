@@ -985,9 +985,14 @@ async function main() {
     "launcher-application-found",
     async () => {
       rmSync(APP_MARKER, { force: true });
+      // touch is called directly (no shell). The path is quoted as one
+      // argument (Exec quoting escapes " ` $ \ and %), then escaped as a
+      // desktop entry string (a backslash is doubled).
+      const quoted = APP_MARKER.replace(/[\\"`$]/g, "\\$&").replace(/%/g, "%%");
+      const exec = `touch "${quoted}"`.replace(/\\/g, "\\\\");
       writeFileSync(
         entryFile,
-        `[Desktop Entry]\nType=Application\nName=Heem Proof App\nExec=/bin/sh -c "touch ${APP_MARKER}"\n`,
+        `[Desktop Entry]\nType=Application\nName=Heem Proof App\nExec=${exec}\n`,
       );
       await closeLauncher();
       await openLauncher();

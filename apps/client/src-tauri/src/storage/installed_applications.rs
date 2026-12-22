@@ -13,8 +13,6 @@ pub struct InstalledApplication {
     pub desktop_file_id: String,
     /// The Name of the entry.
     pub application_name: String,
-    /// The Exec line as written, field codes included.
-    pub exec_line: String,
     /// The absolute path of the desktop entry.
     pub desktop_file_path: String,
     /// The Icon key, when the entry has one.
@@ -25,13 +23,12 @@ fn application_from_row(row: &Row<'_>) -> rusqlite::Result<InstalledApplication>
     Ok(InstalledApplication {
         desktop_file_id: row.get(0)?,
         application_name: row.get(1)?,
-        exec_line: row.get(2)?,
-        desktop_file_path: row.get(3)?,
-        icon_name: row.get(4)?,
+        desktop_file_path: row.get(2)?,
+        icon_name: row.get(3)?,
     })
 }
 
-const COLUMNS: &str = "desktop_file_id, application_name, exec_line, desktop_file_path, icon_name";
+const COLUMNS: &str = "desktop_file_id, application_name, desktop_file_path, icon_name";
 
 /// Make the table hold exactly these applications: rows that are not in the
 /// list are gone, the others are written. One transaction, so a reader never
@@ -48,17 +45,15 @@ pub fn replace_installed_applications(
         transaction
             .execute(
                 "INSERT INTO installed_applications \
-                 (desktop_file_id, application_name, exec_line, desktop_file_path, icon_name) \
-                 VALUES (?1, ?2, ?3, ?4, ?5) \
+                 (desktop_file_id, application_name, desktop_file_path, icon_name) \
+                 VALUES (?1, ?2, ?3, ?4) \
                  ON CONFLICT(desktop_file_id) DO UPDATE SET \
                  application_name = excluded.application_name, \
-                 exec_line = excluded.exec_line, \
                  desktop_file_path = excluded.desktop_file_path, \
                  icon_name = excluded.icon_name",
                 params![
                     application.desktop_file_id,
                     application.application_name,
-                    application.exec_line,
                     application.desktop_file_path,
                     application.icon_name,
                 ],

@@ -2,13 +2,24 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::time::{Duration, Instant};
 
-use super::desktop_entry::parse_desktop_entry;
-use super::launch::exec_arguments;
+use super::desktop_entry::{Environment, display_name, is_listed, parse_desktop_entry, shown_in};
+use super::launch::{ExecContext, exec_arguments};
 use super::*;
 
+fn arguments(exec: &str) -> Result<Vec<String>, String> {
+    exec_arguments(
+        exec,
+        &ExecContext {
+            name: "Calc",
+            icon: Some("calc-icon"),
+            desktop_file_path: "/a/calc.desktop",
+        },
+    )
+}
+
 #[test]
-fn exec_lines_split_into_arguments_without_field_codes() {
-    let cases: [(&str, &[&str]); 4] = [
+fn exec_lines_follow_the_specification() {
+    let cases: [(&str, &[&str]); 7] = [
         ("firefox %u", &["firefox"]),
         (r#""/opt/My App/run" --x %F"#, &["/opt/My App/run", "--x"]),
         ("echo 100%%", &["echo", "100%"]),
@@ -16,21 +27,87 @@ fn exec_lines_split_into_arguments_without_field_codes() {
             "app --file=%f -- \"a \\\"b\\\"\"",
             &["app", "--file=", "--", "a \"b\""],
         ),
+        (
+            "app %i %c %k",
+            &["app", "--icon", "calc-icon", "Calc", "/a/calc.desktop"],
+        ),
+        (r#"app "\$HOME \\ \x""#, &["app", r"$HOME \ \x"]),
+        ("app %d %D %n %N %v %m", &["app"]),
     ];
     for (line, expected) in cases {
-        assert_eq!(exec_arguments(line).unwrap(), expected, "{line}");
+        assert_eq!(arguments(line).unwrap(), expected, "{line}");
     }
-    assert!(exec_arguments("%U").is_err());
+    assert!(arguments("%U").is_err());
+    assert!(arguments("app %z").is_err());
 }
 
 #[test]
-fn only_the_desktop_entry_group_and_unlocalised_keys_are_read() {
+fn string_values_are_unescaped_before_the_exec_quoting() {
+    let entry = parse_desktop_entry("[Desktop Entry]\nExec=app\\sone \\\\ \\\\\n");
+    // `\s` is a space and `\\` a backslash; the quoting stage then sees `\`.
+    assert_eq!(entry.exec.as_deref(), Some("app one \\ \\"));
+}
+
+#[test]
+fn only_the_desktop_entry_group_is_read() {
     let entry = parse_desktop_entry(
         "# comment\n[Desktop Entry]\nType=Application\nName=Calc\nName[de]=Rechner\nExec=calc\nIcon=calc\n\n[Desktop Action x]\nName=Other\nExec=other\n",
     );
     assert_eq!(entry.name.as_deref(), Some("Calc"));
     assert_eq!(entry.exec.as_deref(), Some("calc"));
     assert_eq!(entry.icon.as_deref(), Some("calc"));
+}
+
+#[test]
+fn the_name_follows_the_locale_fallback() {
+    let entry = parse_desktop_entry(
+        "[Desktop Entry]\nName=Calc\nName[de]=Rechner\nName[de_AT]=Rechner AT\nName[de@neu]=Rechner neu\n",
+    );
+    let name = |locale: Option<&str>| display_name(&entry, locale).unwrap();
+    assert_eq!(name(Some("de_AT.UTF-8")), "Rechner AT");
+    assert_eq!(name(Some("de_DE.UTF-8")), "Rechner");
+    assert_eq!(name(Some("de_DE@neu")), "Rechner neu");
+    assert_eq!(name(Some("fr_FR.UTF-8")), "Calc");
+    assert_eq!(name(Some("C")), "Calc");
+    assert_eq!(name(None), "Calc");
+}
+
+#[test]
+fn entries_follow_the_desktop_and_try_exec() {
+    let tmp = tempfile::tempdir().unwrap();
+    let plain = tmp.path().join("plain");
+    fs::write(&plain, "x").unwrap();
+    let executable = tmp.path().join("run");
+    fs::write(&executable, "x").unwrap();
+    fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let entry = |extra: &str| {
+        parse_desktop_entry(&format!(
+            "[Desktop Entry]\nType=Application\nName=A\nExec=a\n{extra}\n"
+        ))
+    };
+    let gnome = vec!["GNOME".to_owned()];
+    let environment = Environment {
+        locale: None,
+        desktops: gnome.clone(),
+    };
+    assert!(shown_in(&entry("OnlyShowIn=KDE;GNOME;"), &gnome));
+    assert!(!shown_in(&entry("OnlyShowIn=KDE;"), &gnome));
+    assert!(!shown_in(&entry("NotShowIn=GNOME;"), &gnome));
+    assert!(shown_in(&entry("NotShowIn=KDE;"), &gnome));
+    assert!(!is_listed(&entry("OnlyShowIn=KDE;"), &environment));
+    assert!(is_listed(
+        &entry(&format!("TryExec={}", executable.display())),
+        &environment
+    ));
+    assert!(!is_listed(
+        &entry(&format!("TryExec={}", plain.display())),
+        &environment
+    ));
+    assert!(!is_listed(
+        &entry(&format!("TryExec={}", tmp.path().display())),
+        &environment
+    ));
 }
 
 #[test]
@@ -60,6 +137,15 @@ fn index_finds_launches_and_forgets_an_application() {
         "[Desktop Entry]\nType=Application\nName=Hidden App\nExec=/bin/true\nNoDisplay=true\n",
     )
     .unwrap();
+    // A named pipe with a desktop name must not hang the scan.
+    let pipe = applications.join("pipe.desktop");
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&pipe)
+            .status()
+            .unwrap()
+            .success()
+    );
 
     let store_dir = tempfile::tempdir().unwrap();
     let store = DeviceStore::open(store_dir.path().join("device.sqlite")).unwrap();
@@ -80,6 +166,28 @@ fn index_finds_launches_and_forgets_an_application() {
         "the application did not run"
     );
 
+    // Removed after the index was made: the launch is refused.
     fs::remove_file(&proof).unwrap();
+    assert!(launch(&rows[0]).is_err());
     assert!(refresh_index(&store, &data_dirs).unwrap().is_empty());
+}
+
+#[test]
+fn a_symlinked_folder_is_followed_and_a_cycle_ends() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let real = root.join("real");
+    fs::create_dir_all(&real).unwrap();
+    fs::write(
+        real.join("a.desktop"),
+        "[Desktop Entry]\nType=Application\nName=Linked\nExec=/bin/true\n",
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("applications")).unwrap();
+    std::os::unix::fs::symlink(&real, root.join("applications/linked")).unwrap();
+    std::os::unix::fs::symlink(root.join("applications"), real.join("back")).unwrap();
+
+    let found = scan_applications(&[root.to_path_buf()], &Environment::default());
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].desktop_file_id, "linked-a.desktop");
 }

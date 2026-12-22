@@ -8,7 +8,7 @@ mod launch;
 mod tests;
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
@@ -19,13 +19,20 @@ use crate::storage::installed_applications::{
     replace_installed_applications,
 };
 
-pub use desktop_entry::scan_applications;
+pub use desktop_entry::{Environment, scan_applications};
 pub use launch::launch;
+
+/// Held for a whole refresh, so a slow older scan cannot write over a newer one.
+static REFRESH: Mutex<()> = Mutex::new(());
 
 /// The folders desktop entries are looked for in, first folder first:
 /// `$XDG_DATA_HOME` (default `$HOME/.local/share`), then each of
-/// `$XDG_DATA_DIRS` (default `/usr/local/share:/usr/share`).
+/// `$XDG_DATA_DIRS` (default `/usr/local/share:/usr/share`). Relative folders
+/// are ignored. Outside Linux there are none.
 pub fn xdg_data_dirs() -> Vec<PathBuf> {
+    if !cfg!(target_os = "linux") {
+        return Vec::new();
+    }
     let non_empty = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
     let mut dirs = Vec::new();
     match non_empty("XDG_DATA_HOME") {
@@ -43,6 +50,7 @@ pub fn xdg_data_dirs() -> Vec<PathBuf> {
             .filter(|dir| !dir.is_empty())
             .map(PathBuf::from),
     );
+    dirs.retain(|dir| dir.is_absolute());
     dirs
 }
 
@@ -51,7 +59,10 @@ pub fn refresh_index(
     store: &DeviceStore,
     data_dirs: &[PathBuf],
 ) -> Result<Vec<InstalledApplication>, String> {
-    let applications = scan_applications(data_dirs);
+    let _refreshing = REFRESH
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let applications = scan_applications(data_dirs, &Environment::from_process());
     let mut connection = store.lock().map_err(|error| error.to_string())?;
     replace_installed_applications(&mut connection, &applications)
         .map_err(|error| error.to_string())?;
@@ -76,32 +87,43 @@ pub struct LauncherApplication {
 
 /// The installed applications, after a fresh scan: what was installed or
 /// removed since the last open is picked up. Empty without a device store
-/// (the fake core).
+/// (the fake core). The scan runs on a blocking worker, not the UI thread.
 #[tauri::command]
-pub fn launcher_applications(app: AppHandle) -> Result<Vec<LauncherApplication>, String> {
-    let Some(store) = app.try_state::<Arc<DeviceStore>>() else {
-        return Ok(Vec::new());
-    };
-    Ok(refresh_index(&store, &xdg_data_dirs())?
-        .into_iter()
-        .map(|application| LauncherApplication {
-            desktop_file_id: application.desktop_file_id,
-            application_name: application.application_name,
-        })
-        .collect())
+pub async fn launcher_applications(app: AppHandle) -> Result<Vec<LauncherApplication>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(store) = app.try_state::<Arc<DeviceStore>>() else {
+            return Ok(Vec::new());
+        };
+        Ok(refresh_index(&store, &xdg_data_dirs())?
+            .into_iter()
+            .map(|application| LauncherApplication {
+                desktop_file_id: application.desktop_file_id,
+                application_name: application.application_name,
+            })
+            .collect())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
-/// Start the installed application with this desktop file ID.
+/// Start the installed application with this desktop file ID. Its desktop
+/// file is read again first; one that is gone or no longer launchable is
+/// refused.
 #[tauri::command]
-pub fn launch_application(app: AppHandle, desktop_file_id: String) -> Result<(), String> {
-    let Some(store) = app.try_state::<Arc<DeviceStore>>() else {
-        return Ok(());
-    };
-    let application = {
-        let connection = store.lock().map_err(|error| error.to_string())?;
-        installed_application(&connection, &desktop_file_id).map_err(|error| error.to_string())?
-    };
-    let application =
-        application.ok_or_else(|| format!("no installed application {desktop_file_id}"))?;
-    launch(&application)
+pub async fn launch_application(app: AppHandle, desktop_file_id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(store) = app.try_state::<Arc<DeviceStore>>() else {
+            return Ok(());
+        };
+        let application = {
+            let connection = store.lock().map_err(|error| error.to_string())?;
+            installed_application(&connection, &desktop_file_id)
+                .map_err(|error| error.to_string())?
+        };
+        let application =
+            application.ok_or_else(|| format!("no installed application {desktop_file_id}"))?;
+        launch(&application)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
