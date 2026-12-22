@@ -6,6 +6,8 @@ use rusqlite::params;
 
 use super::{DeviceStore, port_error};
 
+// No command uses these yet: the screens that close a card come later.
+#[allow(dead_code)]
 impl DeviceStore {
     /// Mark a card closed. Closing it again keeps the first time.
     pub fn close_card(&self, card_name: &str, closed_at: Timestamp) -> Result<(), PortError> {
