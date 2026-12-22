@@ -1,21 +1,21 @@
 //! One take of the enrolment recorder: wait for speech, end a little after
-//! it stops, cut at a limit. Plain logic with no device in it: it is fed
-//! frames, so the desktop and the phone use the same one.
+//! it stops, cut at a limit. Plain logic with no device and no model in it:
+//! it is fed frames, so the desktop and the phone use the same one. Speech is
+//! a frame louder than a fixed level (decisions 1941, 1945, 1946).
 
 use heem_protocol::audio::{AudioFrame, FRAME_MS};
-use serde::{Deserialize, Serialize};
 
-use crate::stream::SpeechGate;
-
+/// A frame louder than this is speech. Pending the owner's confirmation.
+pub const SPEECH_START_DBFS: f32 = -50.0;
 /// The take ends this long after speech stops (decision 1941).
 pub const SPEECH_END_SILENCE_MS: u32 = 650;
-/// A sentence take is cut at this length.
+/// A sentence take is cut at this length, counted from the first speech.
 pub const SENTENCE_LIMIT_MS: u32 = 10_000;
-/// A wake word take is cut at this length.
+/// A wake word take is cut at this length, counted from the first speech.
 pub const WAKE_WORD_LIMIT_MS: u32 = 4_000;
 /// A take is very quiet when its speech part is below this loudness.
 pub const VERY_QUIET_DBFS: f32 = -40.0;
-/// Frames kept from before the speech was detected, so its start is not cut.
+/// Frames kept from before the speech was found, so its start is not cut.
 pub const PRE_ROLL_MS: u32 = 200;
 /// A level is reported every this many frames (about 17 per second).
 pub const LEVEL_EVERY_FRAMES: usize = 3;
@@ -23,8 +23,7 @@ pub const LEVEL_EVERY_FRAMES: usize = 3;
 const FLOOR_DBFS: f32 = -120.0;
 
 /// What a take records.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TakeKind {
     /// A sentence the person reads out.
     Sentence,
@@ -32,31 +31,11 @@ pub enum TakeKind {
     WakeWord,
 }
 
-/// The numbers of a take. The defaults are the constants above.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TakeSettings {
-    pub speech_end_silence_ms: u32,
-    pub sentence_limit_ms: u32,
-    pub wake_word_limit_ms: u32,
-    pub very_quiet_dbfs: f32,
-}
-
-impl Default for TakeSettings {
-    fn default() -> Self {
-        Self {
-            speech_end_silence_ms: SPEECH_END_SILENCE_MS,
-            sentence_limit_ms: SENTENCE_LIMIT_MS,
-            wake_word_limit_ms: WAKE_WORD_LIMIT_MS,
-            very_quiet_dbfs: VERY_QUIET_DBFS,
-        }
-    }
-}
-
 /// A finished take.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Take {
     pub frames: Vec<AudioFrame>,
-    /// The loudness of the speech part is below the very quiet limit.
+    /// The loudness of the speech part is below `VERY_QUIET_DBFS`.
     pub very_quiet: bool,
     /// The take reached its limit instead of ending by itself.
     pub cut_at_limit: bool,
@@ -77,10 +56,14 @@ pub fn level_dbfs(samples: &[i16]) -> f32 {
         return FLOOR_DBFS;
     }
     let sum: f64 = samples.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
-    let rms = (sum / samples.len() as f64).sqrt() / 32768.0;
-    if rms <= 0.0 {
+    dbfs_of_square_sum(sum, samples.len())
+}
+
+fn dbfs_of_square_sum(sum: f64, count: usize) -> f32 {
+    if count == 0 || sum <= 0.0 {
         return FLOOR_DBFS;
     }
+    let rms = (sum / count as f64).sqrt() / 32768.0;
     ((20.0 * rms.log10()) as f32).max(FLOOR_DBFS)
 }
 
@@ -90,8 +73,6 @@ fn frames_in(ms: u32) -> usize {
 
 /// A take that is running.
 pub struct TakeRecorder {
-    gate: Box<dyn SpeechGate>,
-    settings: TakeSettings,
     limit_frames: usize,
     end_frames: usize,
     pre_roll_frames: usize,
@@ -109,16 +90,14 @@ pub struct TakeRecorder {
 }
 
 impl TakeRecorder {
-    pub fn new(kind: TakeKind, gate: Box<dyn SpeechGate>, settings: TakeSettings) -> Self {
+    pub fn new(kind: TakeKind) -> Self {
         let limit_ms = match kind {
-            TakeKind::Sentence => settings.sentence_limit_ms,
-            TakeKind::WakeWord => settings.wake_word_limit_ms,
+            TakeKind::Sentence => SENTENCE_LIMIT_MS,
+            TakeKind::WakeWord => WAKE_WORD_LIMIT_MS,
         };
         Self {
-            gate,
-            settings,
             limit_frames: frames_in(limit_ms),
-            end_frames: frames_in(settings.speech_end_silence_ms),
+            end_frames: frames_in(SPEECH_END_SILENCE_MS),
             pre_roll_frames: frames_in(PRE_ROLL_MS),
             pre_roll: Vec::new(),
             frames: None,
@@ -133,11 +112,12 @@ impl TakeRecorder {
     /// Feed the next frame.
     pub fn push(&mut self, frame: &AudioFrame) -> TakeStep {
         let mut step = TakeStep::default();
+        let level = level_dbfs(&frame.samples);
         if self.seen.is_multiple_of(LEVEL_EVERY_FRAMES) {
-            step.level_dbfs = Some(level_dbfs(&frame.samples));
+            step.level_dbfs = Some(level);
         }
         self.seen += 1;
-        let speech = self.gate.is_speech(&frame.samples);
+        let speech = level > SPEECH_START_DBFS;
         if speech {
             self.speech_sum += frame
                 .samples
@@ -179,19 +159,10 @@ impl TakeRecorder {
 
     fn finish(&mut self, cut_at_limit: bool) -> Take {
         let frames = self.frames.take().unwrap_or_default();
-        let rms = if self.speech_samples == 0 {
-            0.0
-        } else {
-            (self.speech_sum / self.speech_samples as f64).sqrt() / 32768.0
-        };
-        let loudness = if rms <= 0.0 {
-            FLOOR_DBFS
-        } else {
-            (20.0 * rms.log10()) as f32
-        };
+        let loudness = dbfs_of_square_sum(self.speech_sum, self.speech_samples);
         Take {
             frames,
-            very_quiet: loudness < self.settings.very_quiet_dbfs,
+            very_quiet: loudness < VERY_QUIET_DBFS,
             cut_at_limit,
         }
     }
@@ -201,23 +172,10 @@ impl TakeRecorder {
 mod tests {
     use super::*;
 
-    /// Speech is any frame with a non-zero sample.
-    struct NonZeroGate;
-
-    impl SpeechGate for NonZeroGate {
-        fn is_speech(&mut self, samples: &[i16]) -> bool {
-            samples.iter().any(|&s| s != 0)
-        }
-    }
-
     fn frame(amplitude: i16) -> AudioFrame {
         AudioFrame {
             samples: vec![amplitude; 320],
         }
-    }
-
-    fn recorder(kind: TakeKind) -> TakeRecorder {
-        TakeRecorder::new(kind, Box::new(NonZeroGate), TakeSettings::default())
     }
 
     /// Feed frames until a take ends; the count of frames fed, and the take.
@@ -230,7 +188,7 @@ mod tests {
 
     #[test]
     fn ends_650_ms_after_speech_stops() {
-        let mut recorder = recorder(TakeKind::Sentence);
+        let mut recorder = TakeRecorder::new(TakeKind::Sentence);
         let mut frames = vec![frame(0); 50];
         frames.extend(vec![frame(8000); 25]);
         frames.extend(vec![frame(0); 100]);
@@ -245,21 +203,13 @@ mod tests {
 
     #[test]
     fn waits_for_speech_without_ending() {
-        let mut recorder = recorder(TakeKind::Sentence);
+        let mut recorder = TakeRecorder::new(TakeKind::Sentence);
         assert!(run(&mut recorder, &vec![frame(0); 2000]).is_none());
     }
 
     #[test]
-    fn is_cut_at_the_limit() {
-        let mut recorder = recorder(TakeKind::WakeWord);
-        let (_, take) = run(&mut recorder, &vec![frame(8000); 1000]).expect("cut");
-        assert!(take.cut_at_limit);
-        assert_eq!(take.frames.len(), 200);
-    }
-
-    #[test]
-    fn the_limit_counts_from_the_first_speech() {
-        let mut recorder = recorder(TakeKind::WakeWord);
+    fn is_cut_at_the_limit_counted_from_the_first_speech() {
+        let mut recorder = TakeRecorder::new(TakeKind::WakeWord);
         // A long wait (60 s) does not cut. Then 200 speech frames (4 s) do.
         assert!(run(&mut recorder, &vec![frame(0); 3000]).is_none());
         let (fed, take) = run(&mut recorder, &vec![frame(8000); 1000]).expect("cut");
@@ -271,16 +221,24 @@ mod tests {
 
     #[test]
     fn a_quiet_burst_is_very_quiet() {
-        let mut recorder = recorder(TakeKind::Sentence);
-        let mut frames = vec![frame(100); 25];
+        let mut recorder = TakeRecorder::new(TakeKind::Sentence);
+        // 300 is about -40.8 dBFS: speech (above -50), but very quiet.
+        let mut frames = vec![frame(300); 25];
         frames.extend(vec![frame(0); 50]);
         let (_, take) = run(&mut recorder, &frames).expect("the take ends");
         assert!(take.very_quiet);
     }
 
     #[test]
+    fn sound_below_the_speech_level_is_not_speech() {
+        let mut recorder = TakeRecorder::new(TakeKind::Sentence);
+        // 50 is about -56 dBFS.
+        assert!(run(&mut recorder, &vec![frame(50); 2000]).is_none());
+    }
+
+    #[test]
     fn reports_a_level() {
-        let mut recorder = recorder(TakeKind::Sentence);
+        let mut recorder = TakeRecorder::new(TakeKind::Sentence);
         let step = recorder.push(&frame(16384));
         let level = step.level_dbfs.expect("the first frame has a level");
         assert!((level + 6.02).abs() < 0.1, "level {level}");

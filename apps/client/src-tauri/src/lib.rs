@@ -17,6 +17,9 @@ mod device_lists;
 mod device_timer_writes;
 #[cfg(desktop)]
 mod discovery;
+// The enrolment recorder is used by both apps; the phone wires it in its own part.
+#[cfg_attr(not(desktop), allow(dead_code))]
+mod enrolment;
 #[cfg(debug_assertions)]
 mod fake_core;
 mod figures;
@@ -215,10 +218,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
                 heem_bridge::tauri::emit_to_pages(&handle, &text);
             }
         });
-        let voice = voice.with_enrolment(
-            enrolment_gate(&app.path().app_data_dir()?),
-            voice::enrolment::emit_events(app.handle().clone()),
-        );
+        let voice = voice.with_enrolment(enrolment::emit_events(app.handle().clone()));
         tauri::async_runtime::spawn(voice.run(core.clone()));
     }
     // The phone's microphone frames and playback reports go out on the relay, queued
@@ -283,25 +283,6 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     });
     tauri::async_runtime::spawn(async move { core.run(ui).await });
     Ok(bridge)
-}
-
-/// The speech detector of an enrolment take: Silero, from the models folder
-/// of the app's data. Without the model file it hears loud sound as speech.
-#[cfg(desktop)]
-fn enrolment_gate(data_dir: &Path) -> voice::enrolment::GateFactory {
-    use heem_voice::stream::{LoudnessGate, SpeechGate};
-    use heem_voice::vad::SpeechDetector;
-    let model = data_dir.join("models").join("silero_vad.onnx");
-    Arc::new(move || match SpeechDetector::new(&model) {
-        Ok(detector) => Box::new(detector) as Box<dyn SpeechGate>,
-        Err(error) => {
-            eprintln!(
-                "heem: the enrolment recorder falls back to loudness: {}",
-                error.message
-            );
-            Box::new(LoudnessGate)
-        }
-    })
 }
 
 /// What the relay hands to the voice: the text and binary messages of the
@@ -639,10 +620,10 @@ pub fn run() {
         listening::commands::listening_setting,
         listening::commands::listening_set_always,
         listening::commands::listening_set_push_to_talk_keys,
-        voice::enrolment::enrolment_recorder_start,
-        voice::enrolment::enrolment_recorder_pause,
-        voice::enrolment::enrolment_recorder_cancel,
-        voice::enrolment::enrolment_recorder_finish,
+        enrolment::enrolment_recorder_start,
+        enrolment::enrolment_recorder_pause,
+        enrolment::enrolment_recorder_cancel,
+        enrolment::enrolment_recorder_finish,
         launcher::launcher_action_scores,
         launcher::launcher_action_used,
         launcher::launcher_hide,

@@ -29,7 +29,6 @@ use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::voice::{DeviceState, Played, VoiceState};
 use heem_voice::echo::EchoCanceller;
 
-pub mod enrolment;
 mod far_end;
 #[cfg(test)]
 mod joined_tests;
@@ -38,8 +37,8 @@ mod playback;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use enrolment::{
-    EnrolmentCommand, EnrolmentControl, EnrolmentEvents, EnrolmentRun, FailedReason, GateFactory,
+use crate::enrolment::{
+    EnrolmentCommand, EnrolmentEvents, EnrolmentLink, EnrolmentRun, FailedReason,
 };
 use far_end::FarEnd;
 use outbox::{SharedOutbox, send_outgoing};
@@ -113,10 +112,11 @@ impl ListeningSwitch {
     }
 
     /// The control the enrolment screens use, for the same voice.
-    pub fn enrolment(&self) -> EnrolmentControl {
-        EnrolmentControl {
-            incoming: self.incoming.clone(),
-        }
+    pub fn enrolment(&self) -> EnrolmentLink {
+        let incoming = self.incoming.clone();
+        EnrolmentLink(Arc::new(move |command| {
+            let _ = incoming.unbounded_send(Incoming::Enrolment(command));
+        }))
     }
 }
 
@@ -161,7 +161,7 @@ pub struct DesktopVoice {
     echo: EchoCancelling,
     incoming: UnboundedReceiver<Incoming>,
     heard_watcher: Option<HeardWatcher>,
-    enrolment: Option<(GateFactory, EnrolmentEvents)>,
+    enrolment: Option<EnrolmentEvents>,
 }
 
 /// A voice for this microphone and speaker, and the inbox the connection
@@ -222,12 +222,11 @@ impl DesktopVoice {
         }
     }
 
-    /// Let the enrolment screens record takes from the microphone: `gate`
-    /// makes a speech detector for each take, `events` hears the levels,
-    /// the takes and the failures.
-    pub fn with_enrolment(self, gate: GateFactory, events: EnrolmentEvents) -> Self {
+    /// Let the enrolment screens record takes from the microphone: `events`
+    /// hears the levels, the takes and the failures.
+    pub fn with_enrolment(self, events: EnrolmentEvents) -> Self {
         Self {
-            enrolment: Some((gate, events)),
+            enrolment: Some(events),
             ..self
         }
     }
@@ -253,7 +252,7 @@ impl DesktopVoice {
             incoming,
             outbox.clone(),
             heard_watcher,
-            enrolment.map(|(gate, events)| EnrolmentRun::new(gate, events)),
+            enrolment.map(EnrolmentRun::new),
         ));
         let sender = std::pin::pin!(send_outgoing(&outbox, &*link));
         // The sender never ends by itself: the voice ending ends both.
