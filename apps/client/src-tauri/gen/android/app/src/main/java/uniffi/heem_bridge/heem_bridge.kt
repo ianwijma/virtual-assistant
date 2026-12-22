@@ -803,6 +803,8 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_heem_bridge_checksum_func_voice_alert_settings(
+    ): Int
     external fun uniffi_heem_bridge_checksum_func_voice_delivery_written(
     ): Int
     external fun uniffi_heem_bridge_checksum_func_voice_enrolment_failed(
@@ -887,6 +889,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_heem_bridge_fn_method_voicelistener_deliveries_confirmed(`ptr`: Long,`deliveryIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_heem_bridge_fn_func_voice_alert_settings(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_heem_bridge_fn_func_voice_delivery_written(`deliveryId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_heem_bridge_fn_func_voice_enrolment_failed(`generation`: Long,`reason`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1026,6 +1030,9 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_heem_bridge_checksum_func_voice_alert_settings() and 0xFFFF) != 18462) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_heem_bridge_checksum_func_voice_delivery_written() and 0xFFFF) != 45012) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2110,6 +2117,53 @@ public object FfiConverterTypeVoiceListener: FfiConverter<VoiceListener, Long> {
 
 
 
+/**
+ * This device's alert settings, as Kotlin reads them each time it alerts.
+ * `vibration` is `on`, `off_in_conversation` or `off`.
+ */
+data class AlertSettings (
+    var `conversationSounds`: kotlin.Boolean
+    , 
+    var `otherSounds`: kotlin.Boolean
+    , 
+    var `vibration`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAlertSettings: FfiConverterRustBuffer<AlertSettings> {
+    override fun read(buf: ByteBuffer): AlertSettings {
+        return AlertSettings(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AlertSettings) = (
+            FfiConverterBoolean.allocationSize(value.`conversationSounds`) +
+            FfiConverterBoolean.allocationSize(value.`otherSounds`) +
+            FfiConverterString.allocationSize(value.`vibration`)
+    )
+
+    override fun write(value: AlertSettings, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`conversationSounds`, buf)
+            FfiConverterBoolean.write(value.`otherSounds`, buf)
+            FfiConverterString.write(value.`vibration`, buf)
+    }
+}
+
+
+
 
 /**
  * @suppress
@@ -2135,6 +2189,19 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         }
     }
 }
+        /**
+         * The alert settings of this device, read now.
+         */ fun `voiceAlertSettings`(): AlertSettings {
+            return FfiConverterTypeAlertSettings.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_bridge_fn_func_voice_alert_settings(
+    
+        _status)
+}
+    )
+    }
+    
+
         /**
          * Whether the app's own list wrote this delivery, so it may be confirmed.
          * Kotlin keeps the ones it was told yes for, and sends only their receipts

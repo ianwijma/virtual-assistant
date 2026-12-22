@@ -1176,6 +1176,48 @@ pub fn voice_playback_report(samples_played: u64, output_delay_ms: u32, playback
     });
 }
 
+/// This device's alert settings, as Kotlin reads them each time it alerts.
+/// `vibration` is `on`, `off_in_conversation` or `off`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AlertSettings {
+    pub conversation_sounds: bool,
+    pub other_sounds: bool,
+    pub vibration: String,
+}
+
+impl Default for AlertSettings {
+    /// The defaults of `settings.md`: conversation sounds off, other sounds
+    /// on, vibration off.
+    fn default() -> Self {
+        Self {
+            conversation_sounds: false,
+            other_sounds: true,
+            vibration: "off".into(),
+        }
+    }
+}
+
+type AlertSettingsSource = Arc<dyn Fn() -> AlertSettings + Send + Sync>;
+
+fn alert_settings_source() -> &'static Mutex<Option<AlertSettingsSource>> {
+    static SOURCE: OnceLock<Mutex<Option<AlertSettingsSource>>> = OnceLock::new();
+    SOURCE.get_or_init(|| Mutex::new(None))
+}
+
+/// Tell where the alert settings come from. Call it once at start. Without a
+/// source, [`voice_alert_settings`] returns the defaults.
+pub fn set_alert_settings_source(source: impl Fn() -> AlertSettings + Send + Sync + 'static) {
+    *lock(alert_settings_source()) = Some(Arc::new(source));
+}
+
+/// The alert settings of this device, read now.
+#[uniffi::export]
+pub fn voice_alert_settings() -> AlertSettings {
+    // Called outside the lock: the source may take a while.
+    let source = lock(alert_settings_source()).clone();
+    source.map_or_else(AlertSettings::default, |source| source())
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc;
