@@ -28,6 +28,9 @@ use heem_protocol::notifications::{
 use heem_protocol::voice::{DeviceState, Played, VoiceState};
 use tokio::sync::Notify;
 
+use crate::enrolment_run::{
+    EnrolmentCommand, EnrolmentEvents, EnrolmentRun, FailedReason, MicrophoneWanted,
+};
 use crate::relay::{RelayCore, SessionSender};
 
 /// Bytes in one frame on the wire: 320 samples of 16-bit sound.
@@ -99,6 +102,18 @@ pub trait VoiceListener: Send + Sync {
     /// Also told once, with the current state, when the listener is
     /// registered. Must return quickly.
     fn connection_changed(&self, connected: bool);
+
+    /// Whether the enrolment recorder needs the microphone, as of capture
+    /// generation `generation`: `wanted` when a run starts (the generation is
+    /// then the run's number), not when it ends (paused, cancelled, finished,
+    /// failed or its page gone). The generations only grow, but these calls
+    /// may arrive out of order: keep the one with the highest generation and
+    /// ignore older ones. Apply it on the main thread: while wanted, the voice
+    /// service runs (start it if it does not, and stop it again at the end if
+    /// it was started only for the run). When the microphone cannot be used,
+    /// tell it with [`voice_enrolment_failed`] and the run's generation. Must
+    /// return quickly.
+    fn enrolment_microphone_wanted(&self, generation: u64, wanted: bool);
 
     /// Show a notification. `arrival` is `silent`, `sound` or `spoken`.
     ///
@@ -492,6 +507,10 @@ impl SpeechTrack {
 struct Attached {
     outbox: Arc<Outbox>,
     echo: EchoCanceller,
+    /// The capture generation `echo` has cleaned frames of. It only ever
+    /// holds samples of that one generation: a frame of the next one gets a
+    /// new canceller.
+    echo_generation: u64,
     track: SpeechTrack,
 }
 
@@ -518,6 +537,8 @@ struct Hub {
     /// may alert, but the server sends it again until the app's own list
     /// holds it.
     stored: Mutex<VecDeque<String>>,
+    /// The enrolment recorder. None until the app gives it its events.
+    enrolment: Mutex<Option<EnrolmentRun>>,
 }
 
 /// The most written deliveries waiting for their receipt. One pushed out is
@@ -625,9 +646,11 @@ impl Hub {
                 }
             }
         });
+        let echo_generation = self.capture_generation();
         let earlier = lock(&self.attached).replace(Attached {
             outbox,
             echo,
+            echo_generation,
             track: SpeechTrack::default(),
         });
         if let Some(earlier) = earlier {
@@ -713,12 +736,39 @@ impl Hub {
         self.set_connected(false);
     }
 
-    fn microphone_frame(&self, pcm: &[u8], track_generation: u64, playback_head_samples: u64) {
-        let Some(heard) = samples_of(pcm) else { return };
+    /// A microphone frame, stamped by Kotlin with `capture_generation`.
+    /// Returns the current capture generation, for Kotlin to stamp the next
+    /// frames with (see [`voice_microphone_frame`]).
+    fn microphone_frame(
+        &self,
+        pcm: &[u8],
+        track_generation: u64,
+        playback_head_samples: u64,
+        capture_generation: u64,
+    ) -> u64 {
         let mut attached = lock(&self.attached);
-        let Some(attached) = attached.as_mut() else {
-            return;
+        let current = self.capture_generation();
+        // A frame stamped before the last run start or end is dropped before
+        // anything reads it, so none of its samples can reach a later frame.
+        if capture_generation != current {
+            return current;
+        }
+        let Some(heard) = samples_of(pcm) else {
+            return current;
         };
+        let Some(attached) = attached.as_mut() else {
+            return current;
+        };
+        // The streaming state starts fresh in every generation: the canceller
+        // never holds samples of a run when the frames after it are cleaned.
+        if attached.echo_generation != current {
+            // Without a new one the frame is dropped, not cleaned by the old.
+            let Ok(echo) = EchoCanceller::new() else {
+                return current;
+            };
+            attached.echo = echo;
+            attached.echo_generation = current;
+        }
         // A frame of a stale track generation is still sent, but its head says
         // nothing about the speech now registered.
         if track_generation == attached.track.generation
@@ -727,7 +777,81 @@ impl Hub {
             attached.echo.push_played(&played);
         }
         let cleaned = attached.echo.clean(&heard);
-        attached.outbox.push_sound(bytes_of(&cleaned));
+        // The run decides by the frame's capture generation alone: during a
+        // run the take gets it, outside one the server does, and a frame
+        // stamped before the last run start or end goes nowhere. So a frame
+        // captured during a run is never sent, however late it arrives.
+        let mut enrolment = lock(&self.enrolment);
+        let (stream, current) = match enrolment.as_mut() {
+            Some(run) => (run.route(capture_generation, &cleaned), run.generation()),
+            None => (true, current),
+        };
+        drop(enrolment);
+        if stream {
+            attached.outbox.push_sound(bytes_of(&cleaned));
+        }
+        current
+    }
+
+    /// The current capture generation; 0 before the recorder is set up.
+    fn capture_generation(&self) -> u64 {
+        lock(&self.enrolment)
+            .as_ref()
+            .map_or(0, EnrolmentRun::generation)
+    }
+
+    /// The app tells where the recorder's events go.
+    fn set_enrolment_events(&self, events: EnrolmentEvents) {
+        *lock(&self.enrolment) = Some(EnrolmentRun::new(events));
+    }
+
+    /// A command of the enrolment screens. A run is from the first start to
+    /// the pause, cancel or finish; the listener hears of both, numbered by
+    /// the capture generation.
+    fn enrolment_command(&self, command: EnrolmentCommand) {
+        let change = {
+            let mut enrolment = lock(&self.enrolment);
+            let Some(run) = enrolment.as_mut() else {
+                return;
+            };
+            match command {
+                EnrolmentCommand::Start(kind) => run.start(kind),
+                EnrolmentCommand::Pause | EnrolmentCommand::Cancel | EnrolmentCommand::Finish => {
+                    run.end()
+                }
+            }
+        };
+        if let Some(change) = change {
+            self.tell_microphone_wanted(change);
+        }
+    }
+
+    /// Tell the listener whether the recorder needs the microphone. Called
+    /// with no lock held, so the calls of two threads may cross: the
+    /// generation tells the listener which is newer. A run that cannot reach
+    /// a listener fails at once.
+    fn tell_microphone_wanted(&self, change: MicrophoneWanted) {
+        match self.listener() {
+            Some(listener) => {
+                listener.enrolment_microphone_wanted(change.generation, change.wanted)
+            }
+            None if change.wanted => {
+                self.enrolment_failed(change.generation, FailedReason::MicrophoneNotFound)
+            }
+            None => {}
+        }
+    }
+
+    /// The microphone cannot be used for the run of capture generation
+    /// `generation`: it ends and says so. A report about another run is
+    /// ignored.
+    fn enrolment_failed(&self, generation: u64, reason: FailedReason) {
+        let change = lock(&self.enrolment)
+            .as_mut()
+            .and_then(|run| run.fail_run(generation, reason));
+        if let Some(change) = change {
+            self.tell_microphone_wanted(change);
+        }
     }
 
     fn speech_written(&self, pcm: &[u8], track_generation: u64) {
@@ -927,6 +1051,35 @@ pub fn session_ended() {
     hub().session_ended();
 }
 
+/// Tell where the enrolment recorder's events go. Call it once at start. The
+/// recorder does nothing before.
+pub fn set_enrolment_events(events: EnrolmentEvents) {
+    hub().set_enrolment_events(events);
+}
+
+/// A command of the enrolment screens. A run start or end is told to the
+/// listener ([`VoiceListener::enrolment_microphone_wanted`]). No frame captured
+/// during a run is streamed to the server. Must not block.
+pub fn enrolment_command(command: EnrolmentCommand) {
+    hub().enrolment_command(command);
+}
+
+/// The microphone cannot be used for the enrolment run of capture generation
+/// `generation` (the one [`VoiceListener::enrolment_microphone_wanted`] got
+/// with `wanted`): `reason` is `microphone_not_allowed` or
+/// `microphone_not_found`. The run ends and the screens are told. A report
+/// about another run is ignored. Also for a voice service that failed to
+/// start or ended unexpectedly while a run was on.
+#[uniffi::export]
+pub fn voice_enrolment_failed(generation: u64, reason: String) {
+    let reason = if reason == FailedReason::MicrophoneNotAllowed.name() {
+        FailedReason::MicrophoneNotAllowed
+    } else {
+        FailedReason::MicrophoneNotFound
+    };
+    hub().enrolment_failed(generation, reason);
+}
+
 /// Register the listener that plays speech and shows notifications. It
 /// replaces an earlier one, and gets the notifications that arrived while
 /// there was none.
@@ -973,9 +1126,28 @@ pub fn voice_receipts_again(delivery_ids: Vec<String>) {
 /// played since it started (0 when it has not). Echo is taken out, then the
 /// frame goes to the server. A frame of another size is ignored. A frame of
 /// a stale track generation is sent, but no played speech is fed for it.
+///
+/// `capture_generation` is the enrolment recorder's capture generation the
+/// frame was captured under, and the call returns the current one. Stamp
+/// each frame with the last value returned, and when it changes, go on
+/// stamping the old value until the recorder's buffer has been read through
+/// once more, so no frame stamped with the new value holds sound from before
+/// the change. A frame whose stamp is not the current generation is dropped;
+/// one of the current generation goes to the enrolment take while a run is on
+/// and to the server otherwise.
 #[uniffi::export]
-pub fn voice_microphone_frame(pcm: Vec<u8>, track_generation: u64, playback_head_samples: u64) {
-    hub().microphone_frame(&pcm, track_generation, playback_head_samples);
+pub fn voice_microphone_frame(
+    pcm: Vec<u8>,
+    track_generation: u64,
+    playback_head_samples: u64,
+    capture_generation: u64,
+) -> u64 {
+    hub().microphone_frame(
+        &pcm,
+        track_generation,
+        playback_head_samples,
+        capture_generation,
+    )
 }
 
 /// The bytes of speech (16-bit little-endian, any length) the speech track
@@ -1022,11 +1194,16 @@ mod tests {
         played: mpsc::Sender<Vec<u8>>,
         states: mpsc::Sender<String>,
         connections: Mutex<Vec<bool>>,
+        microphone_wanted: Mutex<Vec<(u64, bool)>>,
     }
 
     impl VoiceListener for FakeListener {
         fn connection_changed(&self, connected: bool) {
             lock(&self.connections).push(connected);
+        }
+
+        fn enrolment_microphone_wanted(&self, generation: u64, wanted: bool) {
+            lock(&self.microphone_wanted).push((generation, wanted));
         }
 
         fn play_speech_frame(&self, pcm: Vec<u8>) {
@@ -1108,6 +1285,7 @@ mod tests {
                 played,
                 states,
                 connections: Mutex::default(),
+                microphone_wanted: Mutex::default(),
             }),
             shown_rx,
             played_rx,
@@ -1566,8 +1744,8 @@ mod tests {
         hub.attach(sink, runtime.handle());
         hub.session_started(live_sender());
 
-        hub.microphone_frame(&[0_u8; FRAME_BYTES], 0, 0);
-        hub.microphone_frame(&[0_u8; 10], 0, 0);
+        hub.microphone_frame(&[0_u8; FRAME_BYTES], 0, 0, 0);
+        hub.microphone_frame(&[0_u8; 10], 0, 0, 0);
         let Outgoing::Sound(bytes) = sent_rx.recv_timeout(Duration::from_secs(5)).unwrap() else {
             panic!("not sound");
         };
@@ -1583,5 +1761,80 @@ mod tests {
             panic!("not a playback report");
         };
         assert_eq!(played.samples_played, 320);
+    }
+
+    #[test]
+    fn a_failure_of_an_older_run_is_ignored_and_one_of_this_run_ends_it() {
+        use crate::enrolment_run::EnrolmentEvent;
+        use crate::enrolment_take::TakeKind;
+
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        let hub = Hub::default();
+        hub.set_enrolment_events(Arc::new(move |event| lock(&sink).push(event)));
+        let listener = fake_listener().0;
+        hub.listen(listener.clone());
+        hub.enrolment_command(EnrolmentCommand::Start(TakeKind::Sentence));
+        // Run 1 is on. A report about run 7 changes nothing.
+        hub.enrolment_failed(7, FailedReason::MicrophoneNotAllowed);
+        assert!(lock(&seen).is_empty());
+        hub.enrolment_failed(1, FailedReason::MicrophoneNotAllowed);
+        assert!(matches!(
+            lock(&seen).last(),
+            Some(EnrolmentEvent::Failed {
+                reason: FailedReason::MicrophoneNotAllowed
+            })
+        ));
+        // It is over: another report about it is ignored too.
+        let told = lock(&seen).len();
+        hub.enrolment_failed(1, FailedReason::MicrophoneNotFound);
+        assert_eq!(lock(&seen).len(), told);
+        // Kotlin heard the start and the end of the failed run, numbered.
+        assert_eq!(*lock(&listener.microphone_wanted), [(1, true), (2, false)]);
+    }
+
+    #[test]
+    fn a_frame_captured_during_a_run_is_never_sent_after_it() {
+        use crate::enrolment_take::TakeKind;
+
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let (sent_tx, sent_rx) = mpsc::channel::<Outgoing>();
+        let sent_tx = Mutex::new(sent_tx);
+        let sink: Sink = Arc::new(move |_, item| {
+            sent_tx.lock().unwrap().send(item).unwrap();
+            Box::pin(async { true })
+        });
+        let hub = Hub::default();
+        hub.attach(sink, runtime.handle());
+        hub.session_started(live_sender());
+        hub.set_enrolment_events(Arc::new(|_| {}));
+        hub.listen(fake_listener().0);
+        let frame = [1_u8; FRAME_BYTES];
+        let sent = || {
+            std::iter::from_fn(|| sent_rx.recv_timeout(Duration::from_millis(100)).ok())
+                .filter(|item| matches!(item, Outgoing::Sound(_)))
+                .count()
+        };
+
+        assert_eq!(hub.microphone_frame(&frame, 0, 0, 0), 0);
+        assert_eq!(sent(), 1);
+        hub.enrolment_command(EnrolmentCommand::Start(TakeKind::Sentence));
+        // Stamped before the start, arriving during the run: the frame call
+        // hands Kotlin the run's generation, nothing is sent.
+        assert_eq!(hub.microphone_frame(&frame, 0, 0, 0), 1);
+        assert_eq!(hub.microphone_frame(&frame, 0, 0, 1), 1);
+        hub.enrolment_command(EnrolmentCommand::Pause);
+        let echo_generation = || lock(&hub.attached).as_ref().unwrap().echo_generation;
+        // The run's frames had their own canceller.
+        assert_eq!(echo_generation(), 1);
+        // Stamped during the run, arriving after its end: dropped before the
+        // canceller reads it.
+        assert_eq!(hub.microphone_frame(&frame, 0, 0, 1), 2);
+        assert_eq!(echo_generation(), 1);
+        assert_eq!(sent(), 0);
+        // Stamped after the end: streamed again, through a new canceller.
+        assert_eq!(hub.microphone_frame(&frame, 0, 0, 2), 2);
+        assert_eq!(echo_generation(), 2);
+        assert_eq!(sent(), 1);
     }
 }
