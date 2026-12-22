@@ -168,6 +168,15 @@ export function wakeWordNames(
   return names;
 }
 
+/**
+ * The wake words still to record while a voice is recorded: what the card of
+ * a new wake word offers. Empty while no voice is recorded.
+ */
+export function newWakeWords(state: EnrolmentState): WakeWordName[] {
+  if (state.recorded_since === undefined) return [];
+  return wakeWordNames(state, "missing");
+}
+
 /** The name of the first assistant of the state: whose voice page it is. */
 export function firstAssistantName(state: EnrolmentState): string {
   return firstWakeWordPart(state.parts)?.assistant_name ?? "";

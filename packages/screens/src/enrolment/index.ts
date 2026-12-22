@@ -9,10 +9,16 @@ export {
   enrolmentCardName,
 } from "./EnrolmentCard";
 export {
+  EnrolmentNewWakeWordCard,
+  type EnrolmentNewWakeWordCardProps,
+  newWakeWordCardName,
+} from "./EnrolmentNewWakeWordCard";
+export {
   EnrolmentSetupStep,
   type EnrolmentSetupStepProps,
 } from "./EnrolmentSetupStep";
 export { EnrolmentView, type EnrolmentViewProps } from "./EnrolmentView";
+export { newWakeWords } from "./plan";
 export type {
   ClosedCards,
   EnrolmentRecorder,

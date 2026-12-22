@@ -1,6 +1,7 @@
 import type { EnrolmentState, VoicePartState } from "@heem/bridge";
 import { describe, expect, it } from "vitest";
 import {
+  newWakeWords,
   pageScreen,
   promptFor,
   quietNames,
@@ -80,6 +81,10 @@ describe("takesToRecord", () => {
     expect(takes.every((take) => take.kind === "wake_word")).toBe(true);
     expect(pageScreen(state)).toBe("new_wake_word");
     expect(pageScreen({ ...state, recorded_since: undefined })).toBe("start");
+    expect(newWakeWords(state)).toEqual([
+      { phrase: "Okay Juno", assistantName: "Juno" },
+    ]);
+    expect(newWakeWords({ ...state, recorded_since: undefined })).toEqual([]);
   });
 });
 
