@@ -99,8 +99,23 @@ added to its address. The owner has approved them.
   the tone when an assistant starts to listen. The screen shows those.
 - **Every other sound is on unless switched off,** such as a
   notification. An alarm or a timer that a person set always rings.
+- **The listening tone plays once, when a conversation starts.** It does
+  not play again each time the assistant listens after an answer.
+- **On the desktop the notification sound goes with the card.** Of
+  several notifications that arrive at once, one sound is heard: a
+  notification that arrives while the sound plays does not start it
+  again. A card and its sound come as long as the app runs, also when its
+  main window is closed. The windows this needs are in
+  [desktop](../technical/clients/desktop.md#notifications).
+- **On the phone Android plays our sound with the notification,** so the
+  phone's volume and Do Not Disturb keep working.
 - **The phone can vibrate as part of the feel.** This is off unless
-  switched on.
+  switched on. It vibrates when a notification arrives that is not
+  silent, and when an assistant starts to listen.
+- **Vibration has three values:** on, off in a conversation, and off.
+  With "Off in a conversation" the phone vibrates only for a
+  notification that arrives outside a conversation. The phone's settings
+  show it as one row that opens a menu with the three.
 - **The package "Sounds and vibration" of stage 5 builds this**
   (decision 1624): it plays the notification sound and the listening
   tone, makes the phone vibrate, and builds the switches for sounds and
@@ -122,25 +137,4 @@ In reduced motion every timing is at most a 100 ms fade.
 
 ## Open questions
 
-1. At which moments does the phone vibrate, once vibration is on?
-   Suggested answer: when a notification arrives that is not silent, and
-   when an assistant starts to listen. With "Off in a conversation" only
-   for a notification outside a conversation.
-2. When does the listening tone play, once it is on?
-   Suggested answer: only when a conversation starts, not each time the
-   assistant listens again after an answer.
-3. How does the phone play the notification sound?
-   Suggested answer: Android plays our own sound with the notification, so
-   the phone's volume and Do Not Disturb keep working.
-4. Several notifications arrive at once, for example after a reconnect.
-   How many sounds are heard on the desktop?
-   Suggested answer: one. A notification that arrives while the sound
-   plays does not start it again.
-5. The main window of the desktop app is closed, so no card appears. Does
-   a notification still make a sound?
-   Suggested answer: no. The sound goes with the card. That no card
-   appears then becomes a GitHub issue of its own.
-6. How are the three values of vibration (on, off in a conversation, off)
-   shown on the phone's settings page?
-   Suggested answer: one row with a segmented choice, like the other
-   rows, if the words fit at phone width.
+None at the moment.
