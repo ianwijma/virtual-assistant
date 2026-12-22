@@ -25,6 +25,7 @@ import androidx.core.app.NotificationCompat
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import uniffi.heem_bridge.voiceEnrolmentFailed
 import uniffi.heem_bridge.voiceMicrophoneFrame
 import uniffi.heem_bridge.voicePlaybackReport
 import uniffi.heem_bridge.voiceSpeechReset
@@ -59,15 +60,13 @@ class VoiceService : Service() {
   @Volatile private var running = false
   @Volatile private var destroyed = false
   // Stopped on purpose for the end of an enrolment run: this instance's end or
-  // failure is not the failure of any run, and is not reported.
-  @Volatile private var retired = false
+  // failure is not the failure of any run, and is not reported. Written and
+  // read on the main thread only.
+  private var retired = false
   @Volatile private var trackState: TrackState? = null
-  // The enrolment recorder's capture generation, on the microphone thread
-  // only: the one frames are stamped with, the newest Rust handed back, and
-  // how many frames are left to read before stamping with it.
+  // The capture generation the current `AudioRecord` was made for, on the
+  // microphone thread only. Every frame of that recorder carries it.
   private var captureStamp = 0uL
-  private var seenGeneration = 0uL
-  private var drainLeft = 0
   // Only touched on the main thread.
   private var wakeLock: PowerManager.WakeLock? = null
   private var microphoneThread: Thread? = null
@@ -110,10 +109,19 @@ class VoiceService : Service() {
     }
   }
 
-  // Tell the enrolment run this service serves that the microphone is lost.
-  // A retired service serves none.
+  // Main thread. This service could not start or ended: tell the run it
+  // serves. A retired service serves none.
   private fun reportFailure(reason: String) {
     if (!retired) VoiceNotifications.enrolmentFailed(reason)
+  }
+
+  // Microphone thread. The recorder made for capture generation
+  // `captureStamp` failed: that run, and no other, is told. The check that
+  // this service still serves runs is made on the main thread, where it is
+  // retired; Rust ignores a generation that is no longer the current run.
+  private fun reportRecorderFailure(reason: String) {
+    val generation = captureStamp
+    mainHandler.post { if (!retired) voiceEnrolmentFailed(generation, reason) }
   }
 
   // Not sticky: the relay only exists while the app's own process runs, and
@@ -197,11 +205,11 @@ class VoiceService : Service() {
     }
   }
 
-  // Callable from any thread; the teardown runs on the main thread.
+  // Callable from any thread; the teardown runs on the main thread, and its
+  // `onDestroy` tells a run this service serves.
   private fun workerFailed() {
     if (!running) return
     running = false
-    reportFailure("microphone_not_found")
     mainHandler.post {
       releaseWakeLock()
       stopSelf()
@@ -260,51 +268,57 @@ class VoiceService : Service() {
   // muted microphone does not loop, and starts over once sound returns.
   // This only runs on the Android emulator: it works around the emulator's
   // audio HAL delivering only zeros after playback. Real devices never
-  // reopen the capture.
+  // reopen the capture for that.
+  // Every enrolment run start and end makes a new recorder too: the old one
+  // and its buffer are released, so no sound from before the boundary is
+  // stamped with the new generation. Listening has a short gap there.
   private fun listen() {
     var silenceMillis = SILENCE_MILLIS
     while (running) {
-      val heardSound = listenOnce(silenceMillis)
+      val ended = listenOnce(silenceMillis)
       if (!running) return
-      silenceMillis =
-        if (heardSound) SILENCE_MILLIS else minOf(silenceMillis * 2, SILENCE_MAX_MILLIS)
+      when (ended) {
+        RecorderEnd.NEW_GENERATION -> continue
+        RecorderEnd.SILENT_AFTER_SOUND -> silenceMillis = SILENCE_MILLIS
+        RecorderEnd.SILENT -> silenceMillis = minOf(silenceMillis * 2, SILENCE_MAX_MILLIS)
+      }
       Log.w(TAG, "microphone gave only zeros, opening it again (next wait ${silenceMillis} ms)")
     }
   }
 
-  // One microphone, until the service stops or it was silent for the given
-  // time. Returns whether any sound came in before it went silent.
-  private fun listenOnce(silenceMillis: Long): Boolean {
+  // Why one recorder ended.
+  private enum class RecorderEnd { NEW_GENERATION, SILENT_AFTER_SOUND, SILENT }
+
+  // One recorder, made for capture generation `captureStamp`, until the
+  // service stops, the capture generation changes or it was silent for the
+  // given time.
+  private fun listenOnce(silenceMillis: Long): RecorderEnd {
     var heardSound = false
     val minimum = AudioRecord.getMinBufferSize(
       SAMPLE_RATE,
       AudioFormat.CHANNEL_IN_MONO,
       AudioFormat.ENCODING_PCM_16BIT,
     )
-    val bufferBytes = maxOf(minimum, FRAME_BYTES * 8)
-    // Frames to read after a new capture generation is seen before frames are
-    // stamped with it: the buffer may still hold sound from before the change.
-    val drainFrames = (bufferBytes + FRAME_BYTES - 1) / FRAME_BYTES + 1
     val record = try {
       AudioRecord(
         MediaRecorder.AudioSource.VOICE_RECOGNITION,
         SAMPLE_RATE,
         AudioFormat.CHANNEL_IN_MONO,
         AudioFormat.ENCODING_PCM_16BIT,
-        bufferBytes,
+        maxOf(minimum, FRAME_BYTES * 8),
       )
     } catch (error: SecurityException) {
       Log.e(TAG, "microphone not allowed", error)
-      reportFailure("microphone_not_allowed")
+      reportRecorderFailure("microphone_not_allowed")
       workerFailed()
-      return false
+      return RecorderEnd.SILENT
     }
     try {
       if (record.state != AudioRecord.STATE_INITIALIZED) {
         Log.e(TAG, "microphone not available")
-        reportFailure("microphone_not_found")
+        reportRecorderFailure("microphone_not_found")
         workerFailed()
-        return false
+        return RecorderEnd.SILENT
       }
       record.startRecording()
       val frame = ByteArray(FRAME_BYTES)
@@ -315,9 +329,9 @@ class VoiceService : Service() {
           val read = record.read(frame, filled, FRAME_BYTES - filled)
           if (read < 0) {
             Log.e(TAG, "microphone read failed: $read")
-            reportFailure("microphone_not_found")
+            reportRecorderFailure("microphone_not_found")
             workerFailed()
-            return false
+            return RecorderEnd.SILENT
           }
           filled += read
         }
@@ -327,14 +341,14 @@ class VoiceService : Service() {
             heardSound = true
             lastSound = now
           } else if (ON_EMULATOR && now - lastSound >= silenceMillis) {
-            return heardSound
+            return if (heardSound) RecorderEnd.SILENT_AFTER_SOUND else RecorderEnd.SILENT
           }
           // One snapshot, so the generation and the head are of the same run.
           // No track yet: generation 0 is never current, the frame is only sent.
           val state = trackState
           val generation = state?.generation ?: 0L
           val head = if (state == null) 0L else relativeHead(state)
-          // Stamped with the capture generation it was captured under; Rust
+          // Stamped with the generation this recorder was made for; Rust
           // drops it when that is not the current one, and hands back the
           // current one.
           val current = voiceMicrophoneFrame(
@@ -343,13 +357,11 @@ class VoiceService : Service() {
             head.toULong(),
             captureStamp,
           )
-          if (current != seenGeneration) {
-            // A run started or ended: drain the buffer before stamping anew.
-            seenGeneration = current
-            drainLeft = drainFrames
-          } else if (drainLeft > 0) {
-            drainLeft -= 1
-            if (drainLeft == 0) captureStamp = seenGeneration
+          if (current != captureStamp) {
+            // A run started or ended: this recorder and its buffer go, and
+            // the next one, made after the change, carries the new number.
+            captureStamp = current
+            return RecorderEnd.NEW_GENERATION
           }
         }
       }
@@ -357,7 +369,8 @@ class VoiceService : Service() {
       if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) record.stop()
       record.release()
     }
-    return heardSound
+    // The service stopped; the caller returns.
+    return RecorderEnd.SILENT
   }
 
   private fun buildTrack(): AudioTrack {
