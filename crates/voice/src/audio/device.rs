@@ -17,8 +17,15 @@ use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
 
 use super::{LinearResampler, f32_to_i16};
 
+/// A refused access is `Refused`, a missing device is `NotFound`, anything
+/// else is `Unavailable`. The enrolment recorder tells the person which.
 fn device_error(error: cpal::Error) -> PortError {
-    PortError::unavailable(format!("sound device: {error}"))
+    let message = format!("sound device: {error}");
+    match error.kind() {
+        cpal::ErrorKind::PermissionDenied => PortError::refused(message),
+        cpal::ErrorKind::DeviceNotAvailable => PortError::not_found(message),
+        _ => PortError::unavailable(message),
+    }
 }
 
 /// How often a stream thread looks whether it should end.
@@ -67,7 +74,7 @@ impl SoundIn for DeviceSoundIn {
 fn build_input(frames_tx: UnboundedSender<AudioFrame>) -> Result<cpal::Stream, PortError> {
     let device = cpal::default_host()
         .default_input_device()
-        .ok_or_else(|| PortError::unavailable("no microphone"))?;
+        .ok_or_else(|| PortError::not_found("no microphone"))?;
     let supported = device.default_input_config().map_err(device_error)?;
     match supported.sample_format() {
         SampleFormat::F32 => input_stream::<f32>(&device, &supported, frames_tx),
