@@ -87,8 +87,13 @@ Status: agreed.
 - **The settings groups are Look, General, Voice, Account and Sound.**
   Look holds light and dark, density, glass level, see-through launcher,
   reduce motion and the chat text size; Sound holds the sounds of a
-  conversation and other sounds; General, Voice and Account are as on the
-  board.
+  conversation, other sounds and the microphone picker; General, Voice
+  and Account are as on the board.
+- **The microphone picker in Sound chooses the desktop's microphone**
+  (decision 1943). It is kept in the desktop's own database, and the
+  system's default is used when none is chosen. The voice recording page
+  shows the same setting. See
+  [the microphone on the desktop](voice-enrolment.md#the-microphone-on-the-desktop).
 - **The listening switch and the push-to-talk keys sit on a page in the
   Voice group.** It is one of the pages of the three-column settings
   view, with the same controls and Save bar as the others. It is drawn

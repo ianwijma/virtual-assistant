@@ -363,7 +363,9 @@ screens.
 - **A recording is very quiet** when the loudness of its speech part is
   below -40 dBFS. The check is made on the device.
 - These numbers are settings with defaults, and may be tuned after a
-  test.
+  test. They are named defaults in one place in the recorder's code in
+  the app, not settings of an assistant and not shown to a person; a
+  tuning changes them there.
 - **The app's core keeps the last `enrolment.state` in memory**
   (decision 1942), forgotten on restart; the server sends it again when
   the app connects. The screens read it as they read the lists: with a
@@ -371,8 +373,10 @@ screens.
 
 ## Settings
 
-The timings and thresholds of this part are settings of an assistant,
-with defaults. See [assistants](assistants.md).
+The matching thresholds of this part, the strictness below, are
+settings of an assistant, with defaults. See [assistants](assistants.md).
+The defaults of the enrolment recorder are not; they are in
+[recording on the device](#recording-on-the-device).
 
 - **The default strictness for now is 0.6.** The strictness is the
   lowest cosine similarity of the two lists that counts as a match, from
@@ -384,3 +388,7 @@ with defaults. See [assistants](assistants.md).
 
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
+- Where do the enrolment recorder's defaults of decision 1941 live?
+  Reading: they are named defaults in one place in the recorder's code in
+  the app, not settings of an assistant and not shown to a person; a
+  tuning after a test changes them there.

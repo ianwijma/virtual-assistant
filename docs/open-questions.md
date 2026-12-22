@@ -127,6 +127,13 @@ the owner.
    Reading: either control downloads every model that is missing, as in
    the set-up, because `models.download` names no model.
    (from decision 1876) [admin panel]
+7. In the package "Voice enrolment screens": where do the recorder's
+   defaults of decision 1941 live (650 ms, 10 s, 4 s, -40 dBFS)? The
+   decision says only "settings with defaults, may be tuned after a test".
+   Reading: they are named defaults in one place in the recorder's code
+   in the app, not settings of an assistant and not shown to a person; a
+   tuning after a test changes them there.
+   (from decision 1941) [speaker identification]
 
 ## 1. Now
 
