@@ -192,6 +192,41 @@ struct State {
     enrolment: Option<EnrolmentState>,
 }
 
+/// The kept voice state is changed and read only under the `state` lock, and
+/// what that decides is queued for the UI under it too: storing, clearing,
+/// reading and their notices keep one order. The lock is short and never
+/// held across an await or the listener; the caller calls `Ui::flush` after.
+impl State {
+    /// Keep a newer voice state, queue its frame and the notice.
+    fn keep_enrolment(&mut self, enrolment: EnrolmentState, frame: &Envelope, ui: &Ui) {
+        self.enrolment = Some(enrolment);
+        ui.enqueue(frame);
+        self.queue_enrolment_changed(ui);
+    }
+
+    /// Forget the kept voice state, and queue a notice when there was one.
+    fn clear_enrolment(&mut self, ui: &Ui) {
+        if self.enrolment.take().is_some() {
+            self.queue_enrolment_changed(ui);
+        }
+    }
+
+    /// Queue the answer to a `device_copy.enrolment_read`.
+    fn answer_enrolment(&mut self, re: MessageId, ui: &Ui) {
+        let state = self.enrolment.clone();
+        if let Ok(answer) = Envelope::reply(self.wire_ids.next(), re, &DeviceEnrolment { state }) {
+            ui.enqueue(&answer);
+        }
+    }
+
+    /// Tell the UI the kept voice state changed: it reads it again.
+    fn queue_enrolment_changed(&mut self, ui: &Ui) {
+        if let Ok(changed) = Envelope::new(self.wire_ids.next(), &DeviceEnrolmentChanged {}) {
+            ui.enqueue(&changed);
+        }
+    }
+}
+
 fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
     state.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -604,23 +639,6 @@ impl RelayCore {
         lock(&self.state).on_credential = Some(Arc::new(hook));
     }
 
-    /// Tell the UI the kept voice state changed: it reads it again.
-    fn tell_enrolment_changed(&self, ui: &Ui) {
-        let id = lock(&self.state).wire_ids.next();
-        if let Ok(changed) = Envelope::new(id, &DeviceEnrolmentChanged {}) {
-            let _ = ui.forward(&changed);
-        }
-    }
-
-    /// Forget the kept voice state, and tell the UI when there was one. The
-    /// caller holds `sync_writes`, so no state frame is delivered in between.
-    fn drop_enrolment(&self, ui: &Ui) {
-        let was_kept = lock(&self.state).enrolment.take().is_some();
-        if was_kept {
-            self.tell_enrolment_changed(ui);
-        }
-    }
-
     /// Tell the host about a `session.connect` and give the server to use.
     fn accept(&self, (id, connect, attempt): Request) -> Target {
         let hook = lock(&self.state).on_connect.clone();
@@ -906,8 +924,27 @@ impl RelayCore {
                 let Ok(mut envelope) = Envelope::from_json(&text) else {
                     return;
                 };
+                let welcome_or_grant = matches!(envelope.decode::<Welcome>(), Some(Ok(_)))
+                    || matches!(envelope.decode::<Granted>(), Some(Ok(_)));
+                if welcome_or_grant {
+                    // Every welcome or grant, also one without `device` while
+                    // pairing, may be for another server or person: the kept
+                    // voice state goes, and the server sends it again.
+                    {
+                        let mut state = lock(&self.state);
+                        let open = state.attempt == attempt
+                            && state
+                                .ready
+                                .as_ref()
+                                .is_some_and(|ready| Arc::ptr_eq(ready, &connection));
+                        if open {
+                            state.clear_enrolment(ui);
+                        }
+                    }
+                    ui.flush();
+                }
                 if is_sign_in(&envelope) {
-                    let (signed_in, cleared) = {
+                    let signed_in = {
                         let mut state = lock(&self.state);
                         // Only while this connection is the open one.
                         let open = state.attempt == attempt
@@ -916,20 +953,13 @@ impl RelayCore {
                                 .as_ref()
                                 .is_some_and(|ready| Arc::ptr_eq(ready, &connection));
                         let first = open && !state.signed_in;
-                        let mut cleared = false;
                         if open {
                             state.signed_in = true;
                             state.retry_url = Some(url.to_owned());
                             state.was_signed_in = true;
-                            // A welcome or grant may be for another server or
-                            // person: the server sends the state again.
-                            cleared = state.enrolment.take().is_some();
                         }
-                        (first, cleared)
+                        first
                     };
-                    if cleared {
-                        self.tell_enrolment_changed(ui);
-                    }
                     if signed_in {
                         self.tell_host(SessionEvent::SignedIn(session_id));
                     }
@@ -974,11 +1004,11 @@ impl RelayCore {
                     };
                 }
                 if let Some(Ok(enrolment)) = envelope.decode::<EnrolmentState>() {
-                    // Check, store and deliver under the gate a sign-out and a
-                    // server switch take too, so the frame and its notice reach
-                    // the UI before their reply. A frame of a connection that is
-                    // no longer the open one, or from before a sign-out, is dropped.
-                    let _gate = self.sync_writes.lock().await;
+                    // Checked, kept and queued under the lock a sign-out and a
+                    // server switch clear under, so the frame and its notice
+                    // reach the UI before their clear. A frame of a connection
+                    // that is no longer the open one, or from before a
+                    // sign-out, is dropped.
                     {
                         let mut guard = lock(&self.state);
                         let current = guard.attempt == attempt
@@ -990,10 +1020,9 @@ impl RelayCore {
                         if !current {
                             return;
                         }
-                        guard.enrolment = Some(enrolment);
+                        guard.keep_enrolment(enrolment, &envelope, ui);
                     }
-                    let _ = ui.forward(&envelope);
-                    self.tell_enrolment_changed(ui);
+                    ui.flush();
                     return;
                 }
                 let _ = ui.forward(&envelope);
@@ -1269,13 +1298,9 @@ impl Core for RelayCore {
         }
         // The voice's state is kept by the relay itself.
         if envelope.is::<DeviceEnrolmentRead>() {
-            let (id, state) = {
-                let mut state = lock(&self.state);
-                (state.wire_ids.next(), state.enrolment.clone())
-            };
-            if let Ok(answer) = Envelope::reply(id, envelope.id, &DeviceEnrolment { state }) {
-                let _ = ui.forward(&answer);
-            }
+            // Read and queued under one lock: a clear cannot slip in between.
+            lock(&self.state).answer_enrolment(envelope.id, ui);
+            ui.flush();
             return;
         }
         // `device_copy.*` and `clipboard.device_*` are answered by the host from the
@@ -1298,14 +1323,15 @@ impl Core for RelayCore {
         }
         if envelope.is::<ForgetSignIn>() {
             // Held until the stores are wiped: no sync write lands between.
-            let _gate = self.sync_writes.lock().await;
+            let gate = self.sync_writes.lock().await;
             {
                 let mut state = lock(&self.state);
                 state.credentials.clear();
                 state.retry_url = None;
                 state.sign_in_generation += 1;
+                // Queued now, handed over with the reply below.
+                state.clear_enrolment(ui);
             }
-            self.drop_enrolment(ui);
             if let Some(store) = &self.sign_in_store {
                 let _ = store.forget().await;
             }
@@ -1315,6 +1341,8 @@ impl Core for RelayCore {
             if let Some(host) = &self.device_copy {
                 host.sign_in_forgotten().await;
             }
+            // The listener never runs under the gate.
+            drop(gate);
             // The UI waits for this answer: the storage is cleared by now.
             let id = lock(&self.state).wire_ids.next();
             if let Ok(answer) = Envelope::reply(id, envelope.id, &ForgetSignIn {}) {
@@ -1326,27 +1354,24 @@ impl Core for RelayCore {
         if envelope.is::<Connect>() {
             if let Some(Ok(connect)) = envelope.decode::<Connect>() {
                 let attempt = {
-                    // The gate keeps a state frame of the old server from being
-                    // delivered after this clear.
-                    let _gate = self.sync_writes.lock().await;
                     // A new attempt with its own empty queue: from now on UI
                     // messages wait for the new connection, and the old
                     // attempt is abandoned.
-                    let attempt = {
-                        let mut state = lock(&self.state);
-                        state.ready = None;
-                        state.session = None;
-                        state.signed_in = false;
-                        state.retry_url = None;
-                        state.connecting = true;
-                        state.attempt += 1;
-                        state.waiting.clear();
-                        state.attempt
-                    };
-                    // The previous person's voice state is not for the new server.
-                    self.drop_enrolment(ui);
-                    attempt
+                    let mut state = lock(&self.state);
+                    state.ready = None;
+                    state.session = None;
+                    state.signed_in = false;
+                    state.retry_url = None;
+                    state.connecting = true;
+                    state.attempt += 1;
+                    state.waiting.clear();
+                    // The previous person's voice state is not for the new
+                    // server. Under the same lock, so no frame of the old
+                    // attempt is kept after it.
+                    state.clear_enrolment(ui);
+                    state.attempt
                 };
+                ui.flush();
                 let _ = self
                     .connect_requests
                     .unbounded_send((envelope.id, connect, attempt));
@@ -1626,6 +1651,93 @@ mod tests {
             .iter()
             .filter(|e| e.kind == kind)
             .count()
+    }
+
+    #[test]
+    fn a_welcome_without_a_device_clears_the_kept_state() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+        // What a reconnect gets after the credentials were revoked: no `device`.
+        let welcome = r#"{"type":"session.welcome","id":2,"body":{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h"}}"#;
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                server
+                    .send(Frame::Text(
+                        r#"{"type":"enrolment.state","id":1,"body":{"parts":[]}}"#.to_owned(),
+                    ))
+                    .unwrap();
+                wait_until(|| count_of(&got, DeviceEnrolmentChanged::TYPE) == 1).await;
+                server.send(Frame::Text(welcome.to_owned())).unwrap();
+                wait_until(|| count_of(&got, DeviceEnrolmentChanged::TYPE) == 2).await;
+                bridge
+                    .send(r#"{"type":"device_copy.enrolment_read","id":8,"body":{}}"#)
+                    .await
+                    .unwrap();
+                wait_until(|| count_of(&got, DeviceEnrolment::TYPE) == 1).await;
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+
+        let got = got.lock().unwrap();
+        let read = got.iter().find(|e| e.is::<DeviceEnrolment>()).unwrap();
+        let read = read.decode::<DeviceEnrolment>().unwrap().unwrap();
+        assert!(read.state.is_none());
+    }
+
+    #[test]
+    fn a_listener_that_waits_for_its_own_sign_out_does_not_deadlock() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&got);
+        let signer = bridge.clone();
+        let asked = std::sync::atomic::AtomicBool::new(false);
+        // On the state's notice the screen signs out on another thread and
+        // waits for that to finish, inside the listener.
+        bridge.subscribe(move |t| {
+            let envelope = Envelope::from_json(t).unwrap();
+            let changed = envelope.is::<DeviceEnrolmentChanged>();
+            sink.lock().unwrap().push(envelope);
+            if changed && !asked.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                let signer = signer.clone();
+                std::thread::spawn(move || {
+                    block_on(signer.send(r#"{"type":"session.forget_sign_in","id":3,"body":{}}"#))
+                        .unwrap();
+                })
+                .join()
+                .unwrap();
+            }
+        });
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                server
+                    .send(Frame::Text(
+                        r#"{"type":"enrolment.state","id":1,"body":{"parts":[]}}"#.to_owned(),
+                    ))
+                    .unwrap();
+                wait_until(|| count_of(&got, ForgetSignIn::TYPE) == 1).await;
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+
+        let got = got.lock().unwrap();
+        let position = |kind: &str| got.iter().position(|e| e.kind == kind).unwrap();
+        assert!(position(EnrolmentState::TYPE) < position(ForgetSignIn::TYPE));
+        // The state, its notice, the clear's notice, then the reply.
+        assert_eq!(count_of_in(&got, DeviceEnrolmentChanged::TYPE), 2);
+    }
+
+    fn count_of_in(got: &[Envelope], kind: &str) -> usize {
+        got.iter().filter(|e| e.kind == kind).count()
     }
 
     #[test]
