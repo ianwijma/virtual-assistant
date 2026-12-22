@@ -10,7 +10,9 @@
 //!
 //! The speech is run by a state machine ([`playback`]), everything sent to
 //! the server goes through one queue ([`outbox`]), and this loop only joins
-//! them to the microphone, the speaker and the clock.
+//! them to the microphone, the speaker and the clock. The push-to-talk
+//! messages share that queue with the microphone frames, so the server gets
+//! the press before the first frame and the release after the last.
 //!
 //! One binary message is one 20 ms frame of 320 `i16` samples, little-endian,
 //! mono, 16 kHz, in both directions.
@@ -26,6 +28,7 @@ use heem_core::ports::sound::{SoundIn, SoundOut};
 use heem_core::ports::{PortError, Stream};
 use heem_protocol::Envelope;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::push_to_talk::{PushToTalk, PushToTalkChange};
 use heem_protocol::voice::{DeviceState, Played, VoiceState};
 use heem_voice::echo::EchoCanceller;
 
@@ -62,6 +65,9 @@ pub trait VoiceLink: Send + Sync {
     /// Report how far the speech has been played. False when that
     /// connection is not the open, signed-in one.
     async fn send_played(&self, session: SessionId, played: Played) -> bool;
+    /// Tell the server the push-to-talk key was pressed, let go or
+    /// cancelled. False when that connection is not the open, signed-in one.
+    async fn send_push_to_talk(&self, session: SessionId, change: PushToTalkChange) -> bool;
 }
 
 #[async_trait::async_trait]
@@ -72,6 +78,10 @@ impl VoiceLink for RelayCore {
 
     async fn send_played(&self, session: SessionId, played: Played) -> bool {
         self.send_message_in(session, &played).await
+    }
+
+    async fn send_push_to_talk(&self, session: SessionId, change: PushToTalkChange) -> bool {
+        self.send_message_in(session, &PushToTalk { change }).await
     }
 }
 
@@ -100,10 +110,13 @@ enum Incoming {
     Unlocked(bool),
     /// The enrolment screens ask the recorder for something.
     Enrolment(EnrolmentCommand),
+    /// The push-to-talk key went down or up, or the hold ended otherwise.
+    PushToTalk(PushToTalkChange),
 }
 
-/// Switches the microphone on and off. Listening starts off. The listening
-/// setting switches it (see `listening`).
+/// Switches the microphone on and off, and tells the server when a hold
+/// starts and ends. Listening starts off. The listening setting switches it
+/// (see `listening`).
 #[derive(Clone)]
 pub struct ListeningSwitch {
     incoming: UnboundedSender<Incoming>,
@@ -128,6 +141,15 @@ impl ListeningSwitch {
         EnrolmentLink(Arc::new(move |command| {
             let _ = incoming.unbounded_send(Incoming::Enrolment(command));
         }))
+    }
+
+    /// Tell the server the push-to-talk key went down or up. It goes through
+    /// the same queue as the microphone frames, so it keeps its place between
+    /// them: call it before `set(true)` for a press and before `set(false)`
+    /// for the end, so the voice still has the microphone open at the end and
+    /// sends the frames that were ready before the message.
+    pub fn push_to_talk(&self, change: PushToTalkChange) {
+        let _ = self.incoming.unbounded_send(Incoming::PushToTalk(change));
     }
 }
 
@@ -435,6 +457,49 @@ async fn open_microphone(
     Ok((stream, canceller))
 }
 
+/// Take the far end out of a microphone frame and queue it for the server.
+/// While the enrolment recorder runs it takes the sound instead, and neither
+/// the wake word nor a held key hears it. Every run boundary starts a fresh
+/// stream and canceller, so what comes out is of the current capture
+/// generation.
+fn queue_frame(
+    speech: &mut Speech,
+    canceller: &mut Option<EchoCanceller>,
+    enrolment: &mut Option<EnrolmentRun>,
+    frame: AudioFrame,
+) {
+    let heard = speech.sound_out.position().samples_played;
+    let far_end = speech.far_end.frame(heard);
+    let cleaned = match canceller.as_mut() {
+        Some(canceller) => {
+            canceller.push_played(&far_end);
+            canceller.clean(&frame)
+        }
+        None => frame,
+    };
+    if let Some(run) = enrolment.as_mut()
+        && !run.route(run.generation(), &cleaned)
+    {
+        return;
+    }
+    speech.outbox.push_mic(encode_frame(&cleaned));
+}
+
+/// The microphone ended (unplugged): capture stops, and a recording fails.
+fn microphone_ended(
+    microphone: &mut Option<Stream<'static, AudioFrame>>,
+    canceller: &mut Option<EchoCanceller>,
+    enrolment: &mut Option<EnrolmentRun>,
+) {
+    *microphone = None;
+    *canceller = None;
+    if let Some(run) = enrolment.as_mut()
+        && run.muted()
+    {
+        run.fail(FailedReason::MicrophoneNotFound);
+    }
+}
+
 async fn voice_loop(
     sound_in: Arc<dyn SoundIn>,
     sound_out: Arc<dyn SoundOut>,
@@ -451,6 +516,8 @@ async fn voice_loop(
     let mut listening_on = false;
     // Whether the computer is known to be unlocked. A recording needs it.
     let mut unlocked = false;
+    // Whether the push-to-talk key is held, with or without a connection.
+    let mut push_to_talk_held = false;
     let mut incoming = incoming.fuse();
     let mut tick = Delay::new(TICK);
     let mut speech = Speech {
@@ -467,37 +534,12 @@ async fn voice_loop(
             _ = (&mut tick).fuse() => Wake::Tick,
         };
         match wake {
-            // The microphone ended (unplugged): capture stops, the speech and
-            // its reports go on.
+            // The speech and its reports go on.
             Wake::Frame(None) => {
-                microphone = None;
-                canceller = None;
-                if let Some(run) = enrolment.as_mut()
-                    && run.muted()
-                {
-                    run.fail(FailedReason::MicrophoneNotFound);
-                }
+                microphone_ended(&mut microphone, &mut canceller, &mut enrolment);
             }
             Wake::Frame(Some(frame)) => {
-                let heard = speech.sound_out.position().samples_played;
-                let far_end = speech.far_end.frame(heard);
-                let cleaned = match canceller.as_mut() {
-                    Some(canceller) => {
-                        canceller.push_played(&far_end);
-                        canceller.clean(&frame)
-                    }
-                    None => frame,
-                };
-                // While the enrolment recorder runs it takes the sound and the
-                // wake word does not hear it. Every run boundary starts a fresh
-                // stream and canceller, so what comes out is of the current
-                // capture generation.
-                if let Some(run) = enrolment.as_mut()
-                    && !run.route(run.generation(), &cleaned)
-                {
-                    continue;
-                }
-                speech.outbox.push_mic(encode_frame(&cleaned));
+                queue_frame(&mut speech, &mut canceller, &mut enrolment, frame);
             }
             Wake::Tick => {
                 tick.reset(TICK);
@@ -602,6 +644,35 @@ async fn voice_loop(
                     }
                 }
             }
+            Wake::Event(Some(Incoming::PushToTalk(change))) => {
+                match change {
+                    PushToTalkChange::Pressed => push_to_talk_held = true,
+                    PushToTalkChange::Released => {
+                        push_to_talk_held = false;
+                        // The frames the microphone has ready were recorded
+                        // before the release, so they go before it. `select!`
+                        // picks at random between a frame and this event.
+                        while let Some(stream) = microphone.as_mut() {
+                            match stream.next().now_or_never() {
+                                Some(Some(frame)) => queue_frame(
+                                    &mut speech,
+                                    &mut canceller,
+                                    &mut enrolment,
+                                    frame,
+                                ),
+                                Some(None) => microphone_ended(
+                                    &mut microphone,
+                                    &mut canceller,
+                                    &mut enrolment,
+                                ),
+                                None => break,
+                            }
+                        }
+                    }
+                    PushToTalkChange::Cancelled => push_to_talk_held = false,
+                }
+                speech.outbox.push_push_to_talk(change);
+            }
             Wake::Event(Some(Incoming::Speech(bytes))) => {
                 // A frame of the wrong size is not played, but the answer has
                 // started: a later stop must still be reported.
@@ -616,7 +687,13 @@ async fn voice_loop(
             }
             Wake::Event(Some(Incoming::Session(event))) => {
                 let ended = matches!(event, SessionEvent::Ended(_));
+                let signed_in = matches!(event, SessionEvent::SignedIn(_));
                 speech.outbox.on_session_event(event);
+                // The new connection knows nothing of a key that is still
+                // held: what is said from now on is the request.
+                if signed_in && push_to_talk_held {
+                    speech.outbox.push_push_to_talk(PushToTalkChange::Pressed);
+                }
                 if ended {
                     let commands = speech.machine.on_session_ended();
                     speech.carry_out(commands, None).await;

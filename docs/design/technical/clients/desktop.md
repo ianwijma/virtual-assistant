@@ -223,17 +223,20 @@ item. A new feature adds commands, and they can be bound at once.
   account, as shortcuts are. On Linux the lock check reads the logind
   session property `LockedHint`, polled every 500 ms; when it cannot be
   read, the computer counts as locked.
-  Push-to-talk for now only opens the microphone while the key is held:
-  the wake word is still needed, and the microphone closes at release.
-  The package "Push-to-talk message" of stage 5, before the first
-  release, adds a "push-to-talk pressed / released" voice message, so
-  the server listens without the wake word and ends the request at
-  release (decision 1621).
-  With the message, a bound command sends it too (decision 1984), and
-  the desktop sends pressed again when the connection comes back, or the
-  first sign-in finishes, while the key is still held (decision 1985).
-  When the computer locks or the keys are changed during a hold, the
-  desktop sends cancelled, and what was said is dropped (decision 1981).
+  Push-to-talk opens the microphone while the key is held and sends the
+  server a "push-to-talk pressed / released" voice message, so the server
+  listens without the wake word and ends the request at release
+  (decision 1621). The message goes through the same queue as the
+  microphone frames: pressed before the first frame, released after the
+  last one that was ready, and the microphone closes at release. Several
+  held keys and the bound command together make one hold: one pressed at
+  the first and one released when none is left. A bound command sends it
+  too (decision 1984), and the desktop sends pressed again when the
+  connection comes back, or the first sign-in finishes, while the key is
+  still held (decision 1985). A hold that ends because the computer locks
+  or the keys are changed is sent as cancelled and dropped (decision
+  1981). With listening always on, the microphone stays open at release
+  and nothing else changes.
   The listening switch and the push-to-talk keys sit on a page in the
   Voice group of the settings below. The three commands of the setting
   are called by that screen, and there is no other way to switch
@@ -406,7 +409,7 @@ screen that holds the pointer. On Wayland each is different:
   open like a held push-to-talk key: always listening is not affected,
   and locking the computer closes it again, so it does not reopen at
   unlock.
-- **With the push-to-talk message, the bound command also sends it.**
+- **The bound command also sends the push-to-talk message.**
   The first run is pressed and the second run is released, and the answer
   comes after the second run (decision 1984).
 - **Where the app cannot set the push-to-talk key itself,** the listening

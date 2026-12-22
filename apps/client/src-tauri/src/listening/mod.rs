@@ -5,12 +5,21 @@
 //! microphone is open only while the computer is known to be unlocked and one
 //! of these asks for it. A lock state that is not known counts as locked.
 //!
+//! A push-to-talk key held, or the toggle on, is also told to the server: one
+//! pressed when the first of them starts, and one released when none is left.
+//! Several keys and the toggle together make one hold. The server then listens
+//! without the wake word and takes what was said in between as the request.
+//! A hold that ends because the computer locks, the lock state cannot be read
+//! or the keys are registered anew is told as cancelled: what was said is
+//! dropped. Listening always is not a hold: it neither sends a message nor is
+//! affected by one.
+//!
 //! The setting is kept in the device store ([`store`]). The controller here is
 //! free of devices: the lock check ([`lock_check`]) and the global shortcut
 //! ([`shortcut`]) tell it what happened, and it switches the voice's
-//! [`ListeningSwitch`]. The settings screen reaches it through [`commands`]
-//! and hears of every change through a notifier, which the app turns into the
-//! `heem-listening:status` event.
+//! [`ListeningSwitch`] and tells it of the holds. The settings screen reaches
+//! it through [`commands`] and hears of every change through a notifier, which
+//! the app turns into the `heem-listening:status` event.
 
 pub mod commands;
 pub mod desktop_file;
@@ -27,6 +36,7 @@ use std::error::Error;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use heem_core::ports::PortError;
+use heem_protocol::push_to_talk::PushToTalkChange;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -113,6 +123,9 @@ struct ListeningState {
     microphone_on: bool,
     /// The lock state the voice was last told.
     unlocked_told: bool,
+    /// Whether the server was last told that a push-to-talk key is held (a key
+    /// or the toggle).
+    push_to_talk_on: bool,
     notifier: Option<Notifier>,
     /// What the notifier heard last.
     notified: Option<ListeningStatus>,
@@ -163,6 +176,7 @@ impl ListeningControl {
                 key_choice: KeyChoice::InApp,
                 microphone_on: false,
                 unlocked_told: false,
+                push_to_talk_on: false,
                 notifier: None,
                 notified: None,
             })),
@@ -206,7 +220,7 @@ impl ListeningControl {
         store::write_always_listening(&self.store, on, now_ms())?;
         let mut state = self.state();
         state.always_listening_on = on;
-        self.apply(&mut state);
+        self.apply(&mut state, PushToTalkChange::Released);
         Ok(())
     }
 
@@ -234,7 +248,7 @@ impl ListeningControl {
     fn start_generation(&self, state: &mut ListeningState) -> u64 {
         state.generation += 1;
         state.held_keys.clear();
-        self.apply(state);
+        self.apply(state, PushToTalkChange::Cancelled);
         state.generation
     }
 
@@ -251,7 +265,7 @@ impl ListeningControl {
         let mut state = self.state();
         if state.generation == generation {
             state.held_keys.clear();
-            self.apply(&mut state);
+            self.apply(&mut state, PushToTalkChange::Cancelled);
         }
     }
 
@@ -307,7 +321,7 @@ impl ListeningControl {
         } else {
             state.held_keys.remove(key);
         }
-        self.apply(&mut state);
+        self.apply(&mut state, PushToTalkChange::Released);
     }
 
     /// The toggle command was used: the microphone opens, or closes when the
@@ -325,7 +339,7 @@ impl ListeningControl {
             return;
         }
         state.toggled_open = !state.toggled_open;
-        self.apply(&mut state);
+        self.apply(&mut state, PushToTalkChange::Released);
     }
 
     /// The computer was locked or unlocked. Locking drops the toggle and the
@@ -342,7 +356,8 @@ impl ListeningControl {
         } else if pending_toggle {
             state.toggled_open = !state.toggled_open;
         }
-        self.apply(&mut state);
+        // A lock drops a hold: what was said is not a request.
+        self.apply(&mut state, PushToTalkChange::Cancelled);
     }
 
     /// The lock state could not be read: the computer counts as locked.
@@ -354,14 +369,27 @@ impl ListeningControl {
         state.pending_toggle = false;
         state.toggled_open = false;
         state.held_keys.clear();
-        self.apply(&mut state);
+        self.apply(&mut state, PushToTalkChange::Cancelled);
     }
 
     /// Tell the voice when the microphone has to change, and the notifier when
     /// the status has.
-    fn apply(&self, state: &mut ListeningState) {
-        let wanted = state.unlocked
-            && (state.always_listening_on || !state.held_keys.is_empty() || state.toggled_open);
+    ///
+    /// The server is told of a hold first: pressed goes before the first
+    /// frame, and the end goes before the microphone is dropped, so the frames
+    /// that were ready come before it. `end` is how a hold that ends here is
+    /// told: let go, or cancelled. It is not used when no hold ends.
+    fn apply(&self, state: &mut ListeningState, end: PushToTalkChange) {
+        let talking = state.unlocked && (!state.held_keys.is_empty() || state.toggled_open);
+        if talking != state.push_to_talk_on {
+            state.push_to_talk_on = talking;
+            self.switch.push_to_talk(if talking {
+                PushToTalkChange::Pressed
+            } else {
+                end
+            });
+        }
+        let wanted = talking || (state.unlocked && state.always_listening_on);
         if wanted != state.microphone_on {
             state.microphone_on = wanted;
             self.switch.set(wanted);

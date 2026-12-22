@@ -14,8 +14,9 @@ use std::collections::BTreeMap;
 
 use super::{ListeningControl, MicrophoneToggles, SystemKeyReport, store};
 use crate::voice::tests::{
-    ANSWER_SAMPLES, Desk, ONE_SECOND, REQUEST_AMPLITUDE, RealModels, wait_for,
+    ANSWER_SAMPLES, Desk, HELD_WORDS, ONE_SECOND, REQUEST_AMPLITUDE, RealModels, wait_for,
 };
+use heem_protocol::push_to_talk::PushToTalkChange;
 
 const KEY: &str = "Control+Shift+Space";
 #[cfg(target_os = "linux")]
@@ -52,16 +53,83 @@ async fn always_listening_on_and_unlocked_gets_the_reply_on_the_speaker() {
     desk.server.shutdown().await;
 }
 
+/// A desk through the app whose recogniser hears the request without the wake
+/// phrase, with its listening control, both off.
+async fn desk_with_control_hearing_held_words() -> (Desk, ListeningControl) {
+    let script = Desk::standard_script_saying(None, HELD_WORDS);
+    let (desk, store) = Desk::start_through_app_unswitched(script).await;
+    let control = ListeningControl::start(store, desk.switch.clone()).unwrap();
+    (desk, control)
+}
+
+/// What the person said has all been taken up by the microphone.
+async fn person_has_finished(desk: &Desk) {
+    assert!(
+        wait_for(Duration::from_secs(10), || desk.room.person_pending() == 0).await,
+        "the person finished speaking"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn push_to_talk_held_gets_the_reply_on_the_speaker() {
-    let (desk, control) = desk_with_control().await;
+    let (desk, control) = desk_with_control_hearing_held_words().await;
     control.on_lock_changed(false);
     control.push_to_talk(control.generation(), KEY, true);
     desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
 
-    // The key is held through the reply.
-    answer_plays_out(&desk).await;
+    // The key is let go as soon as the words are said, with no silence after:
+    // the release ends the request.
+    person_has_finished(&desk).await;
     control.push_to_talk(control.generation(), KEY, false);
+    answer_plays_out(&desk).await;
+    assert_eq!(desk.heard(), [HELD_WORDS], "said without the wake phrase");
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lock_while_held_drops_the_request() {
+    let (desk, control) = desk_with_control_hearing_held_words().await;
+    control.on_lock_changed(false);
+    control.push_to_talk(control.generation(), KEY, true);
+    desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
+    person_has_finished(&desk).await;
+
+    control.on_lock_changed(true);
+    assert!(
+        wait_for(Duration::from_secs(5), || desk.link.push_to_talk_changes().len() == 2).await,
+        "pressed and cancelled were sent"
+    );
+    assert_eq!(
+        desk.link.push_to_talk_changes(),
+        [PushToTalkChange::Pressed, PushToTalkChange::Cancelled]
+    );
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(
+        desk.states_while_answering().is_empty(),
+        "no answer to a dropped request: {:?}",
+        desk.states()
+    );
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hold_with_always_listening_on_gets_a_reply_and_the_microphone_stays_open() {
+    let (desk, control) = desk_with_control_hearing_held_words().await;
+    control.set_always_listening(true).unwrap();
+    control.on_lock_changed(false);
+    assert!(
+        wait_for(Duration::from_secs(5), || desk.room.state().opens == 1).await,
+        "the microphone is open"
+    );
+
+    control.push_to_talk(control.generation(), KEY, true);
+    desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
+    person_has_finished(&desk).await;
+    control.push_to_talk(control.generation(), KEY, false);
+    answer_plays_out(&desk).await;
+
+    assert!(control.state().microphone_on, "still open after the release");
+    assert_eq!(desk.room.state().opens, 1, "never closed and opened again");
     desk.server.shutdown().await;
 }
 
@@ -238,6 +306,21 @@ async fn the_toggle_opens_and_closes_and_locking_clears_it() {
     assert!(!open());
     control.on_lock_changed(false);
     assert!(!open(), "the toggle does not come back at unlock");
+
+    // The server was told: the first use is pressed, the second released, and
+    // a lock cancels.
+    let expected = [
+        PushToTalkChange::Pressed,
+        PushToTalkChange::Released,
+        PushToTalkChange::Pressed,
+        PushToTalkChange::Cancelled,
+    ];
+    assert!(
+        wait_for(Duration::from_secs(5), || desk.link.push_to_talk_changes().len() == 4).await,
+        "the changes were sent: {:?}",
+        desk.link.push_to_talk_changes()
+    );
+    assert_eq!(desk.link.push_to_talk_changes(), expected);
     desk.server.shutdown().await;
 }
 
@@ -338,9 +421,21 @@ async fn the_end_of_a_session_is_applied_in_order() {
 /// A desk with the real speech models, its listening control, and the
 /// recording of a person's voice. One scripted answer.
 async fn real_desk_with_control() -> (Desk, ListeningControl, Vec<i16>) {
+    real_desk_with_control_on(None).await
+}
+
+/// Like [`real_desk_with_control`], on another wake phrase when one is given.
+async fn real_desk_with_control_on(
+    wake_phrase: Option<&str>,
+) -> (Desk, ListeningControl, Vec<i16>) {
     let real = RealModels::load();
     let recording = real.recording.clone();
-    let (desk, store) = Desk::start_through_app_unswitched(real.script(1)).await;
+    let script = real.script(1);
+    let script = match wake_phrase {
+        Some(phrase) => script.with_wake_phrase(phrase),
+        None => script,
+    };
+    let (desk, store) = Desk::start_through_app_unswitched(script).await;
     let control = ListeningControl::start(store, desk.switch.clone()).unwrap();
     (desk, control, recording)
 }
@@ -400,14 +495,24 @@ async fn real_models_always_listening_on_gets_the_reply_on_the_speaker() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs models: see crates/voice/README.md"]
 async fn real_models_push_to_talk_held_gets_the_reply_on_the_speaker() {
-    let (desk, control, recording) = real_desk_with_control().await;
+    // The wake phrase is one the recording does not contain: only the held
+    // key makes it a request.
+    let (desk, control, recording) = real_desk_with_control_on(Some("Hey Jeff")).await;
     control.on_lock_changed(false);
     control.push_to_talk(control.generation(), KEY, true);
     desk.room.person_plays(&recording);
 
-    // The key is held through the reply.
-    real_reply_plays_on_the_speaker(&desk).await;
+    // The key is let go when the recording has played, with no silence after.
+    assert!(
+        wait_for(
+            Duration::from_secs(recording.len() as u64 / 16_000 + 3),
+            || desk.room.person_pending() == 0
+        )
+        .await,
+        "the recording was played"
+    );
     control.push_to_talk(control.generation(), KEY, false);
+    real_reply_plays_on_the_speaker(&desk).await;
     desk.server.shutdown().await;
 }
 
