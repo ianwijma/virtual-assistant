@@ -9,6 +9,9 @@ use heem_protocol::admin::{ListReports, PreviewReport, ReportPreviewed, ReportsL
 use heem_protocol::feedback::{FeedbackFiled, FeedbackKind, FileFeedback};
 use heem_protocol::notifications::NotificationDelivered;
 use heem_protocol::people::Role;
+use heem_protocol::session::Capabilities;
+use heem_protocol::signin::DeviceForm;
+use tracing_subscriber::filter::{LevelFilter, Targets};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
@@ -20,6 +23,13 @@ const MEMBER: &str = "member@example.org";
 async fn a_bug_report_from_a_device_reaches_every_admin_with_both_sets_of_log_lines() {
     let _ = tracing_subscriber::registry()
         .with(heem_server::feedback::server_log_layer())
+        // The same filter as the server's main: without it the socket library's
+        // trace lines push the marker out of the kept lines.
+        .with(
+            Targets::new()
+                .with_default(LevelFilter::INFO)
+                .with_target("async_imap", LevelFilter::OFF),
+        )
         .try_init();
     tracing::info!("feedback test marker");
 
@@ -30,13 +40,18 @@ async fn a_bug_report_from_a_device_reaches_every_admin_with_both_sets_of_log_li
     let mut first_admin = TestClient::connect(&server).await;
     first_admin.hello(None).await;
     first_admin.set_mail_account(&sink).await;
-    first_admin.sign_in_personal(&sink, FIRST_ADMIN).await;
+    // Without a routing rule a household notification goes to the phone of each admin.
+    first_admin
+        .sign_in_personal_as(&sink, FIRST_ADMIN, DeviceForm::Phone, Capabilities::default())
+        .await;
     first_admin.invite_person(SECOND_ADMIN, Role::Admin).await;
     first_admin.invite_person(MEMBER, Role::Member).await;
 
     let mut second_admin = TestClient::connect(&server).await;
     second_admin.hello(None).await;
-    second_admin.sign_in_personal(&sink, SECOND_ADMIN).await;
+    second_admin
+        .sign_in_personal_as(&sink, SECOND_ADMIN, DeviceForm::Phone, Capabilities::default())
+        .await;
 
     let mut filing_device = TestClient::connect(&server).await;
     filing_device.hello(None).await;
