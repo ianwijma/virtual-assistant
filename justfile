@@ -44,9 +44,11 @@ tauri-locks:
         fi
     done
 
-# Install the Bun dependencies from the lockfile, for every platform.
+# Install the Bun dependencies from the lockfile, for every platform, and the
+# npm packages of the figure checks (`just licences` reads both).
 install:
     bun install --frozen-lockfile --cpu='*' --os='*'
+    cd figures/tools/external && npm ci
 
 # Apply formatting.
 fmt:
@@ -91,14 +93,19 @@ unused:
 # Make the licence list of the whole workspace: target/licences/licences.json
 # and THIRD-PARTY.txt. The apps read licences.json from their public folder,
 # where it is not kept in git. Needs both installs, `bun install` at the root
-# (`just install`) and `npm ci` in `figures/tools/external`, and the model
-# catalogue. No network: a locked package that no machine installs is read
+# and `npm ci` in `figures/tools/external` (both in `just install`), and the
+# model catalogue. No network: a locked package that no machine installs is read
 # from xtask/src/licences/not_installed.toml and its vendored files.
 licences:
     cargo run -q -p heem-xtask -- licences --out target/licences
     mkdir -p apps/web-admin/public apps/client/public
     cp target/licences/licences.json apps/web-admin/public/licences.json
     cp target/licences/licences.json apps/client/public/licences.json
+
+# Build the admin panel for production. Its About page reads the licence list,
+# so that is made first; the build stops without it.
+admin-panel: wasm-bundle licences
+    bun run --filter @heem/web-admin build
 
 # Make the Kotlin bindings of the Android voice service. They are read from
 # the client's Android library, so that is built first.
@@ -121,8 +128,7 @@ phone-screens-proof:
 
 # Sign in to the built admin panel on a real server, in a browser.
 # Other browser versions on the machine are left alone (no clean-up).
-e2e: wasm-bundle
-    bun run --filter @heem/web-admin build
+e2e: admin-panel
     cargo build -p heem-server --bin heem-server
     PLAYWRIGHT_SKIP_BROWSER_GC=1 bun run --filter @heem/web-admin e2e:browser
     bun run --filter @heem/web-admin e2e

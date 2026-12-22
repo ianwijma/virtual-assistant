@@ -125,6 +125,8 @@ jobs:
           cargo clean -p sherpa-onnx-sys
           rm -rf target/sherpa-onnx-prebuilt
 
+      # `just install` also installs the figure checks' npm packages, which
+      # `just licences` (in `just e2e`) reads.
       - name: Install TypeScript dependencies
         run: just install
 
