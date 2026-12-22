@@ -135,6 +135,32 @@ the owner.
    server without leaving a person on a spinner. A fixed value in the
    screens' code.
    (from the review of the voice enrolment screens) [voice enrolment]
+8. In the package "Voice enrolment screens": where in the first set-up
+   does the voice step sit? The design puts it last, after the device's
+   name, room and microphone, but the set-up has no microphone pane.
+   Suggested answer: last, right after the pane with the device's name
+   and room; the set-up then has six dots.
+   (from the mounting of the voice enrolment screens) [voice enrolment]
+9. In the package "Voice enrolment screens": what does the set-up do
+   when it does not know yet whether the server has the person's voice?
+   The step is left out when the voice is recorded.
+   Suggested answer: it waits up to 2 seconds for the voice state; when
+   none has arrived, the step is left out and the set-up finishes. The
+   card in the assistant's area and the page "Your voice" still offer it.
+   (from the mounting of the voice enrolment screens) [voice enrolment]
+10. In the package "Voice enrolment screens": what do Stop and leaving
+    a recording do inside the set-up? On the page "Your voice" they go
+    back to the start page.
+    Suggested answer: they go back to the set-up's voice step (screen 2),
+    where the person can start again or choose "Not now".
+    (from the mounting of the voice enrolment screens) [voice enrolment]
+11. In the package "Voice enrolment screens": does the recording inside
+    the set-up show the desktop's microphone picker and, on the phone,
+    "Open settings" when the microphone is not allowed? Screen 2 draws
+    neither.
+    Suggested answer: yes, the same as on the page "Your voice": the
+    recording screens are the same wherever they run.
+    (from the mounting of the voice enrolment screens) [voice enrolment]
 
 ## 1. Now
 

@@ -150,3 +150,20 @@ The options that were weighed are on
    ("This takes a few seconds."), so 30 seconds leaves room for a slow
    server without leaving a person on a spinner. A fixed value in the
    screens' code.
+3. Where in the first set-up does the voice step sit? The set-up has no
+   microphone pane.
+   Suggested answer: last, right after the pane with the device's name
+   and room; the set-up then has six dots.
+4. What does the set-up do when it does not know yet whether the server
+   has the person's voice?
+   Suggested answer: it waits up to 2 seconds for the voice state; when
+   none has arrived, the step is left out and the set-up finishes. The
+   card in the assistant's area and the page "Your voice" still offer it.
+5. What do Stop and leaving a recording do inside the set-up?
+   Suggested answer: they go back to the set-up's voice step (screen 2),
+   where the person can start again or choose "Not now".
+6. Does the recording inside the set-up show the desktop's microphone
+   picker and, on the phone, "Open settings" when the microphone is not
+   allowed? Screen 2 draws neither.
+   Suggested answer: yes, the same as on the page "Your voice": the
+   recording screens are the same wherever they run.
