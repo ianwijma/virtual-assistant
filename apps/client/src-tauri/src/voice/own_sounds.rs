@@ -83,6 +83,29 @@ impl OwnSpeaker {
         }
     }
 
+    /// [`OwnSpeaker::play`], for a voice loop that knows whether a capture is
+    /// open. With none open nothing takes the echo reference, so what was
+    /// already heard is dropped first: memory stays bounded by what is still
+    /// unheard.
+    pub async fn play_while(
+        &mut self,
+        capture_open: bool,
+        kind: OwnSoundKind,
+        samples: Vec<i16>,
+        now: Instant,
+    ) {
+        if !capture_open {
+            self.catch_up();
+        }
+        self.play(kind, samples, now).await;
+    }
+
+    /// Samples the echo reference holds, heard or not.
+    #[cfg(test)]
+    pub fn reference_len(&self) -> usize {
+        self.far_end.len()
+    }
+
     /// The speaker's position. When it has not moved for [`STUCK_AFTER`]
     /// while samples wait, the speaker is stopped (which clears its queue)
     /// and this side starts again from nothing. Returns the position then.

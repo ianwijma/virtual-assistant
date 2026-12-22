@@ -267,6 +267,33 @@ async fn the_own_speaker_drops_a_sound_heard_while_the_microphone_was_closed() {
     assert!(own.far_end_frame().samples.iter().all(|&s| s == 0));
 }
 
+#[tokio::test]
+async fn sounds_played_with_no_capture_open_do_not_pile_up_in_the_reference() {
+    let speaker = Arc::new(ControlledSpeaker::default());
+    let mut own = OwnSpeaker::new(speaker.clone());
+    let now = Instant::now();
+    for round in 1..=5u64 {
+        own.play_while(
+            false,
+            OwnSoundKind::Listening,
+            vec![900; FRAME_SAMPLES],
+            now,
+        )
+        .await;
+        // Heard in full before the next alert.
+        speaker.set_position(round * FRAME_SAMPLES as u64);
+    }
+    own.play_while(
+        false,
+        OwnSoundKind::Listening,
+        vec![900; FRAME_SAMPLES],
+        now,
+    )
+    .await;
+    // Only the last, still unheard, sound is held.
+    assert_eq!(own.reference_len(), FRAME_SAMPLES);
+}
+
 #[test]
 fn a_tone_that_starts_partway_through_a_frame_ends_with_it() {
     let mut far_end = FarEnd::default();

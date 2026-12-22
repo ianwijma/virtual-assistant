@@ -359,6 +359,7 @@ async fn fresh_capture(
     echo: EchoCancelling,
     microphone: &mut Option<Stream<'static, AudioFrame>>,
     canceller: &mut Option<EchoCanceller>,
+    speech: &mut Speech,
     open: bool,
 ) -> Result<(), PortError> {
     // The old stream goes first, so it lets go of the device.
@@ -368,6 +369,8 @@ async fn fresh_capture(
         let (stream, new) = open_microphone(sound_in, echo).await?;
         *microphone = Some(stream);
         *canceller = new;
+        // The new capture starts from the speakers' position now.
+        speech.catch_up();
     }
     Ok(())
 }
@@ -381,11 +384,14 @@ async fn after_run(
     echo: EchoCancelling,
     microphone: &mut Option<Stream<'static, AudioFrame>>,
     canceller: &mut Option<EchoCanceller>,
+    speech: &mut Speech,
 ) {
     if change.is_none() {
         return;
     }
-    if let Err(error) = fresh_capture(sound_in, echo, microphone, canceller, listening_on).await {
+    if let Err(error) =
+        fresh_capture(sound_in, echo, microphone, canceller, speech, listening_on).await
+    {
         eprintln!("heem: could not open the microphone: {error}");
     }
 }
@@ -516,21 +522,12 @@ async fn voice_loop(
     let mut unlocked = false;
     let mut incoming = incoming.fuse();
     let mut tick = Delay::new(TICK);
-    // Whether the microphone was open at the last wake.
-    let mut was_open = false;
     loop {
         let wake = futures::select! {
             frame = next_frame(&mut microphone).fuse() => Wake::Frame(frame),
             event = incoming.next() => Wake::Event(event),
             _ = (&mut tick).fuse() => Wake::Tick,
         };
-        // A capture that has just opened starts from the speakers' position
-        // now, not from what was played while it was closed.
-        let is_open = microphone.is_some();
-        if is_open && !was_open {
-            speech.catch_up();
-        }
-        was_open = is_open;
         match wake {
             // The microphone ended (unplugged): capture stops, the speech and
             // its reports go on.
@@ -589,6 +586,10 @@ async fn voice_loop(
                     Ok((stream, new)) => {
                         microphone = Some(stream);
                         canceller = new;
+                        // A capture that has just opened starts from the
+                        // speakers' position now, not from what was played
+                        // while it was closed.
+                        speech.catch_up();
                     }
                     Err(error) => eprintln!("heem: could not open the microphone: {error}"),
                 }
@@ -617,6 +618,7 @@ async fn voice_loop(
                         echo,
                         &mut microphone,
                         &mut canceller,
+                        &mut speech,
                     )
                     .await;
                 }
@@ -637,9 +639,15 @@ async fn voice_loop(
                             continue;
                         }
                         // The run starts on a fresh capture.
-                        if let Err(error) =
-                            fresh_capture(&*sound_in, echo, &mut microphone, &mut canceller, true)
-                                .await
+                        if let Err(error) = fresh_capture(
+                            &*sound_in,
+                            echo,
+                            &mut microphone,
+                            &mut canceller,
+                            &mut speech,
+                            true,
+                        )
+                        .await
                         {
                             eprintln!("heem: could not open the microphone: {error}");
                             let change = run.fail(FailedReason::of_error(&error));
@@ -650,6 +658,7 @@ async fn voice_loop(
                                 echo,
                                 &mut microphone,
                                 &mut canceller,
+                                &mut speech,
                             )
                             .await;
                         }
@@ -665,6 +674,7 @@ async fn voice_loop(
                             echo,
                             &mut microphone,
                             &mut canceller,
+                            &mut speech,
                         )
                         .await;
                     }
@@ -672,7 +682,9 @@ async fn voice_loop(
             }
             Wake::Event(Some(Incoming::OwnSound(kind, samples))) => {
                 if let Some(own) = speech.own.as_mut() {
-                    own.play(kind, samples, Instant::now()).await;
+                    let capture_open = microphone.is_some();
+                    own.play_while(capture_open, kind, samples, Instant::now())
+                        .await;
                 }
             }
             Wake::Event(Some(Incoming::Speech(bytes))) => {
