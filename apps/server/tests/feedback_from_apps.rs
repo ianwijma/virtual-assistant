@@ -31,7 +31,6 @@ async fn a_bug_report_from_a_device_reaches_every_admin_with_both_sets_of_log_li
                 .with_target("async_imap", LevelFilter::OFF),
         )
         .try_init();
-    tracing::info!("feedback test marker");
 
     let folder = tempfile::tempdir().unwrap();
     let server = start_server(folder.path()).await;
@@ -67,6 +66,8 @@ async fn a_bug_report_from_a_device_reaches_every_admin_with_both_sets_of_log_li
     filing_device.hello(None).await;
     filing_device.sign_in_personal(&sink, MEMBER).await;
 
+    // Logged just before filing, so it stays among the server's last lines.
+    tracing::info!("feedback test marker");
     let filed: FeedbackFiled = filing_device
         .ask(&FileFeedback {
             kind: FeedbackKind::BugReport,
