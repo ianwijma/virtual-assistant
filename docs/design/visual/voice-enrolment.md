@@ -155,4 +155,11 @@ The options that were weighed are on
 
 ## Open questions
 
-None at the moment.
+1. What happens to a running recording on the page "Your voice" when
+   the person leaves the settings from outside the page: from the
+   launcher, with the app's own back button, or by opening the list of
+   notification cards? Leaving within the settings (the back link, Esc,
+   another row or group) first asks "Stop recording?" (screen 9).
+   Suggested answer: the recording stops at once, without the "Stop
+   recording?" sheet; nothing is kept, as after Stop. The sheet is only
+   shown when the person leaves from within the settings.
