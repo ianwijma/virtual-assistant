@@ -185,7 +185,8 @@ impl std::fmt::Debug for MediaSourceConnect {
         f.debug_struct("MediaSourceConnect")
             .field("source_kind", &self.source_kind)
             .field("display_name", &self.display_name)
-            .field("base_url", &self.base_url)
+            // An address can hold a login (`user:password@host`).
+            .field("base_url", &self.base_url.as_ref().map(|_| ".."))
             .field("account_name", &self.account_name)
             .field("secret", &"..")
             .finish()
@@ -441,6 +442,19 @@ impl Message for MediaAlbumTracksListed {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_debug_of_a_connect_hides_the_address_and_the_secret() {
+        let connect = MediaSourceConnect {
+            source_kind: MediaSourceKind::Jellyfin,
+            display_name: "Home".to_owned(),
+            base_url: Some("http://ian:hunter2@host".to_owned()),
+            account_name: Some("ian".to_owned()),
+            secret: "s3cret".to_owned(),
+        };
+        let shown = format!("{connect:?}");
+        assert!(!shown.contains("hunter2") && !shown.contains("s3cret"));
+    }
 
     #[test]
     fn playback_has_a_type_tag() {
