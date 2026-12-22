@@ -25,7 +25,6 @@ import androidx.core.app.NotificationCompat
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import uniffi.heem_bridge.voiceEnrolmentFailed
 import uniffi.heem_bridge.voiceMicrophoneFrame
 import uniffi.heem_bridge.voicePlaybackReport
 import uniffi.heem_bridge.voiceSpeechReset
@@ -106,6 +105,7 @@ class VoiceService : Service() {
       PackageManager.PERMISSION_GRANTED
     ) {
       Log.w(TAG, "no microphone permission, not listening")
+      VoiceNotifications.enrolmentFailed("microphone_not_allowed")
       stopSelf()
       return START_NOT_STICKY
     }
@@ -117,6 +117,7 @@ class VoiceService : Service() {
       )
     } catch (error: RuntimeException) {
       Log.e(TAG, "could not start in the foreground", error)
+      VoiceNotifications.enrolmentFailed("microphone_not_found")
       stopSelf()
       return START_NOT_STICKY
     }
@@ -140,6 +141,10 @@ class VoiceService : Service() {
     destroyed = true
     running = false
     active = null
+    requested = false
+    // A service that ends while a recording run wants the microphone: tell the
+    // run. A stop the run asked for has already cleared it.
+    VoiceNotifications.enrolmentFailed("microphone_not_found")
     microphoneThread?.interrupt()
     playbackThread?.interrupt()
     mainHandler.removeCallbacks(noConnectionCheck)
@@ -171,6 +176,7 @@ class VoiceService : Service() {
   private fun workerFailed() {
     if (!running) return
     running = false
+    VoiceNotifications.enrolmentFailed("microphone_not_found")
     mainHandler.post {
       releaseWakeLock()
       stopSelf()
@@ -260,14 +266,14 @@ class VoiceService : Service() {
       )
     } catch (error: SecurityException) {
       Log.e(TAG, "microphone not allowed", error)
-      voiceEnrolmentFailed("microphone_not_allowed")
+      VoiceNotifications.enrolmentFailed("microphone_not_allowed")
       workerFailed()
       return false
     }
     try {
       if (record.state != AudioRecord.STATE_INITIALIZED) {
         Log.e(TAG, "microphone not available")
-        voiceEnrolmentFailed("microphone_not_found")
+        VoiceNotifications.enrolmentFailed("microphone_not_found")
         workerFailed()
         return false
       }
@@ -280,7 +286,7 @@ class VoiceService : Service() {
           val read = record.read(frame, filled, FRAME_BYTES - filled)
           if (read < 0) {
             Log.e(TAG, "microphone read failed: $read")
-            voiceEnrolmentFailed("microphone_not_found")
+            VoiceNotifications.enrolmentFailed("microphone_not_found")
             workerFailed()
             return false
           }
@@ -632,8 +638,22 @@ class VoiceService : Service() {
       active?.connectionChanged()
     }
 
+    // A start was asked for and the service has not ended since.
+    @Volatile var requested = false
+      private set
+
     fun start(context: Context) {
-      context.startForegroundService(Intent(context, VoiceService::class.java))
+      requested = true
+      try {
+        context.startForegroundService(Intent(context, VoiceService::class.java))
+      } catch (error: RuntimeException) {
+        requested = false
+        throw error
+      }
+    }
+
+    fun stop(context: Context) {
+      context.stopService(Intent(context, VoiceService::class.java))
     }
   }
 }

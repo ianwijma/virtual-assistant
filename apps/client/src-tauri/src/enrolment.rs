@@ -86,6 +86,46 @@ pub fn emit_events(app: AppHandle) -> EnrolmentEvents {
     })
 }
 
+/// The page that owns the run (its webview label). The run ends when that page
+/// goes away: a reload or a closed window does not call cancel.
+#[derive(Default)]
+pub struct EnrolmentOwner(std::sync::Mutex<Option<String>>);
+
+impl EnrolmentOwner {
+    fn set(&self, label: Option<String>) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = label;
+    }
+
+    fn take_if(&self, label: &str) -> bool {
+        let mut owner = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if owner.as_deref() == Some(label) {
+            *owner = None;
+            return true;
+        }
+        false
+    }
+}
+
+/// A page is loading again or its window was destroyed: when it owned the run,
+/// the run ends.
+pub fn page_gone(app: &AppHandle, label: &str) {
+    if let Some(owner) = app.try_state::<EnrolmentOwner>()
+        && owner.take_if(label)
+    {
+        send(app, EnrolmentCommand::Cancel);
+    }
+}
+
+fn send_from(app: &AppHandle, webview: &tauri::Webview, command: EnrolmentCommand) {
+    if let Some(owner) = app.try_state::<EnrolmentOwner>() {
+        owner.set(match command {
+            EnrolmentCommand::Start(_) => Some(webview.label().to_owned()),
+            _ => None,
+        });
+    }
+    send(app, command);
+}
+
 /// Hand a command to the platform. Without a microphone loop the screens hear
 /// "not found".
 fn send(app: &AppHandle, command: EnrolmentCommand) {
@@ -104,24 +144,38 @@ fn send(app: &AppHandle, command: EnrolmentCommand) {
 
 /// Start one take.
 #[tauri::command(rename_all = "snake_case")]
-pub fn enrolment_recorder_start(app: AppHandle, take_kind: TakeKindName) {
-    send(&app, EnrolmentCommand::Start(take_kind.into()));
-}
-
-/// Drop the running take; the wake word stays muted.
-#[tauri::command]
-pub fn enrolment_recorder_pause(app: AppHandle) {
-    send(&app, EnrolmentCommand::Pause);
+pub fn enrolment_recorder_start(app: AppHandle, webview: tauri::Webview, take_kind: TakeKindName) {
+    send_from(&app, &webview, EnrolmentCommand::Start(take_kind.into()));
 }
 
 /// Drop the running take; the wake word listens again.
 #[tauri::command]
-pub fn enrolment_recorder_cancel(app: AppHandle) {
-    send(&app, EnrolmentCommand::Cancel);
+pub fn enrolment_recorder_pause(app: AppHandle, webview: tauri::Webview) {
+    send_from(&app, &webview, EnrolmentCommand::Pause);
+}
+
+/// Drop the running take; the wake word listens again.
+#[tauri::command]
+pub fn enrolment_recorder_cancel(app: AppHandle, webview: tauri::Webview) {
+    send_from(&app, &webview, EnrolmentCommand::Cancel);
 }
 
 /// The run is over.
 #[tauri::command]
-pub fn enrolment_recorder_finish(app: AppHandle) {
-    send(&app, EnrolmentCommand::Finish);
+pub fn enrolment_recorder_finish(app: AppHandle, webview: tauri::Webview) {
+    send_from(&app, &webview, EnrolmentCommand::Finish);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_owning_page_going_away_ends_the_run() {
+        let owner = EnrolmentOwner::default();
+        owner.set(Some("main".to_owned()));
+        assert!(!owner.take_if("launcher"));
+        assert!(owner.take_if("main"));
+        assert!(!owner.take_if("main"));
+    }
 }

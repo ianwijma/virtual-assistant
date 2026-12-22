@@ -567,7 +567,19 @@ pub fn run() {
     let page = page();
     let fake = use_fake_core();
 
-    let builder = tauri::Builder::default();
+    // The enrolment recorder ends when the page that started it goes away.
+    let builder = tauri::Builder::default()
+        .manage(enrolment::EnrolmentOwner::default())
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                enrolment::page_gone(webview.app_handle(), webview.label());
+            }
+        })
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                enrolment::page_gone(window.app_handle(), window.label());
+            }
+        });
     // Toggles that come before the controller exists are counted here.
     #[cfg(desktop)]
     let builder = builder.manage(listening::MicrophoneToggles::new(

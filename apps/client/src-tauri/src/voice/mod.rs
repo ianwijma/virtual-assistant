@@ -92,6 +92,9 @@ enum Incoming {
     Session(SessionEvent),
     /// The microphone is switched on or off.
     Listening(bool),
+    /// The computer is known to be unlocked (true) or not (false). Sent
+    /// apart from `Listening`, which stays off when nobody asked for listening.
+    Unlocked(bool),
     /// The enrolment screens ask the recorder for something.
     Enrolment(EnrolmentCommand),
 }
@@ -108,6 +111,12 @@ impl ListeningSwitch {
     /// is captured and nothing is sent. The speaker is not touched.
     pub fn set(&self, on: bool) {
         let _ = self.incoming.unbounded_send(Incoming::Listening(on));
+    }
+
+    /// Tell whether the computer is known to be unlocked. A recording is
+    /// cancelled at a lock and refused until unlocked.
+    pub fn set_unlocked(&self, unlocked: bool) {
+        let _ = self.incoming.unbounded_send(Incoming::Unlocked(unlocked));
     }
 
     /// The control the enrolment screens use, for the same voice.
@@ -267,6 +276,24 @@ async fn next_frame(microphone: &mut Option<Stream<'static, AudioFrame>>) -> Opt
     }
 }
 
+/// A recording ended. What the microphone captured while it ran and is still
+/// queued is thrown away, so it is never streamed to the server (frames reach
+/// the loop in the order they were captured). The microphone closes too when
+/// listening is off: the recorder opened it for itself.
+fn release_recorder_microphone(
+    listening_on: bool,
+    microphone: &mut Option<Stream<'static, AudioFrame>>,
+    canceller: &mut Option<EchoCanceller>,
+) {
+    if let Some(stream) = microphone.as_mut() {
+        while let Some(Some(_)) = stream.next().now_or_never() {}
+    }
+    if !listening_on {
+        *microphone = None;
+        *canceller = None;
+    }
+}
+
 /// The echo canceller for a microphone that was just opened.
 fn new_canceller(echo: EchoCancelling) -> Result<Option<EchoCanceller>, String> {
     match echo {
@@ -379,6 +406,8 @@ async fn voice_loop(
     // Whether listening is on. The enrolment recorder may hold the
     // microphone open while it is off.
     let mut listening_on = false;
+    // Whether the computer is known to be unlocked. A recording needs it.
+    let mut unlocked = false;
     let mut incoming = incoming.fuse();
     let mut tick = Delay::new(TICK);
     let mut speech = Speech {
@@ -460,12 +489,29 @@ async fn voice_loop(
                     canceller = None;
                 }
             }
+            Wake::Event(Some(Incoming::Unlocked(now_unlocked))) => {
+                unlocked = now_unlocked;
+                // Locking the computer cancels a recording, also when listening
+                // is off and no `Listening` event follows.
+                if !unlocked
+                    && let Some(run) = enrolment.as_mut()
+                    && run.muted()
+                {
+                    run.fail(FailedReason::MicrophoneNotAllowed);
+                    release_recorder_microphone(listening_on, &mut microphone, &mut canceller);
+                }
+            }
             Wake::Event(Some(Incoming::Enrolment(command))) => {
                 let Some(run) = enrolment.as_mut() else {
                     continue;
                 };
                 match command {
                     EnrolmentCommand::Start(kind) => {
+                        // Not before the computer is known to be unlocked.
+                        if !unlocked {
+                            run.fail(FailedReason::MicrophoneNotAllowed);
+                            continue;
+                        }
                         if microphone.is_none() {
                             match open_microphone(&*sound_in, echo).await {
                                 Ok((stream, new)) => {
@@ -481,13 +527,11 @@ async fn voice_loop(
                         }
                         run.start(kind);
                     }
-                    EnrolmentCommand::Pause => run.pause(),
-                    EnrolmentCommand::Cancel | EnrolmentCommand::Finish => {
+                    EnrolmentCommand::Pause
+                    | EnrolmentCommand::Cancel
+                    | EnrolmentCommand::Finish => {
                         run.end();
-                        if !listening_on {
-                            microphone = None;
-                            canceller = None;
-                        }
+                        release_recorder_microphone(listening_on, &mut microphone, &mut canceller);
                     }
                 }
             }
