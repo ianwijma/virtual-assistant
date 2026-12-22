@@ -102,4 +102,29 @@ The options that were weighed are on
 
 ## Open questions
 
-None at the moment.
+1. How does the page "Your voice" lead to screen 15 ("Juno has a new
+   wake word")? The board says it is reached "from the page of screen
+   14", but draws no row or button for it.
+   Suggested answer: while a voice is recorded and a wake word is still
+   to record, the page "Your voice" shows screen 15 in place of screen 14.
+   Once that wake word is recorded, the page shows screen 14 again.
+2. What does screen 15 say when more than one wake word is new? Only one
+   new wake word is drawn.
+   Suggested answer: as decision 1944: the title names the assistant of
+   the first new wake word, the sentence names every new wake word ("Say
+   “Okay Juno” and “Hey Bo” five times each."), and the time is 15
+   seconds for each new wake word.
+3. Is there a card in the assistant's area for a new wake word? The
+   board names "a card of screen 3's kind" for it, but draws only the
+   card for a voice that is not recorded.
+   Suggested answer: not now. Only the page "Your voice" leads to screen
+   15; the card of screen 3 shows only while no voice is recorded.
+4. What does screen 10 say when only one recording is very quiet? Only
+   "2 recordings are very quiet" is drawn.
+   Suggested answer: "1 recording is very quiet", with the same sentence
+   under it and "The other 9 recordings are fine."
+5. What does screen 4 show for the reason that is not drawn for an app:
+   "microphone not found" on the phone, or "not allowed" on the desktop?
+   Suggested answer: each app shows the screen 4 drawn for it, whatever
+   the reason: the phone "Allow the microphone", the desktop "Connect a
+   microphone".
