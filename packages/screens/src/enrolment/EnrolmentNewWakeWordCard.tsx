@@ -52,33 +52,37 @@ export function EnrolmentNewWakeWordCard({
   if (newWakeWords.length === 0 || closed !== false) return null;
   const phone = app === "phone";
   return (
-    <Card
-      className={phone ? "w-full" : "w-[380px]"}
-      leading={<Icon icon={Microphone} />}
-      title={`${newWakeWords[0].assistantName} has a new wake word`}
-      end={
-        <>
-          <Button kind="primary" size="small" onClick={onRecord}>
-            Record
-          </Button>
-          <Button
-            kind="quiet"
-            size="small"
-            iconOnly
-            aria-label="Put away"
-            onClick={() => {
-              setClosed(true);
-              for (const { phrase } of newWakeWords) {
-                void closedCards
-                  .close(newWakeWordCardName(phrase))
-                  .catch(() => {});
-              }
-            }}
-          >
-            <Icon icon={X} small />
-          </Button>
-        </>
-      }
-    />
+    // The wrapper gives the phone card the whole width, so the long title is cut by it.
+    <div className={phone ? "w-full min-w-[0]" : undefined}>
+      <Card
+        className={phone ? "w-full" : "w-[380px]"}
+        wrapTitle
+        leading={<Icon icon={Microphone} />}
+        title={`${newWakeWords[0].assistantName} has a new wake word`}
+        end={
+          <>
+            <Button kind="primary" size="small" onClick={onRecord}>
+              Record
+            </Button>
+            <Button
+              kind="quiet"
+              size="small"
+              iconOnly
+              aria-label="Put away"
+              onClick={() => {
+                setClosed(true);
+                for (const { phrase } of newWakeWords) {
+                  void closedCards
+                    .close(newWakeWordCardName(phrase))
+                    .catch(() => {});
+                }
+              }}
+            >
+              <Icon icon={X} small />
+            </Button>
+          </>
+        }
+      />
+    </div>
   );
 }

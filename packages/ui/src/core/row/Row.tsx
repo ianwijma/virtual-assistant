@@ -63,6 +63,8 @@ export type RowProps = Omit<
   entering?: boolean;
   /** Lets the second line wrap instead of being cut with an ellipsis. */
   wrapDescription?: boolean;
+  /** Lets the title wrap instead of being cut with an ellipsis. */
+  wrapTitle?: boolean;
 };
 
 const actionKeys = [
@@ -228,6 +230,7 @@ export function Row({
   float,
   entering,
   wrapDescription,
+  wrapTitle,
   className,
   onClick,
   ...attributes
@@ -291,7 +294,9 @@ export function Row({
         >
           <span
             className={cx(
-              "overflow-hidden text-ellipsis whitespace-nowrap",
+              wrapTitle
+                ? "break-words"
+                : "overflow-hidden text-ellipsis whitespace-nowrap",
               description && !inline ? "type-body-strong" : "type-body",
               inline && "max-w-[60%] flex-none",
               danger && !disabled && "text-danger",
