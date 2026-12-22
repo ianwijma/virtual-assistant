@@ -13,6 +13,7 @@ import {
   SaveDock,
   Search,
   Segmented,
+  Select,
   Setting,
   SettingsField,
   SettingsGroup,
@@ -65,8 +66,8 @@ export type SettingsViewProps = {
    * listening commands); the listening api is then never called.
    */
   hideListening?: boolean;
-  /** Show the "Opens on" row. The phone only; the desktop leaves it out. */
-  showOpeningScreen?: boolean;
+  /** Show the "Opens on" and "Vibration" rows. The phone only; the desktop leaves them out. */
+  showPhoneOnly?: boolean;
   /** Leave out settings for a desktop only (the phone has no launcher). */
   hideDesktopOnly?: boolean;
 };
@@ -93,6 +94,9 @@ const inertListeningApi: ListeningApi = {
 
 // The About page holds the long licence list: its code and data load when it opens.
 const AboutPage = lazy(() => import("./AboutPage"));
+
+/** The settings only the phone has. */
+const phoneOnlyKeys = ["opening_screen", "vibration"];
 
 const matches = (text: string, search: string) =>
   text.toLowerCase().includes(search.trim().toLowerCase());
@@ -121,7 +125,7 @@ export function SettingsView({
   initialListeningDraft,
   initialGroupId,
   hideListening = false,
-  showOpeningScreen = false,
+  showPhoneOnly = false,
   hideDesktopOnly = false,
 }: SettingsViewProps) {
   const settings = useSettingsDraft(store, initialDraft, active);
@@ -198,7 +202,7 @@ export function SettingsView({
     () =>
       settingDefinitions.filter(
         (definition) =>
-          (showOpeningScreen || definition.setting_key !== "opening_screen") &&
+          (showPhoneOnly || !phoneOnlyKeys.includes(definition.setting_key)) &&
           !(
             hideDesktopOnly && definition.setting_key === "see_through_launcher"
           ) &&
@@ -206,7 +210,7 @@ export function SettingsView({
             matches(definition.label, search) ||
             matches(definition.description, search)),
       ),
-    [search, showOpeningScreen, hideDesktopOnly],
+    [search, showPhoneOnly, hideDesktopOnly],
   );
   // Voice holds the listening page and About the licences; a search does not
   // look through either.
@@ -242,15 +246,26 @@ export function SettingsView({
           changed={changed}
           className="px-pad py-3"
         >
-          <Segmented
-            aria-label={definition.label}
-            block
-            options={definition.choices}
-            value={String(value)}
-            onValueChange={(next) =>
-              settings.change(definition.setting_key, next)
-            }
-          />
+          {definition.menu ? (
+            <Select
+              aria-label={definition.label}
+              options={definition.choices}
+              value={String(value)}
+              onValueChange={(next) =>
+                settings.change(definition.setting_key, next)
+              }
+            />
+          ) : (
+            <Segmented
+              aria-label={definition.label}
+              block
+              options={definition.choices}
+              value={String(value)}
+              onValueChange={(next) =>
+                settings.change(definition.setting_key, next)
+              }
+            />
+          )}
         </SettingsField>
       );
     }

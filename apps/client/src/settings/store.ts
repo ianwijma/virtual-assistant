@@ -84,6 +84,8 @@ export type SettingDefinition = {
   description: string;
   group_id: string;
   choices?: { value: string; label: string }[];
+  /** Show the choices as a menu (the Select) instead of a segmented choice. */
+  menu?: boolean;
   /** What it starts as, from docs/design/technical/server/settings.md. */
   starts_as: SettingValue;
 };
@@ -160,6 +162,22 @@ export const settingDefinitions: SettingDefinition[] = [
     starts_as: true,
   },
   {
+    // The phone only: the view hides this row unless `showPhoneOnly` is set.
+    // The three words are those of the admin panel (deviceSettings.ts).
+    setting_key: "vibration",
+    label: "Vibration",
+    description:
+      "When a notification arrives or an assistant starts to listen.",
+    group_id: "sound",
+    choices: [
+      { value: "on", label: "On" },
+      { value: "off_in_conversation", label: "Off in a conversation" },
+      { value: "off", label: "Off" },
+    ],
+    menu: true,
+    starts_as: "off",
+  },
+  {
     setting_key: "reduced_motion",
     label: "Reduced motion",
     description: "Less movement on this device.",
@@ -179,7 +197,7 @@ export const settingDefinitions: SettingDefinition[] = [
     starts_as: "medium",
   },
   {
-    // The phone only: the view hides this row unless `showOpeningScreen` is set.
+    // The phone only: the view hides this row unless `showPhoneOnly` is set.
     // The words are the names the tab bar shows (screenAreas in @heem/screens).
     setting_key: "opening_screen",
     label: "Opens on",

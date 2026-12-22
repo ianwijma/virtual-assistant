@@ -313,7 +313,7 @@ export function App(props: { walk?: boolean }) {
             onLeave={goBack}
             hideListening={phone}
             hideDesktopOnly={phone}
-            showOpeningScreen={phone}
+            showPhoneOnly={phone}
           />
         </div>
       )}
