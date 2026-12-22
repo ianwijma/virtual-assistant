@@ -433,6 +433,8 @@ export type UseEnrolmentOptions = {
   onOpenSystemSettings?: () => void;
   /** Forces what Start records; else it follows the page that shows. */
   mode?: RecordingMode;
+  /** False while the page is hidden: a running recording is stopped then. */
+  active?: boolean;
 };
 
 export type UseEnrolment = {
@@ -529,6 +531,16 @@ export function useEnrolment(options: UseEnrolmentOptions): UseEnrolment {
       void recorder.finish();
     };
   }, [inRun, recorder]);
+
+  // A page that is hidden must not keep the microphone: the run is stopped
+  // the same way as Stop does it (the recorder cancels, and finishes when
+  // the recording screen is left).
+  const pageActive = options.active ?? true;
+  useEffect(() => {
+    if (pageActive || !inRun) return;
+    recorder.cancel();
+    dispatch({ type: "stop" });
+  }, [pageActive, inRun, recorder]);
 
   // Sending: the same recordings go out again on each attempt.
   const sendKey = phase.name === "sending" ? phase.attempt : -1;

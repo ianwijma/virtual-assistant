@@ -23,7 +23,15 @@ import {
   TopDock,
   TopRoom,
 } from "@heem/ui";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { SettingsDraft } from "./draft";
 import { ListeningPage } from "./ListeningPage";
 import type { ListeningApi } from "./listening";
@@ -167,6 +175,30 @@ export function SettingsView({
   >();
   const voiceGroupShown = !hideListening || !!yourVoice;
 
+  // Leaving the page "Your voice" while it records goes through the area's
+  // "Stop recording?" sheet first: the area is told with `voiceLeaveRequest`
+  // and calls `onVoiceLeaveAllowed` once Stop was chosen.
+  const [voiceLeaveRequest, setVoiceLeaveRequest] = useState(0);
+  const afterVoiceLeave = useRef<(() => void) | undefined>(undefined);
+  const recordingNow =
+    voicePage === "your_voice" && yourVoiceKind === "recording";
+  const leaveYourVoice = useCallback(
+    (then: () => void) => {
+      if (!recordingNow) {
+        then();
+        return;
+      }
+      afterVoiceLeave.current = then;
+      setVoiceLeaveRequest((request) => request + 1);
+    },
+    [recordingNow],
+  );
+  const onVoiceLeaveAllowed = useCallback(() => {
+    const then = afterVoiceLeave.current;
+    afterVoiceLeave.current = undefined;
+    then?.();
+  }, []);
+
   const hasUnsavedChanges =
     settings.hasUnsavedChanges || listening.changeCount > 0;
   const saving = settings.saving || listening.saving;
@@ -191,10 +223,10 @@ export function SettingsView({
       if (search) setSearch("");
       // The phone's page "Your voice" goes back to the Voice list first.
       else if (yourVoice?.app === "phone" && voicePage === "your_voice")
-        setChosenVoicePage(undefined);
+        leaveYourVoice(() => setChosenVoicePage(undefined));
       else if (saving) return;
-      else if (hasUnsavedChanges) setAsking(true);
-      else onLeave?.();
+      else if (hasUnsavedChanges) leaveYourVoice(() => setAsking(true));
+      else leaveYourVoice(() => onLeave?.());
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -207,6 +239,7 @@ export function SettingsView({
     onLeave,
     yourVoice?.app,
     voicePage,
+    leaveYourVoice,
   ]);
 
   // After a Save from the leave sheet: leave only when nothing was refused or kept back.
@@ -235,6 +268,8 @@ export function SettingsView({
   const voiceShown =
     voiceGroupShown && !search.trim() && chosenGroupId === "voice";
   const yourVoiceOnPhone = yourVoice?.app === "phone";
+  // A hidden page, or settings that are not active, must not keep recording.
+  const yourVoiceActive = active && voiceShown && voicePage === "your_voice";
   const aboutShown = !search.trim() && chosenGroupId === "about";
 
   // A search filters on the label and the sentence of a setting.
@@ -342,7 +377,11 @@ export function SettingsView({
           aria-label="Search settings"
           placeholder="Search settings"
           value={search}
-          onValueChange={setSearch}
+          onValueChange={(next) =>
+            next.trim()
+              ? leaveYourVoice(() => setSearch(next))
+              : setSearch(next)
+          }
         />
         <List>
           {visibleGroups.map((group) => (
@@ -354,10 +393,12 @@ export function SettingsView({
                   ? "true"
                   : undefined
               }
-              onClick={() => {
-                setSearch("");
-                setChosenGroupId(group.group_id);
-              }}
+              onClick={() =>
+                leaveYourVoice(() => {
+                  setSearch("");
+                  setChosenGroupId(group.group_id);
+                })
+              }
               className={`type-body flex min-h-row w-full cursor-pointer items-center rounded-md border-0 px-pad text-left text-text ${
                 !search.trim() && group.group_id === chosenGroupId
                   ? "bg-accent/15"
@@ -384,7 +425,9 @@ export function SettingsView({
                 <Row
                   title="Listening"
                   selected={voicePage === "listening"}
-                  onClick={() => setChosenVoicePage("listening")}
+                  onClick={() =>
+                    leaveYourVoice(() => setChosenVoicePage("listening"))
+                  }
                   end={
                     <RowValue>
                       {listening.shown?.alwaysListeningOn ? "On" : "Off"}
@@ -439,7 +482,9 @@ export function SettingsView({
                     <TopBar
                       title="Your voice"
                       backLabel="Voice"
-                      onBack={() => setChosenVoicePage(undefined)}
+                      onBack={() =>
+                        leaveYourVoice(() => setChosenVoicePage(undefined))
+                      }
                     />
                   </div>
                 </TopDock>
@@ -457,6 +502,9 @@ export function SettingsView({
                       setup={yourVoice}
                       kind={yourVoiceKind}
                       onScreenKind={setYourVoiceKind}
+                      active={yourVoiceActive}
+                      leaveRequest={voiceLeaveRequest}
+                      onLeaveAllowed={onVoiceLeaveAllowed}
                     />
                   </TopRoom>
                 ) : (
@@ -464,6 +512,9 @@ export function SettingsView({
                     setup={yourVoice}
                     kind={yourVoiceKind}
                     onScreenKind={setYourVoiceKind}
+                    active={yourVoiceActive}
+                    leaveRequest={voiceLeaveRequest}
+                    onLeaveAllowed={onVoiceLeaveAllowed}
                     microphonePicker={
                       microphoneApi ? (
                         <MicrophoneSetting api={microphoneApi} />
