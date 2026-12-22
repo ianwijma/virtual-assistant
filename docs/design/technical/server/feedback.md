@@ -50,6 +50,20 @@ release.
   logs. The app that files the report sends its version, platform, device
   type and its own recent log lines with the report, and the server adds
   its own recent log lines.
+- **The title of a report filed from an app** is the first line of the
+  person's words, cut to 80 characters. The person types no separate
+  title (decision 1960).
+- **The app sends at most its last 200 log lines.** The server adds its
+  own last 100, kept in memory and forgotten on restart. Each line is
+  marked `[app]` or `[server]` (decision 1961).
+- **The server's log lines are not scrubbed or filtered.** The admin
+  reviews them in the preview and removes what should not go out
+  (decision 1962).
+- **The server cuts what an app sends,** so a full report fits in one
+  GitHub issue (limit 65,536 characters): the person's words to 4,000
+  characters, each log line to 180 characters, and the version, platform
+  and device type to 100 characters each. A cut report is still filed
+  (decision 1963).
 - **The package "Report a bug from the apps" of stage 5 builds the app's
   part** (decision 1616): a device message that files a report with the
   app's version, platform, device type and recent log lines, and the
@@ -83,16 +97,4 @@ Its repository name is hard-coded. Here it is a setting with a default.
 
 ## Open questions
 
-1. What is the title of a report or suggestion filed from an app? The
-   design does not say (decision 926 only says the admin's preview shows
-   one).
-   Suggested answer: the first line of the person's words, cut to 80
-   characters. The admin cannot change it in the preview.
-   (from 2. Next)
-2. How many recent log lines are attached, and how are the two sets told
-   apart?
-   Suggested answer: the app sends at most its last 200 lines (the number
-   drawn on the preview mock-up) and the server keeps the last 200 it
-   gets. The server adds its own last 100 lines, kept in memory and
-   forgotten on restart. Each line is marked `[app]` or `[server]`.
-   (from 2. Next)
+None at the moment.

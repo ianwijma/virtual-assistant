@@ -37,6 +37,15 @@ pub const APP_LOG_LINES_KEPT: usize = 200;
 /// The most characters of a title made from the person's words.
 const TITLE_CHARS_MAX: usize = 80;
 
+/// The most characters kept of the person's words.
+const WORDS_CHARS_MAX: usize = 4_000;
+
+/// The most characters kept of one log line sent by an app.
+const LOG_LINE_CHARS_MAX: usize = 180;
+
+/// The most characters kept of the app version, the platform and the device type.
+const FACT_CHARS_MAX: usize = 100;
+
 /// A report an app sent, before it is stored.
 pub struct AppReport {
     /// A bug report or a suggestion.
@@ -341,11 +350,21 @@ impl FeedbackService {
         if report.words.trim().is_empty() {
             return Err(FeedbackError::NoWords);
         }
-        let title = title_from_words(&report.words);
+        let words = cut_chars(&report.words, WORDS_CHARS_MAX);
+        let title = title_from_words(&words);
         let facts = vec![
-            ("App version".to_string(), report.app_version),
-            ("Platform".to_string(), report.platform),
-            (DEVICE_TYPE_FACT_LABEL.to_string(), report.device_type),
+            (
+                "App version".to_string(),
+                cut_chars(&report.app_version, FACT_CHARS_MAX),
+            ),
+            (
+                "Platform".to_string(),
+                cut_chars(&report.platform, FACT_CHARS_MAX),
+            ),
+            (
+                DEVICE_TYPE_FACT_LABEL.to_string(),
+                cut_chars(&report.device_type, FACT_CHARS_MAX),
+            ),
         ];
         let skipped = report
             .app_log_lines
@@ -355,17 +374,10 @@ impl FeedbackService {
             .app_log_lines
             .into_iter()
             .skip(skipped)
-            .map(|line| format!("[app] {line}"))
+            .map(|line| format!("[app] {}", cut_chars(&line, LOG_LINE_CHARS_MAX)))
             .collect();
-        self.keep_and_announce(
-            actor,
-            report.kind,
-            &title,
-            &report.words,
-            facts,
-            app_log_lines,
-        )
-        .map_err(FeedbackError::Store)
+        self.keep_and_announce(actor, report.kind, &title, &words, facts, app_log_lines)
+            .map_err(FeedbackError::Store)
     }
 
     /// Store a report with its facts and log lines, and tell the admins. The server's own
@@ -421,8 +433,31 @@ fn title_from_words(words: &str) -> String {
         .map(str::trim)
         .find(|line| !line.is_empty())
         .unwrap_or_default();
-    match line.char_indices().nth(TITLE_CHARS_MAX) {
-        Some((cut, _)) => format!("{}…", &line[..cut]),
-        None => line.to_string(),
+    if line.chars().count() <= TITLE_CHARS_MAX {
+        return line.to_string();
+    }
+    let kept: String = line.chars().take(TITLE_CHARS_MAX - 1).collect();
+    format!("{kept}…")
+}
+
+/// The first `max` characters of `text`; never splits a character.
+fn cut_chars(text: &str, max: usize) -> String {
+    match text.char_indices().nth(max) {
+        Some((cut, _)) => text[..cut].to_string(),
+        None => text.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod cutting_tests {
+    use super::{TITLE_CHARS_MAX, cut_chars, title_from_words};
+
+    #[test]
+    fn cuts_count_characters_and_keep_short_text() {
+        assert_eq!(cut_chars("héllo wörld", 5), "héllo");
+        assert_eq!(cut_chars("short", 5), "short");
+        let title = title_from_words(&"é".repeat(200));
+        assert_eq!(title.chars().count(), TITLE_CHARS_MAX);
+        assert!(title.ends_with('…'));
     }
 }
