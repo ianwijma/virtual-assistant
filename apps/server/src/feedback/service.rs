@@ -347,10 +347,10 @@ impl FeedbackService {
         actor: &Actor,
         report: AppReport,
     ) -> Result<ReportKey, FeedbackError> {
-        if report.words.trim().is_empty() {
+        let words = cut_chars(report.words.trim(), WORDS_CHARS_MAX);
+        if words.trim().is_empty() {
             return Err(FeedbackError::NoWords);
         }
-        let words = cut_chars(&report.words, WORDS_CHARS_MAX);
         let title = title_from_words(&words);
         let facts = vec![
             (
@@ -398,12 +398,9 @@ impl FeedbackService {
             .map(|(label, value)| AttachmentContent::Fact { label, value })
             .collect();
         attachments.extend(log_lines.into_iter().map(AttachmentContent::LogLine));
-        attachments.extend(
-            self.attachments
-                .recent_logs(actor)
-                .into_iter()
-                .map(|line| AttachmentContent::LogLine(format!("[server] {line}"))),
-        );
+        attachments.extend(self.attachments.recent_logs(actor).into_iter().map(|line| {
+            AttachmentContent::LogLine(format!("[server] {}", cut_chars(&line, LOG_LINE_CHARS_MAX)))
+        }));
         self.store.insert(
             &NewReport {
                 report_key: &report_key,
