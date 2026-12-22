@@ -16,7 +16,7 @@
 //! mono, 16 kHz, in both directions.
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures::{FutureExt, StreamExt};
@@ -47,6 +47,7 @@ use heem_bridge::enrolment_run::{
     MicrophoneWanted,
 };
 use outbox::{SharedOutbox, send_outgoing};
+pub use own_sounds::OwnSoundKind;
 use own_sounds::{OwnSpeaker, mixed};
 use playback::{Command, PlaybackMachine};
 
@@ -105,7 +106,7 @@ enum Incoming {
     /// The enrolment screens ask the recorder for something.
     Enrolment(EnrolmentCommand),
     /// One of the app's own sounds, as 16 kHz mono samples.
-    OwnSound(Vec<i16>),
+    OwnSound(OwnSoundKind, Vec<i16>),
 }
 
 /// Plays the app's own sounds on the second speaker. They are not speech:
@@ -116,11 +117,14 @@ pub struct OwnSoundSender {
 }
 
 impl OwnSoundSender {
-    /// Play a sound now, after any own sound that still plays. Ignored when
+    /// Play a sound now, after any own sound that still plays. The voice
+    /// drops a notification while an earlier one is still heard. Ignored when
     /// the voice runs without own sounds.
     #[allow(dead_code, reason = "wired in by sounds and vibration part 4")]
-    pub fn play(&self, samples: Vec<i16>) {
-        let _ = self.incoming.unbounded_send(Incoming::OwnSound(samples));
+    pub fn play(&self, kind: OwnSoundKind, samples: Vec<i16>) {
+        let _ = self
+            .incoming
+            .unbounded_send(Incoming::OwnSound(kind, samples));
     }
 }
 
@@ -416,6 +420,16 @@ struct Speech {
 }
 
 impl Speech {
+    /// A capture opens: what the speakers played while no microphone listened
+    /// is not given to the echo canceller. What is queued and not heard yet is.
+    fn catch_up(&mut self) {
+        self.far_end
+            .catch_up(self.sound_out.position().samples_played);
+        if let Some(own) = self.own.as_mut() {
+            own.catch_up();
+        }
+    }
+
     /// Queue a report for the server, and show it to the watcher.
     fn report(&self, played: Played, must_keep: bool) {
         if let Some(watcher) = &self.heard_watcher {
@@ -502,12 +516,21 @@ async fn voice_loop(
     let mut unlocked = false;
     let mut incoming = incoming.fuse();
     let mut tick = Delay::new(TICK);
+    // Whether the microphone was open at the last wake.
+    let mut was_open = false;
     loop {
         let wake = futures::select! {
             frame = next_frame(&mut microphone).fuse() => Wake::Frame(frame),
             event = incoming.next() => Wake::Event(event),
             _ = (&mut tick).fuse() => Wake::Tick,
         };
+        // A capture that has just opened starts from the speakers' position
+        // now, not from what was played while it was closed.
+        let is_open = microphone.is_some();
+        if is_open && !was_open {
+            speech.catch_up();
+        }
+        was_open = is_open;
         match wake {
             // The microphone ended (unplugged): capture stops, the speech and
             // its reports go on.
@@ -647,9 +670,9 @@ async fn voice_loop(
                     }
                 }
             }
-            Wake::Event(Some(Incoming::OwnSound(samples))) => {
+            Wake::Event(Some(Incoming::OwnSound(kind, samples))) => {
                 if let Some(own) = speech.own.as_mut() {
-                    own.play(samples).await;
+                    own.play(kind, samples, Instant::now()).await;
                 }
             }
             Wake::Event(Some(Incoming::Speech(bytes))) => {

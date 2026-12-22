@@ -3,7 +3,6 @@
 
 use std::io::Cursor;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
 
 use heem_protocol::notifications::Arrival;
 use heem_protocol::voice::DeviceState;
@@ -11,6 +10,7 @@ use heem_voice::audio::{f32_to_i16, i16_to_f32, resample};
 
 use super::listening_edge::ListeningEdge;
 use super::settings::AlertSettings;
+use crate::voice::OwnSoundKind;
 
 /// The rate the voice plays at.
 const SPEAKER_RATE: u32 = 16_000;
@@ -22,18 +22,17 @@ static LISTENING_WAV: &[u8] = include_bytes!("../../../../../packages/assets/sou
 pub struct Sounds {
     notification: Vec<i16>,
     listening: Vec<i16>,
-    /// Plays samples on the second speaker.
-    play: Box<dyn Fn(Vec<i16>) + Send + Sync>,
+    /// Plays samples on the second speaker. The voice loop drops a
+    /// notification while an earlier one is still heard.
+    play: Box<dyn Fn(OwnSoundKind, Vec<i16>) + Send + Sync>,
     /// This device's settings, read each time a sound is due.
     settings: Box<dyn Fn() -> AlertSettings + Send + Sync>,
     edge: Mutex<ListeningEdge>,
-    /// The notification sound plays until then.
-    notification_ends: Mutex<Instant>,
 }
 
 impl Sounds {
     pub fn new(
-        play: impl Fn(Vec<i16>) + Send + Sync + 'static,
+        play: impl Fn(OwnSoundKind, Vec<i16>) + Send + Sync + 'static,
         settings: impl Fn() -> AlertSettings + Send + Sync + 'static,
     ) -> Result<Self, hound::Error> {
         Ok(Self {
@@ -42,29 +41,18 @@ impl Sounds {
             play: Box::new(play),
             settings: Box::new(settings),
             edge: Mutex::default(),
-            notification_ends: Mutex::new(Instant::now()),
         })
     }
 
     /// A delivery is shown for the first time. `silent` plays nothing;
     /// `sound` and `spoken` play when other sounds are on (the desktop
-    /// speaks nothing yet). One that arrives while the sound plays is
-    /// dropped.
+    /// speaks nothing yet). The voice drops one that arrives while the
+    /// sound of an earlier one is still heard.
     pub fn notification(&self, arrival: Arrival) {
         if arrival == Arrival::Silent || !(self.settings)().other_sounds {
             return;
         }
-        let now = Instant::now();
-        let mut ends = self
-            .notification_ends
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        if now < *ends {
-            return;
-        }
-        *ends = now + Duration::from_secs_f64(self.notification.len() as f64 / 16_000.0);
-        drop(ends);
-        (self.play)(self.notification.clone());
+        (self.play)(OwnSoundKind::Notification, self.notification.clone());
     }
 
     /// A `voice.state` from the server: the tone for an assistant that
@@ -76,7 +64,7 @@ impl Sounds {
             .unwrap_or_else(|e| e.into_inner())
             .on_state(state, muted);
         if starts && (self.settings)().conversation_sounds {
-            (self.play)(self.listening.clone());
+            (self.play)(OwnSoundKind::Listening, self.listening.clone());
         }
     }
 
@@ -123,7 +111,7 @@ mod tests {
         let played = Arc::new(AtomicUsize::new(0));
         let counted = played.clone();
         let sounds = Sounds::new(
-            move |_| {
+            move |_, _| {
                 counted.fetch_add(1, Ordering::SeqCst);
             },
             move || settings.clone(),
@@ -148,14 +136,6 @@ mod tests {
             sounds.notification(arrival);
             assert_eq!(played.load(Ordering::SeqCst), expected, "{arrival:?}");
         }
-    }
-
-    #[test]
-    fn a_notification_that_arrives_while_the_sound_plays_is_dropped() {
-        let (sounds, played) = sounds(AlertSettings::default());
-        sounds.notification(Arrival::Sound);
-        sounds.notification(Arrival::Sound);
-        assert_eq!(played.load(Ordering::SeqCst), 1);
     }
 
     #[test]
