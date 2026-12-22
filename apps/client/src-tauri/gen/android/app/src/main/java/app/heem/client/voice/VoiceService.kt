@@ -187,6 +187,7 @@ class VoiceService : Service() {
     }
     // A service started for a run makes its first recorder for that run.
     captureStamp = servedRun
+    VoiceNotifications.serviceStarted()
     running = true
     // Start-up counts as no connection: the clock starts now.
     applyConnection()

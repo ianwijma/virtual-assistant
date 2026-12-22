@@ -24,6 +24,12 @@ impl FarEnd {
         self.queued_not_heard.extend(samples);
     }
 
+    /// Samples held, heard or not.
+    #[cfg(test)]
+    pub fn len(&self) -> usize {
+        self.queued_not_heard.len() + self.heard_not_fed.len()
+    }
+
     /// The speaker was stopped and holds nothing.
     pub fn reset(&mut self) {
         *self = Self::default();

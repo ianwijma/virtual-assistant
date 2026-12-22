@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import java.util.concurrent.Executors
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -35,8 +36,6 @@ object VoiceNotifications {
   private const val CHANNEL_NOTIFICATIONS_OLD = "notifications"
   private const val CHANNEL_NOTIFICATIONS_SOUND = "notifications_sound"
   private const val CHANNEL_NOTIFICATIONS_SILENT = "notifications_silent"
-  private const val STATE_IDLE = "idle"
-  private const val STATE_LISTENING = "listening"
   private const val ARRIVAL_SILENT = "silent"
   private const val PREFERENCES = "notifications"
   private const val KEY_SHOWN = "shown_deliveries"
@@ -60,9 +59,9 @@ object VoiceNotifications {
   // of the run stops it again. Main thread only.
   private var ownsService = false
 
-  // The last state of the assistant the server told, `idle` outside a
-  // conversation. Written on the relay's read task, read on the main thread.
-  @Volatile private var conversationState = STATE_IDLE
+  // Whether a conversation runs, while the voice service runs. Start and stop
+  // are called by the service, state changes on the relay's read task.
+  private val conversation = ConversationTracker()
 
   // Main thread. A service ended that served run `run`, but its recorder was
   // never made for it: when the run still wants the microphone, capture for
@@ -166,7 +165,7 @@ object VoiceNotifications {
     }
 
     override fun voiceSessionEnded() {
-      conversationState = STATE_IDLE
+      conversation.reset()
       VoiceService.active?.sessionEnded()
     }
 
@@ -180,7 +179,7 @@ object VoiceNotifications {
     override fun connectionChanged(connected: Boolean) {
       VoiceService.connectionChanged(connected)
       if (!connected) {
-        conversationState = STATE_IDLE
+        conversation.reset()
         return
       }
       // A confirmation lost with the connection never comes by itself: the
@@ -202,39 +201,19 @@ object VoiceNotifications {
     ) {
       // Read now, on the relay's task, in order with the state changes: later
       // on the main thread the conversation may have moved on.
-      val inConversation = conversationState != STATE_IDLE
-      mainHandler.post {
-        // The server sends a delivery again until it is confirmed: one posted
-        // before, also before a restart or still in the shade, is only
-        // confirmed again.
-        val posted = wasShown(application, deliveryId) || isPosted(application, deliveryId)
-        if (!posted) {
-          val alerts = voiceAlertSettings()
-          val where = notify(application, notificationId, deliveryId, title, body, arrival, alerts.otherSounds)
-          if (where == null) {
-            // The person switched notifications or this channel off: received,
-            // not shown. It stays in the app's list and is not sent again. The
-            // bridge sends no receipt for one the app's list could not take:
-            // the server sends it again, and the list takes it then.
-            Log.i(TAG, "notifications are off: a delivery is confirmed without an alert")
-            voiceNotificationShown(deliveryId)
-            return@post
-          }
-          // Really posted for the first time, and not silent: the one place a
-          // notification vibrates by hand. When the person made the channel
-          // vibrate in Android's settings, and the post is not silent, Android
-          // vibrates: not twice, and not against their choice of channel.
-          val androidVibrates = !where.silent && channelVibrates(application, where.channel)
-          if (arrival != ARRIVAL_SILENT && !androidVibrates &&
-            Vibration.shouldVibrate(alerts.vibration, VibrationMoment.NOTIFICATION, inConversation)
-          ) {
-            Vibration.vibrate(application, VibrationMoment.NOTIFICATION)
-          }
-        }
-        // Written before the receipt is sent, so a restart never shows it
-        // twice. Not written, the server sends it again and the shade has it.
-        if (remember(application, KEY_SHOWN, deliveryId)) {
-          confirmWritten(application, deliveryId)
+      val inConversation = conversation.inConversation()
+      // The settings are read at this moment, off the relay's task and the main
+      // thread (the database may be busy), then the post is made on the main
+      // thread. The executor keeps the order of what came.
+      inOrder {
+        val alerts = voiceAlertSettings()
+        val otherSounds = alerts.otherSounds
+        val vibration = alerts.vibration
+        mainHandler.post {
+          showOnMain(
+            application, notificationId, deliveryId, title, body, arrival,
+            otherSounds, vibration, inConversation,
+          )
         }
       }
     }
@@ -245,64 +224,137 @@ object VoiceNotifications {
       title: String,
       body: String,
     ) {
-      mainHandler.post {
-        // A change never alerts, also when it is sent again: it only updates
-        // a notification that is still posted, on the silent channel, and it
-        // keeps the delivery id of the post. One that is not posted stays
-        // away. With notifications off it is confirmed all the same.
-        // Explicitly silent, on the channel of the post, also when the person
-        // made the silent channel alert in the system settings.
-        val posted = postedNotification(application, notificationId)
-        if (posted != null) {
-          val postedDelivery = posted.notification.extras.getString(EXTRA_DELIVERY_ID) ?: ""
-          val channel = posted.notification.channelId ?: CHANNEL_NOTIFICATIONS_SILENT
-          post(application, notificationId, postedDelivery, title, body, channel, silent = true)
-        }
-        voiceNotificationShown(deliveryId)
-      }
+      inOrder { mainHandler.post { changeOnMain(application, notificationId, deliveryId, title, body) } }
     }
 
     // A notification deleted, or settled here or on another device: its system
     // notification comes down.
     override fun removeNotification(notificationId: String, deliveryId: String) {
-      mainHandler.post {
-        // Also when it was never posted: confirmed, the server stops sending it.
-        NotificationManagerCompat.from(application).cancel(notificationId, SYSTEM_NOTIFICATION_ID)
-        voiceNotificationShown(deliveryId)
+      inOrder {
+        mainHandler.post {
+          // Also when it was never posted: confirmed, the server stops sending it.
+          NotificationManagerCompat.from(application).cancel(notificationId, SYSTEM_NOTIFICATION_ID)
+          voiceNotificationShown(deliveryId)
+        }
       }
     }
 
     // The server saved these receipts and never sends them again: they are
     // forgotten. On the main thread, after the posts that came before.
     override fun deliveriesConfirmed(deliveryIds: List<String>) {
-      mainHandler.post {
-        forget(application, KEY_SHOWN, deliveryIds)
-        forget(application, KEY_WRITTEN, deliveryIds)
+      inOrder {
+        mainHandler.post {
+          forget(application, KEY_SHOWN, deliveryIds)
+          forget(application, KEY_WRITTEN, deliveryIds)
+        }
       }
     }
   }
 
-  // The voice service was torn down while the connection may stay up: no
-  // conversation is left for the next edge to start from.
-  fun serviceStopped() {
-    conversationState = STATE_IDLE
+  // One background thread for what reads the settings: everything that reaches
+  // the main thread goes through it, so the order of what came is kept.
+  private val executor = Executors.newSingleThreadExecutor { Thread(it, "heem-alerts") }
+
+  private fun inOrder(block: () -> Unit) {
+    executor.execute {
+      try {
+        block()
+      } catch (error: RuntimeException) {
+        Log.e(TAG, "a notification step failed", error)
+      }
+    }
   }
+
+  // Main thread.
+  private fun showOnMain(
+    application: Context,
+    notificationId: String,
+    deliveryId: String,
+    title: String,
+    body: String,
+    arrival: String,
+    otherSounds: Boolean,
+    vibration: String?,
+    inConversation: Boolean,
+  ) {
+    // The server sends a delivery again until it is confirmed: one posted
+    // before, also before a restart or still in the shade, is only
+    // confirmed again.
+    val posted = wasShown(application, deliveryId) || isPosted(application, deliveryId)
+    if (!posted) {
+      val where = notify(application, notificationId, deliveryId, title, body, arrival, otherSounds)
+      if (where == null) {
+        // The person switched notifications or this channel off: received,
+        // not shown. It stays in the app's list and is not sent again. The
+        // bridge sends no receipt for one the app's list could not take:
+        // the server sends it again, and the list takes it then.
+        Log.i(TAG, "notifications are off: a delivery is confirmed without an alert")
+        voiceNotificationShown(deliveryId)
+        return
+      }
+      // Really posted for the first time, and not silent: the one place a
+      // notification vibrates by hand. When the person made the channel
+      // vibrate in Android's settings, and the post is not silent, Android
+      // vibrates: not twice, and not against their choice of channel.
+      val androidVibrates = !where.silent && channelVibrates(application, where.channel)
+      if (arrival != ARRIVAL_SILENT && !androidVibrates &&
+        Vibration.shouldVibrate(vibration, VibrationMoment.NOTIFICATION, inConversation)
+      ) {
+        Vibration.vibrate(application, VibrationMoment.NOTIFICATION)
+      }
+    }
+    // Written before the receipt is sent, so a restart never shows it
+    // twice. Not written, the server sends it again and the shade has it.
+    if (remember(application, KEY_SHOWN, deliveryId)) {
+      confirmWritten(application, deliveryId)
+    }
+  }
+
+  // Main thread. A change never alerts, also when it is sent again: it only
+  // updates a notification that is still posted, on the silent channel, and it
+  // keeps the delivery id of the post. One that is not posted stays away. With
+  // notifications off it is confirmed all the same. Explicitly silent, on the
+  // channel of the post, also when the person made the silent channel alert in
+  // the system settings.
+  private fun changeOnMain(
+    application: Context,
+    notificationId: String,
+    deliveryId: String,
+    title: String,
+    body: String,
+  ) {
+    val posted = postedNotification(application, notificationId)
+    if (posted != null) {
+      val postedDelivery = posted.notification.extras.getString(EXTRA_DELIVERY_ID) ?: ""
+      val channel = posted.notification.channelId ?: CHANNEL_NOTIFICATIONS_SILENT
+      post(application, notificationId, postedDelivery, title, body, channel, silent = true)
+    }
+    voiceNotificationShown(deliveryId)
+  }
+
+  // The voice service started: a conversation counts from idle.
+  fun serviceStarted() = conversation.start()
+
+  // The voice service was torn down while the connection may stay up: no
+  // conversation holds, and a late state change is ignored.
+  fun serviceStopped() = conversation.stop()
 
   // The assistant's state changed. Only idle to listening is the moment an
   // assistant starts to listen: in a call the state returns to listening after
-  // every answer. Called on the relay's read task: nothing here blocks.
+  // every answer. Called on the relay's read task: nothing here blocks. The
+  // tracker only counts while the voice service runs: a conversation that the
+  // phone does not take part in gives no tone and no buzz.
   private fun conversationMoment(application: Context, state: String) {
-    val before = conversationState
-    conversationState = state
-    if (before != STATE_IDLE || state != STATE_LISTENING) return
-    // Listening feedback only while the voice service runs: a conversation
-    // that the phone does not take part in gives no tone and no buzz.
-    if (VoiceService.active == null) return
-    val alerts = voiceAlertSettings()
-    if (Vibration.shouldVibrate(alerts.vibration, VibrationMoment.LISTENING, true)) {
-      Vibration.vibrate(application, VibrationMoment.LISTENING)
+    if (!conversation.changed(state)) return
+    // The edge is decided here, in order; the settings are read when the sound
+    // is due, on the background thread, which keeps the order of the sounds.
+    inOrder {
+      val alerts = voiceAlertSettings()
+      if (Vibration.shouldVibrate(alerts.vibration, VibrationMoment.LISTENING, true)) {
+        Vibration.vibrate(application, VibrationMoment.LISTENING)
+      }
+      if (alerts.conversationSounds) ListeningTone.play(application)
     }
-    if (alerts.conversationSounds) ListeningTone.play(application)
   }
 
   // A shown delivery is confirmed only when the app's own list wrote it, and
