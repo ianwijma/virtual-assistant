@@ -12,6 +12,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
+use futures::channel::oneshot;
 use heem_core::ports::sound::{PlaybackPosition, SoundIn, SoundOut};
 use heem_core::ports::{PortError, PortErrorKind, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
@@ -114,20 +115,18 @@ impl DeviceSoundIn {
 impl SoundIn for DeviceSoundIn {
     async fn open(&self) -> Result<Stream<'static, AudioFrame>, PortError> {
         let (frames_tx, frames_rx) = unbounded::<Stamped>();
-        let (ready_tx, ready_rx) = mpsc::channel::<Result<(), PortError>>();
+        let (ready_tx, ready_rx) = oneshot::channel::<Result<(), PortError>>();
         let stamp = self.capture_generation.clone();
         let chosen_id = self.chosen.as_ref().and_then(|chosen| chosen());
         // The old worker may still hold the device (the same exclusive input
-        // as the new one): wait until it let go. Its sender is dropped when the
-        // thread ends.
+        // as the new one): the new worker waits until it let go. Its sender is
+        // dropped when the thread ends. The wait is on the new worker's
+        // thread, so the caller (the voice loop) is not blocked.
         let previous = self
             .last_worker
             .lock()
             .ok()
             .and_then(|mut last| last.take());
-        if let Some(previous) = previous {
-            let _ = previous.recv_timeout(TEARDOWN_WAIT);
-        }
         let (done_tx, done_rx) = mpsc::channel::<()>();
         if let Ok(mut last) = self.last_worker.lock() {
             *last = Some(done_rx);
@@ -135,6 +134,9 @@ impl SoundIn for DeviceSoundIn {
         std::thread::spawn(move || {
             // Dropped when this thread ends, which tells the next open.
             let _worker_done = done_tx;
+            if let Some(previous) = previous {
+                let _ = previous.recv_timeout(TEARDOWN_WAIT);
+            }
             // Set by the stream's error callback when the device is gone.
             let failed = Arc::new(AtomicBool::new(false));
             let stream = match build_input(
@@ -160,9 +162,8 @@ impl SoundIn for DeviceSoundIn {
             }
             drop(stream);
         });
-        // Device start-up takes milliseconds, so a plain blocking `recv` is fine.
         ready_rx
-            .recv()
+            .await
             .map_err(|_| PortError::unavailable("sound device thread ended"))??;
         let current = self.capture_generation.clone();
         Ok(boxed(frames_rx.filter_map(move |(captured_in, frame)| {
@@ -190,9 +191,10 @@ fn build_input(
             capture_generation.clone(),
             failed.clone(),
         ) {
-            // The chosen input vanished between the lookup and the stream:
-            // the default input takes over.
-            Err(error) if error.kind == PortErrorKind::NotFound => {}
+            // The chosen input vanished, is busy or cannot be used: the
+            // default input takes over. A refused access is the person's to
+            // fix, and the default would be refused too.
+            Err(error) if error.kind != PortErrorKind::Refused => {}
             other => return other,
         }
     }
