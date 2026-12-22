@@ -67,6 +67,9 @@ struct DeviceSlot {
     speaker_wait_ms: Option<u64>,
     // The conversation outlives the turn: these are not cleared on Idle.
     conversation_open: bool,
+    /// The assistant of the conversation that opened last. It counts only while that
+    /// conversation is open.
+    conversation_assistant: Option<AssistantId>,
     /// The current turn's request opened the conversation. Cleared on Idle.
     conversation_opened_by_turn: bool,
     /// Counts the conversations opened on the device. Not cleared on Idle.
@@ -100,6 +103,7 @@ impl DeviceSlot {
             ring_kind: None,
             speaker_wait_ms: None,
             conversation_open: false,
+            conversation_assistant: None,
             conversation_opened_by_turn: false,
             conversation_serial: 0,
             last_speech_ms: 0,
@@ -180,6 +184,15 @@ impl Summoner {
         self.slots
             .get(device)
             .is_some_and(|slot| slot.conversation_open)
+    }
+
+    /// The assistant of the device's open conversation, also between its turns, when the
+    /// device is Idle. `None` when none is open.
+    pub fn open_conversation_assistant(&self, device: &DeviceId) -> Option<&AssistantId> {
+        let slot = self.slots.get(device)?;
+        slot.conversation_assistant
+            .as_ref()
+            .filter(|_| slot.conversation_open)
     }
 
     /// The number of the device's open conversation: `None` when none is open. Each
@@ -820,6 +833,7 @@ impl Summoner {
             slot.conversation_serial = slot.conversation_serial.wrapping_add(1);
         }
         slot.conversation_open = true;
+        slot.conversation_assistant = slot.assistant.clone();
         slot.last_speech_ms = now;
         slot.winding_down = false;
     }

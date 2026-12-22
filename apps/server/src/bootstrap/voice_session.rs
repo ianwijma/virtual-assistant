@@ -1018,6 +1018,11 @@ impl SessionLink {
             if self.is_closed() {
                 return;
             }
+            // The key went down after the wait was judged over: the device listens for the
+            // hold now. The press sets this under the same lock.
+            if self.push_to_talk_assistant.lock().unwrap().is_some() {
+                return;
+            }
             summoner.tick();
             if summoner.state(&self.device) != SummoningState::Listening {
                 return;
@@ -1474,15 +1479,19 @@ impl SummonCheck for SummonerCheck {
     }
 
     async fn on_push_to_talk_pressed(&self) -> bool {
-        // The open turn's assistant, else the first assigned to the device, else the session's.
-        let open_turn = self
-            .summoner
-            .lock()
-            .unwrap()
-            .assistant(&self.device)
-            .cloned();
-        let assistant = open_turn.unwrap_or_else(|| self.first_assistant_of_device());
-        let listening = {
+        // The open turn's assistant, else the open conversation's, else the first assigned
+        // to the device, else the session's (decision 1980).
+        let open = {
+            let mut summoner = self.summoner.lock().unwrap();
+            // A conversation that is due to close does not count as open.
+            summoner.tick();
+            summoner
+                .assistant(&self.device)
+                .or_else(|| summoner.open_conversation_assistant(&self.device))
+                .cloned()
+        };
+        let assistant = open.unwrap_or_else(|| self.first_assistant_of_device());
+        {
             let mut summoner = self.summoner.lock().unwrap();
             // Read under the summoner lock, where the close sets it.
             if self.link.is_closed() {
@@ -1493,13 +1502,8 @@ impl SummonCheck for SummonerCheck {
             }
             // Set before the lock is let go, so no late end of an answer starts a timer.
             *self.link.push_to_talk_assistant.lock().unwrap() = Some(assistant);
-            summoner.state(&self.device) == SummoningState::Listening
-        };
-        self.link.cancel_listen_timer();
-        // A reply that plays must not be told to stop: only a listening device is told.
-        if listening {
-            self.state_sink.refresh();
         }
+        self.link.cancel_listen_timer();
         true
     }
 
@@ -1507,18 +1511,17 @@ impl SummonCheck for SummonerCheck {
         let Some(assistant) = self.link.push_to_talk_assistant.lock().unwrap().clone() else {
             return;
         };
-        {
-            let mut summoner = self.summoner.lock().unwrap();
-            if self.link.is_closed() {
-                return;
-            }
-            // The cut answer's end, when it comes, leaves the new turn alone.
-            if cut_answer_ends_later {
-                self.link.mark_talked_over_early();
-            }
-            summoner.on_push_to_talk_listening(&self.device, assistant);
+        // The device is not told here: frames of the reply may still be on their way to it,
+        // and a stop that overtakes them would have them played after it.
+        let mut summoner = self.summoner.lock().unwrap();
+        if self.link.is_closed() {
+            return;
         }
-        self.state_sink.refresh();
+        // The cut answer's end, when it comes, leaves the new turn alone.
+        if cut_answer_ends_later {
+            self.link.mark_talked_over_early();
+        }
+        summoner.on_push_to_talk_listening(&self.device, assistant);
     }
 
     async fn on_push_to_talk_ended(&self, cancelled: bool) {
@@ -1532,11 +1535,8 @@ impl SummonCheck for SummonerCheck {
             summoner.on_push_to_talk_ended(&self.device, cancelled);
             was_listening && summoner.state(&self.device) == SummoningState::Idle
         };
-        // Only a device that went Idle is told: `refresh` says Listening to a device that
-        // speaks or thinks, which would stop its reply.
         if went_idle {
             self.link.take_wake_utterance();
-            self.state_sink.refresh();
         }
     }
 
@@ -2865,7 +2865,6 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
-        // `refresh` would say Listening, which tells the device to stop its reply.
         assert_eq!(sent.states(), told);
         check.on_push_to_talk_ended(false).await;
         assert!(
@@ -2882,7 +2881,7 @@ mod tests {
 
     #[tokio::test]
     async fn words_over_a_reply_listen_and_the_late_end_of_the_cut_reply_leaves_the_hold() {
-        let (check, summoner, _, sent) = speaking_device().await;
+        let (check, summoner, state_sink, sent) = speaking_device().await;
         // A listen timer of 30 ms would end the hold at once.
         set_listening_window(&check, 30);
         let (answer_side, _folder) = answer_side(&check, &summoner, &check.state_sink);
@@ -2891,8 +2890,14 @@ mod tests {
         // The loop heard words and cuts the reply: the device listens first.
         check.on_push_to_talk_listening(true).await;
         assert_eq!(state_of(&summoner), SummoningState::Listening);
+        // The check does not tell the device: that would overtake the reply's last frames.
+        assert_eq!(sent.states().last(), Some(&DeviceState::Speaking));
+        // The loop does, behind those frames.
+        state_sink.send(state_message(DeviceState::Listening));
         assert_eq!(sent.states().last(), Some(&DeviceState::Listening));
         let told = sent.states();
+        // A lone-wake wait that was judged over just before the press ends nothing now.
+        check.link().end_lone_wake();
 
         // The device's stop report ends the cut reply: the new turn is left alone.
         answer_side
@@ -2906,9 +2911,38 @@ mod tests {
         assert_eq!(state_of(&summoner), SummoningState::Listening);
         assert_eq!(sent.states(), told);
 
-        // Let go with nothing said: the device goes Idle and is told.
+        // Let go with nothing said: the device goes Idle, and the loop's word says so.
         check.on_push_to_talk_ended(false).await;
         assert_eq!(state_of(&summoner), SummoningState::Idle);
+        state_sink.send(state_message(DeviceState::Listening));
         assert_eq!(sent.states().last(), Some(&DeviceState::Idle));
+    }
+
+    #[tokio::test]
+    async fn a_press_between_the_turns_goes_to_the_assistant_of_the_open_conversation() {
+        let (check, summoner, _, _) = rig();
+        // The second assistant of the device was woken, and its reply is over.
+        let mut second = NewAssistant::default_household("Ada", "openrouter", "model");
+        second.wake_phrases.push(AssistantWakePhrase {
+            phrase: "hello ada".into(),
+            other_spellings: Vec::new(),
+        });
+        let ada = check.assistants.create(second).unwrap().id;
+        check.check("Hello Ada what time is it", &[]).await;
+        answer_ready(&summoner);
+        summoner.lock().unwrap().on_speaking_done(&kitchen(), false);
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+
+        assert!(check.on_push_to_talk_pressed().await);
+        assert_eq!(summoner.lock().unwrap().assistant(&kitchen()), Some(&ada));
+        check.on_push_to_talk_ended(false).await;
+
+        // With no conversation open it is the first assistant again.
+        summoner.lock().unwrap().on_call_ended(&kitchen());
+        assert!(check.on_push_to_talk_pressed().await);
+        assert_eq!(
+            summoner.lock().unwrap().assistant(&kitchen()),
+            Some(&check.assistant)
+        );
     }
 }

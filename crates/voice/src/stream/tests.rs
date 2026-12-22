@@ -1563,6 +1563,26 @@ fn words_of_a_hold_replace_an_answer_that_has_not_sounded_yet() {
 }
 
 #[test]
+fn words_of_the_reply_said_well_after_it_ended_are_the_persons() {
+    let hold = HeardScript {
+        // 40 frames are 800 ms, after the last sound of the reply.
+        steps: vec![(40, vec![SttEvent::SpeechStarted, end_of_turn("four")])],
+        at_end: Vec::new(),
+    };
+    let mut inputs = repeat(3, loud);
+    inputs.push(pressed());
+    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.extend(repeat(42, loud));
+    inputs.extend([released(), LoopInput::Closed]);
+    let (run, _) = run_with_key(
+        vec![hello_after_three_frames(), HeardScript::default(), hold],
+        inputs,
+    );
+
+    assert_eq!(run.requests, ["hello", "four"]);
+}
+
+#[test]
 fn a_reply_that_ends_during_a_hold_leaves_the_hold_listening() {
     let hold = HeardScript {
         // The last sound of the reply comes through after the reply is over.

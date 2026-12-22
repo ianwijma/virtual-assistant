@@ -30,7 +30,8 @@ pub trait SummonCheck: Send + Sync {
     async fn on_turn_without_words(&self) {}
 
     /// The push-to-talk key went down. An answer in progress goes on. False: the press is
-    /// not taken (a call is on, or the session is closed).
+    /// not taken (a call is on, or the session is closed). Here and in the two below the
+    /// check does not tell the device: the loop does, in order with the speech.
     async fn on_push_to_talk_pressed(&self) -> bool {
         true
     }
