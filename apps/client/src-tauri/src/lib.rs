@@ -10,6 +10,7 @@ mod clipboard_contents;
 #[cfg(desktop)]
 mod clipboard_sources;
 mod clipboard_watch;
+// Whether a card in the assistant's area was closed on this device.
 mod closed_cards;
 mod device_clipboard;
 mod device_copy;
@@ -379,12 +380,22 @@ fn desktop_voice_taps(
             return (taps, None);
         }
     };
+    // The microphone stamps each frame with the enrolment recorder's capture
+    // generation, so no sound of a recording run is streamed to the server.
+    let capture_generation = heem_bridge::enrolment_run::CaptureGeneration::default();
     let (taps, voice, listening) = voice_taps(
-        Arc::new(DeviceSoundIn::new().with_chosen_device(microphone.as_source())),
+        Arc::new(
+            DeviceSoundIn::new()
+                .with_capture_generation(capture_generation.clone())
+                .with_chosen_device(microphone.as_source()),
+        ),
         speaker,
         voice::EchoCancelling::On,
     );
-    (taps, Some((voice, listening)))
+    (
+        taps,
+        Some((voice.with_capture_generation(capture_generation), listening)),
+    )
 }
 
 /// The voice on this microphone and speaker, with the taps that feed it from
@@ -654,15 +665,15 @@ pub fn run() {
         listening::commands::listening_setting,
         listening::commands::listening_set_always,
         listening::commands::listening_set_push_to_talk_keys,
+        microphone::microphone_inputs,
+        microphone::microphone_chosen,
+        microphone::microphone_choose,
         enrolment::enrolment_recorder_start,
         enrolment::enrolment_recorder_pause,
         enrolment::enrolment_recorder_cancel,
         enrolment::enrolment_recorder_finish,
         closed_cards::card_closed,
         closed_cards::card_close,
-        microphone::microphone_inputs,
-        microphone::microphone_chosen,
-        microphone::microphone_choose,
         launcher::launcher_action_scores,
         launcher::launcher_action_used,
         launcher::launcher_hide,

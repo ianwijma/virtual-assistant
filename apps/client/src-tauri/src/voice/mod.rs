@@ -16,7 +16,7 @@
 //! mono, 16 kHz, in both directions.
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures::{FutureExt, StreamExt};
@@ -41,7 +41,9 @@ pub(crate) mod tests;
 
 use crate::enrolment::EnrolmentLink;
 use far_end::FarEnd;
-use heem_bridge::enrolment_run::{EnrolmentCommand, EnrolmentEvents, EnrolmentRun, FailedReason};
+use heem_bridge::enrolment_run::{
+    CaptureGeneration, EnrolmentCommand, EnrolmentEvents, EnrolmentRun, FailedReason,
+};
 use outbox::{SharedOutbox, send_outgoing};
 use playback::{Command, PlaybackMachine};
 
@@ -180,6 +182,9 @@ pub struct DesktopVoice {
     incoming: UnboundedReceiver<Incoming>,
     heard_watcher: Option<HeardWatcher>,
     enrolment: Option<EnrolmentEvents>,
+    /// The number the microphone stamps its frames with; the enrolment
+    /// recorder raises it at each run start and end.
+    capture_generation: CaptureGeneration,
 }
 
 /// A voice for this microphone and speaker, and the inbox the connection
@@ -202,6 +207,7 @@ pub fn desktop_voice(
             incoming,
             heard_watcher: None,
             enrolment: None,
+            capture_generation: CaptureGeneration::default(),
         },
     )
 }
@@ -249,6 +255,17 @@ impl DesktopVoice {
         }
     }
 
+    /// The capture generation the microphone stamps its frames with (see
+    /// `DeviceSoundIn::with_capture_generation`). The recorder raises it at
+    /// each run start and end, and the microphone drops what was captured
+    /// before.
+    pub fn with_capture_generation(self, capture_generation: CaptureGeneration) -> Self {
+        Self {
+            capture_generation,
+            ..self
+        }
+    }
+
     /// Stream the microphone and play the speech until the microphone ends.
     /// The microphone is open only while listening is on, which it is not
     /// at the start. The speaker is on its own clock: how much of the speech
@@ -261,6 +278,7 @@ impl DesktopVoice {
             incoming,
             heard_watcher,
             enrolment,
+            capture_generation,
         } = self;
         let outbox = Arc::new(SharedOutbox::default());
         let voice = std::pin::pin!(voice_loop(
@@ -270,7 +288,8 @@ impl DesktopVoice {
             incoming,
             outbox.clone(),
             heard_watcher,
-            enrolment.map(EnrolmentRun::new),
+            enrolment
+                .map(|events| EnrolmentRun::with_capture_generation(events, capture_generation)),
         ));
         let sender = std::pin::pin!(send_outgoing(&outbox, &*link));
         // The sender never ends by itself: the voice ending ends both.
@@ -286,18 +305,14 @@ async fn next_frame(microphone: &mut Option<Stream<'static, AudioFrame>>) -> Opt
     }
 }
 
-/// A recording ended. What the microphone captured while it ran and is still
-/// queued is thrown away, so it is never streamed to the server (frames reach
-/// the loop in the order they were captured). The microphone closes too when
-/// listening is off: the recorder opened it for itself.
+/// A recording run ended. The microphone closes when listening is off: the
+/// recorder opened it for itself. What it captured during the run and is still
+/// queued carries the run's capture generation, so it is never streamed.
 fn release_recorder_microphone(
     listening_on: bool,
     microphone: &mut Option<Stream<'static, AudioFrame>>,
     canceller: &mut Option<EchoCanceller>,
 ) {
-    if let Some(stream) = microphone.as_mut() {
-        while let Some(Some(_)) = stream.next().now_or_never() {}
-    }
     if !listening_on {
         *microphone = None;
         *canceller = None;
@@ -402,6 +417,75 @@ async fn open_microphone(
     Ok((stream, canceller))
 }
 
+/// Close the microphone and open it again, on the current choice.
+async fn reopen_microphone(
+    sound_in: &dyn SoundIn,
+    echo: EchoCancelling,
+    microphone: &mut Option<Stream<'static, AudioFrame>>,
+    canceller: &mut Option<EchoCanceller>,
+) -> Result<(), PortError> {
+    // The old stream goes first, so it lets go of the device.
+    *microphone = None;
+    *canceller = None;
+    let (stream, new) = open_microphone(sound_in, echo).await?;
+    *microphone = Some(stream);
+    *canceller = new;
+    Ok(())
+}
+
+/// When a lost microphone is opened again while listening is on. Every loss
+/// is followed by a longer wait, and after `MAX_LOSSES` in a row it stops until
+/// listening is switched on again or a new microphone is chosen. A microphone
+/// that lasted `STABLE` before it was lost starts the count again.
+struct Recovery {
+    losses_in_a_row: u32,
+    last_attempt: Instant,
+    retry_at: Option<Instant>,
+}
+
+impl Recovery {
+    const MAX_LOSSES: u32 = 5;
+    const FIRST_WAIT: Duration = Duration::from_millis(250);
+    const LONGEST_WAIT: Duration = Duration::from_secs(8);
+    const STABLE: Duration = Duration::from_secs(10);
+
+    fn new() -> Self {
+        Self {
+            losses_in_a_row: 0,
+            last_attempt: Instant::now(),
+            retry_at: None,
+        }
+    }
+
+    /// Start over: listening was switched on, or a microphone was chosen.
+    fn reset(&mut self) {
+        self.losses_in_a_row = 0;
+        self.retry_at = None;
+    }
+
+    /// The microphone is being opened.
+    fn attempt(&mut self) {
+        self.last_attempt = Instant::now();
+        self.retry_at = None;
+    }
+
+    /// The microphone was lost, or opening it failed: plan the next try.
+    fn lost(&mut self) {
+        if self.last_attempt.elapsed() >= Self::STABLE {
+            self.losses_in_a_row = 0;
+        }
+        self.losses_in_a_row += 1;
+        self.retry_at = (self.losses_in_a_row <= Self::MAX_LOSSES).then(|| {
+            let doublings = (self.losses_in_a_row - 1).min(16);
+            Instant::now() + (Self::FIRST_WAIT * 2u32.pow(doublings)).min(Self::LONGEST_WAIT)
+        });
+    }
+
+    fn due(&self) -> bool {
+        self.retry_at.is_some_and(|at| Instant::now() >= at)
+    }
+}
+
 async fn voice_loop(
     sound_in: Arc<dyn SoundIn>,
     sound_out: Arc<dyn SoundOut>,
@@ -418,11 +502,9 @@ async fn voice_loop(
     let mut listening_on = false;
     // Whether the computer is known to be unlocked. A recording needs it.
     let mut unlocked = false;
-    // Whether the open microphone gave a frame. A microphone that ends after
-    // frames (unplugged) is opened again, on the default when the chosen one
-    // is gone; one that never gave a frame is not, so a broken device does
-    // not loop.
-    let mut frames_seen = false;
+    // A microphone that ends (unplugged) is opened again while listening is
+    // on, on the default when the chosen one is gone, with a back-off and a limit.
+    let mut recovery = Recovery::new();
     let mut incoming = incoming.fuse();
     let mut tick = Delay::new(TICK);
     let mut speech = Speech {
@@ -449,19 +531,11 @@ async fn voice_loop(
                 {
                     run.fail(FailedReason::MicrophoneNotFound);
                 }
-                if listening_on && frames_seen {
-                    frames_seen = false;
-                    match open_microphone(&*sound_in, echo).await {
-                        Ok((stream, new)) => {
-                            microphone = Some(stream);
-                            canceller = new;
-                        }
-                        Err(error) => eprintln!("heem: could not open the microphone: {error}"),
-                    }
+                if listening_on {
+                    recovery.lost();
                 }
             }
             Wake::Frame(Some(frame)) => {
-                frames_seen = true;
                 let heard = speech.sound_out.position().samples_played;
                 let far_end = speech.far_end.frame(heard);
                 let cleaned = match canceller.as_mut() {
@@ -472,12 +546,13 @@ async fn voice_loop(
                     None => frame,
                 };
                 // While the enrolment recorder runs it takes the sound and the
-                // wake word does not hear it.
-                if let Some(run) = enrolment.as_mut() {
-                    run.feed(&cleaned);
-                    if run.muted() {
-                        continue;
-                    }
+                // wake word does not hear it. The microphone already dropped a
+                // frame stamped before the last run boundary, so what comes
+                // out is of the current capture generation.
+                if let Some(run) = enrolment.as_mut()
+                    && !run.route(run.generation(), &cleaned)
+                {
+                    continue;
                 }
                 speech.outbox.push_mic(encode_frame(&cleaned));
             }
@@ -486,6 +561,16 @@ async fn voice_loop(
                 let heard = speech.sound_out.position().samples_played;
                 let commands = speech.machine.on_tick(heard);
                 speech.carry_out(commands, None).await;
+                // A lost microphone is opened again after its wait.
+                if listening_on && microphone.is_none() && recovery.due() {
+                    recovery.attempt();
+                    if let Err(error) =
+                        reopen_microphone(&*sound_in, echo, &mut microphone, &mut canceller).await
+                    {
+                        eprintln!("heem: could not open the microphone: {error}");
+                        recovery.lost();
+                    }
+                }
             }
             Wake::Event(None) => {
                 if microphone.is_none() {
@@ -496,10 +581,11 @@ async fn voice_loop(
             // touched.
             Wake::Event(Some(Incoming::Listening(true))) => {
                 listening_on = true;
+                recovery.reset();
                 if microphone.is_some() {
                     continue;
                 }
-                frames_seen = false;
+                recovery.attempt();
                 match open_microphone(&*sound_in, echo).await {
                     Ok((stream, new)) => {
                         microphone = Some(stream);
@@ -540,7 +626,7 @@ async fn voice_loop(
                             continue;
                         }
                         if microphone.is_none() {
-                            frames_seen = false;
+                            recovery.attempt();
                             match open_microphone(&*sound_in, echo).await {
                                 Ok((stream, new)) => {
                                     microphone = Some(stream);
@@ -564,20 +650,19 @@ async fn voice_loop(
                 }
             }
             // The chosen microphone changed: open it again on the new choice.
-            // This also holds while a recording is muted: the microphone is
-            // open, and the recording goes on from the new one.
+            // This holds while listening is on, also when the microphone is
+            // absent (a lost one, or an open that failed: a new choice is a
+            // new try), and while a recording is muted: the recording goes on
+            // from the new one.
             Wake::Event(Some(Incoming::Reopen)) => {
-                if microphone.is_none() {
+                let recording = enrolment.as_ref().is_some_and(|run| run.muted());
+                if !listening_on && !recording {
                     continue;
                 }
-                microphone = None;
-                canceller = None;
-                frames_seen = false;
-                match open_microphone(&*sound_in, echo).await {
-                    Ok((stream, new)) => {
-                        microphone = Some(stream);
-                        canceller = new;
-                    }
+                recovery.reset();
+                recovery.attempt();
+                match reopen_microphone(&*sound_in, echo, &mut microphone, &mut canceller).await {
+                    Ok(()) => {}
                     Err(error) => {
                         eprintln!("heem: could not open the microphone: {error}");
                         if let Some(run) = enrolment.as_mut()

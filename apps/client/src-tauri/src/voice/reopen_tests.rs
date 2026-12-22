@@ -1,4 +1,4 @@
-//! The microphone opens again when the choice changes and when it ends.
+//! The microphone opens again when the choice changes and when it is lost.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -14,11 +14,23 @@ use heem_protocol::ids::Timestamp;
 
 use super::{EchoCancelling, Incoming, SharedOutbox, voice_loop};
 
-/// A microphone that counts its opens. Each stream gives one frame, then
-/// stays open without more; with `ends`, the first one ends instead.
+/// What a stream of the counting microphone does.
+#[derive(Clone, Copy)]
+enum Behaviour {
+    /// One frame, then it stays open.
+    Stays,
+    /// The first stream ends after its frame; the others stay.
+    FirstEnds,
+    /// Every stream ends after its frame (a flaky input that stays listed).
+    AlwaysEnds,
+    /// The first open fails (the device is busy); the others stay.
+    FirstFails,
+}
+
+/// A microphone that counts its opens.
 struct CountingMicrophone {
     opens: Arc<AtomicUsize>,
-    ends: bool,
+    behaviour: Behaviour,
 }
 
 #[async_trait::async_trait]
@@ -29,16 +41,17 @@ impl SoundIn for CountingMicrophone {
             samples: vec![0; FRAME_SAMPLES],
         };
         let first = futures::stream::iter([frame]);
-        if self.ends && earlier == 0 {
-            Ok(boxed(first))
-        } else {
-            Ok(boxed(first.chain(futures::stream::pending())))
+        match self.behaviour {
+            Behaviour::FirstFails if earlier == 0 => Err(PortError::unavailable("busy")),
+            Behaviour::AlwaysEnds => Ok(boxed(first)),
+            Behaviour::FirstEnds if earlier == 0 => Ok(boxed(first)),
+            _ => Ok(boxed(first.chain(futures::stream::pending()))),
         }
     }
 }
 
 /// Run the voice loop on `messages`, and return how often the microphone opened.
-async fn opens_after(ends: bool, messages: Vec<Incoming>, wait: Duration) -> usize {
+async fn opens_after(behaviour: Behaviour, messages: Vec<Incoming>, wait: Duration) -> usize {
     let opens = Arc::new(AtomicUsize::new(0));
     let (sender, incoming) = unbounded();
     for message in messages {
@@ -47,7 +60,7 @@ async fn opens_after(ends: bool, messages: Vec<Incoming>, wait: Duration) -> usi
     let voice = voice_loop(
         Arc::new(CountingMicrophone {
             opens: opens.clone(),
-            ends,
+            behaviour,
         }),
         Arc::new(FakeSoundOut::new(Arc::new(FakeClock::new(Timestamp(0))))),
         EchoCancelling::Off,
@@ -61,26 +74,32 @@ async fn opens_after(ends: bool, messages: Vec<Incoming>, wait: Duration) -> usi
 }
 
 #[tokio::test]
-async fn a_new_choice_reopens_an_open_microphone_but_not_a_closed_one() {
+async fn a_new_choice_reopens_an_open_microphone_but_not_while_listening_is_off() {
     let wait = Duration::from_millis(300);
-    let reopened = opens_after(
-        false,
-        vec![Incoming::Listening(true), Incoming::Reopen],
-        wait,
-    )
-    .await;
-    assert_eq!(reopened, 2);
-    let closed = opens_after(false, vec![Incoming::Reopen], wait).await;
-    assert_eq!(closed, 0);
+    let messages = vec![Incoming::Listening(true), Incoming::Reopen];
+    assert_eq!(opens_after(Behaviour::Stays, messages, wait).await, 2);
+    let closed = vec![Incoming::Reopen];
+    assert_eq!(opens_after(Behaviour::Stays, closed, wait).await, 0);
 }
 
 #[tokio::test]
-async fn a_microphone_that_ended_after_frames_opens_again_while_listening() {
-    let opens = opens_after(
-        true,
-        vec![Incoming::Listening(true)],
-        Duration::from_millis(300),
-    )
-    .await;
+async fn a_new_choice_tries_again_when_the_microphone_failed_to_open() {
+    let messages = vec![Incoming::Listening(true), Incoming::Reopen];
+    let opens = opens_after(Behaviour::FirstFails, messages, Duration::from_millis(200)).await;
+    assert_eq!(opens, 2);
+}
+
+#[tokio::test]
+async fn a_microphone_that_ended_opens_again_after_a_wait() {
+    let messages = vec![Incoming::Listening(true)];
+    let opens = opens_after(Behaviour::FirstEnds, messages, Duration::from_millis(500)).await;
+    assert_eq!(opens, 2);
+}
+
+#[tokio::test]
+async fn a_flaky_microphone_is_not_opened_again_at_once_every_time() {
+    let messages = vec![Incoming::Listening(true)];
+    let opens = opens_after(Behaviour::AlwaysEnds, messages, Duration::from_millis(600)).await;
+    // The first open, and one retry after the first wait; the next wait is longer.
     assert_eq!(opens, 2);
 }

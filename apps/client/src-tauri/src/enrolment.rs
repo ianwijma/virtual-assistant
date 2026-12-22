@@ -148,13 +148,13 @@ pub fn enrolment_recorder_start(app: AppHandle, webview: tauri::Webview, take_ki
     send_from(&app, &webview, EnrolmentCommand::Start(take_kind.into()));
 }
 
-/// Drop the running take; the wake word listens again.
+/// End the run; the wake word listens again.
 #[tauri::command]
 pub fn enrolment_recorder_pause(app: AppHandle, webview: tauri::Webview) {
     send_from(&app, &webview, EnrolmentCommand::Pause);
 }
 
-/// Drop the running take; the wake word listens again.
+/// End the run; the wake word listens again.
 #[tauri::command]
 pub fn enrolment_recorder_cancel(app: AppHandle, webview: tauri::Webview) {
     send_from(&app, &webview, EnrolmentCommand::Cancel);

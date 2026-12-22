@@ -40,17 +40,54 @@ object VoiceNotifications {
 
   private val mainHandler = Handler(Looper.getMainLooper())
 
-  // The run of the enrolment recorder that wants the microphone, 0 for none.
-  @Volatile private var enrolmentRun = 0uL
-  // The run that started the voice service; only it stops it (main thread).
-  @Volatile private var startedFor = 0uL
+  // The enrolment recorder's microphone state, applied on the main thread only.
+  // Rust numbers each change with its capture generation; the highest applied
+  // so far wins and older ones that arrive late are ignored.
+  private var appliedGeneration = 0uL
+  // The generation of the run that wants the microphone, 0 for none. Read by
+  // the service's threads to report a failure to that run.
+  @Volatile private var wantedRun = 0uL
+  // The voice service was started for a run (not for listening), so the end
+  // of the run stops it again. Main thread only.
+  private var ownsService = false
 
-  // The voice service could not start or stopped while a recording run is on:
-  // tell the run, so the screens hear it and the take does not wait for ever.
-  // Nothing happens when no run wants the microphone.
+  // The voice service the current run relies on could not start, lost the
+  // microphone or ended: tell the run, so the screens hear it and the take does
+  // not wait for ever. Rust ignores a report of a run that is already over.
   fun enrolmentFailed(reason: String) {
-    val run = enrolmentRun
+    val run = wantedRun
     if (run != 0uL) voiceEnrolmentFailed(run, reason)
+  }
+
+  // Main thread. Bring the service in line with the newest state Rust told.
+  private fun applyMicrophoneWanted(application: Context, generation: ULong, wanted: Boolean) {
+    if (generation <= appliedGeneration) return
+    appliedGeneration = generation
+    wantedRun = if (wanted) generation else 0uL
+    if (!wanted) {
+      if (ownsService) {
+        ownsService = false
+        VoiceService.stopForEnrolment(application)
+      }
+      return
+    }
+    // A service that runs (or is starting) and is not being stopped serves
+    // the run, whoever started it.
+    if (VoiceService.usable()) return
+    ownsService = false
+    if (ActivityCompat.checkSelfPermission(application, Manifest.permission.RECORD_AUDIO) !=
+      PackageManager.PERMISSION_GRANTED
+    ) {
+      voiceEnrolmentFailed(generation, "microphone_not_allowed")
+      return
+    }
+    try {
+      VoiceService.start(application, forListening = false)
+      ownsService = true
+    } catch (error: RuntimeException) {
+      Log.e(TAG, "could not start the voice service for the enrolment", error)
+      voiceEnrolmentFailed(generation, "microphone_not_found")
+    }
   }
 
   fun install(context: Context) {
@@ -92,42 +129,11 @@ object VoiceNotifications {
       VoiceService.active?.sessionEnded()
     }
 
-    // The enrolment screens start run `run`: the microphone must be open. The
-    // service is the only thing that reads it, so start it when it does not run,
-    // and remember that this run started it, so only this run stops it.
-    override fun enrolmentMicrophoneNeeded(run: ULong) {
-      enrolmentRun = run
-      if (VoiceService.active != null || VoiceService.requested) return
-      if (ActivityCompat.checkSelfPermission(application, Manifest.permission.RECORD_AUDIO) !=
-        PackageManager.PERMISSION_GRANTED
-      ) {
-        voiceEnrolmentFailed(run, "microphone_not_allowed")
-        return
-      }
-      mainHandler.post {
-        // Cancelled before it ran: do nothing.
-        if (enrolmentRun != run) return@post
-        try {
-          startedFor = run
-          VoiceService.start(application)
-        } catch (error: RuntimeException) {
-          Log.e(TAG, "could not start the voice service for the enrolment", error)
-          startedFor = 0uL
-          voiceEnrolmentFailed(run, "microphone_not_found")
-        }
-      }
-    }
-
-    // Run `run` is over. A start posted for it does nothing now, and a service
-    // that only it started stops, so the microphone does not stay open.
-    override fun enrolmentMicrophoneReleased(run: ULong) {
-      if (enrolmentRun == run) enrolmentRun = 0uL
-      mainHandler.post {
-        if (startedFor == run) {
-          startedFor = 0uL
-          VoiceService.stop(application)
-        }
-      }
+    // A run of the enrolment recorder started (`wanted`) or ended. The calls
+    // may cross between threads: all are applied on the main thread, newest
+    // generation wins, so a late start of an ended run starts nothing.
+    override fun enrolmentMicrophoneWanted(generation: ULong, wanted: Boolean) {
+      mainHandler.post { applyMicrophoneWanted(application, generation, wanted) }
     }
 
     override fun connectionChanged(connected: Boolean) {
