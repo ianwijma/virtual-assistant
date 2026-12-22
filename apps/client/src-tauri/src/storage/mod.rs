@@ -4,6 +4,7 @@
 pub mod chosen_microphones;
 pub mod clipboard;
 mod closed_cards;
+mod closed_wake_word_cards;
 mod delivered_notifications;
 mod figure_packages;
 mod held_screen_layouts;
