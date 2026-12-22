@@ -73,6 +73,70 @@ fn the_name_follows_the_locale_fallback() {
 }
 
 #[test]
+fn the_first_desktop_named_decides() {
+    let entry = parse_desktop_entry("[Desktop Entry]\nOnlyShowIn=GNOME;\nNotShowIn=KDE;\n");
+    let desktops = |names: &[&str]| {
+        names
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert!(shown_in(&entry, &desktops(&["GNOME", "KDE"])));
+    assert!(!shown_in(&entry, &desktops(&["KDE", "GNOME"])));
+    assert!(!shown_in(&entry, &desktops(&["XFCE"])));
+}
+
+#[test]
+fn a_missing_working_folder_is_a_start_error() {
+    let entry = parse_desktop_entry(
+        "[Desktop Entry]\nType=Application\nName=A\nExec=/bin/true\nPath=/nonexistent/heem-folder\n",
+    );
+    let error =
+        super::launch::command_of(&entry, "/a.desktop", &Environment::default()).unwrap_err();
+    assert!(error.contains("does not exist"), "{error}");
+    let fine = parse_desktop_entry("[Desktop Entry]\nExec=/bin/true\nPath=/tmp\n");
+    let (_, folder) =
+        super::launch::command_of(&fine, "/a.desktop", &Environment::default()).unwrap();
+    assert_eq!(folder.as_deref(), Some(std::path::Path::new("/tmp")));
+}
+
+#[test]
+fn icons_are_png_or_svg_small_and_real() {
+    use super::icon::{data_url_of_file, icon_data_url};
+    let tmp = tempfile::tempdir().unwrap();
+    let png = tmp.path().join("a.png");
+    fs::write(&png, b"\x89PNG\r\n\x1a\nrest").unwrap();
+    let svg = tmp.path().join("a.svg");
+    fs::write(&svg, "<?xml version=\"1.0\"?><svg xmlns=\"x\"></svg>").unwrap();
+    let fake_png = tmp.path().join("fake.png");
+    fs::write(&fake_png, "<svg onload=alert(1)></svg>").unwrap();
+    let big = tmp.path().join("big.png");
+    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    bytes.resize(300 * 1024, 0);
+    fs::write(&big, bytes).unwrap();
+    let xpm = tmp.path().join("a.xpm");
+    fs::write(&xpm, "/* XPM */").unwrap();
+
+    let url = |path: &std::path::Path| icon_data_url(&path.to_string_lossy());
+    assert!(url(&png).unwrap().starts_with("data:image/png;base64,"));
+    assert!(url(&svg).unwrap().starts_with("data:image/svg+xml;base64,"));
+    assert!(
+        url(&fake_png).is_none(),
+        "the bytes must agree with the extension"
+    );
+    assert!(url(&big).is_none(), "too big");
+    assert!(url(&xpm).is_none());
+    assert!(url(&tmp.path().join("missing.png")).is_none());
+    assert!(
+        data_url_of_file(tmp.path()).is_none(),
+        "a folder is not an icon"
+    );
+    assert!(icon_data_url("").is_none());
+    assert!(icon_data_url("../escape").is_none());
+    assert!(icon_data_url("heem-no-such-icon-name-xyz").is_none());
+}
+
+#[test]
 fn entries_follow_the_desktop_and_try_exec() {
     let tmp = tempfile::tempdir().unwrap();
     let plain = tmp.path().join("plain");

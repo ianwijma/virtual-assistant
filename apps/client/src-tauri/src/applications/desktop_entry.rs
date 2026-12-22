@@ -174,12 +174,19 @@ pub fn display_name(entry: &DesktopEntry, locale: Option<&str>) -> Option<String
 }
 
 /// Whether `OnlyShowIn` and `NotShowIn` allow the entry on these desktops.
+/// They are read in the order of `XDG_CURRENT_DESKTOP`: the first desktop
+/// that either list names decides. When none is named, the entry is shown
+/// unless it has an `OnlyShowIn`.
 pub fn shown_in(entry: &DesktopEntry, desktops: &[String]) -> bool {
-    let listed = |names: &[String]| names.iter().any(|name| desktops.contains(name));
-    if !entry.only_show_in.is_empty() && !listed(&entry.only_show_in) {
-        return false;
+    for desktop in desktops {
+        if entry.only_show_in.contains(desktop) {
+            return true;
+        }
+        if entry.not_show_in.contains(desktop) {
+            return false;
+        }
     }
-    !listed(&entry.not_show_in)
+    entry.only_show_in.is_empty()
 }
 
 /// An executable regular file (a symlink is followed).

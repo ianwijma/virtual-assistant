@@ -619,6 +619,7 @@ pub fn run() {
         listening::commands::listening_set_always,
         listening::commands::listening_set_push_to_talk_keys,
         applications::launch_application,
+        applications::launcher_application_icons,
         applications::launcher_applications,
         launcher::launcher_action_scores,
         launcher::launcher_action_used,

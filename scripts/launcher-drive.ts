@@ -13,12 +13,14 @@
 import { spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { deflateSync } from "node:zlib";
 
 const env = (name: string, fallback?: string): string => {
   const value = process.env[name] ?? fallback;
@@ -461,7 +463,65 @@ async function clearWords() {
   );
 }
 
+/** A plain PNG of one colour, square, made here so the proof needs no image file. */
+function proofPng(size: number, [red, green, blue]: number[]): Buffer {
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (bytes: Buffer) => {
+    let c = 0xffffffff;
+    for (const byte of bytes)
+      c = (crcTable[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, body: Buffer) => {
+    const head = Buffer.alloc(4);
+    head.writeUInt32BE(body.length);
+    const typed = Buffer.concat([Buffer.from(type, "ascii"), body]);
+    const tail = Buffer.alloc(4);
+    tail.writeUInt32BE(crc(typed));
+    return Buffer.concat([head, typed, tail]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  header[8] = 8; // bit depth
+  header[9] = 2; // RGB
+  const row = Buffer.concat([
+    Buffer.from([0]),
+    Buffer.from(Array.from({ length: size }, () => [red, green, blue]).flat()),
+  ]);
+  const pixels = Buffer.concat(Array.from({ length: size }, () => row));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(pixels)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+/**
+ * The proof application's icon: a name in the icon theme (hicolor, in a folder
+ * of XDG_DATA_DIRS). It is made before the app starts: the icon lookup reads
+ * the icon folders once, when it is first used.
+ */
+function makeProofIcon() {
+  const iconDir = join(APPS_DIR, "..", "icons", "hicolor");
+  mkdirSync(join(iconDir, "48x48", "apps"), { recursive: true });
+  writeFileSync(
+    join(iconDir, "index.theme"),
+    "[Icon Theme]\nName=Hicolor\nComment=proof\nDirectories=48x48/apps\n\n[48x48/apps]\nSize=48\nContext=Applications\nType=Threshold\n",
+  );
+  writeFileSync(
+    join(iconDir, "48x48", "apps", "heem-proof-icon.png"),
+    proofPng(48, [230, 90, 30]),
+  );
+}
+
 async function main() {
+  makeProofIcon();
   await startSession();
   await switchTo("main");
   await wd("POST", session("/window/rect"), {
@@ -980,9 +1040,42 @@ async function main() {
     await waitFor("the launcher window to hide", launcherIsHidden, 10);
   };
 
+  /** The list before anything is typed, with the launcher freshly opened. */
+  const rowsBeforeTyping = async () => {
+    await closeLauncher();
+    await openLauncher();
+    await switchTo("launcher");
+    await clearWords();
+    await sleep(1500);
+    return launcherText();
+  };
+  /** The own icon of the proof application's row: what the image is and whether it loaded. */
+  const proofRowIcon = () =>
+    run<{ src: string; loaded: boolean } | null>(
+      `for (const img of document.querySelectorAll("[data-launcher-results] img")) {
+         let row = img.parentElement;
+         for (let i = 0; i < 5 && row && !row.innerText.includes("Heem Proof App"); i += 1) row = row.parentElement;
+         if (row && row.innerText.includes("Heem Proof App"))
+           return { src: img.src.slice(0, 40), loaded: img.complete && img.naturalWidth > 0 };
+       }
+       return null;`,
+    );
+  const iconIsShown = async () => {
+    const icon = await waitFor(
+      "the proof application's own icon in its row",
+      proofRowIcon,
+      15,
+    );
+    if (!icon.src.startsWith("data:image/png;base64,") || !icon.loaded)
+      throw new Error(
+        `the icon is not a loaded image: ${JSON.stringify(icon)}`,
+      );
+    return "own icon shown as a loaded image";
+  };
+
   await step(
-    "8 an installed application is found by its name",
-    "launcher-application-found",
+    "8a an application not yet started is not listed before typing",
+    "launcher-application-unused",
     async () => {
       rmSync(APP_MARKER, { force: true });
       // touch is called directly (no shell). The path is quoted as one
@@ -992,10 +1085,20 @@ async function main() {
       const exec = `touch "${quoted}"`.replace(/\\/g, "\\\\");
       writeFileSync(
         entryFile,
-        `[Desktop Entry]\nType=Application\nName=Heem Proof App\nExec=${exec}\n`,
+        `[Desktop Entry]\nType=Application\nName=Heem Proof App\nIcon=heem-proof-icon\nExec=${exec}\n`,
       );
-      await closeLauncher();
-      await openLauncher();
+      const text = await rowsBeforeTyping();
+      if (/Heem Proof App/.test(text))
+        throw new Error(`listed before it was ever started: ${text}`);
+      return `rows before typing: ${JSON.stringify(text.slice(0, 80))}`;
+    },
+  );
+
+  await step(
+    "8 an installed application is found by its name, with its own icon",
+    "launcher-application-found",
+    async () => {
+      await switchTo("launcher");
       await proofRows();
       await waitFor(
         "the top row to be Heem Proof App",
@@ -1007,7 +1110,8 @@ async function main() {
           `${error} rows: ${JSON.stringify(await launcherText())}`,
         );
       });
-      return `top row "${((await highlightedRow()) ?? "").trim().split("\n")[0]}"`;
+      const icon = await iconIsShown();
+      return `top row "${((await highlightedRow()) ?? "").trim().split("\n")[0]}", ${icon}`;
     },
   );
 
@@ -1023,6 +1127,18 @@ async function main() {
         10,
       );
       return "the marker file appeared";
+    },
+  );
+
+  await step(
+    "9b once started from the launcher it is listed before typing, with its icon",
+    "launcher-application-listed",
+    async () => {
+      const text = await rowsBeforeTyping();
+      if (!/Heem Proof App/.test(text))
+        throw new Error(`not listed after being started: ${text}`);
+      const icon = await iconIsShown();
+      return `listed before typing, ${icon}`;
     },
   );
 

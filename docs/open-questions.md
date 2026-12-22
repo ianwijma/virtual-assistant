@@ -120,12 +120,15 @@ the owner.
    to it; they show as soon as the address is a referral address. With
    the plain address the two pull requests (#565, #566) may be merged.
    (from 3. Later) [licensing] [admin panel]
-6. In the package "Launcher: applications": are applications whose
-   desktop entry says `Terminal=true` listed in the launcher? Starting
-   one needs a choice of terminal program.
-   Suggested answer: they are left out of the first release, as they are
-   today.
-   (from 2. Next) [desktop]
+6. In the package "Launcher: applications": what exactly does decision
+   1920 mean by applications counting "slightly less popular" than
+   actions?
+   Reading: an application is listed before anything is typed only once
+   it has been started at least once from the launcher; one use of an
+   application counts as three quarters of a use of an action; on a tie
+   the action comes first. This holds only before anything is typed;
+   search results keep their order.
+   (from decision 1920) [desktop]
 
 ## 1. Now
 
@@ -435,21 +438,6 @@ detail.
 
 43. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-44. In the package "Launcher: applications": are the installed
-    applications listed before anything is typed, or only once the person
-    types? Today they show only when something is typed. The design says
-    (desktop design, "The list of actions"): "Before anything is typed,
-    the launcher lists every action. ... Under it are all the actions,
-    ordered by how often this person uses them." It does not say whether
-    an installed application counts as an action there; decision 1615 says
-    only that they are "found and started from the launcher". Listing all
-    of them could bury the launcher's own actions, so a rule such as "only
-    the ones used before" may be wanted. The existing usage ranking
-    already covers applications: each one is an action named
-    `application:<desktop file ID>`, and its uses go into
-    `launcher_action_use_days` (the action name is free text), so no new
-    storage is needed. A picture of both versions is made for the owner.
-    [desktop]
 
 ### The mockups
 

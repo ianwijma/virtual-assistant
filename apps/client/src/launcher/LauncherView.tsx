@@ -48,6 +48,8 @@ import {
 } from "./actions";
 import {
   applicationActions,
+  applicationsBeforeTyping,
+  fetchApplicationIcons,
   fetchApplications,
   type LauncherApplication,
   launchApplication,
@@ -203,6 +205,13 @@ export function LauncherView({
   const [pinnedKeys, setPinnedKeys] = useState<string[]>(defaultBarKeys);
   const [scores, setScores] = useState<ReadonlyMap<string, number>>(new Map());
   const [applications, setApplications] = useState<LauncherApplication[]>([]);
+  // The applications' own icons, by desktop file ID, fetched for the rows on
+  // show only (the desktop reads them off the window's thread).
+  const [applicationIcons, setApplicationIcons] = useState<
+    Record<string, string>
+  >({});
+  const iconsAsked = useRef(new Set<string>());
+  const iconsWanted = useRef<string[]>([]);
   const notifications = useDeliveredNotifications(bridge);
   // The reply sent and not yet settled: its message id, and its notification.
   const sentReply = useRef<
@@ -286,6 +295,23 @@ export function LauncherView({
         console.warn("launcher: could not read the applications", error),
       );
   };
+
+  // The rows on show that are applications ask for their icons, once each.
+  useEffect(() => {
+    const missing = iconsWanted.current.filter(
+      (id) => !iconsAsked.current.has(id),
+    );
+    if (missing.length === 0) return;
+    for (const id of missing) iconsAsked.current.add(id);
+    fetchApplicationIcons(missing)
+      .then((found) => {
+        if (Object.keys(found).length > 0)
+          setApplicationIcons((known) => ({ ...known, ...found }));
+      })
+      .catch((error) =>
+        console.warn("launcher: could not read the application icons", error),
+      );
+  });
 
   // Opened: the neutral state after a minute away, the use read again and the
   // keyboard in the search line. Closed: the time is noted.
@@ -570,17 +596,28 @@ export function LauncherView({
     }
     if (view === "notification") return [];
     // Home.
-    // Applications show only when something is typed (open question).
+    // Before anything is typed only the applications started from here
+    // before are listed, each counting a little less than an action; a search
+    // lists every matching application in the usual order (decision 1920).
+    const applicationList = applicationActions(
+      applications,
+      startApplication,
+      applicationIcons,
+    );
+    const beforeTyping = applicationsBeforeTyping(applicationList, scores);
+    const typing = query.trim() !== "";
     const ordered = orderActions(
       [
         ...launcherActions(assistantName),
-        ...(query.trim() === ""
-          ? []
-          : applicationActions(applications, startApplication)),
+        ...(typing ? applicationList : beforeTyping.actions),
       ],
-      scores,
+      typing ? scores : beforeTyping.scores,
       query,
     );
+    iconsWanted.current = ordered
+      .filter((action) => action.name.startsWith("application:"))
+      .slice(0, 12)
+      .map((action) => action.name.slice("application:".length));
     const groups: EntryGroup[] = [];
     if (query.trim() === "") {
       groups.push({
@@ -621,6 +658,7 @@ export function LauncherView({
           row: {
             id: action.name,
             icon: action.icon,
+            iconUrl: action.iconUrl,
             title: action.title,
             keys: action.keys?.split(" "),
           },

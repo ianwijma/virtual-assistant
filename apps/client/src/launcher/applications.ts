@@ -20,6 +20,20 @@ export async function fetchApplications(): Promise<LauncherApplication[]> {
   return invoke<LauncherApplication[]>("launcher_applications");
 }
 
+/**
+ * The own icons of these applications, as image addresses by desktop file ID.
+ * An application whose icon is not found, too big or not an image is left out.
+ */
+export async function fetchApplicationIcons(
+  desktopFileIds: readonly string[],
+): Promise<Record<string, string>> {
+  if (!inTauri || desktopFileIds.length === 0) return {};
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<Record<string, string>>("launcher_application_icons", {
+    desktopFileIds,
+  });
+}
+
 /** Start the application with this desktop file ID. */
 export async function launchApplication(desktopFileId: string): Promise<void> {
   if (!inTauri) return;
@@ -29,17 +43,44 @@ export async function launchApplication(desktopFileId: string): Promise<void> {
 
 /**
  * One action per installed application. The name carries the desktop file ID,
- * so its use is counted and ordered like any action's.
+ * so its use is counted and ordered like any action's. `icons` holds the
+ * applications' own icons by desktop file ID; one without shows the default.
  */
 export function applicationActions(
   applications: readonly LauncherApplication[],
   launch: (desktopFileId: string) => void,
+  icons: Readonly<Record<string, string>> = {},
 ): LauncherAction[] {
   return applications.map((application) => ({
     name: `application:${application.desktop_file_id}`,
     title: application.application_name,
     icon: AppWindow,
+    iconUrl: icons[application.desktop_file_id],
     keywords: [],
     run: () => launch(application.desktop_file_id),
   }));
+}
+
+/** One use of an application counts as this much of a use of an action. */
+export const applicationUseWeight = 0.75;
+
+/**
+ * The applications for the list before anything is typed: only those started
+ * from the launcher at least once, each ranked by three quarters of its use.
+ * The returned scores replace the used ones for that ordering; an action wins
+ * a tie, as the applications come after the actions.
+ */
+export function applicationsBeforeTyping(
+  actions: readonly LauncherAction[],
+  scores: ReadonlyMap<string, number>,
+): { actions: LauncherAction[]; scores: Map<string, number> } {
+  const ranking = new Map(scores);
+  const used = actions.filter((action) => (scores.get(action.name) ?? 0) > 0);
+  for (const action of used) {
+    ranking.set(
+      action.name,
+      (scores.get(action.name) ?? 0) * applicationUseWeight,
+    );
+  }
+  return { actions: used, scores: ranking };
 }

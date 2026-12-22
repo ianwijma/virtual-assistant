@@ -56,6 +56,8 @@ tauri-plugin-single-instance = "2.5.5"
 arboard = { version = "3.7.0", default-features = false, features = ["image-data", "wayland-data-control"] }
 ashpd = { version = "0.14.3", default-features = false, features = ["global_shortcuts", "tokio"] }
 dbus = "0.9.12"
+# Finds an application's icon by the freedesktop icon theme rules; MIT.
+freedesktop-icons = "0.4.0"
 # The launcher window's startup id, so a Wayland desktop lets it take focus on a key
 # press. Already tauri's dependency (same version); MIT.
 gtk = "0.19.0"

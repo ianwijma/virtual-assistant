@@ -3,10 +3,12 @@
 //! and a command that starts one.
 
 mod desktop_entry;
+mod icon;
 mod launch;
 #[cfg(all(test, unix))]
 mod tests;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -22,6 +24,9 @@ use crate::storage::installed_applications::{
 pub use desktop_entry::{Environment, scan_applications};
 pub use launch::launch;
 
+/// How many icons one ask may name: the page asks for the rows on show.
+const MAX_ICONS_PER_ASK: usize = 32;
+
 /// Held for a whole refresh, so a slow older scan cannot write over a newer one.
 static REFRESH: Mutex<()> = Mutex::new(());
 
@@ -35,7 +40,8 @@ pub fn xdg_data_dirs() -> Vec<PathBuf> {
     }
     let non_empty = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
     let mut dirs = Vec::new();
-    match non_empty("XDG_DATA_HOME") {
+    // A relative XDG_DATA_HOME is invalid: the default user folder is used.
+    match non_empty("XDG_DATA_HOME").filter(|home| PathBuf::from(home).is_absolute()) {
         Some(home) => dirs.push(PathBuf::from(home)),
         None => {
             if let Some(home) = non_empty("HOME") {
@@ -101,6 +107,38 @@ pub async fn launcher_applications(app: AppHandle) -> Result<Vec<LauncherApplica
                 application_name: application.application_name,
             })
             .collect())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// The own icons of these applications, as data addresses by desktop file ID.
+/// An application whose icon is not found or cannot be shown is left out. The
+/// lookup runs on a blocking worker, and only for the rows on show.
+#[tauri::command]
+pub async fn launcher_application_icons(
+    app: AppHandle,
+    desktop_file_ids: Vec<String>,
+) -> Result<HashMap<String, String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(store) = app.try_state::<Arc<DeviceStore>>() else {
+            return Ok(HashMap::new());
+        };
+        let mut icons = HashMap::new();
+        for desktop_file_id in desktop_file_ids.into_iter().take(MAX_ICONS_PER_ASK) {
+            let application = {
+                let connection = store.lock().map_err(|error| error.to_string())?;
+                installed_application(&connection, &desktop_file_id)
+                    .map_err(|error| error.to_string())?
+            };
+            let Some(icon_name) = application.and_then(|application| application.icon_name) else {
+                continue;
+            };
+            if let Some(url) = icon::icon_data_url(&icon_name) {
+                icons.insert(desktop_file_id, url);
+            }
+        }
+        Ok(icons)
     })
     .await
     .map_err(|error| error.to_string())?

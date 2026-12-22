@@ -118,13 +118,13 @@ pub fn command_of(
             desktop_file_path,
         },
     )?;
-    let folder = entry
-        .path
-        .as_deref()
-        .map(Path::new)
-        .filter(|path| path.is_dir())
-        .map(Path::to_path_buf)
-        .or_else(|| std::env::var_os("HOME").map(Into::into));
+    // A `Path` that is not a folder is a start error, not a reason to run
+    // somewhere else; without one the program starts in the home folder.
+    let folder = match entry.path.as_deref().filter(|path| !path.is_empty()) {
+        Some(path) if Path::new(path).is_dir() => Some(Path::new(path).to_path_buf()),
+        Some(path) => return Err(format!("the working folder {path} does not exist")),
+        None => std::env::var_os("HOME").map(Into::into),
+    };
     Ok((arguments, folder))
 }
 
