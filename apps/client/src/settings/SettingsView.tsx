@@ -213,6 +213,12 @@ export function SettingsView({
       ),
     [search, showOpeningScreen, hideDesktopOnly],
   );
+  // The Microphone row is local to the desktop, so it is not in the
+  // catalogue; the same search filters it.
+  const microphoneFound =
+    !!microphoneApi &&
+    !hideDesktopOnly &&
+    (!search.trim() || matches("Microphone", search));
   // Voice holds the listening page and About the licences; a search does not
   // look through either.
   const visibleGroups = settingsGroups.filter((group) =>
@@ -220,7 +226,8 @@ export function SettingsView({
       ? !hideListening && !search.trim()
       : group.group_id === "about"
         ? !search.trim()
-        : found.some((definition) => definition.group_id === group.group_id),
+        : found.some((definition) => definition.group_id === group.group_id) ||
+          (group.group_id === "sound" && microphoneFound),
   );
   // While searching, every group that has a hit is shown; otherwise the chosen one.
   const shownGroups = search.trim()
@@ -451,7 +458,7 @@ export function SettingsView({
             {found
               .filter((definition) => definition.group_id === group.group_id)
               .map(line)}
-            {group.group_id === "sound" && microphoneApi && !hideDesktopOnly ? (
+            {group.group_id === "sound" && microphoneApi && microphoneFound ? (
               <MicrophoneSetting api={microphoneApi} />
             ) : null}
           </SettingsGroup>

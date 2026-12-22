@@ -35,6 +35,8 @@ mod joined_tests;
 mod outbox;
 mod playback;
 #[cfg(test)]
+mod reopen_tests;
+#[cfg(test)]
 pub(crate) mod tests;
 
 use crate::enrolment::EnrolmentLink;
@@ -97,6 +99,8 @@ enum Incoming {
     Unlocked(bool),
     /// The enrolment screens ask the recorder for something.
     Enrolment(EnrolmentCommand),
+    /// The chosen microphone changed: an open microphone opens again.
+    Reopen,
 }
 
 /// Switches the microphone on and off. Listening starts off. The listening
@@ -125,6 +129,12 @@ impl ListeningSwitch {
         EnrolmentLink(Arc::new(move |command| {
             let _ = incoming.unbounded_send(Incoming::Enrolment(command));
         }))
+    }
+
+    /// The chosen microphone changed. An open microphone is closed and opened
+    /// again, on the new choice; a closed one stays closed.
+    pub fn reopen(&self) {
+        let _ = self.incoming.unbounded_send(Incoming::Reopen);
     }
 }
 
@@ -408,6 +418,11 @@ async fn voice_loop(
     let mut listening_on = false;
     // Whether the computer is known to be unlocked. A recording needs it.
     let mut unlocked = false;
+    // Whether the open microphone gave a frame. A microphone that ends after
+    // frames (unplugged) is opened again, on the default when the chosen one
+    // is gone; one that never gave a frame is not, so a broken device does
+    // not loop.
+    let mut frames_seen = false;
     let mut incoming = incoming.fuse();
     let mut tick = Delay::new(TICK);
     let mut speech = Speech {
@@ -424,8 +439,8 @@ async fn voice_loop(
             _ = (&mut tick).fuse() => Wake::Tick,
         };
         match wake {
-            // The microphone ended (unplugged): capture stops, the speech and
-            // its reports go on.
+            // The microphone ended (unplugged): it opens again while listening
+            // is on; the speech and its reports go on.
             Wake::Frame(None) => {
                 microphone = None;
                 canceller = None;
@@ -434,8 +449,19 @@ async fn voice_loop(
                 {
                     run.fail(FailedReason::MicrophoneNotFound);
                 }
+                if listening_on && frames_seen {
+                    frames_seen = false;
+                    match open_microphone(&*sound_in, echo).await {
+                        Ok((stream, new)) => {
+                            microphone = Some(stream);
+                            canceller = new;
+                        }
+                        Err(error) => eprintln!("heem: could not open the microphone: {error}"),
+                    }
+                }
             }
             Wake::Frame(Some(frame)) => {
+                frames_seen = true;
                 let heard = speech.sound_out.position().samples_played;
                 let far_end = speech.far_end.frame(heard);
                 let cleaned = match canceller.as_mut() {
@@ -473,6 +499,7 @@ async fn voice_loop(
                 if microphone.is_some() {
                     continue;
                 }
+                frames_seen = false;
                 match open_microphone(&*sound_in, echo).await {
                     Ok((stream, new)) => {
                         microphone = Some(stream);
@@ -513,6 +540,7 @@ async fn voice_loop(
                             continue;
                         }
                         if microphone.is_none() {
+                            frames_seen = false;
                             match open_microphone(&*sound_in, echo).await {
                                 Ok((stream, new)) => {
                                     microphone = Some(stream);
@@ -532,6 +560,36 @@ async fn voice_loop(
                     | EnrolmentCommand::Finish => {
                         run.end();
                         release_recorder_microphone(listening_on, &mut microphone, &mut canceller);
+                    }
+                }
+            }
+            // The chosen microphone changed: open it again on the new choice.
+            // This also holds while a recording is muted: the microphone is
+            // open, and the recording goes on from the new one.
+            Wake::Event(Some(Incoming::Reopen)) => {
+                if microphone.is_none() {
+                    continue;
+                }
+                microphone = None;
+                canceller = None;
+                frames_seen = false;
+                match open_microphone(&*sound_in, echo).await {
+                    Ok((stream, new)) => {
+                        microphone = Some(stream);
+                        canceller = new;
+                    }
+                    Err(error) => {
+                        eprintln!("heem: could not open the microphone: {error}");
+                        if let Some(run) = enrolment.as_mut()
+                            && run.muted()
+                        {
+                            run.fail(FailedReason::of_error(&error));
+                            release_recorder_microphone(
+                                listening_on,
+                                &mut microphone,
+                                &mut canceller,
+                            );
+                        }
                     }
                 }
             }

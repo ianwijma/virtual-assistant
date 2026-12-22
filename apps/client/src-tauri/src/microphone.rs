@@ -1,59 +1,111 @@
 //! The microphone of this desktop: which input it records from. The choice is
 //! kept in the device store (`chosen_microphones`) and read each time the
-//! microphone opens, so a new choice takes effect the next time it opens (the
-//! next start of listening or of a take), not in a stream already open. No
-//! choice, or an input that is gone, means the system default.
+//! microphone opens. A new choice reopens an open microphone at once (the
+//! voice is told through the listening switch). No choice, or an input that is
+//! gone, means the system default.
 
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use heem_protocol::ids::Timestamp;
-use heem_voice::audio::device::{ChosenMicrophone, input_device_names};
+use heem_voice::audio::device::{ChosenMicrophone, input_devices};
+use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
 use crate::storage::DeviceStore;
+use crate::storage::chosen_microphones::StoredMicrophone;
+use crate::voice::ListeningSwitch;
 
-/// The name of the chosen input, shared between the audio input and the
-/// commands. `None` is the system default.
+/// What is chosen, and who to tell when it changes.
+#[derive(Default)]
+struct Held {
+    chosen: Option<StoredMicrophone>,
+    voice: Option<ListeningSwitch>,
+}
+
+/// The chosen input, shared between the audio input and the commands. `None`
+/// is the system default.
 #[derive(Clone, Default)]
-pub struct MicrophoneChoice(Arc<Mutex<Option<String>>>);
+pub struct MicrophoneChoice(Arc<Mutex<Held>>);
 
 impl MicrophoneChoice {
-    pub fn set(&self, microphone_name: Option<String>) {
+    /// Set the choice read from the store at start.
+    pub fn set(&self, chosen: Option<StoredMicrophone>) {
         if let Ok(mut held) = self.0.lock() {
-            *held = microphone_name;
+            held.chosen = chosen;
         }
     }
 
-    fn current(&self) -> Option<String> {
-        self.0.lock().ok().and_then(|held| held.clone())
+    /// The voice to tell when the choice changes.
+    pub fn attach(&self, voice: ListeningSwitch) {
+        if let Ok(mut held) = self.0.lock() {
+            held.voice = Some(voice);
+        }
     }
 
-    /// The source the audio input asks for the name each time it opens.
+    /// Change the choice and have an open microphone reopen on it.
+    fn change(&self, chosen: Option<StoredMicrophone>) {
+        if let Ok(mut held) = self.0.lock() {
+            held.chosen = chosen;
+            if let Some(voice) = &held.voice {
+                voice.reopen();
+            }
+        }
+    }
+
+    fn current(&self) -> Option<StoredMicrophone> {
+        self.0.lock().ok().and_then(|held| held.chosen.clone())
+    }
+
+    /// The source the audio input asks for the device id each time it opens.
     pub fn as_source(&self) -> ChosenMicrophone {
         let choice = self.clone();
-        Arc::new(move || choice.current())
+        Arc::new(move || {
+            choice
+                .current()
+                .map(|microphone| microphone.microphone_device_id)
+        })
     }
 }
 
-/// The names of the inputs the system lists.
-#[tauri::command]
-pub fn microphone_inputs() -> Vec<String> {
-    input_device_names()
+/// An input as the page sees it. The id is what is chosen; the name is shown.
+#[derive(Serialize)]
+pub struct MicrophoneInput {
+    pub microphone_device_id: String,
+    pub microphone_name: String,
 }
 
-/// The chosen input's name; empty is the system default.
+/// The inputs the system lists.
 #[tauri::command]
-pub fn microphone_chosen(app: AppHandle) -> String {
+pub fn microphone_inputs() -> Vec<MicrophoneInput> {
+    input_devices()
+        .into_iter()
+        .map(|device| MicrophoneInput {
+            microphone_device_id: device.microphone_device_id,
+            microphone_name: device.microphone_name,
+        })
+        .collect()
+}
+
+/// The chosen input; none is the system default.
+#[tauri::command]
+pub fn microphone_chosen(app: AppHandle) -> Option<MicrophoneInput> {
     app.try_state::<MicrophoneChoice>()
         .and_then(|choice| choice.current())
-        .unwrap_or_default()
+        .map(|microphone| MicrophoneInput {
+            microphone_device_id: microphone.microphone_device_id,
+            microphone_name: microphone.microphone_name,
+        })
 }
 
-/// Choose an input by name. An empty name is the system default. Without a
+/// Choose an input by its id. An empty id is the system default. Without a
 /// voice (the fake core) nothing happens.
 #[tauri::command]
-pub fn microphone_choose(app: AppHandle, microphone_name: String) -> Result<(), String> {
+pub fn microphone_choose(
+    app: AppHandle,
+    microphone_device_id: String,
+    microphone_name: String,
+) -> Result<(), String> {
     let Some(choice) = app.try_state::<MicrophoneChoice>() else {
         return Ok(());
     };
@@ -62,9 +114,14 @@ pub fn microphone_choose(app: AppHandle, microphone_name: String) -> Result<(), 
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_millis() as i64);
         store
-            .choose_microphone(&microphone_name, Timestamp(now_ms))
+            .choose_microphone(&microphone_device_id, &microphone_name, Timestamp(now_ms))
             .map_err(|error| error.to_string())?;
     }
-    choice.set((!microphone_name.is_empty()).then_some(microphone_name));
+    choice.change(
+        (!microphone_device_id.is_empty()).then_some(StoredMicrophone {
+            microphone_device_id,
+            microphone_name,
+        }),
+    );
     Ok(())
 }
