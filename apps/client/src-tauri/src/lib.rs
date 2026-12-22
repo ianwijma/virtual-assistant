@@ -10,6 +10,7 @@ mod clipboard_contents;
 #[cfg(desktop)]
 mod clipboard_sources;
 mod clipboard_watch;
+mod closed_cards;
 mod device_clipboard;
 mod device_copy;
 mod device_list_writes;
@@ -643,6 +644,8 @@ pub fn run() {
         enrolment::enrolment_recorder_pause,
         enrolment::enrolment_recorder_cancel,
         enrolment::enrolment_recorder_finish,
+        closed_cards::card_closed,
+        closed_cards::card_close,
         microphone::microphone_inputs,
         microphone::microphone_chosen,
         microphone::microphone_choose,
@@ -664,7 +667,9 @@ pub fn run() {
         enrolment::enrolment_recorder_start,
         enrolment::enrolment_recorder_pause,
         enrolment::enrolment_recorder_cancel,
-        enrolment::enrolment_recorder_finish
+        enrolment::enrolment_recorder_finish,
+        closed_cards::card_closed,
+        closed_cards::card_close
     ]);
     builder
         .run(tauri::generate_context!())
