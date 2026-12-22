@@ -19,8 +19,7 @@ mod device_lists;
 mod device_timer_writes;
 #[cfg(desktop)]
 mod discovery;
-// The enrolment recorder is used by both apps; the phone wires it in its own part.
-#[cfg_attr(not(desktop), allow(dead_code))]
+// The enrolment recorder's commands and events: the same on both apps.
 mod enrolment;
 #[cfg(debug_assertions)]
 mod fake_core;
@@ -232,6 +231,17 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         core.clone(),
         tauri::async_runtime::handle().inner().clone(),
     );
+    // The enrolment screens record takes from the phone's voice service, with
+    // the same commands and events as the desktop.
+    #[cfg(target_os = "android")]
+    {
+        heem_bridge::android_voice::set_enrolment_events(enrolment::emit_events(
+            app.handle().clone(),
+        ));
+        app.manage(enrolment::EnrolmentLink(Arc::new(
+            heem_bridge::android_voice::enrolment_command,
+        )));
+    }
     let bridge = Bridge::new(core.clone());
     let ui = bridge.ui();
     // After a sync changed the timers, the page reads them again.
@@ -663,7 +673,11 @@ pub fn run() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         heem_bridge::tauri::bridge_send,
         heem_bridge::tauri::bridge_ready,
-        heem_bridge::tauri::bridge_closed
+        heem_bridge::tauri::bridge_closed,
+        enrolment::enrolment_recorder_start,
+        enrolment::enrolment_recorder_pause,
+        enrolment::enrolment_recorder_cancel,
+        enrolment::enrolment_recorder_finish
     ]);
     builder
         .run(tauri::generate_context!())
