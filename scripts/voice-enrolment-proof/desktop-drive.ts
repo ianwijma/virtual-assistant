@@ -500,12 +500,7 @@ async function switchTo(which: Which) {
 const xdotool = (...args: string[]) =>
   spawnSync("xdotool", args, { encoding: "utf8" });
 const launcherMapped = () => {
-  const found = xdotool(
-    "search",
-    "--onlyvisible",
-    "--name",
-    "^Heem launcher$",
-  );
+  const found = xdotool("search", "--onlyvisible", "--name", "^Heem launcher$");
   return found.status === 0 && found.stdout.trim() !== "";
 };
 

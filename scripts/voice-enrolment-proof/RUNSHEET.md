@@ -279,6 +279,27 @@ Same run, after a new wake word was recorded (the run does that between (b) and
 | `drive-clauses.txt` | `(c) the same voice is now a guest: ok (guest)` | yes |
 | `room-after-delete.txt`, `...-decisions.txt` | `speaker.guest`, row `unrecognised_as_guest` (or `unrecognised_refused` if guests are off: write which) | yes |
 
+### Leaving "Your voice" during a recording (decision 1965)
+
+Part of the same run, after (c). For each way out the sheet "Stop recording?"
+must show, with the recording still behind it. Pictures: `after/desktop-leave-*`.
+
+| Way | Picture |
+|---|---|
+| Esc | `leave-back-sheet` |
+| The row Listening | `leave-row-sheet` |
+| The group Sound | `leave-group-sheet` |
+| The search box | `leave-search-sheet` |
+| The launcher, an area | `leave-launcher-sheet`, `leave-launcher-after-stop` |
+| The notification card list | `leave-cards-sheet`, `leave-cards-after-stop` |
+
+**Pass:** all six sheets show, Keep recording goes on recording, Stop goes on to
+the destination. The launcher needs `xdotool` and a window manager.
+
+Where a real Ollama holds port 11434, run `in-namespace.sh` in place of
+`desktop-proof.sh`. While issue #622 is open, add `PROOF_WINDOW_WIDTH=740`: at
+the normal width the page has no room. The results are in `RESULT.md`.
+
 ### (d) Phone on the emulator
 
 ```

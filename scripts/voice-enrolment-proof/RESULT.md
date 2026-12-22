@@ -1,0 +1,155 @@
+# Result: proof of "Voice enrolment screens"
+
+Run on pop-os (Pop!_OS 22.04, X11), 23 December 2026. App and server: the
+branch `t3/voice-enrolment-proof`, which holds `t3/voice-enrolment-11-phone` at
+a5983c65. No product code was changed.
+
+## 1. The four points
+
+| Point | Result |
+|---|---|
+| (a) records, `enrolment.done` | **Pass, but only in a 740 px wide window**. At 1280 the page is 0 px wide (#622) |
+| (b) recognised in a request | **Pass** |
+| (c) a guest after the delete | **Pass** |
+| (d) the phone on the emulator | **Not run**, the owner's choice: AMD SVM is off in the BIOS, so there is no KVM |
+
+(a), (b) and (c) passed in three full runs in a row. The command:
+
+```
+HEEM_VOICE_MODELS=... HEEM_VOICE_RECORDINGS=... \
+PROOF_WAKE_PHRASE="hey nova" PROOF_WAKE_OTHER_SPELLING="the last two days" \
+PROOF_WINDOW_WIDTH=740 bash scripts/voice-enrolment-proof/in-namespace.sh
+```
+
+It exits 1, for the layout clause alone. The lines of the last run:
+
+```
+the page Your voice has room beside the groups: failed (Error: the page has no room: {"page":0,"groups":1280,"window":1280})
+(a) the person records the sentences and the wake word: ok (10 takes)
+(a) the server answered enrolment.done: ok (enrolment.done on the page, 10 recordings and a voiceprint on the server)
+(b) the same voice is recognised in a request: ok (recognised a9cc5b57f713ff336da6d7fbe171786b)
+(b) another voice is a guest (negative control): ok (guest)
+only the new wake word is recorded: ok (15 recordings: the old 10 kept, 5 of the new wake word added)
+(c) the person deletes their voice: ok (recordings, voiceprint and recorded_voices are empty)
+(c) the same voice is now a guest: ok (guest)
+```
+
+What the server sent the room, and its table `summoning_decisions`:
+
+```
+(b) voice A   speaker.recognised {"chip":1,"person":"a9cc5b57...","has_photo":false}   row 4   speaker_recognised
+(b) voice B   speaker.guest {}                                                        row 10  unrecognised_as_guest
+(c) voice A   speaker.guest {}                                                        row 21  unrecognised_as_guest
+(c) tables    voice_recordings 0, voiceprints 0, recorded_voices 0
+```
+
+### Leaving "Your voice" during a recording (decision 1965)
+
+| Way (desktop, 740 px) | Sheet shows | Then |
+|---|---|---|
+| Esc | pass | Keep recording: stays, new level events |
+| The row Listening | pass | the same |
+| The group Sound | pass | the same |
+| The search box | pass | the same |
+| The launcher, area Lists | pass | Keep recording stays. Stop goes on to Lists |
+| The card list | pass | Stop ends the recording and opens the list |
+
+- While the sheet shows, the recording screen stays behind it, but the
+  microphone take is halted (`useEnrolment.ts`: `!phase.confirmStop`). Keep
+  recording starts that take again.
+- Keep recording was not pressed on the card list's sheet.
+- Not run: the phone's ways (back link, system back, card list).
+
+## 2. The quiet between clips (decision 1947)
+
+| Measure | Value | Gate |
+|---|---|---|
+| Level the app reported before each of 15 clips | max -120.0 dBFS | under -50: pass |
+| Takes that ended by themselves | 15 of 15, none cut at the limit | pass |
+| Take event before the quiet was over | 1.3 to 1.7 s | pass |
+
+**This does not prove the gate in a real room.** The source is digital silence,
+and the two clips checked (`ew3`, `es0`) also end in 0.5 s of pure digital
+silence. The owner's raw recording, before it was cut (one file of 49 s, frames
+of 20 ms measured as the recorder does it):
+
+| Raw recording | Value |
+|---|---|
+| Quietest 5 % of frames | -56 dBFS |
+| Quietest 25 % of frames | -53 dBFS |
+| Half of all frames, speech included | under -50.5 dBFS |
+| Stretches of 650 ms under -50 dBFS | 10 |
+
+So that room is only 3 to 6 dB under the gate. With a little more noise a take
+would run to its limit. One recording from one microphone, so a hint and not a
+measurement of the app. It is a point for the owner under decision 1947.
+
+## 3. Pictures
+
+In `scripts/voice-enrolment-proof/result-pictures/`: `before/` (develop at
+796ff383) and `after/`, from the real app. The app follows the dark scheme here.
+
+| Place | Before | After |
+|---|---|---|
+| Set-up, device pane | `desktop-01-device-pane` | `desktop-01-device-pane` (6 dots) |
+| Set-up, voice step | does not exist | `desktop-02-setup-step` |
+| Assistant area | `desktop-03-assistant-area` | `desktop-03-assistant-area-card-first`, `desktop-14-...-new-wake-word` (740 px) |
+| Settings, Voice group, 1280 px (#622) | `desktop-04-settings-voice-group` | `desktop-04-settings-voice-group` |
+| Your voice, 1280 px (#622: out of view) | does not exist | `desktop-05-your-voice-at-normal-width` |
+| Your voice, 740 px (#622) | does not exist | `desktop-05-your-voice-start` to `desktop-18-deleted` |
+| The leave sheets, 740 px (#622) | does not exist | `desktop-leave-*` |
+
+- Everything after `desktop-05-your-voice-at-normal-width` is a 740 px window.
+- **Missing:** every `phone-*` picture, before and after, of the settings, the
+  set-up, the assistant area and "microphone not allowed".
+- The demo gave 44 pictures, of which 22 in the phone layout. They are a
+  browser with sample data, neither the app nor the emulator, and are not
+  committed. `demo-shots.ts` makes them again.
+- `11-sending` was not caught: the page finished at once.
+
+## 4. Product findings
+
+1. **#622, blocks (a) at a normal width.** `SettingsView.tsx:414` uses
+   `md:w-64`, which the token theme has no size for. Also on develop.
+2. **The area Lists covers the navigation rail at 740 px.** Its title bar and
+   rows start at the window's left edge, over the icons. Seen in both runs that
+   got there: `desktop-leave-launcher-after-stop`. The cause was not looked for.
+3. **The hint names a wake phrase that may not exist.** The assistant area says
+   `Tap or say "Hey Heem"` while the assistant wakes on "hey nova".
+   `AssistantScreen.tsx:64` and `OverviewScreen.tsx:166` build it from the name.
+4. **A stale comment:** `tauriEnrolment.ts` says "Not wired anywhere yet". It
+   is wired, and works.
+
+## 5. Script fixed
+
+| Script | What | Why |
+|---|---|---|
+| `in-namespace.sh` (new) | Runs the proof in its own network, with a private session bus | A real Ollama holds port 11434. It also keeps the app from changing the person's desktop |
+| `check-clips.sh` | The length limit counts only for takes; 3.9 s for a wake clip | It refused `request1`, `ow1` and a 3.6 s `ew3`, which are fine |
+| `proof-setup.ts` | `PROOF_WAKE_OTHER_SPELLING` | Voice B never says "hey nova" |
+| `desktop-proof.sh` | A window manager; Wayland variables unset | The launcher hides without the focus |
+| `desktop-drive.ts` | Text is matched without regard to capitals | "What it takes" is styled in capitals |
+| `desktop-drive.ts` | A clause for the page's width; `PROOF_WINDOW_WIDTH` | #622 |
+| `desktop-drive.ts` | Picture 07 only in the first recording; no spaces in file names | The second recording overwrote it |
+| `desktop-drive.ts` | The six leave ways | Decision 1965 |
+
+The first failures of (a) were the harness, not the app: as "root" of the
+namespace it could not read the lock state, so it kept the microphone closed.
+
+## 6. The clips
+
+- Voice A: the owner's set (`owner-set`), wake phrase "hey nova".
+- Voice B: LibriSpeech reader 1462. `orequest.wav` was in neither set, so `os3`
+  took its place. `ow1` does not say the wake phrase: the assistant got the
+  second spelling "the last two days", which `ow1` does say.
+- So voice B is a real other person, but from another microphone and room than
+  voice A. That makes it an easier control than the run sheet asks for.
+
+## 7. Never run
+
+- All of (d): the Android build, the emulator, Open settings, a revoked
+  microphone, the phone's ways out.
+- A real microphone, real room noise.
+- Recording inside the set-up (only "Not now"), "Record again", a second
+  assistant, a lost connection, a refused submit or delete.
+- The page "Your voice" at a normal desktop width (#622).
