@@ -124,6 +124,14 @@ export type SettingsViewProps = {
 const saveDockClear =
   "mr-[var(--safe-right,0px)] mb-[var(--safe-bottom,0px)] ml-[var(--safe-left,0px)]";
 
+/**
+ * The width of the groups column: the SideBar's (240 px roomy, 216 px
+ * compact), set as the same local variable. The token theme clears Tailwind's
+ * spacing scale, so a class such as `md:w-64` makes no style.
+ */
+const sideWidth =
+  "[--side-w:calc(var(--s-16)*4-var(--s-4))] in-[.compact]:[--side-w:calc(var(--s-16)*3+var(--s-6))]";
+
 /** Stands in for the listening commands where there are none (the phone). */
 const inertListeningApi: ListeningApi = {
   read: () => Promise.reject(new Error("Listening is not on this device.")),
@@ -411,7 +419,7 @@ export function SettingsView({
       {/* First column: the groups, with the search. */}
       <nav
         aria-label="Settings groups"
-        className="flex w-full flex-none flex-col gap-3 border-line border-b border-solid p-4 md:w-64 md:border-r md:border-b-0"
+        className={`flex w-full flex-none flex-col gap-3 border-line border-b border-solid p-4 md:w-(--side-w) md:border-r md:border-b-0 ${sideWidth}`}
       >
         <Search
           aria-label="Search settings"
