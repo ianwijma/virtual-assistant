@@ -44,16 +44,17 @@ object VoiceNotifications {
   // Rust numbers each change with its capture generation; the highest applied
   // so far wins and older ones that arrive late are ignored.
   private var appliedGeneration = 0uL
-  // The generation of the run that wants the microphone, 0 for none. Read by
-  // the service's threads to report a failure to that run.
-  @Volatile private var wantedRun = 0uL
+  // The generation of the run that wants the microphone, 0 for none. Main
+  // thread only, like the retiring of a service, so a service that is still
+  // serving is matched with the run it serves.
+  private var wantedRun = 0uL
   // The voice service was started for a run (not for listening), so the end
   // of the run stops it again. Main thread only.
   private var ownsService = false
 
-  // The voice service the current run relies on could not start, lost the
-  // microphone or ended: tell the run, so the screens hear it and the take does
-  // not wait for ever. Rust ignores a report of a run that is already over.
+  // Main thread, from a service that is not retired: it could not start or
+  // ended, so the run it serves is told, and the take does not wait for ever.
+  // Rust ignores a report of a run that is already over.
   fun enrolmentFailed(reason: String) {
     val run = wantedRun
     if (run != 0uL) voiceEnrolmentFailed(run, reason)
