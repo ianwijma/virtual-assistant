@@ -92,7 +92,7 @@ recent use weighs is settled while building. Suggestions that follow
 what the person is doing may come later.
 
 Installed applications are in this list too, with two differences
-(decision 1920). On a first start only actions are listed. An
+(decisions 1920 and 1923). On a first start only actions are listed. An
 application is listed before anything is typed once it has been started
 from the launcher at least once, and one use of an application counts as
 three quarters of a use of an action (on a tie the action comes first),

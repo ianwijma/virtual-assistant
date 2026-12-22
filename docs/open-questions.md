@@ -120,18 +120,6 @@ the owner.
    to it; they show as soon as the address is a referral address. With
    the plain address the two pull requests (#565, #566) may be merged.
    (from 3. Later) [licensing] [admin panel]
-6. In the package "Launcher: applications": what exactly does decision
-   1920 mean by applications counting "slightly less popular" than
-   actions?
-   Reading: an application is listed before anything is typed only once
-   it has been started at least once from the launcher; one use of an
-   application counts as three quarters of a use of an action; on a tie
-   the action comes first. This holds only before anything is typed;
-   search results keep their order. The use history covers 90 days, so
-   an application not started for 90 days leaves the opening list; that
-   fits ranking by popularity, and needs no new storage. Only a start
-   that worked counts as a use.
-   (from decision 1920) [desktop]
 
 ## 1. Now
 
