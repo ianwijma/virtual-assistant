@@ -41,6 +41,7 @@ use crate::enrolment::EnrolmentLink;
 use far_end::FarEnd;
 use heem_bridge::enrolment_run::{
     CaptureGeneration, EnrolmentCommand, EnrolmentEvents, EnrolmentRun, FailedReason,
+    MicrophoneWanted,
 };
 use outbox::{SharedOutbox, send_outgoing};
 use playback::{Command, PlaybackMachine};
@@ -295,17 +296,44 @@ async fn next_frame(microphone: &mut Option<Stream<'static, AudioFrame>>) -> Opt
     }
 }
 
-/// A recording run ended. The microphone closes when listening is off: the
-/// recorder opened it for itself. What it captured during the run and is still
-/// queued carries the run's capture generation, so it is never streamed.
-fn release_recorder_microphone(
+/// A recording run started or ended: the capture starts fresh. The stream
+/// with its queue, partial frame and resampler, and the echo canceller with
+/// the samples it holds, are dropped, so nothing captured on one side of the
+/// boundary is read on the other. The microphone opens again when `open`: for
+/// the run, or for listening after it. Listening has a short gap.
+async fn fresh_capture(
+    sound_in: &dyn SoundIn,
+    echo: EchoCancelling,
+    microphone: &mut Option<Stream<'static, AudioFrame>>,
+    canceller: &mut Option<EchoCanceller>,
+    open: bool,
+) -> Result<(), PortError> {
+    // The old stream goes first, so it lets go of the device.
+    *microphone = None;
+    *canceller = None;
+    if open {
+        let (stream, new) = open_microphone(sound_in, echo).await?;
+        *microphone = Some(stream);
+        *canceller = new;
+    }
+    Ok(())
+}
+
+/// A run ended (`change` is Some): a fresh capture, open again only for
+/// listening.
+async fn after_run(
+    change: Option<MicrophoneWanted>,
     listening_on: bool,
+    sound_in: &dyn SoundIn,
+    echo: EchoCancelling,
     microphone: &mut Option<Stream<'static, AudioFrame>>,
     canceller: &mut Option<EchoCanceller>,
 ) {
-    if !listening_on {
-        *microphone = None;
-        *canceller = None;
+    if change.is_none() {
+        return;
+    }
+    if let Err(error) = fresh_capture(sound_in, echo, microphone, canceller, listening_on).await {
+        eprintln!("heem: could not open the microphone: {error}");
     }
 }
 
@@ -461,9 +489,9 @@ async fn voice_loop(
                     None => frame,
                 };
                 // While the enrolment recorder runs it takes the sound and the
-                // wake word does not hear it. The microphone already dropped a
-                // frame stamped before the last run boundary, so what comes
-                // out is of the current capture generation.
+                // wake word does not hear it. Every run boundary starts a fresh
+                // stream and canceller, so what comes out is of the current
+                // capture generation.
                 if let Some(run) = enrolment.as_mut()
                     && !run.route(run.generation(), &cleaned)
                 {
@@ -513,8 +541,16 @@ async fn voice_loop(
                     && let Some(run) = enrolment.as_mut()
                     && run.muted()
                 {
-                    run.fail(FailedReason::MicrophoneNotAllowed);
-                    release_recorder_microphone(listening_on, &mut microphone, &mut canceller);
+                    let change = run.fail(FailedReason::MicrophoneNotAllowed);
+                    after_run(
+                        change,
+                        listening_on,
+                        &*sound_in,
+                        echo,
+                        &mut microphone,
+                        &mut canceller,
+                    )
+                    .await;
                 }
             }
             Wake::Event(Some(Incoming::Enrolment(command))) => {
@@ -528,26 +564,41 @@ async fn voice_loop(
                             run.fail(FailedReason::MicrophoneNotAllowed);
                             continue;
                         }
-                        if microphone.is_none() {
-                            match open_microphone(&*sound_in, echo).await {
-                                Ok((stream, new)) => {
-                                    microphone = Some(stream);
-                                    canceller = new;
-                                }
-                                Err(error) => {
-                                    eprintln!("heem: could not open the microphone: {error}");
-                                    run.fail(FailedReason::of_error(&error));
-                                    continue;
-                                }
-                            }
+                        // A new take in a running run is no boundary.
+                        if run.start(kind).is_none() {
+                            continue;
                         }
-                        run.start(kind);
+                        // The run starts on a fresh capture.
+                        if let Err(error) =
+                            fresh_capture(&*sound_in, echo, &mut microphone, &mut canceller, true)
+                                .await
+                        {
+                            eprintln!("heem: could not open the microphone: {error}");
+                            let change = run.fail(FailedReason::of_error(&error));
+                            after_run(
+                                change,
+                                listening_on,
+                                &*sound_in,
+                                echo,
+                                &mut microphone,
+                                &mut canceller,
+                            )
+                            .await;
+                        }
                     }
                     EnrolmentCommand::Pause
                     | EnrolmentCommand::Cancel
                     | EnrolmentCommand::Finish => {
-                        run.end();
-                        release_recorder_microphone(listening_on, &mut microphone, &mut canceller);
+                        let change = run.end();
+                        after_run(
+                            change,
+                            listening_on,
+                            &*sound_in,
+                            echo,
+                            &mut microphone,
+                            &mut canceller,
+                        )
+                        .await;
                     }
                 }
             }
