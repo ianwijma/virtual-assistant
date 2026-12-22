@@ -10,6 +10,7 @@ use heem_core::ports::permission::{Action, Actor, Decision, Owner, Risk, Role as
 use heem_core::ports::sound::PlaybackPosition;
 use heem_core::settings::{SETTING_CHANGED, SettingChanged};
 use heem_core::sync::{Positions, SyncSession};
+use heem_modules::feedback::ReportKind;
 use heem_protocol::admin::SignInLink;
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::clipboard::{ClipboardSearch, ClipboardSendTargetsRead};
@@ -22,6 +23,7 @@ use heem_protocol::enrolment::{
     Delete as WireDelete, Done as WireDone, EnrolmentRefused as WireRefused,
     RecordingKind as WireRecordingKind, Submit as WireSubmit,
 };
+use heem_protocol::feedback::{FeedbackFiled, FeedbackKind, FileFeedback};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{AssistantId, DeviceId, ListId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
@@ -63,6 +65,7 @@ use crate::enrolment::{
     phrases_to_record, send_voice_state_to_connection, send_voice_state_to_person,
     wake_words_of_person,
 };
+use crate::feedback::{AppReport, FeedbackError};
 use crate::figures::assistants_and_figures_of_device;
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
@@ -613,6 +616,11 @@ impl Session {
                     self.on_clipboard_search(re, search);
                 }
             }
+            FileFeedback::TYPE => {
+                if let Some(Ok(feedback)) = envelope.decode::<FileFeedback>() {
+                    self.on_file_feedback(re, feedback);
+                }
+            }
             ClipboardSendTargetsRead::TYPE => self.on_clipboard_send_targets(re),
             ListsSendTargetsRead::TYPE => {
                 if let Some(Ok(read)) = envelope.decode::<ListsSendTargetsRead>() {
@@ -916,6 +924,46 @@ impl Session {
             Err(error) => {
                 tracing::warn!("a clipboard search failed: {error}");
                 self.deny(re, "the clipboard cannot be searched");
+            }
+        }
+    }
+
+    /// The device files a bug report or a suggestion. Guests may file one too.
+    fn on_file_feedback(&mut self, re: MessageId, feedback: FileFeedback) {
+        let Some(principal) = &self.principal else {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        };
+        let Ok(actor) = self
+            .state
+            .identity
+            .actor(&principal.device, principal.person.as_ref())
+        else {
+            self.deny(re, "the report cannot be filed");
+            return;
+        };
+        let report = AppReport {
+            kind: match feedback.kind {
+                FeedbackKind::BugReport => ReportKind::BugReport,
+                FeedbackKind::Suggestion => ReportKind::Suggestion,
+            },
+            words: feedback.words,
+            app_version: feedback.app_version,
+            platform: feedback.platform,
+            device_type: feedback.device_type,
+            app_log_lines: feedback.app_log_lines,
+        };
+        match self.state.feedback.file_from_app(&actor, report) {
+            Ok(report_key) => self.reply(
+                re,
+                &FeedbackFiled {
+                    report_key: report_key.0,
+                },
+            ),
+            Err(FeedbackError::NoWords) => self.deny(re, "the report has no words"),
+            Err(error) => {
+                tracing::warn!("a report from a device was not kept: {error}");
+                self.deny(re, "the report cannot be filed");
             }
         }
     }
