@@ -338,7 +338,9 @@ fn submit(
     recordings: Vec<EnrolmentRecording>,
     recorded_at: i64,
 ) -> tokio::task::JoinHandle<Result<Voiceprint, EnrolmentError>> {
-    let attempt = enrolment.begin_attempt(who).unwrap();
+    let attempt = enrolment
+        .begin_attempt(who, || Timestamp(recorded_at))
+        .unwrap();
     let enrolment = enrolment.clone();
     let who = who.clone();
     tokio::spawn(async move {
@@ -349,10 +351,41 @@ fn submit(
                 &wake_words(),
                 recordings,
                 EnrolmentRequirements::default(),
-                Timestamp(recorded_at),
             )
             .await
     })
+}
+
+#[tokio::test]
+async fn a_dropped_middle_waiter_does_not_let_the_next_one_overtake() {
+    use futures::FutureExt;
+
+    let (enrolment, _) = service();
+    let ana = person("ana");
+    let begin = || enrolment.begin_attempt(&ana, || Timestamp(1)).unwrap();
+    let (mut first, mut second, mut third) = (begin(), begin(), begin());
+    first.wait_for_turn().await;
+    assert!(second.wait_for_turn().now_or_never().is_none());
+
+    let mut third_turn = Box::pin(third.wait_for_turn());
+    assert!(third_turn.as_mut().now_or_never().is_none());
+    drop(second);
+    assert!(third_turn.as_mut().now_or_never().is_none());
+    drop(first);
+    third_turn.await;
+}
+
+#[tokio::test]
+async fn making_a_second_store_does_not_disturb_a_live_attempt() {
+    let database = Database::open_in_memory().unwrap();
+    let store = Arc::new(DatabaseVoiceStore::new(database.clone()));
+    let enrolment = Arc::new(Enrolment::new(store.clone(), Arc::new(FirstSampleMatcher)));
+    let ana = person("ana");
+    // The task does not run before the await, so the attempt is live meanwhile.
+    let live = submit(&enrolment, &ana, recordings_of(100, "heem", 5), 1);
+    let _second = DatabaseVoiceStore::new(database);
+    live.await.unwrap().unwrap();
+    assert_eq!(store.recordings(&ana).unwrap().len(), 10);
 }
 
 #[tokio::test]
@@ -415,8 +448,10 @@ fn attempt_rows_are_removed_when_the_attempt_ends_and_numbers_are_not_reused() {
     };
     let enrolment = Enrolment::new(store.clone(), Arc::new(FirstSampleMatcher));
     let ana = person("ana");
-    let first = enrolment.begin_attempt(&ana).unwrap();
-    let second = enrolment.begin_attempt(&ana).unwrap();
+    // No runtime here, so a dropped attempt removes its row in place.
+    let begin = || enrolment.begin_attempt(&ana, || Timestamp(1)).unwrap();
+    let first = begin();
+    let second = begin();
     assert_eq!(rows(), 2);
     let stale_number = first.number();
     // A delete makes both stale; ending them removes nothing more.
@@ -425,7 +460,7 @@ fn attempt_rows_are_removed_when_the_attempt_ends_and_numbers_are_not_reused() {
     drop(first);
     drop(second);
     // The next number is higher, so the stale one cannot pass for it.
-    let third = enrolment.begin_attempt(&ana).unwrap();
+    let third = begin();
     assert!(third.number() > stale_number + 1);
     assert_eq!(rows(), 1);
     drop(third);
@@ -433,9 +468,10 @@ fn attempt_rows_are_removed_when_the_attempt_ends_and_numbers_are_not_reused() {
     // Rows left by a run that stopped are cleared at start-up.
     let abandoned = store.begin_enrolment(&ana).unwrap();
     assert_eq!(rows(), 1);
-    let _restarted = DatabaseVoiceStore::new(database.clone());
+    let restarted = DatabaseVoiceStore::new(database.clone());
+    restarted.clear_abandoned_attempts_at_start_up();
     assert_eq!(rows(), 0);
-    assert!(_restarted.begin_enrolment(&ana).unwrap() > abandoned);
+    assert!(restarted.begin_enrolment(&ana).unwrap() > abandoned);
 }
 
 #[tokio::test]
@@ -443,7 +479,7 @@ async fn a_delete_received_after_a_submit_wins_even_if_the_submit_runs_later() {
     let (enrolment, store) = service();
     let ana = person("ana");
     // The submit is numbered on receipt, the delete comes next, then the task runs.
-    let attempt = enrolment.begin_attempt(&ana).unwrap();
+    let attempt = enrolment.begin_attempt(&ana, || Timestamp(1)).unwrap();
     enrolment.delete(&ana).unwrap();
     let result = enrolment
         .enrol_attempt(
@@ -452,7 +488,6 @@ async fn a_delete_received_after_a_submit_wins_even_if_the_submit_runs_later() {
             &wake_words(),
             recordings_of(100, "heem", 5),
             EnrolmentRequirements::default(),
-            Timestamp(1),
         )
         .await;
     assert_eq!(result, Err(EnrolmentError::Superseded));

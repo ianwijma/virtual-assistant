@@ -181,12 +181,17 @@ impl Enrolment {
 
     /// Number a submit or enrolment and put it last in its person's line, in the
     /// order it was received. Call it synchronously on receipt, before any task
-    /// is spawned, and give the attempt to [`Self::enrol_attempt`]. Dropping the
-    /// attempt, whatever happened to it, lets the next one of the person go.
-    pub fn begin_attempt(&self, person: &PersonId) -> Result<Attempt, EnrolmentError> {
+    /// is spawned, and give the attempt to [`Self::enrol_attempt`]. `now` gives
+    /// the time it was received, and is read in the same step as the number.
+    /// Dropping the attempt, whatever happened to it, gives up only its own place.
+    pub fn begin_attempt(
+        &self,
+        person: &PersonId,
+        now: impl FnOnce() -> Timestamp,
+    ) -> Result<Attempt, EnrolmentError> {
         self.store
             .enrolment_queue()
-            .begin(&self.store, person)
+            .begin(&self.store, person, now)
             .map_err(EnrolmentError::Store)
     }
 
@@ -199,16 +204,9 @@ impl Enrolment {
         requirements: EnrolmentRequirements,
         recorded_at: Timestamp,
     ) -> Result<Voiceprint, EnrolmentError> {
-        let attempt = self.begin_attempt(person)?;
-        self.enrol_attempt(
-            person,
-            attempt,
-            wake_words,
-            recordings,
-            requirements,
-            recorded_at,
-        )
-        .await
+        let attempt = self.begin_attempt(person, || recorded_at)?;
+        self.enrol_attempt(person, attempt, wake_words, recordings, requirements)
+            .await
     }
 
     /// Enrol a person under an attempt from [`Self::begin_attempt`]. Waits for
@@ -220,10 +218,10 @@ impl Enrolment {
     /// makes the voiceprint from all of it, and keeps both. Nothing left to use
     /// is refused. A refused submit, for any reason, leaves the kept voice and
     /// every other attempt as they are: only a delete supersedes earlier
-    /// attempts. `recorded_at` is the time the voice is recorded since when it was not
-    /// recorded before, or when the sent recordings cover every sentence and
-    /// every wake word (a full "Record again"). Not kept when the voice was
-    /// deleted meanwhile.
+    /// attempts. The time the attempt was received is the time the voice is
+    /// recorded since when it was not recorded before, or when the sent
+    /// recordings cover every sentence and every wake word (a full "Record
+    /// again"). Not kept when the voice was deleted meanwhile.
     pub async fn enrol_attempt(
         &self,
         person: &PersonId,
@@ -231,7 +229,6 @@ impl Enrolment {
         wake_words: &[String],
         mut recordings: Vec<EnrolmentRecording>,
         requirements: EnrolmentRequirements,
-        recorded_at: Timestamp,
     ) -> Result<Voiceprint, EnrolmentError> {
         recordings.retain(|sent| match sent.kind {
             RecordingKind::Sentence(index) => {
@@ -277,7 +274,7 @@ impl Enrolment {
                 based_on,
                 merged,
                 voiceprint.clone(),
-                recorded_at,
+                attempt.received_at(),
                 restarts_date,
             )
             .map_err(EnrolmentError::Store)?

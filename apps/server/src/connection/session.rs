@@ -845,7 +845,8 @@ impl Session {
         // Numbered now, in the order received, so a delete that arrives before the
         // task runs still supersedes this submit. It also takes this submit's place in
         // the person's line, so their submits are handled one at a time in this order.
-        let attempt = match enrolment.begin_attempt(&person) {
+        // The time is read in the same step, so it follows that order too.
+        let attempt = match enrolment.begin_attempt(&person, || self.state.clock.now()) {
             Ok(attempt) => attempt,
             Err(error) => {
                 tracing::warn!("an enrolment could not be numbered: {error}");
@@ -855,7 +856,6 @@ impl Session {
         };
         let commands = self.commands.clone();
         let id = self.ids.next();
-        let recorded_at = self.state.clock.now();
         let registry = self.state.connections.clone();
         let assistants = self.state.assistants.clone();
         let identity = self.state.identity.clone();
@@ -868,7 +868,6 @@ impl Session {
                     &wake_words,
                     recordings,
                     EnrolmentRequirements::default(),
-                    recorded_at,
                 )
                 .await;
             let envelope = match result {

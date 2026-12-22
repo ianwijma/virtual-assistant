@@ -46,7 +46,8 @@ pub trait VoiceStore: Send + Sync {
     /// makes every attempt before it stale; a refused or a saved attempt leaves
     /// the others alone.
     fn begin_enrolment(&self, person: &PersonId) -> Result<u64, PortError>;
-    /// The attempt is over, whatever the outcome: remove its row.
+    /// The attempt is over, whatever the outcome: remove its row. May run late,
+    /// after later attempts have begun or a delete has removed the row.
     fn finish_enrolment(&self, person: &PersonId, attempt: u64) -> Result<(), PortError>;
     /// The line of this store's enrolment submits, shared by every user of the store.
     fn enrolment_queue(&self) -> &EnrolmentQueue;
@@ -142,16 +143,25 @@ pub struct DatabaseVoiceStore {
 }
 
 impl DatabaseVoiceStore {
-    /// A store over the database. Attempts left over from a run that stopped
-    /// are cleared; their numbers are not reused.
+    /// A store over the database. It changes nothing there, so a second one may
+    /// be made at any time to read. Each has its own line of submits: every
+    /// submit goes through the one store of the server's state.
     pub fn new(db: Database) -> Self {
-        if let Err(error) = db.with(|conn| conn.execute("DELETE FROM voice_enrolment_attempts", []))
-        {
-            tracing::warn!("abandoned enrolment attempts could not be cleared: {error}");
-        }
         Self {
             db,
             queue: EnrolmentQueue::default(),
+        }
+    }
+
+    /// Clear the attempts left over from a run that stopped; their numbers are
+    /// not reused. Only for server start-up, before any submit is received: it
+    /// makes every live attempt stale. A failure is logged and does no harm.
+    pub fn clear_abandoned_attempts_at_start_up(&self) {
+        if let Err(error) = self
+            .db
+            .with(|conn| conn.execute("DELETE FROM voice_enrolment_attempts", []))
+        {
+            tracing::warn!("abandoned enrolment attempts could not be cleared: {error}");
         }
     }
 }

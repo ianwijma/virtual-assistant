@@ -291,8 +291,9 @@ Assumed, needing a build to confirm:
   other. Only a delete supersedes earlier submits: a submit received
   before a delete is not saved. Submits of different parts keep each
   other's recordings; the voiceprint is made from exactly the recordings
-  that are kept. A submit's number is kept only while it is handled, and
-  numbers are never reused. A recording of a sentence
+  that are kept. A submit's number is removed soon after it is handled,
+  or when the server next starts, and numbers are never reused. A submit
+  that ends early gives up only its own place. A recording of a sentence
   the server does not know is dropped, and a submit left with nothing is
   refused.
 - **A wake word that changes while a voice is being saved does not stop
@@ -331,7 +332,8 @@ what is recorded". Since when the voice is recorded is kept in the table
   them are still to record.
 - **It says since when the voice is recorded,** when it is. A full
   "Record again", a submit in which every part of the list is sent anew,
-  sets the date to that moment. Recordings of only an added wake word
+  sets the date to that moment: when the server received the submit,
+  read together with its number. Recordings of only an added wake word
   leave it as it is. Deleting the voice removes it (decision 1834).
 - **The server sends it when the person's app connects,** and again after
   a submit, a delete and a change of the wake words or of the assistants
