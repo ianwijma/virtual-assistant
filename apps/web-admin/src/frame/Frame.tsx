@@ -673,6 +673,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         ) : destination === "Speech" ? (
           <SpeechPage
             speechApi={assistants.apis.speechApi}
+            bridge={member ? undefined : bridge}
             onChangedChange={setPageChanged}
             saveRequest={saveRequest}
           />

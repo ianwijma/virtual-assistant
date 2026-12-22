@@ -120,14 +120,7 @@ the owner.
    to it; they show as soon as the address is a referral address. With
    the plain address the two pull requests (#565, #566) may be merged.
    (from 3. Later) [licensing] [admin panel]
-6. In the package "Models and notices": what does a Download on the
-   Speech page download? (Decision 1876 puts one on the missing voice and
-   one on speech to text, and does not say whether each downloads only its
-   own model.)
-   Reading: either control downloads every model that is missing, as in
-   the set-up, because `models.download` names no model.
-   (from decision 1876) [admin panel]
-7. In the package "Voice enrolment screens": what is the level of the
+6. In the package "Voice enrolment screens": what is the level of the
    enrolment recorder's loudness gate (decision 1945)? Speech starts when
    the sound rises above it and ends after 650 ms below it.
    Suggested answer: -50 dBFS, below the -40 dBFS of "very quiet"
