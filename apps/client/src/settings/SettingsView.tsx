@@ -236,7 +236,7 @@ export function SettingsView({
   useEffect(() => {
     if (!active || asking) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
       if (search) setSearch("");
       // The phone's page "Your voice" goes back to the Voice list first.
       else if (yourVoice?.app === "phone" && voicePage === "your_voice")
