@@ -120,52 +120,28 @@ the owner.
    to it; they show as soon as the address is a referral address. With
    the plain address the two pull requests (#565, #566) may be merged.
    (from 3. Later) [licensing] [admin panel]
-6. In the package "Voice enrolment screens": what is the level of the
-   enrolment recorder's loudness gate (decision 1945)? Speech starts when
-   the sound rises above it, and the recording ends once the sound has
-   been below it for 650 ms.
-   Suggested answer: -50 dBFS, below the -40 dBFS of "very quiet"
-   (decision 1941), so a quiet recording is still caught and named in the
-   list at the end. A fixed value in the recorder's code (decision 1946).
-   (from decision 1945) [speaker identification]
-7. In the package "Voice enrolment screens": how does the page "Your
-   voice" lead to screen 15 ("Juno has a new wake word")? The board says
-   it is reached "from the page of screen 14", but draws no row or button
-   for it.
-   Suggested answer: while a voice is recorded and a wake word is still
-   to record, the page "Your voice" shows screen 15 in place of screen 14.
-   Once that wake word is recorded, the page shows screen 14 again.
-   (from the voice enrolment screens build) [voice enrolment]
-8. In the package "Voice enrolment screens": what does screen 15 say when
-   more than one wake word is new? Only one new wake word is drawn ("Say
-   “Okay Juno” five times. About 15 seconds.").
-   Suggested answer: as decision 1944: the title names the assistant of
-   the first new wake word, the sentence names every new wake word ("Say
-   “Okay Juno” and “Hey Bo” five times each."), and the time is 15
-   seconds for each new wake word.
-   (from the voice enrolment screens build) [voice enrolment]
-9. In the package "Voice enrolment screens": is there a card in the
-   assistant's area for a new wake word? The board names "a card of
-   screen 3's kind" for it, but draws only the card for a voice that is
-   not recorded, which goes once a voice is recorded.
-   Suggested answer: not now. Only the page "Your voice" leads to screen
-   15; the card of screen 3 shows only while no voice is recorded.
-   (from the voice enrolment screens build) [voice enrolment]
-10. In the package "Voice enrolment screens": what does screen 10 say
-    when only one recording is very quiet? Only "2 recordings are very
-    quiet" is drawn.
-    Suggested answer: "1 recording is very quiet", with the same sentence
-    under it ("Send them anyway, or start again and speak a little closer
-    to the microphone.") and "The other 9 recordings are fine."
-    (from the voice enrolment screens build) [voice enrolment]
-11. In the package "Voice enrolment screens": what does screen 4 show for
-    the reason that is not drawn for an app: "microphone not found" on the
-    phone, or "not allowed" on the desktop? The board draws "not allowed"
-    for the phone and "not found" for the desktop only.
-    Suggested answer: each app shows the screen 4 drawn for it, whatever
-    the reason: the phone "Allow the microphone", the desktop "Connect a
-    microphone".
-    (from the voice enrolment screens build) [voice enrolment]
+6. In the package "Voice enrolment screens": does a wake word added after
+   the card "Juno has a new wake word" was closed bring the card back?
+   Suggested answer: yes. The closed card is kept per wake word: its
+   `card_name` is `voice_new_wake_word:` followed by the phrase (for
+   example `voice_new_wake_word:Okay Juno`), so a later new wake word
+   shows the card again. The card shows while a wake word to record has
+   no closed row.
+   (from decision 1950) [voice enrolment]
+7. In the package "Voice enrolment screens": what is the full wording of
+   the two screen 4 texts the board does not draw: no microphone found on
+   the phone, and not allowed on the desktop (which a locked computer
+   also gives)?
+   Suggested answer:
+   - Phone, no microphone found: banner "No microphone found." Title
+     "Connect a microphone". Text "Plug one in, then try again." Button
+     "Try again" (primary).
+   - Desktop, not allowed: banner "Juno cannot use the microphone."
+     Title "Allow the microphone". Text "Heem is not allowed to use the
+     microphone. Unlock the computer, or allow it in its settings, then
+     try again." The microphone picker, then "Try again" (primary). No
+     "Open settings": the desktop has no one place to allow it.
+   (from decision 1952) [voice enrolment]
 
 ## 1. Now
 

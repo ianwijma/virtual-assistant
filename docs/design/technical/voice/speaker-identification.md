@@ -358,7 +358,10 @@ screens.
   and "microphone not allowed" or "not found".
 - **A loudness gate on the device finds the speech** (decision 1945).
   Speech starts when the sound rises above the gate's level. It is Rust
-  shared by both apps, behind the same commands and events.
+  shared by both apps, behind the same commands and events. The gate's
+  level is -50 dBFS, a fixed value in the recorder's code (decision
+  1947). If the proof run with a real microphone shows that recordings do
+  not end, the measured level is put to the owner again.
 - **Each recording ends by itself** (decision 1941), as soon as the sound
   has been below the gate's level for 650 ms. It waits for speech as long
   as it takes. The limits count from
@@ -391,6 +394,3 @@ The defaults of the enrolment recorder are not; they are in
 
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
-- What is the level of the enrolment recorder's loudness gate?
-  Suggested answer: -50 dBFS, below the -40 dBFS of "very quiet", so a
-  quiet recording is still caught and named in the list at the end.

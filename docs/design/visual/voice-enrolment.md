@@ -28,6 +28,11 @@ The recording step in motion is on
 - **A small card in the assistant's area offers it** while no voice is
   recorded. A cross closes the card, and it does not come back on that
   device. The page in the settings stays.
+- **A card of the same kind offers a new wake word** (decision 1950),
+  while a voice is recorded and a wake word is still to record. Its title
+  is "Juno has a new wake word" (the assistant's name), with a microphone
+  icon, a small primary "Record" button that opens the page "Your voice"
+  (screen 15), and a cross that closes it, as the card of screen 3.
 
 ### Recording
 
@@ -48,6 +53,12 @@ The recording step in motion is on
   starts the whole recording again.
 - **Recordings that are too quiet are named at the end,** in a list,
   before anything is sent. The person starts again or sends them anyway.
+  When only one is very quiet, the title is "1 recording is very quiet",
+  with the same sentence under it and "The other 9 recordings are fine."
+  (decision 1951).
+- **When no microphone can be used, each app shows the text that fits
+  the reason** (decision 1952): "Allow the microphone" when the
+  microphone is not allowed, "Connect a microphone" when none is found.
 - **Leaving halfway asks first:** "Stop recording? Nothing is kept." The
   recordings are then thrown away.
 - **When the voice is not saved the page says why,** and Try again sends
@@ -68,6 +79,9 @@ The recording step in motion is on
   the page says so.
 - **A wake word that is added later is recorded alone:** its five
   recordings, and nothing else.
+- **While a wake word is still to record, the page shows screen 15** in
+  place of screen 14 (decision 1948). Once that wake word is recorded,
+  the page shows screen 14 again.
 - **Deleting asks one question,** in a sheet with Delete in the danger
   colour and Keep. No word is typed. The first page then says "Your voice
   is deleted."
@@ -82,6 +96,11 @@ The options that were weighed are on
   word in the list. The sentence names every wake word: "then say “Hey
   Juno” and “Hey Bo” five times each". The time adds 15 seconds for each
   further wake word.
+- **Screen 15 with several new wake words follows the same rule**
+  (decision 1949): the title names the assistant of the first new wake
+  word, the sentence names every new wake word ("Say “Okay Juno” and
+  “Hey Bo” five times each."), and the time is 15 seconds for each new
+  wake word.
 
 ### The microphone on the desktop
 
@@ -99,32 +118,28 @@ The options that were weighed are on
 - The app keeps that the card was closed in its own database, in the
   table `closed_cards`: a row for each card closed on the device, with
   `card_name` (the key, for example `voice_enrolment`) and `closed_at`.
+- The card "Juno has a new wake word" (decision 1950) has a row of its
+  own, with the `card_name` `voice_new_wake_word`.
 
 ## Open questions
 
-1. How does the page "Your voice" lead to screen 15 ("Juno has a new
-   wake word")? The board says it is reached "from the page of screen
-   14", but draws no row or button for it.
-   Suggested answer: while a voice is recorded and a wake word is still
-   to record, the page "Your voice" shows screen 15 in place of screen 14.
-   Once that wake word is recorded, the page shows screen 14 again.
-2. What does screen 15 say when more than one wake word is new? Only one
-   new wake word is drawn.
-   Suggested answer: as decision 1944: the title names the assistant of
-   the first new wake word, the sentence names every new wake word ("Say
-   “Okay Juno” and “Hey Bo” five times each."), and the time is 15
-   seconds for each new wake word.
-3. Is there a card in the assistant's area for a new wake word? The
-   board names "a card of screen 3's kind" for it, but draws only the
-   card for a voice that is not recorded.
-   Suggested answer: not now. Only the page "Your voice" leads to screen
-   15; the card of screen 3 shows only while no voice is recorded.
-4. What does screen 10 say when only one recording is very quiet? Only
-   "2 recordings are very quiet" is drawn.
-   Suggested answer: "1 recording is very quiet", with the same sentence
-   under it and "The other 9 recordings are fine."
-5. What does screen 4 show for the reason that is not drawn for an app:
-   "microphone not found" on the phone, or "not allowed" on the desktop?
-   Suggested answer: each app shows the screen 4 drawn for it, whatever
-   the reason: the phone "Allow the microphone", the desktop "Connect a
-   microphone".
+1. In the package "Voice enrolment screens": does a wake word added after
+   the card "Juno has a new wake word" was closed bring the card back?
+   Suggested answer: yes. The closed card is kept per wake word: its
+   `card_name` is `voice_new_wake_word:` followed by the phrase (for
+   example `voice_new_wake_word:Okay Juno`), so a later new wake word
+   shows the card again. The card shows while a wake word to record has
+   no closed row.
+2. In the package "Voice enrolment screens": what is the full wording of
+   the two screen 4 texts the board does not draw: no microphone found on
+   the phone, and not allowed on the desktop (which a locked computer
+   also gives)?
+   Suggested answer:
+   - Phone, no microphone found: banner "No microphone found." Title
+     "Connect a microphone". Text "Plug one in, then try again." Button
+     "Try again" (primary).
+   - Desktop, not allowed: banner "Juno cannot use the microphone."
+     Title "Allow the microphone". Text "Heem is not allowed to use the
+     microphone. Unlock the computer, or allow it in its settings, then
+     try again." The microphone picker, then "Try again" (primary). No
+     "Open settings": the desktop has no one place to allow it.
