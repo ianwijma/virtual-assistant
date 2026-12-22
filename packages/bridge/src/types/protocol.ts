@@ -3733,6 +3733,16 @@ lists: Array<HouseholdList>, };
 
 export type DeviceListsChanged = Record<string, never>;
 
+export type DeviceEnrolmentRead = Record<string, never>;
+
+export type DeviceEnrolment = { 
+/**
+ * Absent until a state has arrived.
+ */
+state?: EnrolmentState, };
+
+export type DeviceEnrolmentChanged = Record<string, never>;
+
 export type DeviceListCreate = { 
 /**
  * The name of the new list.
@@ -4899,6 +4909,9 @@ export type Messages = {
   "device_copy.lists_read": DeviceListsRead,
   "device_copy.lists": DeviceLists,
   "device_copy.lists_changed": DeviceListsChanged,
+  "device_copy.enrolment_read": DeviceEnrolmentRead,
+  "device_copy.enrolment": DeviceEnrolment,
+  "device_copy.enrolment_changed": DeviceEnrolmentChanged,
   "device_copy.list_create": DeviceListCreate,
   "device_copy.list_rename": DeviceListRename,
   "device_copy.list_kind_change": DeviceListKindChange,

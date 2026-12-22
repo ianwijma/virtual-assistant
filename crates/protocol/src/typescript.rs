@@ -456,6 +456,9 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DeviceListsRead>();
     o.message::<device_copy::DeviceLists>();
     o.message::<device_copy::DeviceListsChanged>();
+    o.message::<device_copy::DeviceEnrolmentRead>();
+    o.message::<device_copy::DeviceEnrolment>();
+    o.message::<device_copy::DeviceEnrolmentChanged>();
     o.message::<device_copy::DeviceListCreate>();
     o.message::<device_copy::DeviceListRename>();
     o.message::<device_copy::DeviceListKindChange>();

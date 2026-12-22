@@ -7,6 +7,7 @@ mod closed_cards;
 mod delivered_notifications;
 mod figure_packages;
 mod held_screen_layouts;
+pub mod installed_applications;
 pub mod launcher_action_uses;
 pub mod lists;
 mod person_photos;

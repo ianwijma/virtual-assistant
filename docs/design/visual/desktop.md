@@ -35,6 +35,11 @@ Status: agreed.
   running now is on top, such as a timer. Under it are all the actions
   there are, ordered by how often they are used. Suggestions that follow
   what the person is doing may come later.
+- **Applications are in that list once they have been started from the
+  launcher,** a little lower than actions used as often (decision 1920).
+  Each application row shows the application's own icon, in the list and
+  in search results alike, and the default application icon when it has
+  none that can be found (decision 1921).
 - **Talking to the assistant is an action like any other.** It is chosen
   from the list, and a person can give it a shortcut, as for any action.
   The "Talk" row has no key of its own at first. Until the compact chat

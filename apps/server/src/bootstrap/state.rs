@@ -350,6 +350,7 @@ impl AppState {
             config.data_dir.clone(),
         ));
         let models = Arc::new(Models::new(
+            database.clone(),
             models_dir(&config.data_dir),
             connections.clone(),
         ));
