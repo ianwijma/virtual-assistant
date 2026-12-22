@@ -152,4 +152,65 @@ namespace it could not read the lock state, so it kept the microphone closed.
 - A real microphone, real room noise.
 - Recording inside the set-up (only "Not now"), "Record again", a second
   assistant, a lost connection, a refused submit or delete.
-- The page "Your voice" at a normal desktop width (#622).
+- The page "Your voice" at a normal desktop width (#622). Done in the second
+  run, below.
+
+# Second run: the fixed stack (#622)
+
+23 December 2026, the same machine and clips. `t3/voice-enrolment-11-phone` at
+0fca6ab6 is merged into the proof branch (b751d510). No product code was changed.
+
+**Result: pass.** Both runs exit 0, with every clause ok.
+
+| Check | 1280 px | 740 px |
+|---|---|---|
+| Groups column | **240 px** (first run: 1280) | 740 px, stacked |
+| Page "Your voice" | **770 px** (first run: 0) | 740 px, stacked |
+| Start | in view, a click lands on it | below the fold; after scrolling a click lands on it |
+| (a) `enrolment.done`, 10 recordings, 1 voiceprint | pass | pass |
+| (b) recognised; the other voice is a guest | pass | pass |
+| (c) a guest after the delete | pass | pass |
+| The six leave ways | pass | pass |
+| 15 takes end by themselves; quiet before them | pass; max -120.0 dBFS | pass; max -120.0 dBFS |
+
+The app runs in the roomy density, so 240 px is the right width. The compact
+density (216 px) was not run.
+
+```
+PROOF_WINDOW_WIDTH=1280 (then 740) bash scripts/voice-enrolment-proof/in-namespace.sh
+
+1280: the page Your voice has room beside the groups: ok ({"page":770,"groups":240,"window":1280,"compact":false})
+1280: Start is on the page and takes a click: ok ({"page":770,"groups":240,"window":1280,"compact":false,"start":{"scrolled":true,"unscrolled":true}})
+1280: (a) the server answered enrolment.done: ok (enrolment.done on the page, 10 recordings and a voiceprint on the server)
+1280: (b) the same voice is recognised in a request: ok (recognised 05b73873787f3e7fcea781155a7095f5)
+1280: (b) another voice is a guest (negative control): ok (guest)
+1280: (c) the same voice is now a guest: ok (guest)
+740:  Start is on the page and takes a click: ok ({"page":740,"groups":740,"window":740,"compact":false,"start":{"scrolled":true,"unscrolled":false}})
+740:  (a) the server answered enrolment.done: ok (enrolment.done on the page, 10 recordings and a voiceprint on the server)
+740:  (b) the same voice is recognised in a request: ok (recognised 0e0f7433447e6ac1d3bb39b58e2c38af)
+740:  (b) another voice is a guest (negative control): ok (guest)
+740:  (c) the same voice is now a guest: ok (guest)
+```
+
+**Pictures**, in `result-pictures/second-run/`: the six that were asked for, and
+`your-voice-start-740.png`. The two "before" pictures are one and the same: the
+first run's picture of develop at 796ff383. Develop was not built again, because
+its settings folder, tokens and UI package have not changed since.
+
+**Product findings**
+
+- No new ones. #622 is fixed.
+- Still there: Lists covers the navigation rail at 740 px (at 1280 it is fine),
+  and the hint "Hey Heem" built from the assistant's name.
+
+**Script fixed**
+
+| Script | What | Why |
+|---|---|---|
+| `in-namespace.sh` | Builds the server before it enters the namespace | A first build downloads espeak-ng, and the namespace has no network. The first try stopped there |
+| `desktop-drive.ts` | The width clause also wants 240 px, or 216 px compact | The pass rule of #622 |
+| `desktop-drive.ts` | A clause that Start can be hit by a click | The same |
+| `desktop-drive.ts` | The `enrolment.done` clause counts the voiceprint | It said "and a voiceprint" but counted only the recordings. In the first run the table did hold one |
+
+**Not run:** the phone, (d), which is issue #625; the compact density; a real
+microphone and real room noise.

@@ -26,6 +26,9 @@ if [ -z "${WINDOW_MANAGER:-}" ] && [ -x "$DRIVERS/wm/usr/bin/openbox" ]; then
   export WINDOW_MANAGER_LIBS="$DRIVERS/wm/usr/lib/x86_64-linux-gnu"
   export WINDOW_MANAGER_DATA="$DRIVERS/wm/usr/share" # its theme, without which it quits
 fi
+# Built out here: a first build downloads sources, which the namespace cannot.
+(cd "$here/../.." && cargo build -p heem-server)
+
 # Back to the person's own user id inside: D-Bus refuses "root" of a namespace,
 # and an app that cannot read the lock state keeps the microphone closed. The
 # screen of the person's session must stay unlocked during the run. A session

@@ -297,8 +297,8 @@ must show, with the recording still behind it. Pictures: `after/desktop-leave-*`
 the destination. The launcher needs `xdotool` and a window manager.
 
 Where a real Ollama holds port 11434, run `in-namespace.sh` in place of
-`desktop-proof.sh`. While issue #622 is open, add `PROOF_WINDOW_WIDTH=740`: at
-the normal width the page has no room. The results are in `RESULT.md`.
+`desktop-proof.sh`. `PROOF_WINDOW_WIDTH=740` runs it in a narrow window, where
+the settings' columns stand under each other. The results are in `RESULT.md`.
 
 ### (d) Phone on the emulator
 
