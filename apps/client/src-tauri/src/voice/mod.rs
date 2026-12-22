@@ -22,8 +22,8 @@ use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures::{FutureExt, StreamExt};
 use futures_timer::Delay;
 use heem_bridge::relay::{RelayCore, SessionEvent, SessionId};
-use heem_core::ports::Stream;
 use heem_core::ports::sound::{SoundIn, SoundOut};
+use heem_core::ports::{PortError, Stream};
 use heem_protocol::Envelope;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::voice::{DeviceState, Played, VoiceState};
@@ -37,7 +37,12 @@ mod playback;
 #[cfg(test)]
 pub(crate) mod tests;
 
+use crate::enrolment::EnrolmentLink;
 use far_end::FarEnd;
+use heem_bridge::enrolment_run::{
+    CaptureGeneration, EnrolmentCommand, EnrolmentEvents, EnrolmentRun, FailedReason,
+    MicrophoneWanted,
+};
 use outbox::{SharedOutbox, send_outgoing};
 use playback::{Command, PlaybackMachine};
 
@@ -90,6 +95,11 @@ enum Incoming {
     Session(SessionEvent),
     /// The microphone is switched on or off.
     Listening(bool),
+    /// The computer is known to be unlocked (true) or not (false). Sent
+    /// apart from `Listening`, which stays off when nobody asked for listening.
+    Unlocked(bool),
+    /// The enrolment screens ask the recorder for something.
+    Enrolment(EnrolmentCommand),
 }
 
 /// Switches the microphone on and off. Listening starts off. The listening
@@ -104,6 +114,20 @@ impl ListeningSwitch {
     /// is captured and nothing is sent. The speaker is not touched.
     pub fn set(&self, on: bool) {
         let _ = self.incoming.unbounded_send(Incoming::Listening(on));
+    }
+
+    /// Tell whether the computer is known to be unlocked. A recording is
+    /// cancelled at a lock and refused until unlocked.
+    pub fn set_unlocked(&self, unlocked: bool) {
+        let _ = self.incoming.unbounded_send(Incoming::Unlocked(unlocked));
+    }
+
+    /// The control the enrolment screens use, for the same voice.
+    pub fn enrolment(&self) -> EnrolmentLink {
+        let incoming = self.incoming.clone();
+        EnrolmentLink(Arc::new(move |command| {
+            let _ = incoming.unbounded_send(Incoming::Enrolment(command));
+        }))
     }
 }
 
@@ -148,6 +172,10 @@ pub struct DesktopVoice {
     echo: EchoCancelling,
     incoming: UnboundedReceiver<Incoming>,
     heard_watcher: Option<HeardWatcher>,
+    enrolment: Option<EnrolmentEvents>,
+    /// The number the microphone stamps its frames with; the enrolment
+    /// recorder raises it at each run start and end.
+    capture_generation: CaptureGeneration,
 }
 
 /// A voice for this microphone and speaker, and the inbox the connection
@@ -169,6 +197,8 @@ pub fn desktop_voice(
             echo,
             incoming,
             heard_watcher: None,
+            enrolment: None,
+            capture_generation: CaptureGeneration::default(),
         },
     )
 }
@@ -207,6 +237,26 @@ impl DesktopVoice {
         }
     }
 
+    /// Let the enrolment screens record takes from the microphone: `events`
+    /// hears the levels, the takes and the failures.
+    pub fn with_enrolment(self, events: EnrolmentEvents) -> Self {
+        Self {
+            enrolment: Some(events),
+            ..self
+        }
+    }
+
+    /// The capture generation the microphone stamps its frames with (see
+    /// `DeviceSoundIn::with_capture_generation`). The recorder raises it at
+    /// each run start and end, and the microphone drops what was captured
+    /// before.
+    pub fn with_capture_generation(self, capture_generation: CaptureGeneration) -> Self {
+        Self {
+            capture_generation,
+            ..self
+        }
+    }
+
     /// Stream the microphone and play the speech until the microphone ends.
     /// The microphone is open only while listening is on, which it is not
     /// at the start. The speaker is on its own clock: how much of the speech
@@ -218,6 +268,8 @@ impl DesktopVoice {
             echo,
             incoming,
             heard_watcher,
+            enrolment,
+            capture_generation,
         } = self;
         let outbox = Arc::new(SharedOutbox::default());
         let voice = std::pin::pin!(voice_loop(
@@ -226,7 +278,9 @@ impl DesktopVoice {
             echo,
             incoming,
             outbox.clone(),
-            heard_watcher
+            heard_watcher,
+            enrolment
+                .map(|events| EnrolmentRun::with_capture_generation(events, capture_generation)),
         ));
         let sender = std::pin::pin!(send_outgoing(&outbox, &*link));
         // The sender never ends by itself: the voice ending ends both.
@@ -239,6 +293,47 @@ async fn next_frame(microphone: &mut Option<Stream<'static, AudioFrame>>) -> Opt
     match microphone {
         Some(stream) => stream.next().await,
         None => std::future::pending().await,
+    }
+}
+
+/// A recording run started or ended: the capture starts fresh. The stream
+/// with its queue, partial frame and resampler, and the echo canceller with
+/// the samples it holds, are dropped, so nothing captured on one side of the
+/// boundary is read on the other. The microphone opens again when `open`: for
+/// the run, or for listening after it. Listening has a short gap.
+async fn fresh_capture(
+    sound_in: &dyn SoundIn,
+    echo: EchoCancelling,
+    microphone: &mut Option<Stream<'static, AudioFrame>>,
+    canceller: &mut Option<EchoCanceller>,
+    open: bool,
+) -> Result<(), PortError> {
+    // The old stream goes first, so it lets go of the device.
+    *microphone = None;
+    *canceller = None;
+    if open {
+        let (stream, new) = open_microphone(sound_in, echo).await?;
+        *microphone = Some(stream);
+        *canceller = new;
+    }
+    Ok(())
+}
+
+/// A run ended (`change` is Some): a fresh capture, open again only for
+/// listening.
+async fn after_run(
+    change: Option<MicrophoneWanted>,
+    listening_on: bool,
+    sound_in: &dyn SoundIn,
+    echo: EchoCancelling,
+    microphone: &mut Option<Stream<'static, AudioFrame>>,
+    canceller: &mut Option<EchoCanceller>,
+) {
+    if change.is_none() {
+        return;
+    }
+    if let Err(error) = fresh_capture(sound_in, echo, microphone, canceller, listening_on).await {
+        eprintln!("heem: could not open the microphone: {error}");
     }
 }
 
@@ -329,6 +424,17 @@ impl Speech {
     }
 }
 
+/// Open the microphone, with the echo canceller that goes with it.
+async fn open_microphone(
+    sound_in: &dyn SoundIn,
+    echo: EchoCancelling,
+) -> Result<(Stream<'static, AudioFrame>, Option<EchoCanceller>), PortError> {
+    let stream = sound_in.open().await?;
+    let canceller = new_canceller(echo)
+        .map_err(|error| PortError::other(format!("could not start echo cancelling: {error}")))?;
+    Ok((stream, canceller))
+}
+
 async fn voice_loop(
     sound_in: Arc<dyn SoundIn>,
     sound_out: Arc<dyn SoundOut>,
@@ -336,9 +442,15 @@ async fn voice_loop(
     incoming: UnboundedReceiver<Incoming>,
     outbox: Arc<SharedOutbox>,
     heard_watcher: Option<HeardWatcher>,
+    mut enrolment: Option<EnrolmentRun>,
 ) {
     let mut microphone: Option<Stream<'static, AudioFrame>> = None;
     let mut canceller: Option<EchoCanceller> = None;
+    // Whether listening is on. The enrolment recorder may hold the
+    // microphone open while it is off.
+    let mut listening_on = false;
+    // Whether the computer is known to be unlocked. A recording needs it.
+    let mut unlocked = false;
     let mut incoming = incoming.fuse();
     let mut tick = Delay::new(TICK);
     let mut speech = Speech {
@@ -360,6 +472,11 @@ async fn voice_loop(
             Wake::Frame(None) => {
                 microphone = None;
                 canceller = None;
+                if let Some(run) = enrolment.as_mut()
+                    && run.muted()
+                {
+                    run.fail(FailedReason::MicrophoneNotFound);
+                }
             }
             Wake::Frame(Some(frame)) => {
                 let heard = speech.sound_out.position().samples_played;
@@ -371,6 +488,15 @@ async fn voice_loop(
                     }
                     None => frame,
                 };
+                // While the enrolment recorder runs it takes the sound and the
+                // wake word does not hear it. Every run boundary starts a fresh
+                // stream and canceller, so what comes out is of the current
+                // capture generation.
+                if let Some(run) = enrolment.as_mut()
+                    && !run.route(run.generation(), &cleaned)
+                {
+                    continue;
+                }
                 speech.outbox.push_mic(encode_frame(&cleaned));
             }
             Wake::Tick => {
@@ -387,21 +513,94 @@ async fn voice_loop(
             // Listening only switches the microphone. The speech is not
             // touched.
             Wake::Event(Some(Incoming::Listening(true))) => {
+                listening_on = true;
                 if microphone.is_some() {
                     continue;
                 }
-                match (sound_in.open().await, new_canceller(echo)) {
-                    (Ok(stream), Ok(new)) => {
+                match open_microphone(&*sound_in, echo).await {
+                    Ok((stream, new)) => {
                         microphone = Some(stream);
                         canceller = new;
                     }
-                    (Err(error), _) => eprintln!("heem: could not open the microphone: {error}"),
-                    (_, Err(error)) => eprintln!("heem: could not start echo cancelling: {error}"),
+                    Err(error) => eprintln!("heem: could not open the microphone: {error}"),
                 }
             }
             Wake::Event(Some(Incoming::Listening(false))) => {
-                microphone = None;
-                canceller = None;
+                listening_on = false;
+                // A running enrolment keeps the microphone until it ends.
+                if !enrolment.as_ref().is_some_and(|run| run.muted()) {
+                    microphone = None;
+                    canceller = None;
+                }
+            }
+            Wake::Event(Some(Incoming::Unlocked(now_unlocked))) => {
+                unlocked = now_unlocked;
+                // Locking the computer cancels a recording, also when listening
+                // is off and no `Listening` event follows.
+                if !unlocked
+                    && let Some(run) = enrolment.as_mut()
+                    && run.muted()
+                {
+                    let change = run.fail(FailedReason::MicrophoneNotAllowed);
+                    after_run(
+                        change,
+                        listening_on,
+                        &*sound_in,
+                        echo,
+                        &mut microphone,
+                        &mut canceller,
+                    )
+                    .await;
+                }
+            }
+            Wake::Event(Some(Incoming::Enrolment(command))) => {
+                let Some(run) = enrolment.as_mut() else {
+                    continue;
+                };
+                match command {
+                    EnrolmentCommand::Start(kind) => {
+                        // Not before the computer is known to be unlocked.
+                        if !unlocked {
+                            run.fail(FailedReason::MicrophoneNotAllowed);
+                            continue;
+                        }
+                        // A new take in a running run is no boundary.
+                        if run.start(kind).is_none() {
+                            continue;
+                        }
+                        // The run starts on a fresh capture.
+                        if let Err(error) =
+                            fresh_capture(&*sound_in, echo, &mut microphone, &mut canceller, true)
+                                .await
+                        {
+                            eprintln!("heem: could not open the microphone: {error}");
+                            let change = run.fail(FailedReason::of_error(&error));
+                            after_run(
+                                change,
+                                listening_on,
+                                &*sound_in,
+                                echo,
+                                &mut microphone,
+                                &mut canceller,
+                            )
+                            .await;
+                        }
+                    }
+                    EnrolmentCommand::Pause
+                    | EnrolmentCommand::Cancel
+                    | EnrolmentCommand::Finish => {
+                        let change = run.end();
+                        after_run(
+                            change,
+                            listening_on,
+                            &*sound_in,
+                            echo,
+                            &mut microphone,
+                            &mut canceller,
+                        )
+                        .await;
+                    }
+                }
             }
             Wake::Event(Some(Incoming::Speech(bytes))) => {
                 // A frame of the wrong size is not played, but the answer has

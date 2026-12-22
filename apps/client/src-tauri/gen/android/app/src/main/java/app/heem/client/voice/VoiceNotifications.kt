@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import uniffi.heem_bridge.VoiceListener
 import uniffi.heem_bridge.voiceDeliveryWritten
+import uniffi.heem_bridge.voiceEnrolmentFailed
 import uniffi.heem_bridge.voiceListen
 import uniffi.heem_bridge.voiceNotificationShown
 import uniffi.heem_bridge.voiceReceiptsAgain
@@ -38,6 +39,59 @@ object VoiceNotifications {
   private const val TAG = "HeemNotifications"
 
   private val mainHandler = Handler(Looper.getMainLooper())
+
+  // The enrolment recorder's microphone state, applied on the main thread only.
+  // Rust numbers each change with its capture generation; the highest applied
+  // so far wins and older ones that arrive late are ignored.
+  private var appliedGeneration = 0uL
+  // The generation of the run that wants the microphone, 0 for none. Main
+  // thread only.
+  private var wantedRun = 0uL
+  // The voice service was started for a run (not for listening), so the end
+  // of the run stops it again. Main thread only.
+  private var ownsService = false
+
+  // Main thread. A service ended that served run `run`, but its recorder was
+  // never made for it: when the run still wants the microphone, capture for
+  // it again instead of failing it.
+  fun captureAgain(application: Context, run: ULong) {
+    if (run == wantedRun) serveRun(application, run)
+  }
+
+  // Main thread. Bring the service in line with the newest state Rust told.
+  private fun applyMicrophoneWanted(application: Context, generation: ULong, wanted: Boolean) {
+    if (generation <= appliedGeneration) return
+    appliedGeneration = generation
+    wantedRun = if (wanted) generation else 0uL
+    if (!wanted) {
+      if (ownsService) {
+        ownsService = false
+        VoiceService.stopForEnrolment(application)
+      }
+      return
+    }
+    serveRun(application, generation)
+  }
+
+  // Main thread. A service that runs (or is starting) and is not being
+  // stopped serves the run, whoever started it; otherwise one is started.
+  private fun serveRun(application: Context, run: ULong) {
+    if (VoiceService.serve(run)) return
+    ownsService = false
+    if (ActivityCompat.checkSelfPermission(application, Manifest.permission.RECORD_AUDIO) !=
+      PackageManager.PERMISSION_GRANTED
+    ) {
+      voiceEnrolmentFailed(run, "microphone_not_allowed")
+      return
+    }
+    try {
+      VoiceService.start(application, run)
+      ownsService = true
+    } catch (error: RuntimeException) {
+      Log.e(TAG, "could not start the voice service for the enrolment", error)
+      voiceEnrolmentFailed(run, "microphone_not_found")
+    }
+  }
 
   fun install(context: Context) {
     val application = context.applicationContext
@@ -76,6 +130,13 @@ object VoiceNotifications {
 
     override fun voiceSessionEnded() {
       VoiceService.active?.sessionEnded()
+    }
+
+    // A run of the enrolment recorder started (`wanted`) or ended. The calls
+    // may cross between threads: all are applied on the main thread, newest
+    // generation wins, so a late start of an ended run starts nothing.
+    override fun enrolmentMicrophoneWanted(generation: ULong, wanted: Boolean) {
+      mainHandler.post { applyMicrophoneWanted(application, generation, wanted) }
     }
 
     override fun connectionChanged(connected: Boolean) {

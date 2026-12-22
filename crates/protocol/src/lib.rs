@@ -14,6 +14,7 @@ pub mod email;
 pub mod enrolment;
 mod envelope;
 pub mod favourites;
+pub mod feedback;
 pub mod figure;
 pub mod figure_files;
 pub mod glance;

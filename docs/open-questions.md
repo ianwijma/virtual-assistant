@@ -120,16 +120,6 @@ the owner.
    to it; they show as soon as the address is a referral address. With
    the plain address the two pull requests (#565, #566) may be merged.
    (from 3. Later) [licensing] [admin panel]
-6. In the package "Voice enrolment screens": what happens to a running
-   recording on the page "Your voice" when the person leaves the
-   settings from outside the page: from the launcher, with the app's
-   own back button, or by opening the list of notification cards?
-   Leaving within the settings (the back link, Esc, another row or
-   group) first asks "Stop recording?" (screen 9).
-   Suggested answer: the recording stops at once, without the "Stop
-   recording?" sheet; nothing is kept, as after Stop. The sheet is only
-   shown when the person leaves from within the settings.
-   (from the review of the voice enrolment screens) [voice enrolment]
 
 ## 1. Now
 

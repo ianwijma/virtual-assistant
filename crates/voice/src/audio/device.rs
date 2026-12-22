@@ -4,12 +4,13 @@
 //! its own, which ends when the stream is no longer wanted.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
+use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use heem_core::ports::sound::{PlaybackPosition, SoundIn, SoundOut};
 use heem_core::ports::{PortError, Stream, boxed};
@@ -17,31 +18,65 @@ use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
 
 use super::{LinearResampler, f32_to_i16};
 
+/// A refused access is `Refused`, a missing device is `NotFound`, anything
+/// else is `Unavailable`. The enrolment recorder tells the person which.
 fn device_error(error: cpal::Error) -> PortError {
-    PortError::unavailable(format!("sound device: {error}"))
+    let message = format!("sound device: {error}");
+    match error.kind() {
+        cpal::ErrorKind::PermissionDenied => PortError::refused(message),
+        cpal::ErrorKind::DeviceNotAvailable => PortError::not_found(message),
+        _ => PortError::unavailable(message),
+    }
 }
 
 /// How often a stream thread looks whether it should end.
 const POLL: Duration = Duration::from_millis(50);
 
+/// The capture generation: a number its owner raises at every boundary after
+/// which sound from before must not be used (the enrolment recorder's run
+/// start and end). The microphone only reads it.
+pub type CaptureGeneration = Arc<AtomicU64>;
+
+/// A frame and the capture generation its samples arrived under.
+type Stamped = (u64, AudioFrame);
+
 /// The default microphone, as mono 16 kHz frames.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct DeviceSoundIn;
+///
+/// Each frame is stamped in the capture callback with the capture generation
+/// its samples arrived under. At a change the callback drops the partial frame,
+/// the resampler's carry and the buffer that spans the change, so no frame
+/// holds sound from both sides of a boundary. The stream drops a frame whose
+/// stamp is not the current generation when it is read, so a frame from before
+/// a boundary never comes out after it.
+#[derive(Clone, Debug, Default)]
+pub struct DeviceSoundIn {
+    capture_generation: CaptureGeneration,
+}
 
 impl DeviceSoundIn {
     /// A microphone on the default input device.
     pub fn new() -> Self {
-        Self
+        Self::default()
+    }
+
+    /// Stamp the frames with `generation`, which its owner raises at each
+    /// boundary.
+    pub fn with_capture_generation(mut self, generation: CaptureGeneration) -> Self {
+        self.capture_generation = generation;
+        self
     }
 }
 
 #[async_trait::async_trait]
 impl SoundIn for DeviceSoundIn {
     async fn open(&self) -> Result<Stream<'static, AudioFrame>, PortError> {
-        let (frames_tx, frames_rx) = unbounded::<AudioFrame>();
+        let (frames_tx, frames_rx) = unbounded::<Stamped>();
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(), PortError>>();
+        let stamp = self.capture_generation.clone();
         std::thread::spawn(move || {
-            let stream = match build_input(frames_tx.clone()) {
+            // Set by the stream's error callback when the device is gone.
+            let failed = Arc::new(AtomicBool::new(false));
+            let stream = match build_input(frames_tx.clone(), stamp, failed.clone()) {
                 Ok(stream) => {
                     let _ = ready_tx.send(Ok(()));
                     stream
@@ -51,7 +86,9 @@ impl SoundIn for DeviceSoundIn {
                     return;
                 }
             };
-            while !frames_tx.is_closed() {
+            // A failed stream ends the frames, so the voice hears that the
+            // microphone is gone (and a recording run fails).
+            while !frames_tx.is_closed() && !failed.load(Ordering::Relaxed) {
                 std::thread::sleep(POLL);
             }
             drop(stream);
@@ -60,18 +97,30 @@ impl SoundIn for DeviceSoundIn {
         ready_rx
             .recv()
             .map_err(|_| PortError::unavailable("sound device thread ended"))??;
-        Ok(boxed(frames_rx))
+        let current = self.capture_generation.clone();
+        Ok(boxed(frames_rx.filter_map(move |(captured_in, frame)| {
+            let fresh = captured_in == current.load(Ordering::Acquire);
+            std::future::ready(fresh.then_some(frame))
+        })))
     }
 }
 
-fn build_input(frames_tx: UnboundedSender<AudioFrame>) -> Result<cpal::Stream, PortError> {
+fn build_input(
+    frames_tx: UnboundedSender<Stamped>,
+    capture_generation: CaptureGeneration,
+    failed: Arc<AtomicBool>,
+) -> Result<cpal::Stream, PortError> {
     let device = cpal::default_host()
         .default_input_device()
-        .ok_or_else(|| PortError::unavailable("no microphone"))?;
+        .ok_or_else(|| PortError::not_found("no microphone"))?;
     let supported = device.default_input_config().map_err(device_error)?;
     match supported.sample_format() {
-        SampleFormat::F32 => input_stream::<f32>(&device, &supported, frames_tx),
-        SampleFormat::I16 => input_stream::<i16>(&device, &supported, frames_tx),
+        SampleFormat::F32 => {
+            input_stream::<f32>(&device, &supported, frames_tx, capture_generation, failed)
+        }
+        SampleFormat::I16 => {
+            input_stream::<i16>(&device, &supported, frames_tx, capture_generation, failed)
+        }
         other => Err(PortError::unavailable(format!(
             "microphone sample format {other:?} is not supported"
         ))),
@@ -81,19 +130,40 @@ fn build_input(frames_tx: UnboundedSender<AudioFrame>) -> Result<cpal::Stream, P
 fn input_stream<T>(
     device: &cpal::Device,
     supported: &cpal::SupportedStreamConfig,
-    frames_tx: UnboundedSender<AudioFrame>,
+    frames_tx: UnboundedSender<Stamped>,
+    capture_generation: CaptureGeneration,
+    failed: Arc<AtomicBool>,
 ) -> Result<cpal::Stream, PortError>
 where
     T: SizedSample,
     f32: FromSample<T>,
 {
     let channels = usize::from(supported.channels());
-    let mut resampler = LinearResampler::new(supported.sample_rate(), SAMPLE_RATE);
+    let device_rate = supported.sample_rate();
+    let mut resampler = LinearResampler::new(device_rate, SAMPLE_RATE);
     let mut pending: Vec<i16> = Vec::new();
+    let mut stamped = capture_generation.load(Ordering::Acquire);
+    // When the last boundary was seen: a buffer captured before it may still
+    // come (the host queues some) and is dropped.
+    let mut boundary: Option<cpal::StreamInstant> = None;
     let stream = device
         .build_input_stream::<T, _, _>(
             supported.config(),
-            move |interleaved: &[T], _| {
+            move |interleaved: &[T], info: &cpal::InputCallbackInfo| {
+                let timestamp = info.timestamp();
+                let generation = capture_generation.load(Ordering::Acquire);
+                if generation != stamped {
+                    // A boundary: nothing from before it goes into a frame
+                    // after it, and this buffer may hold sound from both sides.
+                    stamped = generation;
+                    boundary = Some(timestamp.callback);
+                    pending.clear();
+                    resampler = LinearResampler::new(device_rate, SAMPLE_RATE);
+                    return;
+                }
+                if boundary.is_some_and(|seen| timestamp.capture < seen) {
+                    return;
+                }
                 let mono: Vec<f32> = interleaved
                     .chunks(channels)
                     .map(|group| {
@@ -103,10 +173,21 @@ where
                 pending.extend(f32_to_i16(&resampler.push(&mono)));
                 while pending.len() >= FRAME_SAMPLES {
                     let samples: Vec<i16> = pending.drain(..FRAME_SAMPLES).collect();
-                    let _ = frames_tx.unbounded_send(AudioFrame { samples });
+                    let _ = frames_tx.unbounded_send((stamped, AudioFrame { samples }));
                 }
             },
-            |error| eprintln!("microphone error: {error}"),
+            move |error| {
+                eprintln!("microphone error: {error}");
+                // The device is gone or the stream must be rebuilt.
+                if matches!(
+                    error.kind(),
+                    cpal::ErrorKind::DeviceNotAvailable
+                        | cpal::ErrorKind::StreamInvalidated
+                        | cpal::ErrorKind::HostUnavailable
+                ) {
+                    failed.store(true, Ordering::Relaxed);
+                }
+            },
             None,
         )
         .map_err(device_error)?;

@@ -4687,6 +4687,38 @@ export type ModelsDownload = Record<string, never>;
 
 export type ModelsStates = { models: Array<ModelState>, };
 
+export type FileFeedback = { 
+/**
+ * A bug report or a suggestion.
+ */
+kind: FeedbackKind, 
+/**
+ * What the person wrote. Never changed later.
+ */
+words: string, 
+/**
+ * The version of the app.
+ */
+app_version: string, 
+/**
+ * For example `linux`, `android`.
+ */
+platform: string, 
+/**
+ * For example `Phone`, `Desktop`.
+ */
+device_type: string, 
+/**
+ * The app's own recent log lines, oldest first.
+ */
+app_log_lines: Array<string>, };
+
+export type FeedbackFiled = { 
+/**
+ * The key of the kept report.
+ */
+report_key: string, };
+
 /** The body of every message, by its `type`. */
 export type Messages = {
   "session.hello": Hello,
@@ -4975,4 +5007,6 @@ export type Messages = {
   "models.list": ModelsList,
   "models.download": ModelsDownload,
   "models.states": ModelsStates,
+  "feedback.file": FileFeedback,
+  "feedback.filed": FeedbackFiled,
 };

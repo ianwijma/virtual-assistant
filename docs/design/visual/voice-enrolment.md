@@ -31,7 +31,7 @@ The recording step in motion is on
 - **Start in the set-up records there.** The dots on top stay, and the
   app opens after it. The recording shows the same screens as "Your
   voice", with the desktop's microphone picker and the phone's "Open
-  settings" (decision 1960). Stop or leaving a recording returns to the
+  settings" (decision 1964). Stop or leaving a recording returns to the
   voice step (screen 2), where the person can start again or choose "Not
   now" (decision 1959).
 - **A small card in the assistant's area offers it** while no voice is
@@ -79,7 +79,13 @@ The recording step in motion is on
     "Try again" (primary). There is no "Open settings": the desktop has
     no one place to allow it.
 - **Leaving halfway asks first:** "Stop recording? Nothing is kept." The
-  recordings are then thrown away.
+  recordings are then thrown away. Every way out of a running recording
+  asks (decision 1965): within the settings, and also leaving the
+  settings from the launcher, with the app's own back button or the
+  phone's system back, and by opening the list of notification cards.
+  After Stop the person goes on to where they were going; Keep recording
+  stays on the page. Only what cannot ask ends a recording without it:
+  the window closing, a page reload and a lock of the desktop.
 - **"Saving your voice" waits 30 seconds for the server's answer,** then
   shows "Your voice was not saved" for a lost connection (screen 13a)
   (decision 1956). The value is fixed in the screens' code.
@@ -155,11 +161,4 @@ The options that were weighed are on
 
 ## Open questions
 
-1. What happens to a running recording on the page "Your voice" when
-   the person leaves the settings from outside the page: from the
-   launcher, with the app's own back button, or by opening the list of
-   notification cards? Leaving within the settings (the back link, Esc,
-   another row or group) first asks "Stop recording?" (screen 9).
-   Suggested answer: the recording stops at once, without the "Stop
-   recording?" sheet; nothing is kept, as after Stop. The sheet is only
-   shown when the person leaves from within the settings.
+None at the moment.
