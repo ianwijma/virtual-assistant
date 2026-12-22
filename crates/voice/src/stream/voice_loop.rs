@@ -8,12 +8,14 @@ use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech};
 use heem_core::ports::{Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::push_to_talk::PushToTalkChange;
 
 use super::assistant::{AnswerOutcome, VoiceAssistant};
 use super::clauses::ClauseSplitter;
 use super::cut::{SpokenClause, heard_text};
 use super::gate::SpeechGate;
 use super::interruption::{InterruptionEvent, InterruptionSettings, InterruptionTracker};
+use super::own_words::is_from_reply;
 use super::summon::{SummonCheck, SummonVerdict};
 use super::timeline::{RequestTimeline, TimelineStep};
 
@@ -31,6 +33,9 @@ pub enum LoopInput {
         /// the final truth about what was played.
         playback_stopped: bool,
     },
+    /// The push-to-talk key went down, was let go, or was cancelled. It comes in
+    /// the same queue as the microphone frames, so it is in order with them.
+    PushToTalk(PushToTalkChange),
     /// The connection is closed. The loop ends.
     Closed,
 }
@@ -185,7 +190,34 @@ enum Event {
     Stt(Option<SttEvent>),
     StopListener(Option<SttEvent>),
     Report(Option<LoopInput>),
+    ReleaseWaitOver,
     Input(Option<LoopInput>),
+}
+
+/// How long the loop waits for the last text after the key is let go: a hung
+/// recogniser cannot hang the device.
+const RELEASE_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// How long after a reply has ended its last sound may still start a turn: 500 ms at
+/// 20 ms a frame. Speech that starts later is the person's, also in the reply's words.
+const REPLY_TAIL_FRAMES: usize = 25;
+
+/// A held push-to-talk key, and what was said since it went down.
+struct Hold {
+    /// The texts of the turns heard so far. Pauses do not end the request.
+    texts: Vec<String>,
+    /// The frames of those turns, for the summon check.
+    utterance: Vec<AudioFrame>,
+    /// The clause that played at the press: from here on the reply's words can be heard.
+    first_clause: usize,
+    /// The text of an answer that ended by itself during the hold. Its last sound may
+    /// still be on its way through the recogniser.
+    ended_reply_text: String,
+    /// Microphone frames since that answer ended, to tell its last sound from speech
+    /// that began later.
+    frames_since_reply: usize,
+    /// Set at the release: the last text is awaited until this is over.
+    release_wait: Option<futures_timer::Delay>,
 }
 
 struct Runner {
@@ -225,6 +257,9 @@ struct Runner {
     /// When the interrupting request's speech started, heard while the voice
     /// was paused: it belongs to the next request's timeline.
     paused_speech_started_ms: Option<u64>,
+    /// The push-to-talk key is held. The normal recogniser hears every frame until
+    /// the release, in place of the stop listener and the interruption tracker.
+    held: Option<Hold>,
 }
 
 /// Frames kept from before the recogniser reports speech: 200 ms at 20 ms a frame.
@@ -301,6 +336,37 @@ async fn next_of<T>(slot: &mut Option<Stream<'static, T>>) -> Option<T> {
     }
 }
 
+/// The index of the clause the device is playing now.
+fn playing_clause_index(answer: &Answer) -> usize {
+    let played = answer.samples_played as usize;
+    answer
+        .spoken
+        .iter()
+        .position(|clause| played < clause.end)
+        .unwrap_or(answer.clause_texts.len().saturating_sub(1))
+}
+
+/// The next input, unless the loop waits for the last text of a released key. Then it
+/// is never ready, and the inputs wait in their queue, in order.
+async fn next_input(
+    inputs: &mut mpsc::Receiver<LoopInput>,
+    waiting_for_release: bool,
+) -> Option<LoopInput> {
+    if waiting_for_release {
+        std::future::pending().await
+    } else {
+        inputs.next().await
+    }
+}
+
+/// Ready when the wait for the last text of a released key is over.
+async fn release_wait_over(held: &mut Option<Hold>) {
+    match held.as_mut().and_then(|hold| hold.release_wait.as_mut()) {
+        Some(delay) => delay.await,
+        None => std::future::pending().await,
+    }
+}
+
 /// The next report, if the reports are still open. Never ready without one.
 async fn next_report(
     reports: &mut Option<mpsc::UnboundedReceiver<LoopInput>>,
@@ -333,6 +399,7 @@ impl Runner {
             held_request: None,
             timeline: RequestTimeline::new(),
             paused_speech_started_ms: None,
+            held: None,
         }
     }
 
@@ -347,20 +414,31 @@ impl Runner {
         loop {
             // The answer's own streams come before the inputs, so what is
             // ready is handled before the next frame. The reports come
-            // before the microphone.
+            // before the microphone. While the last text of a released key is
+            // awaited the inputs wait; everything else goes on.
+            let waiting_for_release = self
+                .held
+                .as_ref()
+                .is_some_and(|hold| hold.release_wait.is_some());
+            // The reports end only with the session: a closed one waits for no last text.
+            if waiting_for_release && reports.is_none() {
+                return self.on_closed().await;
+            }
             let event = select_biased! {
                 chunk = next_of(&mut self.chunks).fuse() => Event::Chunk(chunk),
                 piece = next_of(&mut self.pieces).fuse() => Event::Piece(piece),
                 stt = next_of(&mut self.stt_events).fuse() => Event::Stt(stt),
                 stop = next_of(&mut self.stop_events).fuse() => Event::StopListener(stop),
                 report = next_report(&mut reports).fuse() => Event::Report(report),
-                input = inputs.next() => Event::Input(input),
+                () = release_wait_over(&mut self.held).fuse() => Event::ReleaseWaitOver,
+                input = next_input(&mut inputs, waiting_for_release).fuse() => Event::Input(input),
             };
             match event {
                 Event::Chunk(chunk) => self.on_chunk(chunk).await?,
                 Event::Piece(piece) => self.on_piece(piece).await?,
                 Event::Stt(stt) => self.on_stt(stt).await?,
                 Event::StopListener(event) => self.on_stop_listener(event).await?,
+                Event::ReleaseWaitOver => self.conclude_hold().await?,
                 Event::Report(Some(input)) | Event::Input(Some(input)) => {
                     if self.on_input(input).await? {
                         return self.on_closed().await;
@@ -382,6 +460,9 @@ impl Runner {
                 position,
                 playback_stopped,
             } => self.on_played(position, playback_stopped).await?,
+            LoopInput::PushToTalk(PushToTalkChange::Pressed) => self.on_pressed().await?,
+            LoopInput::PushToTalk(PushToTalkChange::Released) => self.on_released().await?,
+            LoopInput::PushToTalk(PushToTalkChange::Cancelled) => self.on_cancelled().await?,
             LoopInput::Closed => return Ok(true),
         }
         Ok(false)
@@ -412,8 +493,12 @@ impl Runner {
         Ok(())
     }
 
-    /// A fresh stop listener. Whatever was open is dropped.
+    /// A fresh stop listener. Whatever was open is dropped. While the key is held the
+    /// normal recogniser listens in its place, so none is opened.
     async fn open_stop_listener(&mut self) {
+        if self.held.is_some() {
+            return;
+        }
         let (audio_tx, audio_rx) = mpsc::unbounded();
         let settings = self.config.stt_settings.clone();
         self.stop_events = self
@@ -455,15 +540,9 @@ impl Runner {
         let Some(answer) = &self.answer else {
             return false;
         };
-        let played = answer.samples_played as usize;
-        let index = answer
-            .spoken
-            .iter()
-            .position(|clause| played < clause.end)
-            .unwrap_or(answer.clause_texts.len().saturating_sub(1));
         answer
             .clause_texts
-            .get(index)
+            .get(playing_clause_index(answer))
             .is_some_and(|text| has_stop_word(text))
     }
 
@@ -513,6 +592,13 @@ impl Runner {
     }
 
     async fn on_microphone(&mut self, frame: AudioFrame) -> Flow {
+        // While the key is held every frame goes to the recogniser, in any phase: no
+        // gate, tracker, buffer or stop listener.
+        if let Some(hold) = &mut self.held {
+            hold.frames_since_reply += 1;
+            self.send_to_stt(frame);
+            return Ok(());
+        }
         match self.phase {
             LoopState::Listening => self.send_to_stt(frame),
             LoopState::Thinking => {}
@@ -674,6 +760,9 @@ impl Runner {
     }
 
     async fn on_stt(&mut self, event: Option<SttEvent>) -> Flow {
+        if self.held.is_some() {
+            return self.on_stt_held(event).await;
+        }
         let Some(event) = event else {
             self.stt_events = None;
             self.utterance.clear();
@@ -914,8 +1003,17 @@ impl Runner {
 
     async fn complete(&mut self) -> Flow {
         // The answer's streams are dropped before the assistant hears of it.
-        let answer_text = self
-            .cancel_answer()
+        let answer = self.cancel_answer();
+        // A held key may still hear the end of this reply's sound.
+        if let (Some(hold), Some(answer)) = (&mut self.held, &answer) {
+            hold.ended_reply_text = answer
+                .clause_texts
+                .get(hold.first_clause..)
+                .unwrap_or_default()
+                .join(" ");
+            hold.frames_since_reply = 0;
+        }
+        let answer_text = answer
             .map(|answer| answer.completed_text())
             .unwrap_or_default();
         self.mark(TimelineStep::Finished);
@@ -936,9 +1034,246 @@ impl Runner {
         self.buffer.clear();
         let timeline = std::mem::take(&mut self.timeline);
         self.emit(LoopOutput::RequestFinished(timeline)).await?;
+        if self.held.is_some() {
+            // The held key's recogniser goes on, and the device now listens for it. The
+            // summoner knows first: the state that follows says where the device is.
+            self.config
+                .summon_check
+                .on_push_to_talk_listening(self.cut_pending.is_some())
+                .await;
+            return self.set_phase(LoopState::Listening).await;
+        }
         self.set_phase(LoopState::Listening).await?;
         if open_new_stt {
             self.open_stt().await;
+        }
+        Ok(())
+    }
+
+    /// Whether the text is the reply's own sound, heard again through the microphone.
+    /// Only a held key tells: while an answer speaks, against the clauses played since
+    /// the press; with no answer, against the one that ended during the hold.
+    fn is_own_sound(&self, text: &str) -> bool {
+        let Some(hold) = &self.held else {
+            return false;
+        };
+        match &self.answer {
+            Some(answer) if self.phase == LoopState::Speaking => {
+                let playing = playing_clause_index(answer);
+                let reply = answer
+                    .clause_texts
+                    .get(hold.first_clause..=playing)
+                    .unwrap_or_default()
+                    .join(" ");
+                is_from_reply(text, &reply)
+            }
+            Some(_) => false,
+            None => is_from_reply(text, &hold.ended_reply_text),
+        }
+    }
+
+    /// The key went down: the normal recogniser is opened afresh and hears every frame
+    /// until the release. The press cuts nothing; the first words do.
+    async fn on_pressed(&mut self) -> Flow {
+        if self.held.is_some() || !self.config.summon_check.on_push_to_talk_pressed().await {
+            return Ok(());
+        }
+        self.close_stop_listener();
+        // A reply that is already paused stays paused.
+        if !self.tracker.is_paused() {
+            self.buffer.clear();
+            self.tracker = InterruptionTracker::new(self.config.interruption);
+        }
+        self.paused_speech_started_ms = None;
+        if self.phase == LoopState::Listening {
+            self.timeline = RequestTimeline::new();
+        }
+        let first_clause = match (&self.answer, self.phase) {
+            (Some(answer), LoopState::Speaking) => playing_clause_index(answer),
+            _ => 0,
+        };
+        self.held = Some(Hold {
+            texts: Vec::new(),
+            utterance: Vec::new(),
+            first_clause,
+            ended_reply_text: String::new(),
+            frames_since_reply: 0,
+            release_wait: None,
+        });
+        self.open_stt().await;
+        self.tell_listening().await
+    }
+
+    /// Have the device told where it is after the key moved the summoner. It goes the way
+    /// of the speech, so it never overtakes frames that are still on their way. A reply
+    /// that plays, or is thought about, goes on: then nothing is said.
+    async fn tell_listening(&mut self) -> Flow {
+        if self.phase == LoopState::Listening {
+            self.emit(LoopOutput::State(LoopState::Listening)).await?;
+        }
+        Ok(())
+    }
+
+    /// The key was let go: closing the recogniser's audio ends its turn, and the last
+    /// text is awaited, for a while, before the request is checked.
+    async fn on_released(&mut self) -> Flow {
+        if self.held.is_none() {
+            return Ok(());
+        }
+        self.stt_audio = None;
+        if self.stt_events.is_none() {
+            return self.conclude_hold().await;
+        }
+        if let Some(hold) = &mut self.held {
+            hold.release_wait = Some(futures_timer::Delay::new(RELEASE_WAIT));
+        }
+        Ok(())
+    }
+
+    /// The microphone closed for another reason: what was said is dropped.
+    async fn on_cancelled(&mut self) -> Flow {
+        if self.held.take().is_none() {
+            return Ok(());
+        }
+        self.end_hold_without_request(true).await
+    }
+
+    /// An event of the recogniser while the key is held. The turns of the hold are
+    /// kept, and nothing is checked until the release.
+    async fn on_stt_held(&mut self, event: Option<SttEvent>) -> Flow {
+        let Some(event) = event else {
+            self.stt_events = None;
+            // The released key waited for the last text.
+            if self
+                .held
+                .as_ref()
+                .is_some_and(|hold| hold.release_wait.is_some())
+            {
+                return self.conclude_hold().await;
+            }
+            return Ok(());
+        };
+        let words = match &event {
+            SttEvent::Interim { text }
+            | SttEvent::EarlyEndOfTurn { text }
+            | SttEvent::EndOfTurn { text } => !text.trim().is_empty() && !self.is_own_sound(text),
+            _ => false,
+        };
+        if words && self.phase != LoopState::Listening {
+            self.cut_answer_for_hold().await?;
+        }
+        match event {
+            SttEvent::SpeechStarted => {
+                self.utterance.speech_started();
+                if self.phase == LoopState::Listening {
+                    if let Some(hold) = &mut self.held
+                        && hold.frames_since_reply > REPLY_TAIL_FRAMES
+                    {
+                        hold.ended_reply_text.clear();
+                    }
+                    self.mark_once(TimelineStep::SpeechStarted);
+                } else {
+                    let now = self.config.clock.monotonic_ms();
+                    self.paused_speech_started_ms.get_or_insert(now);
+                }
+            }
+            SttEvent::EndOfTurn { text } if words => {
+                let frames = self.utterance.take();
+                if let Some(hold) = &mut self.held {
+                    hold.texts.push(text.trim().to_owned());
+                    let room = MAX_UTTERANCE_FRAMES.saturating_sub(hold.utterance.len());
+                    hold.utterance.extend(frames.into_iter().take(room));
+                }
+            }
+            SttEvent::EndOfTurn { .. } => {
+                self.utterance.clear();
+                if self.phase != LoopState::Listening {
+                    self.paused_speech_started_ms = None;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Words were heard over the answer or the thinking while the key is held: the
+    /// answer is cut, or the request being worked on is replaced.
+    async fn cut_answer_for_hold(&mut self) -> Flow {
+        // Before the cut, so the summoner listens when the answer's end arrives.
+        self.config
+            .summon_check
+            .on_push_to_talk_listening(true)
+            .await;
+        if self.held_request.take().is_some() {
+            // The answer cut earlier still waits for its stop report, which ends it.
+            return self.end_request(false).await;
+        }
+        if self.phase == LoopState::Speaking && !self.tracker.is_paused() && !self.stop_report_owed
+        {
+            self.emit(LoopOutput::StopSpeech).await?;
+            self.stop_report_owed = true;
+        }
+        self.interrupt().await
+    }
+
+    /// The hold is over and its last text is in: what was said is the request.
+    async fn conclude_hold(&mut self) -> Flow {
+        let Some(hold) = self.held.take() else {
+            return Ok(());
+        };
+        if hold.texts.is_empty() {
+            return self.end_hold_without_request(false).await;
+        }
+        let request = hold.texts.join(" ");
+        let summon_check = self.config.summon_check.clone();
+        summon_check
+            .on_push_to_talk_listening(self.cut_pending.is_some())
+            .await;
+        let verdict = summon_check.check(&request, &hold.utterance).await;
+        summon_check.on_push_to_talk_ended(false).await;
+        if let Some(at_ms) = self.paused_speech_started_ms.take()
+            && !self.timeline.contains(TimelineStep::SpeechStarted)
+        {
+            self.timeline.push(TimelineStep::SpeechStarted, at_ms);
+        }
+        match verdict {
+            SummonVerdict::ForAssistant { request_text } => self.start_answer(request_text).await,
+            SummonVerdict::NotForAssistant => {
+                // A lone "stop": nothing is shown, and a fresh recogniser waits.
+                self.timeline = RequestTimeline::new();
+                self.open_stt().await;
+                self.tell_listening().await
+            }
+        }
+    }
+
+    /// A hold that gave no request: the loop goes back to what it did before the press.
+    async fn end_hold_without_request(&mut self, cancelled: bool) -> Flow {
+        self.stt_audio = None;
+        self.stt_events = None;
+        self.utterance.clear();
+        self.paused_speech_started_ms = None;
+        self.config
+            .summon_check
+            .on_push_to_talk_ended(cancelled)
+            .await;
+        match self.phase {
+            LoopState::Listening => {
+                self.timeline = RequestTimeline::new();
+                self.open_stt().await;
+                self.tell_listening().await?;
+            }
+            LoopState::Thinking => {}
+            LoopState::Speaking => {
+                let was_paused = self.tracker.is_paused();
+                self.tracker = InterruptionTracker::new(self.config.interruption);
+                if was_paused {
+                    self.resume().await?;
+                } else if !self.held_resume {
+                    // A held resume opens the stop listener when it is carried out.
+                    self.open_stop_listener().await;
+                }
+            }
         }
         Ok(())
     }

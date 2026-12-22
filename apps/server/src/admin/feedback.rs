@@ -5,11 +5,11 @@ use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_modules::feedback::ReportKind;
 use heem_protocol::admin::{
-    AdminRefusedReason, FeedbackKind, FeedbackStatus, GithubTokenSaved, ListReports, ListedReport,
-    PreviewReport, RemoveReportAttachment, RemoveReportLogs, ReportEdited, ReportPreviewed,
-    ReportSent, ReportsListed, RestoreReportAttachment, RestoreReportLogs, SendReport,
-    SetGithubToken,
+    AdminRefusedReason, FeedbackStatus, GithubTokenSaved, ListReports, ListedReport, PreviewReport,
+    RemoveReportAttachment, RemoveReportLogs, ReportEdited, ReportPreviewed, ReportSent,
+    ReportsListed, RestoreReportAttachment, RestoreReportLogs, SendReport, SetGithubToken,
 };
+use heem_protocol::feedback::FeedbackKind;
 use heem_protocol::ids::Timestamp;
 use heem_protocol::{Envelope, MessageId};
 
@@ -159,7 +159,7 @@ impl Admin {
             FeedbackError::AlreadySent => (AdminRefusedReason::AlreadySent, None),
             FeedbackError::ReportChanged => (AdminRefusedReason::ReportChanged, None),
             FeedbackError::NoGitHubToken => (AdminRefusedReason::NoGitHubToken, None),
-            FeedbackError::Tracker(_) | FeedbackError::Store(_) => {
+            FeedbackError::NoWords | FeedbackError::Tracker(_) | FeedbackError::Store(_) => {
                 (AdminRefusedReason::ServiceFailed, Some(error.to_string()))
             }
         };

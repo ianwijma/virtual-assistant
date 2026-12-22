@@ -21,9 +21,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use super::ServerConfig;
 use super::approvals::{ApprovalReminders, ConversationApprovalTurns, NotificationApprovalItems};
 use super::device_control::RegistryDeviceCommands;
-use super::notifications::{
-    HouseholdCalendar, NoReportAttachments, RegistryDeviceSender, TableDirectory,
-};
+use super::notifications::{HouseholdCalendar, RegistryDeviceSender, TableDirectory};
 use super::speech::models_dir;
 use super::voice::{build_summoner, default_wake_sensitivity};
 use super::voice_session::VoiceWiring;
@@ -42,7 +40,7 @@ use crate::enrolment::speaker::{SpeakerReports, TurnSpeakers};
 use crate::enrolment::{
     DatabaseVoiceStore, DatabaseWrongMatchLog, NoAdminNotices, WrongMatchReporter,
 };
-use crate::feedback::{FeedbackService, GitHubIssues};
+use crate::feedback::{FeedbackService, GitHubIssues, ServerLogAttachments};
 use crate::figures::FigureCatalog;
 use crate::identity::{Identity, Permissions, SystemClock};
 use crate::layouts::{LayoutService, built_in_layouts};
@@ -231,7 +229,7 @@ impl AppState {
         let feedback = Arc::new(FeedbackService::new(
             database.clone(),
             clock.clone(),
-            Arc::new(NoReportAttachments),
+            Arc::new(ServerLogAttachments),
             notifications.clone(),
             vault.clone(),
             Arc::new(GitHubIssues::default()),
