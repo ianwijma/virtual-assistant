@@ -12,6 +12,8 @@ mod clipboard_contents;
 #[cfg(desktop)]
 mod clipboard_sources;
 mod clipboard_watch;
+// Whether a card in the assistant's area was closed on this device.
+mod closed_cards;
 mod device_clipboard;
 mod device_copy;
 mod device_list_writes;
@@ -674,6 +676,10 @@ pub fn run() {
         enrolment::enrolment_recorder_pause,
         enrolment::enrolment_recorder_cancel,
         enrolment::enrolment_recorder_finish,
+        closed_cards::card_closed,
+        closed_cards::card_close,
+        closed_cards::closed_wake_word_phrases,
+        closed_cards::wake_word_card_close,
         applications::launch_application,
         applications::launcher_application_icons,
         applications::launcher_applications,
@@ -695,7 +701,11 @@ pub fn run() {
         enrolment::enrolment_recorder_start,
         enrolment::enrolment_recorder_pause,
         enrolment::enrolment_recorder_cancel,
-        enrolment::enrolment_recorder_finish
+        enrolment::enrolment_recorder_finish,
+        closed_cards::card_closed,
+        closed_cards::card_close,
+        closed_cards::closed_wake_word_phrases,
+        closed_cards::wake_word_card_close
     ]);
     builder
         .run(tauri::generate_context!())
