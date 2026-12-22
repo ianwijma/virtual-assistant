@@ -17,6 +17,12 @@ export type EnrolmentAreaProps = {
   onOpenSystemSettings?: () => void;
   /** The assistant's whole figure at a size; without it the placeholder stands in. */
   figure?: EnrolmentViewProps["figure"];
+  /** The first set-up: record as soon as the state has arrived. */
+  startAtOnce?: boolean;
+  /** "Done" was pressed after the voice was saved. */
+  onDone?: () => void;
+  /** The run was stopped or left: nothing is kept. */
+  onStopped?: () => void;
   /** Told which screen shows, for the settings list's value. Undefined until the first state. */
   onScreenKind?: (kind: EnrolmentScreen["kind"] | undefined) => void;
   /** False while the page is hidden: a running recording is stopped then. */
@@ -46,6 +52,9 @@ export function EnrolmentArea({
   microphonePicker,
   onOpenSystemSettings,
   figure,
+  startAtOnce,
+  onDone,
+  onStopped,
   onScreenKind,
   active,
   leaveRequest = 0,
@@ -57,6 +66,9 @@ export function EnrolmentArea({
     recorder,
     connected,
     onOpenSystemSettings,
+    startAtOnce,
+    onDone,
+    onStopped,
     active,
   });
   const kind = screen?.kind;
