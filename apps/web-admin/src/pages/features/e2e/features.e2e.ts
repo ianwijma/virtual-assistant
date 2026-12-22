@@ -3,43 +3,11 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Envelope } from "@heem/bridge";
 import { expect, type Page, test } from "@playwright/test";
-import { startTestServer, type TestServer } from "../../member/e2e/testServer";
+import { setUp } from "../../member/e2e/panelSteps";
+import { startTestServer } from "../../member/e2e/testServer";
 
-const ADMIN = "ada@example.org";
 // Where the screenshots go. Unset: nowhere.
 const SHOTS = process.env.FEATURES_SHOTS;
-
-const next = (page: Page) =>
-  page.getByRole("button", { name: "Continue" }).click();
-
-/** The first-run set-up and sign-in, through the panel's own wizard. */
-async function setUp(page: Page, server: TestServer) {
-  await page.getByRole("button", { name: "Get started" }).click();
-  await page.getByLabel("Host").fill("127.0.0.1");
-  await page.getByLabel("Port").fill(String(server.mail.port));
-  await page.getByRole("combobox", { name: "Security" }).click();
-  await page.getByRole("option", { name: "No encryption" }).click();
-  await page.getByLabel("From address").fill("heem@example.org");
-  await next(page);
-  await page.getByLabel("Email").fill(ADMIN);
-  const before = server.mail.countTo(ADMIN);
-  await next(page);
-  await page.getByText("Enter the code sent to").waitFor();
-  await page.locator("input").first().focus();
-  await page.keyboard.type(await server.mail.codeTo(ADMIN, before));
-  await next(page);
-  await expect(
-    page.getByRole("heading", { name: "Your household" }),
-  ).toBeVisible();
-  await page.getByLabel("Name").fill("Lovelace");
-  await next(page);
-  await page.getByLabel("Model").fill("test-model");
-  await page.getByLabel("API key").fill("not-a-real-key");
-  await next(page);
-  await expect(page.getByRole("heading", { name: "Speech" })).toBeVisible();
-  await next(page);
-  await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
-}
 
 /**
  * Sends requests as the person signed in on the page, through a second core on
