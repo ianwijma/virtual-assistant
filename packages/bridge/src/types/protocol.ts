@@ -4687,8 +4687,6 @@ export type ModelsDownload = Record<string, never>;
 
 export type ModelsStates = { models: Array<ModelState>, };
 
-export type FeedbackKind = "bug_report" | "suggestion";
-
 export type FileFeedback = { 
 /**
  * A bug report or a suggestion.

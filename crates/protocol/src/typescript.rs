@@ -251,7 +251,7 @@ pub fn protocol_ts() -> String {
     o.plain::<admin::ListedModule>();
     o.plain::<admin::ProviderState>();
     o.plain::<admin::ListedProvider>();
-    o.plain::<admin::FeedbackKind>();
+    o.plain::<feedback::FeedbackKind>();
     o.plain::<admin::FeedbackStatus>();
     o.plain::<admin::ListedReport>();
     o.plain::<admin::AdminRefusedReason>();
@@ -554,7 +554,6 @@ pub fn protocol_ts() -> String {
     o.message::<models::ModelsDownload>();
     o.message::<models::ModelsStates>();
     // Feedback from the apps.
-    o.plain::<feedback::FeedbackKind>();
     o.message::<feedback::FileFeedback>();
     o.message::<feedback::FeedbackFiled>();
     // Add new types here. A message body uses `o.message`, so it also joins `Messages`.

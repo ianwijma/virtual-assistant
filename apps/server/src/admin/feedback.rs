@@ -5,11 +5,11 @@ use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_modules::feedback::ReportKind;
 use heem_protocol::admin::{
-    AdminRefusedReason, FeedbackKind, FeedbackStatus, GithubTokenSaved, ListReports, ListedReport,
-    PreviewReport, RemoveReportAttachment, RemoveReportLogs, ReportEdited, ReportPreviewed,
-    ReportSent, ReportsListed, RestoreReportAttachment, RestoreReportLogs, SendReport,
-    SetGithubToken,
+    AdminRefusedReason, FeedbackStatus, GithubTokenSaved, ListReports, ListedReport, PreviewReport,
+    RemoveReportAttachment, RemoveReportLogs, ReportEdited, ReportPreviewed, ReportSent,
+    ReportsListed, RestoreReportAttachment, RestoreReportLogs, SendReport, SetGithubToken,
 };
+use heem_protocol::feedback::FeedbackKind;
 use heem_protocol::ids::Timestamp;
 use heem_protocol::{Envelope, MessageId};
 
