@@ -1,5 +1,5 @@
 import type { Bridge } from "@heem/bridge";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { EnrolmentView, type EnrolmentViewProps } from "./EnrolmentView";
 import type { EnrolmentRecorder } from "./recorder";
 import type { EnrolmentApp, EnrolmentScreen } from "./screen";
@@ -19,6 +19,16 @@ export type EnrolmentAreaProps = {
   figure?: EnrolmentViewProps["figure"];
   /** Told which screen shows, for the settings list's value. Undefined until the first state. */
   onScreenKind?: (kind: EnrolmentScreen["kind"] | undefined) => void;
+  /** False while the page is hidden: a running recording is stopped then. */
+  active?: boolean;
+  /**
+   * A request to leave the page, counted up by the app. While recording it
+   * shows the "Stop recording?" sheet (screen 9) first; the area then calls
+   * `onLeaveAllowed` once the recording is stopped. Otherwise it calls it at
+   * once.
+   */
+  leaveRequest?: number;
+  onLeaveAllowed?: () => void;
 };
 
 /**
@@ -35,15 +45,43 @@ export function EnrolmentArea({
   onOpenSystemSettings,
   figure,
   onScreenKind,
+  active,
+  leaveRequest = 0,
+  onLeaveAllowed,
 }: EnrolmentAreaProps) {
   const { screen, actions, levelDbfs } = useEnrolment({
     bridge,
     recorder,
     connected,
     onOpenSystemSettings,
+    active,
   });
   const kind = screen?.kind;
   useEffect(() => onScreenKind?.(kind), [kind, onScreenKind]);
+
+  // A request to leave waits for the answer on the "Stop recording?" sheet.
+  const [seenLeaveRequest, setSeenLeaveRequest] = useState(leaveRequest);
+  const [leavePending, setLeavePending] = useState(false);
+  const asking = screen?.kind === "recording" && screen.confirmStop;
+  useEffect(() => {
+    if (leaveRequest === seenLeaveRequest) return;
+    setSeenLeaveRequest(leaveRequest);
+    if (kind === "recording") {
+      setLeavePending(true);
+      actions.back();
+    } else onLeaveAllowed?.();
+  }, [leaveRequest, seenLeaveRequest, kind, actions, onLeaveAllowed]);
+  useEffect(() => {
+    if (!leavePending) return;
+    if (kind !== "recording") {
+      // Stop was chosen: now the page may be left.
+      setLeavePending(false);
+      onLeaveAllowed?.();
+    } else if (!asking) {
+      // Keep recording was chosen: stay.
+      setLeavePending(false);
+    }
+  }, [leavePending, kind, asking, onLeaveAllowed]);
   if (!screen) return null;
   return (
     <EnrolmentView
