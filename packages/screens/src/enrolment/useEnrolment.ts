@@ -433,6 +433,8 @@ export type UseEnrolmentOptions = {
   onOpenSystemSettings?: () => void;
   /** Forces what Start records; else it follows the page that shows. */
   mode?: RecordingMode;
+  /** False while the page is hidden: a running recording is stopped then. */
+  active?: boolean;
 };
 
 export type UseEnrolment = {
@@ -530,6 +532,16 @@ export function useEnrolment(options: UseEnrolmentOptions): UseEnrolment {
     };
   }, [inRun, recorder]);
 
+  // A page that is hidden must not keep the microphone: the run is stopped
+  // the same way as Stop does it (the recorder cancels, and finishes when
+  // the recording screen is left).
+  const pageActive = options.active ?? true;
+  useEffect(() => {
+    if (pageActive || !inRun) return;
+    recorder.cancel();
+    dispatch({ type: "stop" });
+  }, [pageActive, inRun, recorder]);
+
   // Sending: the same recordings go out again on each attempt.
   const sendKey = phase.name === "sending" ? phase.attempt : -1;
   const sentRecordings = phase.name === "sending" ? phase.recorded : undefined;
@@ -547,6 +559,18 @@ export function useEnrolment(options: UseEnrolmentOptions): UseEnrolment {
     );
     return () => clearTimeout(timer);
   }, [sendKey, connected, bridge]);
+
+  // A delete that gets no answer is refused after the same limit. The timer
+  // is cleared when the answer comes or the page is left.
+  const waitingDelete = model.deleting === "waiting";
+  useEffect(() => {
+    if (!waitingDelete) return;
+    const timer = setTimeout(
+      () => dispatch({ type: "refused" }),
+      sendLimitMilliseconds,
+    );
+    return () => clearTimeout(timer);
+  }, [waitingDelete]);
 
   // "Your voice is deleted." goes by itself.
   useEffect(() => {
@@ -611,13 +635,18 @@ export function useEnrolment(options: UseEnrolmentOptions): UseEnrolment {
       askDelete: () => dispatch({ type: "ask_delete" }),
       keepVoice: () => dispatch({ type: "keep_voice" }),
       deleteVoice: () => {
-        bridge.send("enrolment.delete", {});
         dispatch({ type: "delete_voice" });
+        // Offline: nothing is sent, and the page says at once it did not work.
+        if (!connected) {
+          dispatch({ type: "refused" });
+          return;
+        }
+        bridge.send("enrolment.delete", {});
       },
       openSystemSettings: () => onOpenSystemSettings?.(),
       back: () => dispatch({ type: "back" }),
     }),
-    [bridge, recorder, startRun, onOpenSystemSettings],
+    [bridge, recorder, connected, startRun, onOpenSystemSettings],
   );
 
   const screen = useMemo(() => screenOf(model), [model]);
