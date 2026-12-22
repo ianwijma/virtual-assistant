@@ -85,10 +85,27 @@ export function useSpeechModels(
   const awaited =
     !downloading &&
     unlistedVoices(models ?? [], voices).some((voice) => voice.installed);
-  const [asked, setAsked] = useState(0);
+  const [attempt, setAttempt] = useState({ asked: 0 });
+  // A list asked for on a lost connection is never answered: start again when
+  // the connection is back.
   useEffect(() => {
+    if (!bridge) return;
+    // A message kept from before is handed over inside `on`: not a new welcome.
+    let armed = false;
+    const stop = bridge.on("session.welcome", () => {
+      if (armed) setAttempt({ asked: 0 });
+    });
+    armed = true;
+    return stop;
+  }, [bridge]);
+  // Fresh states show that the connection works: an old request's error goes.
+  useEffect(() => {
+    if (models) setRequestProblem("");
+  }, [models]);
+  useEffect(() => {
+    const { asked } = attempt;
     if (!awaited) {
-      setAsked(0);
+      if (asked > 0) setAttempt({ asked: 0 });
       return;
     }
     if (asked >= LIST_AGAIN_TIMES) return;
@@ -102,7 +119,7 @@ export function useSpeechModels(
           })
           .catch(() => {})
           .finally(() => {
-            if (current) setAsked(asked + 1);
+            if (current) setAttempt({ asked: asked + 1 });
           });
       },
       asked === 0 ? 0 : LIST_AGAIN_MS,
@@ -111,7 +128,7 @@ export function useSpeechModels(
       current = false;
       clearTimeout(timer);
     };
-  }, [awaited, asked, speechApi, onVoices]);
+  }, [awaited, attempt, speechApi, onVoices]);
 
   /** Downloads every model that is missing; also the Retry. */
   const download = async () => {

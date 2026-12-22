@@ -6,6 +6,7 @@ import { ReducedMotionProvider } from "@heem/ui";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, expect, test } from "vitest";
+import { CONNECTION_LOST } from "../../models/modelStates";
 import { createFakeSpeechApi, type SpeechApi } from "./api";
 import { SpeechPage } from "./SpeechPage";
 
@@ -50,37 +51,55 @@ const models = (stage: ModelState["stage"]): ModelState[] =>
 function server(first: ModelState["stage"]) {
   let states = models(first);
   const sent: string[] = [];
-  let push = (_body: unknown) => {};
+  const listeners = new Map<string, Set<(body: unknown) => void>>();
+  const emit = (type: string, body: unknown) => {
+    for (const listener of listeners.get(type) ?? []) listener(body);
+  };
+  // A fresh list each time, as from the wire.
+  const push = () => emit("models.states", { models: [...states] });
+  // A lost connection: a download request fails, a voice list never comes.
+  const connection = { lost: false };
+  // How many voice lists held the installed voice.
+  const answered = { installed: 0 };
   const bridge = {
     request: async (type: string): Promise<Envelope> => {
       sent.push(type);
-      push({ models: states });
+      if (connection.lost) throw new Error(CONNECTION_LOST);
+      push();
       return { type: "models.states", id: 1, body: { models: states } };
     },
     on: (type: string, listener: (body: unknown) => void) => {
-      if (type === "models.states") push = listener;
-      return () => {};
+      const own = listeners.get(type) ?? new Set();
+      listeners.set(type, own.add(listener));
+      return () => own.delete(listener);
     },
   } as unknown as Bridge;
   const speechApi: SpeechApi = {
     ...createFakeSpeechApi(),
-    voices: async () =>
-      states[1]?.stage.type === "installed"
-        ? [
-            {
-              voiceId: VOICE_ID,
-              name: VOICE_ID,
-              providerName: "local",
-              language: "en",
-              installed: true,
-            },
-          ]
-        : [],
+    voices: async () => {
+      if (connection.lost) return new Promise(() => {});
+      if (states[1]?.stage.type !== "installed") return [];
+      answered.installed += 1;
+      return [
+        {
+          voiceId: VOICE_ID,
+          name: "ljspeech",
+          providerName: "local",
+          language: "en",
+          installed: true,
+        },
+      ];
+    },
   };
+  const reconnect = () =>
+    act(async () => {
+      connection.lost = false;
+      emit("session.welcome", {});
+    });
   const move = (stage: ModelState["stage"]) =>
     act(() => {
       states = models(stage);
-      push({ models: states });
+      push();
     });
   render(
     <ReducedMotionProvider reduced>
@@ -89,7 +108,7 @@ function server(first: ModelState["stage"]) {
       </HeemIconProvider>
     </ReducedMotionProvider>,
   );
-  return { sent, move };
+  return { sent, move, connection, reconnect, answered };
 }
 
 /** Opens the voice selector on the voices of this server. */
@@ -123,7 +142,7 @@ test("missing models offer the download on both rows, show progress and go when 
   expect(screen.queryByText("Missing")).toBeNull();
   // The voice list is asked for again, without a reload.
   expect(
-    await screen.findByRole("button", { name: `Play ${VOICE_ID}` }),
+    await screen.findByRole("button", { name: "Play ljspeech" }),
   ).toBeTruthy();
   expect(screen.queryByRole("button", DOWNLOAD_VOICE)).toBeNull();
 });
@@ -136,6 +155,42 @@ test("a failed download says so on both rows, and Retry asks again", async () =>
   const user = userEvent.setup();
   for (const retry of retries) await user.click(retry);
   expect(sent.filter((type) => type === "models.download")).toHaveLength(2);
+});
+
+test("a missing voice offers only its download: it is not chosen or starred", async () => {
+  server({ type: "not_installed" });
+  await screen.findByText("Missing");
+  await openVoices();
+  // It is the saved household voice: it still shows as chosen.
+  const row = document.querySelector("[data-selector-row][data-chosen]");
+  expect(row?.textContent).toContain("ljspeech");
+  expect(
+    [...(row?.querySelectorAll("button") ?? [])].map((one) =>
+      one.getAttribute("aria-label"),
+    ),
+  ).toEqual([DOWNLOAD_VOICE.name]);
+});
+
+test("the voice list is asked for again after a reconnect", async () => {
+  const { move, connection, reconnect, answered } = server({
+    type: "not_installed",
+  });
+  await screen.findByText("Missing");
+  connection.lost = true;
+  move({ type: "installed" });
+  expect(answered.installed).toBe(0);
+  await reconnect();
+  await waitFor(() => expect(answered.installed).toBe(1));
+});
+
+test("the error of a lost download request goes when states arrive again", async () => {
+  const { connection, reconnect } = server({ type: "not_installed" });
+  const download = await screen.findByRole("button", { name: "Download" });
+  connection.lost = true;
+  await userEvent.setup().click(download);
+  expect(await screen.findByText(CONNECTION_LOST)).toBeTruthy();
+  await reconnect();
+  await waitFor(() => expect(screen.queryByText(CONNECTION_LOST)).toBeNull());
 });
 
 test("with every model in place the page offers nothing", async () => {
