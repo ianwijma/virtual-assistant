@@ -23,6 +23,7 @@ import {
   fakeListeningApi,
   fakeMicrophoneApi,
   previewFromUrl,
+  type SettingsLeaveGate,
   type SettingsStore,
   SettingsView,
   tauriListeningApi,
@@ -147,6 +148,17 @@ export function App(props: { walk?: boolean }) {
   screenNow.current = screen;
   const openSettingsNow = useRef(openSettings);
   openSettingsNow.current = openSettings;
+  // The settings' leave gate (decision 1965): while the page "Your voice"
+  // records, every way out of the settings asks "Stop recording?" first.
+  // `then` runs at once, or after "Stop"; "Keep recording" drops it.
+  const leaveGate = useRef<SettingsLeaveGate>(null);
+  const leaveSettingsThen = (then: () => void) => {
+    if (screenNow.current === "settings" && leaveGate.current)
+      leaveGate.current.requestLeave(then);
+    else then();
+  };
+  const leaveSettingsThenNow = useRef(leaveSettingsThen);
+  leaveSettingsThenNow.current = leaveSettingsThen;
   const [areaRequest, setAreaRequest] = useState<{ key: string; at: number }>();
   useEffect(() => {
     if (inMock) return;
@@ -157,8 +169,11 @@ export function App(props: { walk?: boolean }) {
         openSettingsNow.current();
         return;
       }
-      setAreaRequest({ key: request.area_key, at: Date.now() });
-      setScreen("main");
+      // An area opened from the launcher leaves the settings: ask first.
+      leaveSettingsThenNow.current(() => {
+        setAreaRequest({ key: request.area_key, at: Date.now() });
+        setScreen("main");
+      });
     });
   }, []);
 
@@ -311,6 +326,7 @@ export function App(props: { walk?: boolean }) {
         <div className={slot("settings")}>
           <SettingsView
             store={phone ? watchedStore : settingsStore}
+            leaveGate={leaveGate}
             listeningApi={listeningApi}
             microphoneApi={microphoneApi}
             initialListeningDraft={
@@ -333,9 +349,16 @@ export function App(props: { walk?: boolean }) {
       )}
       <NotificationCards
         cards={cards}
+        listOpen={cardListOpen}
         onListOpenChange={(open) => {
-          setListOpen(open);
-          setCardListOpen(open);
+          const apply = () => {
+            setListOpen(open);
+            setCardListOpen(open);
+          };
+          // Opening the list hides the settings page and stops a recording:
+          // ask first.
+          if (open) leaveSettingsThen(apply);
+          else apply();
         }}
       />
     </>
