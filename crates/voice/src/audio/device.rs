@@ -31,14 +31,48 @@ fn device_error(error: cpal::Error) -> PortError {
 /// How often a stream thread looks whether it should end.
 const POLL: Duration = Duration::from_millis(50);
 
-/// The default microphone, as mono 16 kHz frames.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct DeviceSoundIn;
+/// Where the chosen microphone's name comes from. Asked each time the
+/// microphone opens. `None` or an empty name means the system default.
+pub type ChosenMicrophone = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+
+/// The names of the input devices, as the sound library lists them.
+pub fn input_device_names() -> Vec<String> {
+    let Ok(devices) = cpal::default_host().input_devices() else {
+        return Vec::new();
+    };
+    devices
+        .filter_map(|device| device.description().ok())
+        .map(|description| description.name().to_string())
+        .collect()
+}
+
+/// The listed input to open: the chosen one when it is listed, otherwise
+/// `None`, which means the system default (also for an empty name).
+pub fn pick_input_name<'a>(listed: &'a [String], chosen: Option<&str>) -> Option<&'a str> {
+    let chosen = chosen.filter(|name| !name.is_empty())?;
+    listed
+        .iter()
+        .map(String::as_str)
+        .find(|name| *name == chosen)
+}
+
+/// The microphone, as mono 16 kHz frames: the chosen input, or the default one.
+#[derive(Clone, Default)]
+pub struct DeviceSoundIn {
+    chosen: Option<ChosenMicrophone>,
+}
 
 impl DeviceSoundIn {
     /// A microphone on the default input device.
     pub fn new() -> Self {
-        Self
+        Self { chosen: None }
+    }
+
+    /// Open the input with the name `chosen` gives each time the microphone
+    /// opens; the default input when it gives none or the input is gone.
+    pub fn with_chosen_name(mut self, chosen: ChosenMicrophone) -> Self {
+        self.chosen = Some(chosen);
+        self
     }
 }
 
@@ -47,8 +81,9 @@ impl SoundIn for DeviceSoundIn {
     async fn open(&self) -> Result<Stream<'static, AudioFrame>, PortError> {
         let (frames_tx, frames_rx) = unbounded::<AudioFrame>();
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(), PortError>>();
+        let chosen_name = self.chosen.as_ref().and_then(|chosen| chosen());
         std::thread::spawn(move || {
-            let stream = match build_input(frames_tx.clone()) {
+            let stream = match build_input(frames_tx.clone(), chosen_name.as_deref()) {
                 Ok(stream) => {
                     let _ = ready_tx.send(Ok(()));
                     stream
@@ -71,9 +106,22 @@ impl SoundIn for DeviceSoundIn {
     }
 }
 
-fn build_input(frames_tx: UnboundedSender<AudioFrame>) -> Result<cpal::Stream, PortError> {
-    let device = cpal::default_host()
-        .default_input_device()
+fn build_input(
+    frames_tx: UnboundedSender<AudioFrame>,
+    chosen_name: Option<&str>,
+) -> Result<cpal::Stream, PortError> {
+    let host = cpal::default_host();
+    let named = chosen_name.and_then(|chosen| {
+        let listed = input_device_names();
+        let name = pick_input_name(&listed, Some(chosen))?.to_string();
+        host.input_devices().ok()?.find(|device| {
+            device
+                .description()
+                .is_ok_and(|description| description.name() == name)
+        })
+    });
+    let device = named
+        .or_else(|| host.default_input_device())
         .ok_or_else(|| PortError::not_found("no microphone"))?;
     let supported = device.default_input_config().map_err(device_error)?;
     match supported.sample_format() {
@@ -355,4 +403,18 @@ where
         .map_err(device_error)?;
     stream.play().map_err(device_error)?;
     Ok(stream)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pick_input_name;
+
+    #[test]
+    fn a_named_input_that_is_gone_falls_back_to_the_default() {
+        let listed = vec!["Headset".to_string(), "USB mic".to_string()];
+        assert_eq!(pick_input_name(&listed, Some("USB mic")), Some("USB mic"));
+        assert_eq!(pick_input_name(&listed, Some("Unplugged mic")), None);
+        assert_eq!(pick_input_name(&listed, Some("")), None);
+        assert_eq!(pick_input_name(&listed, None), None);
+    }
 }

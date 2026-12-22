@@ -31,6 +31,8 @@ mod launcher;
 mod linux;
 #[cfg(desktop)]
 mod listening;
+#[cfg(desktop)]
+mod microphone;
 mod storage;
 mod stored_server;
 // A desktop runs the timers runner with rings; a phone only keeps the copy.
@@ -171,7 +173,9 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     // A desktop has a microphone and a speaker, and streams its voice. With
     // no speaker it runs without voice.
     #[cfg(desktop)]
-    let (taps, voice) = desktop_voice_taps();
+    let microphone = microphone::MicrophoneChoice::default();
+    #[cfg(desktop)]
+    let (taps, voice) = desktop_voice_taps(&microphone);
     #[cfg(target_os = "android")]
     let taps = android_voice_taps();
     #[cfg(all(not(desktop), not(target_os = "android")))]
@@ -188,6 +192,9 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         timers::start(app.handle(), store.clone(), timers_notice.clone(), true)?;
         // The launcher commands reach the store through the app's state.
         app.manage(store.clone());
+        // The chosen microphone is read from the store before the voice opens it.
+        microphone.set(store.chosen_microphone().ok().flatten());
+        app.manage(microphone);
         // The server's commands to this device act on the app's windows.
         windows::attach(app.handle());
         // What is copied is kept in the history while a person is signed in.
@@ -342,7 +349,9 @@ fn android_voice_taps() -> VoiceTaps {
 /// The desktop's voice and what the relay hands to it. None when the speaker
 /// cannot be opened: the app then runs without voice.
 #[cfg(desktop)]
-fn desktop_voice_taps() -> (
+fn desktop_voice_taps(
+    microphone: &microphone::MicrophoneChoice,
+) -> (
     VoiceTaps,
     Option<(voice::DesktopVoice, voice::ListeningSwitch)>,
 ) {
@@ -368,7 +377,7 @@ fn desktop_voice_taps() -> (
         }
     };
     let (taps, voice, listening) = voice_taps(
-        Arc::new(DeviceSoundIn::new()),
+        Arc::new(DeviceSoundIn::new().with_chosen_name(microphone.as_source())),
         speaker,
         voice::EchoCancelling::On,
     );
@@ -634,6 +643,9 @@ pub fn run() {
         enrolment::enrolment_recorder_pause,
         enrolment::enrolment_recorder_cancel,
         enrolment::enrolment_recorder_finish,
+        microphone::microphone_inputs,
+        microphone::microphone_chosen,
+        microphone::microphone_choose,
         launcher::launcher_action_scores,
         launcher::launcher_action_used,
         launcher::launcher_hide,

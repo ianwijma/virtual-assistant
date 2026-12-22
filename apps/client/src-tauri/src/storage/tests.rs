@@ -244,6 +244,37 @@ fn delivered_notifications_are_kept_changed_removed_and_read_by_arrival() {
     assert!(store.delivered_notifications().unwrap().is_empty());
 }
 
+#[test]
+fn a_closed_card_stays_closed_across_a_restart() {
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    assert!(!store.card_is_closed("voice_enrolment").unwrap());
+    store
+        .close_card("voice_enrolment", Timestamp(1_000))
+        .unwrap();
+    drop(store);
+    let store = open(&path);
+    assert!(store.card_is_closed("voice_enrolment").unwrap());
+    assert!(!store.card_is_closed("other_card").unwrap());
+}
+
+#[test]
+fn a_chosen_microphone_is_kept_replaced_and_cleared() {
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    assert_eq!(store.chosen_microphone().unwrap(), None);
+    store.choose_microphone("USB mic", Timestamp(1)).unwrap();
+    store.choose_microphone("Headset", Timestamp(2)).unwrap();
+    drop(store);
+    let store = open(&path);
+    assert_eq!(
+        store.chosen_microphone().unwrap().as_deref(),
+        Some("Headset")
+    );
+    store.choose_microphone("", Timestamp(3)).unwrap();
+    assert_eq!(store.chosen_microphone().unwrap(), None);
+}
+
 fn change(id: &str) -> Change {
     Change {
         change: ChangeId(id.to_string()),
