@@ -58,7 +58,16 @@ class VoiceService : Service() {
   private val stopGeneration = AtomicInteger()
   @Volatile private var running = false
   @Volatile private var destroyed = false
+  // Stopped on purpose for the end of an enrolment run: this instance's end or
+  // failure is not the failure of any run, and is not reported.
+  @Volatile private var retired = false
   @Volatile private var trackState: TrackState? = null
+  // The enrolment recorder's capture generation, on the microphone thread
+  // only: the one frames are stamped with, the newest Rust handed back, and
+  // how many frames are left to read before stamping with it.
+  private var captureStamp = 0uL
+  private var seenGeneration = 0uL
+  private var drainLeft = 0
   // Only touched on the main thread.
   private var wakeLock: PowerManager.WakeLock? = null
   private var microphoneThread: Thread? = null
@@ -93,6 +102,18 @@ class VoiceService : Service() {
   override fun onCreate() {
     super.onCreate()
     active = this
+    startPending = false
+    // Its start was followed by a stop before it was created.
+    if (retireOnCreate) {
+      retireOnCreate = false
+      retired = true
+    }
+  }
+
+  // Tell the enrolment run this service serves that the microphone is lost.
+  // A retired service serves none.
+  private fun reportFailure(reason: String) {
+    if (!retired) VoiceNotifications.enrolmentFailed(reason)
   }
 
   // Not sticky: the relay only exists while the app's own process runs, and
@@ -100,11 +121,16 @@ class VoiceService : Service() {
   // nothing to relay to.
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (running) return START_NOT_STICKY
+    if (retired) {
+      stopSelf()
+      return START_NOT_STICKY
+    }
     // A microphone service may only start with the permission, so check first.
     if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
       PackageManager.PERMISSION_GRANTED
     ) {
       Log.w(TAG, "no microphone permission, not listening")
+      reportFailure("microphone_not_allowed")
       stopSelf()
       return START_NOT_STICKY
     }
@@ -116,6 +142,7 @@ class VoiceService : Service() {
       )
     } catch (error: RuntimeException) {
       Log.e(TAG, "could not start in the foreground", error)
+      reportFailure("microphone_not_found")
       stopSelf()
       return START_NOT_STICKY
     }
@@ -138,7 +165,11 @@ class VoiceService : Service() {
   override fun onDestroy() {
     destroyed = true
     running = false
-    active = null
+    // A newer instance may already be the active one.
+    if (active === this) active = null
+    // A service that ends while a recording run relies on it: tell the run.
+    // One retired for the end of a run is not a failure of the next run.
+    reportFailure("microphone_not_found")
     microphoneThread?.interrupt()
     playbackThread?.interrupt()
     mainHandler.removeCallbacks(noConnectionCheck)
@@ -170,6 +201,7 @@ class VoiceService : Service() {
   private fun workerFailed() {
     if (!running) return
     running = false
+    reportFailure("microphone_not_found")
     mainHandler.post {
       releaseWakeLock()
       stopSelf()
@@ -249,22 +281,28 @@ class VoiceService : Service() {
       AudioFormat.CHANNEL_IN_MONO,
       AudioFormat.ENCODING_PCM_16BIT,
     )
+    val bufferBytes = maxOf(minimum, FRAME_BYTES * 8)
+    // Frames to read after a new capture generation is seen before frames are
+    // stamped with it: the buffer may still hold sound from before the change.
+    val drainFrames = (bufferBytes + FRAME_BYTES - 1) / FRAME_BYTES + 1
     val record = try {
       AudioRecord(
         MediaRecorder.AudioSource.VOICE_RECOGNITION,
         SAMPLE_RATE,
         AudioFormat.CHANNEL_IN_MONO,
         AudioFormat.ENCODING_PCM_16BIT,
-        maxOf(minimum, FRAME_BYTES * 8),
+        bufferBytes,
       )
     } catch (error: SecurityException) {
       Log.e(TAG, "microphone not allowed", error)
+      reportFailure("microphone_not_allowed")
       workerFailed()
       return false
     }
     try {
       if (record.state != AudioRecord.STATE_INITIALIZED) {
         Log.e(TAG, "microphone not available")
+        reportFailure("microphone_not_found")
         workerFailed()
         return false
       }
@@ -277,6 +315,7 @@ class VoiceService : Service() {
           val read = record.read(frame, filled, FRAME_BYTES - filled)
           if (read < 0) {
             Log.e(TAG, "microphone read failed: $read")
+            reportFailure("microphone_not_found")
             workerFailed()
             return false
           }
@@ -295,7 +334,23 @@ class VoiceService : Service() {
           val state = trackState
           val generation = state?.generation ?: 0L
           val head = if (state == null) 0L else relativeHead(state)
-          voiceMicrophoneFrame(frame.copyOf(), generation.toULong(), head.toULong())
+          // Stamped with the capture generation it was captured under; Rust
+          // drops it when that is not the current one, and hands back the
+          // current one.
+          val current = voiceMicrophoneFrame(
+            frame.copyOf(),
+            generation.toULong(),
+            head.toULong(),
+            captureStamp,
+          )
+          if (current != seenGeneration) {
+            // A run started or ended: drain the buffer before stamping anew.
+            seenGeneration = current
+            drainLeft = drainFrames
+          } else if (drainLeft > 0) {
+            drainLeft -= 1
+            if (drainLeft == 0) captureStamp = seenGeneration
+          }
         }
       }
     } finally {
@@ -628,8 +683,43 @@ class VoiceService : Service() {
       active?.connectionChanged()
     }
 
-    fun start(context: Context) {
-      context.startForegroundService(Intent(context, VoiceService::class.java))
+    // Main thread only, the four below. A start was asked for and its
+    // service is not created yet.
+    private var startPending = false
+    // That pending start was stopped again: the service retires when created.
+    private var retireOnCreate = false
+    // Listening started the service: the end of an enrolment run never
+    // stops it.
+    private var forListening = false
+
+    // Main thread. `forListening` is false only for an enrolment run.
+    fun start(context: Context, forListening: Boolean = true) {
+      if (forListening) this.forListening = true
+      startPending = true
+      retireOnCreate = false
+      try {
+        context.startForegroundService(Intent(context, VoiceService::class.java))
+      } catch (error: RuntimeException) {
+        startPending = false
+        throw error
+      }
+    }
+
+    // Main thread. A service runs, or is starting, and is not being stopped.
+    fun usable(): Boolean {
+      val service = active
+      if (service != null && !service.retired && !service.destroyed) return true
+      return startPending && !retireOnCreate
+    }
+
+    // Main thread. An enrolment run that started the service ended: stop it,
+    // unless listening wants it now. The instance is retired first, so its end
+    // is not reported as the failure of a run that starts right after.
+    fun stopForEnrolment(context: Context) {
+      if (forListening) return
+      active?.retired = true
+      if (startPending) retireOnCreate = true
+      context.stopService(Intent(context, VoiceService::class.java))
     }
   }
 }

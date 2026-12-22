@@ -111,6 +111,8 @@ struct ListeningState {
     key_choice: KeyChoice,
     /// What the voice was last told.
     microphone_on: bool,
+    /// The lock state the voice was last told.
+    unlocked_told: bool,
     notifier: Option<Notifier>,
     /// What the notifier heard last.
     notified: Option<ListeningStatus>,
@@ -160,6 +162,7 @@ impl ListeningControl {
                 generation: 0,
                 key_choice: KeyChoice::InApp,
                 microphone_on: false,
+                unlocked_told: false,
                 notifier: None,
                 notified: None,
             })),
@@ -362,6 +365,11 @@ impl ListeningControl {
         if wanted != state.microphone_on {
             state.microphone_on = wanted;
             self.switch.set(wanted);
+        }
+        // The enrolment recorder needs the lock state also while listening is off.
+        if state.unlocked != state.unlocked_told {
+            state.unlocked_told = state.unlocked;
+            self.switch.set_unlocked(state.unlocked);
         }
         self.notify(state);
     }

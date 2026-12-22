@@ -17,6 +17,8 @@ mod device_lists;
 mod device_timer_writes;
 #[cfg(desktop)]
 mod discovery;
+// The enrolment recorder's commands and events: the same on both apps.
+mod enrolment;
 #[cfg(debug_assertions)]
 mod fake_core;
 mod figures;
@@ -208,6 +210,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         // The microphone starts closed. The listening setting opens it while
         // the computer is unlocked, and the control that holds the switch is
         // kept in the app's state.
+        // The enrolment screens record takes from the same microphone.
+        app.manage(listening.enrolment());
         listening::start_in_app(app.handle(), store.clone(), listening)?;
         // The pages also get each report of how much speech was heard, as a
         // `voice.played`, to time the figure's tags by what the person hears.
@@ -222,6 +226,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
                 heem_bridge::tauri::emit_to_pages(&handle, &text);
             }
         });
+        let voice = voice.with_enrolment(enrolment::emit_events(app.handle().clone()));
         tauri::async_runtime::spawn(voice.run(core.clone()));
     }
     // The phone's microphone frames and playback reports go out on the relay, queued
@@ -231,6 +236,17 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         core.clone(),
         tauri::async_runtime::handle().inner().clone(),
     );
+    // The enrolment screens record takes from the phone's voice service, with
+    // the same commands and events as the desktop.
+    #[cfg(target_os = "android")]
+    {
+        heem_bridge::android_voice::set_enrolment_events(enrolment::emit_events(
+            app.handle().clone(),
+        ));
+        app.manage(enrolment::EnrolmentLink(Arc::new(
+            heem_bridge::android_voice::enrolment_command,
+        )));
+    }
     let bridge = Bridge::new(core.clone());
     let ui = bridge.ui();
     // After a sync changed the timers, the page reads them again.
@@ -362,12 +378,22 @@ fn desktop_voice_taps(
             return (taps, None);
         }
     };
+    // The microphone stamps each frame with the enrolment recorder's capture
+    // generation, so no sound of a recording run is streamed to the server.
+    let capture_generation = heem_bridge::enrolment_run::CaptureGeneration::default();
     let (taps, voice, listening) = voice_taps(
-        Arc::new(DeviceSoundIn::new().with_chosen_device(microphone.as_source())),
+        Arc::new(
+            DeviceSoundIn::new()
+                .with_capture_generation(capture_generation.clone())
+                .with_chosen_device(microphone.as_source()),
+        ),
         speaker,
         voice::EchoCancelling::On,
     );
-    (taps, Some((voice, listening)))
+    (
+        taps,
+        Some((voice.with_capture_generation(capture_generation), listening)),
+    )
 }
 
 /// The voice on this microphone and speaker, with the taps that feed it from
@@ -552,7 +578,19 @@ pub fn run() {
     let page = page();
     let fake = use_fake_core();
 
-    let builder = tauri::Builder::default();
+    // The enrolment recorder ends when the page that started it goes away.
+    let builder = tauri::Builder::default()
+        .manage(enrolment::EnrolmentOwner::default())
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                enrolment::page_gone(webview.app_handle(), webview.label());
+            }
+        })
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                enrolment::page_gone(window.app_handle(), window.label());
+            }
+        });
     // Toggles that come before the controller exists are counted here.
     #[cfg(desktop)]
     let builder = builder.manage(listening::MicrophoneToggles::new(
@@ -628,6 +666,10 @@ pub fn run() {
         microphone::microphone_inputs,
         microphone::microphone_chosen,
         microphone::microphone_choose,
+        enrolment::enrolment_recorder_start,
+        enrolment::enrolment_recorder_pause,
+        enrolment::enrolment_recorder_cancel,
+        enrolment::enrolment_recorder_finish,
         launcher::launcher_action_scores,
         launcher::launcher_action_used,
         launcher::launcher_hide,
@@ -642,7 +684,11 @@ pub fn run() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         heem_bridge::tauri::bridge_send,
         heem_bridge::tauri::bridge_ready,
-        heem_bridge::tauri::bridge_closed
+        heem_bridge::tauri::bridge_closed,
+        enrolment::enrolment_recorder_start,
+        enrolment::enrolment_recorder_pause,
+        enrolment::enrolment_recorder_cancel,
+        enrolment::enrolment_recorder_finish
     ]);
     builder
         .run(tauri::generate_context!())
