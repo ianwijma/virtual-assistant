@@ -23,6 +23,8 @@ use heem_core::ports::network::{Connection, Frame, Network};
 use heem_core::ports::storage::{KeptSignIn, LastPageStore, SignInStore};
 use heem_core::ports::{SendOutsideWasm, SyncOutsideWasm};
 use heem_core::sync::SyncClient;
+use heem_protocol::device_copy::{DeviceEnrolment, DeviceEnrolmentChanged, DeviceEnrolmentRead};
+use heem_protocol::enrolment::EnrolmentState;
 use heem_protocol::ids::{ChangeId, Credential};
 use heem_protocol::notifications::NotificationsReceived;
 use heem_protocol::permission::PermissionDenied;
@@ -185,6 +187,9 @@ struct State {
     connection_key: Option<Arc<dyn KeyHook>>,
     on_connect: Option<Arc<dyn ConnectHook>>,
     on_credential: Option<Arc<dyn CredentialHook>>,
+    /// The last `enrolment.state` the server sent. Kept in memory only; the
+    /// server sends it again on connect. Forgotten with the sign-in.
+    enrolment: Option<EnrolmentState>,
 }
 
 fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -945,6 +950,17 @@ impl RelayCore {
                     };
                 }
                 let _ = ui.forward(&envelope);
+                if let Some(Ok(state)) = envelope.decode::<EnrolmentState>() {
+                    // Keep it for the UI to read, and say it changed.
+                    let id = {
+                        let mut guard = lock(&self.state);
+                        guard.enrolment = Some(state);
+                        guard.wire_ids.next()
+                    };
+                    if let Ok(changed) = Envelope::new(id, &DeviceEnrolmentChanged {}) {
+                        let _ = ui.forward(&changed);
+                    }
+                }
                 // A grant that could not be kept starts no sync.
                 if kept {
                     envelope.re = wire_re;
@@ -1215,6 +1231,17 @@ impl Core for RelayCore {
             }
             return;
         }
+        // The voice's state is kept by the relay itself.
+        if envelope.is::<DeviceEnrolmentRead>() {
+            let (id, state) = {
+                let mut state = lock(&self.state);
+                (state.wire_ids.next(), state.enrolment.clone())
+            };
+            if let Ok(answer) = Envelope::reply(id, envelope.id, &DeviceEnrolment { state }) {
+                let _ = ui.forward(&answer);
+            }
+            return;
+        }
         // `device_copy.*` and `clipboard.device_*` are answered by the host from the
         // device's own copy.
         if envelope.kind.starts_with("device_copy.")
@@ -1240,6 +1267,7 @@ impl Core for RelayCore {
                 let mut state = lock(&self.state);
                 state.credentials.clear();
                 state.retry_url = None;
+                state.enrolment = None;
                 state.sign_in_generation += 1;
             }
             if let Some(store) = &self.sign_in_store {
@@ -1425,6 +1453,49 @@ mod tests {
         assert_eq!(got[1].re, Some(MessageId(1)));
         assert!(got[2].is::<Pong>());
         assert_eq!(got[2].re, Some(MessageId(5)));
+    }
+
+    #[test]
+    fn the_enrolment_state_is_kept_and_read_back() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                // Before any state arrived the answer has none.
+                bridge
+                    .send(r#"{"type":"device_copy.enrolment_read","id":7,"body":{}}"#)
+                    .await
+                    .unwrap();
+                wait_until(|| got.lock().unwrap().len() == 1).await;
+                server
+                    .send(Frame::Text(
+                        r#"{"type":"enrolment.state","id":1,"body":{"parts":[]}}"#.to_owned(),
+                    ))
+                    .unwrap();
+                wait_until(|| got.lock().unwrap().len() == 3).await;
+                bridge
+                    .send(r#"{"type":"device_copy.enrolment_read","id":8,"body":{}}"#)
+                    .await
+                    .unwrap();
+                wait_until(|| got.lock().unwrap().len() == 4).await;
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+
+        let got = got.lock().unwrap();
+        let first = got[0].decode::<DeviceEnrolment>().unwrap().unwrap();
+        assert_eq!(got[0].re, Some(MessageId(7)));
+        assert!(first.state.is_none());
+        assert!(got[1].is::<EnrolmentState>());
+        assert!(got[2].is::<DeviceEnrolmentChanged>());
+        let last = got[3].decode::<DeviceEnrolment>().unwrap().unwrap();
+        assert_eq!(got[3].re, Some(MessageId(8)));
+        assert_eq!(last.state.unwrap().parts.len(), 0);
     }
 
     #[test]
