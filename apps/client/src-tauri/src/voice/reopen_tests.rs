@@ -90,6 +90,13 @@ async fn a_new_choice_tries_again_when_the_microphone_failed_to_open() {
 }
 
 #[tokio::test]
+async fn a_failed_open_is_tried_again_after_a_wait_while_listening_is_on() {
+    let messages = vec![Incoming::Listening(true)];
+    let opens = opens_after(Behaviour::FirstFails, messages, Duration::from_millis(500)).await;
+    assert_eq!(opens, 2);
+}
+
+#[tokio::test]
 async fn a_microphone_that_ended_opens_again_after_a_wait() {
     let messages = vec![Incoming::Listening(true)];
     let opens = opens_after(Behaviour::FirstEnds, messages, Duration::from_millis(500)).await;

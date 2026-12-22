@@ -341,12 +341,14 @@ async fn after_run(
     echo: EchoCancelling,
     microphone: &mut Option<Stream<'static, AudioFrame>>,
     canceller: &mut Option<EchoCanceller>,
+    recovery: &mut Recovery,
 ) {
     if change.is_none() {
         return;
     }
+    recovery.attempt();
     if let Err(error) = fresh_capture(sound_in, echo, microphone, canceller, listening_on).await {
-        eprintln!("heem: could not open the microphone: {error}");
+        recovery.open_failed(&error, listening_on);
     }
 }
 
@@ -496,6 +498,21 @@ impl Recovery {
         });
     }
 
+    /// Opening the capture failed. While listening is on it is tried again
+    /// after a wait, whatever asked for the capture (listening, a new choice,
+    /// a run's start or end).
+    fn open_failed(&mut self, error: &PortError, listening_on: bool) {
+        eprintln!("heem: could not open the microphone: {error}");
+        if listening_on {
+            self.lost();
+            if self.retry_at.is_none() {
+                eprintln!(
+                    "heem: the microphone stays closed until listening or the choice changes"
+                );
+            }
+        }
+    }
+
     fn due(&self) -> bool {
         self.retry_at.is_some_and(|at| Instant::now() >= at)
     }
@@ -585,8 +602,7 @@ async fn voice_loop(
                     if let Err(error) =
                         fresh_capture(&*sound_in, echo, &mut microphone, &mut canceller, true).await
                     {
-                        eprintln!("heem: could not open the microphone: {error}");
-                        recovery.lost();
+                        recovery.open_failed(&error, listening_on);
                     }
                 }
             }
@@ -607,7 +623,7 @@ async fn voice_loop(
                 if let Err(error) =
                     fresh_capture(&*sound_in, echo, &mut microphone, &mut canceller, true).await
                 {
-                    eprintln!("heem: could not open the microphone: {error}");
+                    recovery.open_failed(&error, listening_on);
                 }
             }
             Wake::Event(Some(Incoming::Listening(false))) => {
@@ -634,6 +650,7 @@ async fn voice_loop(
                         echo,
                         &mut microphone,
                         &mut canceller,
+                        &mut recovery,
                     )
                     .await;
                 }
@@ -669,6 +686,7 @@ async fn voice_loop(
                                 echo,
                                 &mut microphone,
                                 &mut canceller,
+                                &mut recovery,
                             )
                             .await;
                         }
@@ -684,6 +702,7 @@ async fn voice_loop(
                             echo,
                             &mut microphone,
                             &mut canceller,
+                            &mut recovery,
                         )
                         .await;
                     }
@@ -705,7 +724,7 @@ async fn voice_loop(
                 if let Err(error) =
                     fresh_capture(&*sound_in, echo, &mut microphone, &mut canceller, true).await
                 {
-                    eprintln!("heem: could not open the microphone: {error}");
+                    recovery.open_failed(&error, listening_on);
                 }
             }
             Wake::Event(Some(Incoming::Speech(bytes))) => {

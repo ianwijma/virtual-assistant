@@ -63,10 +63,14 @@ class VoiceService : Service() {
   // failure is not the failure of any run, and is not reported. Written and
   // read on the main thread only.
   private var retired = false
+  // The enrolment run (capture generation) this service serves, 0 for none.
+  // Main thread only.
+  private var servedRun = 0uL
   @Volatile private var trackState: TrackState? = null
-  // The capture generation the current `AudioRecord` was made for, on the
-  // microphone thread only. Every frame of that recorder carries it.
-  private var captureStamp = 0uL
+  // The capture generation the current `AudioRecord` was made for. Written
+  // on the microphone thread (and before it starts); read on the main thread
+  // when the service ends. Every frame of that recorder carries it.
+  @Volatile private var captureStamp = 0uL
   // Only touched on the main thread.
   private var wakeLock: PowerManager.WakeLock? = null
   private var microphoneThread: Thread? = null
@@ -101,7 +105,6 @@ class VoiceService : Service() {
   override fun onCreate() {
     super.onCreate()
     active = this
-    startPending = false
     // Its start was followed by a stop before it was created.
     if (retireOnCreate) {
       retireOnCreate = false
@@ -109,10 +112,13 @@ class VoiceService : Service() {
     }
   }
 
-  // Main thread. This service could not start or ended: tell the run it
-  // serves. A retired service serves none.
+  // Main thread. This service could not start: tell the run it serves, once.
+  // A retired service serves none.
   private fun reportFailure(reason: String) {
-    if (!retired) VoiceNotifications.enrolmentFailed(reason)
+    val run = servedRun
+    if (retired || run == 0uL) return
+    servedRun = 0uL
+    voiceEnrolmentFailed(run, reason)
   }
 
   // Microphone thread. The recorder made for capture generation
@@ -121,13 +127,38 @@ class VoiceService : Service() {
   // retired; Rust ignores a generation that is no longer the current run.
   private fun reportRecorderFailure(reason: String) {
     val generation = captureStamp
-    mainHandler.post { if (!retired) voiceEnrolmentFailed(generation, reason) }
+    mainHandler.post {
+      if (retired) return@post
+      if (generation == servedRun) servedRun = 0uL
+      voiceEnrolmentFailed(generation, reason)
+    }
+  }
+
+  // Main thread. The service ended while serving a run. When its recorder
+  // was made for that run, the run lost its microphone and is told. When the
+  // run started after its last recorder was made, the run never relied on
+  // that recorder: a new service captures for it.
+  private fun endedWhileServing() {
+    val run = servedRun
+    if (retired || run == 0uL) return
+    servedRun = 0uL
+    if (captureStamp == run) {
+      voiceEnrolmentFailed(run, "microphone_not_found")
+    } else {
+      VoiceNotifications.captureAgain(application, run)
+    }
   }
 
   // Not sticky: the relay only exists while the app's own process runs, and
   // that process starts this service. A restarted bare process would have
   // nothing to relay to.
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    // The start asked for has arrived, also at a service that already runs.
+    startPending = false
+    if (pendingRun != 0uL) {
+      servedRun = pendingRun
+      pendingRun = 0uL
+    }
     if (running) return START_NOT_STICKY
     if (retired) {
       stopSelf()
@@ -154,6 +185,8 @@ class VoiceService : Service() {
       stopSelf()
       return START_NOT_STICKY
     }
+    // A service started for a run makes its first recorder for that run.
+    captureStamp = servedRun
     running = true
     // Start-up counts as no connection: the clock starts now.
     applyConnection()
@@ -175,9 +208,9 @@ class VoiceService : Service() {
     running = false
     // A newer instance may already be the active one.
     if (active === this) active = null
-    // A service that ends while a recording run relies on it: tell the run.
-    // One retired for the end of a run is not a failure of the next run.
-    reportFailure("microphone_not_found")
+    // Bound to the run this service served, never to a newer one. One
+    // retired for the end of a run is not a failure of the next run.
+    endedWhileServing()
     microphoneThread?.interrupt()
     playbackThread?.interrupt()
     mainHandler.removeCallbacks(noConnectionCheck)
@@ -696,33 +729,45 @@ class VoiceService : Service() {
       active?.connectionChanged()
     }
 
-    // Main thread only, the four below. A start was asked for and its
-    // service is not created yet.
+    // Main thread only, the five below. A start was asked for and has not
+    // reached the service yet (`onStartCommand` clears it).
     private var startPending = false
     // That pending start was stopped again: the service retires when created.
     private var retireOnCreate = false
     // Listening started the service: the end of an enrolment run never
     // stops it.
     private var forListening = false
+    // The run the pending start will serve, 0 for none.
+    private var pendingRun = 0uL
 
-    // Main thread. `forListening` is false only for an enrolment run.
-    fun start(context: Context, forListening: Boolean = true) {
-      if (forListening) this.forListening = true
+    // Main thread. `run` is the enrolment run the service is started for, 0
+    // when listening starts it.
+    fun start(context: Context, run: ULong = 0uL) {
+      if (run == 0uL) forListening = true else pendingRun = run
       startPending = true
       retireOnCreate = false
       try {
         context.startForegroundService(Intent(context, VoiceService::class.java))
       } catch (error: RuntimeException) {
         startPending = false
+        pendingRun = 0uL
         throw error
       }
     }
 
-    // Main thread. A service runs, or is starting, and is not being stopped.
-    fun usable(): Boolean {
+    // Main thread. A service that runs, or is starting, and is not being
+    // stopped serves run `run` from now on. False when there is none.
+    fun serve(run: ULong): Boolean {
       val service = active
-      if (service != null && !service.retired && !service.destroyed) return true
-      return startPending && !retireOnCreate
+      if (service != null && !service.retired && !service.destroyed && service.running) {
+        service.servedRun = run
+        return true
+      }
+      if (startPending && !retireOnCreate) {
+        pendingRun = run
+        return true
+      }
+      return false
     }
 
     // Main thread. An enrolment run that started the service ended: stop it,
