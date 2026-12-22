@@ -128,6 +128,9 @@ pub struct Session {
     voice_slot_changes: u64,
     /// When a voice loop was last tried and could not start (no engines, no assistant).
     voice_tried_at: Option<Instant>,
+    /// The push-to-talk key is held: its voice loop has the press, maybe still in its
+    /// queue, so it is not replaced until the release or the cancel.
+    push_to_talk_held: bool,
 }
 
 /// How long to wait before a voice loop that could not start is tried again.
@@ -188,6 +191,7 @@ impl Session {
             voice_session: None,
             voice_slot_changes: 0,
             voice_tried_at: None,
+            push_to_talk_held: false,
         }
     }
 
@@ -207,10 +211,12 @@ impl Session {
     }
 
     /// Close a voice loop that runs on engines the server has since replaced or removed,
-    /// when the device is idle. The next sound or key press starts a new one.
+    /// when the device is idle and no key is held. The next sound or key press starts a
+    /// new one.
     fn close_stale_voice_session(&mut self) {
         if let Some(principal) = &self.principal
             && self.voice_session.is_some()
+            && !self.push_to_talk_held
             && self
                 .state
                 .voice
@@ -1187,6 +1193,7 @@ impl Session {
                 return;
             }
         }
+        self.push_to_talk_held = change == PushToTalkChange::Pressed;
         if let Some(voice_session) = &self.voice_session {
             voice_session.on_push_to_talk(change);
         }
