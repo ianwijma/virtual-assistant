@@ -25,6 +25,7 @@ import androidx.core.app.NotificationCompat
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import uniffi.heem_bridge.voiceEnrolmentFailed
 import uniffi.heem_bridge.voiceMicrophoneFrame
 import uniffi.heem_bridge.voicePlaybackReport
 import uniffi.heem_bridge.voiceSpeechReset
@@ -259,12 +260,14 @@ class VoiceService : Service() {
       )
     } catch (error: SecurityException) {
       Log.e(TAG, "microphone not allowed", error)
+      voiceEnrolmentFailed("microphone_not_allowed")
       workerFailed()
       return false
     }
     try {
       if (record.state != AudioRecord.STATE_INITIALIZED) {
         Log.e(TAG, "microphone not available")
+        voiceEnrolmentFailed("microphone_not_found")
         workerFailed()
         return false
       }
@@ -277,6 +280,7 @@ class VoiceService : Service() {
           val read = record.read(frame, filled, FRAME_BYTES - filled)
           if (read < 0) {
             Log.e(TAG, "microphone read failed: $read")
+            voiceEnrolmentFailed("microphone_not_found")
             workerFailed()
             return false
           }

@@ -28,6 +28,7 @@ use heem_protocol::notifications::{
 use heem_protocol::voice::{DeviceState, Played, VoiceState};
 use tokio::sync::Notify;
 
+use crate::enrolment_run::{EnrolmentCommand, EnrolmentEvents, EnrolmentRun, FailedReason};
 use crate::relay::{RelayCore, SessionSender};
 
 /// Bytes in one frame on the wire: 320 samples of 16-bit sound.
@@ -99,6 +100,11 @@ pub trait VoiceListener: Send + Sync {
     /// Also told once, with the current state, when the listener is
     /// registered. Must return quickly.
     fn connection_changed(&self, connected: bool);
+
+    /// The enrolment screens record a take: the microphone must be open. If
+    /// the voice service does not run, start it. When the microphone cannot
+    /// be used, tell it with [`voice_enrolment_failed`]. Must return quickly.
+    fn enrolment_microphone_needed(&self);
 
     /// Show a notification. `arrival` is `silent`, `sound` or `spoken`.
     ///
@@ -518,6 +524,8 @@ struct Hub {
     /// may alert, but the server sends it again until the app's own list
     /// holds it.
     stored: Mutex<VecDeque<String>>,
+    /// The enrolment recorder. None until the app gives it its events.
+    enrolment: Mutex<Option<EnrolmentRun>>,
 }
 
 /// The most written deliveries waiting for their receipt. One pushed out is
@@ -727,7 +735,63 @@ impl Hub {
             attached.echo.push_played(&played);
         }
         let cleaned = attached.echo.clean(&heard);
-        attached.outbox.push_sound(bytes_of(&cleaned));
+        // While the enrolment recorder runs it takes the sound and the server
+        // (so the wake word) does not hear it.
+        let muted = match lock(&self.enrolment).as_mut() {
+            Some(run) => {
+                run.feed(&cleaned);
+                run.muted()
+            }
+            None => false,
+        };
+        if !muted {
+            attached.outbox.push_sound(bytes_of(&cleaned));
+        }
+    }
+
+    /// The app tells where the recorder's events go.
+    fn set_enrolment_events(&self, events: EnrolmentEvents) {
+        *lock(&self.enrolment) = Some(EnrolmentRun::new(events));
+    }
+
+    /// A command of the enrolment screens.
+    fn enrolment_command(&self, command: EnrolmentCommand) {
+        let needs_microphone = {
+            let mut enrolment = lock(&self.enrolment);
+            let Some(run) = enrolment.as_mut() else {
+                return;
+            };
+            match command {
+                EnrolmentCommand::Start(kind) => {
+                    run.start(kind);
+                    true
+                }
+                EnrolmentCommand::Pause => {
+                    run.pause();
+                    false
+                }
+                EnrolmentCommand::Cancel | EnrolmentCommand::Finish => {
+                    run.end();
+                    false
+                }
+            }
+        };
+        if !needs_microphone {
+            return;
+        }
+        match self.listener() {
+            Some(listener) => listener.enrolment_microphone_needed(),
+            None => self.enrolment_failed(FailedReason::MicrophoneNotFound),
+        }
+    }
+
+    /// The microphone cannot be used: a running recorder ends and says so.
+    fn enrolment_failed(&self, reason: FailedReason) {
+        if let Some(run) = lock(&self.enrolment).as_mut()
+            && run.muted()
+        {
+            run.fail(reason);
+        }
     }
 
     fn speech_written(&self, pcm: &[u8], track_generation: u64) {
@@ -927,6 +991,32 @@ pub fn session_ended() {
     hub().session_ended();
 }
 
+/// Tell where the enrolment recorder's events go. Call it once at start. The
+/// recorder does nothing before.
+pub fn set_enrolment_events(events: EnrolmentEvents) {
+    hub().set_enrolment_events(events);
+}
+
+/// A command of the enrolment screens. A start asks the listener for the
+/// microphone ([`VoiceListener::enrolment_microphone_needed`]). While a run is
+/// on, microphone frames are not streamed to the server. Must not block.
+pub fn enrolment_command(command: EnrolmentCommand) {
+    hub().enrolment_command(command);
+}
+
+/// The microphone cannot be used for the enrolment recorder: `reason` is
+/// `microphone_not_allowed` or `microphone_not_found`. A running recorder
+/// ends and tells the screens.
+#[uniffi::export]
+pub fn voice_enrolment_failed(reason: String) {
+    let reason = if reason == FailedReason::MicrophoneNotAllowed.name() {
+        FailedReason::MicrophoneNotAllowed
+    } else {
+        FailedReason::MicrophoneNotFound
+    };
+    hub().enrolment_failed(reason);
+}
+
 /// Register the listener that plays speech and shows notifications. It
 /// replaces an earlier one, and gets the notifications that arrived while
 /// there was none.
@@ -1028,6 +1118,8 @@ mod tests {
         fn connection_changed(&self, connected: bool) {
             lock(&self.connections).push(connected);
         }
+
+        fn enrolment_microphone_needed(&self) {}
 
         fn play_speech_frame(&self, pcm: Vec<u8>) {
             self.played.send(pcm).unwrap();
