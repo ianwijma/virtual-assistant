@@ -24,29 +24,32 @@ fn device_error(error: cpal::Error) -> PortError {
 /// How often a stream thread looks whether it should end.
 const POLL: Duration = Duration::from_millis(50);
 
-/// Where the chosen microphone's name comes from. Asked each time the
-/// microphone opens. `None` or an empty name means the system default.
+/// Where the chosen microphone's device id comes from. Asked each time the
+/// microphone opens. `None` or an empty id means the system default.
 pub type ChosenMicrophone = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 
-/// The names of the input devices, as the sound library lists them.
-pub fn input_device_names() -> Vec<String> {
+/// An input device the sound library lists. Its id is the library's own
+/// (`host:device`, for example `alsa:hw:CARD=Mic,DEV=0`; the endpoint id on
+/// Windows, the device UID on macOS), so two inputs with the same name differ.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InputDevice {
+    pub microphone_device_id: String,
+    pub microphone_name: String,
+}
+
+/// The input devices, as the sound library lists them.
+pub fn input_devices() -> Vec<InputDevice> {
     let Ok(devices) = cpal::default_host().input_devices() else {
         return Vec::new();
     };
     devices
-        .filter_map(|device| device.description().ok())
-        .map(|description| description.name().to_string())
+        .filter_map(|device| {
+            Some(InputDevice {
+                microphone_device_id: device.id().ok()?.to_string(),
+                microphone_name: device.description().ok()?.name().to_string(),
+            })
+        })
         .collect()
-}
-
-/// The listed input to open: the chosen one when it is listed, otherwise
-/// `None`, which means the system default (also for an empty name).
-pub fn pick_input_name<'a>(listed: &'a [String], chosen: Option<&str>) -> Option<&'a str> {
-    let chosen = chosen.filter(|name| !name.is_empty())?;
-    listed
-        .iter()
-        .map(String::as_str)
-        .find(|name| *name == chosen)
 }
 
 /// The microphone, as mono 16 kHz frames: the chosen input, or the default one.
@@ -61,9 +64,10 @@ impl DeviceSoundIn {
         Self { chosen: None }
     }
 
-    /// Open the input with the name `chosen` gives each time the microphone
-    /// opens; the default input when it gives none or the input is gone.
-    pub fn with_chosen_name(mut self, chosen: ChosenMicrophone) -> Self {
+    /// Open the input with the device id `chosen` gives each time the
+    /// microphone opens; the default input when it gives none or the input is
+    /// gone.
+    pub fn with_chosen_device(mut self, chosen: ChosenMicrophone) -> Self {
         self.chosen = Some(chosen);
         self
     }
@@ -74,9 +78,12 @@ impl SoundIn for DeviceSoundIn {
     async fn open(&self) -> Result<Stream<'static, AudioFrame>, PortError> {
         let (frames_tx, frames_rx) = unbounded::<AudioFrame>();
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(), PortError>>();
-        let chosen_name = self.chosen.as_ref().and_then(|chosen| chosen());
+        let chosen_id = self.chosen.as_ref().and_then(|chosen| chosen());
         std::thread::spawn(move || {
-            let stream = match build_input(frames_tx.clone(), chosen_name.as_deref()) {
+            // Set by the stream's error callback when the device is gone.
+            let failed = Arc::new(AtomicBool::new(false));
+            let stream = match build_input(frames_tx.clone(), chosen_id.as_deref(), failed.clone())
+            {
                 Ok(stream) => {
                     let _ = ready_tx.send(Ok(()));
                     stream
@@ -86,7 +93,9 @@ impl SoundIn for DeviceSoundIn {
                     return;
                 }
             };
-            while !frames_tx.is_closed() {
+            // A failed stream ends the frames, so the voice can open it again
+            // (on the default input when the chosen one is gone).
+            while !frames_tx.is_closed() && !failed.load(Ordering::Relaxed) {
                 std::thread::sleep(POLL);
             }
             drop(stream);
@@ -101,25 +110,21 @@ impl SoundIn for DeviceSoundIn {
 
 fn build_input(
     frames_tx: UnboundedSender<AudioFrame>,
-    chosen_name: Option<&str>,
+    chosen_id: Option<&str>,
+    failed: Arc<AtomicBool>,
 ) -> Result<cpal::Stream, PortError> {
     let host = cpal::default_host();
-    let named = chosen_name.and_then(|chosen| {
-        let listed = input_device_names();
-        let name = pick_input_name(&listed, Some(chosen))?.to_string();
-        host.input_devices().ok()?.find(|device| {
-            device
-                .description()
-                .is_ok_and(|description| description.name() == name)
-        })
-    });
-    let device = named
+    let chosen = chosen_id
+        .filter(|id| !id.is_empty())
+        .and_then(|id| id.parse::<cpal::DeviceId>().ok())
+        .and_then(|id| host.device_by_id(&id));
+    let device = chosen
         .or_else(|| host.default_input_device())
         .ok_or_else(|| PortError::unavailable("no microphone"))?;
     let supported = device.default_input_config().map_err(device_error)?;
     match supported.sample_format() {
-        SampleFormat::F32 => input_stream::<f32>(&device, &supported, frames_tx),
-        SampleFormat::I16 => input_stream::<i16>(&device, &supported, frames_tx),
+        SampleFormat::F32 => input_stream::<f32>(&device, &supported, frames_tx, failed),
+        SampleFormat::I16 => input_stream::<i16>(&device, &supported, frames_tx, failed),
         other => Err(PortError::unavailable(format!(
             "microphone sample format {other:?} is not supported"
         ))),
@@ -130,6 +135,7 @@ fn input_stream<T>(
     device: &cpal::Device,
     supported: &cpal::SupportedStreamConfig,
     frames_tx: UnboundedSender<AudioFrame>,
+    failed: Arc<AtomicBool>,
 ) -> Result<cpal::Stream, PortError>
 where
     T: SizedSample,
@@ -154,7 +160,18 @@ where
                     let _ = frames_tx.unbounded_send(AudioFrame { samples });
                 }
             },
-            |error| eprintln!("microphone error: {error}"),
+            move |error| {
+                eprintln!("microphone error: {error}");
+                // The device is gone or the stream must be rebuilt.
+                if matches!(
+                    error.kind(),
+                    cpal::ErrorKind::DeviceNotAvailable
+                        | cpal::ErrorKind::StreamInvalidated
+                        | cpal::ErrorKind::HostUnavailable
+                ) {
+                    failed.store(true, Ordering::Relaxed);
+                }
+            },
             None,
         )
         .map_err(device_error)?;
@@ -396,18 +413,4 @@ where
         .map_err(device_error)?;
     stream.play().map_err(device_error)?;
     Ok(stream)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::pick_input_name;
-
-    #[test]
-    fn a_named_input_that_is_gone_falls_back_to_the_default() {
-        let listed = vec!["Headset".to_string(), "USB mic".to_string()];
-        assert_eq!(pick_input_name(&listed, Some("USB mic")), Some("USB mic"));
-        assert_eq!(pick_input_name(&listed, Some("Unplugged mic")), None);
-        assert_eq!(pick_input_name(&listed, Some("")), None);
-        assert_eq!(pick_input_name(&listed, None), None);
-    }
 }

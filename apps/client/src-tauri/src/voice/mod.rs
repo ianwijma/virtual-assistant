@@ -35,6 +35,8 @@ mod joined_tests;
 mod outbox;
 mod playback;
 #[cfg(test)]
+mod reopen_tests;
+#[cfg(test)]
 pub(crate) mod tests;
 
 use far_end::FarEnd;
@@ -90,6 +92,8 @@ enum Incoming {
     Session(SessionEvent),
     /// The microphone is switched on or off.
     Listening(bool),
+    /// The chosen microphone changed: an open microphone opens again.
+    Reopen,
 }
 
 /// Switches the microphone on and off. Listening starts off. The listening
@@ -104,6 +108,12 @@ impl ListeningSwitch {
     /// is captured and nothing is sent. The speaker is not touched.
     pub fn set(&self, on: bool) {
         let _ = self.incoming.unbounded_send(Incoming::Listening(on));
+    }
+
+    /// The chosen microphone changed. An open microphone is closed and opened
+    /// again, on the new choice; a closed one stays closed.
+    pub fn reopen(&self) {
+        let _ = self.incoming.unbounded_send(Incoming::Reopen);
     }
 }
 
@@ -253,6 +263,24 @@ fn new_canceller(echo: EchoCancelling) -> Result<Option<EchoCanceller>, String> 
     }
 }
 
+/// Open the microphone with a fresh echo canceller. None when either fails.
+async fn open_microphone(
+    sound_in: &Arc<dyn SoundIn>,
+    echo: EchoCancelling,
+) -> Option<(Stream<'static, AudioFrame>, Option<EchoCanceller>)> {
+    match (sound_in.open().await, new_canceller(echo)) {
+        (Ok(stream), Ok(canceller)) => Some((stream, canceller)),
+        (Err(error), _) => {
+            eprintln!("heem: could not open the microphone: {error}");
+            None
+        }
+        (_, Err(error)) => {
+            eprintln!("heem: could not start echo cancelling: {error}");
+            None
+        }
+    }
+}
+
 /// What one pass of the voice loop woke up for.
 enum Wake {
     Frame(Option<AudioFrame>),
@@ -339,6 +367,12 @@ async fn voice_loop(
 ) {
     let mut microphone: Option<Stream<'static, AudioFrame>> = None;
     let mut canceller: Option<EchoCanceller> = None;
+    // Whether listening is on, and whether the open microphone gave a frame.
+    // A microphone that ends after frames (unplugged) is opened again, on the
+    // default when the chosen one is gone; one that never gave a frame is not,
+    // so a broken device does not loop.
+    let mut listening = false;
+    let mut frames_seen = false;
     let mut incoming = incoming.fuse();
     let mut tick = Delay::new(TICK);
     let mut speech = Speech {
@@ -355,13 +389,21 @@ async fn voice_loop(
             _ = (&mut tick).fuse() => Wake::Tick,
         };
         match wake {
-            // The microphone ended (unplugged): capture stops, the speech and
-            // its reports go on.
+            // The microphone ended (unplugged): it opens again while listening
+            // is on; the speech and its reports go on.
             Wake::Frame(None) => {
                 microphone = None;
                 canceller = None;
+                if listening && frames_seen {
+                    frames_seen = false;
+                    if let Some((stream, new)) = open_microphone(&sound_in, echo).await {
+                        microphone = Some(stream);
+                        canceller = new;
+                    }
+                }
             }
             Wake::Frame(Some(frame)) => {
+                frames_seen = true;
                 let heard = speech.sound_out.position().samples_played;
                 let far_end = speech.far_end.frame(heard);
                 let cleaned = match canceller.as_mut() {
@@ -387,21 +429,33 @@ async fn voice_loop(
             // Listening only switches the microphone. The speech is not
             // touched.
             Wake::Event(Some(Incoming::Listening(true))) => {
+                listening = true;
                 if microphone.is_some() {
                     continue;
                 }
-                match (sound_in.open().await, new_canceller(echo)) {
-                    (Ok(stream), Ok(new)) => {
-                        microphone = Some(stream);
-                        canceller = new;
-                    }
-                    (Err(error), _) => eprintln!("heem: could not open the microphone: {error}"),
-                    (_, Err(error)) => eprintln!("heem: could not start echo cancelling: {error}"),
+                frames_seen = false;
+                if let Some((stream, new)) = open_microphone(&sound_in, echo).await {
+                    microphone = Some(stream);
+                    canceller = new;
                 }
             }
             Wake::Event(Some(Incoming::Listening(false))) => {
+                listening = false;
                 microphone = None;
                 canceller = None;
+            }
+            // The chosen microphone changed: open it again on the new choice.
+            Wake::Event(Some(Incoming::Reopen)) => {
+                if microphone.is_none() {
+                    continue;
+                }
+                microphone = None;
+                canceller = None;
+                frames_seen = false;
+                if let Some((stream, new)) = open_microphone(&sound_in, echo).await {
+                    microphone = Some(stream);
+                    canceller = new;
+                }
             }
             Wake::Event(Some(Incoming::Speech(bytes))) => {
                 // A frame of the wrong size is not played, but the answer has

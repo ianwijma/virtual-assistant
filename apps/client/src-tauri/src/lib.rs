@@ -192,7 +192,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         app.manage(store.clone());
         // The chosen microphone is read from the store before the voice opens it.
         microphone.set(store.chosen_microphone().ok().flatten());
-        app.manage(microphone);
+        app.manage(microphone.clone());
         // The server's commands to this device act on the app's windows.
         windows::attach(app.handle());
         // What is copied is kept in the history while a person is signed in.
@@ -203,6 +203,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let core = Arc::new(core);
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
+        // A new microphone choice reopens an open microphone through the switch.
+        microphone.attach(listening.clone());
         // The microphone starts closed. The listening setting opens it while
         // the computer is unlocked, and the control that holds the switch is
         // kept in the app's state.
@@ -361,7 +363,7 @@ fn desktop_voice_taps(
         }
     };
     let (taps, voice, listening) = voice_taps(
-        Arc::new(DeviceSoundIn::new().with_chosen_name(microphone.as_source())),
+        Arc::new(DeviceSoundIn::new().with_chosen_device(microphone.as_source())),
         speaker,
         voice::EchoCancelling::On,
     );

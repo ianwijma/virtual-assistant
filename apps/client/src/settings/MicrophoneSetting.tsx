@@ -1,22 +1,26 @@
 import { Select, SettingsField } from "@heem/ui";
 import { useEffect, useState } from "react";
-import { type MicrophoneApi, microphoneOptions } from "./microphone";
+import {
+  type MicrophoneApi,
+  type MicrophoneInput,
+  microphoneOptions,
+} from "./microphone";
 
 /**
  * The Microphone row of the Sound group, desktop only. It acts at once, not
- * through the draft: the choice is kept on this desktop and takes effect the
- * next time the microphone opens.
+ * through the draft: the choice is kept on this desktop and an open microphone
+ * switches to it.
  */
 export function MicrophoneSetting({ api }: { api: MicrophoneApi }) {
-  const [listed, setListed] = useState<string[]>([]);
-  const [chosen, setChosen] = useState("");
+  const [listed, setListed] = useState<MicrophoneInput[]>([]);
+  const [chosen, setChosen] = useState<MicrophoneInput | null>(null);
   useEffect(() => {
     let stopped = false;
     void Promise.all([api.inputs(), api.chosen()])
-      .then(([names, name]) => {
+      .then(([inputs, input]) => {
         if (stopped) return;
-        setListed(names);
-        setChosen(name);
+        setListed(inputs);
+        setChosen(input);
       })
       .catch(() => {});
     return () => {
@@ -28,11 +32,17 @@ export function MicrophoneSetting({ api }: { api: MicrophoneApi }) {
       <Select
         aria-label="Microphone"
         options={microphoneOptions(listed, chosen)}
-        value={chosen}
+        value={chosen?.microphone_device_id ?? ""}
         onValueChange={(next) => {
           const before = chosen;
-          setChosen(next);
-          api.choose(next).catch(() => setChosen(before));
+          const input =
+            listed.find(
+              (candidate) => candidate.microphone_device_id === next,
+            ) ?? null;
+          setChosen(input);
+          api
+            .choose(input ?? { microphone_device_id: "", microphone_name: "" })
+            .catch(() => setChosen(before));
         }}
       />
     </SettingsField>

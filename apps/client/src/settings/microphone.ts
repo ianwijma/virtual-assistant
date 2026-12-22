@@ -1,14 +1,20 @@
 // The microphone of the desktop: the inputs it lists and the one chosen, through
-// the commands of apps/client/src-tauri/src/microphone.rs. An empty name is the
-// system default.
+// the commands of apps/client/src-tauri/src/microphone.rs. An empty id is the
+// system default. The id is the sound library's own, so two inputs with the
+// same name differ.
+
+export interface MicrophoneInput {
+  microphone_device_id: string;
+  microphone_name: string;
+}
 
 export interface MicrophoneApi {
-  /** The names of the inputs the system lists. */
-  inputs(): Promise<string[]>;
-  /** The chosen input's name; empty is the system default. */
-  chosen(): Promise<string>;
-  /** Rejects with a text. */
-  choose(microphoneName: string): Promise<void>;
+  /** The inputs the system lists. */
+  inputs(): Promise<MicrophoneInput[]>;
+  /** The chosen input; none is the system default. */
+  chosen(): Promise<MicrophoneInput | null>;
+  /** Rejects with a text. An empty id is the system default. */
+  choose(input: MicrophoneInput): Promise<void>;
 }
 
 /** The commands of the desktop app. */
@@ -16,15 +22,18 @@ export function tauriMicrophoneApi(): MicrophoneApi {
   return {
     async inputs() {
       const { invoke } = await import("@tauri-apps/api/core");
-      return invoke<string[]>("microphone_inputs");
+      return invoke<MicrophoneInput[]>("microphone_inputs");
     },
     async chosen() {
       const { invoke } = await import("@tauri-apps/api/core");
-      return invoke<string>("microphone_chosen");
+      return invoke<MicrophoneInput | null>("microphone_chosen");
     },
-    async choose(microphoneName) {
+    async choose(input) {
       const { invoke } = await import("@tauri-apps/api/core");
-      await invoke("microphone_choose", { microphoneName });
+      await invoke("microphone_choose", {
+        microphoneDeviceId: input.microphone_device_id,
+        microphoneName: input.microphone_name,
+      });
     },
   };
 }
@@ -33,12 +42,16 @@ export function tauriMicrophoneApi(): MicrophoneApi {
 export function fakeMicrophoneApi(
   names: string[] = ["Built-in microphone", "USB headset"],
 ): MicrophoneApi {
-  let chosen = "";
+  const listed = names.map((name) => ({
+    microphone_device_id: `fake:${name}`,
+    microphone_name: name,
+  }));
+  let chosen: MicrophoneInput | null = null;
   return {
-    inputs: async () => names,
+    inputs: async () => listed,
     chosen: async () => chosen,
-    choose: async (microphoneName) => {
-      chosen = microphoneName;
+    choose: async (input) => {
+      chosen = input.microphone_device_id ? input : null;
     },
   };
 }
@@ -47,18 +60,43 @@ export function fakeMicrophoneApi(
 export const systemDefaultLabel = "System default";
 
 /**
- * The options of the select: the system default first, then the listed names.
- * A chosen name the system no longer lists stays as an option, so the select
- * shows what is kept (the desktop falls back to the default when it opens).
+ * The options of the select: the system default first, then the listed inputs
+ * by id. Inputs with the same name get their position among them ("USB Audio
+ * Device (2)"). A chosen input the system no longer lists stays as an option,
+ * so the select shows what is kept (the desktop falls back to the default when
+ * it opens).
  */
 export function microphoneOptions(
-  listed: string[],
-  chosen: string,
+  listed: MicrophoneInput[],
+  chosen: MicrophoneInput | null,
 ): { value: string; label: string }[] {
-  const names =
-    chosen && !listed.includes(chosen) ? [...listed, chosen] : listed;
+  const inputs =
+    chosen &&
+    !listed.some(
+      (input) => input.microphone_device_id === chosen.microphone_device_id,
+    )
+      ? [...listed, chosen]
+      : listed;
+  const seen = new Map<string, number>();
+  const total = new Map<string, number>();
+  for (const input of inputs) {
+    total.set(
+      input.microphone_name,
+      (total.get(input.microphone_name) ?? 0) + 1,
+    );
+  }
   return [
     { value: "", label: systemDefaultLabel },
-    ...names.map((name) => ({ value: name, label: name })),
+    ...inputs.map((input) => {
+      const position = (seen.get(input.microphone_name) ?? 0) + 1;
+      seen.set(input.microphone_name, position);
+      return {
+        value: input.microphone_device_id,
+        label:
+          (total.get(input.microphone_name) ?? 1) > 1
+            ? `${input.microphone_name} (${position})`
+            : input.microphone_name,
+      };
+    }),
   ];
 }
