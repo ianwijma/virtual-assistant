@@ -37,9 +37,8 @@ mod playback;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use crate::enrolment::{
-    EnrolmentCommand, EnrolmentEvents, EnrolmentLink, EnrolmentRun, FailedReason,
-};
+use crate::enrolment::EnrolmentLink;
+use heem_bridge::enrolment_run::{EnrolmentCommand, EnrolmentEvents, EnrolmentRun, FailedReason};
 use far_end::FarEnd;
 use outbox::{SharedOutbox, send_outgoing};
 use playback::{Command, PlaybackMachine};

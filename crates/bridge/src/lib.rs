@@ -5,6 +5,7 @@
 //! hands each message from the UI to the [`Core`], and each message for
 //! the UI to the one listener.
 
+pub mod enrolment_run;
 pub mod enrolment_take;
 
 #[cfg(all(feature = "tauri", not(target_arch = "wasm32")))]

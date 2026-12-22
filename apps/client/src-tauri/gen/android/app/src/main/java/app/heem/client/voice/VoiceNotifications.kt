@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import uniffi.heem_bridge.VoiceListener
 import uniffi.heem_bridge.voiceDeliveryWritten
+import uniffi.heem_bridge.voiceEnrolmentFailed
 import uniffi.heem_bridge.voiceListen
 import uniffi.heem_bridge.voiceNotificationShown
 import uniffi.heem_bridge.voiceReceiptsAgain
@@ -76,6 +77,26 @@ object VoiceNotifications {
 
     override fun voiceSessionEnded() {
       VoiceService.active?.sessionEnded()
+    }
+
+    // The enrolment screens record a take: the microphone must be open. The
+    // service is the only thing that reads it, so start it when it does not run.
+    override fun enrolmentMicrophoneNeeded() {
+      if (VoiceService.active != null) return
+      if (ActivityCompat.checkSelfPermission(application, Manifest.permission.RECORD_AUDIO) !=
+        PackageManager.PERMISSION_GRANTED
+      ) {
+        voiceEnrolmentFailed("microphone_not_allowed")
+        return
+      }
+      mainHandler.post {
+        try {
+          VoiceService.start(application)
+        } catch (error: RuntimeException) {
+          Log.e(TAG, "could not start the voice service for the enrolment", error)
+          voiceEnrolmentFailed("microphone_not_found")
+        }
+      }
     }
 
     override fun connectionChanged(connected: Boolean) {
