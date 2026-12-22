@@ -195,6 +195,43 @@ export function firstWakeWordAssistantName(
   );
 }
 
+/** A name for each take: what it asks for, and which time of that it is. */
+function takeKeys(takes: PlannedTake[]): string[] {
+  const seen = new Map<string, number>();
+  return takes.map((take) => {
+    const base =
+      take.kind === "sentence"
+        ? `sentence:${take.index}:${take.text}`
+        : `wake_word:${take.assistant}:${take.phrase}`;
+    const time = (seen.get(base) ?? 0) + 1;
+    seen.set(base, time);
+    return `${base}#${time}`;
+  });
+}
+
+/**
+ * Which of the planned takes are already recorded (`kept`, in planned order,
+ * with the planned take) and which are still to record (`missing`).
+ */
+export function reconcileTakes(
+  planned: PlannedTake[],
+  recorded: RecordedPlannedTake[],
+): { kept: RecordedPlannedTake[]; missing: PlannedTake[] } {
+  const recordedKeys = takeKeys(recorded.map(({ take }) => take));
+  const byKey = new Map(
+    recorded.map((entry, position) => [recordedKeys[position], entry]),
+  );
+  const plannedKeys = takeKeys(planned);
+  const kept: RecordedPlannedTake[] = [];
+  const missing: PlannedTake[] = [];
+  planned.forEach((take, position) => {
+    const entry = byKey.get(plannedKeys[position]);
+    if (entry) kept.push({ take, recording: entry.recording });
+    else missing.push(take);
+  });
+  return { kept, missing };
+}
+
 /** What goes to the server: one recording per take. */
 export function submitBody(recorded: RecordedPlannedTake[]): Submit {
   const recordings: EnrolmentRecording[] = recorded.map(

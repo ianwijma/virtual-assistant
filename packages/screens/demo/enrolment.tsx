@@ -1,6 +1,6 @@
 // The voice enrolment screens of the board, drawn from sample screens (no hook,
 // no bridge). Open `enrolment.html?screen=5&app=phone&scheme=light`.
-// `screen` is 1 to 18, or 3b, 4b, 13a and 13b. `app` is phone or desktop.
+// `screen` is 1 to 18, or 3b, 4b, 13a, 13b and 14b. `app` is phone or desktop.
 
 import { HeemIconProvider } from "@heem/assets/icons";
 import {
@@ -151,6 +151,15 @@ function sampleScreen(id: string): EnrolmentScreen | undefined {
         since,
         assistantName: "Juno",
         confirmDelete: false,
+        deleteRefused: false,
+      };
+    case "14b":
+      return {
+        kind: "recorded",
+        since,
+        assistantName: "Juno",
+        confirmDelete: false,
+        deleteRefused: true,
       };
     case "15":
       return { kind: "new_wake_word", wakeWords: [okayJuno] };
@@ -162,6 +171,7 @@ function sampleScreen(id: string): EnrolmentScreen | undefined {
         since,
         assistantName: "Juno",
         confirmDelete: true,
+        deleteRefused: false,
       };
     case "18":
       return { kind: "start", wakeWords: [juno], deleted: true };

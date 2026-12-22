@@ -67,6 +67,8 @@ export type EnrolmentScreen =
       since: number;
       assistantName: string;
       confirmDelete: boolean;
+      /** The core refused to delete: a warning banner at the top. */
+      deleteRefused: boolean;
     }
   /** Screen 15. */
   | { kind: "new_wake_word"; wakeWords: WakeWordName[] }

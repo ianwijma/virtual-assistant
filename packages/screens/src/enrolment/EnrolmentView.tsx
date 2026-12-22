@@ -400,10 +400,14 @@ export function EnrolmentView({
               </div>
             ))}
           </Surface>
-          {notice(
-            <Icon icon={Check} tone="success" />,
-            `The other ${screen.fineCount} recordings are fine.`,
-          )}
+          {screen.fineCount > 0
+            ? notice(
+                <Icon icon={Check} tone="success" />,
+                screen.fineCount === 1
+                  ? "The other 1 recording is fine."
+                  : `The other ${screen.fineCount} recordings are fine.`,
+              )
+            : null}
           {spacer}
           {buttons([
             {
@@ -499,6 +503,11 @@ export function EnrolmentView({
     case "recorded":
       return root(
         <>
+          {screen.deleteRefused ? (
+            <Banner kind="warning">
+              Your voice was not deleted. Try again.
+            </Banner>
+          ) : null}
           {phoneSentence()}
           <SettingsGroup heading="Your voice">
             <Setting title="Recorded" description={sinceWords(screen.since)} />

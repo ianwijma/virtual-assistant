@@ -23,6 +23,7 @@ import {
   type RecordedPlannedTake,
   type RecordedTake,
   type RecordingMode,
+  reconcileTakes,
   stripFor,
   submitBody,
   takesToRecord,
@@ -72,7 +73,7 @@ export type Phase =
       recorded: RecordedPlannedTake[];
       attempt: number;
     }
-  | { name: "done" }
+  | { name: "done"; takes: PlannedTake[] }
   | {
       name: "not_saved";
       why: "connection_lost" | "refused";
@@ -89,6 +90,11 @@ export type EnrolmentModel = {
   phase: Phase;
   /** Screen 18: "Your voice is deleted." shows on the start page. */
   deletedBanner: boolean;
+  /**
+   * After Delete: waiting for the core's answer, or refused (screen 14 shows
+   * "Your voice was not deleted. Try again.").
+   */
+  deleting: "waiting" | "refused" | undefined;
 };
 
 export type EnrolmentEvent =
@@ -119,6 +125,7 @@ export const initialModel: EnrolmentModel = {
   voice: undefined,
   phase: { name: "page", confirmDelete: false },
   deletedBanner: false,
+  deleting: undefined,
 };
 
 const pageAfterRun = (origin: Origin): Phase =>
@@ -156,12 +163,22 @@ export function enrolmentReducer(
   const to = (next: Phase): EnrolmentModel => ({ ...model, phase: next });
   switch (event.type) {
     case "voice":
-      return { ...model, voice: event.voice };
+      // No voice any more while a delete waits: it went through.
+      return model.deleting === "waiting" &&
+        event.voice.recorded_since === undefined
+        ? {
+            ...model,
+            voice: event.voice,
+            deleting: undefined,
+            deletedBanner: true,
+          }
+        : { ...model, voice: event.voice };
     case "start":
       if (event.takes.length === 0) return model;
       return {
         ...model,
         deletedBanner: false,
+        deleting: undefined,
         phase: {
           name: "recording",
           origin: event.origin,
@@ -244,12 +261,45 @@ export function enrolmentReducer(
         return to({ ...phase.resume, run: phase.resume.run + 1 });
       }
       if (phase.name === "not_saved") {
-        return to({ ...phase, name: "sending", attempt: phase.attempt + 1 });
+        // The wake words may have changed meanwhile: take the new list.
+        const planned = model.voice
+          ? takesToRecord(model.voice, phase.mode)
+          : phase.takes;
+        if (planned.length === 0) return to(pageAfterRun(phase.origin));
+        const { kept, missing } = reconcileTakes(planned, phase.recorded);
+        if (missing.length === 0) {
+          return to({
+            ...phase,
+            name: "sending",
+            takes: planned,
+            recorded: kept,
+            attempt: phase.attempt + 1,
+          });
+        }
+        return to({
+          name: "recording",
+          origin: phase.origin,
+          mode: phase.mode,
+          // The recorded takes first: Start again then records them all.
+          takes: [...kept.map(({ take }) => take), ...missing],
+          index: kept.length,
+          recorded: kept,
+          paused: false,
+          confirmStop: false,
+          run: 0,
+        });
       }
       return model;
     case "sent":
-      return phase.name === "sending" ? to({ name: "done" }) : model;
+      if (model.deleting === "waiting") {
+        return { ...model, deleting: undefined, deletedBanner: true };
+      }
+      return phase.name === "sending"
+        ? to({ name: "done", takes: phase.takes })
+        : model;
     case "refused":
+      if (model.deleting === "waiting")
+        return { ...model, deleting: "refused" };
       return phase.name === "sending"
         ? to({ ...phase, name: "not_saved", why: "refused" })
         : model;
@@ -265,17 +315,21 @@ export function enrolmentReducer(
       return phase.name === "page" ? to({ name: "record_again" }) : model;
     case "ask_delete":
       return phase.name === "page"
-        ? to({ name: "page", confirmDelete: true })
+        ? {
+            ...model,
+            deleting: undefined,
+            phase: { name: "page", confirmDelete: true },
+          }
         : model;
     case "keep_voice":
       return phase.name === "page"
         ? to({ name: "page", confirmDelete: false })
         : model;
     case "delete_voice":
-      return phase.name === "page"
+      return phase.name === "page" && model.deleting !== "waiting"
         ? {
             ...model,
-            deletedBanner: true,
+            deleting: "waiting",
             phase: { name: "page", confirmDelete: false },
           }
         : model;
@@ -326,6 +380,7 @@ export function screenOf(model: EnrolmentModel): EnrolmentScreen | undefined {
         since: voice.recorded_since ?? 0,
         assistantName: firstAssistantName(voice),
         confirmDelete: phase.confirmDelete,
+        deleteRefused: model.deleting === "refused",
       };
     }
     case "record_again":
@@ -360,7 +415,10 @@ export function screenOf(model: EnrolmentModel): EnrolmentScreen | undefined {
         assistantName: firstWakeWordAssistantName(phase.takes, voice),
       };
     case "done":
-      return { kind: "done", assistantName: firstAssistantName(voice) };
+      return {
+        kind: "done",
+        assistantName: firstWakeWordAssistantName(phase.takes, voice),
+      };
     case "not_saved":
       return { kind: "not_saved", why: phase.why };
   }
@@ -387,6 +445,9 @@ export type UseEnrolment = {
 
 /** How long "Your voice is deleted." stays. */
 const bannerMilliseconds = 4000;
+
+/** How long sending waits for an answer before the voice counts as not saved. */
+const sendLimitMilliseconds = 30_000;
 
 /** The level while nothing is heard, in dBFS. */
 const silentDbfs = -90;
@@ -479,6 +540,12 @@ export function useEnrolment(options: UseEnrolmentOptions): UseEnrolment {
       return;
     }
     bridge.send("enrolment.submit", submitBody(sentRecordings));
+    // A dropped message must not leave the screen waiting for ever.
+    const timer = setTimeout(
+      () => dispatch({ type: "connection_lost" }),
+      sendLimitMilliseconds,
+    );
+    return () => clearTimeout(timer);
   }, [sendKey, connected, bridge]);
 
   // "Your voice is deleted." goes by itself.
