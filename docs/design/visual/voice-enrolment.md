@@ -85,10 +85,8 @@ The options that were weighed are on
 
 ### The microphone on the desktop
 
-- **The desktop app gets a microphone setting in Sound, built now**
-  (decision 1943), in this package, as a small pull request of the
-  desktop voice folders. The recording page shows the same setting as its
-  picker. Until a microphone is chosen the system's default is used.
+- **The desktop app has a microphone setting in Sound** (decision 1943).
+  The recording page shows the same setting as its picker. Until a microphone is chosen the system's default is used.
 - The chosen microphone is a fact of one machine, so the desktop app
   keeps it in its own database, not on the server: the table
   `chosen_microphones`, with at most one row, holding `microphone_name`

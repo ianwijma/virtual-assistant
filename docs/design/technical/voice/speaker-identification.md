@@ -388,7 +388,17 @@ The defaults of the enrolment recorder are not; they are in
 
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
-- Where do the enrolment recorder's defaults of decision 1941 live?
+- Which speech detector ends an enrolment recording on the device?
+  Silero runs only on the server; the desktop app and the phone have
+  none, and the phone leaves `heem-voice` out. Options: a loudness gate
+  on the device; the server ends each recording with its Silero over new
+  messages; Silero on the device with its model fetched from the server.
+  Suggested answer: a loudness gate on the device for now, in Rust
+  shared by both apps, behind the same commands and events, so Silero on
+  the device can replace it later without changing the screens.
+- Where do the enrolment recorder's defaults of decision 1941 live? The
+  decision says they are settings with defaults; this design adds that
+  they may be tuned after a test.
   Reading: they are named defaults in one place in the recorder's code in
   the app, not settings of an assistant and not shown to a person; a
   tuning after a test changes them there.
