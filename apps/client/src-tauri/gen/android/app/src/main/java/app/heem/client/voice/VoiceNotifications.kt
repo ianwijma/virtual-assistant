@@ -45,19 +45,17 @@ object VoiceNotifications {
   // so far wins and older ones that arrive late are ignored.
   private var appliedGeneration = 0uL
   // The generation of the run that wants the microphone, 0 for none. Main
-  // thread only, like the retiring of a service, so a service that is still
-  // serving is matched with the run it serves.
+  // thread only.
   private var wantedRun = 0uL
   // The voice service was started for a run (not for listening), so the end
   // of the run stops it again. Main thread only.
   private var ownsService = false
 
-  // Main thread, from a service that is not retired: it could not start or
-  // ended, so the run it serves is told, and the take does not wait for ever.
-  // Rust ignores a report of a run that is already over.
-  fun enrolmentFailed(reason: String) {
-    val run = wantedRun
-    if (run != 0uL) voiceEnrolmentFailed(run, reason)
+  // Main thread. A service ended that served run `run`, but its recorder was
+  // never made for it: when the run still wants the microphone, capture for
+  // it again instead of failing it.
+  fun captureAgain(application: Context, run: ULong) {
+    if (run == wantedRun) serveRun(application, run)
   }
 
   // Main thread. Bring the service in line with the newest state Rust told.
@@ -72,22 +70,26 @@ object VoiceNotifications {
       }
       return
     }
-    // A service that runs (or is starting) and is not being stopped serves
-    // the run, whoever started it.
-    if (VoiceService.usable()) return
+    serveRun(application, generation)
+  }
+
+  // Main thread. A service that runs (or is starting) and is not being
+  // stopped serves the run, whoever started it; otherwise one is started.
+  private fun serveRun(application: Context, run: ULong) {
+    if (VoiceService.serve(run)) return
     ownsService = false
     if (ActivityCompat.checkSelfPermission(application, Manifest.permission.RECORD_AUDIO) !=
       PackageManager.PERMISSION_GRANTED
     ) {
-      voiceEnrolmentFailed(generation, "microphone_not_allowed")
+      voiceEnrolmentFailed(run, "microphone_not_allowed")
       return
     }
     try {
-      VoiceService.start(application, forListening = false)
+      VoiceService.start(application, run)
       ownsService = true
     } catch (error: RuntimeException) {
       Log.e(TAG, "could not start the voice service for the enrolment", error)
-      voiceEnrolmentFailed(generation, "microphone_not_found")
+      voiceEnrolmentFailed(run, "microphone_not_found")
     }
   }
 
