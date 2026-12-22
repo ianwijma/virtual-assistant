@@ -507,6 +507,10 @@ impl SpeechTrack {
 struct Attached {
     outbox: Arc<Outbox>,
     echo: EchoCanceller,
+    /// The capture generation `echo` has cleaned frames of. It only ever
+    /// holds samples of that one generation: a frame of the next one gets a
+    /// new canceller.
+    echo_generation: u64,
     track: SpeechTrack,
 }
 
@@ -642,9 +646,11 @@ impl Hub {
                 }
             }
         });
+        let echo_generation = self.capture_generation();
         let earlier = lock(&self.attached).replace(Attached {
             outbox,
             echo,
+            echo_generation,
             track: SpeechTrack::default(),
         });
         if let Some(earlier) = earlier {
@@ -740,14 +746,29 @@ impl Hub {
         playback_head_samples: u64,
         capture_generation: u64,
     ) -> u64 {
+        let mut attached = lock(&self.attached);
         let current = self.capture_generation();
+        // A frame stamped before the last run start or end is dropped before
+        // anything reads it, so none of its samples can reach a later frame.
+        if capture_generation != current {
+            return current;
+        }
         let Some(heard) = samples_of(pcm) else {
             return current;
         };
-        let mut attached = lock(&self.attached);
         let Some(attached) = attached.as_mut() else {
             return current;
         };
+        // The streaming state starts fresh in every generation: the canceller
+        // never holds samples of a run when the frames after it are cleaned.
+        if attached.echo_generation != current {
+            // Without a new one the frame is dropped, not cleaned by the old.
+            let Ok(echo) = EchoCanceller::new() else {
+                return current;
+            };
+            attached.echo = echo;
+            attached.echo_generation = current;
+        }
         // A frame of a stale track generation is still sent, but its head says
         // nothing about the speech now registered.
         if track_generation == attached.track.generation
@@ -1803,11 +1824,17 @@ mod tests {
         assert_eq!(hub.microphone_frame(&frame, 0, 0, 0), 1);
         assert_eq!(hub.microphone_frame(&frame, 0, 0, 1), 1);
         hub.enrolment_command(EnrolmentCommand::Pause);
-        // Stamped during the run, arriving after its end: dropped.
+        let echo_generation = || lock(&hub.attached).as_ref().unwrap().echo_generation;
+        // The run's frames had their own canceller.
+        assert_eq!(echo_generation(), 1);
+        // Stamped during the run, arriving after its end: dropped before the
+        // canceller reads it.
         assert_eq!(hub.microphone_frame(&frame, 0, 0, 1), 2);
+        assert_eq!(echo_generation(), 1);
         assert_eq!(sent(), 0);
-        // Stamped after the end: streamed again.
+        // Stamped after the end: streamed again, through a new canceller.
         assert_eq!(hub.microphone_frame(&frame, 0, 0, 2), 2);
+        assert_eq!(echo_generation(), 2);
         assert_eq!(sent(), 1);
     }
 }

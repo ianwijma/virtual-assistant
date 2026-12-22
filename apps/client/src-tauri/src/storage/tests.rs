@@ -260,6 +260,28 @@ fn a_closed_card_stays_closed_across_a_restart() {
 }
 
 #[test]
+fn a_closed_wake_word_card_stays_closed_across_a_restart() {
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    assert!(store.closed_wake_word_phrases().unwrap().is_empty());
+    store
+        .close_wake_word_card("Juno", Timestamp(1_000))
+        .unwrap();
+    store
+        .close_wake_word_card("Juno", Timestamp(2_000))
+        .unwrap();
+    store
+        .close_wake_word_card("Aria", Timestamp(3_000))
+        .unwrap();
+    drop(store);
+    let store = open(&path);
+    assert_eq!(
+        store.closed_wake_word_phrases().unwrap(),
+        vec!["Aria".to_string(), "Juno".to_string()]
+    );
+}
+
+#[test]
 fn a_chosen_microphone_is_kept_replaced_and_cleared() {
     let (_dir, path) = store_file();
     let store = open(&path);

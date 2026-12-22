@@ -11,7 +11,6 @@ export {
 export {
   EnrolmentNewWakeWordCard,
   type EnrolmentNewWakeWordCardProps,
-  newWakeWordCardName,
 } from "./EnrolmentNewWakeWordCard";
 export {
   EnrolmentSetupStep,

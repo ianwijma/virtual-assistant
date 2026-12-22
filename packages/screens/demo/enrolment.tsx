@@ -203,6 +203,8 @@ const actions: EnrolmentActions = {
 const closedCards: ClosedCards = {
   isClosed: async () => false,
   close: async () => {},
+  closedWakeWordPhrases: async () => [],
+  closeWakeWordCard: async () => {},
 };
 
 /** A plain select that stands in for the app's microphone picker. */

@@ -4,13 +4,6 @@ import { useEffect, useState } from "react";
 import type { ClosedCards } from "./recorder";
 import type { EnrolmentApp, WakeWordName } from "./screen";
 
-const cardNamePrefix = "voice_new_wake_word:";
-
-/** The name the card of one new wake word is kept under in the closed cards. */
-export function newWakeWordCardName(phrase: string): string {
-  return `${cardNamePrefix}${phrase}`;
-}
-
 export type EnrolmentNewWakeWordCardProps = {
   app: EnrolmentApp;
   closedCards: ClosedCards;
@@ -35,11 +28,12 @@ export function EnrolmentNewWakeWordCard({
   useEffect(() => {
     let stopped = false;
     const names = phrases === "" ? [] : phrases.split("\n");
-    Promise.all(
-      names.map((phrase) => closedCards.isClosed(newWakeWordCardName(phrase))),
-    )
-      .then((answers) => {
-        if (!stopped) setClosed(answers.every(Boolean));
+    closedCards
+      .closedWakeWordPhrases()
+      .then((closedPhrases) => {
+        if (!stopped) {
+          setClosed(names.every((phrase) => closedPhrases.includes(phrase)));
+        }
       })
       .catch(() => {
         if (!stopped) setClosed(false);
@@ -72,9 +66,7 @@ export function EnrolmentNewWakeWordCard({
               onClick={() => {
                 setClosed(true);
                 for (const { phrase } of newWakeWords) {
-                  void closedCards
-                    .close(newWakeWordCardName(phrase))
-                    .catch(() => {});
+                  void closedCards.closeWakeWordCard(phrase).catch(() => {});
                 }
               }}
             >

@@ -29,6 +29,10 @@ export interface EnrolmentRecorder {
 export interface ClosedCards {
   isClosed(cardName: string): Promise<boolean>;
   close(cardName: string): Promise<void>;
+  /** The wake words whose "new wake word" card is closed. */
+  closedWakeWordPhrases(): Promise<string[]>;
+  /** Closes the "new wake word" card of one wake word. */
+  closeWakeWordCard(wakeWordPhrase: string): Promise<void>;
 }
 
 export type FakeRecorderOptions = {
@@ -112,12 +116,20 @@ export function fakeEnrolmentRecorder(
 }
 
 /** Closed cards kept in memory. */
-export function fakeClosedCards(closed: string[] = []): ClosedCards {
+export function fakeClosedCards(
+  closed: string[] = [],
+  closedPhrases: string[] = [],
+): ClosedCards {
   const names = new Set(closed);
+  const phrases = new Set(closedPhrases);
   return {
     isClosed: async (cardName) => names.has(cardName),
     close: async (cardName) => {
       names.add(cardName);
+    },
+    closedWakeWordPhrases: async () => [...phrases],
+    closeWakeWordCard: async (wakeWordPhrase) => {
+      phrases.add(wakeWordPhrase);
     },
   };
 }

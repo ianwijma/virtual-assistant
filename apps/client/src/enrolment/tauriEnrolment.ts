@@ -77,5 +77,11 @@ export function tauriClosedCards(): ClosedCards {
       return invoke<boolean>("card_closed", { cardName });
     },
     close: (cardName) => command("card_close", { cardName }),
+    async closedWakeWordPhrases() {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return invoke<string[]>("closed_wake_word_phrases");
+    },
+    closeWakeWordCard: (wakeWordPhrase) =>
+      command("wake_word_card_close", { wakeWordPhrase }),
   };
 }
