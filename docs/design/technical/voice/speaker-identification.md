@@ -285,10 +285,14 @@ Assumed, needing a build to confirm:
   after their voice was deleted or recorded on another device, the
   recordings sent again are saved.
 - **A refused submit never cancels another.** Each submit is numbered in
-  the order it is received. Only a delete supersedes earlier submits: a
-  submit received before a delete is not saved. Overlapping submits of
-  different parts keep each other's recordings; the voiceprint is made
-  from exactly the recordings that are kept. A recording of a sentence
+  the order it is received. The submits of one person, on all their
+  connections, are handled one at a time in that order, so an older one
+  never overwrites a newer one; different people do not wait for each
+  other. Only a delete supersedes earlier submits: a submit received
+  before a delete is not saved. Submits of different parts keep each
+  other's recordings; the voiceprint is made from exactly the recordings
+  that are kept. A submit's number is kept only while it is handled, and
+  numbers are never reused. A recording of a sentence
   the server does not know is dropped, and a submit left with nothing is
   refused.
 - **A wake word that changes while a voice is being saved does not stop

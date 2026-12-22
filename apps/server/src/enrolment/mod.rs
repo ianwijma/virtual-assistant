@@ -5,6 +5,7 @@
 //! another person. A report never chooses another person and never changes a
 //! voiceprint.
 
+mod queue;
 mod report;
 pub mod speaker;
 mod store;
@@ -22,6 +23,7 @@ use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher, Voiceprint};
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::ids::{PersonId, Timestamp};
 
+pub use queue::{Attempt, EnrolmentQueue};
 pub use report::{
     AdminNotices, DatabaseWrongMatchLog, NoAdminNotices, RecordingAdminNotices, ReportedBy,
     SNIPPET_KEEP_MILLISECONDS, WrongMatchLog, WrongMatchLogEntry, WrongMatchNotice,
@@ -48,9 +50,6 @@ pub const ENROLMENT_SENTENCES: [(u32, &str); 5] = [
     (3, "These days a chicken leg is a rare dish."),
     (4, "Rice is often served in round bowls."),
 ];
-
-/// How often one enrolment merges again when another part was saved meanwhile.
-const MERGE_TRIES: usize = 5;
 
 /// How many recordings enrolment needs. A setting of each assistant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,12 +179,14 @@ impl Enrolment {
         Self { store, matcher }
     }
 
-    /// Number a submit or enrolment in the order it was received. Call it
-    /// synchronously on receipt, before any task is spawned, and give the
-    /// number to [`Self::enrol_attempt`].
-    pub fn begin_attempt(&self, person: &PersonId) -> Result<u64, EnrolmentError> {
+    /// Number a submit or enrolment and put it last in its person's line, in the
+    /// order it was received. Call it synchronously on receipt, before any task
+    /// is spawned, and give the attempt to [`Self::enrol_attempt`]. Dropping the
+    /// attempt, whatever happened to it, lets the next one of the person go.
+    pub fn begin_attempt(&self, person: &PersonId) -> Result<Attempt, EnrolmentError> {
         self.store
-            .begin_enrolment(person)
+            .enrolment_queue()
+            .begin(&self.store, person)
             .map_err(EnrolmentError::Store)
     }
 
@@ -210,24 +211,23 @@ impl Enrolment {
         .await
     }
 
-    /// Enrol a person under an attempt number from [`Self::begin_attempt`]. The
-    /// sent recordings are added to the kept ones: a sent recording replaces the
-    /// kept ones of the same wake word or sentence. Recordings of an unknown
-    /// sentence are dropped first. Checks the result holds enough, makes the
-    /// voiceprint from all of it, and keeps both. Nothing left to use is
-    /// refused. A refused submit, for any reason, leaves the kept voice and
+    /// Enrol a person under an attempt from [`Self::begin_attempt`]. Waits for
+    /// the person's earlier submits to be over, so they are handled one at a
+    /// time in the order received, and an older one never overwrites a newer
+    /// one. The sent recordings are added to the kept ones: a sent recording
+    /// replaces the kept ones of the same wake word or sentence. Recordings of
+    /// an unknown sentence are dropped first. Checks the result holds enough,
+    /// makes the voiceprint from all of it, and keeps both. Nothing left to use
+    /// is refused. A refused submit, for any reason, leaves the kept voice and
     /// every other attempt as they are: only a delete supersedes earlier
-    /// attempts. When the kept recordings changed meanwhile (another part was
-    /// saved) the merge and the voiceprint are made again from what is kept
-    /// now, so overlapping submits of different parts lose nothing.
-    /// `recorded_at` is the time the voice is recorded since when it was not
+    /// attempts. `recorded_at` is the time the voice is recorded since when it was not
     /// recorded before, or when the sent recordings cover every sentence and
     /// every wake word (a full "Record again"). Not kept when the voice was
     /// deleted meanwhile.
     pub async fn enrol_attempt(
         &self,
         person: &PersonId,
-        attempt: u64,
+        mut attempt: Attempt,
         wake_words: &[String],
         mut recordings: Vec<EnrolmentRecording>,
         requirements: EnrolmentRequirements,
@@ -251,47 +251,41 @@ impl Enrolment {
                 |sent| matches!(&sent.kind, RecordingKind::WakeWord(word) if word == wake_word),
             )
         });
-        for _ in 0..MERGE_TRIES {
-            let (based_on, kept) = match self
-                .store
-                .recordings_with_version(person)
-                .map_err(EnrolmentError::Store)?
-            {
-                Some((version, kept)) => (Some(version), kept),
-                None => (None, Vec::new()),
-            };
-            let mut merged: Vec<EnrolmentRecording> = kept
-                .into_iter()
-                .filter(|kept| !recordings.iter().any(|sent| sent.kind == kept.kind))
-                .collect();
-            merged.extend(recordings.iter().cloned());
-            check_enough_recordings(wake_words, &merged, requirements)?;
-            let voiceprint = self.make_voiceprint(person, &merged).await?;
-            if self
-                .store
-                .save_enrolment(
-                    person,
-                    attempt,
-                    based_on,
-                    merged,
-                    voiceprint.clone(),
-                    recorded_at,
-                    restarts_date,
-                )
-                .map_err(EnrolmentError::Store)?
-            {
-                return Ok(voiceprint);
-            }
-            // Only the kept recordings changing is worth another go.
-            if !self
-                .store
-                .enrolment_attempt_is_current(person, attempt)
-                .map_err(EnrolmentError::Store)?
-            {
-                break;
-            }
+        attempt.wait_for_turn().await;
+        let (based_on, kept) = match self
+            .store
+            .recordings_with_version(person)
+            .map_err(EnrolmentError::Store)?
+        {
+            Some((version, kept)) => (Some(version), kept),
+            None => (None, Vec::new()),
+        };
+        let mut merged: Vec<EnrolmentRecording> = kept
+            .into_iter()
+            .filter(|kept| !recordings.iter().any(|sent| sent.kind == kept.kind))
+            .collect();
+        merged.extend(recordings);
+        check_enough_recordings(wake_words, &merged, requirements)?;
+        let voiceprint = self.make_voiceprint(person, &merged).await?;
+        // Only this person's submits change the kept recordings, one at a time, so
+        // a refusal here means a delete came in meanwhile.
+        if self
+            .store
+            .save_enrolment(
+                person,
+                attempt.number(),
+                based_on,
+                merged,
+                voiceprint.clone(),
+                recorded_at,
+                restarts_date,
+            )
+            .map_err(EnrolmentError::Store)?
+        {
+            Ok(voiceprint)
+        } else {
+            Err(EnrolmentError::Superseded)
         }
-        Err(EnrolmentError::Superseded)
     }
 
     /// Remove the voice data of a person. They are no longer recognised.

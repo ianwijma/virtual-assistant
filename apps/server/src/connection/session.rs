@@ -843,7 +843,8 @@ impl Session {
             });
         }
         // Numbered now, in the order received, so a delete that arrives before the
-        // task runs still supersedes this submit.
+        // task runs still supersedes this submit. It also takes this submit's place in
+        // the person's line, so their submits are handled one at a time in this order.
         let attempt = match enrolment.begin_attempt(&person) {
             Ok(attempt) => attempt,
             Err(error) => {

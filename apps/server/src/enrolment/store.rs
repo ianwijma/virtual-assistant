@@ -7,6 +7,7 @@ use heem_protocol::audio::AudioFrame;
 use heem_protocol::ids::{PersonId, Timestamp};
 use rusqlite::{OptionalExtension, params};
 
+use super::queue::EnrolmentQueue;
 use crate::db::Database;
 
 /// What a recording is of.
@@ -39,21 +40,19 @@ pub struct RecordedVoice {
 /// Storage for voice recordings and voiceprints.
 pub trait VoiceStore: Send + Sync {
     /// Start an enrolment attempt for a person, in the order the submit was
-    /// received, before the voiceprint is made. Numbers only grow. Only a
-    /// delete makes an attempt stale: a refused or a saved attempt leaves the
-    /// others alone, so overlapping submits of different parts keep each
-    /// other's recordings.
+    /// received, before the voiceprint is made. Numbers only grow and are never
+    /// reused, also after the row is gone. The attempt has a row until
+    /// [`Self::finish_enrolment`]. A delete removes the rows of the person, which
+    /// makes every attempt before it stale; a refused or a saved attempt leaves
+    /// the others alone.
     fn begin_enrolment(&self, person: &PersonId) -> Result<u64, PortError>;
-    /// Whether the attempt is not stale: the voice was not deleted since it
-    /// was numbered.
-    fn enrolment_attempt_is_current(
-        &self,
-        person: &PersonId,
-        attempt: u64,
-    ) -> Result<bool, PortError>;
+    /// The attempt is over, whatever the outcome: remove its row.
+    fn finish_enrolment(&self, person: &PersonId, attempt: u64) -> Result<(), PortError>;
+    /// The line of this store's enrolment submits, shared by every user of the store.
+    fn enrolment_queue(&self) -> &EnrolmentQueue;
     /// Keep the recordings and the voiceprint of a person together, replacing
     /// any earlier ones, in one step, but only while `attempt` is not stale
-    /// (see [`Self::enrolment_attempt_is_current`]) and the kept recordings are still the ones
+    /// (its row is still there) and the kept recordings are still the ones
     /// the new ones were merged with (`based_on` is their enrolment version, or
     /// `None` when none were kept). Returns whether they were kept. `recorded_at`
     /// becomes the time the voice is recorded since when `restarts_date`, or
@@ -139,12 +138,21 @@ pub(crate) fn decode_frames(bytes: &[u8]) -> Result<Vec<AudioFrame>, PortError> 
 /// A [`VoiceStore`] in the server's database.
 pub struct DatabaseVoiceStore {
     db: Database,
+    queue: EnrolmentQueue,
 }
 
 impl DatabaseVoiceStore {
-    /// A store over the database.
+    /// A store over the database. Attempts left over from a run that stopped
+    /// are cleared; their numbers are not reused.
     pub fn new(db: Database) -> Self {
-        Self { db }
+        if let Err(error) = db.with(|conn| conn.execute("DELETE FROM voice_enrolment_attempts", []))
+        {
+            tracing::warn!("abandoned enrolment attempts could not be cleared: {error}");
+        }
+        Self {
+            db,
+            queue: EnrolmentQueue::default(),
+        }
     }
 }
 
@@ -159,19 +167,19 @@ impl VoiceStore for DatabaseVoiceStore {
         })
     }
 
-    fn enrolment_attempt_is_current(
-        &self,
-        person: &PersonId,
-        attempt: u64,
-    ) -> Result<bool, PortError> {
+    fn finish_enrolment(&self, person: &PersonId, attempt: u64) -> Result<(), PortError> {
         self.db.with(|conn| {
-            conn.query_row(
-                "SELECT EXISTS (SELECT 1 FROM voice_enrolment_attempts
-                                WHERE person_id = ?1 AND attempt_number = ?2)",
+            conn.execute(
+                "DELETE FROM voice_enrolment_attempts
+                 WHERE person_id = ?1 AND attempt_number = ?2",
                 params![person.0, attempt as i64],
-                |row| row.get(0),
-            )
+            )?;
+            Ok(())
         })
+    }
+
+    fn enrolment_queue(&self) -> &EnrolmentQueue {
+        &self.queue
     }
 
     #[allow(clippy::too_many_arguments)]
