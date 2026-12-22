@@ -1,0 +1,259 @@
+#!/usr/bin/env bash
+# The phone part of the voice enrolment proof. NOT run on its own: it is read by
+# scripts/android-voice-proof.sh when SCENARIO=voice-enrolment (RUNSHEET.md has
+# the command), after the phone is paired, and uses that script's helpers (adb,
+# shot, ui_dump, tap_text, has_text, wait_for, db, clause, open_all_sheet,
+# tap_tile, ensure_app ...).
+#
+# VARIANT=after (default): enrols on the emulator with the clips fed to its
+#   microphone (the emulator's own gRPC injectAudio, scripts/emulator-inject-audio.ts),
+#   point (d) of the package's "Done when", and takes the pictures of the places.
+# VARIANT=before: a develop APK; only the pictures of the places.
+#
+# Stubbed: the AI (the stub of android-voice-proof.sh). The emulator's own
+# microphone is replaced by what the injector sends: digital silence between the
+# clips, so the real quiet of a room is NOT tested on the phone.
+set -euo pipefail
+
+VARIANT="${VARIANT:-after}"
+PICTURES="$EVIDENCE/pictures/$VARIANT"
+CLIPS="${HEEM_VOICE_RECORDINGS:-}"
+WAKE_NEW="${NEW_WAKE_PHRASE:-daybreak}"
+INJECTOR=""
+
+# 0 when the screen has text that matches the pattern (a part of a sentence is enough).
+mentions() {
+  ui_dump && grep -qE "text=\"[^\"]*($1)" "$UI_XML"
+}
+
+note_take() { echo "$*" | tee -a "$EVIDENCE/takes.txt" >&2; }
+
+# Press a button by its text; a missing button is a failed clause, not the end of the run.
+press() { # text [bar|notbar|any]
+  tap_text "$1" "${2:-any}" || clause "press '$1'" failed
+}
+
+pic() { # name: the picture of this moment
+  mkdir -p "$PICTURES"
+  adb exec-out screencap -p >"$PICTURES/phone-$1.png"
+}
+
+stop_injector() {
+  if [ -n "$INJECTOR" ] && kill -0 "$INJECTOR" 2>/dev/null; then
+    kill -TERM "$INJECTOR" 2>/dev/null || true # a proper end hands the microphone back
+    wait "$INJECTOR" 2>/dev/null || true
+  fi
+  INJECTOR=""
+}
+
+# The injector feeds silence from now on and plays a clip whenever $PLAY_CLIP
+# holds its path. It runs before the app listens: that is what makes the
+# emulator deliver the clips (see the header of emulator-inject-audio.ts).
+start_injector() {
+  rm -f "$PLAY_CLIP"
+  (cd "$REPO" && bun scripts/emulator-inject-audio.ts "$CLIPS/ew1.wav" "$GRPC_PORT" "$PLAY_CLIP") >"$LOG/microphone.log" 2>&1 &
+  INJECTOR=$!
+  sleep 3
+  kill -0 "$INJECTOR" 2>/dev/null || { echo "the microphone injector failed: see $LOG/microphone.log" >&2; return 1; }
+}
+
+# The caption of the take the page asks for ("Sentence 2 of 5", "Wake word · 3 of 5"), or nothing.
+caption_now() {
+  ui_dump || return 0
+  grep -oE 'text="[^"]*(Sentence|ake word)[^"]*[0-9] of [0-9]"' "$UI_XML" | head -n 1 | sed -E 's/^text="//; s/"$//' || true
+}
+
+clip_for() { # caption -> the clip file name
+  local number
+  number="$(grep -oE '[0-9] of' <<<"$1" | head -n 1 | cut -d' ' -f1)"
+  case "$1" in
+    Sentence*) echo "es$((number - 1)).wav" ;;
+    *) echo "ew$number.wav" ;;
+  esac
+}
+
+# Records every take the page asks for, one clip at a time. Prints how many
+# takes it recorded. A take that does not end gets its clip again, twice at most
+# (the emulator's microphone is moody), and every try is noted in takes.txt.
+record_takes() { # picture prefix; prints the number of takes (the notes go to stderr)
+  local prefix="$1" count=0 caption clip try ended
+  for _ in $(seq 90); do
+    caption="$(caption_now)"
+    if [ -z "$caption" ]; then
+      # No prompt: the recording is over (the page is sending or done), or it is still switching.
+      if mentions "knows your voice now|Saving your voice|very quiet"; then break; fi
+      sleep 1
+      continue
+    fi
+    count=$((count + 1))
+    clip="$(clip_for "$caption")"
+    pic "$prefix-$(printf '%02d' "$count")"
+    sleep 2 # the take is armed once the caption shows; give it a moment
+    ended=no
+    for try in 1 2 3; do
+      printf '%s' "$CLIPS/$clip" >"$PLAY_CLIP"
+      wait_for 60 "the clip $clip to be played" '[ ! -e "$PLAY_CLIP" ]' || true
+      if wait_for 25 "the take of '$caption' to end" '[ "$(caption_now)" != "'"$caption"'" ]'; then
+        ended=yes
+        break
+      fi
+      note_take "take '$caption' did not end after $clip (try $try)"
+    done
+    note_take "take $count '$caption': clip $clip, ended by itself: $ended, tries: $try"
+    [ "$ended" = yes ] || break
+  done
+  echo "$count"
+}
+
+voice_enrolment() {
+  CLAUSES="$EVIDENCE/clauses.txt"
+  : >"$CLAUSES"
+  mkdir -p "$PICTURES"
+  SCREEN_H="$(adb shell wm size | tr -d '\r' | grep -oE '[0-9]+x[0-9]+$' | tail -n 1 | cut -dx -f2)"
+  adb shell input keyevent KEYCODE_WAKEUP
+  if [ -f "$EVIDENCE/pair-3-device-name.png" ]; then
+    cp "$EVIDENCE/pair-3-device-name.png" "$PICTURES/phone-01-device-pane.png"
+  fi
+
+  if [ "$VARIANT" = before ]; then
+    say "before: the places as they are on develop"
+    ensure_app
+    sleep 3
+    if tap_text Assistant bar || tap_text Heem bar; then sleep 6; pic 03-assistant-area; fi
+    if open_all_sheet && tap_tile Settings; then
+      wait_for 60 "Settings to load" 'has_text "Settings groups" any' || true
+      if tap_text Voice any; then sleep 2; pic 04-settings-voice-group; fi
+    fi
+    clause "before pictures taken" ok
+    return 0
+  fi
+
+  [ -n "$CLIPS" ] && [ -d "$CLIPS" ] || { echo "set HEEM_VOICE_RECORDINGS to the folder with the clips" >&2; return 1; }
+  bash "$REPO/scripts/voice-enrolment-proof/check-clips.sh" "$CLIPS" | tee "$EVIDENCE/clips-check.txt"
+
+  say "the set-up step (#607)"
+  if wait_for 90 "the set-up step" 'has_text "Teach*" any'; then
+    pic 02-setup-step
+    clause "the set-up step shows" ok
+    press "Not now"
+    sleep 6
+  else
+    clause "the set-up step shows" failed
+  fi
+
+  say "the assistant's area and its card (#609)"
+  ensure_app
+  if tap_text Assistant bar || tap_text Heem bar; then
+    if wait_for 40 "the card" 'has_text "Record your voice" any'; then
+      sleep 2
+      pic 03-assistant-area-card-first
+      clause "the assistant's area shows the card Record your voice" ok
+    else
+      pic 03-assistant-area-card-first
+      clause "the assistant's area shows the card Record your voice" failed
+    fi
+  else
+    clause "the assistant's area opens" failed
+  fi
+
+  say "the card opens the page Your voice; the Voice list before"
+  start_injector
+  tap_text Record any || true
+  wait_for 40 "the page Your voice" 'has_text "What it takes" any' || true
+  pic 05-your-voice-start
+  adb shell input keyevent 4 # back: the Voice list
+  sleep 2
+  pic 04-settings-voice-group
+  tap_text "Your voice*" any || true
+
+  say "(d) the recording: five sentences and the wake word, clips fed to the microphone"
+  : >"$EVIDENCE/takes.txt"
+  press Start
+  taken="$(record_takes 06-take || true)"
+  if wait_for 90 "the page says the voice is known" 'mentions "knows your voice now"'; then
+    pic 12-done
+    clause "(d) the recording of $taken takes ends with the page saying the voice is known" "$([ "$taken" = 10 ] && echo ok || echo "failed ($taken takes)")"
+  else
+    pic 11-sending-or-stuck
+    clause "(d) the page says the voice is known" failed
+  fi
+  press Done
+  sleep 3
+  pic 13-recorded
+  recordings="$(db "select count(*) from voice_recordings")"
+  db -header -column "select person_id, recording_position, wake_word, sentence_id, length(audio_frames) as bytes from voice_recordings order by recording_position" >"$EVIDENCE/db-after-enrolment.txt"
+  db -header -column "select * from recorded_voices" >>"$EVIDENCE/db-after-enrolment.txt"
+  clause "(d) enrolment.done: the server holds 10 recordings and a voiceprint" "$([ "$recordings" = 10 ] && [ "$(db "select count(*) from voiceprints")" = 1 ] && echo ok || echo "failed ($recordings recordings)")"
+
+  say "a new wake word: its card and page (#609, #606)"
+  bun "$REPO/scripts/voice-enrolment-proof/add-wake-word.ts" "$HTTPS_PORT" "$ADMIN_FILE" "$WAKE_NEW" | tee "$EVIDENCE/add-wake-word.txt"
+  ensure_app
+  tap_text Assistant bar || tap_text Heem bar || true
+  if wait_for 40 "the new wake word card" 'has_text "Heem has a new wake word*" any'; then
+    sleep 2
+    pic 14-assistant-area-card-new-wake-word
+    clause "the assistant's area shows the new wake word card" ok
+  else
+    pic 14-assistant-area-card-new-wake-word
+    clause "the assistant's area shows the new wake word card" failed
+  fi
+  tap_text Record any || true
+  wait_for 40 "the page" 'has_text "Start" any' || true
+  pic 15-new-wake-word-page
+  press Start
+  taken="$(record_takes 16-new-wake-word-take || true)"
+  clause "only the new wake word is recorded (5 takes)" "$([ "$taken" = 5 ] && echo ok || echo "failed ($taken takes)")"
+  wait_for 90 "the page says the voice is known" 'mentions "knows your voice now"' || true
+  press Done
+  sleep 3
+  clause "the server holds the old 10 and the new 5 recordings" "$([ "$(db "select count(*) from voice_recordings")" = 15 ] && echo ok || echo failed)"
+
+  say "delete the voice (#606)"
+  if tap_text "Delete my voice*" any; then
+    wait_for 20 "the sheet" 'has_text "Delete your voice?" any' || true
+    sleep 1
+    pic 17-delete-sheet
+    press Delete
+    wait_for 20 "the banner" 'has_text "Your voice is deleted." any' || true
+    pic 18-deleted
+    wait_for 20 "the server to forget the voice" '[ "$(db "select count(*) from voice_recordings")" = 0 ]' || true
+    clause "the server holds no voice after the delete" "$([ "$(db "select count(*) from voice_recordings")" = 0 ] && [ "$(db "select count(*) from voiceprints")" = 0 ] && [ "$(db "select count(*) from recorded_voices")" = 0 ] && echo ok || echo failed)"
+  else
+    clause "the page offers Delete my voice" failed
+  fi
+  stop_injector
+
+  say "screen 4: the microphone is not allowed, and Open settings (#609)"
+  adb shell pm revoke app.heem.client android.permission.RECORD_AUDIO || true
+  sleep 2
+  adb shell am start -n app.heem.client/.MainActivity
+  sleep 8
+  ensure_app
+  tap_text Assistant bar || tap_text Heem bar || true
+  sleep 3
+  tap_text Record any || true
+  wait_for 30 "the page" 'has_text "Start" any' || true
+  press Start
+  if wait_for 30 "screen 4" 'has_text "Allow the microphone" any'; then
+    pic 20-microphone-not-allowed
+    clause "screen 4 shows with Open settings" "$(has_text 'Open settings' any && echo ok || echo failed)"
+    tap_text "Open settings" any || true
+    sleep 4
+    pic 19-open-settings-opened
+    clause "Open settings opens the system settings of the app" "$(front_has com.android.settings && echo ok || echo failed)"
+  else
+    pic 20-microphone-not-allowed
+    clause "screen 4 shows" failed
+  fi
+  adb shell pm grant app.heem.client android.permission.RECORD_AUDIO || true
+
+  adb logcat -d >"$EVIDENCE/logcat-full.txt" || true
+  strip_ansi "$LOG/server.log" >"$EVIDENCE/server.log" || true
+  say "summary"
+  tee "$EVIDENCE/summary.txt" <"$CLAUSES"
+  echo "evidence: $EVIDENCE"
+  if grep -q ': failed' "$CLAUSES"; then
+    echo "the phone enrolment proof has failed clauses" >&2
+    return 1
+  fi
+}

@@ -2,13 +2,16 @@
 // First-run set-up of a real heem-server for the Android voice proof, over
 // its WebSocket: mail account, first admin (a laptop-shaped device that is
 // kept), household, the Ollama assistant, local speech, and the wake phrase
-// "nightfall". The phone trusts the server on first use.
+// "nightfall" (PROOF_WAKE_PHRASE changes it). The phone trusts the server on
+// first use.
 //
 //   bun scripts/proof-setup.ts <https-port> <mail-sink-port> <mail-folder> <email>
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const [httpsPort, mailPort, mailFolder, email] = process.argv.slice(2);
+// PROOF_WAKE_PHRASE: the assistant's wake phrase; "nightfall" when not set.
+const wakePhrase = process.env.PROOF_WAKE_PHRASE ?? "nightfall";
 if (!email)
   throw new Error(
     "usage: proof-setup.ts <https-port> <mail-port> <mail-folder> <email>",
@@ -150,11 +153,13 @@ const { assistant, ...record } = listed.assistants[0];
 // device is sent its package. Without it the assistant has the sound wave.
 const draft = {
   ...record,
-  wake_phrases: [{ spellings: ["nightfall"] }],
+  wake_phrases: [{ spellings: [wakePhrase] }],
   ...(process.env.PROOF_FIGURE
     ? { figure: { figure_id: process.env.PROOF_FIGURE, choices: {} } }
     : {}),
 };
 await ask("assistants.change", { assistant, draft }, "assistants.changed");
-console.log(`[proof-setup] done: assistant ${assistant} wakes on "nightfall"`);
+console.log(
+  `[proof-setup] done: assistant ${assistant} wakes on "${wakePhrase}"`,
+);
 socket.close();

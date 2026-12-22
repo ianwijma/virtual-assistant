@@ -19,6 +19,11 @@
 # clauses go to target/android-phone-proof/${PROOF_LABEL:-branch}/evidence. A
 # run of the same label first moves the earlier folder aside (nothing is deleted).
 #
+# SCENARIO=voice-enrolment runs the phone part of the voice enrolment proof
+# (scripts/voice-enrolment-proof/phone-enrolment.sh, RUNSHEET.md): VARIANT=after
+# enrols with clips fed to the emulator's microphone, VARIANT=before (with APK
+# set to a build of origin/develop) only takes the "before" pictures.
+#
 # Needs: the AVD `heem-phone`, the voice models, bun, adb, sqlite3 and cargo. The
 # debug x86_64 APK is built from this checkout, unless APK=<path> names one.
 # The proof has its own emulator (a free port, its own serial) and touches no
@@ -33,6 +38,14 @@ if [ "$SCENARIO" = phone-screens ]; then
   PROOF_BASE="${PROOF_DIR:-$REPO/target/android-phone-proof}"
   mkdir -p "$PROOF_BASE"
   OUT="$PROOF_BASE/${PROOF_LABEL:-branch}"
+  if [ -e "$OUT" ]; then mv "$OUT" "$OUT.$(date +%Y%m%d-%H%M%S)"; fi
+  mkdir -p "$OUT"
+elif [ "$SCENARIO" = voice-enrolment ]; then
+  # The voice enrolment proof (scripts/voice-enrolment-proof/RUNSHEET.md).
+  VARIANT="${VARIANT:-after}"
+  PROOF_BASE="${PROOF_DIR:-$REPO/target/voice-enrolment-proof}"
+  mkdir -p "$PROOF_BASE"
+  OUT="$PROOF_BASE/phone-$VARIANT"
   if [ -e "$OUT" ]; then mv "$OUT" "$OUT.$(date +%Y%m%d-%H%M%S)"; fi
   mkdir -p "$OUT"
 else
@@ -143,7 +156,7 @@ say "starting the mail sink, the stub Ollama and the server"
 cd "$REPO"
 start mail-sink bun scripts/proof-mail-sink.ts "$MAIL_PORT" "$OUT/mail"
 TITLE_FILE="$OUT/notification-title"
-if [ "$SCENARIO" != phone-screens ]; then
+if [ "$SCENARIO" != phone-screens ] && [ "$SCENARIO" != voice-enrolment ]; then
   printf 'Heem proof' >"$TITLE_FILE"
   STUB_PORT="$STUB_PORT" STUB_TITLE_FILE="$TITLE_FILE" STUB_TOOL_ARGS="{\"device\":\"$DEVICE_NAME\",\"title\":\"Heem proof\",\"body\":\"Sent by the assistant\"}" \
     start stub-ollama bun scripts/stub-ollama.ts
@@ -170,7 +183,7 @@ say "first-run set-up over the connection (mail, admin, assistant, speech, wake 
 ADMIN_FILE="$OUT/admin.json"
 PROOF_ADMIN_FILE="$ADMIN_FILE" bun scripts/proof-setup.ts "$HTTPS_PORT" "$MAIL_PORT" "$OUT/mail" "$EMAIL"
 
-if [ "$SCENARIO" = phone-screens ]; then
+if [ "$SCENARIO" = phone-screens ] || [ "$SCENARIO" = voice-enrolment ]; then
   # The stub starts after set-up: the first typed turn makes the AI call
   # notifications.send to the admin's person, which the phone belongs to.
   ADMIN_PERSON="$(bun -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).person)' "$ADMIN_FILE")"
@@ -269,6 +282,7 @@ sleep 4
 tap 540 1237 # Continue
 sleep 10
 enter_text 540 1298 "$DEVICE_NAME" # device name
+shot pair-3-device-name
 tap 540 1270 # Continue
 wait_for 60 "the phone to be a device of the server" '[ "$(db "select count(*) from devices where device_name=\"$DEVICE_NAME\"")" = 1 ]'
 sleep 8
@@ -688,6 +702,13 @@ phone_screens() {
   adb logcat -d >"$EVIDENCE/logcat-full.txt" || true
   strip_ansi "$LOG/server.log" >"$EVIDENCE/server.log" || true
 }
+
+if [ "$SCENARIO" = voice-enrolment ]; then
+  # shellcheck source=voice-enrolment-proof/phone-enrolment.sh
+  . "$REPO/scripts/voice-enrolment-proof/phone-enrolment.sh"
+  voice_enrolment
+  exit $?
+fi
 
 if [ "$SCENARIO" = phone-screens ]; then
   phone_screens

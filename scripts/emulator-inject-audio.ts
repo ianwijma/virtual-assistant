@@ -4,7 +4,8 @@
 // device is needed. It sends silence, and plays a 16-bit mono WAV file each
 // time the trigger file appears (it removes the file afterwards). Keeping the
 // microphone fed from before the app listens is what makes the emulator
-// deliver the clip reliably.
+// deliver the clip reliably. When the trigger file holds the path of another
+// WAV, that clip is played in place of the first one.
 //
 //   bun scripts/emulator-inject-audio.ts <wav> <grpc-port> <trigger-file>
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
@@ -101,9 +102,15 @@ console.log(
 // Runs until it is killed. The trigger file is removed once the clip has played.
 for (;;) {
   if (existsSync(triggerFile)) {
-    console.log("[inject] playing the clip");
-    for (let at = 0; at < pcm.length; at += chunkBytes) {
-      call.write(packet(rate, pcm.subarray(at, at + chunkBytes)));
+    // A trigger file that holds a path plays that clip (the voice enrolment
+    // proof plays many); an empty one plays the clip of the command line.
+    const named = readFileSync(triggerFile, "utf8").trim();
+    const clip = named ? readWav(named) : { rate, pcm };
+    const clipChunkBytes = (clip.rate * 2 * chunkMs) / 1000;
+    console.log(`[inject] playing ${named || wavPath}`);
+    for (let at = 0; at < clip.pcm.length; at += clipChunkBytes) {
+      const chunk = clip.pcm.subarray(at, at + clipChunkBytes);
+      call.write(packet(clip.rate, chunk));
       await sleep(chunkMs);
     }
     unlinkSync(triggerFile);
