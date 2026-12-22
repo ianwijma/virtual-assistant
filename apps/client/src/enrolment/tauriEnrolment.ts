@@ -69,6 +69,15 @@ export function tauriEnrolmentRecorder(): EnrolmentRecorder {
   };
 }
 
+/**
+ * Opens this app's page in the phone's settings, where the microphone can be
+ * allowed ("Open settings", screen 4). Android only; nothing else to do on
+ * failure, the person still has "Try again".
+ */
+export function openAppSettings() {
+  void command("open_app_settings").catch(() => {});
+}
+
 /** The cards this person put away, kept in the device store. */
 export function tauriClosedCards(): ClosedCards {
   return {

@@ -8,6 +8,9 @@
 
 #[cfg(desktop)]
 mod applications;
+// "Open settings" on the phone: the app's page in the system settings.
+#[cfg(mobile)]
+mod app_settings;
 mod clipboard_contents;
 #[cfg(desktop)]
 mod clipboard_sources;
@@ -775,7 +778,8 @@ pub fn run() {
         closed_cards::card_closed,
         closed_cards::card_close,
         closed_cards::closed_wake_word_phrases,
-        closed_cards::wake_word_card_close
+        closed_cards::wake_word_card_close,
+        app_settings::open_app_settings
     ]);
     builder
         .run(tauri::generate_context!())
