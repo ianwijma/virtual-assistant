@@ -654,6 +654,15 @@ are not gates.
   ones included, because the owner uses an older GNOME; the build for
   GNOME before 45 is tested in a real older shell, not only
   syntax-checked.
+- Are the installed applications listed before anything is typed, or
+  only once the person types? Today only once the person types. This
+  section says "Before anything is typed, the launcher lists every
+  action. ... Under it are all the actions, ordered by how often this
+  person uses them" (see "The list of actions"), and does not say whether
+  an installed application is one of them. The usage ranking already
+  covers applications (each is an action named
+  `application:<desktop file ID>`; `launcher_action_use_days` keeps the
+  action name as free text), so no new storage is needed.
 - Are applications whose desktop entry says `Terminal=true` listed in
   the launcher? Starting one needs a choice of terminal program.
   Suggested answer: they are left out of the first release, as they are
