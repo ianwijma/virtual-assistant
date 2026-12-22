@@ -50,6 +50,20 @@ release.
   logs. The app that files the report sends its version, platform, device
   type and its own recent log lines with the report, and the server adds
   its own recent log lines.
+- **The title of a report filed from an app** is the first line of the
+  person's words, cut to 80 characters. The person types no separate
+  title (decision 1960).
+- **The app sends at most its last 200 log lines.** The server adds its
+  own last 100, kept in memory and forgotten on restart. Each line is
+  marked `[app]` or `[server]` (decision 1961).
+- **The server's log lines are not scrubbed or filtered.** The admin
+  reviews them in the preview and removes what should not go out
+  (decision 1962).
+- **The server cuts what an app sends,** so a full report fits in one
+  GitHub issue (limit 65,536 characters): the person's words to 4,000
+  characters, each log line to 180 characters, and the version, platform
+  and device type to 100 characters each. A cut report is still filed
+  (decision 1963).
 - **The package "Report a bug from the apps" of stage 5 builds the app's
   part** (decision 1616): a device message that files a report with the
   app's version, platform, device type and recent log lines, and the
