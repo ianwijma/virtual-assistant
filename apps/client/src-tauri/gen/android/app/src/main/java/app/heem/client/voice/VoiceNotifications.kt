@@ -40,6 +40,19 @@ object VoiceNotifications {
 
   private val mainHandler = Handler(Looper.getMainLooper())
 
+  // The run of the enrolment recorder that wants the microphone, 0 for none.
+  @Volatile private var enrolmentRun = 0uL
+  // The run that started the voice service; only it stops it (main thread).
+  @Volatile private var startedFor = 0uL
+
+  // The voice service could not start or stopped while a recording run is on:
+  // tell the run, so the screens hear it and the take does not wait for ever.
+  // Nothing happens when no run wants the microphone.
+  fun enrolmentFailed(reason: String) {
+    val run = enrolmentRun
+    if (run != 0uL) voiceEnrolmentFailed(run, reason)
+  }
+
   fun install(context: Context) {
     val application = context.applicationContext
     // Tauri loads the library too; UniFFI (JNA) needs it loaded by name.
@@ -79,22 +92,40 @@ object VoiceNotifications {
       VoiceService.active?.sessionEnded()
     }
 
-    // The enrolment screens record a take: the microphone must be open. The
-    // service is the only thing that reads it, so start it when it does not run.
-    override fun enrolmentMicrophoneNeeded() {
-      if (VoiceService.active != null) return
+    // The enrolment screens start run `run`: the microphone must be open. The
+    // service is the only thing that reads it, so start it when it does not run,
+    // and remember that this run started it, so only this run stops it.
+    override fun enrolmentMicrophoneNeeded(run: ULong) {
+      enrolmentRun = run
+      if (VoiceService.active != null || VoiceService.requested) return
       if (ActivityCompat.checkSelfPermission(application, Manifest.permission.RECORD_AUDIO) !=
         PackageManager.PERMISSION_GRANTED
       ) {
-        voiceEnrolmentFailed("microphone_not_allowed")
+        voiceEnrolmentFailed(run, "microphone_not_allowed")
         return
       }
       mainHandler.post {
+        // Cancelled before it ran: do nothing.
+        if (enrolmentRun != run) return@post
         try {
+          startedFor = run
           VoiceService.start(application)
         } catch (error: RuntimeException) {
           Log.e(TAG, "could not start the voice service for the enrolment", error)
-          voiceEnrolmentFailed("microphone_not_found")
+          startedFor = 0uL
+          voiceEnrolmentFailed(run, "microphone_not_found")
+        }
+      }
+    }
+
+    // Run `run` is over. A start posted for it does nothing now, and a service
+    // that only it started stops, so the microphone does not stay open.
+    override fun enrolmentMicrophoneReleased(run: ULong) {
+      if (enrolmentRun == run) enrolmentRun = 0uL
+      mainHandler.post {
+        if (startedFor == run) {
+          startedFor = 0uL
+          VoiceService.stop(application)
         }
       }
     }

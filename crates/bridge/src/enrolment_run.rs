@@ -19,11 +19,12 @@ use crate::enrolment_take::{TakeKind, TakeRecorder};
 pub enum EnrolmentCommand {
     /// Start one take: wait for speech, end by itself.
     Start(TakeKind),
-    /// Drop the running take. The wake word stays muted until the next start.
+    /// Drop the running take. The wake word listens again, and a microphone
+    /// opened only for the recorder closes. The next start opens it again.
     Pause,
-    /// Drop the running take. The wake word listens again.
+    /// As `Pause`.
     Cancel,
-    /// The run is over. The wake word listens again.
+    /// The run is over. As `Pause`.
     Finish,
 }
 
@@ -99,12 +100,7 @@ impl EnrolmentRun {
         self.take = Some(TakeRecorder::new(kind));
     }
 
-    /// Drop the take, stay muted.
-    pub fn pause(&mut self) {
-        self.take = None;
-    }
-
-    /// Drop the take and stop muting.
+    /// Drop the take and stop muting. Pause, cancel and finish all end the run.
     pub fn end(&mut self) {
         self.take = None;
         self.active = false;
@@ -197,14 +193,11 @@ mod tests {
     }
 
     #[test]
-    fn pause_keeps_the_mute_and_cancel_ends_it() {
+    fn ending_a_run_drops_the_take_and_the_mute() {
         let (mut run, _seen) = run_with_events();
         run.start(TakeKind::WakeWord);
-        run.pause();
-        assert!(!run.taking());
-        assert!(run.muted());
-        run.start(TakeKind::WakeWord);
         run.end();
+        assert!(!run.taking());
         assert!(!run.muted());
     }
 

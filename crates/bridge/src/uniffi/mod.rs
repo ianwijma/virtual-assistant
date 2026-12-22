@@ -101,10 +101,18 @@ pub trait VoiceListener: Send + Sync {
     /// registered. Must return quickly.
     fn connection_changed(&self, connected: bool);
 
-    /// The enrolment screens record a take: the microphone must be open. If
-    /// the voice service does not run, start it. When the microphone cannot
-    /// be used, tell it with [`voice_enrolment_failed`]. Must return quickly.
-    fn enrolment_microphone_needed(&self);
+    /// The enrolment screens start a run (number `run`): the microphone must
+    /// be open. If the voice service does not run, start it, and remember that
+    /// it was started for this run. When the microphone cannot be used, tell
+    /// it with [`voice_enrolment_failed`] and the same number. Must return
+    /// quickly.
+    fn enrolment_microphone_needed(&self, run: u64);
+
+    /// Run `run` is over (paused, cancelled, finished, failed or its page is
+    /// gone). Forget a start of the voice service that was posted for it and
+    /// not done yet. Stop the voice service when it was started only for this
+    /// run, so the microphone does not stay open. Must return quickly.
+    fn enrolment_microphone_released(&self, run: u64);
 
     /// Show a notification. `arrival` is `silent`, `sound` or `spoken`.
     ///
@@ -525,7 +533,13 @@ struct Hub {
     /// holds it.
     stored: Mutex<VecDeque<String>>,
     /// The enrolment recorder. None until the app gives it its events.
-    enrolment: Mutex<Option<EnrolmentRun>>,
+    enrolment: Mutex<Option<Recorder>>,
+}
+
+/// The enrolment recorder and the number of its latest run.
+struct Recorder {
+    run: EnrolmentRun,
+    run_id: u64,
 }
 
 /// The most written deliveries waiting for their receipt. One pushed out is
@@ -737,10 +751,13 @@ impl Hub {
         let cleaned = attached.echo.clean(&heard);
         // While the enrolment recorder runs it takes the sound and the server
         // (so the wake word) does not hear it.
-        let muted = match lock(&self.enrolment).as_mut() {
-            Some(run) => {
-                run.feed(&cleaned);
-                run.muted()
+        // The lock is held through the send, so a frame that was captured while
+        // the run was on is never sent after the run ended.
+        let mut enrolment = lock(&self.enrolment);
+        let muted = match enrolment.as_mut() {
+            Some(recorder) => {
+                recorder.run.feed(&cleaned);
+                recorder.run.muted()
             }
             None => false,
         };
@@ -751,46 +768,76 @@ impl Hub {
 
     /// The app tells where the recorder's events go.
     fn set_enrolment_events(&self, events: EnrolmentEvents) {
-        *lock(&self.enrolment) = Some(EnrolmentRun::new(events));
+        *lock(&self.enrolment) = Some(Recorder {
+            run: EnrolmentRun::new(events),
+            run_id: 0,
+        });
     }
 
-    /// A command of the enrolment screens.
+    /// A command of the enrolment screens. A run is from the first start (the
+    /// listener is asked for the microphone, with the run's number) to the
+    /// pause, cancel or finish (the listener is told it may let go).
     fn enrolment_command(&self, command: EnrolmentCommand) {
-        let needs_microphone = {
+        enum Then {
+            Nothing,
+            Needed(u64),
+            Released(u64),
+        }
+        let then = {
             let mut enrolment = lock(&self.enrolment);
-            let Some(run) = enrolment.as_mut() else {
+            let Some(recorder) = enrolment.as_mut() else {
                 return;
             };
+            let was_on = recorder.run.muted();
             match command {
                 EnrolmentCommand::Start(kind) => {
-                    run.start(kind);
-                    true
+                    recorder.run.start(kind);
+                    if was_on {
+                        Then::Nothing
+                    } else {
+                        recorder.run_id += 1;
+                        Then::Needed(recorder.run_id)
+                    }
                 }
-                EnrolmentCommand::Pause => {
-                    run.pause();
-                    false
-                }
-                EnrolmentCommand::Cancel | EnrolmentCommand::Finish => {
-                    run.end();
-                    false
+                EnrolmentCommand::Pause | EnrolmentCommand::Cancel | EnrolmentCommand::Finish => {
+                    recorder.run.end();
+                    if was_on {
+                        Then::Released(recorder.run_id)
+                    } else {
+                        Then::Nothing
+                    }
                 }
             }
         };
-        if !needs_microphone {
-            return;
-        }
-        match self.listener() {
-            Some(listener) => listener.enrolment_microphone_needed(),
-            None => self.enrolment_failed(FailedReason::MicrophoneNotFound),
+        match then {
+            Then::Nothing => {}
+            Then::Needed(run) => match self.listener() {
+                Some(listener) => listener.enrolment_microphone_needed(run),
+                None => self.enrolment_failed(run, FailedReason::MicrophoneNotFound),
+            },
+            Then::Released(run) => {
+                if let Some(listener) = self.listener() {
+                    listener.enrolment_microphone_released(run);
+                }
+            }
         }
     }
 
-    /// The microphone cannot be used: a running recorder ends and says so.
-    fn enrolment_failed(&self, reason: FailedReason) {
-        if let Some(run) = lock(&self.enrolment).as_mut()
-            && run.muted()
-        {
-            run.fail(reason);
+    /// The microphone cannot be used for run `run`: it ends and says so. A
+    /// report about an older run is ignored.
+    fn enrolment_failed(&self, run: u64, reason: FailedReason) {
+        let failed = {
+            let mut enrolment = lock(&self.enrolment);
+            match enrolment.as_mut() {
+                Some(recorder) if recorder.run_id == run && recorder.run.muted() => {
+                    recorder.run.fail(reason);
+                    true
+                }
+                _ => false,
+            }
+        };
+        if failed && let Some(listener) = self.listener() {
+            listener.enrolment_microphone_released(run);
         }
     }
 
@@ -1004,17 +1051,19 @@ pub fn enrolment_command(command: EnrolmentCommand) {
     hub().enrolment_command(command);
 }
 
-/// The microphone cannot be used for the enrolment recorder: `reason` is
-/// `microphone_not_allowed` or `microphone_not_found`. A running recorder
-/// ends and tells the screens.
+/// The microphone cannot be used for run `run` of the enrolment recorder (the
+/// number [`VoiceListener::enrolment_microphone_needed`] got): `reason` is
+/// `microphone_not_allowed` or `microphone_not_found`. The run ends and the
+/// screens are told. A report about another run is ignored. Also for a voice
+/// service that failed to start or ended unexpectedly while a run was on.
 #[uniffi::export]
-pub fn voice_enrolment_failed(reason: String) {
+pub fn voice_enrolment_failed(run: u64, reason: String) {
     let reason = if reason == FailedReason::MicrophoneNotAllowed.name() {
         FailedReason::MicrophoneNotAllowed
     } else {
         FailedReason::MicrophoneNotFound
     };
-    hub().enrolment_failed(reason);
+    hub().enrolment_failed(run, reason);
 }
 
 /// Register the listener that plays speech and shows notifications. It
@@ -1119,7 +1168,9 @@ mod tests {
             lock(&self.connections).push(connected);
         }
 
-        fn enrolment_microphone_needed(&self) {}
+        fn enrolment_microphone_needed(&self, _run: u64) {}
+
+        fn enrolment_microphone_released(&self, _run: u64) {}
 
         fn play_speech_frame(&self, pcm: Vec<u8>) {
             self.played.send(pcm).unwrap();
@@ -1675,5 +1726,32 @@ mod tests {
             panic!("not a playback report");
         };
         assert_eq!(played.samples_played, 320);
+    }
+
+    #[test]
+    fn a_failure_of_an_older_run_is_ignored_and_one_of_this_run_ends_it() {
+        use crate::enrolment_run::EnrolmentEvent;
+        use crate::enrolment_take::TakeKind;
+
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        let hub = Hub::default();
+        hub.set_enrolment_events(Arc::new(move |event| lock(&sink).push(event)));
+        hub.listen(fake_listener().0);
+        hub.enrolment_command(EnrolmentCommand::Start(TakeKind::Sentence));
+        // Run 1 is on. A report about run 7 changes nothing.
+        hub.enrolment_failed(7, FailedReason::MicrophoneNotAllowed);
+        assert!(lock(&seen).is_empty());
+        hub.enrolment_failed(1, FailedReason::MicrophoneNotAllowed);
+        assert!(matches!(
+            lock(&seen).last(),
+            Some(EnrolmentEvent::Failed {
+                reason: FailedReason::MicrophoneNotAllowed
+            })
+        ));
+        // It is over: another report about it is ignored too.
+        let told = lock(&seen).len();
+        hub.enrolment_failed(1, FailedReason::MicrophoneNotFound);
+        assert_eq!(lock(&seen).len(), told);
     }
 }
