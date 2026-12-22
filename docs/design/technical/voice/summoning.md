@@ -201,12 +201,11 @@ A shortcut also mutes the microphone for the assistant.
 - **Push-to-talk with the global shortcut is the default way to start on
   a desktop.** No keys are set for it at first; a person chooses them in
   the settings of the desktop client. Always listening is switched on by the person.
-- **Push-to-talk for now only opens the microphone while the key is
-  held.** The wake word is still needed, and the microphone closes at
-  release. The package "Push-to-talk message" of stage 5, before the
-  first release, adds a "push-to-talk pressed / released" voice message,
-  so the server listens without the wake word and ends the request at
-  release (decision 1621).
+- **Push-to-talk makes the server listen without the wake word.** The
+  desktop opens the microphone while the key is held and sends a
+  "push-to-talk pressed / released" voice message with the frames. The
+  server listens from the press and ends the request at the release
+  (decision 1621). The microphone closes at release.
 - **A desktop that listens always still needs the wake word,** and
   accepts only its owner's voice, by
   [speaker identification](speaker-identification.md).
@@ -224,8 +223,7 @@ A shortcut also mutes the microphone for the assistant.
 
 ### Push-to-talk with the message
 
-What the package "Push-to-talk message" adds to the "for now" bullet
-above. Nothing of it is built yet.
+How a held key is handled, as the bullet above says.
 
 - **The assistant that answers** is the one of the open conversation,
   otherwise the first assistant assigned to the device. The message names
