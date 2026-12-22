@@ -6,6 +6,8 @@
 //! answers by rules stands in for screenshot walks (`HEEM_CLIENT_WALK`) and
 //! for `HEEM_CLIENT_FAKE=1`.
 
+#[cfg(desktop)]
+mod applications;
 mod clipboard_contents;
 #[cfg(desktop)]
 mod clipboard_sources;
@@ -195,6 +197,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         // The chosen microphone is read from the store before the voice opens it.
         microphone.set(store.chosen_microphone().ok().flatten());
         app.manage(microphone.clone());
+        // The installed applications are indexed before the first open.
+        applications::refresh_at_start(store.clone());
         // The server's commands to this device act on the app's windows.
         windows::attach(app.handle());
         // What is copied is kept in the history while a person is signed in.
@@ -670,6 +674,9 @@ pub fn run() {
         enrolment::enrolment_recorder_pause,
         enrolment::enrolment_recorder_cancel,
         enrolment::enrolment_recorder_finish,
+        applications::launch_application,
+        applications::launcher_application_icons,
+        applications::launcher_applications,
         launcher::launcher_action_scores,
         launcher::launcher_action_used,
         launcher::launcher_hide,

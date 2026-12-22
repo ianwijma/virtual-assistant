@@ -328,7 +328,7 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
 const FAKE_VOICES: readonly SpeechVoice[] = [
   {
     voiceId: "en_US-ljspeech-medium",
-    name: "LJ Speech",
+    name: "ljspeech",
     providerName: "piper",
   },
   { voiceId: "amy", name: "Amy", providerName: "piper" },

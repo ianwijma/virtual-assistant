@@ -2,6 +2,7 @@ import { Cloud, HardDrives, Lightning, Waveform } from "@heem/assets/icons";
 import type { Favourite } from "@heem/bridge";
 import {
   Selector,
+  type SelectorDownload,
   type SelectorEntryKey,
   type SelectorProvider,
 } from "@heem/ui";
@@ -31,8 +32,15 @@ const CLOUD_LOOK = { mark: <Cloud />, where: "Cloud, needs a key" };
 const languageTitle = (language: string) =>
   LANGUAGES.find((one) => one.value === language)?.title ?? language;
 
+/** A voice of the selector; one that is not on the server yet offers its download. */
+export type SelectorVoice = SpeechVoice & {
+  /** The second line; left out, the language. */
+  detail?: string;
+  download?: SelectorDownload;
+};
+
 /** The voices as the selector's providers: one provider for each text-to-speech provider that has voices. */
-function voiceProviders(voices: readonly SpeechVoice[]): SelectorProvider[] {
+function voiceProviders(voices: readonly SelectorVoice[]): SelectorProvider[] {
   const providerNames = [...new Set(voices.map((one) => one.providerName))];
   return providerNames.map((providerName) => {
     const look = PROVIDER_LOOKS[providerName] ?? CLOUD_LOOK;
@@ -51,7 +59,8 @@ function voiceProviders(voices: readonly SpeechVoice[]): SelectorProvider[] {
           .map((voice) => ({
             id: voice.voiceId,
             name: voice.name,
-            description: languageTitle(voice.language),
+            description: voice.detail ?? languageTitle(voice.language),
+            download: voice.download,
           })),
       },
     };
@@ -60,7 +69,9 @@ function voiceProviders(voices: readonly SpeechVoice[]): SelectorProvider[] {
 
 export type VoiceSelectorProps = {
   speechApi: SpeechApi;
-  voices: readonly SpeechVoice[];
+  voices: readonly SelectorVoice[];
+  /** Set where a missing voice can be downloaded: it starts the download. */
+  onDownload?: () => void;
   /** The chosen voice; none shows "Choose a voice". */
   voiceId: string | null;
   /** The language the preview speaks. */
@@ -74,7 +85,7 @@ export type VoiceSelectorProps = {
   onRetryList?: () => void;
 };
 
-/** The voice selector of the assistant's page and the Speech page. No download control until the server offers one (decision 1483). */
+/** The voice selector of the assistant's page and the Speech page. Only the Speech page offers a download. */
 export function VoiceSelector(props: VoiceSelectorProps) {
   const { speechApi, voices, voiceId, language, favourites } = props;
   const [sentence, setSentence] = useState(PREVIEW_SENTENCE);
@@ -149,6 +160,9 @@ export function VoiceSelector(props: VoiceSelectorProps) {
         }}
         onFavouriteToggle={(entry, on) =>
           props.onFavouriteChange(voiceFavourite(entry.entryId), on)
+        }
+        onDownloadStart={
+          props.onDownload ? () => props.onDownload?.() : undefined
         }
         previewing={previewing}
         onPreviewStop={stopPreview}
