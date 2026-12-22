@@ -500,6 +500,22 @@ fn microphone_ended(
     }
 }
 
+/// Queue every frame the microphone has ready now, without waiting for more.
+fn queue_ready_frames(
+    speech: &mut Speech,
+    microphone: &mut Option<Stream<'static, AudioFrame>>,
+    canceller: &mut Option<EchoCanceller>,
+    enrolment: &mut Option<EnrolmentRun>,
+) {
+    while let Some(stream) = microphone.as_mut() {
+        match stream.next().now_or_never() {
+            Some(Some(frame)) => queue_frame(speech, canceller, enrolment, frame),
+            Some(None) => microphone_ended(microphone, canceller, enrolment),
+            None => break,
+        }
+    }
+}
+
 async fn voice_loop(
     sound_in: Arc<dyn SoundIn>,
     sound_out: Arc<dyn SoundOut>,
@@ -652,22 +668,12 @@ async fn voice_loop(
                         // The frames the microphone has ready were recorded
                         // before the release, so they go before it. `select!`
                         // picks at random between a frame and this event.
-                        while let Some(stream) = microphone.as_mut() {
-                            match stream.next().now_or_never() {
-                                Some(Some(frame)) => queue_frame(
-                                    &mut speech,
-                                    &mut canceller,
-                                    &mut enrolment,
-                                    frame,
-                                ),
-                                Some(None) => microphone_ended(
-                                    &mut microphone,
-                                    &mut canceller,
-                                    &mut enrolment,
-                                ),
-                                None => break,
-                            }
-                        }
+                        queue_ready_frames(
+                            &mut speech,
+                            &mut microphone,
+                            &mut canceller,
+                            &mut enrolment,
+                        );
                     }
                     PushToTalkChange::Cancelled => push_to_talk_held = false,
                 }
@@ -688,6 +694,16 @@ async fn voice_loop(
             Wake::Event(Some(Incoming::Session(event))) => {
                 let ended = matches!(event, SessionEvent::Ended(_));
                 let signed_in = matches!(event, SessionEvent::SignedIn(_));
+                // What was recorded before the sign-in is not in the request:
+                // it goes to the old queue, which the sign-in empties.
+                if signed_in && push_to_talk_held {
+                    queue_ready_frames(
+                        &mut speech,
+                        &mut microphone,
+                        &mut canceller,
+                        &mut enrolment,
+                    );
+                }
                 speech.outbox.on_session_event(event);
                 // The new connection knows nothing of a key that is still
                 // held: what is said from now on is the request.

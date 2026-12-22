@@ -248,6 +248,13 @@ impl ListeningControl {
     fn start_generation(&self, state: &mut ListeningState) -> u64 {
         state.generation += 1;
         state.held_keys.clear();
+        // The change drops what was said (decision 1981), also when the toggle
+        // keeps the microphone open. The toggle stays on, so `apply` starts a
+        // new hold for it.
+        if state.push_to_talk_on {
+            state.push_to_talk_on = false;
+            self.switch.push_to_talk(PushToTalkChange::Cancelled);
+        }
         self.apply(state, PushToTalkChange::Cancelled);
         state.generation
     }

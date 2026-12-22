@@ -235,8 +235,9 @@ item. A new feature adds commands, and they can be bound at once.
   connection comes back, or the first sign-in finishes, while the key is
   still held (decision 1985). A hold that ends because the computer locks
   or the keys are changed is sent as cancelled and dropped (decision
-  1981). With listening always on, the microphone stays open at release
-  and nothing else changes.
+  1981). A bound command that is on stays on when the keys are changed,
+  and starts a new hold. With listening always on, the microphone stays
+  open at release and nothing else changes.
   The listening switch and the push-to-talk keys sit on a page in the
   Voice group of the settings below. The three commands of the setting
   are called by that screen, and there is no other way to switch

@@ -96,7 +96,12 @@ async fn a_lock_while_held_drops_the_request() {
 
     control.on_lock_changed(true);
     assert!(
-        wait_for(Duration::from_secs(5), || desk.link.push_to_talk_changes().len() == 2).await,
+        wait_for(Duration::from_secs(5), || desk
+            .link
+            .push_to_talk_changes()
+            .len()
+            == 2)
+        .await,
         "pressed and cancelled were sent"
     );
     assert_eq!(
@@ -128,7 +133,10 @@ async fn a_hold_with_always_listening_on_gets_a_reply_and_the_microphone_stays_o
     control.push_to_talk(control.generation(), KEY, false);
     answer_plays_out(&desk).await;
 
-    assert!(control.state().microphone_on, "still open after the release");
+    assert!(
+        control.state().microphone_on,
+        "still open after the release"
+    );
     assert_eq!(desk.room.state().opens, 1, "never closed and opened again");
     desk.server.shutdown().await;
 }
@@ -316,11 +324,40 @@ async fn the_toggle_opens_and_closes_and_locking_clears_it() {
         PushToTalkChange::Cancelled,
     ];
     assert!(
-        wait_for(Duration::from_secs(5), || desk.link.push_to_talk_changes().len() == 4).await,
+        wait_for(Duration::from_secs(5), || desk
+            .link
+            .push_to_talk_changes()
+            .len()
+            == 4)
+        .await,
         "the changes were sent: {:?}",
         desk.link.push_to_talk_changes()
     );
     assert_eq!(desk.link.push_to_talk_changes(), expected);
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_of_keys_drops_the_hold_and_the_toggle_starts_a_new_one() {
+    let (desk, control) = desk_with_control().await;
+    control.on_lock_changed(false);
+    control.push_to_talk(control.generation(), KEY, true);
+    control.toggle_microphone();
+    control
+        .keep_push_to_talk_keys(&["Control+B".to_owned()])
+        .unwrap();
+    assert!(control.state().microphone_on, "the toggle is still on");
+    control.toggle_microphone();
+
+    let expected = [
+        PushToTalkChange::Pressed,
+        PushToTalkChange::Cancelled,
+        PushToTalkChange::Pressed,
+        PushToTalkChange::Released,
+    ];
+    let changes = || desk.link.push_to_talk_changes();
+    wait_for(Duration::from_secs(5), || changes().len() >= 4).await;
+    assert_eq!(changes(), expected);
     desk.server.shutdown().await;
 }
 
