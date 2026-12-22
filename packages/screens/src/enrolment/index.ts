@@ -17,7 +17,7 @@ export {
   type EnrolmentSetupStepProps,
 } from "./EnrolmentSetupStep";
 export { EnrolmentView, type EnrolmentViewProps } from "./EnrolmentView";
-export { newWakeWords } from "./plan";
+export { newWakeWords, wakeWordNames } from "./plan";
 export type {
   ClosedCards,
   EnrolmentRecorder,
