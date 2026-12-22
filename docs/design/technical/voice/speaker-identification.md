@@ -284,12 +284,24 @@ Assumed, needing a build to confirm:
 - **The last thing the person did counts.** When they press Try again
   after their voice was deleted or recorded on another device, the
   recordings sent again are saved.
+- **A refused submit never cancels another.** Each submit is numbered in
+  the order it is received. The submits of one person, on all their
+  connections, are handled one at a time in that order, so an older one
+  never overwrites a newer one; different people do not wait for each
+  other. Only a delete supersedes earlier submits: a submit received
+  before a delete is not saved. Submits of different parts keep each
+  other's recordings; the voiceprint is made from exactly the recordings
+  that are kept. A submit's number is removed soon after it is handled,
+  or when the server next starts, and numbers are never reused. A submit
+  that ends early gives up only its own place. A recording of a sentence
+  the server does not know is dropped, and a submit left with nothing is
+  refused.
 - **A wake word that changes while a voice is being saved does not stop
   the saving.** The server then sends the state message, and the app asks
   for the new wake word alone.
 - `enrolment.delete` removes the person's voiceprint and recordings.
-- A new message from the server tells the person's own apps the state
-  of their voice. See [the state message](#the-state-message).
+- `enrolment.state` tells the person's own apps the state of their
+  voice. See [the state message](#the-state-message).
 - Only a signed-in person may use them, for their own voice.
 - The messages are in the protocol crate, in a file of their own. See
   [protocol](../server/protocol.md#enrolment).
@@ -303,8 +315,9 @@ Assumed, needing a build to confirm:
 
 ## The state message
 
-The building thread names the message. It is built in the package "Voice
-enrolment: what is recorded".
+The message is `enrolment.state`, built in the package "Voice enrolment:
+what is recorded". Since when the voice is recorded is kept in the table
+`recorded_voices`.
 
 - **It lists all that is recorded for a voice, in order:** first the
   sentences, each with its stable number and its text, then for each
@@ -317,7 +330,11 @@ enrolment: what is recorded".
   they record on. Recording once is then enough for every device.
 - **For each of them it says how many recordings are kept,** and which of
   them are still to record.
-- **It says since when the voice is recorded,** when it is.
+- **It says since when the voice is recorded,** when it is. A full
+  "Record again", a submit in which every part of the list is sent anew,
+  sets the date to that moment: when the server received the submit,
+  read together with its number. Recordings of only an added wake word
+  leave it as it is. Deleting the voice removes it (decision 1834).
 - **The server sends it when the person's app connects,** and again after
   a submit, a delete and a change of the wake words or of the assistants
   of the person.

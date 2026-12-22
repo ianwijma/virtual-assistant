@@ -780,7 +780,8 @@ impl Admin {
     }
 
     /// Tell every connected device the assistant was on or is on now what its
-    /// assistants are, with the full list each.
+    /// assistants are, with the full list each. The person's apps are told their
+    /// voice state, since the wake words they record may have changed.
     fn push_assigned(&self, before: Option<&AssistantDevices>, after: Option<&AssistantDevices>) {
         let targets: BTreeSet<DeviceId> = self
             .registry
@@ -799,6 +800,12 @@ impl Admin {
                 || self.next_id(),
             );
         }
+        crate::enrolment::send_voice_state_to_connected_people(
+            &self.registry,
+            &self.assistants,
+            &self.identity,
+            &crate::enrolment::DatabaseVoiceStore::new(self.database.clone()),
+        );
     }
 }
 
