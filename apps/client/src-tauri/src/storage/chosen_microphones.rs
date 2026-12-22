@@ -8,15 +8,12 @@ use super::{DeviceStore, port_error};
 
 /// The chosen microphone: the sound library's id of the input, and its name as
 /// it was listed when it was chosen.
-#[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoredMicrophone {
     pub microphone_device_id: String,
     pub microphone_name: String,
 }
 
-// No command uses these yet: the microphone setting comes in the next change.
-#[allow(dead_code)]
 impl DeviceStore {
     /// Choose a microphone by its device id. An empty id clears the choice,
     /// which means the system default.
