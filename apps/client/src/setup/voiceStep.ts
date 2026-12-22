@@ -24,26 +24,37 @@ export function showsVoiceStep(
   );
 }
 
-/** The core's copy of the voice state, or undefined when it does not come in time. */
-export async function readVoiceState(
+/**
+ * The core's copy of the voice state, or undefined when it does not come in
+ * time. The copy has no state until the server's state has arrived, so the
+ * read comes back without one at first: it is read again each time the copy
+ * changes, until a state is there or the limit is up.
+ */
+export function readVoiceState(
   bridge: Bridge,
   limitMilliseconds = stateLimitMilliseconds,
 ): Promise<EnrolmentState | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), limitMilliseconds);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (state: EnrolmentState | undefined) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      stopListening();
+      resolve(state);
+    };
+    const read = () => {
+      bridge
+        .request("device_copy.enrolment_read", {})
+        .then((envelope) => {
+          if (envelope.type !== "device_copy.enrolment") return;
+          const { state } = envelope.body as DeviceEnrolment;
+          if (state) finish(state);
+        })
+        .catch(() => {});
+    };
+    const stopListening = bridge.on("device_copy.enrolment_changed", read);
+    const timer = setTimeout(() => finish(undefined), limitMilliseconds);
+    read();
   });
-  const answer = bridge
-    .request("device_copy.enrolment_read", {})
-    .then((envelope) =>
-      envelope.type === "device_copy.enrolment"
-        ? (envelope.body as DeviceEnrolment).state
-        : undefined,
-    )
-    .catch(() => undefined);
-  try {
-    return await Promise.race([answer, late]);
-  } finally {
-    clearTimeout(timer);
-  }
 }

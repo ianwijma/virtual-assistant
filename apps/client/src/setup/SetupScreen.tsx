@@ -50,7 +50,9 @@ type Pane =
   | "signin"
   | "device"
   | "voice"
-  | "recording";
+  | "recording"
+  // The set-up is over and the app has opened: nothing stays mounted.
+  | "finished";
 
 /**
  * The panes of setting up a device, one after the other. A person's own device
@@ -93,6 +95,15 @@ export function SetupScreen(props: {
   const [wakeWords, setWakeWords] = useState<WakeWordName[]>([]);
   const handled = useRef(false);
   const recorder = useMemo(() => tauriEnrolmentRecorder(), []);
+  const microphoneApi = useMemo(() => tauriMicrophoneApi(), []);
+  // The app opens; the voice pane (and its enrolment) is unmounted.
+  const finish = useCallback(
+    (granted: Granted) => {
+      setPane("finished");
+      onGranted(granted);
+    },
+    [onGranted],
+  );
 
   // A failed or dropped connection answers the `session.connect`: go back to
   // the server pane, so a person can choose again.
@@ -195,7 +206,7 @@ export function SetupScreen(props: {
         stepCount={STEPS}
         stepIndex={5}
         onStart={() => setPane("recording")}
-        onNotNow={() => onGranted(grantedNow)}
+        onNotNow={() => finish(grantedNow)}
       />
     );
   }
@@ -210,17 +221,16 @@ export function SetupScreen(props: {
             app={isPhone() ? "phone" : "desktop"}
             startAtOnce
             microphonePicker={
-              isPhone() ? undefined : (
-                <MicrophoneSetting api={tauriMicrophoneApi()} />
-              )
+              isPhone() ? undefined : <MicrophoneSetting api={microphoneApi} />
             }
-            onDone={() => onGranted(grantedNow)}
+            onDone={() => finish(grantedNow)}
             onStopped={() => setPane("voice")}
           />
         </div>
       </Backdrop>
     );
   }
+  if (pane === "finished") return null;
   return (
     <DevicePane
       bridge={bridge}
