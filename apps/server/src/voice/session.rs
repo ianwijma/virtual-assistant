@@ -127,8 +127,6 @@ impl VoiceSession {
 
     /// The push-to-talk key went down, was let go, or was cancelled. It joins the queue of
     /// the microphone frames, so it stays in order with them.
-    // wired by the connection in the next pull request
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn on_push_to_talk(&self, change: PushToTalkChange) {
         // A fresh clone of a futures `Sender` has a slot of its own: the message is never
         // dropped when the queue is full, and it does not overtake the frames in it. The
