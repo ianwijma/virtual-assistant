@@ -222,25 +222,50 @@ A shortcut also mutes the microphone for the assistant.
   streams. It is assumed that call applications mark themselves as
   recording.
 
+### Push-to-talk with the message
+
+What the package "Push-to-talk message" adds to the "for now" bullet
+above. Nothing of it is built yet.
+
+- **The assistant that answers** is the one of the open conversation,
+  otherwise the first assistant assigned to the device. The message names
+  no assistant (decision 1980).
+- **A hold that ends without a release is dropped.** This happens when
+  the computer locks or the keys are changed. The message has a third
+  value, "cancelled", for it (decision 1981).
+- **Pressing while the reply plays: it stops when you speak.** The reply
+  plays on until the person really says something, and then it stops
+  (decision 1982). This does not change decision 1100, which stays for
+  speech without the key.
+- **(reading)** While the key is held, the reply stops for good at the
+  first recognised words, without the 2 seconds of speech of decision
+  1100. With a recogniser that gives no text while someone speaks, that
+  is the first short pause or the release.
+- **(reading)** A tap, or a hold with no words, leaves the reply playing
+  to its end.
+- **(reading)** Words said from the press on belong to the request, also
+  those said before the reply stopped. The reply's own sound does not
+  count as words.
+- **Pressing while the assistant is thinking** replaces the request that
+  is being worked on. What tools already did stays done (decision 1983).
+- **(reading)** The request being worked on is replaced only once words
+  are said in the hold. A tap while thinking changes nothing.
+- **There is no longest hold for now** (decision 1986).
+- **A wake phrase said while the key is held** ("Hey Jeff, what time is
+  it") does not wake or choose anybody on this device. The whole text
+  goes to the assistant of decision 1980 (decision 1987).
+
 ## Open questions
 
-- Push-to-talk: which assistant answers when no wake word names one?
-  Suggested answer: the one of the open conversation, otherwise the first
-  assistant assigned to the device. The message names no assistant.
-- Push-to-talk: what happens to a half-said request when the hold ends
-  without a release, because the computer locks or the keys are changed?
-  Suggested answer: it is dropped. The message gets a third value,
-  "cancelled".
-- Push-to-talk: what does pressing do while the reply plays?
-  Suggested answer: the reply stops at once and the server listens. A
-  short tap only stops the reply.
-- Push-to-talk: what does pressing do while the assistant is still
-  thinking?
-  Suggested answer: the new request replaces the one being worked on.
-  What tools already did stays done.
-- Push-to-talk: is there a longest hold?
-  Suggested answer: no limit for now.
-- Push-to-talk: what does a wake phrase do that is said while the key is
-  held ("Hey Jeff, what time is it")?
-  Suggested answer: the whole text goes to the assistant of the first
-  question; the phrase chooses nobody on this device.
+- Push-to-talk, the reply while the key is held (decision 1982).
+  Reading: while the key is held, the reply stops for good at the first
+  recognised words, without the 2 seconds of speech of decision 1100,
+  which stay for speech without the key. With a recogniser that gives no
+  text while someone speaks, that is the first short pause or the
+  release. A tap, or a hold with no words, leaves the reply playing to
+  its end. Words said from the press on belong to the request, also those
+  said before the reply stopped. The reply's own sound does not count as
+  words.
+- Push-to-talk, pressing while the assistant is thinking (decision 1983).
+  Reading: the request being worked on is replaced only once words are
+  said in the hold. A tap while thinking changes nothing.

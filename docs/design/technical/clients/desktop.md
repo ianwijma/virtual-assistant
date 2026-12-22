@@ -229,6 +229,9 @@ item. A new feature adds commands, and they can be bound at once.
   release, adds a "push-to-talk pressed / released" voice message, so
   the server listens without the wake word and ends the request at
   release (decision 1621).
+  With the message, a bound command sends it too (decision 1984), and
+  the desktop sends pressed again when the connection comes back, or the
+  first sign-in finishes, while the key is still held (decision 1985).
   The listening switch and the push-to-talk keys sit on a page in the
   Voice group of the settings below. The three commands of the setting
   are called by that screen, and there is no other way to switch
@@ -401,6 +404,9 @@ screen that holds the pointer. On Wayland each is different:
   open like a held push-to-talk key: always listening is not affected,
   and locking the computer closes it again, so it does not reopen at
   unlock.
+- **With the push-to-talk message, the bound command also sends it.**
+  The first run is pressed and the second run is released, and the answer
+  comes after the second run (decision 1984).
 - **Where the app cannot set the push-to-talk key itself,** the listening
   page shows the error banner. The Push-to-talk group always shows the
   command `heem-client --toggle-microphone` with a Copy button and the
@@ -657,13 +663,6 @@ are not gates.
   [the phone](../../visual/phone.md) (with several assistants, the name
   in the top bar opens a menu of them) and
   [the talking screens](../../visual/talking-screens.md).
-- Does `heem-client --toggle-microphone` also send pressed and released?
-  Suggested answer: yes. The first run is pressed, the second released,
-  and the answer comes after the second run.
-- Push-to-talk: what happens when the connection comes back, or the first
-  sign-in finishes, while the key is still held?
-  Suggested answer: the desktop sends pressed again, and what is said
-  from then on is the request.
 - What does decision 727 mean by "until then GNOME shows the system's
   notifications"?
   Reading: with our GNOME extension enabled, the app is the notification
