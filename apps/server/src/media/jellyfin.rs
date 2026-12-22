@@ -2,12 +2,12 @@
 //! token. Only the token is kept.
 
 use heem_core::ports::PortError;
-use reqwest::{StatusCode, Url};
+use reqwest::Url;
 use serde_json::{Value, json};
 
 use super::remote::{
-    API_TIMEOUT, RemoteAlbum, RemoteArtist, RemoteTrack, bad_address, list, small_number, text,
-    unreachable,
+    API_TIMEOUT, RemoteAlbum, RemoteArtist, RemoteTrack, bad_address, list, small_number,
+    status_error, text, unreachable,
 };
 
 /// How many tracks a search returns.
@@ -40,13 +40,45 @@ fn authorization(access_token: Option<&str>) -> String {
     header
 }
 
-/// A refusal of the login or the token.
-fn status_error(status: StatusCode) -> PortError {
-    if status == StatusCode::UNAUTHORIZED {
-        PortError::refused("the server did not accept the login")
-    } else {
-        PortError::unavailable(format!("the server answered {status}"))
+/// Whether `id` has the form of a Jellyfin id: a GUID, with or without dashes.
+pub fn valid_id(id: &str) -> bool {
+    let hex = |part: &str| part.bytes().all(|byte| byte.is_ascii_hexdigit());
+    match id.len() {
+        32 => hex(id),
+        36 => {
+            let parts: Vec<&str> = id.split('-').collect();
+            parts.len() == 5
+                && parts
+                    .iter()
+                    .zip([8, 4, 4, 4, 12])
+                    .all(|(part, length)| part.len() == length && hex(part))
+        }
+        _ => false,
     }
+}
+
+/// An id that is safe to put in the address of a call.
+fn checked(id: &str) -> Result<&str, PortError> {
+    if valid_id(id) {
+        Ok(id)
+    } else {
+        Err(PortError::refused("not a valid Jellyfin id"))
+    }
+}
+
+/// The address of a call: the server's address with `segments` added to its
+/// path, one by one, so that no id can reach another path. The server may sit
+/// under a path of its own, such as `/jellyfin`.
+fn endpoint(base_url: &str, segments: &[&str], params: &[(&str, &str)]) -> Result<Url, PortError> {
+    let mut url = Url::parse(base_url).map_err(bad_address)?;
+    url.path_segments_mut()
+        .map_err(|()| bad_address("it cannot have a path"))?
+        .pop_if_empty()
+        .extend(segments);
+    if !params.is_empty() {
+        url.query_pairs_mut().extend_pairs(params);
+    }
+    Ok(url)
 }
 
 impl JellyfinClient {
@@ -72,10 +104,7 @@ impl JellyfinClient {
         user: &str,
         password: &str,
     ) -> Result<(String, String), PortError> {
-        let url = format!(
-            "{}/Users/AuthenticateByName",
-            base_url.trim_end_matches('/')
-        );
+        let url = endpoint(base_url, &["Users", "AuthenticateByName"], &[])?;
         let response = http
             .post(url)
             .header("Authorization", authorization(None))
@@ -90,15 +119,16 @@ impl JellyfinClient {
         let body: Value = response.json().await.map_err(unreachable)?;
         let access_token = text(&body, "AccessToken");
         let user_id = text(&body["User"], "Id");
-        access_token
+        let (access_token, user_id) = access_token
             .zip(user_id)
-            .ok_or_else(|| PortError::other("the server's login answer has no access token"))
+            .ok_or_else(|| PortError::other("the server's login answer has no access token"))?;
+        // The user's id goes into later calls: it must be an id.
+        checked(&user_id)?;
+        Ok((access_token, user_id))
     }
 
-    fn url(&self, path: &str, params: &[(&str, &str)]) -> Result<Url, PortError> {
-        let mut url = Url::parse(&format!("{}{path}", self.base_url)).map_err(bad_address)?;
-        url.query_pairs_mut().extend_pairs(params);
-        Ok(url)
+    fn url(&self, segments: &[&str], params: &[(&str, &str)]) -> Result<Url, PortError> {
+        endpoint(&self.base_url, segments, params)
     }
 
     fn get(&self, url: Url) -> reqwest::RequestBuilder {
@@ -108,9 +138,9 @@ impl JellyfinClient {
     }
 
     /// Make a call and give its JSON answer.
-    async fn call(&self, path: &str, params: &[(&str, &str)]) -> Result<Value, PortError> {
+    async fn call(&self, segments: &[&str], params: &[(&str, &str)]) -> Result<Value, PortError> {
         let response = self
-            .get(self.url(path, params)?)
+            .get(self.url(segments, params)?)
             .timeout(API_TIMEOUT)
             .send()
             .await
@@ -123,14 +153,14 @@ impl JellyfinClient {
 
     /// Whether the server answers and accepts the token.
     pub async fn ping(&self) -> Result<(), PortError> {
-        self.call("/Users/Me", &[]).await.map(|_| ())
+        self.call(&["Users", "Me"], &[]).await.map(|_| ())
     }
 
     /// Tracks that match a search.
     pub async fn search(&self, query: &str) -> Result<Vec<RemoteTrack>, PortError> {
         let answer = self
             .call(
-                "/Items",
+                &["Items"],
                 &[
                     ("searchTerm", query),
                     ("includeItemTypes", "Audio"),
@@ -147,7 +177,7 @@ impl JellyfinClient {
     pub async fn search_albums(&self, query: &str) -> Result<Vec<RemoteAlbum>, PortError> {
         let answer = self
             .call(
-                "/Items",
+                &["Items"],
                 &[
                     ("searchTerm", query),
                     ("includeItemTypes", "MusicAlbum"),
@@ -166,9 +196,10 @@ impl JellyfinClient {
         &self,
         album_id: &str,
     ) -> Result<(RemoteAlbum, Vec<RemoteTrack>), PortError> {
+        let album_id = checked(album_id)?;
         let found = self
             .call(
-                "/Items",
+                &["Items"],
                 &[
                     ("ids", album_id),
                     ("userId", &self.user_id),
@@ -182,7 +213,7 @@ impl JellyfinClient {
             .ok_or_else(|| PortError::not_found("no such album"))?;
         let tracks = self
             .call(
-                "/Items",
+                &["Items"],
                 &[
                     ("parentId", album_id),
                     ("includeItemTypes", "Audio"),
@@ -201,7 +232,7 @@ impl JellyfinClient {
     pub async fn artists(&self, offset: u32, limit: u32) -> Result<Vec<RemoteArtist>, PortError> {
         let answer = self
             .call(
-                "/Artists/AlbumArtists",
+                &["Artists", "AlbumArtists"],
                 &[
                     ("userId", &self.user_id),
                     ("startIndex", &offset.to_string()),
@@ -241,22 +272,25 @@ impl JellyfinClient {
             ("fields", "ChildCount"),
         ];
         if let Some(artist_id) = artist_id {
-            params.push(("albumArtistIds", artist_id));
+            params.push(("albumArtistIds", checked(artist_id)?));
         }
-        let answer = self.call("/Items", &params).await?;
+        let answer = self.call(&["Items"], &params).await?;
         Ok(list(&answer, "Items").iter().filter_map(album).collect())
     }
 
     /// The request for the bytes of a track, as they are stored.
     pub fn stream_request(&self, track_id: &str) -> Result<reqwest::Request, PortError> {
-        let url = self.url(&format!("/Audio/{track_id}/stream"), &[("static", "true")])?;
+        let url = self.url(
+            &["Audio", checked(track_id)?, "stream"],
+            &[("static", "true")],
+        )?;
         self.get(url).build().map_err(unreachable)
     }
 
     /// The request for a cover picture.
     pub fn cover_request(&self, cover_id: &str) -> Result<reqwest::Request, PortError> {
         let url = self.url(
-            &format!("/Items/{cover_id}/Images/Primary"),
+            &["Items", checked(cover_id)?, "Images", "Primary"],
             &[("maxHeight", "300")],
         )?;
         self.get(url).build().map_err(unreachable)

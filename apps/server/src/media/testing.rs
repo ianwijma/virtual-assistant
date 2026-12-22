@@ -181,6 +181,11 @@ async fn subsonic(
         ]}]}})),
         "getAlbumList2" => subsonic_ok(json!({"albumList2": {"album": [subsonic_album()]}})),
         "getArtist" => subsonic_ok(json!({"artist": {"id": "r1", "album": [subsonic_album()]}})),
+        // The ids `html` and `svg` make the fake send what the route must not pass on.
+        "stream" if query.get("id").is_some_and(|id| id == "html") => audio(&headers, "text/html"),
+        "getCoverArt" if query.get("id").is_some_and(|id| id == "svg") => {
+            audio(&headers, "image/svg+xml")
+        }
         "stream" => audio(&headers, "audio/mpeg"),
         "getCoverArt" => audio(&headers, "image/jpeg"),
         _ => StatusCode::NOT_FOUND.into_response(),
@@ -207,7 +212,13 @@ pub async fn fake_opensubsonic(user: &str, password: &str) -> Fake {
 
 /// The access token the fake Jellyfin gives, and the user id it signs in.
 pub const JELLYFIN_TOKEN: &str = "jf-token";
-pub const JELLYFIN_USER_ID: &str = "jf-user";
+pub const JELLYFIN_USER_ID: &str = "11111111111111111111111111111111";
+
+/// The ids of the fake Jellyfin's items. Jellyfin's ids are GUIDs.
+pub const JELLYFIN_ALBUM_ID: &str = "22222222-2222-2222-2222-222222222222";
+pub const JELLYFIN_TRACK_ID: &str = "33333333333333333333333333333331";
+pub const JELLYFIN_TRACK_B_ID: &str = "33333333333333333333333333333332";
+pub const JELLYFIN_ARTIST_ID: &str = "44444444444444444444444444444444";
 
 #[derive(Clone)]
 struct JellyfinState {
@@ -218,12 +229,12 @@ struct JellyfinState {
 
 fn jellyfin_track(id: &str, name: &str) -> Value {
     json!({"Id": id, "Name": name, "Artists": ["Tester"], "Album": "Tones",
-           "AlbumId": "a1", "AlbumPrimaryImageTag": "x", "ImageTags": {},
+           "AlbumId": JELLYFIN_ALBUM_ID, "AlbumPrimaryImageTag": "x", "ImageTags": {},
            "RunTimeTicks": 30_000_000u64})
 }
 
 fn jellyfin_album() -> Value {
-    json!({"Id": "a1", "Name": "Tones", "AlbumArtist": "Tester",
+    json!({"Id": JELLYFIN_ALBUM_ID, "Name": "Tones", "AlbumArtist": "Tester",
            "ProductionYear": 2020, "ChildCount": 2, "ImageTags": {"Primary": "x"}})
 }
 
@@ -259,14 +270,14 @@ async fn jellyfin(
     match path {
         "/Users/Me" => json_response(StatusCode::OK, json!({"Id": JELLYFIN_USER_ID})),
         "/Items" if query.contains_key("parentId") => items(vec![
-            jellyfin_track("t1", "Tone A"),
-            jellyfin_track("t2", "Tone B"),
+            jellyfin_track(JELLYFIN_TRACK_ID, "Tone A"),
+            jellyfin_track(JELLYFIN_TRACK_B_ID, "Tone B"),
         ]),
         "/Items" if query.get("includeItemTypes").map(String::as_str) == Some("Audio") => {
-            items(vec![jellyfin_track("t1", "Tone A")])
+            items(vec![jellyfin_track(JELLYFIN_TRACK_ID, "Tone A")])
         }
         "/Items" => items(vec![jellyfin_album()]),
-        "/Artists/AlbumArtists" => items(vec![json!({"Id": "r1", "Name": "Tester"})]),
+        "/Artists/AlbumArtists" => items(vec![json!({"Id": JELLYFIN_ARTIST_ID, "Name": "Tester"})]),
         _ if path.ends_with("/stream") => audio(&headers, "audio/flac"),
         _ if path.ends_with("/Images/Primary") => audio(&headers, "image/jpeg"),
         _ => StatusCode::NOT_FOUND.into_response(),
