@@ -31,7 +31,7 @@
 #
 # Needs, built first (nothing here builds them):
 #   cargo build -p heem-server
-#   just wasm-bundle && bun run --filter @heem/web-admin build
+#   just admin-panel
 #   bun run --filter @heem/figure-view wasm:build
 #   (cd apps/client && bun run tauri build --debug --no-bundle)
 #   (cd apps/client && bun run tauri android build --apk --debug --target x86_64 --ci --config '{"version":"0.0.1-dev"}')
