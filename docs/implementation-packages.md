@@ -2059,6 +2059,8 @@ Needs: Design: voice enrolment screens, Voice enrolment: what is recorded, Voice
 
 Done when: On the desktop app with a test server, a person records the wake word and reads the five sentences and the server answers `enrolment.done`; their voice is then recognised in a request; after they delete their voice, the same voice is treated as a guest; and the same screens enrol a person on the phone on the emulator, with recorded sound fed to its microphone.
 
+The phone part of "Done when" is proven after the merge, when the emulator can run (decision 1988).
+
 Design: [speaker-identification](design/technical/voice/speaker-identification.md), [voice-enrolment](design/visual/voice-enrolment.md), [desktop](design/visual/desktop.md), [phone](design/visual/phone.md).
 
 ### Launcher: applications
