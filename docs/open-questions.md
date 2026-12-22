@@ -120,28 +120,6 @@ the owner.
    to it; they show as soon as the address is a referral address. With
    the plain address the two pull requests (#565, #566) may be merged.
    (from 3. Later) [licensing] [admin panel]
-6. In the package "Voice enrolment screens": does a wake word added after
-   the card "Juno has a new wake word" was closed bring the card back?
-   Suggested answer: yes. The closed card is kept per wake word: its
-   `card_name` is `voice_new_wake_word:` followed by the phrase (for
-   example `voice_new_wake_word:Okay Juno`), so a later new wake word
-   shows the card again. The card shows while a wake word to record has
-   no closed row.
-   (from decision 1950) [voice enrolment]
-7. In the package "Voice enrolment screens": what is the full wording of
-   the two screen 4 texts the board does not draw: no microphone found on
-   the phone, and not allowed on the desktop (which a locked computer
-   also gives)?
-   Suggested answer:
-   - Phone, no microphone found: banner "No microphone found." Title
-     "Connect a microphone". Text "Plug one in, then try again." Button
-     "Try again" (primary).
-   - Desktop, not allowed: banner "Juno cannot use the microphone."
-     Title "Allow the microphone". Text "Heem is not allowed to use the
-     microphone. Unlock the computer, or allow it in its settings, then
-     try again." The microphone picker, then "Try again" (primary). No
-     "Open settings": the desktop has no one place to allow it.
-   (from decision 1952) [voice enrolment]
 
 ## 1. Now
 

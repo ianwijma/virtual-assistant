@@ -59,6 +59,16 @@ The recording step in motion is on
 - **When no microphone can be used, each app shows the text that fits
   the reason** (decision 1952): "Allow the microphone" when the
   microphone is not allowed, "Connect a microphone" when none is found.
+- **The two texts the board does not draw** (decision 1954):
+  - Phone, no microphone found: banner "No microphone found." Title
+    "Connect a microphone". Text "Plug one in, then try again." Button
+    "Try again" (primary).
+  - Desktop, not allowed (a locked computer also gives it): banner "Juno
+    cannot use the microphone." Title "Allow the microphone". Text "Heem
+    is not allowed to use the microphone. Unlock the computer, or allow
+    it in its settings, then try again." The microphone picker, then
+    "Try again" (primary). There is no "Open settings": the desktop has
+    no one place to allow it.
 - **Leaving halfway asks first:** "Stop recording? Nothing is kept." The
   recordings are then thrown away.
 - **When the voice is not saved the page says why,** and Try again sends
@@ -118,28 +128,12 @@ The options that were weighed are on
 - The app keeps that the card was closed in its own database, in the
   table `closed_cards`: a row for each card closed on the device, with
   `card_name` (the key, for example `voice_enrolment`) and `closed_at`.
-- The card "Juno has a new wake word" (decision 1950) has a row of its
-  own, with the `card_name` `voice_new_wake_word`.
+- The card "Juno has a new wake word" (decisions 1950 and 1953) is
+  closed per wake word: its `card_name` is `voice_new_wake_word:`
+  followed by the phrase (for example `voice_new_wake_word:Okay Juno`).
+  A wake word added after the card was closed brings the card back. The
+  card shows while a wake word to record has no closed row.
 
 ## Open questions
 
-1. In the package "Voice enrolment screens": does a wake word added after
-   the card "Juno has a new wake word" was closed bring the card back?
-   Suggested answer: yes. The closed card is kept per wake word: its
-   `card_name` is `voice_new_wake_word:` followed by the phrase (for
-   example `voice_new_wake_word:Okay Juno`), so a later new wake word
-   shows the card again. The card shows while a wake word to record has
-   no closed row.
-2. In the package "Voice enrolment screens": what is the full wording of
-   the two screen 4 texts the board does not draw: no microphone found on
-   the phone, and not allowed on the desktop (which a locked computer
-   also gives)?
-   Suggested answer:
-   - Phone, no microphone found: banner "No microphone found." Title
-     "Connect a microphone". Text "Plug one in, then try again." Button
-     "Try again" (primary).
-   - Desktop, not allowed: banner "Juno cannot use the microphone."
-     Title "Allow the microphone". Text "Heem is not allowed to use the
-     microphone. Unlock the computer, or allow it in its settings, then
-     try again." The microphone picker, then "Try again" (primary). No
-     "Open settings": the desktop has no one place to allow it.
+None at the moment.
