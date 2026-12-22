@@ -23,6 +23,8 @@ export type AssistantScreenProps = {
   onAvatar?: () => void;
   /** The whole figure. */
   figure: ReactNode;
+  /** A card under the figure: full width on the phone, 380 px on the desktop. */
+  belowFigure?: ReactNode;
   widthClass: WidthClass;
   onStartCall: () => void;
   /** Home cannot be reached: the puzzled line replaces the state line. */
@@ -79,6 +81,7 @@ export function AssistantScreen({
   avatar,
   onAvatar,
   figure,
+  belowFigure,
   widthClass,
   onStartCall,
   unreachable,
@@ -135,6 +138,9 @@ export function AssistantScreen({
           {figureButton}
         </div>
         <NameAndState assistantName={assistantName} unreachable={unreachable} />
+        {belowFigure ? (
+          <div className="w-full flex-none">{belowFigure}</div>
+        ) : null}
       </div>
     );
   }
@@ -156,6 +162,9 @@ export function AssistantScreen({
           {figureButton}
         </div>
         <NameAndState assistantName={assistantName} unreachable={unreachable} />
+        {belowFigure ? (
+          <div className="w-[380px] max-w-full flex-none">{belowFigure}</div>
+        ) : null}
         <RoundButton
           icon={<ChatCircle />}
           caption="Chat"
