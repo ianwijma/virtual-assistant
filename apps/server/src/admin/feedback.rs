@@ -159,7 +159,7 @@ impl Admin {
             FeedbackError::AlreadySent => (AdminRefusedReason::AlreadySent, None),
             FeedbackError::ReportChanged => (AdminRefusedReason::ReportChanged, None),
             FeedbackError::NoGitHubToken => (AdminRefusedReason::NoGitHubToken, None),
-            FeedbackError::Tracker(_) | FeedbackError::Store(_) => {
+            FeedbackError::NoWords | FeedbackError::Tracker(_) | FeedbackError::Store(_) => {
                 (AdminRefusedReason::ServiceFailed, Some(error.to_string()))
             }
         };
