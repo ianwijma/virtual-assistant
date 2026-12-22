@@ -106,7 +106,9 @@ added to its address. The owner has approved them.
   notification that arrives while the sound plays does not start it
   again. A card and its sound come as long as the app runs, also when its
   main window is closed. The windows this needs are in
-  [desktop](../technical/clients/desktop.md#notifications).
+  [desktop](../technical/clients/desktop.md#notifications). Those
+  windows are built apart from the package "Sounds and vibration"
+  (decision 2005, issue 620).
 - **On the phone Android plays our sound with the notification,** so the
   phone's volume and Do Not Disturb keep working.
 - **The phone can vibrate as part of the feel.** This is off unless
@@ -118,9 +120,9 @@ added to its address. The owner has approved them.
   show it as one row that opens a menu with the three.
 - **The package "Sounds and vibration" of stage 5 builds this**
   (decision 1624): it plays the notification sound and the listening
-  tone, makes the phone vibrate, and builds the switches for sounds and
-  vibration on each device. How a ringing timer reaches the person on
-  the desktop is in [desktop](../technical/clients/desktop.md#notifications).
+  tone, makes the phone vibrate, and builds the switches for sounds on
+  each device and the row for vibration on the phone only. How a
+  ringing timer reaches the person on the desktop is in [desktop](../technical/clients/desktop.md#notifications).
 
 ## The timings
 
