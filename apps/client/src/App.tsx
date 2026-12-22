@@ -125,6 +125,8 @@ export function App(props: { walk?: boolean }) {
   const goBack = () => setScreen(before.current.pop() ?? "setup");
   const { cards, setListOpen } = useNotificationCards(feed);
   const [cardListOpen, setCardListOpen] = useState(false);
+  // Goes up when a card of the assistant's area asks for the page "Your voice".
+  const [yourVoiceRequest, setYourVoiceRequest] = useState(0);
   // Screens shown once stay mounted, so their state survives a visit elsewhere.
   // The shared screens mount from the start (hidden): they listen for the
   // session's welcome, which comes before the set-up ends.
@@ -299,6 +301,10 @@ export function App(props: { walk?: boolean }) {
             bridge={notificationHub.bridge}
             startArea={areaAtStart}
             onOpenSettings={openSettings}
+            onOpenYourVoice={() => {
+              setYourVoiceRequest((count) => count + 1);
+              openSettings();
+            }}
             areaRequest={areaRequest}
             sheetOpen={phone ? sheetOpen : undefined}
             onSheetOpenChange={phone ? setSheetOpen : undefined}
@@ -320,6 +326,7 @@ export function App(props: { walk?: boolean }) {
             active={screen === "settings" && !cardListOpen}
             onLeave={goBack}
             hideListening={phone}
+            openYourVoiceRequest={yourVoiceRequest}
             yourVoice={{
               bridge: notificationHub.bridge,
               recorder: enrolmentRecorder,

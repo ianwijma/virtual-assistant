@@ -83,6 +83,11 @@ export type SettingsViewProps = {
    * page (the launcher's settings leave it out).
    */
   yourVoice?: YourVoiceSetup;
+  /**
+   * A count that goes up when something else asks for the page "Your voice"
+   * (the cards in the assistant's area): the view then shows that page.
+   */
+  openYourVoiceRequest?: number;
   /** Show the "Opens on" row. The phone only; the desktop leaves it out. */
   showOpeningScreen?: boolean;
   /** Leave out settings for a desktop only (the phone has no launcher). */
@@ -143,6 +148,7 @@ export function SettingsView({
   hideDesktopOnly = false,
   microphoneApi,
   yourVoice,
+  openYourVoiceRequest = 0,
 }: SettingsViewProps) {
   const settings = useSettingsDraft(store, initialDraft, active);
   const listening = useListening(
@@ -166,6 +172,17 @@ export function SettingsView({
     EnrolmentScreen["kind"] | undefined
   >();
   const voiceGroupShown = !hideListening || !!yourVoice;
+
+  // The cards ask for the page "Your voice": show the Voice group's page.
+  const [seenYourVoiceRequest, setSeenYourVoiceRequest] =
+    useState(openYourVoiceRequest);
+  useEffect(() => {
+    if (openYourVoiceRequest === seenYourVoiceRequest) return;
+    setSeenYourVoiceRequest(openYourVoiceRequest);
+    setSearch("");
+    setChosenGroupId("voice");
+    setChosenVoicePage("your_voice");
+  }, [openYourVoiceRequest, seenYourVoiceRequest]);
 
   const hasUnsavedChanges =
     settings.hasUnsavedChanges || listening.changeCount > 0;
