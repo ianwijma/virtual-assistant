@@ -203,11 +203,16 @@ export function SettingsView({
         then();
         return;
       }
+      // While a request waits, a new one is ignored: the first is kept.
+      if (afterVoiceLeave.current) return;
       afterVoiceLeave.current = then;
       setVoiceLeaveRequest((request) => request + 1);
     },
     [recordingNow],
   );
+  const onVoiceLeaveDropped = useCallback(() => {
+    afterVoiceLeave.current = undefined;
+  }, []);
   useImperativeHandle(leaveGate, () => ({ requestLeave: leaveYourVoice }), [
     leaveYourVoice,
   ]);
@@ -523,6 +528,7 @@ export function SettingsView({
                       active={yourVoiceActive}
                       leaveRequest={voiceLeaveRequest}
                       onLeaveAllowed={onVoiceLeaveAllowed}
+                      onLeaveDropped={onVoiceLeaveDropped}
                     />
                   </TopRoom>
                 ) : (
@@ -533,6 +539,7 @@ export function SettingsView({
                     active={yourVoiceActive}
                     leaveRequest={voiceLeaveRequest}
                     onLeaveAllowed={onVoiceLeaveAllowed}
+                    onLeaveDropped={onVoiceLeaveDropped}
                     microphonePicker={
                       microphoneApi ? (
                         <MicrophoneSetting api={microphoneApi} />

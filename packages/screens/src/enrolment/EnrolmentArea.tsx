@@ -1,5 +1,5 @@
 import type { Bridge } from "@heem/bridge";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { EnrolmentView, type EnrolmentViewProps } from "./EnrolmentView";
 import type { EnrolmentRecorder } from "./recorder";
 import type { EnrolmentApp, EnrolmentScreen } from "./screen";
@@ -35,6 +35,8 @@ export type EnrolmentAreaProps = {
    */
   leaveRequest?: number;
   onLeaveAllowed?: () => void;
+  /** The person stayed (Keep recording), or the recording ended some other way: the destination is dropped. */
+  onLeaveDropped?: () => void;
 };
 
 /**
@@ -57,6 +59,7 @@ export function EnrolmentArea({
   active,
   leaveRequest = 0,
   onLeaveAllowed,
+  onLeaveDropped,
 }: EnrolmentAreaProps) {
   const { screen, actions, levelDbfs } = useEnrolment({
     bridge,
@@ -75,10 +78,24 @@ export function EnrolmentArea({
   const [seenLeaveRequest, setSeenLeaveRequest] = useState(leaveRequest);
   const [leavePending, setLeavePending] = useState(false);
   const asking = screen?.kind === "recording" && screen.confirmStop;
+  // Only Stop on the sheet lets the page be left; any other way out of the
+  // recording (an error, say) drops the waiting destination.
+  const stopChosen = useRef(false);
+  const sheetActions = useMemo(
+    () => ({
+      ...actions,
+      stop: () => {
+        stopChosen.current = true;
+        actions.stop();
+      },
+    }),
+    [actions],
+  );
   useEffect(() => {
     if (leaveRequest === seenLeaveRequest) return;
     setSeenLeaveRequest(leaveRequest);
     if (kind === "recording") {
+      stopChosen.current = false;
       setLeavePending(true);
       actions.back();
     } else onLeaveAllowed?.();
@@ -86,19 +103,21 @@ export function EnrolmentArea({
   useEffect(() => {
     if (!leavePending) return;
     if (kind !== "recording") {
-      // Stop was chosen: now the page may be left.
       setLeavePending(false);
-      onLeaveAllowed?.();
+      if (stopChosen.current) onLeaveAllowed?.();
+      else onLeaveDropped?.();
+      stopChosen.current = false;
     } else if (!asking) {
       // Keep recording was chosen: stay.
       setLeavePending(false);
+      onLeaveDropped?.();
     }
-  }, [leavePending, kind, asking, onLeaveAllowed]);
+  }, [leavePending, kind, asking, onLeaveAllowed, onLeaveDropped]);
   if (!screen) return null;
   return (
     <EnrolmentView
       screen={screen}
-      actions={actions}
+      actions={sheetActions}
       app={app}
       level={levelDbfs}
       microphonePicker={microphonePicker}
