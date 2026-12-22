@@ -529,6 +529,14 @@ impl Session {
             }
             if self
                 .state
+                .media
+                .handle(&actor, self.capabilities.screen, &envelope)
+                .await?
+            {
+                return Ok(());
+            }
+            if self
+                .state
                 .vendor_tools
                 .handle(&actor, self.connection, &envelope)
                 .await?
