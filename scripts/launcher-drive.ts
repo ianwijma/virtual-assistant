@@ -7,9 +7,17 @@
 // the run loudly; a screenshot of the whole display is taken either way.
 //
 // Environment: DRIVER_URL, APP_BINARY, EVIDENCE, XDOTOOL, MAIL_DIR, EMAIL,
-// DEVICE_NAME, HTTPS_PORT, ADMIN_FILE, REPO, DB (as scripts/desktop-screens-drive.ts).
+// DEVICE_NAME, HTTPS_PORT, ADMIN_FILE, REPO, DB (as scripts/desktop-screens-drive.ts),
+// APPS_DIR (a folder of desktop entries the app reads) and APP_MARKER (a file
+// the proof application creates when it is started).
 import { spawn, spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 const env = (name: string, fallback?: string): string => {
@@ -29,6 +37,8 @@ const DEVICE_NAME = env("DEVICE_NAME");
 const HTTPS_PORT = env("HTTPS_PORT", "8443");
 const ADMIN_FILE = env("ADMIN_FILE");
 const REPO = env("REPO");
+const APPS_DIR = env("APPS_DIR");
+const APP_MARKER = env("APP_MARKER");
 const ASSISTANT = env("ASSISTANT_NAME", "Heem");
 const DISPLAY = env("DISPLAY");
 const NOTIFICATION_TITLE = "Heem launcher proof";
@@ -947,6 +957,82 @@ async function main() {
         30,
       );
       return undefined;
+    },
+  );
+
+  // ---- Applications: an installed application is found by name and started;
+  // one removed afterwards is gone. The app reads the desktop entries of
+  // XDG_DATA_DIRS, which scripts/launcher-proof.sh points at APPS_DIR.
+  const entryFile = join(APPS_DIR, "heem-proof-app.desktop");
+  const proofRows = async () => {
+    await switchTo("launcher");
+    await clearWords();
+    await press(["H", "e", "e", "m", " ", "P", "r", "o", "o", "f"]);
+    await sleep(1000);
+  };
+  /** Esc until the launcher window is hidden: the index is read when it opens. */
+  const closeLauncher = async () => {
+    await switchTo("launcher");
+    for (let i = 0; i < 4 && launcherMapped(); i += 1) {
+      await press([ESCAPE]);
+      await sleep(500);
+    }
+    await waitFor("the launcher window to hide", launcherIsHidden, 10);
+  };
+
+  await step(
+    "8 an installed application is found by its name",
+    "launcher-application-found",
+    async () => {
+      rmSync(APP_MARKER, { force: true });
+      writeFileSync(
+        entryFile,
+        `[Desktop Entry]\nType=Application\nName=Heem Proof App\nExec=/bin/sh -c "touch ${APP_MARKER}"\n`,
+      );
+      await closeLauncher();
+      await openLauncher();
+      await proofRows();
+      await waitFor(
+        "the top row to be Heem Proof App",
+        async () =>
+          /^Heem Proof App/.test(((await highlightedRow()) ?? "").trim()),
+        15,
+      ).catch(async (error) => {
+        throw new Error(
+          `${error} rows: ${JSON.stringify(await launcherText())}`,
+        );
+      });
+      return `top row "${((await highlightedRow()) ?? "").trim().split("\n")[0]}"`;
+    },
+  );
+
+  await step(
+    "9 Enter starts the application",
+    "launcher-application-started",
+    async () => {
+      await switchTo("launcher");
+      await press([ENTER]);
+      await waitFor(
+        "the application to have started (its marker file)",
+        async () => existsSync(APP_MARKER),
+        10,
+      );
+      return "the marker file appeared";
+    },
+  );
+
+  await step(
+    "10 a removed application is no longer found",
+    "launcher-application-removed",
+    async () => {
+      rmSync(entryFile, { force: true });
+      await closeLauncher();
+      await openLauncher();
+      await proofRows();
+      const text = await launcherText();
+      if (/Heem Proof App/.test(text))
+        throw new Error(`the removed application is still listed: ${text}`);
+      return `rows after removal: ${JSON.stringify(text.slice(0, 120))}`;
     },
   );
 
