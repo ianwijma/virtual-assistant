@@ -1,8 +1,8 @@
 import type { Bridge } from "@heem/bridge";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { EnrolmentView, type EnrolmentViewProps } from "./EnrolmentView";
 import type { EnrolmentRecorder } from "./recorder";
-import type { EnrolmentApp } from "./screen";
+import type { EnrolmentApp, EnrolmentScreen } from "./screen";
 import { useEnrolment } from "./useEnrolment";
 
 export type EnrolmentAreaProps = {
@@ -17,6 +17,8 @@ export type EnrolmentAreaProps = {
   onOpenSystemSettings?: () => void;
   /** The assistant's whole figure at a size; without it the placeholder stands in. */
   figure?: EnrolmentViewProps["figure"];
+  /** Told which screen shows, for the settings list's value. Undefined until the first state. */
+  onScreenKind?: (kind: EnrolmentScreen["kind"] | undefined) => void;
 };
 
 /**
@@ -32,6 +34,7 @@ export function EnrolmentArea({
   microphonePicker,
   onOpenSystemSettings,
   figure,
+  onScreenKind,
 }: EnrolmentAreaProps) {
   const { screen, actions, levelDbfs } = useEnrolment({
     bridge,
@@ -39,6 +42,8 @@ export function EnrolmentArea({
     connected,
     onOpenSystemSettings,
   });
+  const kind = screen?.kind;
+  useEffect(() => onScreenKind?.(kind), [kind, onScreenKind]);
   if (!screen) return null;
   return (
     <EnrolmentView
