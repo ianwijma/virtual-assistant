@@ -224,4 +224,23 @@ A shortcut also mutes the microphone for the assistant.
 
 ## Open questions
 
-None at the moment.
+- Push-to-talk: which assistant answers when no wake word names one?
+  Suggested answer: the one of the open conversation, otherwise the first
+  assistant assigned to the device. The message names no assistant.
+- Push-to-talk: what happens to a half-said request when the hold ends
+  without a release, because the computer locks or the keys are changed?
+  Suggested answer: it is dropped. The message gets a third value,
+  "cancelled".
+- Push-to-talk: what does pressing do while the reply plays?
+  Suggested answer: the reply stops at once and the server listens. A
+  short tap only stops the reply.
+- Push-to-talk: what does pressing do while the assistant is still
+  thinking?
+  Suggested answer: the new request replaces the one being worked on.
+  What tools already did stays done.
+- Push-to-talk: is there a longest hold?
+  Suggested answer: no limit for now.
+- Push-to-talk: what does a wake phrase do that is said while the key is
+  held ("Hey Jeff, what time is it")?
+  Suggested answer: the whole text goes to the assistant of the first
+  question; the phrase chooses nobody on this device.

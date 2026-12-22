@@ -657,6 +657,13 @@ are not gates.
   [the phone](../../visual/phone.md) (with several assistants, the name
   in the top bar opens a menu of them) and
   [the talking screens](../../visual/talking-screens.md).
+- Does `heem-client --toggle-microphone` also send pressed and released?
+  Suggested answer: yes. The first run is pressed, the second released,
+  and the answer comes after the second run.
+- Push-to-talk: what happens when the connection comes back, or the first
+  sign-in finishes, while the key is still held?
+  Suggested answer: the desktop sends pressed again, and what is said
+  from then on is the request.
 - What does decision 727 mean by "until then GNOME shows the system's
   notifications"?
   Reading: with our GNOME extension enabled, the app is the notification
