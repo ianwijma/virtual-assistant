@@ -247,7 +247,6 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | See-through launcher | device | `see_through_launcher` | switch |
 | Sounds of a conversation | device | `conversation_sounds` | switch |
 | Other sounds | device | `other_sounds` | switch |
-| Microphone, desktop only (decision 1943) | device | `microphone_name` | `TEXT`: the input's name as the desktop lists it; empty for the system's default |
 | Vibration | device | `vibration` | `TEXT`: `on`, `off_in_conversation`, `off` |
 | Reduced motion | device | `reduced_motion` | switch |
 | Chat text size | device | `chat_text_size` | `TEXT`: `small`, `medium`, `large` |

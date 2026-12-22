@@ -89,17 +89,18 @@ The options that were weighed are on
   (decision 1943), in this package, as a small pull request of the
   desktop voice folders. The recording page shows the same setting as its
   picker. Until a microphone is chosen the system's default is used.
-- It is a setting of the device in the settings catalogue, kept like the
-  other Sound settings: a new column `microphone_name` of the device's
-  settings, added in its own database pull request. See
-  [settings](../technical/server/settings.md).
+- The chosen microphone is a fact of one machine, so the desktop app
+  keeps it in its own database, not on the server: the table
+  `chosen_microphones`, with at most one row, holding `microphone_name`
+  (the input's name as the desktop lists it) and `chosen_at`. No row
+  means the system's default. It is not in the settings catalogue, and
+  the admin panel does not show it.
 
 ### Where a closed card is kept
 
 - The app keeps that the card was closed in its own database, in the
   table `closed_cards`: a row for each card closed on the device, with
   `card_name` (the key, for example `voice_enrolment`) and `closed_at`.
-  The building thread chose it; the owner reviews it in the pull request.
 
 ## Open questions
 

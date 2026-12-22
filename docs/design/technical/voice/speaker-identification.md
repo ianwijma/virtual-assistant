@@ -357,8 +357,9 @@ screens.
   and "microphone not allowed" or "not found".
 - **Each recording ends by itself** (decision 1941). The speech detector
   that exists (Silero) hears speech stop, and the recording ends 650 ms
-  later. It waits for speech as long as it takes. A sentence is cut at 10
-  seconds and a wake word at 4 seconds.
+  later. It waits for speech as long as it takes. The limits count from
+  the moment speech is first heard: a sentence is cut 10 seconds after
+  that, and a wake word 4 seconds after.
 - **A recording is very quiet** when the loudness of its speech part is
   below -40 dBFS. The check is made on the device.
 - These numbers are settings with defaults, and may be tuned after a
