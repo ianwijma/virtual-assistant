@@ -10,6 +10,7 @@ use heem_core::ports::permission::{Action, Actor, Decision, Owner, Risk, Role as
 use heem_core::ports::sound::PlaybackPosition;
 use heem_core::settings::{SETTING_CHANGED, SettingChanged};
 use heem_core::sync::{Positions, SyncSession};
+use heem_modules::feedback::ReportKind;
 use heem_protocol::admin::SignInLink;
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::clipboard::{ClipboardSearch, ClipboardSendTargetsRead};
@@ -22,6 +23,7 @@ use heem_protocol::enrolment::{
     Delete as WireDelete, Done as WireDone, EnrolmentRefused as WireRefused,
     RecordingKind as WireRecordingKind, Submit as WireSubmit,
 };
+use heem_protocol::feedback::{FeedbackFiled, FeedbackKind, FileFeedback};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{AssistantId, DeviceId, ListId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
@@ -35,6 +37,7 @@ use heem_protocol::people::{
     PersonInvited, Role as WireRole,
 };
 use heem_protocol::permission::PermissionDenied;
+use heem_protocol::push_to_talk::{PushToTalk, PushToTalkChange};
 use heem_protocol::rooms::ListRooms;
 use heem_protocol::session::{
     Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, ProtocolVersion, Side,
@@ -63,6 +66,7 @@ use crate::enrolment::{
     phrases_to_record, send_voice_state_to_connection, send_voice_state_to_person,
     wake_words_of_person,
 };
+use crate::feedback::{AppReport, FeedbackError};
 use crate::figures::assistants_and_figures_of_device;
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
@@ -127,6 +131,9 @@ pub struct Session {
     voice_slot_changes: u64,
     /// When a voice loop was last tried and could not start (no engines, no assistant).
     voice_tried_at: Option<Instant>,
+    /// The push-to-talk key is held: its voice loop has the press, maybe still in its
+    /// queue, so it is not replaced until the release or the cancel.
+    push_to_talk_held: bool,
 }
 
 /// How long to wait before a voice loop that could not start is tried again.
@@ -187,6 +194,7 @@ impl Session {
             voice_session: None,
             voice_slot_changes: 0,
             voice_tried_at: None,
+            push_to_talk_held: false,
         }
     }
 
@@ -196,8 +204,22 @@ impl Session {
     /// has since replaced or removed is closed at the first frame that finds the device
     /// idle, and the frame starts a new one on the engines now held (none: dropped).
     pub fn on_binary(&mut self, bytes: &[u8]) {
+        self.close_stale_voice_session();
+        if self.voice_session.is_none() {
+            self.start_voice_session(None);
+        }
+        if let Some(voice_session) = &self.voice_session {
+            voice_session.on_binary(bytes);
+        }
+    }
+
+    /// Close a voice loop that runs on engines the server has since replaced or removed,
+    /// when the device is idle and no key is held. The next sound or key press starts a
+    /// new one.
+    fn close_stale_voice_session(&mut self) {
         if let Some(principal) = &self.principal
             && self.voice_session.is_some()
+            && !self.push_to_talk_held
             && self
                 .state
                 .voice
@@ -208,12 +230,6 @@ impl Session {
             self.state
                 .voice
                 .connection_closed(&principal.device, self.connection);
-        }
-        if self.voice_session.is_none() {
-            self.start_voice_session(None);
-        }
-        if let Some(voice_session) = &self.voice_session {
-            voice_session.on_binary(bytes);
         }
     }
 
@@ -613,6 +629,11 @@ impl Session {
                     self.on_clipboard_search(re, search);
                 }
             }
+            FileFeedback::TYPE => {
+                if let Some(Ok(feedback)) = envelope.decode::<FileFeedback>() {
+                    self.on_file_feedback(re, feedback);
+                }
+            }
             ClipboardSendTargetsRead::TYPE => self.on_clipboard_send_targets(re),
             ListsSendTargetsRead::TYPE => {
                 if let Some(Ok(read)) = envelope.decode::<ListsSendTargetsRead>() {
@@ -698,6 +719,11 @@ impl Session {
             EndCall::TYPE => {
                 if envelope.decode::<EndCall>().is_some_and(|end| end.is_ok()) {
                     self.on_call_end(re);
+                }
+            }
+            PushToTalk::TYPE => {
+                if let Some(Ok(push)) = envelope.decode::<PushToTalk>() {
+                    self.on_push_to_talk(re, push.change);
                 }
             }
             WireSubmit::TYPE => {
@@ -916,6 +942,46 @@ impl Session {
             Err(error) => {
                 tracing::warn!("a clipboard search failed: {error}");
                 self.deny(re, "the clipboard cannot be searched");
+            }
+        }
+    }
+
+    /// The device files a bug report or a suggestion. Guests may file one too.
+    fn on_file_feedback(&mut self, re: MessageId, feedback: FileFeedback) {
+        let Some(principal) = &self.principal else {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        };
+        let Ok(actor) = self
+            .state
+            .identity
+            .actor(&principal.device, principal.person.as_ref())
+        else {
+            self.deny(re, "the report cannot be filed");
+            return;
+        };
+        let report = AppReport {
+            kind: match feedback.kind {
+                FeedbackKind::BugReport => ReportKind::BugReport,
+                FeedbackKind::Suggestion => ReportKind::Suggestion,
+            },
+            words: feedback.words,
+            app_version: feedback.app_version,
+            platform: feedback.platform,
+            device_type: feedback.device_type,
+            app_log_lines: feedback.app_log_lines,
+        };
+        match self.state.feedback.file_from_app(&actor, report) {
+            Ok(report_key) => self.reply(
+                re,
+                &FeedbackFiled {
+                    report_key: report_key.0,
+                },
+            ),
+            Err(FeedbackError::NoWords) => self.deny(re, "the report has no words"),
+            Err(error) => {
+                tracing::warn!("a report from a device was not kept: {error}");
+                self.deny(re, "the report cannot be filed");
             }
         }
     }
@@ -1153,6 +1219,31 @@ impl Session {
             // The next call must not wait for the retry time.
             self.voice_tried_at = None;
             self.start_voice_session(None);
+        }
+    }
+
+    /// The push-to-talk key went down, was let go or was cancelled. A press starts the
+    /// voice loop when there is none, at once and not after the retry wait. A release or
+    /// a cancel with no loop has nothing to end and is ignored.
+    fn on_push_to_talk(&mut self, re: MessageId, change: PushToTalkChange) {
+        if self.principal.is_none() {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        }
+        if change == PushToTalkChange::Pressed {
+            self.close_stale_voice_session();
+            if self.voice_session.is_none() {
+                self.voice_tried_at = None;
+                self.start_voice_session(None);
+            }
+            if self.voice_session.is_none() {
+                self.deny(re, "voice is not available");
+                return;
+            }
+        }
+        self.push_to_talk_held = change == PushToTalkChange::Pressed;
+        if let Some(voice_session) = &self.voice_session {
+            voice_session.on_push_to_talk(change);
         }
     }
 
