@@ -120,6 +120,13 @@ the owner.
    to it; they show as soon as the address is a referral address. With
    the plain address the two pull requests (#565, #566) may be merged.
    (from 3. Later) [licensing] [admin panel]
+6. In the package "Models and notices": what does a Download on the
+   Speech page download? (Decision 1876 puts one on the missing voice and
+   one on speech to text, and does not say whether each downloads only its
+   own model.)
+   Reading: either control downloads every model that is missing, as in
+   the set-up, because `models.download` names no model.
+   (from decision 1876) [admin panel]
 
 ## 1. Now
 
