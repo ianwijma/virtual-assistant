@@ -254,6 +254,10 @@ above. Nothing of it is built yet.
 - **A wake phrase said while the key is held** ("Hey Jeff, what time is
   it") does not wake or choose anybody on this device. The whole text
   goes to the assistant of decision 1980 (decision 1987).
+- **(reading)** A press during a call started with a button is ignored,
+  since a call listens without a wake word until End (see
+  [how a conversation closes](#how-a-conversation-closes)). The call
+  still answers at each pause.
 
 ## Open questions
 
@@ -269,3 +273,6 @@ above. Nothing of it is built yet.
 - Push-to-talk, pressing while the assistant is thinking (decision 1983).
   Reading: the request being worked on is replaced only once words are
   said in the hold. A tap while thinking changes nothing.
+- Push-to-talk, pressing during a call started with a button.
+  Reading: the press is ignored, since a call listens without a wake
+  word until End. The call still answers at each pause.

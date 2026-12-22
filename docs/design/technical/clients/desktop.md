@@ -232,6 +232,8 @@ item. A new feature adds commands, and they can be bound at once.
   With the message, a bound command sends it too (decision 1984), and
   the desktop sends pressed again when the connection comes back, or the
   first sign-in finishes, while the key is still held (decision 1985).
+  When the computer locks or the keys are changed during a hold, the
+  desktop sends cancelled, and what was said is dropped (decision 1981).
   The listening switch and the push-to-talk keys sit on a page in the
   Voice group of the settings below. The three commands of the setting
   are called by that screen, and there is no other way to switch

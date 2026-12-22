@@ -137,6 +137,11 @@ the owner.
    Reading: the request being worked on is replaced only once words are
    said in the hold. A tap while thinking changes nothing.
    (from decision 1983) [summoning]
+8. Push-to-talk: what does pressing do during a call started with a
+   button (`call.start`)?
+   Reading: the press is ignored, since a call listens without a wake
+   word until End. The call still answers at each pause.
+   (from the review of #613) [summoning]
 
 ## 1. Now
 
