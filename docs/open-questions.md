@@ -120,6 +120,19 @@ the owner.
    to it; they show as soon as the address is a referral address. With
    the plain address the two pull requests (#565, #566) may be merged.
    (from 3. Later) [licensing] [admin panel]
+6. In the package "Report a bug from the apps": what is the title of a
+   report or suggestion filed from an app? The design does not say
+   (decision 926 only says the admin's preview shows one).
+   Suggested answer: the first line of the person's words, cut to 80
+   characters. The admin cannot change it in the preview.
+   (from 2. Next) [feedback]
+7. In the package "Report a bug from the apps": how many recent log lines
+   are attached, and how are the two sets told apart?
+   Suggested answer: the app sends at most its last 200 lines (the number
+   drawn on the preview mock-up) and the server keeps the last 200 it
+   gets. The server adds its own last 100 lines, kept in memory and
+   forgotten on restart. Each line is marked `[app]` or `[server]`.
+   (from 2. Next) [feedback]
 
 ## 1. Now
 

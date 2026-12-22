@@ -83,4 +83,16 @@ Its repository name is hard-coded. Here it is a setting with a default.
 
 ## Open questions
 
-None at the moment.
+1. What is the title of a report or suggestion filed from an app? The
+   design does not say (decision 926 only says the admin's preview shows
+   one).
+   Suggested answer: the first line of the person's words, cut to 80
+   characters. The admin cannot change it in the preview.
+   (from 2. Next)
+2. How many recent log lines are attached, and how are the two sets told
+   apart?
+   Suggested answer: the app sends at most its last 200 lines (the number
+   drawn on the preview mock-up) and the server keeps the last 200 it
+   gets. The server adds its own last 100 lines, kept in memory and
+   forgotten on restart. Each line is marked `[app]` or `[server]`.
+   (from 2. Next)
