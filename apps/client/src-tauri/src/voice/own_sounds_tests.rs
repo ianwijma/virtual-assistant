@@ -8,6 +8,7 @@ use heem_bridge::relay::SessionId;
 use heem_core::ports::sound::{PlaybackPosition, SoundIn, SoundOut};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::push_to_talk::PushToTalkChange;
 use heem_protocol::voice::{DeviceState, Played};
 use tokio::time::MissedTickBehavior;
 
@@ -96,6 +97,10 @@ impl VoiceLink for NoLink {
     }
 
     async fn send_played(&self, _session: SessionId, _played: Played) -> bool {
+        true
+    }
+
+    async fn send_push_to_talk(&self, _session: SessionId, _change: PushToTalkChange) -> bool {
         true
     }
 }

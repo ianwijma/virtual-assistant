@@ -61,6 +61,10 @@ export type RowProps = Omit<
   float?: boolean;
   /** A floating row that grows in where it belongs. */
   entering?: boolean;
+  /** Lets the second line wrap instead of being cut with an ellipsis. */
+  wrapDescription?: boolean;
+  /** Lets the title wrap instead of being cut with an ellipsis. */
+  wrapTitle?: boolean;
 };
 
 const actionKeys = [
@@ -225,6 +229,8 @@ export function Row({
   inline,
   float,
   entering,
+  wrapDescription,
+  wrapTitle,
   className,
   onClick,
   ...attributes
@@ -288,7 +294,9 @@ export function Row({
         >
           <span
             className={cx(
-              "overflow-hidden text-ellipsis whitespace-nowrap",
+              wrapTitle
+                ? "break-words"
+                : "overflow-hidden text-ellipsis whitespace-nowrap",
               description && !inline ? "type-body-strong" : "type-body",
               inline && "max-w-[60%] flex-none",
               danger && !disabled && "text-danger",
@@ -299,7 +307,10 @@ export function Row({
           {description ? (
             <span
               className={cx(
-                "type-label overflow-hidden text-ellipsis whitespace-nowrap",
+                "type-label",
+                wrapDescription
+                  ? "break-words"
+                  : "overflow-hidden text-ellipsis whitespace-nowrap",
                 inline && "min-w-[0] flex-1",
                 disabled ? "text-text-3" : "text-text-2",
               )}
