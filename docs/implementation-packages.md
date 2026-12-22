@@ -1945,13 +1945,13 @@ A building thread.
 - ElevenLabs and Cartesia for the voice.
 - Cartesia has retired `sonic-2`; use `sonic-3` or `sonic-latest`.
 - The timings of both voices returned with the audio: the time of each character from ElevenLabs, the time of each word from Cartesia.
-- The ElevenLabs referral link, marked as a referral link next to it, where the Speech page and the set-up suggest ElevenLabs (decision 1619). It follows after the first pull request, once Admin pages: assistants, AI and speech is merged, in two small pull requests of their own: one in the admin panel's Speech page, and one in the speech pane of the first-run set-up, in S6's folder (`apps/web-admin/src/setup`).
+- The ElevenLabs referral link, marked as a referral link next to it once the address is a referral address (until then it goes to the ElevenLabs website; reading under To confirm), where the Speech page and the set-up suggest ElevenLabs (decision 1619). It follows after the first pull request, once Admin pages: assistants, AI and speech is merged, in two small pull requests of their own: one in the admin panel's Speech page, and one in the speech pane of the first-run set-up, in S6's folder (`apps/web-admin/src/setup`).
 
 Owns: `crates/voice/src/cloud`, `apps/web-admin/src/pages/speech` (the referral link only), `apps/web-admin/src/setup` (the referral link only).
 
 Needs: S8 Speech parts.
 
-Done when: Through their interfaces, a recorded sentence is written down by Deepgram, and one sentence is spoken by ElevenLabs and by Cartesia, with the keys on the development machine; and against the real server both the Speech page and the speech pane of the first-run set-up show the ElevenLabs link with its referral mark.
+Done when: Through their interfaces, a recorded sentence is written down by Deepgram, and one sentence is spoken by ElevenLabs and by Cartesia, with the keys on the development machine; and the speech pane of the first-run set-up against the real server, and the Speech page on the panel's preview until the server lists cloud voices (decision 1833), show the ElevenLabs link, with its referral mark once the address is a referral address.
 
 Design: [speech-to-text](design/technical/voice/speech-to-text.md), [text-to-speech](design/technical/voice/text-to-speech.md), [development-machine](development-machine.md).
 

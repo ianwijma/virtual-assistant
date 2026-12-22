@@ -2310,6 +2310,7 @@ dependencies = [
  "async-trait",
  "axum",
  "axum-server",
+ "bzip2 0.6.1",
  "flate2",
  "futures",
  "getrandom 0.4.3",
@@ -2385,6 +2386,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite",
+ "toml",
 ]
 
 [[package]]
@@ -2401,8 +2403,12 @@ dependencies = [
 name = "heem-xtask"
 version = "0.0.1-rc.3"
 dependencies = [
+ "cargo_metadata",
  "serde",
  "serde_json",
+ "sha2",
+ "tempfile",
+ "toml",
 ]
 
 [[package]]

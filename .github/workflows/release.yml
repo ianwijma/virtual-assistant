@@ -14,12 +14,14 @@ run-name: Release ${{ inputs.version_bump }} ${{ inputs.release_type }}${{ input
 # 1. `plan` works out the new version and writes a summary. It fails on
 #    blockers (the tag or the release already exists).
 # 2. `checks` runs the same checks as ci.yml. Nothing is changed yet.
-# 3. `version` sets the version in Cargo.toml and Cargo.lock, commits it to the
-#    default branch and pushes the `vX.Y.Z[-rc.N]` tag. There is no approval
-#    step: starting the workflow is the approval.
-# 4. `server` builds the tag, 2 architectures. `storybook` builds the
-#    Storybook. `glass-trial` builds the glass trial, while it exists.
-#    `android` builds the signed APK.
+# 3. `version` sets the version in Cargo.toml and Cargo.lock (and in the
+#    Cargo.lock of every Tauri `src-tauri` folder), commits it to the default
+#    branch and pushes the `vX.Y.Z[-rc.N]` tag. There is no approval step:
+#    starting the workflow is the approval.
+# 4. `licences` makes the third-party list (THIRD-PARTY.txt, licences.json).
+#    `server` builds the tag, 2 architectures, and packs THIRD-PARTY.txt next
+#    to the binary. `storybook` builds the Storybook. `glass-trial` builds
+#    the glass trial, while it exists. `android` builds the signed APK.
 # 5. `publish` creates the GitHub release with the files.
 # 6. `pages` puts the Storybook on GitHub Pages, after `publish`.
 #
@@ -200,7 +202,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           scripts/release/set-version.sh "$VERSION"
-          git commit -m "chore(release): ${TAG}" -- Cargo.toml Cargo.lock
+          git commit -m "chore(release): ${TAG}" -- Cargo.toml Cargo.lock ':(glob)**/src-tauri/Cargo.lock'
           git tag -a "$TAG" -m "$TAG"
 
       - name: Push the release commit and tag
@@ -217,7 +219,7 @@ jobs:
   # Versions mirror scripts/install-tools.sh. Change them together.
   admin-panel:
     name: Admin panel
-    needs: [plan, version]
+    needs: [plan, version, licences]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -254,8 +256,18 @@ jobs:
       - name: Install TypeScript dependencies
         run: bun install --frozen-lockfile
 
+      # The licence list the About page reads, made once per release by the
+      # `licences` job (the generator needs the packages of every platform).
+      # The build stops without it.
+      - uses: actions/download-artifact@v8
+        with:
+          name: licences
+          path: licences
+
       - name: Build the admin panel
         run: |
+          mkdir -p apps/web-admin/public
+          cp licences/licences.json apps/web-admin/public/licences.json
           just wasm-bundle
           bun run --filter @heem/web-admin build
 
@@ -265,9 +277,69 @@ jobs:
           path: apps/web-admin/dist
           if-no-files-found: error
 
+  # The list of everything third party that ships with Heem, made once by
+  # `just licences`: THIRD-PARTY.txt for the server tarballs and licences.json
+  # for the Licences screens. It reads every package from where it is
+  # installed, so it needs both installs. Same pins as ci.yml.
+  licences:
+    name: Licence list
+    needs: [plan, version]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # In a dry run the tag was never pushed: build this commit instead.
+          ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
+          persist-credentials: false
+
+      # The Rust version is not set here: rustup reads rust-toolchain.toml.
+      - name: Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: licences
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.9
+
+      # The figure check packages install with npm. Same Node as ci.yml and
+      # scripts/install-tools.sh (NODE_MAJOR).
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just@1.45.0
+
+      # The list holds the version of the release.
+      - name: Apply the new version (dry run only)
+        if: ${{ inputs.dry_run }}
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: scripts/release/set-version.sh "$VERSION"
+
+      # Both installs: Bun, and the npm packages of the figure checks.
+      - name: Install TypeScript dependencies
+        run: just install
+
+      - name: Make the licence list
+        run: just licences
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: licences
+          path: |
+            target/licences/THIRD-PARTY.txt
+            target/licences/licences.json
+          if-no-files-found: error
+
   server:
     name: Server (${{ matrix.arch }})
-    needs: [plan, version, admin-panel]
+    needs: [plan, version, admin-panel, licences]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -310,6 +382,12 @@ jobs:
           name: admin-panel
           path: admin-panel
 
+      # The notices of everything third party in the server, made by `licences`.
+      - uses: actions/download-artifact@v8
+        with:
+          name: licences
+          path: licences
+
       - name: Pack
         env:
           TAG: ${{ needs.plan.outputs.tag }}
@@ -318,8 +396,19 @@ jobs:
           name="heem-server-${TAG}-${ARCH}-linux"
           mkdir -p dist stage
           cp target/release/heem-server LICENSE stage/
+          cp licences/THIRD-PARTY.txt stage/
           cp -r admin-panel stage/admin
-          tar -czf "dist/${name}.tar.gz" -C stage heem-server LICENSE admin
+          # espeak-ng (GPLv3): its built data goes next to the server, which
+          # points espeak-ng at it on start, and its 1.52.0 source archive
+          # ships too. Both come from the output folder of the heem-voice build
+          # script (the newest one, if the cache holds several). Decision 1052.
+          espeak_data="$(find target/release/build -type d -path '*/out/espeak-ng/share/espeak-ng-data' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+          test -d "${espeak_data}"
+          espeak_out="$(dirname "$(dirname "$(dirname "${espeak_data}")")")"
+          test -f "${espeak_out}/espeak-ng-1.52.0.tar.gz"
+          cp -r "${espeak_data}" stage/espeak-ng-data
+          cp "${espeak_out}/espeak-ng-1.52.0.tar.gz" stage/
+          tar -czf "dist/${name}.tar.gz" -C stage heem-server LICENSE THIRD-PARTY.txt admin espeak-ng-data espeak-ng-1.52.0.tar.gz
           (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
           ls -l dist
 
@@ -409,8 +498,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      # By name, not all artifacts: `admin-panel` is an input of `server`, not
-      # a release file.
+      # By name, not all artifacts: `admin-panel` and `licences` are inputs of
+      # `server`, not release files.
       - uses: actions/download-artifact@v8
         with:
           pattern: server-*

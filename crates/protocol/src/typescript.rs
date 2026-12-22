@@ -9,8 +9,8 @@ use crate::{Envelope, Message, MessageId};
 use crate::{
     admin, admin_logs, assistants, audio, call, character, clipboard, device_control, device_copy,
     devices, email, enrolment, favourites, figure, figure_files, glance, health, ids, layouts,
-    lists, notifications, people, permission, pinned_areas, reference, rooms, session, setup,
-    signin, speaker, sync, timer_commands, timers, vendor_tools, voice, wallpapers,
+    lists, models, notifications, people, permission, pinned_areas, reference, rooms, session,
+    setup, signin, speaker, sync, timer_commands, timers, vendor_tools, voice, wallpapers,
 };
 
 const HEADER: &str = "\
@@ -540,6 +540,13 @@ pub fn protocol_ts() -> String {
     o.message::<vendor_tools::VendorToolSignInCancel>();
     o.message::<vendor_tools::VendorToolStateChanged>();
     o.message::<vendor_tools::VendorToolRefused>();
+    // Models.
+    o.plain::<models::ModelKind>();
+    o.plain::<models::ModelDownloadStage>();
+    o.plain::<models::ModelState>();
+    o.message::<models::ModelsList>();
+    o.message::<models::ModelsDownload>();
+    o.message::<models::ModelsStates>();
     // Add new types here. A message body uses `o.message`, so it also joins `Messages`.
     o.finish()
 }

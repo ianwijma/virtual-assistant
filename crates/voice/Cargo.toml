@@ -35,6 +35,7 @@ sherpa-onnx.workspace = true
 tokio.workspace = true
 tokio-rustls.workspace = true
 tokio-tungstenite.workspace = true
+toml.workspace = true
 
 [dev-dependencies]
 claxon.workspace = true
