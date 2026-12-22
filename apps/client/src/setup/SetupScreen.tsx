@@ -23,6 +23,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { connectServer } from "../chat/conversation";
 import { tauriEnrolmentRecorder } from "../enrolment/tauriEnrolment";
 import { isPhone } from "../phone";
+import { MicrophoneSetting } from "../settings/MicrophoneSetting";
+import { tauriMicrophoneApi } from "../settings/microphone";
 import { DevicePane } from "./DevicePane";
 import { PairingScreen } from "./PairingScreen";
 import { SetupPane } from "./Pane";
@@ -207,8 +209,13 @@ export function SetupScreen(props: {
             recorder={recorder}
             app={isPhone() ? "phone" : "desktop"}
             startAtOnce
+            microphonePicker={
+              isPhone() ? undefined : (
+                <MicrophoneSetting api={tauriMicrophoneApi()} />
+              )
+            }
             onDone={() => onGranted(grantedNow)}
-            onStopped={() => onGranted(grantedNow)}
+            onStopped={() => setPane("voice")}
           />
         </div>
       </Backdrop>
