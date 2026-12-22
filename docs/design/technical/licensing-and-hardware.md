@@ -176,6 +176,43 @@ Assumed:
 
 - three.js is under the MIT licence. It is checked when it is added.
 
+## Models and notices
+
+The models the server runs on a fresh machine are downloaded at set-up,
+not shipped in the release.
+
+- The catalogue of models is a data file, `crates/voice/models.toml`. The
+  server and the licence generator both read it. Each entry holds the
+  key, the kind, the files, the upstream address, the SHA-256, the size,
+  the licence and the attribution line.
+- The files come from upstream (the k2-fsa GitHub releases and Hugging
+  Face `rhasspy/piper-voices`). Each file is checked against its pinned
+  SHA-256. The server patches Piper files on load (decision 918), so the
+  checksum is of the downloaded file.
+- Set-up downloads four models: Moonshine tiny int8, Silero VAD, the
+  Piper voice ljspeech (medium) and 3D-Speaker CAM++. Kokoro is not
+  downloaded.
+- The speech step of the set-up shows them with their licence and
+  attribution; see [admin panel](clients/web-admin.md#first-run-setup).
+- Each app has an About entry: in the admin panel a side-bar entry, in
+  the client Settings -> About. It opens the Licences screen.
+- The Licences screen is one list grouped by kind (Models and voices,
+  Fonts, Icons and sounds, Libraries). A row opens the copyright lines
+  and the full licence text.
+- The list is one list for the whole workspace, the same in every app.
+  It has everything: every Rust crate of the whole repository including
+  `xtask`, with build, test-only and development dependencies, the crates
+  of the Tauri `src-tauri` folders, and every TypeScript package,
+  development dependencies included.
+  The client also lists the server's models. It is made at build time by
+  `xtask licences` and ignored by git. Type checks and Storybook use a
+  small fixture.
+- A CI job downloads the catalogue files, checks the pinned checksums and
+  runs the model tests. It also runs weekly, so that a moved upstream
+  file is seen early.
+- The release ships a plain-text `THIRD-PARTY.txt` next to the server,
+  made from the same generator output.
+
 ## Open questions
 
 - Which address is the ElevenLabs referral link, and where is it kept?

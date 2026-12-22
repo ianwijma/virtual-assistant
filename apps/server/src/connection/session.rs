@@ -60,6 +60,8 @@ use crate::bootstrap::AppState;
 use crate::conversation::{OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, TurnOrigin};
 use crate::enrolment::{
     EnrolmentError, EnrolmentRecording, EnrolmentRequirements, RecordingKind, VoiceStore,
+    phrases_to_record, send_voice_state_to_connection, send_voice_state_to_person,
+    wake_words_of_person,
 };
 use crate::figures::assistants_and_figures_of_device;
 use crate::identity::secrets::new_id;
@@ -801,32 +803,26 @@ impl Session {
             self.deny(re, NOT_SIGNED_IN);
             return;
         };
-        let device = principal.device.clone();
         let Some(enrolment) = self.state.voice.enrolment() else {
             self.refuse_enrolment(re, "voice is not available");
+            self.tell_voice_state(&person);
             return;
         };
         // The server decides which wake words must be recorded: the first spelling of
-        // every wake phrase of the assistants the person can talk to.
-        let wake_words: Vec<String> = match self.state.assistants.assigned_to(&device) {
-            Ok(assigned) => assigned
-                .into_iter()
-                .flat_map(|assistant| assistant.wake_phrases)
-                .filter_map(|phrase| phrase.spellings.into_iter().next())
-                .fold(Vec::new(), |mut words, word| {
-                    if !words.contains(&word) {
-                        words.push(word);
-                    }
-                    words
-                }),
-            Err(error) => {
-                tracing::warn!("the wake words to record could not be read: {error}");
-                self.refuse_enrolment(re, "enrolment failed");
-                return;
-            }
-        };
+        // every wake phrase of the person's assistants, on whichever device they record.
+        let wake_words: Vec<String> =
+            match wake_words_of_person(&self.state.assistants, &self.state.identity, &person) {
+                Ok(words) => phrases_to_record(&words),
+                Err(error) => {
+                    tracing::warn!("the wake words to record could not be read: {error}");
+                    self.refuse_enrolment(re, "enrolment failed");
+                    self.tell_voice_state(&person);
+                    return;
+                }
+            };
         if wake_words.is_empty() {
             self.refuse_enrolment(re, "no wake word to record");
+            self.tell_voice_state(&person);
             return;
         }
         let mut recordings = Vec::new();
@@ -846,12 +842,29 @@ impl Session {
                 audio: recording.frames,
             });
         }
+        // Numbered now, in the order received, so a delete that arrives before the
+        // task runs still supersedes this submit. It also takes this submit's place in
+        // the person's line, so their submits are handled one at a time in this order.
+        // The time is read in the same step, so it follows that order too.
+        let attempt = match enrolment.begin_attempt(&person, || self.state.clock.now()) {
+            Ok(attempt) => attempt,
+            Err(error) => {
+                tracing::warn!("an enrolment could not be numbered: {error}");
+                self.refuse_enrolment(re, "enrolment failed");
+                return;
+            }
+        };
         let commands = self.commands.clone();
         let id = self.ids.next();
+        let registry = self.state.connections.clone();
+        let assistants = self.state.assistants.clone();
+        let identity = self.state.identity.clone();
+        let voice_store = self.state.voice_store.clone();
         tokio::spawn(async move {
             let result = enrolment
-                .enrol(
+                .enrol_attempt(
                     &person,
+                    attempt,
                     &wake_words,
                     recordings,
                     EnrolmentRequirements::default(),
@@ -864,6 +877,7 @@ impl Session {
                     let reason = match error {
                         EnrolmentError::TooFewWakeWordRecordings { .. }
                         | EnrolmentError::TooFewSentenceRecordings { .. } => "too few recordings",
+                        EnrolmentError::NothingSent => "no recordings",
                         _ => "enrolment failed",
                     };
                     Envelope::reply(
@@ -878,6 +892,7 @@ impl Session {
             if let Ok(envelope) = envelope {
                 let _ = commands.send(Command::Send(envelope));
             }
+            send_voice_state_to_person(&registry, &assistants, &identity, &*voice_store, &person);
         });
     }
 
@@ -997,12 +1012,26 @@ impl Session {
         };
         // Deleting needs no engines: it goes to the voice store directly.
         match self.state.voice_store.delete_person(&person) {
-            Ok(()) => self.reply(re, &WireDone {}),
+            Ok(()) => {
+                self.reply(re, &WireDone {});
+                self.tell_voice_state(&person);
+            }
             Err(error) => {
                 tracing::warn!("an enrolment could not be deleted: {error}");
                 self.refuse_enrolment(re, "the voice could not be deleted");
             }
         }
+    }
+
+    /// Tell the person's apps the state of their voice.
+    fn tell_voice_state(&self, person: &PersonId) {
+        send_voice_state_to_person(
+            &self.state.connections,
+            &self.state.assistants,
+            &self.state.identity,
+            &*self.state.voice_store,
+            person,
+        );
     }
 
     /// Answer an enrolment message with a refusal.
@@ -1231,8 +1260,20 @@ impl Session {
         // One read, so the list and the figures describe the same assistants.
         let (assigned, figures) =
             assistants_and_figures_of_device(&self.state.assistants, &principal.device)?;
+        let person = principal.person.clone();
         self.send(&assigned);
         self.send(&figures);
+        // A person's apps are told their voice state. A failure does not fail the connect.
+        // Queued under the lock of the broadcasts, so an older one cannot follow it.
+        if let Some(person) = &person {
+            send_voice_state_to_connection(
+                &self.commands,
+                &self.state.assistants,
+                &self.state.identity,
+                &*self.state.voice_store,
+                person,
+            );
+        }
         Ok(())
     }
 
@@ -2068,6 +2109,7 @@ impl Session {
             }
         };
         // The lock is released: now the other connections are told.
+        let was_registered = waiting.is_none();
         match waiting {
             Some(live) => {
                 if let Some(live) = live {
@@ -2081,6 +2123,15 @@ impl Session {
             None => self.state.connections.close_device(&revoke.device),
         }
         self.reply(re, &DeviceDone {});
+        if was_registered {
+            // The wake words a person records may have changed with the device.
+            crate::enrolment::send_voice_state_to_connected_people(
+                &self.state.connections,
+                &self.state.assistants,
+                &self.state.identity,
+                &*self.state.voice_store,
+            );
+        }
         Ok(())
     }
 
