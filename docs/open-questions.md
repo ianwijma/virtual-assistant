@@ -120,6 +120,21 @@ the owner.
    to it; they show as soon as the address is a referral address. With
    the plain address the two pull requests (#565, #566) may be merged.
    (from 3. Later) [licensing] [admin panel]
+6. In the package "Voice enrolment screens": what does the page "Your
+   voice" show when the server refuses to delete the voice? The board
+   draws only the deleted voice (screen 18).
+   Suggested answer: the page stays on screen 14, with a warning banner
+   "Your voice was not deleted. Try again." The banner "Your voice is
+   deleted." shows only once the server confirms.
+   (from the review of the voice enrolment screens) [voice enrolment]
+7. In the package "Voice enrolment screens": how long does screen 11
+   ("Saving your voice") wait for the server's answer before it shows
+   "Your voice was not saved" for a lost connection (screen 13a)?
+   Suggested answer: 30 seconds. Making the voice takes a few seconds
+   ("This takes a few seconds."), so 30 seconds leaves room for a slow
+   server without leaving a person on a spinner. A fixed value in the
+   screens' code.
+   (from the review of the voice enrolment screens) [voice enrolment]
 
 ## 1. Now
 
