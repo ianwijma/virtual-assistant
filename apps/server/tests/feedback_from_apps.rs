@@ -42,7 +42,12 @@ async fn a_bug_report_from_a_device_reaches_every_admin_with_both_sets_of_log_li
     first_admin.set_mail_account(&sink).await;
     // Without a routing rule a household notification goes to the phone of each admin.
     first_admin
-        .sign_in_personal_as(&sink, FIRST_ADMIN, DeviceForm::Phone, Capabilities::default())
+        .sign_in_personal_as(
+            &sink,
+            FIRST_ADMIN,
+            DeviceForm::Phone,
+            Capabilities::default(),
+        )
         .await;
     first_admin.invite_person(SECOND_ADMIN, Role::Admin).await;
     first_admin.invite_person(MEMBER, Role::Member).await;
@@ -50,7 +55,12 @@ async fn a_bug_report_from_a_device_reaches_every_admin_with_both_sets_of_log_li
     let mut second_admin = TestClient::connect(&server).await;
     second_admin.hello(None).await;
     second_admin
-        .sign_in_personal_as(&sink, SECOND_ADMIN, DeviceForm::Phone, Capabilities::default())
+        .sign_in_personal_as(
+            &sink,
+            SECOND_ADMIN,
+            DeviceForm::Phone,
+            Capabilities::default(),
+        )
         .await;
 
     let mut filing_device = TestClient::connect(&server).await;
