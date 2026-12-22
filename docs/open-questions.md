@@ -122,7 +122,8 @@ the owner.
    (from 3. Later) [licensing] [admin panel]
 6. In the package "Voice enrolment screens": what is the level of the
    enrolment recorder's loudness gate (decision 1945)? Speech starts when
-   the sound rises above it and ends after 650 ms below it.
+   the sound rises above it, and the recording ends once the sound has
+   been below it for 650 ms.
    Suggested answer: -50 dBFS, below the -40 dBFS of "very quiet"
    (decision 1941), so a quiet recording is still caught and named in the
    list at the end. A fixed value in the recorder's code (decision 1946).

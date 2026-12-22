@@ -357,19 +357,18 @@ screens.
 - **It gives the screens** the live sound level, each finished recording,
   and "microphone not allowed" or "not found".
 - **A loudness gate on the device finds the speech** (decision 1945).
-  Speech starts when the sound rises above the gate's level, and ends
-  after 650 ms below it. It is Rust shared by both apps, behind the same
-  commands and events, so a speech detector such as Silero on the device
-  can replace it later without changing the screens.
-- **Each recording ends by itself** (decision 1941), 650 ms after speech
-  ends. It waits for speech as long as it takes. The limits count from
+  Speech starts when the sound rises above the gate's level. It is Rust
+  shared by both apps, behind the same commands and events.
+- **Each recording ends by itself** (decision 1941), as soon as the sound
+  has been below the gate's level for 650 ms. It waits for speech as long
+  as it takes. The limits count from
   the moment speech is first heard: a sentence is cut 10 seconds after
   that, and a wake word 4 seconds after.
 - **A recording is very quiet** when the loudness of its speech part is
   below -40 dBFS. The check is made on the device.
 - **The numbers are fixed values in one place in the recorder's code**
   (decision 1946), not settings in the app or of an assistant, and not
-  shown to a person. A tuning after a test changes them there.
+  shown to a person.
 - **The app's core keeps the last `enrolment.state` in memory**
   (decision 1942), forgotten on restart; the server sends it again when
   the app connects. The screens read it as they read the lists: with a
