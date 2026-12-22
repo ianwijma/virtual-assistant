@@ -20,15 +20,37 @@ export function SetupPane(props: {
   continueLabel?: string;
   continueOff?: boolean;
   waiting?: boolean;
+  /** Back stays in its place but cannot be used, for a step that is under way. */
+  backOff?: boolean;
   onContinue: () => void;
   quietLink?: { label: string; onClick: () => void };
+  /** A second button beside Continue, for a step that can also be skipped. */
+  secondary?: { label: string; onClick: () => void; disabled?: boolean };
 }) {
+  const primary = (
+    <Button
+      kind="primary"
+      size="large"
+      block
+      waiting={props.waiting}
+      disabled={props.continueOff}
+      onClick={props.onContinue}
+    >
+      {props.continueLabel ?? "Continue"}
+    </Button>
+  );
   return (
     <Backdrop className="flex min-h-screen flex-col">
       <div className="grid min-h-control-sm grid-cols-[1fr_auto_1fr] items-center px-2 pt-3">
         <div className="justify-self-start">
-          {props.onBack && !props.waiting ? (
-            <BackLink onClick={props.onBack}>Back</BackLink>
+          {props.onBack ? (
+            <BackLink
+              className="disabled:pointer-events-none disabled:text-text-3"
+              disabled={props.waiting || props.backOff}
+              onClick={props.onBack}
+            >
+              Back
+            </BackLink>
           ) : null}
         </div>
         {props.steps > 0 ? (
@@ -56,16 +78,22 @@ export function SetupPane(props: {
               {props.quietLink.label}
             </Link>
           ) : null}
-          <Button
-            kind="primary"
-            size="large"
-            block
-            waiting={props.waiting}
-            disabled={props.continueOff}
-            onClick={props.onContinue}
-          >
-            {props.continueLabel ?? "Continue"}
-          </Button>
+          {props.secondary ? (
+            <div className="flex gap-3">
+              {primary}
+              <Button
+                size="large"
+                block
+                className="px-3"
+                disabled={props.secondary.disabled}
+                onClick={props.secondary.onClick}
+              >
+                {props.secondary.label}
+              </Button>
+            </div>
+          ) : (
+            primary
+          )}
         </Glass>
       </div>
     </Backdrop>

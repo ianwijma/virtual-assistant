@@ -1,0 +1,76 @@
+name: Models
+
+# The tests of heem-voice that need the real models. They are `#[ignore]`d in
+# the normal run. This job downloads the models of crates/voice/models.toml,
+# checks each against its pinned SHA-256, and runs them.
+#
+# It runs only when a pull request touches the catalogue or the voice crate,
+# and every week, so a file that moved upstream is seen early.
+on:
+  pull_request:
+    paths:
+      - "crates/voice/**"
+      - "apps/server/src/models/**"
+      - "xtask/src/fetch_models.rs"
+      - "xtask/src/main.rs"
+      - "xtask/Cargo.toml"
+      - ".github/workflows/models.yml"
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: models-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_RETRY: 10
+  # Outside target/: the Rust cache restores and trims that folder, and a
+  # restored half of a model would be taken for a complete one.
+  HEEM_VOICE_MODELS: ${{ github.workspace }}/test-models
+
+jobs:
+  models:
+    name: Model tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      # The Rust version is not set here: rustup reads rust-toolchain.toml.
+      - name: Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: models
+
+      # As in ci.yml; the version mirrors scripts/install-tools.sh.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@0.9.152
+
+      # As in ci.yml.
+      - name: Forget the cached sherpa-onnx build
+        run: |
+          cargo clean -p sherpa-onnx-sys
+          rm -rf target/sherpa-onnx-prebuilt
+
+      # Always downloads from upstream, so a moved file is seen. Fails on a
+      # wrong checksum or size.
+      - name: Download and check the models
+        run: cargo run -q -p heem-xtask -- fetch-models --to "$HEEM_VOICE_MODELS"
+
+      # Left out: the cloud tests (need provider keys), and the tests that
+      # need data outside the catalogue: kokoro-en-v0_19 (the Kokoro tests and
+      # the echo stop test) and LibriSpeech (the speaker test).
+      - name: Model tests
+        run: >
+          cargo nextest run -p heem-voice --run-ignored only
+          -E 'not test(/cloud/) and not test(/kokoro/)
+          and not test(/a_recorded_stop_is_heard_while_an_answer_plays/)
+          and not test(/members_are_told_apart_and_a_guest_is_not_recognised/)'

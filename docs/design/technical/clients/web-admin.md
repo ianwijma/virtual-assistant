@@ -451,8 +451,25 @@ Moonshine and the Piper voice `ljspeech`. On Continue it sends
 `setup.speech` with `speech_to_text_provider` and
 `text_to_speech_provider`, each `local` (see
 [settings](../server/settings.md)),
-voice `ljspeech` (decision 722), and the language chosen on the welcome
-step.
+the voice id `en_US-ljspeech-medium`, which is the voice's file name, and
+the language chosen on the welcome step. `ljspeech` (decision 722) is the
+voice's short name.
+
+The speech step lists each model it downloads in one row: its name, its
+licence, "by <publisher>" with a link, its size and its progress. The
+download starts on Continue, and the step waits, with progress shown,
+until it is done. When it fails or there is no network, the step shows
+an error with Retry and "Skip for now". Set-up can then finish, and the
+Speech page offers the download later: a download control in the rows
+of the voice selector, and a "Missing" chip with Download on speech to
+text. Either control downloads every model that is missing, because
+`models.download` names no model. The models, where they come from and how
+they are checked are in
+[licensing and hardware](../licensing-and-hardware.md#models-and-notices).
+
+The side bar has an "About" entry. It opens the Licences screen, which
+lists the same licences as the client does (see
+[licensing and hardware](../licensing-and-hardware.md#models-and-notices)).
 
 ## How it is built
 
@@ -551,3 +568,8 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   said nothing about signing out and removing.
   Reading: sign out and remove come later, in small pull requests of
   their own. (To confirm.)
+- In the package "Models and notices": what does a Download on the Speech
+  page download? Decision 1876 does not say whether each control
+  downloads only its own model.
+  Reading: either control downloads every model that is missing, as in
+  the set-up, because `models.download` names no model. (To confirm.)
