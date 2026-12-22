@@ -284,6 +284,13 @@ Assumed, needing a build to confirm:
 - **The last thing the person did counts.** When they press Try again
   after their voice was deleted or recorded on another device, the
   recordings sent again are saved.
+- **A refused submit never cancels another.** Each submit is numbered in
+  the order it is received. Only a delete supersedes earlier submits: a
+  submit received before a delete is not saved. Overlapping submits of
+  different parts keep each other's recordings; the voiceprint is made
+  from exactly the recordings that are kept. A recording of a sentence
+  the server does not know is dropped, and a submit left with nothing is
+  refused.
 - **A wake word that changes while a voice is being saved does not stop
   the saving.** The server then sends the state message, and the app asks
   for the new wake word alone.

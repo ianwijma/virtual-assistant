@@ -38,13 +38,22 @@ pub struct RecordedVoice {
 
 /// Storage for voice recordings and voiceprints.
 pub trait VoiceStore: Send + Sync {
-    /// Start an enrolment attempt for a person, before the voiceprint is
-    /// made. Gives the attempt a new version; a later attempt or a delete
-    /// makes it stale.
+    /// Start an enrolment attempt for a person, in the order the submit was
+    /// received, before the voiceprint is made. Numbers only grow. Only a
+    /// delete makes an attempt stale: a refused or a saved attempt leaves the
+    /// others alone, so overlapping submits of different parts keep each
+    /// other's recordings.
     fn begin_enrolment(&self, person: &PersonId) -> Result<u64, PortError>;
+    /// Whether the attempt is not stale: the voice was not deleted since it
+    /// was numbered.
+    fn enrolment_attempt_is_current(
+        &self,
+        person: &PersonId,
+        attempt: u64,
+    ) -> Result<bool, PortError>;
     /// Keep the recordings and the voiceprint of a person together, replacing
-    /// any earlier ones, in one step, but only while `attempt` is still the
-    /// person's current attempt and the kept recordings are still the ones
+    /// any earlier ones, in one step, but only while `attempt` is not stale
+    /// (see [`Self::enrolment_attempt_is_current`]) and the kept recordings are still the ones
     /// the new ones were merged with (`based_on` is their enrolment version, or
     /// `None` when none were kept). Returns whether they were kept. `recorded_at`
     /// becomes the time the voice is recorded since when `restarts_date`, or
@@ -150,6 +159,21 @@ impl VoiceStore for DatabaseVoiceStore {
         })
     }
 
+    fn enrolment_attempt_is_current(
+        &self,
+        person: &PersonId,
+        attempt: u64,
+    ) -> Result<bool, PortError> {
+        self.db.with(|conn| {
+            conn.query_row(
+                "SELECT EXISTS (SELECT 1 FROM voice_enrolment_attempts
+                                WHERE person_id = ?1 AND attempt_number = ?2)",
+                params![person.0, attempt as i64],
+                |row| row.get(0),
+            )
+        })
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn save_enrolment(
         &self,
@@ -167,12 +191,15 @@ impl VoiceStore for DatabaseVoiceStore {
             .collect();
         self.db.with(|conn| {
             let tx = conn.transaction()?;
-            let current: Option<i64> = tx.query_row(
-                "SELECT MAX(attempt_number) FROM voice_enrolment_attempts WHERE person_id = ?1",
-                params![person.0],
+            // A delete removes every attempt of the person, so a missing row means
+            // the voice was deleted since this attempt was numbered.
+            let current: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM voice_enrolment_attempts
+                                WHERE person_id = ?1 AND attempt_number = ?2)",
+                params![person.0, attempt as i64],
                 |row| row.get(0),
             )?;
-            if current != Some(attempt as i64) {
+            if !current {
                 return Ok(false);
             }
             // The kept recordings must still be the ones the new ones were merged with.
@@ -218,10 +245,6 @@ impl VoiceStore for DatabaseVoiceStore {
                 "INSERT OR IGNORE INTO recorded_voices (person_id, recorded_since) VALUES (?1, ?2)"
             };
             tx.execute(write_date, params![person.0, recorded_at.0])?;
-            tx.execute(
-                "DELETE FROM voice_enrolment_attempts WHERE person_id = ?1 AND attempt_number < ?2",
-                params![person.0, attempt as i64],
-            )?;
             tx.commit()?;
             Ok(true)
         })

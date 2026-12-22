@@ -60,7 +60,8 @@ use crate::bootstrap::AppState;
 use crate::conversation::{OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, TurnOrigin};
 use crate::enrolment::{
     EnrolmentError, EnrolmentRecording, EnrolmentRequirements, RecordingKind, VoiceStore,
-    phrases_to_record, send_voice_state_to_person, voice_state, wake_words_of_person,
+    phrases_to_record, send_voice_state_to_connection, send_voice_state_to_person,
+    wake_words_of_person,
 };
 use crate::figures::assistants_and_figures_of_device;
 use crate::identity::secrets::new_id;
@@ -841,6 +842,16 @@ impl Session {
                 audio: recording.frames,
             });
         }
+        // Numbered now, in the order received, so a delete that arrives before the
+        // task runs still supersedes this submit.
+        let attempt = match enrolment.begin_attempt(&person) {
+            Ok(attempt) => attempt,
+            Err(error) => {
+                tracing::warn!("an enrolment could not be numbered: {error}");
+                self.refuse_enrolment(re, "enrolment failed");
+                return;
+            }
+        };
         let commands = self.commands.clone();
         let id = self.ids.next();
         let recorded_at = self.state.clock.now();
@@ -850,8 +861,9 @@ impl Session {
         let voice_store = self.state.voice_store.clone();
         tokio::spawn(async move {
             let result = enrolment
-                .enrol(
+                .enrol_attempt(
                     &person,
+                    attempt,
                     &wake_words,
                     recordings,
                     EnrolmentRequirements::default(),
@@ -1252,17 +1264,15 @@ impl Session {
         self.send(&assigned);
         self.send(&figures);
         // A person's apps are told their voice state. A failure does not fail the connect.
+        // Queued under the lock of the broadcasts, so an older one cannot follow it.
         if let Some(person) = &person {
-            match voice_state(
+            send_voice_state_to_connection(
+                &self.commands,
                 &self.state.assistants,
                 &self.state.identity,
                 &*self.state.voice_store,
                 person,
-                EnrolmentRequirements::default(),
-            ) {
-                Ok(state) => self.send(&state),
-                Err(error) => tracing::warn!("enrolment.state not sent: {error}"),
-            }
+            );
         }
         Ok(())
     }

@@ -326,6 +326,141 @@ async fn a_refused_submit_does_not_supersede_one_being_made() {
 }
 
 #[tokio::test]
+async fn a_delete_received_after_a_submit_wins_even_if_the_submit_runs_later() {
+    let (enrolment, store) = service();
+    let ana = person("ana");
+    // The submit is numbered on receipt, the delete comes next, then the task runs.
+    let attempt = enrolment.begin_attempt(&ana).unwrap();
+    enrolment.delete(&ana).unwrap();
+    let result = enrolment
+        .enrol_attempt(
+            &ana,
+            attempt,
+            &wake_words(),
+            recordings_of(100, "heem", 5),
+            EnrolmentRequirements::default(),
+            Timestamp(1),
+        )
+        .await;
+    assert_eq!(result, Err(EnrolmentError::Superseded));
+    assert!(store.recordings(&ana).unwrap().is_empty());
+    assert!(store.voiceprint(&ana).unwrap().is_none());
+}
+
+#[tokio::test]
+async fn overlapping_submits_of_different_parts_keep_both() {
+    let store = memory_store();
+    let matcher = Arc::new(HoldingMatcher {
+        holding: std::sync::atomic::AtomicBool::new(false),
+        entered: tokio::sync::Notify::new(),
+        release: tokio::sync::Notify::new(),
+    });
+    let enrolment = Arc::new(Enrolment::new(store.clone(), matcher.clone()));
+    let ana = person("ana");
+    enrolment
+        .enrol(
+            &ana,
+            &wake_words(),
+            recordings_of(100, "heem", 5),
+            EnrolmentRequirements::default(),
+            Timestamp(1),
+        )
+        .await
+        .unwrap();
+    let wake_part = |value: i16| -> Vec<EnrolmentRecording> {
+        recordings_of(value, "heem", 5)
+            .into_iter()
+            .take(5)
+            .collect()
+    };
+    let sentence_part = |value: i16| -> Vec<EnrolmentRecording> {
+        recordings_of(value, "heem", 0)
+            .into_iter()
+            .take(1)
+            .collect()
+    };
+    matcher
+        .holding
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let first = {
+        let enrolment = enrolment.clone();
+        let ana = ana.clone();
+        let sent = wake_part(200);
+        tokio::spawn(async move {
+            enrolment
+                .enrol(
+                    &ana,
+                    &wake_words(),
+                    sent,
+                    EnrolmentRequirements::default(),
+                    Timestamp(2),
+                )
+                .await
+        })
+    };
+    matcher.entered.notified().await;
+    matcher
+        .holding
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    enrolment
+        .enrol(
+            &ana,
+            &wake_words(),
+            sentence_part(300),
+            EnrolmentRequirements::default(),
+            Timestamp(3),
+        )
+        .await
+        .unwrap();
+    matcher.release.notify_one();
+    first.await.unwrap().unwrap();
+    let kept = store.recordings(&ana).unwrap();
+    let audio_of = |kind: RecordingKind| -> Vec<i16> {
+        kept.iter()
+            .filter(|recording| recording.kind == kind)
+            .map(|recording| recording.audio[0].samples[0])
+            .collect()
+    };
+    assert_eq!(audio_of(RecordingKind::Sentence(0)), vec![300]);
+    assert_eq!(
+        audio_of(RecordingKind::WakeWord("heem".to_string())),
+        vec![200; 5]
+    );
+    assert_eq!(kept.len(), 10);
+}
+
+#[tokio::test]
+async fn a_submit_of_only_unknown_sentences_is_refused() {
+    let (enrolment, store) = service();
+    let ana = person("ana");
+    enrolment
+        .enrol(
+            &ana,
+            &wake_words(),
+            recordings_of(100, "heem", 5),
+            EnrolmentRequirements::default(),
+            Timestamp(1),
+        )
+        .await
+        .unwrap();
+    let result = enrolment
+        .enrol(
+            &ana,
+            &wake_words(),
+            vec![EnrolmentRecording {
+                kind: RecordingKind::Sentence(99),
+                audio: clip(900),
+            }],
+            EnrolmentRequirements::default(),
+            Timestamp(2),
+        )
+        .await;
+    assert_eq!(result, Err(EnrolmentError::NothingSent));
+    let kept = store.voiceprint(&ana).unwrap().unwrap();
+    assert_eq!(kept.data, 100_i16.to_le_bytes().to_vec());
+}
+
+#[tokio::test]
 async fn remade_voiceprints_come_from_kept_recordings() {
     let (enrolment, store) = service();
     enrolment

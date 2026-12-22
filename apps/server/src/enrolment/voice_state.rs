@@ -4,6 +4,8 @@
 use std::collections::BTreeSet;
 use std::sync::Mutex;
 
+use tokio::sync::mpsc::UnboundedSender;
+
 use heem_core::ports::PortError;
 use heem_protocol::enrolment::{EnrolmentState, VoicePart, VoicePartState};
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
@@ -12,7 +14,7 @@ use heem_protocol::{Envelope, MessageId};
 
 use super::{ENROLMENT_SENTENCES, EnrolmentRequirements, RecordingKind, VoiceStore};
 use crate::assistants::AssistantStore;
-use crate::connection::Registry;
+use crate::connection::{Command, Registry};
 use crate::identity::Identity;
 
 /// The wake word phrases of one assistant that a person records.
@@ -175,6 +177,40 @@ pub fn send_voice_state_to_person(
             Ok(envelope) => registry.send_to_device(device, envelope),
             Err(error) => tracing::warn!("enrolment.state not sent: {error}"),
         }
+    }
+}
+
+/// Tell one connection the state of its person's voice, as it connects. The
+/// read and the queueing are one step under the same lock as the broadcasts,
+/// so an older broadcast still being built cannot arrive after this one.
+pub fn send_voice_state_to_connection(
+    commands: &UnboundedSender<Command>,
+    assistants: &AssistantStore,
+    identity: &Identity,
+    store: &dyn VoiceStore,
+    person: &PersonId,
+) {
+    let _serialised = STATE_SEND
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let state = match voice_state(
+        assistants,
+        identity,
+        store,
+        person,
+        EnrolmentRequirements::default(),
+    ) {
+        Ok(state) => state,
+        Err(error) => {
+            tracing::warn!("enrolment.state not sent: {error}");
+            return;
+        }
+    };
+    match Envelope::new(MessageId(0), &state) {
+        Ok(envelope) => {
+            let _ = commands.send(Command::Send(envelope));
+        }
+        Err(error) => tracing::warn!("enrolment.state not sent: {error}"),
     }
 }
 
