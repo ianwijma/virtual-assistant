@@ -37,10 +37,11 @@ mod playback;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use crate::enrolment::{
-    EnrolmentCommand, EnrolmentEvents, EnrolmentLink, EnrolmentRun, FailedReason,
-};
+use crate::enrolment::EnrolmentLink;
 use far_end::FarEnd;
+use heem_bridge::enrolment_run::{
+    CaptureGeneration, EnrolmentCommand, EnrolmentEvents, EnrolmentRun, FailedReason,
+};
 use outbox::{SharedOutbox, send_outgoing};
 use playback::{Command, PlaybackMachine};
 
@@ -171,6 +172,9 @@ pub struct DesktopVoice {
     incoming: UnboundedReceiver<Incoming>,
     heard_watcher: Option<HeardWatcher>,
     enrolment: Option<EnrolmentEvents>,
+    /// The number the microphone stamps its frames with; the enrolment
+    /// recorder raises it at each run start and end.
+    capture_generation: CaptureGeneration,
 }
 
 /// A voice for this microphone and speaker, and the inbox the connection
@@ -193,6 +197,7 @@ pub fn desktop_voice(
             incoming,
             heard_watcher: None,
             enrolment: None,
+            capture_generation: CaptureGeneration::default(),
         },
     )
 }
@@ -240,6 +245,17 @@ impl DesktopVoice {
         }
     }
 
+    /// The capture generation the microphone stamps its frames with (see
+    /// `DeviceSoundIn::with_capture_generation`). The recorder raises it at
+    /// each run start and end, and the microphone drops what was captured
+    /// before.
+    pub fn with_capture_generation(self, capture_generation: CaptureGeneration) -> Self {
+        Self {
+            capture_generation,
+            ..self
+        }
+    }
+
     /// Stream the microphone and play the speech until the microphone ends.
     /// The microphone is open only while listening is on, which it is not
     /// at the start. The speaker is on its own clock: how much of the speech
@@ -252,6 +268,7 @@ impl DesktopVoice {
             incoming,
             heard_watcher,
             enrolment,
+            capture_generation,
         } = self;
         let outbox = Arc::new(SharedOutbox::default());
         let voice = std::pin::pin!(voice_loop(
@@ -261,7 +278,8 @@ impl DesktopVoice {
             incoming,
             outbox.clone(),
             heard_watcher,
-            enrolment.map(EnrolmentRun::new),
+            enrolment
+                .map(|events| EnrolmentRun::with_capture_generation(events, capture_generation)),
         ));
         let sender = std::pin::pin!(send_outgoing(&outbox, &*link));
         // The sender never ends by itself: the voice ending ends both.
@@ -277,18 +295,14 @@ async fn next_frame(microphone: &mut Option<Stream<'static, AudioFrame>>) -> Opt
     }
 }
 
-/// A recording ended. What the microphone captured while it ran and is still
-/// queued is thrown away, so it is never streamed to the server (frames reach
-/// the loop in the order they were captured). The microphone closes too when
-/// listening is off: the recorder opened it for itself.
+/// A recording run ended. The microphone closes when listening is off: the
+/// recorder opened it for itself. What it captured during the run and is still
+/// queued carries the run's capture generation, so it is never streamed.
 fn release_recorder_microphone(
     listening_on: bool,
     microphone: &mut Option<Stream<'static, AudioFrame>>,
     canceller: &mut Option<EchoCanceller>,
 ) {
-    if let Some(stream) = microphone.as_mut() {
-        while let Some(Some(_)) = stream.next().now_or_never() {}
-    }
     if !listening_on {
         *microphone = None;
         *canceller = None;
@@ -447,12 +461,13 @@ async fn voice_loop(
                     None => frame,
                 };
                 // While the enrolment recorder runs it takes the sound and the
-                // wake word does not hear it.
-                if let Some(run) = enrolment.as_mut() {
-                    run.feed(&cleaned);
-                    if run.muted() {
-                        continue;
-                    }
+                // wake word does not hear it. The microphone already dropped a
+                // frame stamped before the last run boundary, so what comes
+                // out is of the current capture generation.
+                if let Some(run) = enrolment.as_mut()
+                    && !run.route(run.generation(), &cleaned)
+                {
+                    continue;
                 }
                 speech.outbox.push_mic(encode_frame(&cleaned));
             }

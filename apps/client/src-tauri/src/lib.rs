@@ -357,12 +357,18 @@ fn desktop_voice_taps() -> (
             return (taps, None);
         }
     };
+    // The microphone stamps each frame with the enrolment recorder's capture
+    // generation, so no sound of a recording run is streamed to the server.
+    let capture_generation = heem_bridge::enrolment_run::CaptureGeneration::default();
     let (taps, voice, listening) = voice_taps(
-        Arc::new(DeviceSoundIn::new()),
+        Arc::new(DeviceSoundIn::new().with_capture_generation(capture_generation.clone())),
         speaker,
         voice::EchoCancelling::On,
     );
-    (taps, Some((voice, listening)))
+    (
+        taps,
+        Some((voice.with_capture_generation(capture_generation), listening)),
+    )
 }
 
 /// The voice on this microphone and speaker, with the taps that feed it from
