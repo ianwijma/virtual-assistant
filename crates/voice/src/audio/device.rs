@@ -143,17 +143,25 @@ where
     let mut resampler = LinearResampler::new(device_rate, SAMPLE_RATE);
     let mut pending: Vec<i16> = Vec::new();
     let mut stamped = capture_generation.load(Ordering::Acquire);
+    // When the last boundary was seen: a buffer captured before it may still
+    // come (the host queues some) and is dropped.
+    let mut boundary: Option<cpal::StreamInstant> = None;
     let stream = device
         .build_input_stream::<T, _, _>(
             supported.config(),
-            move |interleaved: &[T], _| {
+            move |interleaved: &[T], info: &cpal::InputCallbackInfo| {
+                let timestamp = info.timestamp();
                 let generation = capture_generation.load(Ordering::Acquire);
                 if generation != stamped {
                     // A boundary: nothing from before it goes into a frame
                     // after it, and this buffer may hold sound from both sides.
                     stamped = generation;
+                    boundary = Some(timestamp.callback);
                     pending.clear();
                     resampler = LinearResampler::new(device_rate, SAMPLE_RATE);
+                    return;
+                }
+                if boundary.is_some_and(|seen| timestamp.capture < seen) {
                     return;
                 }
                 let mono: Vec<f32> = interleaved
