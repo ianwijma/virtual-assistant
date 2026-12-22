@@ -5,6 +5,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { openBridge } from "./bridge";
 import { watchAssignedAssistant } from "./chat/conversation";
 import { devNotificationFeed } from "./devFeed";
+import {
+  openAppSettings,
+  tauriEnrolmentRecorder,
+} from "./enrolment/tauriEnrolment";
 import { onLauncherCommand } from "./launcher/launcherHost";
 import { createNotificationHub } from "./notificationHub";
 import { NotificationCards, useNotificationCards } from "./notifications";
@@ -62,6 +66,8 @@ const listeningApi =
     : tauriListeningApi();
 const microphoneApi =
   import.meta.env.DEV && inMock ? fakeMicrophoneApi() : tauriMicrophoneApi();
+// The recorder of the page "Your voice" in the settings.
+const enrolmentRecorder = tauriEnrolmentRecorder();
 // `?settings=voice/listening` opens the Voice group.
 const settingsGroupAtStart = new URLSearchParams(location.search)
   .get("settings")
@@ -122,6 +128,8 @@ export function App(props: { walk?: boolean }) {
   const goBack = () => setScreen(before.current.pop() ?? "setup");
   const { cards, setListOpen } = useNotificationCards(feed);
   const [cardListOpen, setCardListOpen] = useState(false);
+  // Goes up when a card of the assistant's area asks for the page "Your voice".
+  const [yourVoiceRequest, setYourVoiceRequest] = useState(0);
   // Screens shown once stay mounted, so their state survives a visit elsewhere.
   // The shared screens mount from the start (hidden): they listen for the
   // session's welcome, which comes before the set-up ends.
@@ -219,7 +227,7 @@ export function App(props: { walk?: boolean }) {
 
   // The phone's All sheet has a tile that opens the admin panel signed in,
   // for a person (a household device has none, and gets no tile).
-  const { personId } = useSession(notificationHub.bridge);
+  const { personId, signedIn } = useSession(notificationHub.bridge);
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminError, setAdminError] = useState<string>();
   const adminLink: AllAreasLink = {
@@ -296,6 +304,11 @@ export function App(props: { walk?: boolean }) {
             bridge={notificationHub.bridge}
             startArea={areaAtStart}
             onOpenSettings={openSettings}
+            enrolmentApp={phone ? "phone" : "desktop"}
+            onOpenYourVoice={() => {
+              setYourVoiceRequest((count) => count + 1);
+              openSettings();
+            }}
             areaRequest={areaRequest}
             sheetOpen={phone ? sheetOpen : undefined}
             onSheetOpenChange={phone ? setSheetOpen : undefined}
@@ -317,6 +330,14 @@ export function App(props: { walk?: boolean }) {
             active={screen === "settings" && !cardListOpen}
             onLeave={goBack}
             hideListening={phone}
+            openYourVoiceRequest={yourVoiceRequest}
+            yourVoice={{
+              bridge: notificationHub.bridge,
+              recorder: enrolmentRecorder,
+              app: phone ? "phone" : "desktop",
+              connected: signedIn,
+              onOpenSystemSettings: phone ? openAppSettings : undefined,
+            }}
             hideDesktopOnly={phone}
             showOpeningScreen={phone}
           />
