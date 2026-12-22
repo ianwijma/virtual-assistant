@@ -128,12 +128,25 @@ The options that were weighed are on
 - The app keeps that the card was closed in its own database, in the
   table `closed_cards`: a row for each card closed on the device, with
   `card_name` (the key, for example `voice_enrolment`) and `closed_at`.
+  It holds cards that are closed once and for all.
 - The card "Juno has a new wake word" (decisions 1950 and 1953) is
-  closed per wake word: its `card_name` is `voice_new_wake_word:`
-  followed by the phrase (for example `voice_new_wake_word:Okay Juno`).
-  A wake word added after the card was closed brings the card back. The
-  card shows while a wake word to record has no closed row.
+  closed per wake word, in a table of its own, `closed_wake_word_cards`:
+  a row for each wake word whose card was closed, with
+  `wake_word_phrase` (text, the key, for example `Okay Juno`) and
+  `closed_at`. A wake word added after the card was closed brings the
+  card back. The card shows while a wake word to record has no row.
 
 ## Open questions
 
-None at the moment.
+1. What does the page "Your voice" show when the server refuses to
+   delete the voice? The board draws only the deleted voice (screen 18).
+   Suggested answer: the page stays on screen 14, with a warning banner
+   "Your voice was not deleted. Try again." The banner "Your voice is
+   deleted." shows only once the server confirms.
+2. How long does screen 11 ("Saving your voice") wait for the server's
+   answer before it shows "Your voice was not saved" for a lost
+   connection (screen 13a)?
+   Suggested answer: 30 seconds. Making the voice takes a few seconds
+   ("This takes a few seconds."), so 30 seconds leaves room for a slow
+   server without leaving a person on a spinner. A fixed value in the
+   screens' code.
