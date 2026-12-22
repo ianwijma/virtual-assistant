@@ -12,6 +12,8 @@ mod clipboard_contents;
 #[cfg(desktop)]
 mod clipboard_sources;
 mod clipboard_watch;
+// Whether a card in the assistant's area was closed on this device.
+mod closed_cards;
 mod device_clipboard;
 mod device_copy;
 mod device_list_writes;
@@ -33,6 +35,8 @@ mod launcher;
 mod linux;
 #[cfg(desktop)]
 mod listening;
+#[cfg(desktop)]
+mod microphone;
 mod sounds;
 mod storage;
 mod stored_server;
@@ -176,7 +180,9 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     // A desktop has a microphone and a speaker, and streams its voice. With
     // no speaker it runs without voice.
     #[cfg(desktop)]
-    let (taps, voice) = desktop_voice_taps();
+    let microphone = microphone::MicrophoneChoice::default();
+    #[cfg(desktop)]
+    let (taps, voice) = desktop_voice_taps(&microphone);
     // The app's own sounds hear the server's `voice.state` and the end of a
     // session through the same taps; they are set up once the store exists.
     #[cfg(desktop)]
@@ -199,6 +205,9 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         timers::start(app.handle(), store.clone(), timers_notice.clone(), true)?;
         // The launcher commands reach the store through the app's state.
         app.manage(store.clone());
+        // The chosen microphone is read from the store before the voice opens it.
+        microphone.set(store.chosen_microphone().ok().flatten());
+        app.manage(microphone.clone());
         // The installed applications are indexed before the first open.
         applications::refresh_at_start(store.clone());
         // The server's commands to this device act on the app's windows.
@@ -221,6 +230,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let core = Arc::new(core);
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
+        // A new microphone choice reopens an open microphone through the switch.
+        microphone.attach(listening.clone());
         // The own sounds play on the voice's second speaker. Settings are
         // read from the device store each time a sound is due.
         let own_sounds = listening.own_sounds();
@@ -406,7 +417,9 @@ fn feed_sounds(mut taps: VoiceTaps, slot: Arc<OnceLock<Arc<sounds::Sounds>>>) ->
 /// The desktop's voice and what the relay hands to it. None when the speaker
 /// cannot be opened: the app then runs without voice.
 #[cfg(desktop)]
-fn desktop_voice_taps() -> (
+fn desktop_voice_taps(
+    microphone: &microphone::MicrophoneChoice,
+) -> (
     VoiceTaps,
     Option<(voice::DesktopVoice, voice::ListeningSwitch)>,
 ) {
@@ -435,7 +448,11 @@ fn desktop_voice_taps() -> (
     // generation, so no sound of a recording run is streamed to the server.
     let capture_generation = heem_bridge::enrolment_run::CaptureGeneration::default();
     let (taps, voice, listening) = voice_taps(
-        Arc::new(DeviceSoundIn::new().with_capture_generation(capture_generation.clone())),
+        Arc::new(
+            DeviceSoundIn::new()
+                .with_capture_generation(capture_generation.clone())
+                .with_chosen_device(microphone.as_source()),
+        ),
         speaker,
         voice::EchoCancelling::On,
     );
@@ -722,10 +739,17 @@ pub fn run() {
         listening::commands::listening_set_always,
         listening::commands::listening_set_push_to_talk_keys,
         sounds::player::notification_sound,
+        microphone::microphone_inputs,
+        microphone::microphone_chosen,
+        microphone::microphone_choose,
         enrolment::enrolment_recorder_start,
         enrolment::enrolment_recorder_pause,
         enrolment::enrolment_recorder_cancel,
         enrolment::enrolment_recorder_finish,
+        closed_cards::card_closed,
+        closed_cards::card_close,
+        closed_cards::closed_wake_word_phrases,
+        closed_cards::wake_word_card_close,
         applications::launch_application,
         applications::launcher_application_icons,
         applications::launcher_applications,
@@ -747,7 +771,11 @@ pub fn run() {
         enrolment::enrolment_recorder_start,
         enrolment::enrolment_recorder_pause,
         enrolment::enrolment_recorder_cancel,
-        enrolment::enrolment_recorder_finish
+        enrolment::enrolment_recorder_finish,
+        closed_cards::card_closed,
+        closed_cards::card_close,
+        closed_cards::closed_wake_word_phrases,
+        closed_cards::wake_word_card_close
     ]);
     builder
         .run(tauri::generate_context!())
