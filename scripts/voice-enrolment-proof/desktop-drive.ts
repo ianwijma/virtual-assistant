@@ -577,6 +577,22 @@ async function keepRecording() {
   await waitForLevels();
 }
 
+/** The widths of the settings' columns now; also kept in layout.txt. */
+async function measureSettings() {
+  const widths = await run<{
+    window: number;
+    compact: boolean;
+    groups: number;
+    page: number;
+  }>(
+    `const nav = document.querySelector("nav[aria-label='Settings groups']");
+     const columns = [...nav.parentElement.children].filter((c) => c.offsetParent);
+     return { window: innerWidth, compact: !!nav.closest(".compact"), groups: nav.offsetWidth, page: columns.at(-1).offsetWidth };`,
+  );
+  note("layout.txt", JSON.stringify(widths));
+  return widths;
+}
+
 const settingsShown = async () =>
   (await first("//input[@aria-label='Search settings']")) !== null;
 
@@ -752,14 +768,13 @@ async function main() {
     await clickRow("Your voice");
     await sleep(1000);
     await picture("05-your-voice-at-normal-width");
-    const widths = await run<Record<string, number>>(
-      `const nav = document.querySelector("nav[aria-label='Settings groups']");
-       const columns = [...nav.parentElement.children].filter((c) => c.offsetParent);
-       return { window: innerWidth, groups: nav.offsetWidth, page: columns.at(-1).offsetWidth };`,
-    );
-    note("layout.txt", JSON.stringify(widths));
+    const widths = await measureSettings();
     if (widths.page < 300)
       throw new Error(`the page has no room: ${JSON.stringify(widths)}`);
+    // The groups column is as wide as the SideBar (issue #622).
+    const wanted = widths.compact ? 216 : 240;
+    if (widths.groups !== wanted)
+      throw new Error(`groups want ${wanted}: ${JSON.stringify(widths)}`);
     return JSON.stringify(widths);
   });
   // PROOF_WINDOW_WIDTH: the rest of the run in a window of this width, for a
@@ -774,6 +789,28 @@ async function main() {
     });
     await sleep(1000);
   }
+
+  await clause("Start is on the page and takes a click", async () => {
+    await clickRow("Your voice");
+    const widths = await measureSettings();
+    // What a mouse would hit in the middle of the button, before and after
+    // the page is scrolled to it.
+    const start = await run<{ unscrolled: boolean; scrolled: boolean }>(
+      `const button = [...document.querySelectorAll("button")].find((b) => b.innerText.trim() === "Start" && b.offsetParent);
+       if (!button) return { unscrolled: false, scrolled: false };
+       const hit = () => {
+         const r = button.getBoundingClientRect();
+         return r.width > 0 && button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+       };
+       const unscrolled = hit();
+       button.scrollIntoView({ block: "center" });
+       return { unscrolled, scrolled: hit() };`,
+    );
+    await picture("05-start-button");
+    const found = JSON.stringify({ ...widths, start });
+    if (!start.scrolled) throw new Error(`Start cannot be hit: ${found}`);
+    return found;
+  });
 
   await clause("the page Your voice, before the first recording", async () => {
     await clickRow("Your voice");
@@ -824,6 +861,8 @@ async function main() {
       ),
     );
     if (rows !== 10) throw new Error(`${rows} voice_recordings rows, want 10`);
+    const prints = Number(dbValue("select count(*) from voiceprints"));
+    if (prints !== 1) throw new Error(`${prints} voiceprints rows, want 1`);
     return "enrolment.done on the page, 10 recordings and a voiceprint on the server";
   });
   await clause("the page says the voice is recorded", async () => {
