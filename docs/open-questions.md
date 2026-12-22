@@ -142,15 +142,6 @@ the owner.
    Reading: the press is ignored, since a call listens without a wake
    word until End. The call still answers at each pause.
    (from the review of #613) [summoning]
-9. How wide is the groups column of the desktop settings (Look,
-   General, Voice, Account, Sound)? Its class `md:w-64` makes no style,
-   so at desktop width the column takes the whole width and the page
-   beside it, such as "Your voice", is 0 px wide (issue #622).
-   Suggested answer: the `SideBar` component's width, 240 px roomy and
-   216 px compact (`--side-w`), the recorded component spec. Other
-   candidates: 256 px (what `w-64` meant), and 200 px and 140 px as drawn
-   on the voice enrolment board.
-   (from the voice enrolment proof run) [desktop] [voice enrolment]
 
 ## 1. Now
 
