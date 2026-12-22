@@ -18,6 +18,7 @@
 //! mono, 16 kHz, in both directions.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
@@ -516,6 +517,18 @@ fn queue_ready_frames(
     }
 }
 
+/// Sound captured before now is not used, also what the microphone still holds
+/// in a partial frame. It raises the capture generation by two: an odd one
+/// means that the enrolment recorder runs. A running recorder is left alone,
+/// since a held key does not hear the microphone then.
+fn drop_captured_sound(enrolment: &Option<EnrolmentRun>) {
+    if let Some(run) = enrolment
+        && !run.muted()
+    {
+        run.capture_generation().fetch_add(2, Ordering::AcqRel);
+    }
+}
+
 async fn voice_loop(
     sound_in: Arc<dyn SoundIn>,
     sound_out: Arc<dyn SoundOut>,
@@ -675,7 +688,11 @@ async fn voice_loop(
                             &mut enrolment,
                         );
                     }
-                    PushToTalkChange::Cancelled => push_to_talk_held = false,
+                    PushToTalkChange::Cancelled => {
+                        push_to_talk_held = false;
+                        // A new hold may follow at once (the toggle).
+                        drop_captured_sound(&enrolment);
+                    }
                 }
                 speech.outbox.push_push_to_talk(change);
             }
@@ -703,6 +720,7 @@ async fn voice_loop(
                         &mut canceller,
                         &mut enrolment,
                     );
+                    drop_captured_sound(&enrolment);
                 }
                 speech.outbox.on_session_event(event);
                 // The new connection knows nothing of a key that is still
