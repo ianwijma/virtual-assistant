@@ -764,6 +764,14 @@ muted: boolean, };
 
 export type EndCall = Record<string, never>;
 
+export type PushToTalkChange = "pressed" | "released" | "cancelled";
+
+export type PushToTalk = { 
+/**
+ * What happened to the key.
+ */
+change: PushToTalkChange, };
+
 export type SpeakerChipId = number;
 
 export type SpeakerRecognised = { 
@@ -4773,6 +4781,7 @@ export type Messages = {
   "call.start": StartCall,
   "call.mute": MuteCall,
   "call.end": EndCall,
+  "voice.push_to_talk": PushToTalk,
   "speaker.recognised": SpeakerRecognised,
   "speaker.guest": SpeakerGuest,
   "speaker.wrong_match": ReportWrongMatch,
