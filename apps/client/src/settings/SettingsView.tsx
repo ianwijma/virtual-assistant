@@ -356,10 +356,15 @@ export function SettingsView({
       ) : null}
       {aboutShown ? (
         <div
-          className={`flex min-h-[0] min-w-[0] flex-1 flex-col p-4 ${
+          className={`flex min-h-[0] min-w-[0] flex-1 flex-col gap-4 p-4 ${
             settings.changeCount > 0 ? saveRoom : ""
           }`}
         >
+          {settings.saveError ? (
+            <Banner kind="error">
+              Your changes were not saved. Try again.
+            </Banner>
+          ) : null}
           <Suspense fallback={null}>
             <AboutPage className="min-h-[0] flex-1" />
           </Suspense>
