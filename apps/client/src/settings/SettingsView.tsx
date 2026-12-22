@@ -25,9 +25,11 @@ import {
 } from "@heem/ui";
 import {
   lazy,
+  type Ref,
   Suspense,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -53,8 +55,20 @@ import {
   yourVoiceValue,
 } from "./YourVoicePage";
 
+/**
+ * The way out of the settings for the app around them (decision 1965).
+ * `requestLeave(then)` runs `then` at once, or, while the page "Your voice"
+ * records, after "Stop" on the "Stop recording?" sheet; "Keep recording"
+ * drops `then`.
+ */
+export type SettingsLeaveGate = {
+  requestLeave: (then: () => void) => void;
+};
+
 export type SettingsViewProps = {
   store: SettingsStore;
+  /** Filled with the leave gate while the view is mounted. */
+  leaveGate?: Ref<SettingsLeaveGate>;
   /** The desktop's microphone choice, shown in the Sound group. Without it no Microphone row. */
   microphoneApi?: MicrophoneApi;
   /**
@@ -142,6 +156,7 @@ function describeValue(definition: SettingDefinition, value: SettingValue) {
  */
 export function SettingsView({
   store,
+  leaveGate,
   onUnsavedChanges,
   initialDraft,
   active = true,
@@ -210,6 +225,9 @@ export function SettingsView({
     },
     [recordingNow],
   );
+  useImperativeHandle(leaveGate, () => ({ requestLeave: leaveYourVoice }), [
+    leaveYourVoice,
+  ]);
   const onVoiceLeaveAllowed = useCallback(() => {
     const then = afterVoiceLeave.current;
     afterVoiceLeave.current = undefined;
