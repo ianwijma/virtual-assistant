@@ -65,6 +65,7 @@ export function YourVoicePage({
   active,
   leaveRequest,
   onLeaveAllowed,
+  onLeaveDropped,
 }: {
   setup: YourVoiceSetup;
   /** False while the page is hidden: a running recording is stopped. */
@@ -72,6 +73,7 @@ export function YourVoicePage({
   /** Counted up to ask the area to leave; see `EnrolmentArea`. */
   leaveRequest?: number;
   onLeaveAllowed?: () => void;
+  onLeaveDropped?: () => void;
   /** The screen that shows now, as the area reported it. */
   kind: ScreenKind | undefined;
   onScreenKind: (kind: ScreenKind | undefined) => void;
@@ -99,6 +101,7 @@ export function YourVoicePage({
         active={active}
         leaveRequest={leaveRequest}
         onLeaveAllowed={onLeaveAllowed}
+        onLeaveDropped={onLeaveDropped}
       />
     </div>
   );
