@@ -1,4 +1,5 @@
 import { MagnifyingGlass } from "@heem/assets/icons";
+import type { EnrolmentScreen } from "@heem/screens";
 import {
   Banner,
   Button,
@@ -18,12 +19,27 @@ import {
   SettingsGroup,
   saveRoom,
   Toggle,
+  TopBar,
+  TopDock,
+  TopRoom,
 } from "@heem/ui";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  type Ref,
+  Suspense,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { SettingsDraft } from "./draft";
 import { ListeningPage } from "./ListeningPage";
 import type { ListeningApi } from "./listening";
 import type { ListeningDraft } from "./listeningDraft";
+import { MicrophoneSetting } from "./MicrophoneSetting";
+import type { MicrophoneApi } from "./microphone";
 import {
   type SettingDefinition,
   type SettingsStore,
@@ -33,9 +49,28 @@ import {
 } from "./store";
 import { useListening } from "./useListening";
 import { useSettingsDraft } from "./useSettingsDraft";
+import {
+  YourVoicePage,
+  type YourVoiceSetup,
+  yourVoiceValue,
+} from "./YourVoicePage";
+
+/**
+ * The way out of the settings for the app around them (decision 1965).
+ * `requestLeave(then)` runs `then` at once, or, while the page "Your voice"
+ * records, after "Stop" on the "Stop recording?" sheet; "Keep recording"
+ * drops `then`.
+ */
+export type SettingsLeaveGate = {
+  requestLeave: (then: () => void) => void;
+};
 
 export type SettingsViewProps = {
   store: SettingsStore;
+  /** Filled with the leave gate while the view is mounted. */
+  leaveGate?: Ref<SettingsLeaveGate>;
+  /** The desktop's microphone choice, shown in the Sound group. Without it no Microphone row. */
+  microphoneApi?: MicrophoneApi;
   /**
    * Told when the count of unsaved changes goes between none and some. The
    * shell's close event uses it to ask Save, Discard or Stay.
@@ -61,10 +96,15 @@ export type SettingsViewProps = {
   /** The group to open at start, for a preview. */
   initialGroupId?: string;
   /**
-   * Leave out the Voice group with its Listening page (the phone has no
+   * Leave out the Listening page of the Voice group (the phone has no
    * listening commands); the listening api is then never called.
    */
   hideListening?: boolean;
+  /**
+   * The page "Your voice" in the Voice group. Without it there is no such
+   * page (the launcher's settings leave it out).
+   */
+  yourVoice?: YourVoiceSetup;
   /** Show the "Opens on" row. The phone only; the desktop leaves it out. */
   showOpeningScreen?: boolean;
   /** Leave out settings for a desktop only (the phone has no launcher). */
@@ -78,6 +118,14 @@ export type SettingsViewProps = {
  */
 const saveDockClear =
   "mr-[var(--safe-right,0px)] mb-[var(--safe-bottom,0px)] ml-[var(--safe-left,0px)]";
+
+/**
+ * The width of the groups column: the SideBar's (240 px roomy, 216 px
+ * compact), set as the same local variable. The token theme clears Tailwind's
+ * spacing scale, so a class such as `md:w-64` makes no style.
+ */
+const sideWidth =
+  "[--side-w:calc(var(--s-16)*4-var(--s-4))] in-[.compact]:[--side-w:calc(var(--s-16)*3+var(--s-6))]";
 
 /** Stands in for the listening commands where there are none (the phone). */
 const inertListeningApi: ListeningApi = {
@@ -111,6 +159,7 @@ function describeValue(definition: SettingDefinition, value: SettingValue) {
  */
 export function SettingsView({
   store,
+  leaveGate,
   onUnsavedChanges,
   initialDraft,
   active = true,
@@ -123,6 +172,8 @@ export function SettingsView({
   hideListening = false,
   showOpeningScreen = false,
   hideDesktopOnly = false,
+  microphoneApi,
+  yourVoice,
 }: SettingsViewProps) {
   const settings = useSettingsDraft(store, initialDraft, active);
   const listening = useListening(
@@ -135,6 +186,49 @@ export function SettingsView({
   const [chosenGroupId, setChosenGroupId] = useState(
     initialGroupId ?? settingsGroups[0].group_id,
   );
+  // The page of the Voice group that shows. The desktop starts on Listening;
+  // the phone starts on the list, and "Your voice" opens a page of its own.
+  const [chosenVoicePage, setChosenVoicePage] = useState<
+    "listening" | "your_voice" | undefined
+  >();
+  const voicePage =
+    chosenVoicePage ?? (hideListening ? undefined : "listening");
+  const [yourVoiceKind, setYourVoiceKind] = useState<
+    EnrolmentScreen["kind"] | undefined
+  >();
+  const voiceGroupShown = !hideListening || !!yourVoice;
+
+  // Leaving the page "Your voice" while it records goes through the area's
+  // "Stop recording?" sheet first: the area is told with `voiceLeaveRequest`
+  // and calls `onVoiceLeaveAllowed` once Stop was chosen.
+  const [voiceLeaveRequest, setVoiceLeaveRequest] = useState(0);
+  const afterVoiceLeave = useRef<(() => void) | undefined>(undefined);
+  const recordingNow =
+    voicePage === "your_voice" && yourVoiceKind === "recording";
+  const leaveYourVoice = useCallback(
+    (then: () => void) => {
+      if (!recordingNow) {
+        then();
+        return;
+      }
+      // While a request waits, a new one is ignored: the first is kept.
+      if (afterVoiceLeave.current) return;
+      afterVoiceLeave.current = then;
+      setVoiceLeaveRequest((request) => request + 1);
+    },
+    [recordingNow],
+  );
+  const onVoiceLeaveDropped = useCallback(() => {
+    afterVoiceLeave.current = undefined;
+  }, []);
+  useImperativeHandle(leaveGate, () => ({ requestLeave: leaveYourVoice }), [
+    leaveYourVoice,
+  ]);
+  const onVoiceLeaveAllowed = useCallback(() => {
+    const then = afterVoiceLeave.current;
+    afterVoiceLeave.current = undefined;
+    then?.();
+  }, []);
 
   const hasUnsavedChanges =
     settings.hasUnsavedChanges || listening.changeCount > 0;
@@ -156,15 +250,28 @@ export function SettingsView({
   useEffect(() => {
     if (!active || asking) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
       if (search) setSearch("");
+      // The phone's page "Your voice" goes back to the Voice list first.
+      else if (yourVoice?.app === "phone" && voicePage === "your_voice")
+        leaveYourVoice(() => setChosenVoicePage(undefined));
       else if (saving) return;
-      else if (hasUnsavedChanges) setAsking(true);
-      else onLeave?.();
+      else if (hasUnsavedChanges) leaveYourVoice(() => setAsking(true));
+      else leaveYourVoice(() => onLeave?.());
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active, asking, search, saving, hasUnsavedChanges, onLeave]);
+  }, [
+    active,
+    asking,
+    search,
+    saving,
+    hasUnsavedChanges,
+    onLeave,
+    yourVoice?.app,
+    voicePage,
+    leaveYourVoice,
+  ]);
 
   // After a Save from the leave sheet: leave only when nothing was refused or kept back.
   useEffect(() => {
@@ -190,7 +297,10 @@ export function SettingsView({
     listening.discard();
   };
   const voiceShown =
-    !hideListening && !search.trim() && chosenGroupId === "voice";
+    voiceGroupShown && !search.trim() && chosenGroupId === "voice";
+  const yourVoiceOnPhone = yourVoice?.app === "phone";
+  // A hidden page, or settings that are not active, must not keep recording.
+  const yourVoiceActive = active && voiceShown && voicePage === "your_voice";
   const aboutShown = !search.trim() && chosenGroupId === "about";
 
   // A search filters on the label and the sentence of a setting.
@@ -208,14 +318,21 @@ export function SettingsView({
       ),
     [search, showOpeningScreen, hideDesktopOnly],
   );
+  // The Microphone row is local to the desktop, so it is not in the
+  // catalogue; the same search filters it.
+  const microphoneFound =
+    !!microphoneApi &&
+    !hideDesktopOnly &&
+    (!search.trim() || matches("Microphone", search));
   // Voice holds the listening page and About the licences; a search does not
   // look through either.
   const visibleGroups = settingsGroups.filter((group) =>
     group.group_id === "voice"
-      ? !hideListening && !search.trim()
+      ? voiceGroupShown && !search.trim()
       : group.group_id === "about"
         ? !search.trim()
-        : found.some((definition) => definition.group_id === group.group_id),
+        : found.some((definition) => definition.group_id === group.group_id) ||
+          (group.group_id === "sound" && microphoneFound),
   );
   // While searching, every group that has a hit is shown; otherwise the chosen one.
   const shownGroups = search.trim()
@@ -285,13 +402,17 @@ export function SettingsView({
       {/* First column: the groups, with the search. */}
       <nav
         aria-label="Settings groups"
-        className="flex w-full flex-none flex-col gap-3 border-line border-b border-solid p-4 md:w-64 md:border-r md:border-b-0"
+        className={`flex w-full flex-none flex-col gap-3 border-line border-b border-solid p-4 md:w-(--side-w) md:border-r md:border-b-0 ${sideWidth}`}
       >
         <Search
           aria-label="Search settings"
           placeholder="Search settings"
           value={search}
-          onValueChange={setSearch}
+          onValueChange={(next) =>
+            next.trim()
+              ? leaveYourVoice(() => setSearch(next))
+              : setSearch(next)
+          }
         />
         <List>
           {visibleGroups.map((group) => (
@@ -303,10 +424,12 @@ export function SettingsView({
                   ? "true"
                   : undefined
               }
-              onClick={() => {
-                setSearch("");
-                setChosenGroupId(group.group_id);
-              }}
+              onClick={() =>
+                leaveYourVoice(() => {
+                  setSearch("");
+                  setChosenGroupId(group.group_id);
+                })
+              }
               className={`type-body flex min-h-row w-full cursor-pointer items-center rounded-md border-0 px-pad text-left text-text ${
                 !search.trim() && group.group_id === chosenGroupId
                   ? "bg-accent/15"
@@ -325,33 +448,116 @@ export function SettingsView({
       </nav>
       {voiceShown ? (
         <>
-          {/* Second column: the Voice group's one setting, chosen. */}
-          <div className="flex w-[270px] flex-none flex-col gap-3 border-line border-r border-solid p-4">
+          {/* Second column: the Voice group's pages, one chosen. On the phone it is the whole list. */}
+          <div className="flex w-full flex-none flex-col gap-3 p-4 md:w-[270px] md:border-line md:border-r md:border-solid">
             <span className="type-heading text-text">Voice</span>
             <List kind="inset">
-              <Row
-                title="Listening"
-                selected
-                end={
-                  <RowValue>
-                    {listening.shown?.alwaysListeningOn ? "On" : "Off"}
-                  </RowValue>
-                }
-              />
+              {hideListening ? null : (
+                <Row
+                  title="Listening"
+                  selected={voicePage === "listening"}
+                  onClick={() =>
+                    leaveYourVoice(() => setChosenVoicePage("listening"))
+                  }
+                  end={
+                    <RowValue>
+                      {listening.shown?.alwaysListeningOn ? "On" : "Off"}
+                    </RowValue>
+                  }
+                />
+              )}
+              {yourVoice ? (
+                <Row
+                  title="Your voice"
+                  selected={voicePage === "your_voice"}
+                  onClick={() => setChosenVoicePage("your_voice")}
+                  end={
+                    yourVoiceValue(yourVoiceKind) ? (
+                      <RowValue>{yourVoiceValue(yourVoiceKind)}</RowValue>
+                    ) : undefined
+                  }
+                />
+              ) : null}
             </List>
           </div>
           {/* Third column: the page. */}
-          <div className="relative flex min-w-[0] flex-1 flex-col">
-            <ListeningPage listening={listening} />
-            <SaveDock className={saveDockClear}>
-              <SaveBar
-                changeCount={listening.changeCount}
-                saving={listening.saving}
-                onSave={() => void listening.save()}
-                onDiscard={listening.discard}
-              />
-            </SaveDock>
-          </div>
+          {!hideListening && voicePage === "listening" ? (
+            <div className="relative flex min-w-[0] flex-1 flex-col">
+              <ListeningPage listening={listening} />
+              <SaveDock className={saveDockClear}>
+                <SaveBar
+                  changeCount={listening.changeCount}
+                  saving={listening.saving}
+                  onSave={() => void listening.save()}
+                  onDiscard={listening.discard}
+                />
+              </SaveDock>
+            </div>
+          ) : null}
+          {/* The page "Your voice" stays mounted while the group shows, so the
+              list keeps its value. On the phone it opens over the list, with
+              the back link "Voice". */}
+          {yourVoice ? (
+            <div
+              className={
+                voicePage !== "your_voice"
+                  ? "hidden"
+                  : yourVoiceOnPhone
+                    ? "absolute inset-[0px] z-10 flex flex-col bg-bg"
+                    : "relative flex min-w-[0] flex-1 flex-col"
+              }
+            >
+              {yourVoiceOnPhone ? (
+                <TopDock className="pt-[calc(0.75rem+var(--safe-top,0px))]! pr-[var(--safe-right,0px)] pl-[var(--safe-left,0px)]">
+                  <div className="mx-3">
+                    <TopBar
+                      title="Your voice"
+                      backLabel="Voice"
+                      onBack={() =>
+                        leaveYourVoice(() => setChosenVoicePage(undefined))
+                      }
+                    />
+                  </div>
+                </TopDock>
+              ) : null}
+              <div
+                className={
+                  yourVoiceOnPhone
+                    ? "min-h-[0] flex-1 overflow-y-auto px-3"
+                    : "flex min-h-[0] flex-1 flex-col"
+                }
+              >
+                {yourVoiceOnPhone ? (
+                  <TopRoom extra="var(--safe-top, 0px)">
+                    <YourVoicePage
+                      setup={yourVoice}
+                      kind={yourVoiceKind}
+                      onScreenKind={setYourVoiceKind}
+                      active={yourVoiceActive}
+                      leaveRequest={voiceLeaveRequest}
+                      onLeaveAllowed={onVoiceLeaveAllowed}
+                      onLeaveDropped={onVoiceLeaveDropped}
+                    />
+                  </TopRoom>
+                ) : (
+                  <YourVoicePage
+                    setup={yourVoice}
+                    kind={yourVoiceKind}
+                    onScreenKind={setYourVoiceKind}
+                    active={yourVoiceActive}
+                    leaveRequest={voiceLeaveRequest}
+                    onLeaveAllowed={onVoiceLeaveAllowed}
+                    onLeaveDropped={onVoiceLeaveDropped}
+                    microphonePicker={
+                      microphoneApi ? (
+                        <MicrophoneSetting api={microphoneApi} />
+                      ) : undefined
+                    }
+                  />
+                )}
+              </div>
+            </div>
+          ) : null}
         </>
       ) : null}
       {aboutShown ? (
@@ -446,6 +652,9 @@ export function SettingsView({
             {found
               .filter((definition) => definition.group_id === group.group_id)
               .map(line)}
+            {group.group_id === "sound" && microphoneApi && microphoneFound ? (
+              <MicrophoneSetting api={microphoneApi} />
+            ) : null}
           </SettingsGroup>
         ))}
       </div>

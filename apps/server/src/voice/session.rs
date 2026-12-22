@@ -9,6 +9,7 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::sound::PlaybackPosition;
 use heem_core::ports::speech_to_text::{SpeechToText, SttSettings};
 use heem_core::ports::text_to_speech::TextToSpeech;
+use heem_protocol::push_to_talk::PushToTalkChange;
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageIds};
 use heem_voice::stream::{
@@ -20,7 +21,7 @@ use super::frames::{decode_microphone, encode_speech};
 use super::timelines::VoiceTimelines;
 
 /// How many microphone frames may wait for the loop: ten seconds.
-const WAITING_FRAMES: usize = 500;
+pub(super) const WAITING_FRAMES: usize = 500;
 
 /// Where a session's messages go: the device's connection.
 pub trait VoiceSink: Send + Sync {
@@ -122,6 +123,20 @@ impl VoiceSession {
                 .unwrap()
                 .try_send(LoopInput::Microphone(frame));
         }
+    }
+
+    /// The push-to-talk key went down, was let go, or was cancelled. It joins the queue of
+    /// the microphone frames, so it stays in order with them.
+    pub fn on_push_to_talk(&self, change: PushToTalkChange) {
+        // A fresh clone of a futures `Sender` has a slot of its own: the message is never
+        // dropped when the queue is full, and it does not overtake the frames in it. The
+        // reports are not used: they would overtake the frames.
+        let _ = self
+            .inputs
+            .lock()
+            .unwrap()
+            .clone()
+            .try_send(LoopInput::PushToTalk(change));
     }
 
     /// The device says how far it has played the current answer.
