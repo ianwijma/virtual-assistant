@@ -33,7 +33,7 @@ import {
   withDeviceSensitivity,
   withVoice,
 } from "./speechDraft";
-import { unlistedVoices, useSpeechModels } from "./speechModels";
+import { selectorVoices, useSpeechModels } from "./speechModels";
 import { VoiceSelector } from "./VoiceSelector";
 
 /** What the three Test buttons found; for the preview it may start filled. */
@@ -233,7 +233,7 @@ export function SpeechPage(props: {
           <VoiceSelector
             label="Household voice"
             speechApi={speechApi}
-            voices={[...voices, ...unlistedVoices(speechModels.models, voices)]}
+            voices={selectorVoices(speechModels.models, voices)}
             onDownload={speechModels.download}
             voiceId={settings.voice}
             language={settings.language}

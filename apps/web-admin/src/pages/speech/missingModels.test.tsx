@@ -47,8 +47,11 @@ const models = (stage: ModelState["stage"]): ModelState[] =>
     stage,
   }));
 
-/** A server with the given models; `move` pushes their next state. */
-function server(first: ModelState["stage"]) {
+/**
+ * A server with the given models; `move` pushes their next state. With
+ * `alwaysListed` it lists the voice also while its model is not installed.
+ */
+function server(first: ModelState["stage"], alwaysListed = false) {
   let states = models(first);
   const sent: string[] = [];
   const listeners = new Map<string, Set<(body: unknown) => void>>();
@@ -59,8 +62,8 @@ function server(first: ModelState["stage"]) {
   const push = () => emit("models.states", { models: [...states] });
   // A lost connection: a download request fails, a voice list never comes.
   const connection = { lost: false };
-  // How many voice lists held the installed voice.
-  const answered = { installed: 0 };
+  // How many voice lists held the installed voice, and how many never came.
+  const answered = { installed: 0, interrupted: 0 };
   const bridge = {
     request: async (type: string): Promise<Envelope> => {
       sent.push(type);
@@ -77,8 +80,11 @@ function server(first: ModelState["stage"]) {
   const speechApi: SpeechApi = {
     ...createFakeSpeechApi(),
     voices: async () => {
-      if (connection.lost) return new Promise(() => {});
-      if (states[1]?.stage.type !== "installed") return [];
+      if (connection.lost) {
+        answered.interrupted += 1;
+        return new Promise(() => {});
+      }
+      if (!alwaysListed && states[1]?.stage.type !== "installed") return [];
       answered.installed += 1;
       return [
         {
@@ -171,6 +177,14 @@ test("a missing voice offers only its download: it is not chosen or starred", as
   ).toEqual([DOWNLOAD_VOICE.name]);
 });
 
+test("a listed voice whose model is not complete offers its download", async () => {
+  server({ type: "not_installed" }, true);
+  await screen.findByText("Missing");
+  await openVoices();
+  expect(screen.getAllByRole("button", DOWNLOAD_VOICE)).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: /^Play/ })).toBeNull();
+});
+
 test("the voice list is asked for again after a reconnect", async () => {
   const { move, connection, reconnect, answered } = server({
     type: "not_installed",
@@ -178,6 +192,7 @@ test("the voice list is asked for again after a reconnect", async () => {
   await screen.findByText("Missing");
   connection.lost = true;
   move({ type: "installed" });
+  await waitFor(() => expect(answered.interrupted).toBe(1));
   expect(answered.installed).toBe(0);
   await reconnect();
   await waitFor(() => expect(answered.installed).toBe(1));

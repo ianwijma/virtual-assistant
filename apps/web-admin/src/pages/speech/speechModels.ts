@@ -28,17 +28,39 @@ const CATALOGUE_VOICES: Record<
   },
 };
 
-/** The catalogue voices the server does not list, as rows for the selector. */
-export function unlistedVoices(
+/**
+ * The rows of the voice selector: the voices the server lists, and the
+ * catalogue's voices that still need their download. The state of the model
+ * counts: the server also lists a voice of which only some files are there.
+ */
+export function selectorVoices(
+  models: readonly ModelState[],
+  listed: readonly SpeechVoice[],
+): SelectorVoice[] {
+  const offered = offeredVoices(models, listed);
+  return [
+    ...listed.filter(
+      (one) => !offered.some((voice) => voice.voiceId === one.voiceId),
+    ),
+    ...offered,
+  ];
+}
+
+/** The catalogue voices that are not installed, or not listed yet. */
+function offeredVoices(
   models: readonly ModelState[],
   listed: readonly SpeechVoice[],
 ): SelectorVoice[] {
   return models.flatMap((model) => {
     const voice = CATALOGUE_VOICES[model.model_key];
-    if (!voice || listed.some((one) => one.voiceId === voice.voiceId)) {
+    if (!voice) return [];
+    const { stage } = model;
+    if (
+      stage.type === "installed" &&
+      listed.some((one) => one.voiceId === voice.voiceId)
+    ) {
       return [];
     }
-    const { stage } = model;
     const size = formatSize(model.byte_count);
     const installed = stage.type === "installed";
     return [
@@ -84,7 +106,7 @@ export function useSpeechModels(
   // after its last state: ask until it is there.
   const awaited =
     !downloading &&
-    unlistedVoices(models ?? [], voices).some((voice) => voice.installed);
+    offeredVoices(models ?? [], voices).some((voice) => voice.installed);
   const [attempt, setAttempt] = useState({ asked: 0 });
   // A list asked for on a lost connection is never answered: start again when
   // the connection is back.
