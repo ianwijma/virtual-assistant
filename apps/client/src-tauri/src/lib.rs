@@ -33,6 +33,8 @@ mod launcher;
 mod linux;
 #[cfg(desktop)]
 mod listening;
+#[cfg(desktop)]
+mod microphone;
 mod storage;
 mod stored_server;
 // A desktop runs the timers runner with rings; a phone only keeps the copy.
@@ -173,7 +175,9 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     // A desktop has a microphone and a speaker, and streams its voice. With
     // no speaker it runs without voice.
     #[cfg(desktop)]
-    let (taps, voice) = desktop_voice_taps();
+    let microphone = microphone::MicrophoneChoice::default();
+    #[cfg(desktop)]
+    let (taps, voice) = desktop_voice_taps(&microphone);
     #[cfg(target_os = "android")]
     let taps = android_voice_taps();
     #[cfg(all(not(desktop), not(target_os = "android")))]
@@ -190,6 +194,9 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         timers::start(app.handle(), store.clone(), timers_notice.clone(), true)?;
         // The launcher commands reach the store through the app's state.
         app.manage(store.clone());
+        // The chosen microphone is read from the store before the voice opens it.
+        microphone.set(store.chosen_microphone().ok().flatten());
+        app.manage(microphone.clone());
         // The installed applications are indexed before the first open.
         applications::refresh_at_start(store.clone());
         // The server's commands to this device act on the app's windows.
@@ -202,6 +209,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let core = Arc::new(core);
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
+        // A new microphone choice reopens an open microphone through the switch.
+        microphone.attach(listening.clone());
         // The microphone starts closed. The listening setting opens it while
         // the computer is unlocked, and the control that holds the switch is
         // kept in the app's state.
@@ -346,7 +355,9 @@ fn android_voice_taps() -> VoiceTaps {
 /// The desktop's voice and what the relay hands to it. None when the speaker
 /// cannot be opened: the app then runs without voice.
 #[cfg(desktop)]
-fn desktop_voice_taps() -> (
+fn desktop_voice_taps(
+    microphone: &microphone::MicrophoneChoice,
+) -> (
     VoiceTaps,
     Option<(voice::DesktopVoice, voice::ListeningSwitch)>,
 ) {
@@ -375,7 +386,11 @@ fn desktop_voice_taps() -> (
     // generation, so no sound of a recording run is streamed to the server.
     let capture_generation = heem_bridge::enrolment_run::CaptureGeneration::default();
     let (taps, voice, listening) = voice_taps(
-        Arc::new(DeviceSoundIn::new().with_capture_generation(capture_generation.clone())),
+        Arc::new(
+            DeviceSoundIn::new()
+                .with_capture_generation(capture_generation.clone())
+                .with_chosen_device(microphone.as_source()),
+        ),
         speaker,
         voice::EchoCancelling::On,
     );
@@ -652,6 +667,9 @@ pub fn run() {
         listening::commands::listening_setting,
         listening::commands::listening_set_always,
         listening::commands::listening_set_push_to_talk_keys,
+        microphone::microphone_inputs,
+        microphone::microphone_chosen,
+        microphone::microphone_choose,
         enrolment::enrolment_recorder_start,
         enrolment::enrolment_recorder_pause,
         enrolment::enrolment_recorder_cancel,

@@ -12,8 +12,9 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
+use futures::channel::oneshot;
 use heem_core::ports::sound::{PlaybackPosition, SoundIn, SoundOut};
-use heem_core::ports::{PortError, Stream, boxed};
+use heem_core::ports::{PortError, PortErrorKind, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
 
 use super::{LinearResampler, f32_to_i16};
@@ -32,6 +33,38 @@ fn device_error(error: cpal::Error) -> PortError {
 /// How often a stream thread looks whether it should end.
 const POLL: Duration = Duration::from_millis(50);
 
+/// The longest an open waits for the stream opened before it to let go of the
+/// device.
+const TEARDOWN_WAIT: Duration = Duration::from_secs(2);
+
+/// Where the chosen microphone's device id comes from. Asked each time the
+/// microphone opens. `None` or an empty id means the system default.
+pub type ChosenMicrophone = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+
+/// An input device the sound library lists. Its id is the library's own
+/// (`host:device`, for example `alsa:hw:CARD=Mic,DEV=0`; the endpoint id on
+/// Windows, the device UID on macOS), so two inputs with the same name differ.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InputDevice {
+    pub microphone_device_id: String,
+    pub microphone_name: String,
+}
+
+/// The input devices, as the sound library lists them.
+pub fn input_devices() -> Vec<InputDevice> {
+    let Ok(devices) = cpal::default_host().input_devices() else {
+        return Vec::new();
+    };
+    devices
+        .filter_map(|device| {
+            Some(InputDevice {
+                microphone_device_id: device.id().ok()?.to_string(),
+                microphone_name: device.description().ok()?.name().to_string(),
+            })
+        })
+        .collect()
+}
+
 /// The capture generation: a number its owner raises at every boundary after
 /// which sound from before must not be used (the enrolment recorder's run
 /// start and end). The microphone only reads it.
@@ -40,7 +73,7 @@ pub type CaptureGeneration = Arc<AtomicU64>;
 /// A frame and the capture generation its samples arrived under.
 type Stamped = (u64, AudioFrame);
 
-/// The default microphone, as mono 16 kHz frames.
+/// The microphone, as mono 16 kHz frames: the chosen input, or the default one.
 ///
 /// Each frame is stamped in the capture callback with the capture generation
 /// its samples arrived under. At a change the callback drops the partial frame,
@@ -48,9 +81,12 @@ type Stamped = (u64, AudioFrame);
 /// holds sound from both sides of a boundary. The stream drops a frame whose
 /// stamp is not the current generation when it is read, so a frame from before
 /// a boundary never comes out after it.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct DeviceSoundIn {
     capture_generation: CaptureGeneration,
+    chosen: Option<ChosenMicrophone>,
+    /// Ends when the worker of the stream opened last has let go of the device.
+    last_worker: Arc<Mutex<Option<mpsc::Receiver<()>>>>,
 }
 
 impl DeviceSoundIn {
@@ -65,18 +101,50 @@ impl DeviceSoundIn {
         self.capture_generation = generation;
         self
     }
+
+    /// Open the input with the device id `chosen` gives each time the
+    /// microphone opens; the default input when it gives none or the input is
+    /// gone.
+    pub fn with_chosen_device(mut self, chosen: ChosenMicrophone) -> Self {
+        self.chosen = Some(chosen);
+        self
+    }
 }
 
 #[async_trait::async_trait]
 impl SoundIn for DeviceSoundIn {
     async fn open(&self) -> Result<Stream<'static, AudioFrame>, PortError> {
         let (frames_tx, frames_rx) = unbounded::<Stamped>();
-        let (ready_tx, ready_rx) = mpsc::channel::<Result<(), PortError>>();
+        let (ready_tx, ready_rx) = oneshot::channel::<Result<(), PortError>>();
         let stamp = self.capture_generation.clone();
+        let chosen_id = self.chosen.as_ref().and_then(|chosen| chosen());
+        // The old worker may still hold the device (the same exclusive input
+        // as the new one): the new worker waits until it let go. Its sender is
+        // dropped when the thread ends. The wait is on the new worker's
+        // thread, so the caller (the voice loop) is not blocked.
+        let previous = self
+            .last_worker
+            .lock()
+            .ok()
+            .and_then(|mut last| last.take());
+        let (done_tx, done_rx) = mpsc::channel::<()>();
+        if let Ok(mut last) = self.last_worker.lock() {
+            *last = Some(done_rx);
+        }
         std::thread::spawn(move || {
+            // Dropped when this thread ends, which tells the next open.
+            let _worker_done = done_tx;
+            if let Some(previous) = previous {
+                let _ = previous.recv_timeout(TEARDOWN_WAIT);
+            }
             // Set by the stream's error callback when the device is gone.
             let failed = Arc::new(AtomicBool::new(false));
-            let stream = match build_input(frames_tx.clone(), stamp, failed.clone()) {
+            let stream = match build_input(
+                frames_tx.clone(),
+                stamp,
+                failed.clone(),
+                chosen_id.as_deref(),
+            ) {
                 Ok(stream) => {
                     let _ = ready_tx.send(Ok(()));
                     stream
@@ -87,15 +155,15 @@ impl SoundIn for DeviceSoundIn {
                 }
             };
             // A failed stream ends the frames, so the voice hears that the
-            // microphone is gone (and a recording run fails).
+            // microphone is gone (a recording run fails, and listening opens
+            // it again, on the default input when the chosen one is gone).
             while !frames_tx.is_closed() && !failed.load(Ordering::Relaxed) {
                 std::thread::sleep(POLL);
             }
             drop(stream);
         });
-        // Device start-up takes milliseconds, so a plain blocking `recv` is fine.
         ready_rx
-            .recv()
+            .await
             .map_err(|_| PortError::unavailable("sound device thread ended"))??;
         let current = self.capture_generation.clone();
         Ok(boxed(frames_rx.filter_map(move |(captured_in, frame)| {
@@ -109,17 +177,47 @@ fn build_input(
     frames_tx: UnboundedSender<Stamped>,
     capture_generation: CaptureGeneration,
     failed: Arc<AtomicBool>,
+    chosen_id: Option<&str>,
 ) -> Result<cpal::Stream, PortError> {
-    let device = cpal::default_host()
+    let host = cpal::default_host();
+    let chosen = chosen_id
+        .filter(|id| !id.is_empty())
+        .and_then(|id| id.parse::<cpal::DeviceId>().ok())
+        .and_then(|id| host.device_by_id(&id));
+    if let Some(device) = chosen {
+        match input_on(
+            &device,
+            frames_tx.clone(),
+            capture_generation.clone(),
+            failed.clone(),
+        ) {
+            // The chosen input vanished, is busy or cannot be used: the
+            // default input takes over. A refused access is the person's to
+            // fix, and the default would be refused too.
+            Err(error) if error.kind != PortErrorKind::Refused => {}
+            other => return other,
+        }
+    }
+    let device = host
         .default_input_device()
         .ok_or_else(|| PortError::not_found("no microphone"))?;
+    input_on(&device, frames_tx, capture_generation, failed)
+}
+
+/// The stream on one device.
+fn input_on(
+    device: &cpal::Device,
+    frames_tx: UnboundedSender<Stamped>,
+    capture_generation: CaptureGeneration,
+    failed: Arc<AtomicBool>,
+) -> Result<cpal::Stream, PortError> {
     let supported = device.default_input_config().map_err(device_error)?;
     match supported.sample_format() {
         SampleFormat::F32 => {
-            input_stream::<f32>(&device, &supported, frames_tx, capture_generation, failed)
+            input_stream::<f32>(device, &supported, frames_tx, capture_generation, failed)
         }
         SampleFormat::I16 => {
-            input_stream::<i16>(&device, &supported, frames_tx, capture_generation, failed)
+            input_stream::<i16>(device, &supported, frames_tx, capture_generation, failed)
         }
         other => Err(PortError::unavailable(format!(
             "microphone sample format {other:?} is not supported"

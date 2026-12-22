@@ -24,6 +24,8 @@ import type { SettingsDraft } from "./draft";
 import { ListeningPage } from "./ListeningPage";
 import type { ListeningApi } from "./listening";
 import type { ListeningDraft } from "./listeningDraft";
+import { MicrophoneSetting } from "./MicrophoneSetting";
+import type { MicrophoneApi } from "./microphone";
 import {
   type SettingDefinition,
   type SettingsStore,
@@ -36,6 +38,8 @@ import { useSettingsDraft } from "./useSettingsDraft";
 
 export type SettingsViewProps = {
   store: SettingsStore;
+  /** The desktop's microphone choice, shown in the Sound group. Without it no Microphone row. */
+  microphoneApi?: MicrophoneApi;
   /**
    * Told when the count of unsaved changes goes between none and some. The
    * shell's close event uses it to ask Save, Discard or Stay.
@@ -123,6 +127,7 @@ export function SettingsView({
   hideListening = false,
   showOpeningScreen = false,
   hideDesktopOnly = false,
+  microphoneApi,
 }: SettingsViewProps) {
   const settings = useSettingsDraft(store, initialDraft, active);
   const listening = useListening(
@@ -208,6 +213,12 @@ export function SettingsView({
       ),
     [search, showOpeningScreen, hideDesktopOnly],
   );
+  // The Microphone row is local to the desktop, so it is not in the
+  // catalogue; the same search filters it.
+  const microphoneFound =
+    !!microphoneApi &&
+    !hideDesktopOnly &&
+    (!search.trim() || matches("Microphone", search));
   // Voice holds the listening page and About the licences; a search does not
   // look through either.
   const visibleGroups = settingsGroups.filter((group) =>
@@ -215,7 +226,8 @@ export function SettingsView({
       ? !hideListening && !search.trim()
       : group.group_id === "about"
         ? !search.trim()
-        : found.some((definition) => definition.group_id === group.group_id),
+        : found.some((definition) => definition.group_id === group.group_id) ||
+          (group.group_id === "sound" && microphoneFound),
   );
   // While searching, every group that has a hit is shown; otherwise the chosen one.
   const shownGroups = search.trim()
@@ -446,6 +458,9 @@ export function SettingsView({
             {found
               .filter((definition) => definition.group_id === group.group_id)
               .map(line)}
+            {group.group_id === "sound" && microphoneApi && microphoneFound ? (
+              <MicrophoneSetting api={microphoneApi} />
+            ) : null}
           </SettingsGroup>
         ))}
       </div>
