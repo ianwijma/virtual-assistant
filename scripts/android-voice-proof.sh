@@ -19,6 +19,15 @@
 # clauses go to target/android-phone-proof/${PROOF_LABEL:-branch}/evidence. A
 # run of the same label first moves the earlier folder aside (nothing is deleted).
 #
+# SCENARIO=vibration runs the phone half of "Sounds and vibration": vibration at
+# its default (off), then "On", then "Off", each chosen by the settings row of the
+# app, each followed by a notification from the assistant; the phone's vibrator
+# service (dumpsys vibrator_manager) and the app's HeemVibration log line must
+# agree. Without KVM: ANDROID_I_WANT_MY_TCG=yes EMULATOR_ARGS="-accel off -no-audio"
+# BOOT_TIMEOUT=2700 (very slow). EMULATOR_PORT=<even port> picks the port;
+# ATTACH_SERIAL=emulator-<port> uses an emulator that is already booted and that
+# the caller started (it is left running). Evidence: <label folder>/evidence.
+#
 # Needs: the AVD `heem-phone`, the voice models, bun, adb, sqlite3 and cargo. The
 # debug x86_64 APK is built from this checkout, unless APK=<path> names one.
 # The proof has its own emulator (a free port, its own serial) and touches no
@@ -29,7 +38,8 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SCENARIO="${SCENARIO:-}"
-if [ "$SCENARIO" = phone-screens ]; then
+if [ "$SCENARIO" = vibration ]; then PROOF_LABEL="${PROOF_LABEL:-vibration}"; fi
+if [ "$SCENARIO" = phone-screens ] || [ "$SCENARIO" = vibration ]; then
   PROOF_BASE="${PROOF_DIR:-$REPO/target/android-phone-proof}"
   mkdir -p "$PROOF_BASE"
   OUT="$PROOF_BASE/${PROOF_LABEL:-branch}"
@@ -92,7 +102,7 @@ cleanup() {
     return
   fi
   say "stopping the emulator, the server and the helpers this run started"
-  if [ -n "$SERIAL" ]; then adb emu kill >/dev/null 2>&1 || true; fi
+  if [ -n "$SERIAL" ] && [ -z "${ATTACH_SERIAL:-}" ]; then adb emu kill >/dev/null 2>&1 || true; fi
   for pid in "${PIDS[@]}"; do kill "$pid" 2>/dev/null || true; done
   sleep 2
   for pid in "${PIDS[@]}"; do kill -9 "$pid" 2>/dev/null || true; done
@@ -143,7 +153,7 @@ say "starting the mail sink, the stub Ollama and the server"
 cd "$REPO"
 start mail-sink bun scripts/proof-mail-sink.ts "$MAIL_PORT" "$OUT/mail"
 TITLE_FILE="$OUT/notification-title"
-if [ "$SCENARIO" != phone-screens ]; then
+if [ "$SCENARIO" != phone-screens ] && [ "$SCENARIO" != vibration ]; then
   printf 'Heem proof' >"$TITLE_FILE"
   STUB_PORT="$STUB_PORT" STUB_TITLE_FILE="$TITLE_FILE" STUB_TOOL_ARGS="{\"device\":\"$DEVICE_NAME\",\"title\":\"Heem proof\",\"body\":\"Sent by the assistant\"}" \
     start stub-ollama bun scripts/stub-ollama.ts
@@ -170,7 +180,7 @@ say "first-run set-up over the connection (mail, admin, assistant, speech, wake 
 ADMIN_FILE="$OUT/admin.json"
 PROOF_ADMIN_FILE="$ADMIN_FILE" bun scripts/proof-setup.ts "$HTTPS_PORT" "$MAIL_PORT" "$OUT/mail" "$EMAIL"
 
-if [ "$SCENARIO" = phone-screens ]; then
+if [ "$SCENARIO" = phone-screens ] || [ "$SCENARIO" = vibration ]; then
   # The stub starts after set-up: the first typed turn makes the AI call
   # notifications.send to the admin's person, which the phone belongs to.
   ADMIN_PERSON="$(bun -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).person)' "$ADMIN_FILE")"
@@ -183,12 +193,18 @@ fi
 
 # Other emulators or devices that were already there are only listed, never used.
 command adb devices >"$EVIDENCE/adb-devices-before.txt" 2>&1 || true
-EMULATOR_PORT="$(pick_emulator_port)" || { echo "no free emulator port" >&2; exit 1; }
-SERIAL="emulator-$EMULATOR_PORT"
-say "booting the emulator $AVD as $SERIAL"
-start emulator emulator -avd "$AVD" -port "$EMULATOR_PORT" -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -grpc "$GRPC_PORT"
-command adb start-server >/dev/null
-wait_for 900 "the emulator to boot" '[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]'
+if [ -n "${ATTACH_SERIAL:-}" ]; then
+  SERIAL="$ATTACH_SERIAL"
+  say "using the emulator $SERIAL, started by the caller (it is left running)"
+else
+  EMULATOR_PORT="${EMULATOR_PORT:-$(pick_emulator_port)}" || { echo "no free emulator port" >&2; exit 1; }
+  SERIAL="emulator-$EMULATOR_PORT"
+  say "booting the emulator $AVD as $SERIAL"
+  # shellcheck disable=SC2086 # EMULATOR_ARGS is a list of flags
+  start emulator emulator -avd "$AVD" -port "$EMULATOR_PORT" -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -grpc "$GRPC_PORT" ${EMULATOR_ARGS:-}
+  command adb start-server >/dev/null
+fi
+wait_for "${BOOT_TIMEOUT:-900}" "the emulator to boot" '[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]'
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
 
@@ -688,6 +704,115 @@ phone_screens() {
   adb logcat -d >"$EVIDENCE/logcat-full.txt" || true
   strip_ansi "$LOG/server.log" >"$EVIDENCE/server.log" || true
 }
+
+# ---- SCENARIO=vibration: the phone half of "Sounds and vibration". The vibration
+# setting is changed only by its row in the app's Settings. A notification is sent
+# by the assistant (the stub AI, armed again for each one), and what the phone
+# did is read two ways that must agree: the vibrator service's own record of the
+# calls by app.heem.client, and the app's HeemVibration log line.
+vibrator_calls() { # calls by the app that the vibrator service has on record
+  adb shell dumpsys vibrator_manager | tr -d '\r' | grep -c 'app\.heem\.client' || true
+}
+vibration_log_lines() { # the app's own log line, once per call
+  adb logcat -d -s HeemVibration | tr -d '\r' | grep -c 'vibrate notification' || true
+}
+# Send one notification from the assistant and wait until it is on the phone.
+send_notification() { # title
+  printf '%s' "$1" >"$TITLE_FILE"
+  curl -s -X POST "http://127.0.0.1:$STUB_PORT/arm" >/dev/null || true
+  bun scripts/proof-second-device.ts "$HTTPS_PORT" "$ADMIN_FILE" notify "send me a notification" >>"$EVIDENCE/second-device-notify.txt" || true
+  wait_for 240 "the notification '$1' on the phone" "adb shell dumpsys notification --noredact | grep -qF '$1'"
+  sleep 8 # a vibration is made when the notification is posted: let it show up
+}
+# Open the app's Settings page (All -> Settings) and show the Vibration row.
+open_vibration_row() {
+  ensure_app
+  open_all_sheet && tap_tile Settings || return 1
+  wait_for 90 "Settings to load" 'has_text "Settings groups" any' || return 1
+  scroll_top
+  text_scrolling Vibration any
+}
+# Choose <label> in the Vibration row's menu and save.
+choose_vibration() { # label
+  open_vibration_row || return 1
+  sleep 2
+  shot "vibration-row-before-$2"
+  tap_text Vibration any || return 1 # opens the menu
+  sleep 2
+  ui_dump && cp "$UI_XML" "$EVIDENCE/ui-vibration-menu-$2.xml"
+  shot "vibration-menu-$2"
+  tap_text "$1" any || return 1
+  sleep 2
+  TAP_WAIT=10 tap_text "Save*" any || echo "no Save button: the choice may save by itself"
+  sleep 3
+  shot "vibration-row-after-$2"
+}
+vibration_proof() {
+  : >"$CLAUSES"
+  SCREEN_H="$(adb shell wm size | tr -d '\r' | grep -oE '[0-9]+x[0-9]+$' | tail -n 1 | cut -dx -f2)"
+  adb shell input keyevent KEYCODE_WAKEUP
+  adb shell cmd vibrator_manager list | tr -d '\r' | tee "$EVIDENCE/vibrator-list.txt"
+  adb shell dumpsys vibrator_manager >"$EVIDENCE/dumpsys-vibrator-before.txt"
+  clause "00 the phone has a vibrator" "$([ -n "$(grep -E '^[0-9]+' "$EVIDENCE/vibrator-list.txt")" ] && echo ok || echo failed)"
+  ensure_app
+  sleep 3
+
+  say "01 the default (off): a notification does not vibrate"
+  local calls_0 logs_0
+  calls_0="$(vibrator_calls)"
+  logs_0="$(vibration_log_lines)"
+  send_notification "Vibration proof default"
+  shot 01-default-notification
+  clause "01 the notification is on the phone" ok
+  clause "01 default: no vibration by the app in dumpsys" "$([ "$(vibrator_calls)" = "$calls_0" ] && echo ok || echo failed)"
+  clause "01 default: no HeemVibration line" "$([ "$(vibration_log_lines)" = "$logs_0" ] && echo ok || echo failed)"
+
+  say "02 On, by the row: a notification vibrates once"
+  if choose_vibration On on; then
+    wait_for 20 "vibration saved" "[ \"\$(db \"select vibration from device_settings where device_id='$phone_id'\")\" = on ]" || true
+    db -header -column "select device_id, vibration from device_settings" | tee "$EVIDENCE/db-vibration-on.txt"
+    clause "02 the row saved on in the server" "$([ "$(db "select vibration from device_settings where device_id='$phone_id'")" = on ] && echo ok || echo failed)"
+    calls_0="$(vibrator_calls)"
+    logs_0="$(vibration_log_lines)"
+    ensure_app
+    send_notification "Vibration proof on"
+    adb shell dumpsys vibrator_manager >"$EVIDENCE/dumpsys-vibrator-on.txt"
+    adb logcat -d -s HeemVibration >"$EVIDENCE/logcat-heemvibration-on.txt"
+    clause "02 On: one vibration by the app in dumpsys" "$([ "$(($(vibrator_calls) - calls_0))" = 1 ] && echo ok || echo "failed ($(($(vibrator_calls) - calls_0)))")"
+    clause "02 On: one HeemVibration line" "$([ "$(($(vibration_log_lines) - logs_0))" = 1 ] && echo ok || echo "failed ($(($(vibration_log_lines) - logs_0)))")"
+  else
+    clause "02 choose On in the row" failed
+  fi
+
+  say "03 Off, by the row: no vibration again"
+  if choose_vibration Off off; then
+    wait_for 20 "vibration saved" "[ \"\$(db \"select vibration from device_settings where device_id='$phone_id'\")\" = off ]" || true
+    clause "03 the row saved off in the server" "$([ "$(db "select vibration from device_settings where device_id='$phone_id'")" = off ] && echo ok || echo failed)"
+    calls_0="$(vibrator_calls)"
+    logs_0="$(vibration_log_lines)"
+    ensure_app
+    send_notification "Vibration proof off"
+    clause "03 Off: no vibration by the app in dumpsys" "$([ "$(vibrator_calls)" = "$calls_0" ] && echo ok || echo failed)"
+    clause "03 Off: no HeemVibration line" "$([ "$(vibration_log_lines)" = "$logs_0" ] && echo ok || echo failed)"
+  else
+    clause "03 choose Off in the row" failed
+  fi
+  adb shell dumpsys vibrator_manager >"$EVIDENCE/dumpsys-vibrator-after.txt"
+  adb logcat -d >"$EVIDENCE/logcat-full.txt" || true
+  strip_ansi "$LOG/server.log" >"$EVIDENCE/server.log" || true
+}
+
+if [ "$SCENARIO" = vibration ]; then
+  vibration_proof
+  say "summary"
+  tee "$EVIDENCE/summary.txt" <"$CLAUSES"
+  echo "evidence: $EVIDENCE"
+  if grep -q ': failed' "$CLAUSES"; then
+    echo "the vibration proof has failed clauses" >&2
+    exit 1
+  fi
+  exit 0
+fi
 
 if [ "$SCENARIO" = phone-screens ]; then
   phone_screens
