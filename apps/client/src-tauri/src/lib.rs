@@ -19,6 +19,9 @@ mod device_lists;
 mod device_timer_writes;
 #[cfg(desktop)]
 mod discovery;
+// The enrolment recorder is used by both apps; the phone wires it in its own part.
+#[cfg_attr(not(desktop), allow(dead_code))]
+mod enrolment;
 #[cfg(debug_assertions)]
 mod fake_core;
 mod figures;
@@ -203,6 +206,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         // The microphone starts closed. The listening setting opens it while
         // the computer is unlocked, and the control that holds the switch is
         // kept in the app's state.
+        // The enrolment screens record takes from the same microphone.
+        app.manage(listening.enrolment());
         listening::start_in_app(app.handle(), store.clone(), listening)?;
         // The pages also get each report of how much speech was heard, as a
         // `voice.played`, to time the figure's tags by what the person hears.
@@ -217,6 +222,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
                 heem_bridge::tauri::emit_to_pages(&handle, &text);
             }
         });
+        let voice = voice.with_enrolment(enrolment::emit_events(app.handle().clone()));
         tauri::async_runtime::spawn(voice.run(core.clone()));
     }
     // The phone's microphone frames and playback reports go out on the relay, queued
@@ -355,12 +361,18 @@ fn desktop_voice_taps() -> (
             return (taps, None);
         }
     };
+    // The microphone stamps each frame with the enrolment recorder's capture
+    // generation, so no sound of a recording run is streamed to the server.
+    let capture_generation = heem_bridge::enrolment_run::CaptureGeneration::default();
     let (taps, voice, listening) = voice_taps(
-        Arc::new(DeviceSoundIn::new()),
+        Arc::new(DeviceSoundIn::new().with_capture_generation(capture_generation.clone())),
         speaker,
         voice::EchoCancelling::On,
     );
-    (taps, Some((voice, listening)))
+    (
+        taps,
+        Some((voice.with_capture_generation(capture_generation), listening)),
+    )
 }
 
 /// The voice on this microphone and speaker, with the taps that feed it from
@@ -545,7 +557,19 @@ pub fn run() {
     let page = page();
     let fake = use_fake_core();
 
-    let builder = tauri::Builder::default();
+    // The enrolment recorder ends when the page that started it goes away.
+    let builder = tauri::Builder::default()
+        .manage(enrolment::EnrolmentOwner::default())
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                enrolment::page_gone(webview.app_handle(), webview.label());
+            }
+        })
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                enrolment::page_gone(window.app_handle(), window.label());
+            }
+        });
     // Toggles that come before the controller exists are counted here.
     #[cfg(desktop)]
     let builder = builder.manage(listening::MicrophoneToggles::new(
@@ -618,6 +642,10 @@ pub fn run() {
         listening::commands::listening_setting,
         listening::commands::listening_set_always,
         listening::commands::listening_set_push_to_talk_keys,
+        enrolment::enrolment_recorder_start,
+        enrolment::enrolment_recorder_pause,
+        enrolment::enrolment_recorder_cancel,
+        enrolment::enrolment_recorder_finish,
         applications::launch_application,
         applications::launcher_application_icons,
         applications::launcher_applications,
