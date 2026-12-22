@@ -91,6 +91,23 @@ the use of the launcher is not gathered as statistics anywhere. How much
 recent use weighs is settled while building. Suggestions that follow
 what the person is doing may come later.
 
+Installed applications are in this list too, with two differences
+(decisions 1920 and 1923). On a first start only actions are listed. An
+application is listed before anything is typed once it has been started
+from the launcher at least once, and one use of an application counts as
+three quarters of a use of an action (on a tie the action comes first),
+so an application the person opens often shows up in the list. Only a
+start that worked counts as a use, and the use history covers 90 days:
+an application not started for 90 days leaves the list, as ranking by
+popularity implies. This
+holds only before anything is typed: a search lists every matching
+application, in the order searching already has. An application shows its
+own icon, in every row, when it has one that can be found (decision
+1921); otherwise it shows the default application icon. An application
+whose desktop entry says `Terminal=true` is left out of the first
+release, because starting it needs a choice of terminal program
+(decision 1922).
+
 Talking to an assistant is an action like any other, chosen from the
 list. Its "Talk" row has no key of its own at first. Until the compact
 chat bar is built, Talk opens the assistant area in the main window. Tab
