@@ -12,6 +12,9 @@ import { join } from "node:path";
 const [httpsPort, mailPort, mailFolder, email] = process.argv.slice(2);
 // PROOF_WAKE_PHRASE: the assistant's wake phrase; "nightfall" when not set.
 const wakePhrase = process.env.PROOF_WAKE_PHRASE ?? "nightfall";
+// PROOF_WAKE_OTHER_SPELLING: a second spelling of the same wake phrase, for a
+// second voice whose recordings do not say the first one.
+const otherSpelling = process.env.PROOF_WAKE_OTHER_SPELLING;
 if (!email)
   throw new Error(
     "usage: proof-setup.ts <https-port> <mail-port> <mail-folder> <email>",
@@ -153,7 +156,9 @@ const { assistant, ...record } = listed.assistants[0];
 // device is sent its package. Without it the assistant has the sound wave.
 const draft = {
   ...record,
-  wake_phrases: [{ spellings: [wakePhrase] }],
+  wake_phrases: [
+    { spellings: [wakePhrase, ...(otherSpelling ? [otherSpelling] : [])] },
+  ],
   ...(process.env.PROOF_FIGURE
     ? { figure: { figure_id: process.env.PROOF_FIGURE, choices: {} } }
     : {}),

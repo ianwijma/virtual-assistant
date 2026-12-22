@@ -46,8 +46,10 @@ for entry in "${clips[@]}"; do
   mean="$(sed -nE 's/.*mean_volume: (-?[0-9.]+) dB.*/\1/p' <<<"$stats")"
   note=""
   [ "$format" = "pcm_s16le,16000,1" ] || { note="$note WRONG FORMAT ($format)"; failed=1; }
-  limit=3.5
-  case "$name" in es*) limit=9 ;; esac
+  # Only the enrolment clips are takes, which the app cuts at 10 s (a sentence)
+  # and 4 s (the wake phrase). The others go to the room, which has no such cut.
+  limit=15
+  case "$name" in es*) limit=9 ;; ew*) limit=3.9 ;; esac
   awk -v l="$length" -v m="$limit" 'BEGIN { exit !(l > m) }' && { note="$note TOO LONG (over ${limit}s)"; failed=1; }
   awk -v p="${peak:--99}" 'BEGIN { exit !(p < -12) }' && note="$note quiet (peak under -12 dB: say it louder or raise it)"
   awk -v p="${peak:--99}" 'BEGIN { exit !(p > -0.5) }' && note="$note clipped (peak over -0.5 dB)"

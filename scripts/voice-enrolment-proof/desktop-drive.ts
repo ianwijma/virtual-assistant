@@ -18,7 +18,7 @@
 // Each step is a clause: it passes or fails with a note and a picture, and a
 // failed step does not stop the run (later steps may then fail too). The
 // clauses go to $EVIDENCE/drive-clauses.txt.
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   appendFileSync,
   mkdirSync,
@@ -187,7 +187,9 @@ async function typeInto(label: string, text: string) {
   await wd("POST", session(`/element/${handle}/value`), { text });
 }
 
-const hasText = async (text: string) => (await bodyText()).includes(text);
+// innerText gives the text as styled, and some labels are styled in capitals.
+const hasText = async (text: string) =>
+  (await bodyText()).toLowerCase().includes(text.toLowerCase());
 const waitText = (text: string, seconds = 30) =>
   waitFor(`the text "${text}"`, () => hasText(text), seconds);
 
@@ -311,7 +313,7 @@ const seen = () => run<Seen>("return window.__seen");
 
 /** What the screen asks for now: the clip to play, from the caption. */
 function clipFor(text: string): { clip: string; what: string } | null {
-  const sentence = text.match(/Sentence (\d) of (\d)/);
+  const sentence = text.match(/Sentence (\d) of (\d)/i);
   if (sentence) {
     return {
       clip: `es${Number(sentence[1]) - 1}.wav`,
@@ -385,7 +387,7 @@ async function recordAllTakes(pictureAt: string, pauseAtTake = 0) {
     lastCaption = prompt.caption;
     const armedAt = Date.now();
     await picture(
-      `${pictureAt}-${String(take).padStart(2, "0")}-${prompt.what.replace(" ", "-")}`,
+      `${pictureAt}-${String(take).padStart(2, "0")}-${prompt.what.replaceAll(" ", "-")}`,
     );
     if (take === pauseAtTake) {
       // Screens 8 and 9: pause, ask to stop, keep recording, continue.
@@ -409,8 +411,9 @@ async function recordAllTakes(pictureAt: string, pauseAtTake = 0) {
     const before = await seen();
     const playing = playClip(prompt.clip);
     const playStart = Date.now();
-    if (take === 1) {
-      await sleep(900);
+    // Only in the first recording: the new wake word's would overwrite it.
+    if (take === 1 && pictureAt === "06-take") {
+      await sleep(1500);
       await picture("07-take-01-while-speaking");
     }
     const played = await playing;
@@ -460,6 +463,197 @@ const keyOnWindow = (init: string) =>
 const openSettings = () =>
   keyOnWindow(`{ key: ",", ctrlKey: true, bubbles: true }`);
 const leaveSettings = () => keyOnWindow(`{ key: "Escape", bubbles: true }`);
+
+// ---- Leaving "Your voice" during a recording (decision 1965)
+
+const ENTER = "";
+const ESCAPE = "";
+
+/** Real keys to whatever has the focus (WebDriver actions). */
+async function pressKeys(keys: string[]) {
+  await wd("POST", session("/actions"), {
+    actions: [
+      {
+        type: "key",
+        id: "keyboard",
+        actions: keys.flatMap((key) => [
+          { type: "keyDown", value: key },
+          { type: "keyUp", value: key },
+        ]),
+      },
+    ],
+  });
+}
+
+// The app has two windows in one session, as scripts/launcher-drive.ts says:
+// the launcher is the same bundle with ?window=launcher.
+type Which = "main" | "launcher";
+async function switchTo(which: Which) {
+  for (const handle of await wd<string[]>("GET", session("/window/handles"))) {
+    await wd("POST", session("/window"), { handle });
+    const search = await run<string>("return window.location.search");
+    if (search.includes("window=launcher") === (which === "launcher")) return;
+  }
+  throw new Error(`no ${which} window`);
+}
+
+const xdotool = (...args: string[]) =>
+  spawnSync("xdotool", args, { encoding: "utf8" });
+const launcherMapped = () => {
+  const found = xdotool(
+    "search",
+    "--onlyvisible",
+    "--name",
+    "^Heem launcher$",
+  );
+  return found.status === 0 && found.stdout.trim() !== "";
+};
+
+/** The launcher's global key, an area typed and chosen with Enter. */
+async function chooseAreaInLauncher(area: string) {
+  await waitFor(
+    "the launcher window",
+    async () => {
+      if (launcherMapped()) return true;
+      xdotool("key", "ctrl+space");
+      await sleep(3000);
+      return launcherMapped();
+    },
+    30,
+  );
+  await switchTo("launcher");
+  await waitFor("the search line to have the focus", () =>
+    run<boolean>(
+      `return !!document.activeElement && document.activeElement === document.querySelector("[data-launcher-head] input");`,
+    ),
+  );
+  await run(`document.querySelector("[data-launcher-head] input").select();`);
+  await pressKeys(area.split(""));
+  await waitFor(`the row "${area}" to be highlighted`, async () =>
+    (
+      await run<string>(
+        `return document.querySelector("[data-launcher-results] [data-highlighted]")?.innerText ?? "";`,
+      )
+    ).includes(area),
+  );
+  await pressKeys([ENTER]);
+  await switchTo("main");
+}
+
+/** Opens "Your voice" and starts a recording; no clip is played. */
+async function startRecording() {
+  await switchTo("main");
+  if (await hasText("Sentence 1 of 5")) return; // a failed step left it running
+  await openSettings();
+  await click("Voice");
+  await clickRow("Your voice");
+  await click("Start");
+  await waitText("Sentence 1 of 5");
+  await waitForLevels();
+}
+
+/** The recorder hears the microphone now: new level events come in. */
+async function waitForLevels() {
+  const before = (await seen()).levels.length;
+  await waitFor(
+    "new level events of the recorder",
+    async () => (await seen()).levels.length > before,
+    10,
+  );
+}
+
+/** The sheet shows and the recording is still behind it; with a picture. */
+async function sheetShows(name: string) {
+  await waitText("Stop recording?", 10);
+  await sleep(500);
+  await picture(`leave-${name}-sheet`);
+  if (!(await hasText("Sentence 1 of 5")))
+    throw new Error("the recording is not behind the sheet");
+}
+
+async function keepRecording() {
+  await click("Keep recording");
+  await waitFor(
+    "the sheet to close",
+    async () => !(await hasText("Stop recording?")),
+  );
+  if (!(await hasText("Sentence 1 of 5")))
+    throw new Error("Keep recording did not stay on the recording");
+  await waitForLevels();
+}
+
+const settingsShown = async () =>
+  (await first("//input[@aria-label='Search settings']")) !== null;
+
+async function leaveWhileRecording() {
+  // A notification reaches a desktop only with a rule, read once a minute.
+  const routedAt = Date.now();
+  const deviceId = dbValue(
+    `select device_id from devices where device_name='${DEVICE_NAME}'`,
+  );
+  const secondDevice = (...args: string[]) =>
+    bunScript(
+      "../proof-second-device.ts",
+      [HTTPS_PORT, ADMIN_FILE, ...args],
+      join(EVIDENCE, "second-device.txt"),
+    );
+  await secondDevice("route", deviceId);
+
+  const way = (name: string, title: string, leave: () => Promise<void>) =>
+    clause(`leave: ${title} asks first, Keep recording stays`, async () => {
+      if (!(await hasText("Sentence 1 of 5"))) await startRecording();
+      await leave();
+      await sheetShows(name);
+      await keepRecording();
+      return "the sheet showed; the recorder went on after Keep recording";
+    });
+
+  await way("back", "Esc", () => pressKeys([ESCAPE]));
+  await way("row", "the row Listening", () => clickRow("Listening"));
+  await way("group", "the group Sound", () => click("Sound"));
+  await way("search", "the search box", () => typeInto("Search settings", "s"));
+  await way("launcher", "an area from the launcher", () =>
+    chooseAreaInLauncher("Lists"),
+  );
+
+  await clause(
+    "leave: Stop on the launcher's sheet opens the area",
+    async () => {
+      await startRecording();
+      await chooseAreaInLauncher("Lists");
+      await waitText("Stop recording?", 10);
+      await click("Stop");
+      await waitFor(
+        "the settings to be left",
+        async () => !(await settingsShown()),
+      );
+      await sleep(500);
+      await picture("leave-launcher-after-stop");
+      return "the settings are left; see desktop-leave-launcher-after-stop";
+    },
+  );
+
+  await clause("leave: the card list asks first, Stop opens it", async () => {
+    await startRecording();
+    await sleep(Math.max(0, routedAt + 65_000 - Date.now()));
+    // The list opens from four cards on, and a card stays 8 s.
+    for (let i = 0; i < 4; i++)
+      await fetch("http://127.0.0.1:11434/arm", { method: "POST" });
+    const sent = [0, 1, 2, 3].map(async (i) => {
+      await sleep(i * 700);
+      await secondDevice("notify", `send me notification ${i + 1}`);
+    });
+    await click("Show all notifications", 40);
+    await sheetShows("cards");
+    await click("Stop");
+    await waitFor("the open card list", () => first(holding("Show less")));
+    if (await hasText("Sentence 1 of 5"))
+      throw new Error("the recording is still there after Stop");
+    await picture("leave-cards-after-stop");
+    await Promise.all(sent);
+    return "the sheet showed; Stop ended the recording and opened the list";
+  });
+}
 
 async function main() {
   await startSession();
@@ -558,6 +752,33 @@ async function main() {
     return AFTER ? undefined : "before: only the group is pictured";
   });
   if (!AFTER) return;
+
+  await clause("the page Your voice has room beside the groups", async () => {
+    await clickRow("Your voice");
+    await sleep(1000);
+    await picture("05-your-voice-at-normal-width");
+    const widths = await run<Record<string, number>>(
+      `const nav = document.querySelector("nav[aria-label='Settings groups']");
+       const columns = [...nav.parentElement.children].filter((c) => c.offsetParent);
+       return { window: innerWidth, groups: nav.offsetWidth, page: columns.at(-1).offsetWidth };`,
+    );
+    note("layout.txt", JSON.stringify(widths));
+    if (widths.page < 300)
+      throw new Error(`the page has no room: ${JSON.stringify(widths)}`);
+    return JSON.stringify(widths);
+  });
+  // PROOF_WINDOW_WIDTH: the rest of the run in a window of this width, for a
+  // build whose settings have no room at the normal width (under 768 the
+  // columns stand under each other). The app itself is not changed.
+  if (process.env.PROOF_WINDOW_WIDTH) {
+    await wd("POST", session("/window/rect"), {
+      x: 0,
+      y: 0,
+      width: Number(process.env.PROOF_WINDOW_WIDTH),
+      height: 880,
+    });
+    await sleep(1000);
+  }
 
   await clause("the page Your voice, before the first recording", async () => {
     await clickRow("Your voice");
@@ -704,6 +925,9 @@ async function main() {
     return result;
   });
 
+  await leaveWhileRecording();
+
+  await switchTo("main");
   const levels = (await seen()).levels.length;
   note("drive-notes.txt", `level events seen in all: ${levels}`);
 }

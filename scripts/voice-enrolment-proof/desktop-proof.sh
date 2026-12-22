@@ -146,7 +146,17 @@ fi
 say "a virtual display and tauri-driver"
 start xvfb Xvfb "$DRIVE_DISPLAY" -screen 0 1440x900x24 -nolisten tcp
 export DISPLAY="$DRIVE_DISPLAY"
+# On a Wayland desktop the app would open its windows there, not on Xvfb.
+unset WAYLAND_DISPLAY XAUTHORITY EGL_PLATFORM
+export GDK_BACKEND=x11
 wait_for 20 "the display" "[ -e /tmp/.X11-unix/X${DRIVE_DISPLAY#:} ]"
+# The launcher step needs the focus, which only a window manager gives (as in
+# scripts/launcher-proof.sh): WINDOW_MANAGER, WINDOW_MANAGER_ARGS, WINDOW_MANAGER_LIBS.
+if [ -n "${WINDOW_MANAGER:-}" ]; then
+  # shellcheck disable=SC2086
+  LD_LIBRARY_PATH="${WINDOW_MANAGER_LIBS:-}" XDG_DATA_DIRS="${WINDOW_MANAGER_DATA:-/usr/share}:/usr/share" start window-manager "$WINDOW_MANAGER" ${WINDOW_MANAGER_ARGS:-}
+  sleep 2
+fi
 unset HEEM_CLIENT_FAKE HEEM_CLIENT_WALK
 # The audio comes from the person's own PipeWire session: its socket is found
 # through XDG_RUNTIME_DIR, which the app keeps.
