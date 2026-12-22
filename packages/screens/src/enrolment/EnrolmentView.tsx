@@ -241,14 +241,18 @@ export function EnrolmentView({
               </h3>
               <p className={textClass}>
                 {notAllowed
-                  ? "Heem is not allowed to use the microphone. Allow it in your phone’s settings, then come back."
-                  : "Plug one in, or choose another below."}
+                  ? phone
+                    ? "Heem is not allowed to use the microphone. Allow it in your phone’s settings, then come back."
+                    : "Heem is not allowed to use the microphone. Unlock the computer, or allow it in its settings, then try again."
+                  : phone
+                    ? "Plug one in, then try again."
+                    : "Plug one in, or choose another below."}
               </p>
             </>,
           )}
           {picker}
           {buttons(
-            notAllowed
+            notAllowed && phone
               ? [
                   {
                     key: "settings",
@@ -266,7 +270,7 @@ export function EnrolmentView({
                   {
                     key: "again",
                     label: "Try again",
-                    kind: phone ? "default" : "primary",
+                    kind: "primary",
                     onClick: actions.tryAgain,
                   },
                 ],
@@ -507,6 +511,7 @@ export function EnrolmentView({
           <SettingsGroup heading="Dangerous actions">
             <Row
               danger
+              wrapDescription
               leading={<Icon icon={Trash} />}
               title="Delete my voice"
               description={`${screen.assistantName} will no longer recognise you.`}

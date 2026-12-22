@@ -1,6 +1,6 @@
 // The voice enrolment screens of the board, drawn from sample screens (no hook,
 // no bridge). Open `enrolment.html?screen=5&app=phone&scheme=light`.
-// `screen` is 1 to 18, or 13a and 13b. `app` is phone or desktop.
+// `screen` is 1 to 18, or 3b, 4b, 13a and 13b. `app` is phone or desktop.
 
 import { HeemIconProvider } from "@heem/assets/icons";
 import {
@@ -17,6 +17,7 @@ import {
   type ClosedCards,
   type EnrolmentActions,
   EnrolmentCard,
+  EnrolmentNewWakeWordCard,
   type EnrolmentScreen,
   EnrolmentSetupStep,
   EnrolmentView,
@@ -80,6 +81,13 @@ function sampleScreen(id: string): EnrolmentScreen | undefined {
         kind: "microphone_failed",
         reason:
           app === "phone" ? "microphone_not_allowed" : "microphone_not_found",
+        assistantName: "Juno",
+      };
+    case "4b":
+      return {
+        kind: "microphone_failed",
+        reason:
+          app === "phone" ? "microphone_not_found" : "microphone_not_allowed",
         assistantName: "Juno",
       };
     case "5":
@@ -327,6 +335,24 @@ function Demo() {
           app={app}
           closedCards={closedCards}
           voiceRecorded={false}
+          onRecord={noop}
+        />
+      </div>
+    );
+    body =
+      app === "phone" ? (
+        <PhoneFrame>{card}</PhoneFrame>
+      ) : (
+        <DesktopFrame padded={false}>{card}</DesktopFrame>
+      );
+  } else if (screenId === "3b") {
+    const card = (
+      <div className="flex flex-1 flex-col items-center justify-start gap-4 pt-2">
+        <Character size={app === "phone" ? 80 : 130} />
+        <EnrolmentNewWakeWordCard
+          app={app}
+          closedCards={closedCards}
+          newWakeWords={[okayJuno]}
           onRecord={noop}
         />
       </div>
