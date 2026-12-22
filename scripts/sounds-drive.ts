@@ -24,7 +24,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import net from "node:net";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   type Analysis,
   analyse,
@@ -409,13 +409,39 @@ async function record(
     ],
     { stdio: "ignore" },
   );
-  await sleep(1000);
+  // A recorder that cannot start, or ends before it is stopped, fails the run
+  // at once: nothing is recorded, and waiting for its `close` would hang.
+  let stopping = false;
+  const died = new Promise<never>((_, reject) => {
+    recorder.on("error", (error) =>
+      reject(new Error(`parecord failed: ${error.message}`)),
+    );
+    recorder.on("exit", (code, signal) => {
+      if (!stopping)
+        reject(
+          new Error(
+            `parecord ended early (code ${code}, signal ${signal}) for ${name}`,
+          ),
+        );
+    });
+  });
+  died.catch(() => {});
   try {
-    await action();
-    await sleep(tail * 1000);
+    await Promise.race([
+      died,
+      (async () => {
+        await sleep(1000);
+        await action();
+        await sleep(tail * 1000);
+      })(),
+    ]);
   } finally {
-    recorder.kill("SIGINT");
-    await new Promise((resolve) => recorder.on("close", resolve));
+    stopping = true;
+    if (recorder.exitCode === null && recorder.signalCode === null) {
+      const ended = new Promise((resolve) => recorder.once("exit", resolve));
+      recorder.kill("SIGINT");
+      await ended;
+    }
   }
   const analysis = analyse(file, REFERENCES);
   const found = (kind: keyof typeof REFERENCES) => {
@@ -520,6 +546,47 @@ function sinkInputs(): string {
   return `sinks (id, name):\n${pactl("list", "short", "sinks")}\nstreams (id, sink id, client):\n${pactl("list", "short", "sink-inputs")}`;
 }
 
+/**
+ * Both output streams of the app (the reply's speaker and the own sounds') must
+ * sit on the proof sink, or a step that expects silence would pass on an app
+ * that plays somewhere else. Throws, so the run stops, when they do not.
+ */
+function assertAppStreamsOnProofSink() {
+  type Listed = {
+    index: number;
+    name?: string;
+    sink?: number;
+    properties?: Record<string, unknown>;
+  };
+  const pactl = (...args: string[]) =>
+    JSON.parse(
+      spawnSync("pactl", ["-f", "json", ...args], { encoding: "utf8" })
+        .stdout || "[]",
+    ) as Listed[];
+  const sink = pactl("list", "sinks").find((s) => s.name === SINK);
+  if (!sink) throw new Error(`the proof sink ${SINK} does not exist`);
+  const binary = basename(APP_BINARY);
+  const app = pactl("list", "sink-inputs").filter((input) => {
+    const p = input.properties ?? {};
+    return [p["application.process.binary"], p["application.name"]].some(
+      (name) => typeof name === "string" && name.includes(binary),
+    );
+  });
+  const where = app.map(
+    (input) =>
+      `${input.index}->${input.sink}${input.sink === sink.index ? "" : " (WRONG)"}`,
+  );
+  writeFileSync(
+    join(EVIDENCE, "app-streams-routing.txt"),
+    `proof sink ${SINK} is ${sink.index}; the app's streams: ${where.join(", ") || "none"}\n`,
+  );
+  if (app.length < 2 || app.some((input) => input.sink !== sink.index)) {
+    throw new Error(
+      `the app's two output streams are not both on ${SINK}: ${where.join(", ") || "none found"}`,
+    );
+  }
+}
+
 // ---- The walk
 
 async function main() {
@@ -582,6 +649,7 @@ async function main() {
     join(EVIDENCE, "sink-inputs-before.txt"),
     `default sink untouched; the app's streams:\n${sinkInputs()}\n`,
   );
+  assertAppStreamsOnProofSink();
 
   // 1. A notification, other sounds on (the default): one sound.
   const one = await record("1-notification", 5, async () => {
@@ -635,6 +703,10 @@ async function main() {
     silent(restarted),
     `${restarted.result}; deliveries the page saw again after the restart: ${resent}`,
   );
+
+  // The restarted app is a new process: its streams are checked again before
+  // the steps that expect silence.
+  assertAppStreamsOnProofSink();
 
   // 3. Other sounds off by its real switch: silence.
   await setSwitch("Other sounds", false);
