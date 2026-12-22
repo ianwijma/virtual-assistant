@@ -25,6 +25,7 @@ import {
   SettingsView,
   tauriListeningApi,
 } from "./settings";
+import { deviceForm } from "./setup/device-form";
 import { SetupScreen } from "./setup/SetupScreen";
 
 type Screen = "setup" | "main" | "settings";
@@ -314,6 +315,7 @@ export function App(props: { walk?: boolean }) {
             hideListening={phone}
             hideDesktopOnly={phone}
             showPhoneOnly={phone}
+            showVibration={phone && deviceForm() === "phone"}
           />
         </div>
       )}

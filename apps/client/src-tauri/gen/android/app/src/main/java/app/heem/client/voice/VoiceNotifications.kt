@@ -200,6 +200,9 @@ object VoiceNotifications {
       body: String,
       arrival: String,
     ) {
+      // Read now, on the relay's task, in order with the state changes: later
+      // on the main thread the conversation may have moved on.
+      val inConversation = conversationState != STATE_IDLE
       mainHandler.post {
         // The server sends a delivery again until it is confirmed: one posted
         // before, also before a restart or still in the shade, is only
@@ -207,7 +210,8 @@ object VoiceNotifications {
         val posted = wasShown(application, deliveryId) || isPosted(application, deliveryId)
         if (!posted) {
           val alerts = voiceAlertSettings()
-          if (!notify(application, notificationId, deliveryId, title, body, arrival, alerts.otherSounds)) {
+          val where = notify(application, notificationId, deliveryId, title, body, arrival, alerts.otherSounds)
+          if (where == null) {
             // The person switched notifications or this channel off: received,
             // not shown. It stays in the app's list and is not sent again. The
             // bridge sends no receipt for one the app's list could not take:
@@ -217,9 +221,11 @@ object VoiceNotifications {
             return@post
           }
           // Really posted for the first time, and not silent: the one place a
-          // notification vibrates.
-          val inConversation = conversationState != STATE_IDLE
-          if (arrival != ARRIVAL_SILENT &&
+          // notification vibrates by hand. When the person made the channel
+          // vibrate in Android's settings, and the post is not silent, Android
+          // vibrates: not twice, and not against their choice of channel.
+          val androidVibrates = !where.silent && channelVibrates(application, where.channel)
+          if (arrival != ARRIVAL_SILENT && !androidVibrates &&
             Vibration.shouldVibrate(alerts.vibration, VibrationMoment.NOTIFICATION, inConversation)
           ) {
             Vibration.vibrate(application, VibrationMoment.NOTIFICATION)
@@ -276,6 +282,12 @@ object VoiceNotifications {
     }
   }
 
+  // The voice service was torn down while the connection may stay up: no
+  // conversation is left for the next edge to start from.
+  fun serviceStopped() {
+    conversationState = STATE_IDLE
+  }
+
   // The assistant's state changed. Only idle to listening is the moment an
   // assistant starts to listen: in a call the state returns to listening after
   // every answer. Called on the relay's read task: nothing here blocks.
@@ -283,6 +295,9 @@ object VoiceNotifications {
     val before = conversationState
     conversationState = state
     if (before != STATE_IDLE || state != STATE_LISTENING) return
+    // Listening feedback only while the voice service runs: a conversation
+    // that the phone does not take part in gives no tone and no buzz.
+    if (VoiceService.active == null) return
     val alerts = voiceAlertSettings()
     if (Vibration.shouldVibrate(alerts.vibration, VibrationMoment.LISTENING, true)) {
       Vibration.vibrate(application, VibrationMoment.LISTENING)
@@ -349,8 +364,8 @@ object VoiceNotifications {
 
   // Silent notifications arrive quietly; one with a sound or spoken aloud arrives
   // audibly. Who speaks a spoken one is decision 1519: the phone only shows it.
-  // Returns whether it was posted: not when the person switched notifications,
-  // or this channel, off.
+  // Returns where it was posted, or null when it was not: the person switched
+  // notifications, or this channel, off.
   private fun notify(
     context: Context,
     notificationId: String,
@@ -359,13 +374,23 @@ object VoiceNotifications {
     body: String,
     arrival: String,
     otherSounds: Boolean,
-  ): Boolean {
-    // Sounds off in this device's settings: the silent channel, for all.
-    val channel =
-      if (arrival == ARRIVAL_SILENT || !otherSounds) CHANNEL_NOTIFICATIONS_SILENT
-      else CHANNEL_NOTIFICATIONS_SOUND
-    return post(context, notificationId, deliveryId, title, body, channel)
+  ): Posted? {
+    // Sounds off in this device's settings: the silent channel, for all. Such
+    // a notification is also posted silent, so a silent channel the person
+    // made alert in the system settings cannot sound (or vibrate) for it.
+    val quiet = arrival == ARRIVAL_SILENT || !otherSounds
+    val channel = if (quiet) CHANNEL_NOTIFICATIONS_SILENT else CHANNEL_NOTIFICATIONS_SOUND
+    if (!post(context, notificationId, deliveryId, title, body, channel, silent = quiet)) return null
+    return Posted(channel, quiet)
   }
+
+  // Where a notification was posted, and whether it was posted silent.
+  private class Posted(val channel: String, val silent: Boolean)
+
+  // Whether the channel, as the person has it now, vibrates by itself.
+  private fun channelVibrates(context: Context, channel: String): Boolean =
+    context.getSystemService(NotificationManager::class.java)
+      .getNotificationChannel(channel)?.shouldVibrate() == true
 
   // Posts or replaces the system notification. Returns whether it was posted:
   // not when the person switched notifications, or this channel, off.

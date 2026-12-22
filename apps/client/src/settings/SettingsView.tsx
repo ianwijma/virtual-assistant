@@ -66,8 +66,10 @@ export type SettingsViewProps = {
    * listening commands); the listening api is then never called.
    */
   hideListening?: boolean;
-  /** Show the "Opens on" and "Vibration" rows. The phone only; the desktop leaves them out. */
+  /** Show the "Opens on" row. The Android app only; the desktop leaves it out. */
   showPhoneOnly?: boolean;
+  /** Show the "Vibration" row. A phone only: not a tablet, not the desktop. */
+  showVibration?: boolean;
   /** Leave out settings for a desktop only (the phone has no launcher). */
   hideDesktopOnly?: boolean;
 };
@@ -94,9 +96,6 @@ const inertListeningApi: ListeningApi = {
 
 // The About page holds the long licence list: its code and data load when it opens.
 const AboutPage = lazy(() => import("./AboutPage"));
-
-/** The settings only the phone has. */
-const phoneOnlyKeys = ["opening_screen", "vibration"];
 
 const matches = (text: string, search: string) =>
   text.toLowerCase().includes(search.trim().toLowerCase());
@@ -126,6 +125,7 @@ export function SettingsView({
   initialGroupId,
   hideListening = false,
   showPhoneOnly = false,
+  showVibration = false,
   hideDesktopOnly = false,
 }: SettingsViewProps) {
   const settings = useSettingsDraft(store, initialDraft, active);
@@ -202,7 +202,8 @@ export function SettingsView({
     () =>
       settingDefinitions.filter(
         (definition) =>
-          (showPhoneOnly || !phoneOnlyKeys.includes(definition.setting_key)) &&
+          (showPhoneOnly || definition.setting_key !== "opening_screen") &&
+          (showVibration || definition.setting_key !== "vibration") &&
           !(
             hideDesktopOnly && definition.setting_key === "see_through_launcher"
           ) &&
@@ -210,7 +211,7 @@ export function SettingsView({
             matches(definition.label, search) ||
             matches(definition.description, search)),
       ),
-    [search, showPhoneOnly, hideDesktopOnly],
+    [search, showPhoneOnly, showVibration, hideDesktopOnly],
   );
   // Voice holds the listening page and About the licences; a search does not
   // look through either.

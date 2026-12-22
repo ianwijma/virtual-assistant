@@ -207,7 +207,10 @@ class VoiceService : Service() {
     destroyed = true
     running = false
     // A newer instance may already be the active one.
-    if (active === this) active = null
+    if (active === this) {
+      active = null
+      VoiceNotifications.serviceStopped()
+    }
     // Bound to the run this service served, never to a newer one. One
     // retired for the end of a run is not a failure of the next run.
     endedWhileServing()
