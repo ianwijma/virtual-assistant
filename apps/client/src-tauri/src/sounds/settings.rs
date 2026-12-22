@@ -29,8 +29,17 @@ impl Default for AlertSettings {
     }
 }
 
+/// The settings of this device (the one signed in), from the device store.
+/// The defaults while no device is signed in.
+pub fn own_alert_settings(store: &DeviceStore) -> AlertSettings {
+    match store.signed_in_generation() {
+        Ok(Some(signed_in)) => alert_settings(store, &signed_in.device.0),
+        _ => AlertSettings::default(),
+    }
+}
+
 /// The settings of the device `device_id`, from the device store.
-pub fn alert_settings(store: &DeviceStore, device_id: &str) -> AlertSettings {
+fn alert_settings(store: &DeviceStore, device_id: &str) -> AlertSettings {
     store.setting_values().map_or_else(
         |_| AlertSettings::default(),
         |values| alert_settings_from(&values, device_id),

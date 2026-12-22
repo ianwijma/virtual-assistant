@@ -2,10 +2,11 @@
 //! second speaker (`voice::OwnSoundSender`).
 
 use std::io::Cursor;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
+use heem_protocol::Envelope;
 use heem_protocol::notifications::Arrival;
-use heem_protocol::voice::DeviceState;
+use heem_protocol::voice::{DeviceState, VoiceState};
 use heem_voice::audio::{f32_to_i16, i16_to_f32, resample};
 
 use super::listening_edge::ListeningEdge;
@@ -68,6 +69,15 @@ impl Sounds {
         }
     }
 
+    /// Any text message of the server; only a `voice.state` is used.
+    pub fn on_server_text(&self, text: &str) {
+        if let Ok(envelope) = Envelope::from_json(text)
+            && let Some(Ok(VoiceState { state, muted, .. })) = envelope.decode::<VoiceState>()
+        {
+            self.voice_state(state, muted);
+        }
+    }
+
     /// The connection's session ended.
     pub fn session_ended(&self) {
         self.edge
@@ -79,8 +89,11 @@ impl Sounds {
 
 /// The page's first delivery of a notification asks for its sound.
 #[tauri::command]
-pub fn notification_sound(arrival: Arrival, sounds: tauri::State<'_, Sounds>) {
-    sounds.notification(arrival);
+pub fn notification_sound(arrival: Arrival, app: tauri::AppHandle) {
+    // Without the state (the sounds could not be set up) nothing plays.
+    if let Some(sounds) = tauri::Manager::try_state::<Arc<Sounds>>(&app) {
+        sounds.notification(arrival);
+    }
 }
 
 /// A 16-bit WAV as mono samples at the speaker's rate.

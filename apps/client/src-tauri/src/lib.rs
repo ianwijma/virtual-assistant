@@ -46,6 +46,8 @@ mod windows;
 
 use std::error::Error;
 use std::path::Path;
+#[cfg(desktop)]
+use std::sync::OnceLock;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 #[cfg(debug_assertions)]
@@ -175,6 +177,12 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     // no speaker it runs without voice.
     #[cfg(desktop)]
     let (taps, voice) = desktop_voice_taps();
+    // The app's own sounds hear the server's `voice.state` and the end of a
+    // session through the same taps; they are set up once the store exists.
+    #[cfg(desktop)]
+    let sounds_slot: Arc<OnceLock<Arc<sounds::Sounds>>> = Arc::default();
+    #[cfg(desktop)]
+    let taps = feed_sounds(taps, sounds_slot.clone());
     #[cfg(target_os = "android")]
     let taps = android_voice_taps();
     #[cfg(all(not(desktop), not(target_os = "android")))]
@@ -198,11 +206,36 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         // What is copied is kept in the history while a person is signed in.
         clipboard_watch::start(store.clone(), copy.connection());
     }
-    #[cfg(not(desktop))]
+    // Kotlin reads this device's alert settings from the same store.
+    #[cfg(target_os = "android")]
+    heem_bridge::android_voice::set_alert_settings_source(move || {
+        let settings = sounds::own_alert_settings(&store);
+        heem_bridge::android_voice::AlertSettings {
+            conversation_sounds: settings.conversation_sounds,
+            other_sounds: settings.other_sounds,
+            vibration: settings.vibration,
+        }
+    });
+    #[cfg(all(not(desktop), not(target_os = "android")))]
     drop(store);
     let core = Arc::new(core);
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
+        // The own sounds play on the voice's second speaker. Settings are
+        // read from the device store each time a sound is due.
+        let own_sounds = listening.own_sounds();
+        let settings_store = store.clone();
+        match sounds::Sounds::new(
+            move |kind, samples| own_sounds.play(kind, samples),
+            move || sounds::own_alert_settings(&settings_store),
+        ) {
+            Ok(sounds) => {
+                let sounds = Arc::new(sounds);
+                app.manage(sounds.clone());
+                let _ = sounds_slot.set(sounds);
+            }
+            Err(error) => eprintln!("heem: running without own sounds: {error}"),
+        }
         // The microphone starts closed. The listening setting opens it while
         // the computer is unlocked, and the control that holds the switch is
         // kept in the app's state.
@@ -344,6 +377,32 @@ fn android_voice_taps() -> VoiceTaps {
     }
 }
 
+/// The voice's taps, which also tell the own sounds (once they exist) about
+/// each `voice.state` and the end of a session.
+#[cfg(desktop)]
+fn feed_sounds(mut taps: VoiceTaps, slot: Arc<OnceLock<Arc<sounds::Sounds>>>) -> VoiceTaps {
+    if let Some(text) = taps.text.take() {
+        let slot = slot.clone();
+        taps.text = Some(Box::new(move |message, stored| {
+            text(message, stored);
+            if let Some(sounds) = slot.get() {
+                sounds.on_server_text(message);
+            }
+        }));
+    }
+    if let Some(session) = taps.session.take() {
+        taps.session = Some(Box::new(move |event| {
+            if matches!(event, SessionEvent::Ended(_))
+                && let Some(sounds) = slot.get()
+            {
+                sounds.session_ended();
+            }
+            session(event);
+        }));
+    }
+    taps
+}
+
 /// The desktop's voice and what the relay hands to it. None when the speaker
 /// cannot be opened: the app then runs without voice.
 #[cfg(desktop)]
@@ -380,6 +439,15 @@ fn desktop_voice_taps() -> (
         speaker,
         voice::EchoCancelling::On,
     );
+    // The app's own sounds have a second speaker, so they never touch the
+    // reply's. Without it they are ignored.
+    let voice = match DeviceSoundOut::new() {
+        Ok(second) => voice.with_own_sounds(Arc::new(second)),
+        Err(error) => {
+            eprintln!("heem: running without own sounds: {error}");
+            voice
+        }
+    };
     (
         taps,
         Some((voice.with_capture_generation(capture_generation), listening)),
@@ -653,6 +721,7 @@ pub fn run() {
         listening::commands::listening_setting,
         listening::commands::listening_set_always,
         listening::commands::listening_set_push_to_talk_keys,
+        sounds::player::notification_sound,
         enrolment::enrolment_recorder_start,
         enrolment::enrolment_recorder_pause,
         enrolment::enrolment_recorder_cancel,
