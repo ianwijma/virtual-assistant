@@ -5,7 +5,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { openBridge } from "./bridge";
 import { watchAssignedAssistant } from "./chat/conversation";
 import { devNotificationFeed } from "./devFeed";
-import { tauriEnrolmentRecorder } from "./enrolment/tauriEnrolment";
+import {
+  openAppSettings,
+  tauriEnrolmentRecorder,
+} from "./enrolment/tauriEnrolment";
 import { onLauncherCommand } from "./launcher/launcherHost";
 import { createNotificationHub } from "./notificationHub";
 import { NotificationCards, useNotificationCards } from "./notifications";
@@ -301,6 +304,7 @@ export function App(props: { walk?: boolean }) {
             bridge={notificationHub.bridge}
             startArea={areaAtStart}
             onOpenSettings={openSettings}
+            enrolmentApp={phone ? "phone" : "desktop"}
             onOpenYourVoice={() => {
               setYourVoiceRequest((count) => count + 1);
               openSettings();
@@ -332,6 +336,7 @@ export function App(props: { walk?: boolean }) {
               recorder: enrolmentRecorder,
               app: phone ? "phone" : "desktop",
               connected: signedIn,
+              onOpenSystemSettings: phone ? openAppSettings : undefined,
             }}
             hideDesktopOnly={phone}
             showOpeningScreen={phone}
