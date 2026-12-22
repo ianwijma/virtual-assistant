@@ -903,6 +903,9 @@ impl RelayCore {
                             state.signed_in = true;
                             state.retry_url = Some(url.to_owned());
                             state.was_signed_in = true;
+                            // A welcome or grant may be for another server or
+                            // person: the server sends the state again.
+                            state.enrolment = None;
                         }
                         first
                     };
@@ -949,14 +952,29 @@ impl RelayCore {
                         state.ui_ids.remove(&wire)
                     };
                 }
-                let _ = ui.forward(&envelope);
-                if let Some(Ok(state)) = envelope.decode::<EnrolmentState>() {
-                    // Keep it for the UI to read, and say it changed.
-                    let id = {
+                let enrolment_changed =
+                    if let Some(Ok(enrolment)) = envelope.decode::<EnrolmentState>() {
+                        // Store it before the UI hears of it. A frame of a connection
+                        // that is no longer the open one, or from before a sign-out,
+                        // is dropped.
                         let mut guard = lock(&self.state);
-                        guard.enrolment = Some(state);
-                        guard.wire_ids.next()
+                        let current = guard.attempt == attempt
+                            && guard.sign_in_generation == sync_run.generation
+                            && guard
+                                .ready
+                                .as_ref()
+                                .is_some_and(|ready| Arc::ptr_eq(ready, &connection));
+                        if !current {
+                            return;
+                        }
+                        guard.enrolment = Some(enrolment);
+                        true
+                    } else {
+                        false
                     };
+                let _ = ui.forward(&envelope);
+                if enrolment_changed {
+                    let id = lock(&self.state).wire_ids.next();
                     if let Ok(changed) = Envelope::new(id, &DeviceEnrolmentChanged {}) {
                         let _ = ui.forward(&changed);
                     }
@@ -1496,6 +1514,82 @@ mod tests {
         let last = got[3].decode::<DeviceEnrolment>().unwrap().unwrap();
         assert_eq!(got[3].re, Some(MessageId(8)));
         assert_eq!(last.state.unwrap().parts.len(), 0);
+    }
+
+    #[test]
+    fn a_late_enrolment_state_after_sign_out_is_dropped() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                bridge
+                    .send(r#"{"type":"session.forget_sign_in","id":3,"body":{}}"#)
+                    .await
+                    .unwrap();
+                wait_until(|| got.lock().unwrap().len() == 1).await;
+                for frame in [
+                    r#"{"type":"enrolment.state","id":1,"body":{"parts":[]}}"#,
+                    r#"{"type":"health.pong","id":2,"body":{}}"#,
+                ] {
+                    server.send(Frame::Text(frame.to_owned())).unwrap();
+                }
+                // The pong comes after the state, so the state was handled.
+                wait_until(|| got.lock().unwrap().len() == 2).await;
+                bridge
+                    .send(r#"{"type":"device_copy.enrolment_read","id":8,"body":{}}"#)
+                    .await
+                    .unwrap();
+                wait_until(|| got.lock().unwrap().len() == 3).await;
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+
+        let got = got.lock().unwrap();
+        assert!(got[1].is::<Pong>());
+        let read = got[2].decode::<DeviceEnrolment>().unwrap().unwrap();
+        assert!(read.state.is_none());
+    }
+
+    #[test]
+    fn a_welcome_without_a_replacement_state_clears_the_kept_one() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+        let welcome = r#"{"type":"session.welcome","id":1,"body":{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h","device":"d1"}}"#;
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                server.send(Frame::Text(welcome.to_owned())).unwrap();
+                server
+                    .send(Frame::Text(
+                        r#"{"type":"enrolment.state","id":2,"body":{"parts":[]}}"#.to_owned(),
+                    ))
+                    .unwrap();
+                // Welcome, state, changed.
+                wait_until(|| got.lock().unwrap().len() == 3).await;
+                // Another welcome, as a household device gets: no state follows.
+                server.send(Frame::Text(welcome.to_owned())).unwrap();
+                wait_until(|| got.lock().unwrap().len() == 4).await;
+                bridge
+                    .send(r#"{"type":"device_copy.enrolment_read","id":8,"body":{}}"#)
+                    .await
+                    .unwrap();
+                wait_until(|| got.lock().unwrap().len() == 5).await;
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+
+        let got = got.lock().unwrap();
+        let read = got[4].decode::<DeviceEnrolment>().unwrap().unwrap();
+        assert!(read.state.is_none());
     }
 
     #[test]
