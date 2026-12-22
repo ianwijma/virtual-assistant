@@ -1515,3 +1515,89 @@ fn held_while_thinking_a_tap_leaves_the_request_and_words_replace_it() {
     assert_eq!(tap.count(&LoopOutput::StopSpeech), 1);
     assert_eq!(replaced.count(&LoopOutput::StopSpeech), 1);
 }
+
+/// A voice that never makes a sound, so an answer that was asked for stays Thinking.
+struct VoiceThatNeverSpeaks;
+
+#[async_trait::async_trait]
+impl TextToSpeech for VoiceThatNeverSpeaks {
+    async fn speak(
+        &self,
+        _voice: Voice,
+        _clauses: Stream<'static, Clause>,
+    ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+        Ok(boxed(futures::stream::pending()))
+    }
+}
+
+#[test]
+fn words_of_a_hold_replace_an_answer_that_has_not_sounded_yet() {
+    let hold = HeardScript {
+        steps: vec![(1, vec![interim("actually")])],
+        at_end: vec![end_of_turn("actually")],
+    };
+    let mut inputs = repeat(3, loud);
+    inputs.push(pressed());
+    inputs.extend(repeat(2, loud));
+    inputs.extend([released(), LoopInput::Closed]);
+    let run = run_checked(
+        Arc::new(ScriptedStt {
+            scripts: Mutex::new(vec![hello_after_three_frames(), hold].into()),
+        }),
+        Arc::new(VoiceThatNeverSpeaks),
+        vec!["One two."],
+        inputs,
+        Arc::new(KeyCheck::default()),
+    );
+
+    assert_eq!(run.requests, ["hello", "actually"]);
+    // The first answer ended once, before the second was asked for.
+    assert_eq!(run.calls[..3], ["answer", "finish", "answer"]);
+    assert_eq!(
+        run.outcomes[0],
+        AnswerOutcome::Interrupted {
+            heard_text: String::new()
+        }
+    );
+    assert_eq!(run.count(&LoopOutput::StopSpeech), 0);
+}
+
+#[test]
+fn a_reply_that_ends_during_a_hold_leaves_the_hold_listening() {
+    let hold = HeardScript {
+        // The last sound of the reply comes through after the reply is over.
+        steps: vec![(2, vec![end_of_turn("Three four")])],
+        at_end: vec![end_of_turn("and tomorrow")],
+    };
+    let mut inputs = repeat(3, loud);
+    inputs.push(pressed());
+    inputs.extend(repeat(1, loud));
+    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.extend(repeat(2, loud));
+    inputs.extend([released(), LoopInput::Closed]);
+    let (run, log) = run_with_key(
+        vec![hello_after_three_frames(), HeardScript::default(), hold],
+        inputs,
+    );
+
+    assert_eq!(
+        run.outcomes[0],
+        AnswerOutcome::Completed {
+            answer_text: "One two. Three four.".into()
+        }
+    );
+    assert_eq!(run.count(&LoopOutput::StopSpeech), 0);
+    assert_eq!(run.requests, ["hello", "and tomorrow"]);
+    // The device listens from the reply's end on, not only once the request is checked.
+    assert_eq!(
+        log,
+        [
+            "check:hello",
+            "pressed",
+            "listening(false)",
+            "listening(false)",
+            "check:and tomorrow",
+            "ended(false)"
+        ]
+    );
+}
