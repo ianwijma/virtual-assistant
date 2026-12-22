@@ -413,6 +413,7 @@ async fn fresh_capture(
 
 /// A run ended (`change` is Some): a fresh capture, open again only for
 /// listening.
+#[allow(clippy::too_many_arguments)] // the capture's parts, the speech and the recovery
 async fn after_run(
     change: Option<MicrophoneWanted>,
     listening_on: bool,
