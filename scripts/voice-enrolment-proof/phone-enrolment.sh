@@ -199,24 +199,24 @@ voice_enrolment() {
     press "Keep recording"
     sleep 2
     # The card list opens from four cards on, and a card stays 8 s.
+    local senders=()
     for _ in 1 2 3 4; do curl -s -X POST "http://127.0.0.1:$STUB_PORT/arm" >/dev/null || true; done
     for i in 1 2 3 4; do
       (cd "$REPO" && bun scripts/proof-second-device.ts "$HTTPS_PORT" "$ADMIN_FILE" notify "send me notification $i" >>"$EVIDENCE/second-device-notify.txt" 2>&1 || true) &
+      senders+=("$!")
       sleep 0.7
     done
     TAP_WAIT=30 tap_text "Show all notifications" any || true
     leave_sheet "the notification card list" leave-cards-sheet
     press Stop
-    if wait_for 20 "the open card list" 'has_text "Show less" any'; then
-      sleep 1
-      pic leave-cards-after-stop
-      clause "leave: Stop ends the recording and opens the card list" "$([ -z "$(caption_now)" ] && echo ok || echo "failed (the take still shows)")"
-    else
-      pic leave-cards-after-stop
-      clause "leave: Stop ends the recording and opens the card list" failed
-    fi
-    wait
-    adb shell input keyevent 4 # close the list
+    sleep 1
+    pic leave-cards-after-stop # at once: the cards go by themselves after 8 s
+    ui_dump && cp "$UI_XML" "$EVIDENCE/ui-leave-cards-after-stop.xml"
+    clause "leave: Stop opens the card list" "$(grep -q 'text="Show less"' "$EVIDENCE/ui-leave-cards-after-stop.xml" && echo ok || echo "failed (no open list: see phone-leave-cards-after-stop)")"
+    sleep 2
+    clause "leave: Stop ends the recording" "$(! has_text "Stop recording?" any && [ -z "$(caption_now)" ] && echo ok || echo "failed (the take still shows)")"
+    wait "${senders[@]}" 2>/dev/null || true
+    adb shell input keyevent 4 # close the list, when it is open
     sleep 10 # the cards go by themselves
   else
     clause "leave: a recording to leave" failed
