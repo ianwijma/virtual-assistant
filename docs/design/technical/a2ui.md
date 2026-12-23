@@ -365,17 +365,18 @@ first release. Each has a spoken form.
   player are designed:** a row and an opened sheet each, drawn and approved
   in [components](../visual/components.md#email-card). The media player can
   hold several items in a row, such as the tracks of an album. Previous and
-  Next move between them. A video can have a next one, like music. The
-  media source gives the player its items.
+  Next move between them. A video can have a next one, like music. A
+  YouTube video is the exception: one card holds one. The media source
+  gives the player its items.
 - **The media player always starts by itself** when its card appears.
 - **Music from a self-hosted source goes on when the person leaves
   Chat,** while the app runs. YouTube always stops.
 - **Outside Chat a small playing row stands for the player** of a
   self-hosted source. It is built in the package Cards an assistant
   composes. See [media player](../visual/components.md#media-player).
-- Reading: the row appears when music plays, stays while it is paused so
-  that it can go on, and leaves when the last track has ended or the
-  player is closed.
+- **The row appears when music plays** and stays while it is paused, so
+  that it can go on. It leaves when the last track has ended, and 10
+  minutes after a pause. The card in Chat stays and can play again.
 - **The media player's music comes from self-hosted media servers and
   YouTube** (decisions 1207, 1208 and 1522 to 1526). The player's front
   end is built in the package Cards an assistant composes. The backend
@@ -445,6 +446,18 @@ first release. Each has a spoken form.
   answer to the assistant is pressed. The card is switched off and the
   assistant's reply follows. Other buttons, such as a media control, Copy
   code, Open in mail or a timer's pause, do not switch a card off.
+- **A timer, alarm, reminder, checklist or note stays in use in an
+  answered card,** because its buttons act on the real one. The rest of
+  the card is switched off.
+- **When the server gives no result after an answer was sent,** the card
+  says "No reply from home yet." and offers Try again, which sends exactly
+  the same answer. The fields stay locked, as the first answer may have
+  arrived.
+- **An assistant without the email module may read the one email whose
+  card the person uses** to have it summarised, to reply or to ask a
+  question. The person hands it over by pressing the button. It cannot
+  open any other email, and it cannot send a reply, as that takes the
+  email module.
 
 ## Open questions
 
@@ -467,7 +480,3 @@ first release. Each has a spoken form.
   player card and the email card stay allowed: an assistant gives them
   only an id, never an address. For a YouTube item, Heem itself makes the
   address of YouTube's player from the video's id.
-- When is the small playing row outside Chat shown (decision 2057)?
-  Reading: the row appears when music plays, stays while it is paused so
-  that it can go on, and leaves when the last track has ended or the
-  player is closed.

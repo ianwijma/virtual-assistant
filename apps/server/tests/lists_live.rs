@@ -104,6 +104,7 @@ async fn a_tool_added_item_reaches_a_connected_device_and_its_offline_tick_is_ke
 
     // The assistant's tool adds eggs, on device a's request.
     a.send(&Typed {
+        about_email: None,
         assistant: assistant.id.clone(),
         text: "Add eggs to the shopping list".to_string(),
     })
