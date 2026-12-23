@@ -104,7 +104,12 @@ fn world_with(ai: Arc<dyn EmailAi>) -> World {
         NotificationService::new(
             database.clone(),
             clock.clone(),
-            Arc::new(MemoryDirectory::new()),
+            Arc::new(MemoryDirectory::new().add_device(
+                DeviceId("kitchen".into()),
+                "Kitchen",
+                None,
+                false,
+            )),
             Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
             Arc::new(NoDevices),
         )
@@ -538,6 +543,56 @@ async fn the_owner_gets_the_login_code_by_the_emails_id() {
     assert_eq!(got.body["email"]["message_id_header"], "1@example.com");
     let code = world.send(&bob, EmailLoginCodeGet { email }).await;
     assert_eq!(code.body["login_code"], "482913");
+}
+
+/// Whether this asker gets the email, and its code, by its id.
+async fn gets(world: &mut World, asker: &Actor, email_id: &str) -> (bool, bool) {
+    let email = EmailReference::Email {
+        email_id: email_id.into(),
+    };
+    let got = world
+        .send(
+            asker,
+            EmailGet {
+                email: email.clone(),
+            },
+        )
+        .await;
+    let code = world.send(asker, EmailLoginCodeGet { email }).await;
+    (
+        !got.body["email"].is_null(),
+        !code.body["login_code"].is_null(),
+    )
+}
+
+#[tokio::test]
+async fn a_household_device_gets_no_email_and_no_code() {
+    let (mut world, email_id) = bobs_email_with_a_code().await;
+    let (commands, replies) = unbounded_channel();
+    let connection = world.registry.register(commands);
+    world
+        .registry
+        .set_device(connection, DeviceId("kitchen".into()));
+    world.replies = replies;
+    // Even when the person at it is known to be the mailbox's owner.
+    let at_the_kitchen = Actor {
+        device: DeviceId("kitchen".into()),
+        ..actor("bob", Role::Member)
+    };
+    assert_eq!(
+        gets(&mut world, &at_the_kitchen, &email_id).await,
+        (false, false)
+    );
+}
+
+#[tokio::test]
+async fn an_email_past_its_kept_period_is_gone_before_it_is_removed() {
+    let (mut world, email_id) = bobs_email_with_a_code().await;
+    let bob = actor("bob", Role::Member);
+    assert_eq!(gets(&mut world, &bob, &email_id).await, (true, true));
+    // The mailbox keeps a week. The watch has not removed anything.
+    world.clock.advance(8 * 86_400_000);
+    assert_eq!(gets(&mut world, &bob, &email_id).await, (false, false));
 }
 
 #[tokio::test]

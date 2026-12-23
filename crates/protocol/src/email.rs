@@ -227,8 +227,9 @@ impl Message for EmailGet {
     const TYPE: &'static str = "email.get";
 }
 
-/// An email, as a device shows it and starts a reply to it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+/// An email, as a device shows it and starts a reply to it. Its debug form
+/// leaves out its text and ids, so they are never logged.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct EmailDetails {
     /// The email's opaque id. A reply names it.
     pub email_id: String,
@@ -251,6 +252,17 @@ pub struct EmailDetails {
     /// Whether a login code was found in it. The code is asked with
     /// `email.login_code.get`.
     pub has_login_code: bool,
+}
+
+impl std::fmt::Debug for EmailDetails {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("EmailDetails")
+            .field("sent_at", &self.sent_at)
+            .field("attachment_count", &self.attachment_count)
+            .field("has_login_code", &self.has_login_code)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Server to device: the email, or none when it is gone or not the person's.

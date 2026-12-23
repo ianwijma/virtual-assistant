@@ -197,10 +197,7 @@ impl EmailService {
                 let Some(message) = self.decode::<EmailLoginCodeGet>(envelope) else {
                     return Ok(true);
                 };
-                let login_code = match &actor.person {
-                    Some(person) => self.login_code(person, &message.email),
-                    None => None,
-                };
+                let login_code = self.login_code(actor, &message.email);
                 self.reply(
                     actor,
                     envelope.id,
@@ -215,10 +212,8 @@ impl EmailService {
                 let Some(message) = self.decode::<EmailGet>(envelope) else {
                     return Ok(true);
                 };
-                let email = actor
-                    .person
-                    .as_ref()
-                    .and_then(|person| self.email_for_person(person, &message.email))
+                let email = self
+                    .email_for_actor(actor, &message.email)
                     .map(|email| EmailDetails {
                         has_login_code: email.login_code.is_some(),
                         message_id_header: email.message_id_header,

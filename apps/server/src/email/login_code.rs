@@ -1,7 +1,7 @@
 //! Finding the login code in the text of an email.
 
+use heem_core::ports::permission::Actor;
 use heem_protocol::email::EmailReference;
-use heem_protocol::ids::PersonId;
 
 use super::store::EmailForDevice;
 use super::{CodeCheck, EmailService};
@@ -262,14 +262,20 @@ fn looks_like_code(word: &str) -> bool {
 }
 
 impl EmailService {
-    /// The email a device named, when this person may open it: the owner of
-    /// its mailbox, or anyone of the household for a household's.
-    pub(super) fn email_for_person(
+    /// The email a device named, when the device and its person may open it.
+    /// The person is the owner of its mailbox, or anyone of the household for
+    /// a household's. A device that keeps to the least level opens none, and
+    /// an email past its kept period is gone.
+    pub(super) fn email_for_actor(
         &self,
-        person: &PersonId,
+        actor: &Actor,
         reference: &EmailReference,
     ) -> Option<EmailForDevice> {
-        match self.store.email_for_device(reference) {
+        let person = actor.person.as_ref()?;
+        if self.notifications.keeps_to_least(&actor.device) {
+            return None;
+        }
+        match self.store.email_for_device(reference, self.clock.now()) {
             Ok(found) => found.filter(|email| email.is_for(person)),
             Err(error) => {
                 tracing::warn!("cannot read an email: {error:?}");
@@ -278,10 +284,10 @@ impl EmailService {
         }
     }
 
-    /// The login code in an email, as found when the email arrived. Only the
-    /// person who may open the email gets it. A lookup only: no AI is asked.
-    pub fn login_code(&self, person: &PersonId, reference: &EmailReference) -> Option<String> {
-        self.email_for_person(person, reference)?.login_code
+    /// The login code in an email, as found when the email arrived. Only who
+    /// may open the email gets it. A lookup only: no AI is asked.
+    pub fn login_code(&self, actor: &Actor, reference: &EmailReference) -> Option<String> {
+        self.email_for_actor(actor, reference)?.login_code
     }
 
     /// The login code in an email's subject and text: the pattern first, then

@@ -473,11 +473,13 @@ impl EmailStore {
         Ok(())
     }
 
-    /// The email a device named, with whose mailbox it came to. Whether the
-    /// person may open it is for the caller to check, with `is_for`.
+    /// The email a device named, with whose mailbox it came to. None past its
+    /// kept period, also before the watch has removed it. Whether the person
+    /// may open it is for the caller to check, with `is_for`.
     pub fn email_for_device(
         &self,
         reference: &EmailReference,
+        now: Timestamp,
     ) -> Result<Option<EmailForDevice>, PortError> {
         let (column, id) = match reference {
             EmailReference::Notification { notification_id } => {
@@ -494,9 +496,10 @@ impl EmailStore {
                          c.login_code, e.message_id_header \
                          FROM emails e JOIN email_mailboxes m ON m.mailbox_id = e.mailbox_id \
                          LEFT JOIN email_login_codes c ON c.email_id = e.email_id \
-                         WHERE e.{column} = ?1"
+                         WHERE e.{column} = ?1 \
+                         AND e.received_at >= ?2 - 86400000 * m.kept_for_days"
                     ),
-                    [id],
+                    params![id, now.0],
                     |row| {
                         Ok(EmailForDevice {
                             owner: row.get::<_, Option<String>>(0)?.map(PersonId),
