@@ -40,11 +40,14 @@ pub struct RequestScreen {
     pub rounds_needed: u32,
     /// When it was shown, on the clock that times the request.
     pub shown_monotonic_ms: u64,
+    /// When the turn that showed it started, which tells its request.
+    pub turn_monotonic_ms: u64,
 }
 
 /// Who knows the cards shown in the requests.
 pub trait RequestScreens: Send + Sync {
-    /// The cards shown on a device between two times, taken once.
+    /// The cards of the turns that started on a device between two times, taken
+    /// once. One request's assistant is asked and answers between them.
     fn take(&self, device: &DeviceId, from_ms: u64, to_ms: u64) -> Vec<RequestScreen>;
 }
 
@@ -102,10 +105,16 @@ impl VoiceTimelines {
             .and_then(|origin| origin.person.as_ref())
             .map(|person| person.0.as_str());
         let first_ms = timeline.first_monotonic_ms();
-        let shown = match (&self.screens, &self.origin, first_ms) {
-            (Some(screens), Some(origin), Some(first)) => {
+        // A request whose assistant was not asked showed nothing. Its turn
+        // started after it was asked, and before the request ended.
+        let asked = timeline
+            .marks
+            .iter()
+            .find(|mark| mark.step == TimelineStep::AssistantAsked);
+        let shown = match (&self.screens, &self.origin, first_ms, asked) {
+            (Some(screens), Some(origin), Some(first), Some(asked)) => {
                 let lasted = timeline.marks.last().map_or(0, |mark| mark.at_ms);
-                screens.take(&origin.device, first, first + lasted)
+                screens.take(&origin.device, first + asked.at_ms, first + lasted)
             }
             _ => Vec::new(),
         };

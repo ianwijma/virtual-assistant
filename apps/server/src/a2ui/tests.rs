@@ -12,12 +12,14 @@ use super::CardService;
 use super::catalogue::{BASIC_CATALOGUE, CARDS_CATALOGUE, Catalogues, example_text};
 use super::draft::{CardDraft, CardMistake, CheckedCard};
 use super::open_cards::ShownCard;
+use super::request_cards::RequestCards;
 use super::type_check::KNOWN_KEYWORDS;
 use crate::connection::Registry;
 use crate::conversation::store::{ConversationStore, NewEntry};
 use crate::conversation::{ToolInputWatcher, WatchedTurn};
 use crate::db::Database;
 use crate::identity::SystemClock;
+use crate::voice::RequestScreen;
 
 fn catalogues() -> Arc<Catalogues> {
     Arc::new(Catalogues::load().expect("both catalogue files load"))
@@ -451,6 +453,28 @@ fn a_bound_value_counts_by_its_size_for_every_draw() {
     );
     let mistake = whole(&catalogues, &text).expect_err("refused");
     assert!(mistake.message.contains("too many"), "{}", mistake.message);
+}
+
+#[test]
+fn a_timeline_that_is_saved_late_still_has_its_cards() {
+    let cards = RequestCards::default();
+    let device = DeviceId("device".to_string());
+    for turn_ms in [10, 200] {
+        cards.add(
+            &device,
+            RequestScreen {
+                rounds_needed: 1,
+                shown_monotonic_ms: turn_ms + 5,
+                turn_monotonic_ms: turn_ms,
+            },
+        );
+    }
+    // The later request is saved first.
+    let later = cards.take(&device, 150, 300);
+    let earlier = cards.take(&device, 0, 100);
+    assert_eq!(later.len(), 1);
+    assert_eq!(earlier.len(), 1);
+    assert_eq!(earlier[0].turn_monotonic_ms, 10);
 }
 
 /// The gateway refuses a card that uses addresses in a marked turn, so what is

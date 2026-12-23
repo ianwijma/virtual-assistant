@@ -676,6 +676,15 @@ impl Conversations {
             let mut outside: Vec<(usize, Option<String>)> = Vec::new();
             for running_call in running {
                 let outcome = finished(running_call.state).await;
+                if matches!(
+                    outcome,
+                    ToolOutcome::Failed { .. } | ToolOutcome::Refused { .. }
+                ) && let Some(watched) = &watched
+                {
+                    watched
+                        .watcher
+                        .call_failed(&watched.turn_id, &running_call.call.name);
+                }
                 let result = match &outcome {
                     ToolOutcome::NeedsApproval {
                         kind,

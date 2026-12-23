@@ -111,6 +111,9 @@ pub trait ToolInputWatcher: Send + Sync {
     /// calls of one reply of the model.
     fn piece(&self, turn_id: &str, call_index: u32, tool_name: &str, piece: &str);
 
+    /// A call came back without doing its work: refused, or failed.
+    fn call_failed(&self, turn_id: &str, tool_name: &str);
+
     /// The turn ended, however it ended.
     fn turn_ended(&self, turn_id: &str);
 }

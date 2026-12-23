@@ -510,6 +510,7 @@ async fn a_voice_request_with_a_card_has_its_row() {
     };
     let mut timeline = RequestTimeline::new();
     timeline.push(TimelineStep::SpeechStarted, state.clock.monotonic_ms());
+    timeline.push(TimelineStep::AssistantAsked, state.clock.monotonic_ms());
 
     let mut spoken = state
         .conversations

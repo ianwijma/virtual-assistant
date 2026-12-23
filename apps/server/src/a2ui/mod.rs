@@ -47,8 +47,10 @@ struct RunningTurn {
     turn: WatchedTurn,
     /// By the index of the call that writes each.
     drafts: BTreeMap<u32, CardDraft>,
-    /// How often the card being written was wrong so far.
+    /// How often the card being written was wrong or refused so far.
     mistakes: u32,
+    /// When it started, on the clock that times requests.
+    started_monotonic_ms: u64,
 }
 
 /// The running turns, by their ids.
@@ -203,12 +205,9 @@ impl CardService {
         };
         let draft = self.take_draft(&turn.turn_id, screen_text);
         let card_id = draft.card_id().clone();
-        let card = draft.finish().map_err(|mistake| {
-            if let Some(running) = self.turns().get_mut(&turn.turn_id) {
-                running.mistakes = running.mistakes.saturating_add(1);
-            }
-            PortError::refused(mistake.message)
-        })?;
+        let card = draft
+            .finish()
+            .map_err(|mistake| PortError::refused(mistake.message))?;
         let envelope = Envelope::new(
             MessageId(0),
             &ComposedCard {
@@ -235,17 +234,22 @@ impl CardService {
                 "the card was not shown: the device is not connected",
             ));
         }
-        let mistakes = self
-            .turns()
-            .get_mut(&turn.turn_id)
-            .map_or(0, |running| std::mem::take(&mut running.mistakes));
+        let written = self.turns().get_mut(&turn.turn_id).map(|running| {
+            (
+                std::mem::take(&mut running.mistakes),
+                running.started_monotonic_ms,
+            )
+        });
         // Only a spoken request has a timeline to note the card on.
-        if turn.spoken {
+        if turn.spoken
+            && let Some((mistakes, turn_monotonic_ms)) = written
+        {
             self.request_cards.add(
                 &ctx.actor.device,
                 RequestScreen {
                     rounds_needed: mistakes.saturating_add(1),
                     shown_monotonic_ms: self.clock.monotonic_ms(),
+                    turn_monotonic_ms,
                 },
             );
         }
@@ -261,14 +265,26 @@ impl RequestScreens for CardService {
 
 impl ToolInputWatcher for CardService {
     fn turn_started(&self, turn: WatchedTurn) {
+        let started_monotonic_ms = self.clock.monotonic_ms();
         self.turns().insert(
             turn.turn_id.clone(),
             RunningTurn {
                 turn,
                 drafts: BTreeMap::new(),
                 mistakes: 0,
+                started_monotonic_ms,
             },
         );
+    }
+
+    // The tool itself does not see every attempt: the gateway refuses some,
+    // such as a card with an address after content from outside.
+    fn call_failed(&self, turn_id: &str, tool_name: &str) {
+        if tool_name == show_tool::SHOW_TOOL
+            && let Some(running) = self.turns().get_mut(turn_id)
+        {
+            running.mistakes = running.mistakes.saturating_add(1);
+        }
     }
 
     fn turn_read_outside(&self, turn_id: &str) {
