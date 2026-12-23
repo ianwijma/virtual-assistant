@@ -128,7 +128,15 @@ test("the drawn components have exactly the schemas the server checks with", () 
   const [basic, cards] = composedCatalogs(() => {});
   const files = catalogueFiles();
   expect(basic && fileText(basic)).toBe(files["basic.json"]);
-  expect(cards && fileText(cards)).toBe(files["cards.json"]);
+  // The device draws more than the model is offered: what the server alone
+  // sends, and what it adds to a picker.
+  const components = (text: string) => JSON.parse(text).components;
+  const drawnCards = components(cards ? fileText(cards) : "{}");
+  for (const [name, schema] of Object.entries<{ properties: object }>(
+    components(files["cards.json"]),
+  )) {
+    expect(drawnCards[name]?.properties).toMatchObject(schema.properties);
+  }
 });
 
 test("a card keeps its first data, and an answer brings what was entered as typed", async () => {

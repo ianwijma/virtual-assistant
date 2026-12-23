@@ -2,6 +2,7 @@
 export * from "./assistant";
 export * from "./call";
 export { householdCards } from "./cards/householdCards";
+export { notificationCards, personPhotos } from "./cards/notificationCards";
 export * from "./chat";
 export * from "./enrolment";
 export { AppLayout, type AppLayoutProps } from "./layout/AppLayout";

@@ -13,6 +13,15 @@ export type HouseholdCardName =
   | "Checklist"
   | "Note";
 
+export type NotificationCardName = "ApprovalPrompt" | "NotificationCard";
+
+export type NotificationCardHostProps = {
+  cardName: NotificationCardName;
+  notificationId: string;
+  /** The composed card takes no touch. */
+  locked: boolean;
+};
+
 export type HouseholdCardProps = {
   cardName: HouseholdCardName;
   /** The id of the timer or the list it points at. */
@@ -37,6 +46,13 @@ export type CardHostParts = {
    * at. Left out, such a card says that it is no longer there.
    */
   householdCard?: ComponentType<HouseholdCardProps>;
+  /**
+   * Draws a notification, or the approval one asks for. Left out, such a card
+   * says that it is no longer there.
+   */
+  notificationCard?: ComponentType<NotificationCardHostProps>;
+  /** The photos of the household's people by their id, for a picker. */
+  usePersonPhotos?: () => Readonly<Record<string, string>>;
 };
 
 const CardHostContext = createContext<CardHostParts>({});

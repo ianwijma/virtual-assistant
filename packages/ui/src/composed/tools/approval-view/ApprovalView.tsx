@@ -31,8 +31,30 @@ export type ApprovalViewProps = {
   toolName: string;
   onApprove?: () => void;
   onDeny?: () => void;
+  /** An answer was sent and is not confirmed yet: the buttons take no press. */
+  sending?: boolean;
+  /** What came of it, in place of the buttons. */
+  outcome?: string;
   className?: string;
 };
+
+/** Approve and Deny, side by side. */
+export function ApprovalButtons({
+  onApprove,
+  onDeny,
+  sending,
+}: Pick<ApprovalViewProps, "onApprove" | "onDeny" | "sending">) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <Button kind="primary" block disabled={sending} onClick={onApprove}>
+        Approve
+      </Button>
+      <Button block disabled={sending} onClick={onDeny}>
+        Deny
+      </Button>
+    </div>
+  );
+}
 
 /**
  * What an approval shows for a tool without a read-back of its own: the
@@ -53,6 +75,8 @@ export function ApprovalView({
   toolName,
   onApprove,
   onDeny,
+  sending,
+  outcome,
   className,
 }: ApprovalViewProps) {
   return (
@@ -97,14 +121,17 @@ export function ApprovalView({
       <span className="type-caption font-code! font-semibold! text-text-2">
         {toolName}
       </span>
-      <div className="grid grid-cols-2 gap-2">
-        <Button kind="primary" block onClick={onApprove}>
-          Approve
-        </Button>
-        <Button block onClick={onDeny}>
-          Deny
-        </Button>
-      </div>
+      {outcome === undefined ? (
+        <ApprovalButtons
+          onApprove={onApprove}
+          onDeny={onDeny}
+          sending={sending}
+        />
+      ) : (
+        <p role="status" className="type-body-strong m-0 text-text-2">
+          {outcome}
+        </p>
+      )}
     </div>
   );
 }

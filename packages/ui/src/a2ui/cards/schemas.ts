@@ -14,7 +14,7 @@ import { z } from "zod";
 /** The id of our catalogue for composed cards. */
 export const cardsCatalogId = "heem.local:cards/1";
 
-const { DynamicString, DynamicBoolean } = CommonSchemas;
+const { DynamicString, DynamicBoolean, DynamicStringList } = CommonSchemas;
 
 // The model reads every description. `REF:` makes the file refer to the
 // common type, as A2UI's own basic catalogue does.
@@ -114,7 +114,104 @@ export const cardComponents: ComponentApi[] = [
   ),
 ];
 
-const cardsCatalog = new Catalog(cardsCatalogId, "1.0", cardComponents, []);
+function onOrOff(description: string) {
+  return z.boolean().describe(description);
+}
+
+function notificationId() {
+  return z.string().describe("The id of the notification.");
+}
+
+/**
+ * The properties of a picker. The model writes these; the server adds the
+ * choices, so they are not in the catalogue file.
+ */
+const picker = {
+  label: text("What the choice is for."),
+  choice: DynamicStringList.describe(
+    "REF:#/$defs/DynamicStringList|The names of the chosen ones. Bind it to the data model.",
+  ),
+  several: onOrOff("Whether more than one can be chosen."),
+};
+
+const personPickerDescription =
+  "The people of the household to choose from. The choices are filled in for you.";
+const devicePickerDescription =
+  "The person's own devices to choose from. The choices are filled in for you.";
+
+const personPicker = {
+  ...picker,
+  allow_guest: onOrOff("Whether a guest can be chosen too."),
+};
+
+const notificationCard = component(
+  "NotificationCard",
+  "A notification of the person, shown by its id.",
+  { notification_id: notificationId() },
+);
+
+const settingsFields = component(
+  "SettingsFields",
+  "A group of inputs under one heading. What is entered comes to you; it changes no setting.",
+  {
+    heading: text("The heading of the group."),
+    children: CommonSchemas.ChildList,
+  },
+);
+
+/**
+ * The components that show what the server or the person's account holds.
+ * `NotificationCard` is not offered to the model: no tool gives an assistant a
+ * notification's id yet.
+ */
+const offeredToolComponents: ComponentApi[] = [
+  component("PersonPicker", personPickerDescription, personPicker),
+  component("DevicePicker", devicePickerDescription, picker),
+  settingsFields,
+];
+
+/** One choice of a picker, as the server fills it in. */
+const pickerChoices = z.array(
+  z.object({
+    /** What is put in `choice` when this one is chosen. */
+    id: z.string(),
+    name: z.string(),
+    /** The person, for the photo. */
+    person: z.string().optional(),
+    accent: z.unknown().optional(),
+    has_photo: z.boolean().optional(),
+    guest: z.boolean().optional(),
+    /** The room a device is in. */
+    room_name: z.string().optional(),
+  }),
+);
+
+/**
+ * The same components as a device gets them: the pickers with their choices,
+ * and the approval prompt, which only the server sends.
+ */
+export const toolComponents: ComponentApi[] = [
+  notificationCard,
+  component("PersonPicker", personPickerDescription, {
+    ...personPicker,
+    choices: pickerChoices,
+  }),
+  component("DevicePicker", devicePickerDescription, {
+    ...picker,
+    choices: pickerChoices,
+  }),
+  settingsFields,
+  component("ApprovalPrompt", "An approval that waits for the person.", {
+    notification_id: notificationId(),
+  }),
+];
+
+const cardsCatalog = new Catalog(
+  cardsCatalogId,
+  "1.0",
+  [...cardComponents, ...offeredToolComponents],
+  [],
+);
 
 // A card shows words as plain characters, so the model must not read that
 // Markdown works. Only this description differs from A2UI's own.

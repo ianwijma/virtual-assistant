@@ -13,7 +13,12 @@ import {
 } from "@heem/ui";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ChatScreen, householdCards, useConversation } from "../src";
+import {
+  ChatScreen,
+  householdCards,
+  notificationCards,
+  useConversation,
+} from "../src";
 import "./styles.css";
 
 const basic = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
@@ -29,6 +34,10 @@ const ourNames = [
   "ReminderCard",
   "Checklist",
   "Note",
+  "ApprovalPrompt",
+  "PersonPicker",
+  "DevicePicker",
+  "SettingsFields",
 ];
 
 type Part = { component: string } & Record<string, unknown>;
@@ -512,6 +521,110 @@ function HouseholdChat({ messages }: { messages: unknown }) {
   );
 }
 
+const approvalView = {
+  assistant_name: "Juno",
+  tool_name: "notifications.send",
+  tool_description: "Send a notification to a person.",
+  rows: [
+    {
+      label: "To",
+      label_is_exact_name: false,
+      values: [{ value_kind: "text", value_text: "Sam" }],
+    },
+    {
+      label: "Text",
+      label_is_exact_name: false,
+      values: [{ value_kind: "text", value_text: "Dinner is at 7." }],
+    },
+  ],
+};
+
+/** A bridge that holds one approval's notification, as it stands. */
+function approvalBridge(answer: string | undefined): Bridge {
+  const notification = {
+    notification_id: "asked",
+    title: "Send a notification to Sam.",
+    approval_view: approvalView,
+    ...(answer ? { answer_text: answer, section: "settled" } : {}),
+  };
+  return {
+    send: () => 1,
+    on: (type: string, listener: (body: unknown) => void) => {
+      if (type === "notifications.delivered") listener({ notification });
+      return () => {};
+    },
+  } as unknown as Bridge;
+}
+
+const approval = card("approval", {
+  root: { component: "ApprovalPrompt", notification_id: "asked" },
+});
+
+function ApprovalIn({ title, answer }: { title: string; answer?: string }) {
+  const [parts] = useState(() => ({
+    notificationCard: notificationCards(approvalBridge(answer)),
+  }));
+  return (
+    <Titled title={title}>
+      <CardHost parts={parts}>
+        <ComposedCard messages={approval} />
+      </CardHost>
+    </Titled>
+  );
+}
+
+const pickers = card(
+  "pickers",
+  {
+    root: {
+      component: "Column",
+      children: ["person", "device", "settings", "send"],
+    },
+    person: {
+      component: "PersonPicker",
+      label: "Who is it for?",
+      choice: at("/who"),
+      several: false,
+      allow_guest: true,
+      choices: [
+        { id: "Sam", name: "Sam", accent: "tide" },
+        { id: "Ada", name: "Ada", accent: "ember" },
+        { id: "Guest", name: "Guest", guest: true },
+      ],
+    },
+    device: {
+      component: "DevicePicker",
+      label: "Where should it show?",
+      choice: at("/where"),
+      several: true,
+      choices: [
+        { id: "Phone", name: "Phone" },
+        { id: "Kitchen screen", name: "Kitchen screen" },
+      ],
+    },
+    settings: {
+      component: "SettingsFields",
+      heading: "How to tell them",
+      children: ["sound", "when"],
+    },
+    sound: { component: "Toggle", label: "With a sound", value: at("/sound") },
+    when: {
+      component: "Segmented",
+      label: "When",
+      options: options("Now", "Tonight"),
+      value: at("/when"),
+    },
+    send: {
+      component: "Button",
+      child: "sendWords",
+      variant: "primary",
+      action: answer("send"),
+    },
+    sendWords: words("Send"),
+  },
+  { who: ["Ada"], where: ["Kitchen screen"], sound: true, when: "now" },
+);
+
 /** A card whose Book leads to the state it is named after. */
 function InState({ becomes }: { becomes: ComposedCardState | "refused" }) {
   const [state, setState] = useState<ComposedCardState>("open");
@@ -592,6 +705,19 @@ const pages: Record<string, ReactNode> = {
   contents: (
     <Schemes>
       <ComposedCard messages={contents} />
+    </Schemes>
+  ),
+  approval: (
+    <Schemes>
+      <ApprovalIn title="Waiting" />
+      <ApprovalIn title="Approved" answer="Approved" />
+      <ApprovalIn title="Denied" answer="Refused" />
+      <ApprovalIn title="Expired" answer="Expired" />
+    </Schemes>
+  ),
+  pickers: (
+    <Schemes>
+      <ComposedCard messages={pickers} />
     </Schemes>
   ),
   household: (

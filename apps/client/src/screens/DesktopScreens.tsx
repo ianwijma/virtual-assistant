@@ -11,8 +11,10 @@ import {
   ListsArea,
   listIdOfSlotKey,
   listSlotKey,
+  notificationCards,
   OverviewScreen,
   Placeholder,
+  personPhotos,
   resolveBarKeys,
   StageScreen,
   screenAreas,
@@ -108,6 +110,8 @@ export function DesktopScreens(props: DesktopScreensProps) {
     () => ({
       ...cardHostParts,
       householdCard: householdCards(props.bridge),
+      notificationCard: notificationCards(props.bridge),
+      usePersonPhotos: personPhotos(props.bridge),
     }),
     [props.bridge],
   );

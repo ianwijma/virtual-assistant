@@ -168,6 +168,17 @@ impl Directory for TableDirectory {
              WHERE (lower(person_id) = lower(?1) OR email = lower(?1)) AND removed_at IS NULL",
             name_or_id,
         )
+        .or_else(|| {
+            // "Guest" is the guest among the choices of a card, never a member.
+            if name_or_id.eq_ignore_ascii_case("guest") {
+                return None;
+            }
+            self.only_string(
+                "SELECT person_id FROM people \
+                 WHERE lower(person_name) = lower(?1) AND removed_at IS NULL",
+                name_or_id,
+            )
+        })
         .map(PersonId)
     }
 

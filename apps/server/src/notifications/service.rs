@@ -582,6 +582,14 @@ impl NotificationService {
         id
     }
 
+    /// Give a device an item silently, so it can show it now. See
+    /// [`NotificationHub::show_on_device`].
+    pub fn show_on_device(&self, id: &NotificationId, device: &DeviceId) {
+        let _order = self.send_order.lock().unwrap();
+        let out = self.hub.lock().unwrap().show_on_device(id, device);
+        self.send_envelopes(self.envelopes(out));
+    }
+
     /// Move an item to settled with `outcome_text` as its answer, or delete it
     /// when `remove` is set. An item that is gone or already settled is left
     /// alone. Returns the error of the save, so the caller keeps its owed
