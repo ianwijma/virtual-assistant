@@ -1,0 +1,386 @@
+{
+  "protocolVersion": "1.0",
+  "catalogId": "heem.local:cards/1",
+  "components": {
+    "Label": {
+      "type": "object",
+      "description": "A small caption over a group or a control.",
+      "properties": {
+        "component": {
+          "const": "Label"
+        },
+        "text": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The words of the label."
+        }
+      },
+      "required": [
+        "component",
+        "text"
+      ]
+    },
+    "Select": {
+      "type": "object",
+      "description": "A field that opens a list to choose one option from.",
+      "properties": {
+        "component": {
+          "const": "Select"
+        },
+        "label": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "What the select is for."
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "$ref": "common_types.json#/$defs/DynamicString",
+                "description": "The words shown for this choice."
+              },
+              "value": {
+                "type": "string",
+                "description": "What is sent when this choice is the chosen one."
+              }
+            },
+            "required": [
+              "label",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The choices."
+        },
+        "value": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The value of the chosen option. Bind it to the data model."
+        }
+      },
+      "required": [
+        "component",
+        "label",
+        "options",
+        "value"
+      ]
+    },
+    "Toggle": {
+      "type": "object",
+      "description": "A switch that turns one thing on or off.",
+      "properties": {
+        "component": {
+          "const": "Toggle"
+        },
+        "label": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "What the switch turns on or off."
+        },
+        "value": {
+          "$ref": "common_types.json#/$defs/DynamicBoolean",
+          "description": "Whether it is on. Bind it to the data model."
+        }
+      },
+      "required": [
+        "component",
+        "label",
+        "value"
+      ]
+    },
+    "Segmented": {
+      "type": "object",
+      "description": "Two to four short options side by side, one of them chosen.",
+      "properties": {
+        "component": {
+          "const": "Segmented"
+        },
+        "label": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "What the choice is about."
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "$ref": "common_types.json#/$defs/DynamicString",
+                "description": "The words shown for this choice."
+              },
+              "value": {
+                "type": "string",
+                "description": "What is sent when this choice is the chosen one."
+              }
+            },
+            "required": [
+              "label",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The choices."
+        },
+        "value": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The value of the chosen option. Bind it to the data model."
+        }
+      },
+      "required": [
+        "component",
+        "label",
+        "options",
+        "value"
+      ]
+    },
+    "RadioChoices": {
+      "type": "object",
+      "description": "A list of choices, exactly one of them chosen.",
+      "properties": {
+        "component": {
+          "const": "RadioChoices"
+        },
+        "label": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "What the choice is about."
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "$ref": "common_types.json#/$defs/DynamicString",
+                "description": "The words shown for this choice."
+              },
+              "value": {
+                "type": "string",
+                "description": "What is sent when this choice is the chosen one."
+              }
+            },
+            "required": [
+              "label",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The choices."
+        },
+        "value": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The value of the chosen option. Bind it to the data model."
+        }
+      },
+      "required": [
+        "component",
+        "label",
+        "options",
+        "value"
+      ]
+    },
+    "TimerCard": {
+      "type": "object",
+      "description": "A running or paused timer of the household, counting down, with its buttons.",
+      "properties": {
+        "component": {
+          "const": "TimerCard"
+        },
+        "timer_id": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The `id` a timer tool gave. Never make one up."
+        }
+      },
+      "required": [
+        "component",
+        "timer_id"
+      ]
+    },
+    "AlarmCard": {
+      "type": "object",
+      "description": "An alarm of the household, with its on and off switch.",
+      "properties": {
+        "component": {
+          "const": "AlarmCard"
+        },
+        "timer_id": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The `id` a timer tool gave. Never make one up."
+        }
+      },
+      "required": [
+        "component",
+        "timer_id"
+      ]
+    },
+    "ReminderCard": {
+      "type": "object",
+      "description": "A reminder of the household.",
+      "properties": {
+        "component": {
+          "const": "ReminderCard"
+        },
+        "timer_id": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The `id` a timer tool gave. Never make one up."
+        }
+      },
+      "required": [
+        "component",
+        "timer_id"
+      ]
+    },
+    "Checklist": {
+      "type": "object",
+      "description": "A checklist of the household, which the person can tick and change.",
+      "properties": {
+        "component": {
+          "const": "Checklist"
+        },
+        "list_id": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The `list_id` a list tool gave. Never make one up."
+        }
+      },
+      "required": [
+        "component",
+        "list_id"
+      ]
+    },
+    "Note": {
+      "type": "object",
+      "description": "A note of the household, which the person can read and edit.",
+      "properties": {
+        "component": {
+          "const": "Note"
+        },
+        "list_id": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The `list_id` a list tool gave. Never make one up."
+        }
+      },
+      "required": [
+        "component",
+        "list_id"
+      ]
+    },
+    "MediaPlayer": {
+      "type": "object",
+      "description": "Plays music or a video, and starts by itself. Give it the items that media.find returned, unchanged and in their order. Of videos, give only the one that fits best: a card plays one video.",
+      "properties": {
+        "component": {
+          "const": "MediaPlayer"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source_id": {
+                "type": "string",
+                "description": "The media source it comes from."
+              },
+              "item_id": {
+                "type": "string",
+                "description": "The item's id in that source."
+              },
+              "title": {
+                "type": "string",
+                "description": "The title."
+              },
+              "media_kind": {
+                "type": "string",
+                "enum": [
+                  "audio",
+                  "video"
+                ],
+                "description": "Whether it is music or a video."
+              },
+              "artist_name": {
+                "type": "string",
+                "description": "The artist, or the channel of a video."
+              },
+              "album_name": {
+                "type": "string",
+                "description": "The album a track is on."
+              },
+              "duration_seconds": {
+                "type": "number",
+                "description": "How long it plays, in seconds."
+              }
+            },
+            "required": [
+              "source_id",
+              "item_id",
+              "title",
+              "media_kind"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "description": "The tracks, played one after another, or exactly one video and nothing else.",
+          "if": {
+            "not": {
+              "items": {
+                "properties": {
+                  "media_kind": {
+                    "const": "audio"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "maxItems": 1
+          }
+        }
+      },
+      "required": [
+        "component",
+        "items"
+      ]
+    }
+  },
+  "$defs": {
+    "anyComponent": {
+      "oneOf": [
+        {
+          "$ref": "#/components/Label"
+        },
+        {
+          "$ref": "#/components/Select"
+        },
+        {
+          "$ref": "#/components/Toggle"
+        },
+        {
+          "$ref": "#/components/Segmented"
+        },
+        {
+          "$ref": "#/components/RadioChoices"
+        },
+        {
+          "$ref": "#/components/TimerCard"
+        },
+        {
+          "$ref": "#/components/AlarmCard"
+        },
+        {
+          "$ref": "#/components/ReminderCard"
+        },
+        {
+          "$ref": "#/components/Checklist"
+        },
+        {
+          "$ref": "#/components/Note"
+        },
+        {
+          "$ref": "#/components/MediaPlayer"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "component"
+      }
+    },
+    "anyFunction": {
+      "not": {}
+    }
+  }
+}

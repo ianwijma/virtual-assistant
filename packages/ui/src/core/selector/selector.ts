@@ -244,6 +244,8 @@ export function rowControls(
     entry.download?.state === "available" && Boolean(callbacks.onDownloadStart);
   let play: SelectorRowControls["play"] = null;
   if (downloading) play = callbacks.onDownloadCancel ? "cancel" : null;
+  // An entry that is still to be downloaded has nothing to play.
+  else if (entry.download) play = null;
   else if (playing && callbacks.onPreviewStop) play = "stop";
   else if (callbacks.onPreviewStart) play = "play";
   return {

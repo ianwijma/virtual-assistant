@@ -45,7 +45,7 @@ form the device can present.
 |---|---|---|
 | 1. Command | A plain protocol message; the device uses its own screen | "Play this URL" opens the video player |
 | 2. Catalog component | The name of a component built once in the component library | A timer card, a list, a media player |
-| 3. Generated surface | A screen an agent composes from catalog components | A one-off view that answers a request |
+| 3. Generated surface | A screen an agent composes from the components of both catalogues | A one-off view that answers a request |
 
 - A common screen, such as a video player, is a command or a catalog
   component, so that its description is not sent every time.
@@ -66,11 +66,16 @@ recent versions each changed something incompatibly. We map it onto our
 own components through a catalog. We build against A2UI version 1.0. See
 [clients](clients/README.md).
 
+One surface can hold components from both catalogues, the basic one and
+ours. The renderer is given both, and the test of the timers layout in
+`packages/screens/layouts/layouts.test.tsx` draws such a surface. We
+keep this path.
+
 ## How screens are produced
 
 - **The model writes a screen in A2UI's compact text format, "Express".**
-  The server compiles it into A2UI JSON, checks it against our catalog,
-  and sends it back to the model to fix when it is wrong. This is one path
+  The server compiles it into A2UI JSON, checks it against both
+  catalogues, A2UI's basic one and ours, and sends it back to the model to fix when it is wrong. This is one path
   for every provider, command-line tools included. See
   [AI providers](server/ai-providers.md).
 - **A screen is always written as the input of one of our tools,** for
@@ -86,7 +91,8 @@ own components through a catalog. We build against A2UI version 1.0. See
 - **We add what the crate lacks around it, in our own code:**
   - A type check. The crate does not check the type of a value, so
     text where a number belongs passes. The server checks every
-    compiled component against its schema in the catalogue.
+    compiled component against its schema in the basic catalogue or
+    ours.
   - A screen is held back until it checks out. The crate hands out
     messages before it meets a mistake, so the server sends a device
     nothing of a screen that is later rejected.
@@ -272,13 +278,43 @@ It depends on the content:
   history and in the request timeline of the admin panel. The history
   shows that a screen was composed, and which tools were used, only in an
   advanced mode, which is a setting. See
-  [components](../visual/components.md).
+  [components](../visual/components.md). That line, "Screen composed", is
+  built later, as an item of its own.
+- **In the request timeline a composed card is one row** of the table
+  `request_timeline_screens`, with exactly the columns
+  `request_timeline_id`, `screen_number`, `rounds_needed` and
+  `shown_at_ms`. It holds no text of the card. A card is recorded in the
+  timeline of the request that made it.
+- **The server remembers each card it showed** in the table
+  `composed_cards`, one row per card, so that it finds the card again
+  after a restart and knows whether it was answered. The columns are
+  exactly `card_id` (key), `conversation_id`, `device_id` (where it was
+  shown), `card_text` (the card as the assistant wrote it),
+  `from_outside` (whether content from outside was in the conversation),
+  `shown_at` and `answer_entry_number` (the entry of the conversation
+  that holds the answer, empty until it is answered). What a person
+  entered stays in the conversation. A row goes with its conversation.
+- **New values for a card already shown** are built later, as an item of
+  its own.
 
 ## Untrusted content
 
 Content from an untrusted source, such as the text of an email, is only
 ever shown as plain text. It cannot add buttons or links that act, and an
 assistant does not follow instructions found in it.
+
+An assistant may use everything in A2UI's basic catalogue on a composed
+card, links, remote pictures, video and audio included.
+
+Reading: the rule above still holds. Text always shows as plain
+characters, never as markdown. The server refuses a card with `Image`,
+`Video`, `AudioPlayer` or `openUrl` as long as content from outside is in
+the history the model is given, which is normally the rest of the
+conversation. A new conversation starts clean. Finding music in a media
+source counts as content from outside too. The media player card and the
+email card stay allowed: an assistant gives them only an id, never an
+address. For a YouTube item, Heem itself makes the address of YouTube's
+player from the video's id.
 
 ## Our catalog
 
@@ -297,6 +333,21 @@ first release. Each has a spoken form.
 | Feedback preview | A report as it will be sent |
 | Media player | Audio and video |
 
+- **An assistant may put timer, alarm, reminder, checklist and note cards
+  on a composed card.** Each points at the real timer or list by its id.
+- **The server sends the approval prompt itself.** It stands as a card in
+  the chat. An assistant cannot make or change it.
+- **On the email card, Reply, Summarise and Ask a question open Chat**
+  with the assistant last used there. Summarise is sent at once; the
+  other two wait for the person's words. A reply goes through the tool
+  `email_reply` with its approval. See [email](server/email.md).
+- **After Reply or Ask a question, a small row with the mail icon, the
+  sender and the subject stands just above the chat bar,** with a cross
+  to drop it. The chat bar's own hint does not change.
+- **The feedback preview opens from the report's own notification** on
+  the desktop, for an admin. The admin panel can use the same card later,
+  in its own package. The table `notification_feedback_reports` says which
+  report a notification is about, see [feedback](server/feedback.md).
 - **A card has a compact and an opened form.** The description of a
   card holds both. The compact form is a row with an icon, two lines of
   text and at most two buttons; the rest is in the opened form. On a
@@ -307,14 +358,25 @@ first release. Each has a spoken form.
   When a person asks for something, its card shows large for 10 seconds
   by default, and then returns to its small form. The time is set for the
   household, and a device can differ. The client tells the character that
-  a card is on screen.
+  a card is on screen. The large form and its setting are built later,
+  as an item of their own.
 - **A column of cards shows as many as fit and then scrolls.**
 - **The email card, the note card, the feedback preview and the media
   player are designed:** a row and an opened sheet each, drawn and approved
   in [components](../visual/components.md#email-card). The media player can
   hold several items in a row, such as the tracks of an album. Previous and
-  Next move between them. A video can have a next one, like music. The
-  media source gives the player its items.
+  Next move between them. A video can have a next one, like music. A
+  YouTube video is the exception: one card holds one. The media source
+  gives the player its items.
+- **The media player always starts by itself** when its card appears.
+- **Music from a self-hosted source goes on when the person leaves
+  Chat,** while the app runs. YouTube always stops.
+- **Outside Chat a small playing row stands for the player** of a
+  self-hosted source. It is built in the package Cards an assistant
+  composes. See [media player](../visual/components.md#media-player).
+- **The row appears when music plays** and stays while it is paused, so
+  that it can go on. It leaves when the last track has ended, and 10
+  minutes after a pause. The card in Chat stays and can play again.
 - **The media player's music comes from self-hosted media servers and
   YouTube** (decisions 1207, 1208 and 1522 to 1526). The player's front
   end is built in the package Cards an assistant composes. The backend
@@ -369,14 +431,33 @@ first release. Each has a spoken form.
   tokens. An assistant composes them into a card or a sheet when no
   ready-made card fits. They are the smaller parts above, and they fall
   under the same limit as any composed screen: an assistant composes only
-  from the catalog, and content from an untrusted source stays plain text
-  inside them. See [components](../visual/components.md).
+  from the two catalogues, A2UI's basic one and ours, and content from an
+  untrusted source stays plain text inside them. See [components](../visual/components.md).
 - **An assistant may lay out the base components freely.** It is told
   that its layouts must be responsive and work on small and large
   devices.
 - **What a person fills in on a composed card is sent to the assistant
   as it was typed.** The assistant checks it, and asks again when
   something is wrong.
+- **A composed card is answered once.** It then stays visible, switched
+  off. The person can go on chatting with the assistant to correct what
+  they entered.
+- **Chat shows no line for the person** after a button that sends an
+  answer to the assistant is pressed. The card is switched off and the
+  assistant's reply follows. Other buttons, such as a media control, Copy
+  code, Open in mail or a timer's pause, do not switch a card off.
+- **A timer, alarm, reminder, checklist or note stays in use in an
+  answered card,** because its buttons act on the real one. The rest of
+  the card is switched off.
+- **When the server gives no result after an answer was sent,** the card
+  says "No reply from home yet." and offers Try again, which sends exactly
+  the same answer. The fields stay locked, as the first answer may have
+  arrived.
+- **An assistant without the email module may read the one email whose
+  card the person uses** to have it summarised, to reply or to ask a
+  question. The person hands it over by pressing the button. It cannot
+  open any other email, and it cannot send a reply, as that takes the
+  email module.
 
 ## Open questions
 
@@ -384,10 +465,20 @@ first release. Each has a spoken form.
   player after the first release: Soloist, the desktop client, or
   go-librespot? The user adds the client; Heem ships only its own side.
 - Can a model repair a screen well enough from one mistake per round,
-  with no line number on a checking mistake? This is tried with a real
-  model when the cards are built.
-- Does `@a2ui/react` draw a surface whose components come from two
-  catalogues, the basic one and ours? The crate marks each component
-  with its catalogue. This is tried when the renderer is built.
-- What does the renderer cost in time against plain React? This is
-  measured when it is built.
+  with no line number on a checking mistake? The cards are built, and were
+  tried with recorded replies only. It is still to be tried with a real
+  model. The table `request_timeline_screens` then gives the number of
+  rounds.
+- What does the renderer cost in time against plain React? It is built,
+  and this is not measured yet.
+- An assistant may use all of A2UI's basic catalogue (decision 2046).
+  What then protects against untrusted content?
+  Reading: the rule under "Untrusted content" still holds. Text always
+  shows as plain characters, never as markdown. The server refuses a card
+  with `Image`, `Video`, `AudioPlayer` or `openUrl` as long as content
+  from outside is in the history the model is given, which is normally
+  the rest of the conversation. A new conversation starts clean. Finding
+  music in a media source counts as content from outside too. The media
+  player card and the email card stay allowed: an assistant gives them
+  only an id, never an address. For a YouTube item, Heem itself makes the
+  address of YouTube's player from the video's id.

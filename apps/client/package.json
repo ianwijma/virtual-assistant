@@ -7,7 +7,8 @@
   "scripts": {
     "wasm": "bun run --filter @heem/figure-view wasm:build",
     "dev": "bun run wasm && vite",
-    "build": "bun run wasm && vite build --mode ${HEEM_VITE_MODE:-production}",
+    "licences": "bun scripts/licences.ts",
+    "build": "bun run wasm && bun run licences && vite build --mode ${HEEM_VITE_MODE:-production}",
     "tauri": "tauri",
     "typecheck": "tsc -p .",
     "test": "vitest run"

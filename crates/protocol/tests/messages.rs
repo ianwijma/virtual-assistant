@@ -1,9 +1,10 @@
 //! A few checks on the wire shape of the messages.
 
+use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, CardAnswerResult, ComposedCard};
 use heem_protocol::admin::SetPersonName;
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::character::TagMoment;
-use heem_protocol::ids::{AssistantId, DeviceId, LogId, PersonId, TimerId};
+use heem_protocol::ids::{AssistantId, CardId, DeviceId, LogId, PersonId, TimerId};
 use heem_protocol::notifications::NotificationAction;
 use heem_protocol::people::{HouseholdMember, HouseholdPeople, HouseholdPeopleRead};
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION};
@@ -230,6 +231,67 @@ fn a_tag_at_a_text_offset_round_trips() {
     let json = serde_json::to_string(&moment).unwrap();
     assert_eq!(json, r#"{"kind":"at_text_offset","text_offset_chars":7}"#);
     assert_eq!(serde_json::from_str::<TagMoment>(&json).unwrap(), moment);
+}
+
+#[test]
+fn composed_card_round_trips() {
+    let card = ComposedCard {
+        card_id: CardId("c".into()),
+        assistant: AssistantId("a".into()),
+        a2ui_messages: vec![serde_json::json!({"version": "v1.0"})],
+    };
+    let json = serde_json::to_string(&card).unwrap();
+    assert_eq!(
+        json,
+        r#"{"card_id":"c","assistant":"a","a2ui_messages":[{"version":"v1.0"}]}"#
+    );
+    assert_eq!(serde_json::from_str::<ComposedCard>(&json).unwrap(), card);
+    assert_eq!(ComposedCard::TYPE, "a2ui.card");
+}
+
+#[test]
+fn card_answer_round_trips_and_its_debug_form_has_no_values() {
+    let json = r#"{"card_id":"c","assistant":"a","action_name":"send","action_values":{"choice":"private-choice"},"entered_values":{"note":"private-note"}}"#;
+    let answer: CardAnswer = serde_json::from_str(json).unwrap();
+    assert_eq!(answer.action_values["choice"], "private-choice");
+    assert_eq!(answer.entered_values["note"], "private-note");
+    assert_eq!(serde_json::to_string(&answer).unwrap(), json);
+    assert_eq!(CardAnswer::TYPE, "a2ui.answer");
+
+    let debug = format!("{answer:?}");
+    assert!(debug.contains("send"));
+    assert!(!debug.contains("private"));
+    assert!(!debug.contains("note"));
+
+    let envelope = Envelope::new(MessageIds::new().next(), &answer).unwrap();
+    let debug = format!("{envelope:?}");
+    assert!(debug.contains("a2ui.answer"));
+    assert!(!debug.contains("private"));
+    assert!(!debug.contains("note"));
+}
+
+#[test]
+fn card_answer_result_round_trips() {
+    for (outcome, name) in [
+        (CardAnswerOutcome::Accepted, "accepted"),
+        (CardAnswerOutcome::CardUnknown, "card_unknown"),
+        (CardAnswerOutcome::AlreadyAnswered, "already_answered"),
+        (CardAnswerOutcome::UnknownAction, "unknown_action"),
+        (CardAnswerOutcome::TooLarge, "too_large"),
+        (CardAnswerOutcome::Busy, "busy"),
+    ] {
+        let result = CardAnswerResult {
+            card_id: CardId("c".into()),
+            outcome,
+        };
+        let json = serde_json::to_string(&result).unwrap();
+        assert_eq!(json, format!(r#"{{"card_id":"c","outcome":"{name}"}}"#));
+        assert_eq!(
+            serde_json::from_str::<CardAnswerResult>(&json).unwrap(),
+            result
+        );
+    }
+    assert_eq!(CardAnswerResult::TYPE, "a2ui.answer_result");
 }
 
 #[test]

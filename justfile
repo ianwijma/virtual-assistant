@@ -11,6 +11,8 @@ default:
 check:
     @echo "==> install"
     @just install
+    @echo "==> tauri-locks"
+    @just tauri-locks
     @echo "==> fmt-check"
     @just fmt-check
     @echo "==> lint"
@@ -27,9 +29,26 @@ check:
     @just e2e
     @echo "==> all checks passed"
 
-# Install the Bun dependencies from the lockfile, for every platform.
+# Check that the Cargo.lock of every Tauri `src-tauri` folder is current. They
+# are not members of the workspace, so `cargo fetch --locked` misses them, and
+# `just licences` needs them current.
+tauri-locks:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for manifest in $(find apps packages -path '*/node_modules' -prune -o -path '*/src-tauri/Cargo.toml' -print | sort); do
+        if ! cargo metadata --locked --format-version 1 --manifest-path "$manifest" > /dev/null; then
+            echo "error: $(dirname "$manifest")/Cargo.lock is behind its manifest." >&2
+            echo "Refresh it with: cargo metadata --format-version 1 --manifest-path $manifest > /dev/null" >&2
+            echo "and commit the changed Cargo.lock." >&2
+            exit 1
+        fi
+    done
+
+# Install the Bun dependencies from the lockfile, for every platform, and the
+# npm packages of the figure checks (`just licences` reads both).
 install:
     bun install --frozen-lockfile --cpu='*' --os='*'
+    cd figures/tools/external && npm ci
 
 # Apply formatting.
 fmt:
@@ -71,6 +90,23 @@ wasm-bundle:
 unused:
     cargo shear
 
+# Make the licence list of the whole workspace: target/licences/licences.json
+# and THIRD-PARTY.txt. The apps read licences.json from their public folder,
+# where it is not kept in git. Needs both installs, `bun install` at the root
+# and `npm ci` in `figures/tools/external` (both in `just install`), and the
+# model catalogue. No network: a locked package that no machine installs is read
+# from xtask/src/licences/not_installed.toml and its vendored files.
+licences:
+    cargo run -q -p heem-xtask -- licences --out target/licences
+    mkdir -p apps/web-admin/public apps/client/public
+    cp target/licences/licences.json apps/web-admin/public/licences.json
+    cp target/licences/licences.json apps/client/public/licences.json
+
+# Build the admin panel for production. Its About page reads the licence list,
+# so that is made first; the build stops without it.
+admin-panel: wasm-bundle licences
+    bun run --filter @heem/web-admin build
+
 # Make the Kotlin bindings of the Android voice service. They are read from
 # the client's Android library, so that is built first.
 android-bindings:
@@ -101,8 +137,7 @@ household-tablet-proof:
 
 # Sign in to the built admin panel on a real server, in a browser.
 # Other browser versions on the machine are left alone (no clean-up).
-e2e: wasm-bundle
-    bun run --filter @heem/web-admin build
+e2e: admin-panel
     cargo build -p heem-server --bin heem-server
     PLAYWRIGHT_SKIP_BROWSER_GC=1 bun run --filter @heem/web-admin e2e:browser
     bun run --filter @heem/web-admin e2e

@@ -23,6 +23,8 @@ export type AssistantScreenProps = {
   onAvatar?: () => void;
   /** The whole figure. */
   figure: ReactNode;
+  /** A card under the figure: full width on the phone, 380 px on the desktop. */
+  belowFigure?: ReactNode;
   widthClass: WidthClass;
   onStartCall: () => void;
   /** Home cannot be reached: the puzzled line replaces the state line. */
@@ -85,6 +87,7 @@ export function AssistantScreen({
   avatar,
   onAvatar,
   figure,
+  belowFigure,
   widthClass,
   onStartCall,
   unreachable,
@@ -120,7 +123,7 @@ export function AssistantScreen({
   if (widthClass === "narrow") {
     return (
       <div
-        className="absolute inset-[0px] flex flex-col items-center justify-center gap-5 px-3 pb-[calc(var(--s-16)+var(--s-8))]"
+        className="absolute inset-[0px] flex flex-col items-center justify-center gap-5 px-3 pb-[calc(var(--s-16)+var(--s-8)+var(--safe-bottom,0px))]"
         style={{ paddingTop: topBarOffset }}
       >
         <TopDock className="pt-[calc(0.75rem+var(--safe-top,0px))]! pr-[var(--safe-right,0px)] pl-[var(--safe-left,0px)]">
@@ -147,6 +150,9 @@ export function AssistantScreen({
           unreachable={unreachable}
           wakeHintShown={wakeHintShown}
         />
+        {belowFigure ? (
+          <div className="w-full flex-none">{belowFigure}</div>
+        ) : null}
       </div>
     );
   }
@@ -173,6 +179,9 @@ export function AssistantScreen({
           unreachable={unreachable}
           wakeHintShown={wakeHintShown}
         />
+        {belowFigure ? (
+          <div className="w-[380px] max-w-full flex-none">{belowFigure}</div>
+        ) : null}
         <RoundButton
           icon={<ChatCircle />}
           caption="Chat"

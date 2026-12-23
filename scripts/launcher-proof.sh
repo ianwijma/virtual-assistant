@@ -114,7 +114,12 @@ if [ -n "${WINDOW_MANAGER:-}" ]; then
   sleep 2
 fi
 unset HEEM_CLIENT_FAKE HEEM_CLIENT_WALK
-XDG_DATA_HOME="$APP_HOME" \
+# The applications step puts a desktop entry here; the app reads the folders
+# of XDG_DATA_DIRS (XDG_DATA_HOME stays as it is: it holds the app's data).
+APPS_DIR="$OUT/xdg-data/applications"
+APP_MARKER="$OUT/proof-app-started"
+mkdir -p "$APPS_DIR"
+XDG_DATA_HOME="$APP_HOME" XDG_DATA_DIRS="$OUT/xdg-data:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" \
   start tauri-driver "$TAURI_DRIVER" --native-driver "$WEBKIT_WEBDRIVER" --port "$DRIVER_PORT"
 wait_for 20 "tauri-driver" "! port_free $DRIVER_PORT"
 
@@ -122,6 +127,7 @@ drive_status=0
 DRIVER_URL="http://127.0.0.1:$DRIVER_PORT" APP_BINARY="$APP_BINARY" EVIDENCE="$EVIDENCE" XDOTOOL="$XDOTOOL" WMCTRL="$WMCTRL" \
   MAIL_DIR="$OUT/mail" EMAIL="$EMAIL" DEVICE_NAME="$DEVICE_NAME" HTTPS_PORT="$HTTPS_PORT" \
   ADMIN_FILE="$ADMIN_FILE" ADMIN_PERSON="$ADMIN_PERSON" ADMIN_CREDENTIAL="$ADMIN_CREDENTIAL" REPO="$REPO" DB="$DB" \
+  APPS_DIR="$APPS_DIR" APP_MARKER="$APP_MARKER" \
   bun scripts/launcher-drive.ts 2>&1 | tee "$LOG/drive.log" || drive_status=$?
 echo "evidence: $EVIDENCE"
 if [ "$drive_status" -ne 0 ]; then

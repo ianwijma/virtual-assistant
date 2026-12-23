@@ -8,6 +8,8 @@ on:
   pull_request:
     paths:
       - apps/client/**
+      # The frontend build makes the licence list with xtask.
+      - xtask/**
       # The client's tests start the real server (a dev-dependency).
       - apps/server/**
       - crates/**
@@ -23,6 +25,7 @@ on:
     branches: [develop]
     paths:
       - apps/client/**
+      - xtask/**
       - apps/server/**
       - crates/**
       - packages/**
@@ -88,8 +91,21 @@ jobs:
         with:
           bun-version: 1.3.9
 
+      # The figure check packages install with npm. Same Node as ci.yml and
+      # scripts/install-tools.sh (NODE_MAJOR).
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      # The frontend build makes the licence list (`xtask licences`, run by
+      # `bun run build`). It reads the packages of every platform and the
+      # npm project of the figure tools, so both are installed in full.
       - name: Install TypeScript dependencies
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --cpu='*' --os='*'
+
+      - name: Install the figure tools
+        working-directory: figures/tools/external
+        run: npm ci
 
       # The figure view imports the browser build of heem-figure. The
       # wasm-bindgen version mirrors the pin in Cargo.toml and ci.yml.

@@ -9,14 +9,14 @@ use heem_core::notifications::{FixedOffsetCalendar, MemoryDirectory};
 use heem_core::ports::PortError;
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::ports::tool::ToolContext;
-use heem_modules::feedback::feedback_tools;
+use heem_modules::feedback::{ReportKind, feedback_tools};
 use heem_protocol::Envelope;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{NotificationDelivered, NotificationOwner};
 use serde_json::json;
 
 use super::{
-    DEVICE_TYPE_FACT_LABEL, FeedbackError, FeedbackService, GitHubIssues, IssueTracker,
+    AppReport, DEVICE_TYPE_FACT_LABEL, FeedbackError, FeedbackService, GitHubIssues, IssueTracker,
     ReportAttachments, ReportNotifier, ReportStatus, SentIssue, StoredAttachment,
 };
 use crate::db::Database;
@@ -103,7 +103,7 @@ impl ReportAttachments for FakeAttachments {
 struct NoNotifier;
 
 impl ReportNotifier for NoNotifier {
-    fn report_filed(&self, _title: &str, _body: &str) {}
+    fn report_filed(&self, _title: &str, _body: &str, _report_key: &str) {}
 }
 
 #[derive(Default)]
@@ -238,6 +238,82 @@ fn filed_report_reaches_every_admin() {
     let stored = feedback.reports(&admin()).unwrap();
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].status, ReportStatus::WaitingForReview);
+}
+
+#[test]
+fn report_from_app_keeps_facts_and_both_log_sets() {
+    let directory = MemoryDirectory::new()
+        .add_person(person("ian"), "Ian", true)
+        .add_person(person("ana"), "Ana", true)
+        .add_device(
+            device("ian-phone"),
+            "Ian's phone",
+            Some(person("ian")),
+            true,
+        )
+        .add_device(
+            device("ana-phone"),
+            "Ana's phone",
+            Some(person("ana")),
+            true,
+        );
+    let inboxes = Arc::new(Inboxes::default());
+    let notifications = Arc::new(
+        NotificationService::new(
+            Database::open_in_memory().unwrap(),
+            Arc::new(FakeClock::new(Timestamp(1_000_000))),
+            Arc::new(directory),
+            Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
+            inboxes.clone(),
+        )
+        .unwrap(),
+    );
+    for name in ["ian-phone", "ana-phone"] {
+        notifications.device_connected(&device(name));
+    }
+    let vault_dir = tempfile::tempdir().unwrap();
+    let feedback = service(
+        Database::open_in_memory().unwrap(),
+        notifications,
+        Arc::new(RecordingTracker::default()),
+        &vault_dir,
+    );
+
+    let report = |words: &str| AppReport {
+        kind: ReportKind::BugReport,
+        words: words.to_owned(),
+        app_version: "1.2.3".to_owned(),
+        platform: "linux".to_owned(),
+        device_type: "Desktop".to_owned(),
+        app_log_lines: vec!["app line one".to_owned(), "app line two".to_owned()],
+    };
+    let guest = actor("tablet", None, None);
+    assert!(matches!(
+        feedback.file_from_app(&guest, report("  \n ")),
+        Err(FeedbackError::NoWords)
+    ));
+    let key = feedback
+        .file_from_app(&guest, report("\nThe lights stay on\nand more"))
+        .unwrap();
+
+    for admin_phone in ["ian-phone", "ana-phone"] {
+        let delivered = inboxes.delivered(admin_phone);
+        assert_eq!(delivered.len(), 1, "{admin_phone}");
+        assert_eq!(delivered[0].notification.body, "The lights stay on");
+    }
+    let preview = feedback.preview(&key.0, &admin()).unwrap();
+    assert_eq!(preview.title, "The lights stay on");
+    for expected in [
+        "App version: 1.2.3",
+        "Platform: linux",
+        "Bug | Desktop | From a guest",
+        "[app] app line one",
+        "[app] app line two",
+        "[server] line one",
+        "[server] line two",
+    ] {
+        assert!(preview.body.contains(expected), "{expected}");
+    }
 }
 
 /// File a report through the module tool, and return its key.

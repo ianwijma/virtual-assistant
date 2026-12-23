@@ -1,6 +1,6 @@
 import type { Bridge, HouseholdList } from "@heem/bridge";
-import { ListColumn, MenuItem, TopBar } from "@heem/ui";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { ListColumn, TopBar } from "@heem/ui";
+import { useEffect, useMemo, useState } from "react";
 import {
   BundledLayoutScreen,
   listDataModel,
@@ -11,11 +11,17 @@ import {
 import { NarrowPage } from "../layout/NarrowPage";
 import type { WidthClass } from "../layout/width";
 import { columnGroups } from "./columnGroups";
-import { AnchoredMenu, ListMenuItems, type ListMenuKind } from "./ListMenu";
+import {
+  AnchoredMenu,
+  ItemMenuItems,
+  ListMenuItems,
+  type ListMenuKind,
+} from "./ListMenu";
 import { NewListSheet } from "./NewListSheet";
 import { OpenEntry } from "./OpenEntry";
 import { SendSheet } from "./SendSheet";
 import { TextSheet } from "./TextSheet";
+import { useListActions } from "./useListActions";
 import { useListsCopy } from "./useListsCopy";
 
 export type ListsAreaProps = {
@@ -72,12 +78,8 @@ export function ListsArea({
   const shownId = wide ? (openId ?? lists[0]?.list_id) : openId;
   const open = lists.find((entry) => entry.list_id === shownId);
 
-  const write = useCallback(
-    (type: Parameters<Bridge["send"]>[0], body: unknown) => {
-      bridge.send(type, body as never);
-    },
-    [bridge],
-  );
+  const actions = useListActions(bridge);
+  const { write } = actions;
 
   const listOf = (listId: string) =>
     lists.find((entry) => entry.list_id === listId);
@@ -96,31 +98,14 @@ export function ListsArea({
       case "list.hold":
         setHeld({ what: "list", listId });
         break;
-      case "list.item_toggle": {
-        const line = listOf(listId)?.lines.find(
-          (entry) => entry.item_id === itemId,
-        );
-        if (line) {
-          write("device_copy.list_item_change", {
-            list_id: listId,
-            item_id: itemId,
-            ticked: !line.ticked,
-          });
-        }
+      case "list.item_toggle":
+        actions.toggleItem(listOf(listId), itemId);
         break;
-      }
       case "list.item_edit":
-        write("device_copy.list_item_change", {
-          list_id: listId,
-          item_id: itemId,
-          item_text: text,
-        });
+        actions.editItem(listId, itemId, text);
         break;
       case "list.item_add":
-        write("device_copy.list_item_add", {
-          list_id: listId,
-          item_text: text,
-        });
+        actions.addItem(listId, text);
         break;
       case "list.item_hold":
         setHeld({ what: "item", listId, itemId });
@@ -143,10 +128,10 @@ export function ListsArea({
       connected={connected}
       onRename={() => openText({ what: "list", listId: list.list_id })}
       onTurnInto={() =>
-        write("device_copy.list_kind_change", {
-          list_id: list.list_id,
-          list_kind: list.list_kind === "note" ? "checklist" : "note",
-        })
+        actions.changeKind(
+          list.list_id,
+          list.list_kind === "note" ? "checklist" : "note",
+        )
       }
       onPin={onPin ? () => onPin(list.list_id) : undefined}
       onMakePrivate={() =>
@@ -191,16 +176,9 @@ export function ListsArea({
         onClose={() => setTextOpen(false)}
         onSave={(words) => {
           if (textTarget?.what === "list") {
-            write("device_copy.list_rename", {
-              list_id: textTarget.listId,
-              list_name: words,
-            });
+            actions.rename(textTarget.listId, words);
           } else if (textTarget?.what === "item") {
-            write("device_copy.list_item_change", {
-              list_id: textTarget.listId,
-              item_id: textTarget.itemId,
-              item_text: words,
-            });
+            actions.editItem(textTarget.listId, textTarget.itemId, words);
           }
           setTextOpen(false);
         }}
@@ -232,30 +210,16 @@ export function ListsArea({
       onClose={() => setHeld(undefined)}
     >
       {held?.what === "item" ? (
-        <>
-          <MenuItem
-            onSelect={() =>
-              openText({
-                what: "item",
-                listId: held.listId,
-                itemId: held.itemId,
-              })
-            }
-          >
-            Edit
-          </MenuItem>
-          <MenuItem
-            danger
-            onSelect={() =>
-              write("device_copy.list_item_remove", {
-                list_id: held.listId,
-                item_id: held.itemId,
-              })
-            }
-          >
-            Delete
-          </MenuItem>
-        </>
+        <ItemMenuItems
+          onEdit={() =>
+            openText({
+              what: "item",
+              listId: held.listId,
+              itemId: held.itemId,
+            })
+          }
+          onDelete={() => actions.removeItem(held.listId, held.itemId)}
+        />
       ) : heldList ? (
         menuItems(heldList, "row")
       ) : null}

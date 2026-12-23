@@ -383,6 +383,8 @@ export function SheetLayer({
     const onKey = (event: KeyboardEvent) => {
       if (openLayers[openLayers.length - 1] !== self) return;
       if (event.key === "Escape") {
+        // Tells listeners further up (the window) that the sheet took the key.
+        event.preventDefault();
         dismiss.current?.();
         return;
       }
