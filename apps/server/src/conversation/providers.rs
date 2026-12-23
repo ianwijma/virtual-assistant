@@ -28,12 +28,20 @@ pub const LISTED_PROVIDERS: [(&str, bool); 2] = [(OPENROUTER, true), (OLLAMA, fa
 #[cfg(debug_assertions)]
 const TEST_OPENROUTER_URL_VARIABLE: &str = "HEEM_TEST_OPENROUTER_URL";
 
-/// The stand-in's address, when the variable is set. The key and the
-/// conversation go there, so only a loopback address is taken. The server does
-/// not start with another one.
+/// Every test setting that names an address. The server does not start when one
+/// cannot be used.
 #[cfg(debug_assertions)]
-pub(crate) fn test_openrouter_address() -> Result<Option<String>, String> {
-    let Some(address) = std::env::var_os(TEST_OPENROUTER_URL_VARIABLE) else {
+pub(crate) fn check_test_addresses() -> Result<(), String> {
+    test_address(TEST_OPENROUTER_URL_VARIABLE)?;
+    test_address(crate::media::TEST_YOUTUBE_URL_VARIABLE)?;
+    Ok(())
+}
+
+/// A stand-in's address, when the variable is set. A key goes there, so only a
+/// loopback address is taken.
+#[cfg(debug_assertions)]
+pub(crate) fn test_address(variable: &str) -> Result<Option<String>, String> {
+    let Some(address) = std::env::var_os(variable) else {
         return Ok(None);
     };
     let loopback = |address: &str| {
@@ -46,8 +54,7 @@ pub(crate) fn test_openrouter_address() -> Result<Option<String>, String> {
     match address.to_str() {
         Some(address) if loopback(address) => Ok(Some(address.to_owned())),
         _ => Err(format!(
-            "{TEST_OPENROUTER_URL_VARIABLE} must be a loopback address, such as \
-             http://127.0.0.1:18434/api/v1/"
+            "{variable} must be a loopback address, such as http://127.0.0.1:18434/"
         )),
     }
 }
@@ -55,7 +62,7 @@ pub(crate) fn test_openrouter_address() -> Result<Option<String>, String> {
 /// OpenRouter with this key. `None`: the test setting cannot be used.
 fn openrouter(api_key: String) -> Option<OpenRouterProvider> {
     #[cfg(debug_assertions)]
-    if let Some(address) = test_openrouter_address().ok()? {
+    if let Some(address) = test_address(TEST_OPENROUTER_URL_VARIABLE).ok()? {
         // A redirect or a proxy would take the key off this machine.
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())

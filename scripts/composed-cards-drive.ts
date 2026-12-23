@@ -12,15 +12,15 @@
 //      only when pressed, the thread keeps its end in view unless the person
 //      scrolled up, and an answer while the server is stopped is taken once
 //      after it is back, with pictures,
-//   4. from a second device that says it draws cards: the card is composed,
+//   4. the media player in the app's Chat
+//      (scripts/composed-cards-media-drive.ts),
+//   5. from a second device that says it draws cards: the card is composed,
 //      sent and answered, and the values come back to the model,
-//   5. from that device: a player card is made from what `media.find` found.
-// The player card is not built yet: its places are marked with NEXT.
+//   6. from that device: a player card is made from what `media.find` found.
 //
-// Each clause passes, fails or is pending on its own, and a failed one does not
-// stop the run. It passes only when the thing it names was seen; step 5 is
-// pending until the card is built. The result is written to
-// EVIDENCE/drive-clauses.txt.
+// Each clause passes or fails on its own, and a failed one does not stop the
+// run. It passes only when the thing it names was seen. The result is written
+// to EVIDENCE/drive-clauses.txt.
 import { type ChildProcess, spawn } from "node:child_process";
 import {
   existsSync,
@@ -30,6 +30,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { mediaInTheApp } from "./composed-cards-media-drive";
 
 const env = (name: string): string => {
   const value = process.env[name];
@@ -416,6 +417,28 @@ async function connectMusic() {
   }
 }
 
+/** A YouTube source, whose search the server asks of the stand-in. */
+async function connectVideos() {
+  const device = await connectDevice({});
+  try {
+    await device.ask(
+      "media.source.connect",
+      {
+        source_kind: "youtube",
+        display_name: "Proof videos",
+        base_url: null,
+        account_name: null,
+        // Made up: it only reaches the stand-in.
+        secret: "not-a-real-key",
+      },
+      "media.source.connected",
+    );
+    return "connected";
+  } finally {
+    device.close();
+  }
+}
+
 const cardDevice = () =>
   connectDevice({
     screen: true,
@@ -479,10 +502,6 @@ async function playerCard() {
     const card = device.arrived("a2ui.card");
     if (JSON.stringify(card?.body ?? {}).includes("MediaPlayer"))
       return `card ${String(card?.body.card_id)}`;
-    // Until `MediaPlayer` is in the catalogue the server refuses it, and the
-    // stand-in says so. NEXT (PR 9): take this branch out.
-    if (words.includes("Component 'MediaPlayer' is not defined"))
-      return { pending: "MediaPlayer is not in the catalogue yet" };
     throw new Error(`no player card came: ${words}`);
   } finally {
     device.close();
@@ -867,6 +886,30 @@ async function cardsInTheApp() {
     },
     "app-9-sent-again",
   );
+
+  await clause("the app's window cannot be scrolled", async () => {
+    // What reaches below the window although nothing is meant to.
+    const found = await run<{
+      beyond: number;
+      scrolled: number;
+      reaching: string[];
+    }>(
+      `const page = document.scrollingElement;
+       const reaching = [...document.querySelectorAll('body *')]
+         .filter((node) => getComputedStyle(node).position === 'absolute'
+           && node.getBoundingClientRect().bottom + page.scrollTop > innerHeight + 1)
+         .map((node) => node.tagName.toLowerCase() + '.' + String(node.className).split(' ').slice(0, 3).join('.'));
+       return { beyond: page.scrollHeight - innerHeight, scrolled: Math.round(page.scrollTop),
+         reaching: [...new Set(reaching)].slice(0, 4) };`,
+    );
+    // Put back, so that the pictures after this one show the whole window.
+    await run("document.scrollingElement.scrollTop = 0");
+    if (found.beyond > 0)
+      throw new Error(
+        `${found.beyond}px below the window, scrolled ${found.scrolled}px; absolute and below: ${found.reaching.join(", ")}`,
+      );
+    return "nothing below the window";
+  });
 }
 
 // ---- The server, stopped and started again
@@ -952,9 +995,33 @@ async function main() {
   await clause("the music source is connected", connectMusic);
   await cardsInTheApp();
 
-  // NEXT (PR 9): type MUSIC_LINE, wait for the player card, check that the
-  // audio's `currentTime` moves on, leave Chat and check it still does
-  // (pictures). Then a YouTube item behind a fake search.
+  await mediaInTheApp({
+    run,
+    first,
+    clickHandle,
+    clickAt: (x, y) =>
+      wd("POST", session("/actions"), {
+        actions: [
+          {
+            type: "pointer",
+            id: "mouse",
+            actions: [
+              { type: "pointerMove", duration: 0, x, y },
+              { type: "pointerDown", button: 0 },
+              { type: "pointerUp", button: 0 },
+            ],
+          },
+        ],
+      }),
+    click,
+    say,
+    waitFor,
+    sleep,
+    clause,
+    screenshot,
+    element: (handle) => ({ [ELEMENT]: handle }),
+    connectVideos,
+  });
 
   await clause(
     "a composed card is answered, and the values come back",
