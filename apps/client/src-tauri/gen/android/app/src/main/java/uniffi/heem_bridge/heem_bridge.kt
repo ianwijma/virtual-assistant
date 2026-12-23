@@ -721,18 +721,21 @@ internal interface UniffiCallbackInterfaceVoiceListenerMethod3 : com.sun.jna.Cal
     fun callback(`uniffiHandle`: Long,`connected`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceVoiceListenerMethod4 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`arrival`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`generation`: Long,`wanted`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceVoiceListenerMethod5 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`arrival`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceVoiceListenerMethod6 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceVoiceListenerMethod7 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceVoiceListenerMethod8 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`deliveryIds`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "playSpeechFrame", "speechStateChanged", "voiceSessionEnded", "connectionChanged", "showNotification", "changeNotification", "removeNotification", "deliveriesConfirmed")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "playSpeechFrame", "speechStateChanged", "voiceSessionEnded", "connectionChanged", "enrolmentMicrophoneWanted", "showNotification", "changeNotification", "removeNotification", "deliveriesConfirmed")
 internal open class UniffiVTableCallbackInterfaceVoiceListener(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
@@ -740,10 +743,11 @@ internal open class UniffiVTableCallbackInterfaceVoiceListener(
     @JvmField internal var `speechStateChanged`: UniffiCallbackInterfaceVoiceListenerMethod1? = null,
     @JvmField internal var `voiceSessionEnded`: UniffiCallbackInterfaceVoiceListenerMethod2? = null,
     @JvmField internal var `connectionChanged`: UniffiCallbackInterfaceVoiceListenerMethod3? = null,
-    @JvmField internal var `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod4? = null,
-    @JvmField internal var `changeNotification`: UniffiCallbackInterfaceVoiceListenerMethod5? = null,
-    @JvmField internal var `removeNotification`: UniffiCallbackInterfaceVoiceListenerMethod6? = null,
-    @JvmField internal var `deliveriesConfirmed`: UniffiCallbackInterfaceVoiceListenerMethod7? = null,
+    @JvmField internal var `enrolmentMicrophoneWanted`: UniffiCallbackInterfaceVoiceListenerMethod4? = null,
+    @JvmField internal var `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod5? = null,
+    @JvmField internal var `changeNotification`: UniffiCallbackInterfaceVoiceListenerMethod6? = null,
+    @JvmField internal var `removeNotification`: UniffiCallbackInterfaceVoiceListenerMethod7? = null,
+    @JvmField internal var `deliveriesConfirmed`: UniffiCallbackInterfaceVoiceListenerMethod8? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
@@ -752,11 +756,12 @@ internal open class UniffiVTableCallbackInterfaceVoiceListener(
         `speechStateChanged`: UniffiCallbackInterfaceVoiceListenerMethod1? = null,
         `voiceSessionEnded`: UniffiCallbackInterfaceVoiceListenerMethod2? = null,
         `connectionChanged`: UniffiCallbackInterfaceVoiceListenerMethod3? = null,
-        `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod4? = null,
-        `changeNotification`: UniffiCallbackInterfaceVoiceListenerMethod5? = null,
-        `removeNotification`: UniffiCallbackInterfaceVoiceListenerMethod6? = null,
-        `deliveriesConfirmed`: UniffiCallbackInterfaceVoiceListenerMethod7? = null,
-    ): UniffiVTableCallbackInterfaceVoiceListener(`uniffiFree`,`uniffiClone`,`playSpeechFrame`,`speechStateChanged`,`voiceSessionEnded`,`connectionChanged`,`showNotification`,`changeNotification`,`removeNotification`,`deliveriesConfirmed`,), Structure.ByValue
+        `enrolmentMicrophoneWanted`: UniffiCallbackInterfaceVoiceListenerMethod4? = null,
+        `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod5? = null,
+        `changeNotification`: UniffiCallbackInterfaceVoiceListenerMethod6? = null,
+        `removeNotification`: UniffiCallbackInterfaceVoiceListenerMethod7? = null,
+        `deliveriesConfirmed`: UniffiCallbackInterfaceVoiceListenerMethod8? = null,
+    ): UniffiVTableCallbackInterfaceVoiceListener(`uniffiFree`,`uniffiClone`,`playSpeechFrame`,`speechStateChanged`,`voiceSessionEnded`,`connectionChanged`,`enrolmentMicrophoneWanted`,`showNotification`,`changeNotification`,`removeNotification`,`deliveriesConfirmed`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceVoiceListener) {
         `uniffiFree` = other.`uniffiFree`
@@ -765,6 +770,7 @@ internal open class UniffiVTableCallbackInterfaceVoiceListener(
         `speechStateChanged` = other.`speechStateChanged`
         `voiceSessionEnded` = other.`voiceSessionEnded`
         `connectionChanged` = other.`connectionChanged`
+        `enrolmentMicrophoneWanted` = other.`enrolmentMicrophoneWanted`
         `showNotification` = other.`showNotification`
         `changeNotification` = other.`changeNotification`
         `removeNotification` = other.`removeNotification`
@@ -797,7 +803,11 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_heem_bridge_checksum_func_voice_alert_settings(
+    ): Int
     external fun uniffi_heem_bridge_checksum_func_voice_delivery_written(
+    ): Int
+    external fun uniffi_heem_bridge_checksum_func_voice_enrolment_failed(
     ): Int
     external fun uniffi_heem_bridge_checksum_func_voice_listen(
     ): Int
@@ -822,6 +832,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_heem_bridge_checksum_method_voicelistener_voice_session_ended(
     ): Int
     external fun uniffi_heem_bridge_checksum_method_voicelistener_connection_changed(
+    ): Int
+    external fun uniffi_heem_bridge_checksum_method_voicelistener_enrolment_microphone_wanted(
     ): Int
     external fun uniffi_heem_bridge_checksum_method_voicelistener_show_notification(
     ): Int
@@ -867,6 +879,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_heem_bridge_fn_method_voicelistener_connection_changed(`ptr`: Long,`connected`: Byte,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_heem_bridge_fn_method_voicelistener_enrolment_microphone_wanted(`ptr`: Long,`generation`: Long,`wanted`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_heem_bridge_fn_method_voicelistener_show_notification(`ptr`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`arrival`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_bridge_fn_method_voicelistener_change_notification(`ptr`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -875,12 +889,16 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_heem_bridge_fn_method_voicelistener_deliveries_confirmed(`ptr`: Long,`deliveryIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_heem_bridge_fn_func_voice_alert_settings(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_heem_bridge_fn_func_voice_delivery_written(`deliveryId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
+    external fun uniffi_heem_bridge_fn_func_voice_enrolment_failed(`generation`: Long,`reason`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_heem_bridge_fn_func_voice_listen(`listener`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_heem_bridge_fn_func_voice_microphone_frame(`pcm`: RustBuffer.ByValue,`trackGeneration`: Long,`playbackHeadSamples`: Long,uniffi_out_err: Pointer, 
-    ): Unit
+    external fun uniffi_heem_bridge_fn_func_voice_microphone_frame(`pcm`: RustBuffer.ByValue,`trackGeneration`: Long,`playbackHeadSamples`: Long,`captureGeneration`: Long,uniffi_out_err: Pointer, 
+    ): Long
     external fun uniffi_heem_bridge_fn_func_voice_notification_shown(`deliveryId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_bridge_fn_func_voice_playback_report(`samplesPlayed`: Long,`outputDelayMs`: Int,`playbackStopped`: Byte,uniffi_out_err: Pointer, 
@@ -1012,13 +1030,19 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_heem_bridge_checksum_func_voice_alert_settings() and 0xFFFF) != 18462) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_heem_bridge_checksum_func_voice_delivery_written() and 0xFFFF) != 45012) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_heem_bridge_checksum_func_voice_enrolment_failed() and 0xFFFF) != 5730) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_heem_bridge_checksum_func_voice_listen() and 0xFFFF) != 58928) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_bridge_checksum_func_voice_microphone_frame() and 0xFFFF) != 60050) {
+    if ((lib.uniffi_heem_bridge_checksum_func_voice_microphone_frame() and 0xFFFF) != 40238) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_heem_bridge_checksum_func_voice_notification_shown() and 0xFFFF) != 53798) {
@@ -1051,16 +1075,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_connection_changed() and 0xFFFF) != 52305) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_show_notification() and 0xFFFF) != 60178) {
+    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_enrolment_microphone_wanted() and 0xFFFF) != 45594) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_change_notification() and 0xFFFF) != 32847) {
+    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_show_notification() and 0xFFFF) != 12210) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_remove_notification() and 0xFFFF) != 59451) {
+    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_change_notification() and 0xFFFF) != 62466) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_deliveries_confirmed() and 0xFFFF) != 14733) {
+    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_remove_notification() and 0xFFFF) != 18189) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_deliveries_confirmed() and 0xFFFF) != 12258) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1534,6 +1561,20 @@ public interface VoiceListener {
     fun `connectionChanged`(`connected`: kotlin.Boolean)
     
     /**
+     * Whether the enrolment recorder needs the microphone, as of capture
+     * generation `generation`: `wanted` when a run starts (the generation is
+     * then the run's number), not when it ends (paused, cancelled, finished,
+     * failed or its page gone). The generations only grow, but these calls
+     * may arrive out of order: keep the one with the highest generation and
+     * ignore older ones. Apply it on the main thread: while wanted, the voice
+     * service runs (start it if it does not, and stop it again at the end if
+     * it was started only for the run). When the microphone cannot be used,
+     * tell it with [`voice_enrolment_failed`] and the run's generation. Must
+     * return quickly.
+     */
+    fun `enrolmentMicrophoneWanted`(`generation`: kotlin.ULong, `wanted`: kotlin.Boolean)
+    
+    /**
      * Show a notification. `arrival` is `silent`, `sound` or `spoken`.
      *
      * The server sends a delivery again, with the same `delivery_id`, until
@@ -1759,6 +1800,32 @@ open class VoiceListenerImpl: Disposable, AutoCloseable, VoiceListener
 
     
     /**
+     * Whether the enrolment recorder needs the microphone, as of capture
+     * generation `generation`: `wanted` when a run starts (the generation is
+     * then the run's number), not when it ends (paused, cancelled, finished,
+     * failed or its page gone). The generations only grow, but these calls
+     * may arrive out of order: keep the one with the highest generation and
+     * ignore older ones. Apply it on the main thread: while wanted, the voice
+     * service runs (start it if it does not, and stop it again at the end if
+     * it was started only for the run). When the microphone cannot be used,
+     * tell it with [`voice_enrolment_failed`] and the run's generation. Must
+     * return quickly.
+     */override fun `enrolmentMicrophoneWanted`(`generation`: kotlin.ULong, `wanted`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_bridge_fn_method_voicelistener_enrolment_microphone_wanted(
+        it,
+        
+        FfiConverterULong.lower(`generation`),
+        FfiConverterBoolean.lower(`wanted`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * Show a notification. `arrival` is `silent`, `sound` or `spoken`.
      *
      * The server sends a delivery again, with the same `delivery_id`, until
@@ -1907,7 +1974,20 @@ internal object uniffiCallbackInterfaceVoiceListener {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
-    internal object `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod4 {
+    internal object `enrolmentMicrophoneWanted`: UniffiCallbackInterfaceVoiceListenerMethod4 {
+        override fun callback(`uniffiHandle`: Long,`generation`: Long,`wanted`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeVoiceListener.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`enrolmentMicrophoneWanted`(
+                    FfiConverterULong.lift(`generation`),
+                    FfiConverterBoolean.lift(`wanted`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod5 {
         override fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`arrival`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeVoiceListener.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -1923,7 +2003,7 @@ internal object uniffiCallbackInterfaceVoiceListener {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
-    internal object `changeNotification`: UniffiCallbackInterfaceVoiceListenerMethod5 {
+    internal object `changeNotification`: UniffiCallbackInterfaceVoiceListenerMethod6 {
         override fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeVoiceListener.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -1938,7 +2018,7 @@ internal object uniffiCallbackInterfaceVoiceListener {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
-    internal object `removeNotification`: UniffiCallbackInterfaceVoiceListenerMethod6 {
+    internal object `removeNotification`: UniffiCallbackInterfaceVoiceListenerMethod7 {
         override fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeVoiceListener.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -1951,7 +2031,7 @@ internal object uniffiCallbackInterfaceVoiceListener {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
-    internal object `deliveriesConfirmed`: UniffiCallbackInterfaceVoiceListenerMethod7 {
+    internal object `deliveriesConfirmed`: UniffiCallbackInterfaceVoiceListenerMethod8 {
         override fun callback(`uniffiHandle`: Long,`deliveryIds`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeVoiceListener.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -1983,6 +2063,7 @@ internal object uniffiCallbackInterfaceVoiceListener {
         `speechStateChanged`,
         `voiceSessionEnded`,
         `connectionChanged`,
+        `enrolmentMicrophoneWanted`,
         `showNotification`,
         `changeNotification`,
         `removeNotification`,
@@ -2036,6 +2117,53 @@ public object FfiConverterTypeVoiceListener: FfiConverter<VoiceListener, Long> {
 
 
 
+/**
+ * This device's alert settings, as Kotlin reads them each time it alerts.
+ * `vibration` is `on`, `off_in_conversation` or `off`.
+ */
+data class AlertSettings (
+    var `conversationSounds`: kotlin.Boolean
+    , 
+    var `otherSounds`: kotlin.Boolean
+    , 
+    var `vibration`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAlertSettings: FfiConverterRustBuffer<AlertSettings> {
+    override fun read(buf: ByteBuffer): AlertSettings {
+        return AlertSettings(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AlertSettings) = (
+            FfiConverterBoolean.allocationSize(value.`conversationSounds`) +
+            FfiConverterBoolean.allocationSize(value.`otherSounds`) +
+            FfiConverterString.allocationSize(value.`vibration`)
+    )
+
+    override fun write(value: AlertSettings, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`conversationSounds`, buf)
+            FfiConverterBoolean.write(value.`otherSounds`, buf)
+            FfiConverterString.write(value.`vibration`, buf)
+    }
+}
+
+
+
 
 /**
  * @suppress
@@ -2062,6 +2190,19 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
     }
 }
         /**
+         * The alert settings of this device, read now.
+         */ fun `voiceAlertSettings`(): AlertSettings {
+            return FfiConverterTypeAlertSettings.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_bridge_fn_func_voice_alert_settings(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
          * Whether the app's own list wrote this delivery, so it may be confirmed.
          * Kotlin keeps the ones it was told yes for, and sends only their receipts
          * again ([`voice_receipts_again`]): one not written stays unconfirmed, and
@@ -2076,6 +2217,25 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
 }
     )
     }
+    
+
+        /**
+         * The microphone cannot be used for the enrolment run of capture generation
+         * `generation` (the one [`VoiceListener::enrolment_microphone_wanted`] got
+         * with `wanted`): `reason` is `microphone_not_allowed` or
+         * `microphone_not_found`. The run ends and the screens are told. A report
+         * about another run is ignored. Also for a voice service that failed to
+         * start or ended unexpectedly while a run was on.
+         */ fun `voiceEnrolmentFailed`(`generation`: kotlin.ULong, `reason`: kotlin.String)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_bridge_fn_func_voice_enrolment_failed(
+    
+        
+        FfiConverterULong.lower(`generation`),
+        FfiConverterString.lower(`reason`),_status)
+}
+    
     
 
         /**
@@ -2099,17 +2259,28 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
          * played since it started (0 when it has not). Echo is taken out, then the
          * frame goes to the server. A frame of another size is ignored. A frame of
          * a stale track generation is sent, but no played speech is fed for it.
-         */ fun `voiceMicrophoneFrame`(`pcm`: kotlin.ByteArray, `trackGeneration`: kotlin.ULong, `playbackHeadSamples`: kotlin.ULong)
-        = 
+         *
+         * `capture_generation` is the enrolment recorder's capture generation the
+         * frame was captured under, and the call returns the current one. Stamp
+         * each frame with the last value returned, and when it changes, go on
+         * stamping the old value until the recorder's buffer has been read through
+         * once more, so no frame stamped with the new value holds sound from before
+         * the change. A frame whose stamp is not the current generation is dropped;
+         * one of the current generation goes to the enrolment take while a run is on
+         * and to the server otherwise.
+         */ fun `voiceMicrophoneFrame`(`pcm`: kotlin.ByteArray, `trackGeneration`: kotlin.ULong, `playbackHeadSamples`: kotlin.ULong, `captureGeneration`: kotlin.ULong): kotlin.ULong {
+            return FfiConverterULong.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_heem_bridge_fn_func_voice_microphone_frame(
     
         
         FfiConverterByteArray.lower(`pcm`),
         FfiConverterULong.lower(`trackGeneration`),
-        FfiConverterULong.lower(`playbackHeadSamples`),_status)
+        FfiConverterULong.lower(`playbackHeadSamples`),
+        FfiConverterULong.lower(`captureGeneration`),_status)
 }
-    
+    )
+    }
     
 
         /**

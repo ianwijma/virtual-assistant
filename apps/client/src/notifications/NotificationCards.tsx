@@ -5,7 +5,12 @@ import { kindIcon, timeLabel } from "./present";
 export type NotificationCardsProps = {
   /** The cards, the newest first. */
   cards: readonly Notification[];
-  /** Called when the stack opens or closes. */
+  /**
+   * The list is open. Given, the app decides: the stack asks with
+   * `onListOpenChange` and shows what this says.
+   */
+  listOpen?: boolean;
+  /** Called when the stack asks to open or close. */
   onListOpenChange?: (open: boolean) => void;
 };
 
@@ -18,6 +23,7 @@ export type NotificationCardsProps = {
  */
 export function NotificationCards({
   cards,
+  listOpen,
   onListOpenChange,
 }: NotificationCardsProps) {
   const now = Date.now();
@@ -28,6 +34,7 @@ export function NotificationCards({
     >
       <NotificationStack
         className="pointer-events-auto"
+        open={listOpen}
         onOpenChange={onListOpenChange}
         notifications={cards.map((card) => ({
           id: card.notification_id,

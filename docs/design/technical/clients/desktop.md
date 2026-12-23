@@ -91,6 +91,23 @@ the use of the launcher is not gathered as statistics anywhere. How much
 recent use weighs is settled while building. Suggestions that follow
 what the person is doing may come later.
 
+Installed applications are in this list too, with two differences
+(decisions 1920 and 1923). On a first start only actions are listed. An
+application is listed before anything is typed once it has been started
+from the launcher at least once, and one use of an application counts as
+three quarters of a use of an action (on a tie the action comes first),
+so an application the person opens often shows up in the list. Only a
+start that worked counts as a use, and the use history covers 90 days:
+an application not started for 90 days leaves the list, as ranking by
+popularity implies. This
+holds only before anything is typed: a search lists every matching
+application, in the order searching already has. An application shows its
+own icon, in every row, when it has one that can be found (decision
+1921); otherwise it shows the default application icon. An application
+whose desktop entry says `Terminal=true` is left out of the first
+release, because starting it needs a choice of terminal program
+(decision 1922).
+
 Talking to an assistant is an action like any other, chosen from the
 list. Its "Talk" row has no key of its own at first. Until the compact
 chat bar is built, Talk opens the assistant area in the main window. Tab
@@ -206,12 +223,21 @@ item. A new feature adds commands, and they can be bound at once.
   account, as shortcuts are. On Linux the lock check reads the logind
   session property `LockedHint`, polled every 500 ms; when it cannot be
   read, the computer counts as locked.
-  Push-to-talk for now only opens the microphone while the key is held:
-  the wake word is still needed, and the microphone closes at release.
-  The package "Push-to-talk message" of stage 5, before the first
-  release, adds a "push-to-talk pressed / released" voice message, so
-  the server listens without the wake word and ends the request at
-  release (decision 1621).
+  Push-to-talk opens the microphone while the key is held and sends the
+  server a "push-to-talk pressed / released" voice message, so the server
+  listens without the wake word and ends the request at release
+  (decision 1621). The message goes through the same queue as the
+  microphone frames: pressed before the first frame, released after the
+  last one that was ready, and the microphone closes at release. Several
+  held keys and the bound command together make one hold: one pressed at
+  the first and one released when none is left. A bound command sends it
+  too (decision 1984), and the desktop sends pressed again when the
+  connection comes back, or the first sign-in finishes, while the key is
+  still held (decision 1985). A hold that ends because the computer locks
+  or the keys are changed is sent as cancelled and dropped (decision
+  1981). A bound command that is on stays on when the keys are changed,
+  and starts a new hold. With listening always on, the microphone stays
+  open at release and nothing else changes.
   The listening switch and the push-to-talk keys sit on a page in the
   Voice group of the settings below. The three commands of the setting
   are called by that screen, and there is no other way to switch
@@ -236,7 +262,8 @@ newest on top. A card leaves by itself after about 8 seconds. One that
 needs an answer stays until it is answered or dismissed. The card does
 not take the keyboard, so it must never take focus from what the person
 is typing in. Either way the notification is in Notifications
-afterwards.
+afterwards. As long as the app runs, a card and its sound come also when
+the main window is closed.
 
 A timer that rings on the desktop while the window is hidden, or while
 another area is open, shows a system notification with the alarm sound,
@@ -384,6 +411,9 @@ screen that holds the pointer. On Wayland each is different:
   open like a held push-to-talk key: always listening is not affected,
   and locking the computer closes it again, so it does not reopen at
   unlock.
+- **The bound command also sends the push-to-talk message.**
+  The first run is pressed and the second run is released, and the answer
+  comes after the second run (decision 1984).
 - **Where the app cannot set the push-to-talk key itself,** the listening
   page shows the error banner. The Push-to-talk group always shows the
   command `heem-client --toggle-microphone` with a Copy button and the

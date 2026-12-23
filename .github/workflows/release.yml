@@ -21,7 +21,8 @@ run-name: Release ${{ inputs.version_bump }} ${{ inputs.release_type }}${{ input
 # 4. `licences` makes the third-party list (THIRD-PARTY.txt, licences.json).
 #    `server` builds the tag, 2 architectures, and packs THIRD-PARTY.txt next
 #    to the binary. `storybook` builds the Storybook. `glass-trial` builds
-#    the glass trial, while it exists. `android` builds the signed APK.
+#    the glass trial, while it exists. `android` builds the signed APK, with
+#    the licences.json of `licences` in its Licences screen.
 # 5. `publish` creates the GitHub release with the files.
 # 6. `pages` puts the Storybook on GitHub Pages, after `publish`.
 #
@@ -434,11 +435,13 @@ jobs:
   # The universal APK, signed with the fixed, public sideload test key.
   android:
     name: Android
-    needs: [plan, version]
+    needs: [plan, version, licences]
     uses: ./.github/workflows/android.yml
     permissions:
       contents: read
     with:
+      # The Licences screen ships the list of the `licences` job.
+      licences: true
       # In a dry run the tag was never pushed: build this commit instead.
       ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
       tag: ${{ needs.plan.outputs.tag }}
