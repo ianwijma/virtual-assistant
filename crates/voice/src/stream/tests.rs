@@ -71,6 +71,7 @@ impl VoiceAssistant for ScriptedAssistant {
                 language: "en".into(),
             },
             tag_offer: None,
+            request_id: Some(format!("request-{answer_number}")),
         })
     }
 
@@ -363,6 +364,7 @@ fn a_request_is_answered_and_spoken() {
     assert_eq!(steps.first(), Some(&TimelineStep::SpeechStarted));
     assert_eq!(steps.last(), Some(&TimelineStep::Finished));
     assert!(timeline.contains(TimelineStep::FirstSoundPlayed));
+    assert_eq!(timeline.request_id.as_deref(), Some("request-1"));
 }
 
 #[test]

@@ -26,6 +26,8 @@ pub(super) struct Output {
     pub(super) asked_approval: bool,
     /// The turn's last answer is not saved by the turn: the caller saves what was heard.
     pub(super) skip_final_answer: bool,
+    /// The id of the voice request the turn answers, which its timeline gets.
+    pub(super) request_id: Option<String>,
     /// The words of earlier steps, saved already with their tool calls.
     pub(super) saved_with_calls: String,
     /// Cuts the reply tags out of the words, for a typed turn.
@@ -121,6 +123,7 @@ impl Output {
             step_said: String::new(),
             asked_approval: false,
             skip_final_answer: false,
+            request_id: None,
             saved_with_calls: String::new(),
             tagging: None,
         }

@@ -6,7 +6,6 @@ use std::sync::Arc;
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Risk;
 use heem_core::ports::tool::{MarkedTurnRule, Tool, ToolContext, ToolSpec};
-use heem_protocol::ids::CardId;
 use heem_protocol::session::Capabilities;
 use serde_json::{Value, json};
 
@@ -19,11 +18,6 @@ const CARD_CATALOGUE_VERSION: u32 = 2;
 
 const OUTSIDE_REFUSAL: &str = "This conversation holds content from outside the house, so a card \
 cannot load an address or open a link. Leave out Image, Video, AudioPlayer and openUrl.";
-
-/// The tool's result, which the history keeps and finds the card by.
-pub(super) fn shown_result(card_id: &CardId) -> Value {
-    json!({ "card_id": card_id.0, "shown": true })
-}
 
 pub(super) struct ShowTool {
     pub(super) service: Arc<CardService>,
@@ -54,7 +48,7 @@ impl Tool for ShowTool {
             .as_str()
             .ok_or_else(|| PortError::other("the argument `screen_text` is missing"))?;
         let card_id = self.service.show(ctx, screen_text)?;
-        Ok(shown_result(&card_id))
+        Ok(json!({ "card_id": card_id.0, "shown": true }))
     }
 
     fn fits_device(&self, capabilities: &Capabilities) -> bool {

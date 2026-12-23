@@ -285,6 +285,15 @@ It depends on the content:
   `request_timeline_id`, `screen_number`, `rounds_needed` and
   `shown_at_ms`. It holds no text of the card. A card is recorded in the
   timeline of the request that made it.
+- **The server remembers each card it showed** in the table
+  `composed_cards`, one row per card, so that it finds the card again
+  after a restart and knows whether it was answered. The columns are
+  exactly `card_id` (key), `conversation_id`, `device_id` (where it was
+  shown), `card_text` (the card as the assistant wrote it),
+  `from_outside` (whether content from outside was in the conversation),
+  `shown_at` and `answer_entry_number` (the entry of the conversation
+  that holds the answer, empty until it is answered). What a person
+  entered stays in the conversation. A row goes with its conversation.
 - **New values for a card already shown** are built later, as an item of
   its own.
 
