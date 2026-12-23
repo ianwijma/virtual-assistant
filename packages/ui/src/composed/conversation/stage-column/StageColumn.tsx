@@ -8,8 +8,8 @@ import {
 } from "../conversation/Conversation";
 
 export type StageColumnProps = {
-  /** What was said. The column sets the small text size. */
-  conversation: Omit<ConversationProps, "textSize">;
+  /** What was said. The text size is small unless one is given. */
+  conversation: ConversationProps;
   /** The chat bar at the foot, in its glass-column form. */
   chatBar?: Omit<ChatBarProps, "inColumn">;
   /** The cards, as rows or one large plain card: a slot. */
@@ -46,7 +46,7 @@ export function StageColumn({
     >
       <Conversation
         {...conversation}
-        textSize="small"
+        textSize={conversation.textSize ?? "small"}
         unreachable={unreachable ?? conversation.unreachable}
         className={cx("flex-1", conversation.className)}
       />

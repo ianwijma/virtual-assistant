@@ -4,11 +4,22 @@ import { useSyncExternalStore } from "react";
 export type SessionFacts = {
   /** The signed-in person, from `session.welcome`. */
   personId?: string;
+  /** This device's id, from `session.welcome` or the kept identity. */
+  deviceId?: string;
   /** The first assistant of `assistants.assigned`. */
   assistantId?: string;
   assistantName?: string;
+  /** Every assistant of `assistants.assigned`, in the server's order. */
+  assistants?: { assistantId: string; name: string }[];
   /** A signed-in session is open: from `session.welcome` to `session.connect_failed`. */
   signedIn: boolean;
+  /**
+   * Who is signed in is known: the kept identity was read, or a live welcome
+   * or grant named it. Until then an absent person means nothing.
+   */
+  identityKnown: boolean;
+  /** The latest welcome carried no device: the server did not accept the credential. */
+  unauthenticated: boolean;
 };
 
 type SessionStore = {
@@ -27,7 +38,7 @@ export function watchSession(bridge: Bridge): SessionStore {
   const known = stores.get(bridge);
   if (known) return known;
   const store: SessionStore = {
-    facts: { signedIn: false },
+    facts: { signedIn: false, identityKnown: false, unauthenticated: false },
     listeners: new Set(),
   };
   stores.set(bridge, store);
@@ -40,18 +51,30 @@ export function watchSession(bridge: Bridge): SessionStore {
   bridge.on("device_copy.identity", (body) =>
     update((current) => ({
       ...current,
+      // A kept identity names a device; one without a device names no one.
+      identityKnown: current.identityKnown || body.device_id !== undefined,
+      deviceId: current.deviceId ?? body.device_id,
       personId: current.personId ?? body.person_id,
       assistantId: current.assistantId ?? body.assistant_id,
     })),
   );
   bridge.on("session.welcome", (body) =>
-    update((current) => ({
-      ...current,
-      // A household device has no person: the live welcome replaces any
-      // kept person, and a device ID is what marks the session signed in.
-      personId: body.person,
-      signedIn: body.device !== undefined,
-    })),
+    update((current) => {
+      // A welcome with no device is not signed in: it says nothing about who
+      // this device is, so it never turns an absent person into a household.
+      if (body.device === undefined)
+        return { ...current, signedIn: false, unauthenticated: true };
+      // A household device has no person: the authenticated welcome replaces
+      // any kept person, and a device ID is what marks the session signed in.
+      return {
+        ...current,
+        identityKnown: true,
+        unauthenticated: false,
+        personId: body.person,
+        deviceId: body.device,
+        signedIn: true,
+      };
+    }),
   );
   // The connection dropped or could not open: no call can start or go on.
   bridge.on("session.connect_failed", () =>
@@ -62,6 +85,8 @@ export function watchSession(bridge: Bridge): SessionStore {
   bridge.on("signin.granted", (body) =>
     update((current) => ({
       ...current,
+      identityKnown: true,
+      unauthenticated: false,
       personId: body.person,
       signedIn: true,
     })),
@@ -73,6 +98,10 @@ export function watchSession(bridge: Bridge): SessionStore {
       ...current,
       assistantId: first.assistant,
       assistantName: first.name,
+      assistants: body.assistants.map((entry) => ({
+        assistantId: entry.assistant,
+        name: entry.name,
+      })),
     }));
   });
   bridge.send("device_copy.identity_read", {});

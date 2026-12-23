@@ -46,7 +46,9 @@ their voice, which can be skipped. See
    welcome has no language choice: the tablet takes the household's
    language, chosen at the first set-up.
 2. **Finding the home server,** as above.
-3. **Personal or household.**
+3. **Personal or household.** Household is offered only on a tablet. A
+   phone may not be paired as a household device, and the server refuses a
+   household registration from a phone.
 4. **Signing in,** with an email address and a code in six boxes, or with
    an invite code.
 5. **The last pane:** the device's name, its room and, except on the
@@ -66,6 +68,11 @@ server already has their voice. It is not on a household device. See
 - **A code that is refused or has run out** shakes and says why in one
   line. It offers to ask an admin for a new one, which is a code an admin
   issues.
+- **A sign-in code also confirms leaving kiosk mode on a household
+  tablet.** An admin enters their email address on the tablet, the server
+  mails the code, and the server checks it in a message of its own, with
+  the same limits (five wrong tries block it). See
+  [household tablet](../clients/household-tablet.md#what-it-is).
 - The flows below say what happens behind these panes.
 
 On the desktop:

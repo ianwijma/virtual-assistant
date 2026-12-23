@@ -86,7 +86,8 @@ The server comes in two forms: a single self-contained program that runs
 as a service, and the same thing as a container image.
 
 - **The server finds new versions** on the project's GitHub releases
-  page, and tells the admins.
+  page, and tells the admins. It looks once a day, and also when it
+  starts and after an admin has skipped a version.
 - **The server never updates itself unasked.** An admin gets a
   notification that an update exists and accepts it. This leaves room to
   make a backup first.
@@ -132,7 +133,9 @@ as a service, and the same thing as a container image.
 - **The copies are known from the data folder.** The server reads the
   folder each time and does not keep a list of its own, so the files are
   the truth and the list survives a restore of the database. A version
-  that an admin has ignored is a setting.
+  that an admin has ignored is a setting. It is kept in a table of the
+  update part's own, as is the removal period, not in the settings
+  catalogue.
 
 - **An update can be started by a script,** not only from the
   [admin panel](../clients/web-admin.md). An admin can then script "back

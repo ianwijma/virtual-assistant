@@ -177,6 +177,60 @@ impl SnapshotFetcher {
 const PHOTO_MAX_BYTES: usize = 2 * 1024 * 1024;
 
 impl SnapshotFetcher {
+    /// One wallpaper picture: `GET /wallpapers/pictures/{picture_id}` with the
+    /// credential. Its media type and bytes, or none when the server has no
+    /// such picture.
+    pub async fn wallpaper_picture(
+        &self,
+        picture_id: &str,
+    ) -> Result<Option<(String, Vec<u8>)>, PortError> {
+        // An id is a plain token: nothing that could change the path.
+        if picture_id.is_empty()
+            || !picture_id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
+            return Ok(None);
+        }
+        let mut response = self
+            .client
+            .get(format!(
+                "https://{}/wallpapers/pictures/{picture_id}",
+                self.origin
+            ))
+            .bearer_auth(&self.credential)
+            .send()
+            .await
+            .map_err(|e| PortError::unavailable(e.to_string()))?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if response.status() != reqwest::StatusCode::OK {
+            return Err(PortError::other(format!(
+                "the server answered {} for the wallpaper picture",
+                response.status()
+            )));
+        }
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("application/octet-stream")
+            .to_owned();
+        let mut body = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|e| PortError::unavailable(e.to_string()))?
+        {
+            if body.len() + chunk.len() > heem_protocol::wallpapers::WALLPAPER_PICTURE_MAX_BYTES {
+                return Err(PortError::other("the wallpaper picture is too large"));
+            }
+            body.extend_from_slice(&chunk);
+        }
+        Ok(Some((content_type, body)))
+    }
+
     /// The photo of a person: `GET /people/{person_id}/photo` over the same
     /// pinned connection, with the credential. Its media type and bytes, or
     /// none when the person has no photo.

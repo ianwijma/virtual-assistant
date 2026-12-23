@@ -169,7 +169,9 @@ pub fn people_handed_to(
 /// Every matching rule adds its targets. A device named twice keeps the first
 /// arrival. When no rule matches, a personal notification goes to the owner's
 /// phone with a sound, or nowhere (history only) when there is no phone, and a
-/// household notification goes to the phone of every admin.
+/// household notification goes to the phone of every admin. With
+/// `also_to_desktops`, that household fallback reaches the admins' own desktops
+/// too; a matching rule still decides alone.
 ///
 /// A personal approval or question never goes to a device of another person.
 /// When the rules leave none of its owner's own devices, it goes to the
@@ -179,8 +181,9 @@ pub fn route(
     rules: &[RoutingRule],
     directory: &dyn Directory,
     at: LocalTime,
+    also_to_desktops: bool,
 ) -> Vec<(DeviceId, Arrival)> {
-    let routes = route_by_rules(notification, rules, directory, at);
+    let routes = route_by_rules(notification, rules, directory, at, also_to_desktops);
     let Some(owner) = only_for_owner(notification) else {
         return routes;
     };
@@ -206,6 +209,7 @@ fn route_by_rules(
     rules: &[RoutingRule],
     directory: &dyn Directory,
     at: LocalTime,
+    also_to_desktops: bool,
 ) -> Vec<(DeviceId, Arrival)> {
     let mut routes: Vec<(DeviceId, Arrival)> = Vec::new();
     let mut matched = false;
@@ -233,11 +237,18 @@ fn route_by_rules(
             .map(|phone| (phone, Arrival::Sound))
             .into_iter()
             .collect(),
-        NotificationOwner::Household => directory
-            .admins()
-            .iter()
-            .filter_map(|admin| directory.phone_of(admin))
-            .map(|phone| (phone, Arrival::Sound))
-            .collect(),
+        NotificationOwner::Household => {
+            for admin in directory.admins() {
+                let desktops = if also_to_desktops {
+                    directory.desktops_of(&admin)
+                } else {
+                    Vec::new()
+                };
+                for device in directory.phone_of(&admin).into_iter().chain(desktops) {
+                    add(&mut routes, &device, Arrival::Sound);
+                }
+            }
+            routes
+        }
     }
 }

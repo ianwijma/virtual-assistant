@@ -89,8 +89,14 @@ export async function saveDeviceSetting(
  */
 export function usePinnedAreas(
   bridge: Bridge,
+  /**
+   * The four a device with none saved starts with. Given, the launcher's four
+   * are not asked for (a household tablet has no launcher). Default: the
+   * personal four.
+   */
+  startingKeys?: string[],
 ): [string[], (keys: string[]) => void] {
-  const [barKeys, setBarKeys] = useState(defaultBarKeys);
+  const [barKeys, setBarKeys] = useState(startingKeys ?? defaultBarKeys);
   const saved = useRef<SavedFour>({});
   // Saves go one after the other, each on the version the one before made.
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -98,13 +104,13 @@ export function usePinnedAreas(
   // The saved four are the one source. Until they are read, the launcher's
   // four stand in; a launcher reply that comes after the read is ignored.
   const readDone = useRef(false);
-  useEffect(
-    () =>
-      requestPinnedAreas((keys) => {
-        if (!readDone.current) setBarKeys(keys);
-      }),
-    [],
-  );
+  const withLauncher = startingKeys === undefined;
+  useEffect(() => {
+    if (!withLauncher) return;
+    return requestPinnedAreas((keys) => {
+      if (!readDone.current) setBarKeys(keys);
+    });
+  }, [withLauncher]);
 
   useEffect(() => {
     let live = true;

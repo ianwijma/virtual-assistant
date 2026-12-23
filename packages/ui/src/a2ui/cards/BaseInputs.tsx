@@ -35,7 +35,7 @@ function readOptions(options: unknown): { label: string; value: string }[] {
 }
 
 /** The label over a group of choices, which names the group. */
-function GroupLabel({ id, children }: { id: string; children: string }) {
+export function GroupLabel({ id, children }: { id: string; children: string }) {
   return children ? (
     <Label kind="field" id={id}>
       {children}

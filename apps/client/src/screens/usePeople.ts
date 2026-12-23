@@ -10,7 +10,7 @@ export type ScreenPerson = {
   photoUrl?: string;
 };
 
-function photoUrlOf(body: DevicePersonPhoto): string | undefined {
+export function photoUrlOf(body: DevicePersonPhoto): string | undefined {
   if (body.photo_base64 === undefined) return undefined;
   const text = atob(body.photo_base64);
   const bytes = new Uint8Array(text.length);

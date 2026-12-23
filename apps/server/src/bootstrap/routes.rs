@@ -40,18 +40,24 @@ fn admin_build_dir(configured: Option<PathBuf>, program_dir: Option<&Path>) -> O
     installed.join("index.html").is_file().then_some(installed)
 }
 
+/// The admin build folder the running server serves: the same resolution the
+/// router uses, so the update keeper copies the folder that is really served.
+pub(crate) fn served_admin_dir(configured: Option<PathBuf>) -> Option<PathBuf> {
+    // Follow symlinks, so a server started through one still finds its install folder.
+    let program_dir = std::env::current_exe().ok().and_then(|program| {
+        let program = program.canonicalize().unwrap_or(program);
+        program.parent().map(Path::to_path_buf)
+    });
+    admin_build_dir(configured, program_dir.as_deref())
+}
+
 /// The routes of the HTTPS listener: the `/connection` WebSocket and the page.
 /// The page is the admin panel's build folder (an unknown path gets its
 /// `index.html`, so the panel's own routes work). That is the folder the config
 /// names, else the `admin` folder next to the server program when it holds an
 /// `index.html`. With neither, it is the test page.
 pub fn https_router(state: AppState) -> Router {
-    // Follow symlinks, so a server started through one still finds its install folder.
-    let program_dir = std::env::current_exe().ok().and_then(|program| {
-        let program = program.canonicalize().unwrap_or(program);
-        program.parent().map(Path::to_path_buf)
-    });
-    let admin_dir = admin_build_dir(state.config.admin_dir.clone(), program_dir.as_deref());
+    let admin_dir = served_admin_dir(state.config.admin_dir.clone());
     match &admin_dir {
         Some(dir) => tracing::info!(folder = %dir.display(), "serving the admin panel build"),
         None => tracing::warn!("no admin panel build found, serving the test page"),

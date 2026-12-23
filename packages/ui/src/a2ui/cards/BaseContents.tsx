@@ -30,7 +30,10 @@ import {
 
 type ChildReference = string | { id: string; basePath?: string };
 
-function buildChildren(children: unknown, buildChild: BuildChild): ReactNode[] {
+export function buildChildren(
+  children: unknown,
+  buildChild: BuildChild,
+): ReactNode[] {
   const references = Array.isArray(children)
     ? (children as ChildReference[])
     : [];
