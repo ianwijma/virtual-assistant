@@ -749,8 +749,8 @@ impl heem_core::ports::tool::MarkedTurnRule for RefusingTool {
     }
 }
 
-/// A read tool whose result comes from outside the house.
-struct OutsideTool;
+/// A tool whose result comes from outside the house.
+struct OutsideTool(Risk);
 
 #[async_trait::async_trait]
 impl heem_core::ports::tool::Tool for OutsideTool {
@@ -760,7 +760,7 @@ impl heem_core::ports::tool::Tool for OutsideTool {
             module: "test".to_string(),
             description: "Read the mail.".to_string(),
             parameters: json!({ "type": "object" }),
-            risk: Risk::Read,
+            risk: self.0,
             approval: None,
             touches_admin_matters: false,
         }
@@ -779,10 +779,10 @@ impl heem_core::ports::tool::Tool for OutsideTool {
     }
 }
 
-/// Marks that say every conversation holds outside text.
-struct AllMarked;
+/// Marks that say every conversation holds outside text, or none does.
+struct FixedMarks(bool);
 
-impl EntryMarks for AllMarked {
+impl EntryMarks for FixedMarks {
     fn mark(
         &self,
         _connection: &rusqlite::Connection,
@@ -794,7 +794,7 @@ impl EntryMarks for AllMarked {
     }
 
     fn any_marked(&self, _conversation_id: &str, _entry_numbers: &[i64]) -> bool {
-        true
+        self.0
     }
 }
 
@@ -813,7 +813,9 @@ async fn an_approved_call_in_a_marked_conversation_is_refused_by_the_tools_rule(
         vec![finished_with("I could not.")],
         vec![Arc::new(RefusingTool)],
     );
-    setup.conversations.set_entry_marks(Arc::new(AllMarked));
+    setup
+        .conversations
+        .set_entry_marks(Arc::new(FixedMarks(true)));
     let person = PersonId("person-1".to_string());
     let conversation = setup
         .conversations
@@ -856,8 +858,9 @@ async fn an_approved_call_in_a_marked_conversation_is_refused_by_the_tools_rule(
     assert!(was_refused(&setup.ai, "call-1-approved"));
 }
 
-#[tokio::test]
-async fn a_batch_that_reads_outside_text_refuses_the_call_with_a_rule() {
+/// Run a turn in an unmarked conversation whose first step calls the tool with
+/// a rule, then the outside tool. Returns whether the first was refused.
+async fn refused_beside_an_outside_read(outside_risk: Risk) -> bool {
     let call = |name: &str, id: &str| {
         AiEvent::ToolCall(ToolCall {
             id: id.to_string(),
@@ -877,8 +880,11 @@ async fn a_batch_that_reads_outside_text_refuses_the_call_with_a_rule() {
             ],
             finished_with("I could not."),
         ],
-        vec![Arc::new(RefusingTool), Arc::new(OutsideTool)],
+        vec![Arc::new(RefusingTool), Arc::new(OutsideTool(outside_risk))],
     );
+    setup
+        .conversations
+        .set_entry_marks(Arc::new(FixedMarks(false)));
     setup
         .conversations
         .typed(
@@ -891,7 +897,31 @@ async fn a_batch_that_reads_outside_text_refuses_the_call_with_a_rule() {
         )
         .await;
 
-    assert!(was_refused(&setup.ai, "call-1"));
+    was_refused(&setup.ai, "call-1")
+}
+
+#[tokio::test]
+async fn a_batch_that_reads_outside_text_refuses_the_call_with_a_rule() {
+    assert!(refused_beside_an_outside_read(Risk::Read).await);
+}
+
+#[tokio::test]
+async fn an_outside_read_that_is_held_itself_still_marks_the_other_held_calls() {
+    // The mark matters to a message, so this read is held too.
+    assert!(refused_beside_an_outside_read(Risk::Message).await);
+}
+
+#[test]
+fn a_marked_entry_is_not_saved_without_somewhere_to_keep_the_mark() {
+    let setup = approval_setup(Vec::new());
+    let store = &setup.conversations.store;
+    let conversation = store
+        .continue_or_start(&setup.assistant.id, None, DEFAULT_CONVERSATION_MEMORY)
+        .unwrap();
+    let outside = turn::entry(&person_origin(), ChatRole::Tool, "mail".to_string());
+    let saved = store.append_marked(&conversation, vec![outside], None, &[(0, None)]);
+    assert!(saved.is_err());
+    assert!(store.messages(&conversation).unwrap().is_empty());
 }
 
 /// Conversations with a household assistant, the settings tables and a clock to move.
