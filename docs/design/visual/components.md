@@ -1034,7 +1034,8 @@ This is "A", the picture on top, on
   by 200, and Heem's own controls are not drawn over it.
 - **The player can hold several items in a row,** such as the tracks of an
   album. Previous and Next move between them. A video can have a next
-  one, like music. The media source gives the player its items.
+  one, like music. A YouTube video is the exception: one card holds one.
+  The media source gives the player its items.
 - **A touch or click on the left half of the picture goes back 10
   seconds, and on the right half forward 10 seconds.** A soft round mark
   with an arrow and "10 s" shows for a moment.
