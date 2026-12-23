@@ -67,6 +67,13 @@ test("refused words wait for their assistant's empty bar", () => {
   act(() => result.current.summarise(emailA));
   act(() => result.current.summarise(emailA));
   expect(sent).toBe(2);
+  // An earlier turn that ends is not this summary's: only its own start is.
+  act(() => listeners.get("voice.state")?.({ state: "idle" }, {}));
+  act(() => result.current.summarise(emailA));
+  expect(sent).toBe(2);
+  act(() => listeners.get("email.summary_started")?.({}, { re: 2 }));
+  act(() => result.current.summarise(emailA));
+  expect(sent).toBe(3);
 });
 
 test("another email never shows the details of the one before", async () => {

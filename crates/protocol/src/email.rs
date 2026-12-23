@@ -326,6 +326,18 @@ impl Message for EmailTurnBusy {
     const TYPE: &'static str = "email.turn_busy";
 }
 
+/// Server to device: the turn of a Summarise press starts now, so the press no
+/// longer waits. It answers `email.summarise`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailSummaryStarted {
+    /// The email that was named.
+    pub email_reference: EmailReference,
+}
+
+impl Message for EmailSummaryStarted {
+    const TYPE: &'static str = "email.summary_started";
+}
+
 /// The household's model for background work: the summaries of new emails,
 /// and the login codes the simple pattern does not find. It is here while email
 /// is its only user.

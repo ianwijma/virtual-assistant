@@ -93,18 +93,24 @@ export function useEmailWords(
       }
       setNotice(busy ? busyNotice : goneNotice);
     };
-    // A turn ended, or the session that held the presses is gone.
-    const settled = () => summarising.current.clear();
+    // The session that held the presses is gone.
+    const lost = () => summarising.current.clear();
     const stops = [
       bridge.on("email.email", (body, envelope) => {
         if (!body.email) refused(envelope.re, false);
       }),
       bridge.on("email.turn_busy", (_, envelope) => refused(envelope.re, true)),
-      bridge.on("voice.state", (message) => {
-        if (message.state === "idle") settled();
+      // The summary's own turn starts: not the end of an earlier one.
+      bridge.on("email.summary_started", (_, envelope) => {
+        const re = envelope.re;
+        const key =
+          re === undefined ? undefined : sent.current.get(re)?.summaryKey;
+        if (re === undefined || !key) return;
+        sent.current.delete(re);
+        summarising.current.delete(key);
       }),
-      bridge.on("session.welcome", settled),
-      bridge.on("session.connect_failed", settled),
+      bridge.on("session.welcome", lost),
+      bridge.on("session.connect_failed", lost),
     ];
     return () => {
       for (const stop of stops) stop();
