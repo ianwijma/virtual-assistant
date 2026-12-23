@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Heem</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        display: grid;
+        place-content: center;
+        min-height: 100vh;
+        margin: 0;
+        padding: 0 16px;
+        font-family: system-ui, sans-serif;
+        line-height: 1.5;
+        text-align: center;
+        color: light-dark(#1b1b1b, #ececec);
+        background: light-dark(#fafafa, #161616);
+      }
+      main {
+        max-width: 28rem;
+      }
+      h1 {
+        font-size: 1.25rem;
+      }
+      button {
+        min-height: 44px;
+        padding: 0 24px;
+        font: inherit;
+      }
+      button[aria-disabled="true"] {
+        opacity: 0.6;
+        cursor: progress;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 id="title">This device could not be cleared</h1>
+      <p id="text">
+        Some of what it held is still here, so Heem did not start. Try again, or
+        close Heem and open it again.
+      </p>
+      <button type="button" id="again" hidden>Try again</button>
+      <p id="problem" role="alert"></p>
+    </main>
+    <script>
+      const element = (id) => document.getElementById(id);
+      const reason = new URLSearchParams(location.search).get("reason");
+      if (reason === "still_running") {
+        element("title").textContent = "Heem is still running";
+        element("text").textContent =
+          "Another Heem on this device has not closed yet. Close it, then try again.";
+      }
+
+      const button = element("again");
+      // Busy, not `disabled`, so the keyboard's focus stays on the button.
+      const busy = (waiting) => {
+        button.setAttribute("aria-disabled", String(waiting));
+        button.textContent = waiting ? "Trying again…" : "Try again";
+      };
+      button.hidden = false;
+      button.addEventListener("click", async () => {
+        if (button.getAttribute("aria-disabled") === "true") return;
+        busy(true);
+        element("problem").textContent = "";
+        try {
+          await window.__TAURI_INTERNALS__.invoke("start_again");
+        } catch (error) {
+          busy(false);
+          element("problem").textContent = `That did not work: ${error}`;
+        }
+      });
+    </script>
+  </body>
+</html>

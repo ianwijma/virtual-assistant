@@ -1,6 +1,7 @@
 package app.heem.client
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -15,10 +16,10 @@ import app.heem.client.kiosk.Kiosk
 import app.heem.client.kiosk.KioskChannel
 import app.heem.client.light.HeemLight
 import app.heem.client.light.RoomLight
-import app.heem.client.voice.VoiceNotifications
 import app.heem.client.voice.VoiceService
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -40,6 +41,9 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    // Before the page, which may only be the first-run screen. The activity is
+    // exported, so anyone can send this: it counts for a device owner only.
+    if (intent.getBooleanExtra(EXTRA_HOLD_AGAIN, false)) Kiosk.holdAsOwner(this)
 
     val content = findViewById<View>(android.R.id.content)
     ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
@@ -107,15 +111,25 @@ class MainActivity : TauriActivity() {
   fun restartApp() {
     runOnUiThread {
       stopService(Intent(this, VoiceService::class.java))
-      VoiceNotifications.clearForReset(this)
-      Kiosk.unpin(this)
-      startActivity(Intent.makeRestartActivityTask(componentName))
+      // Android may silently block a start from the background. Then only end
+      // the process, which closes the store and the connection at once; the
+      // next open is a fresh process, which wipes first.
+      if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+        val manager = getSystemService(ActivityManager::class.java)
+        val locked = manager.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_LOCKED
+        Kiosk.unpin(this)
+        val restart = Intent.makeRestartActivityTask(componentName)
+        if (locked) restart.putExtra(EXTRA_HOLD_AGAIN, true)
+        startActivity(restart)
+      }
       Runtime.getRuntime().exit(0)
     }
   }
 
   private companion object {
     const val VOICE_PERMISSIONS = 1
+    // On the restart intent of a tablet that was locked: hold it again.
+    const val EXTRA_HOLD_AGAIN = "app.heem.client.hold_again"
   }
 
   override fun onWebViewCreate(webView: WebView) {

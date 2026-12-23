@@ -63,12 +63,12 @@ object VoiceNotifications {
   // are called by the service, state changes on the relay's read task.
   private val conversation = ConversationTracker()
 
-  // For a reset or sign out: takes down every notification of the app and
-  // forgets which deliveries were shown. Written before it returns, as the
-  // process ends right after.
+  // For a pending reset or sign out: takes down every notification of the app
+  // and forgets which deliveries were shown. Call before anything reads the
+  // preferences. Rust checks that the file is gone (reset/wipe.rs).
   fun clearForReset(context: Context) {
     NotificationManagerCompat.from(context).cancelAll()
-    context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit()
+    context.deleteSharedPreferences(PREFERENCES)
   }
 
   // Main thread. A service ended that served run `run`, but its recorder was
