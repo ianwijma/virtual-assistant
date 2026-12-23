@@ -8,11 +8,14 @@ export type ViewProps<T> = {
   onChange: (next: T) => void;
 };
 
+/** How a frame saves or drops the draft it was told about. */
+export type DraftActions = Pick<DraftState<object>, "save" | "discard">;
+
 /** The props every features page takes. */
 export type PageProps<Features> = {
   features: Features;
   /** Called when the number of unsaved changes changes, so a frame can ask before it switches destination. */
-  onUnsavedChanges?: (changeCount: number) => void;
+  onUnsavedChanges?: (changeCount: number, actions: DraftActions) => void;
 };
 
 /**
@@ -77,7 +80,7 @@ export function FeaturePage<T extends object>({
   title: string;
   sentence?: string;
   state: DraftState<T>;
-  onUnsavedChanges?: (changeCount: number) => void;
+  onUnsavedChanges?: PageProps<unknown>["onUnsavedChanges"];
   /** The content, given the draft. Use the page's `XxxView` here. */
   children: (draft: T, onChange: (next: T) => void) => ReactNode;
 }) {
@@ -85,9 +88,13 @@ export function FeaturePage<T extends object>({
     state;
   const report = useRef(onUnsavedChanges);
   report.current = onUnsavedChanges;
+  const actions = useRef({ save, discard });
+  actions.current = { save, discard };
   useEffect(() => {
-    report.current?.(changeCount);
+    report.current?.(changeCount, actions.current);
   }, [changeCount]);
+  // A page that is gone has nothing unsaved.
+  useEffect(() => () => report.current?.(0, actions.current), []);
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-4">
       <PageHead path={path} title={title} sentence={sentence} />

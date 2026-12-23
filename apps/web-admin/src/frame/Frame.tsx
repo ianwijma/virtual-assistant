@@ -64,6 +64,7 @@ import {
   createServerFeaturesInterface,
   SHOWN_PAGES,
 } from "../pages/features";
+import type { DraftActions } from "../pages/features/FeaturePage";
 import {
   createFakeLogsApi,
   createServerLogsApi,
@@ -352,21 +353,6 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     }
   }, [people, opened.personId, setChosen]);
 
-  // Only a signed-in browser of the real server has a device to remove.
-  const signOutControl =
-    onServer && opened.device !== undefined
-      ? () => {
-          setSigningOut(true);
-          setSignOutProblem("");
-          signOut(bridge, opened.device as string).then(
-            () => window.location.reload(),
-            (error: Error) => {
-              setSigningOut(false);
-              setSignOutProblem(error.message);
-            },
-          );
-        }
-      : undefined;
   const signOutBanner = signOutProblem ? (
     <Banner kind="error">{signOutProblem}</Banner>
   ) : null;
@@ -385,18 +371,41 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   // Where to go once the Save pressed on the leave sheet has finished.
   const [afterSave, setAfterSave] = useState<{ go: () => void } | null>(null);
   const [saveRequest, setSaveRequest] = useState(0);
+  // A features page brings its own list: the frame shows it in one wide column.
+  const featurePage = SHOWN_PAGES.find((page) => page.title === destination);
+  // The open features page's draft, as it last reported it.
+  const featureDraft = useRef<DraftActions | null>(null);
   // Leaving the assistant page with changes asks first: Save, Discard or Stay.
-  // The same holds for Speech and AI providers.
+  // The same holds for Speech, AI providers and the features pages.
   const leave = (go: () => void) => {
     const hasSave =
       destination === "Assistants" ||
       destination === "Speech" ||
-      destination === "AI providers";
+      destination === "AI providers" ||
+      featurePage !== undefined;
+    // A newer way out replaces one that still waits for its save.
+    setAfterSave(null);
     if (hasSave && pageChanged) setAsking({ go });
     else go();
   };
-  // Speech and AI providers report no "saved": their page is clean again when
-  // the Save pressed on the leave sheet has finished.
+  // Only a signed-in browser of the real server has a device to remove.
+  const signOutControl =
+    onServer && opened.device !== undefined
+      ? () =>
+          leave(() => {
+            setSigningOut(true);
+            setSignOutProblem("");
+            signOut(bridge, opened.device as string).then(
+              () => window.location.reload(),
+              (error: Error) => {
+                setSigningOut(false);
+                setSignOutProblem(error.message);
+              },
+            );
+          })
+      : undefined;
+  // Speech, AI providers and the features pages report no "saved": their page
+  // is clean again when the Save pressed on the leave sheet has finished.
   useEffect(() => {
     if (afterSave && !pageChanged && destination !== "Assistants") {
       afterSave.go();
@@ -412,8 +421,6 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         : createFakeFeaturesInterface(),
     [bridge, onServer],
   );
-  // A features page brings its own list: the frame shows it in one wide column.
-  const featurePage = SHOWN_PAGES.find((page) => page.title === destination);
   // A device may have asked to join since the list was read: read it again
   // each time the Devices destination opens.
   const { reload: reloadDevices } = devicesState;
@@ -663,7 +670,13 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         ) : logsView ? (
           <LogsPage api={logsApi} view={logsView} />
         ) : featurePage ? (
-          <featurePage.Page features={features} />
+          <featurePage.Page
+            features={features}
+            onUnsavedChanges={(changeCount, actions) => {
+              featureDraft.current = actions;
+              setPageChanged(changeCount > 0);
+            }}
+          />
         ) : destination === "AI providers" ? (
           <AiProvidersPage
             aiProvidersApi={assistants.apis.aiProvidersApi}
@@ -764,14 +777,21 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
                 ? "Speech settings"
                 : destination === "AI providers"
                   ? "This provider"
-                  : "This assistant",
+                  : (featurePage?.title ?? "This assistant"),
             ]}
             onSave={() => {
               setAfterSave(asking);
               setAsking(null);
-              setSaveRequest((now) => now + 1);
+              if (featurePage) {
+                // A failed save stays here: the page's banner says why.
+                void featureDraft.current?.save().then((saved) => {
+                  if (!saved) setAfterSave(null);
+                });
+              } else setSaveRequest((now) => now + 1);
             }}
             onDiscard={() => {
+              // The page may stay mounted (a phone's Back), so drop the draft.
+              if (featurePage) featureDraft.current?.discard();
               setPageChanged(false);
               asking.go();
               setAsking(null);
