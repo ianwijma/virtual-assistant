@@ -52,6 +52,9 @@ pub struct GitHubIssue {
 pub struct GitHubIssues {
     client: Client,
     base_url: String,
+    /// Sent instead of the admin's token: a stand-in never gets the real one.
+    #[cfg(debug_assertions)]
+    token_in_place: Option<&'static str>,
 }
 
 impl Default for GitHubIssues {
@@ -72,6 +75,28 @@ impl GitHubIssues {
                 .build()
                 .unwrap_or_default(),
             base_url: base_url.to_string(),
+            #[cfg(debug_assertions)]
+            token_in_place: None,
+        }
+    }
+
+    /// For the drives of `scripts/`: a stand-in on this machine, reached
+    /// without a proxy, which gets `token` in place of the admin's.
+    ///
+    /// Panics when the client cannot be built: falling back to the real GitHub
+    /// would be worse.
+    #[cfg(debug_assertions)]
+    pub(crate) fn stand_in(base_url: &str, token: &'static str) -> Self {
+        Self {
+            client: Client::builder()
+                .connect_timeout(CONNECT_WAIT)
+                .timeout(ANSWER_WAIT)
+                .redirect(redirect::Policy::none())
+                .no_proxy()
+                .build()
+                .expect("the HTTP client of the GitHub stand-in cannot be built"),
+            base_url: base_url.to_string(),
+            token_in_place: Some(token),
         }
     }
 
@@ -108,6 +133,8 @@ impl GitHubIssues {
         token: &str,
         number: u64,
     ) -> Result<GitHubIssue, PortError> {
+        #[cfg(debug_assertions)]
+        let token = self.token_in_place.unwrap_or(token);
         let url = format!("{}/{number}", self.issues_url(repository));
         let value = Self::send(Self::headers(self.client.get(url), token)).await?;
         Ok(GitHubIssue {
@@ -124,6 +151,8 @@ impl GitHubIssues {
         token: &str,
         number: u64,
     ) -> Result<(), PortError> {
+        #[cfg(debug_assertions)]
+        let token = self.token_in_place.unwrap_or(token);
         let url = format!("{}/{number}", self.issues_url(repository));
         let request =
             Self::headers(self.client.patch(url), token).json(&json!({ "state": "closed" }));
@@ -140,6 +169,8 @@ impl IssueTracker for GitHubIssues {
         title: &str,
         body: &str,
     ) -> Result<SentIssue, CreateIssueError> {
+        #[cfg(debug_assertions)]
+        let token = self.token_in_place.unwrap_or(token);
         let request = Self::headers(self.client.post(self.issues_url(repository)), token)
             .json(&json!({ "title": title, "body": body }));
         let response = request.send().await.map_err(|error| {
