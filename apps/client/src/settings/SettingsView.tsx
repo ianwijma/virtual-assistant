@@ -58,12 +58,14 @@ import {
 
 /**
  * The way out of the settings for the app around them (decision 1965).
- * `requestLeave(then)` runs `then` at once, or, while the page "Your voice"
- * records, after "Stop" on the "Stop recording?" sheet; "Keep recording"
- * drops `then`.
+ * `requestLeave(then, onDropped)` runs `then` at once, or, while the page
+ * "Your voice" records, after "Stop" on the "Stop recording?" sheet. "Keep
+ * recording", or a recording that ends another way, drops `then` and runs
+ * `onDropped`. While one request waits, a new one is ignored: neither of its
+ * callbacks runs. Returns true only when this request now waits.
  */
 export type SettingsLeaveGate = {
-  requestLeave: (then: () => void) => void;
+  requestLeave: (then: () => void, onDropped?: () => void) => boolean;
 };
 
 export type SettingsViewProps = {
@@ -223,32 +225,37 @@ export function SettingsView({
   // "Stop recording?" sheet first: the area is told with `voiceLeaveRequest`
   // and calls `onVoiceLeaveAllowed` once Stop was chosen.
   const [voiceLeaveRequest, setVoiceLeaveRequest] = useState(0);
-  const afterVoiceLeave = useRef<(() => void) | undefined>(undefined);
+  const afterVoiceLeave = useRef<
+    { then: () => void; onDropped?: () => void } | undefined
+  >(undefined);
   const recordingNow =
     voicePage === "your_voice" && yourVoiceKind === "recording";
   const leaveYourVoice = useCallback(
-    (then: () => void) => {
+    (then: () => void, onDropped?: () => void) => {
       if (!recordingNow) {
         then();
-        return;
+        return false;
       }
       // While a request waits, a new one is ignored: the first is kept.
-      if (afterVoiceLeave.current) return;
-      afterVoiceLeave.current = then;
+      if (afterVoiceLeave.current) return false;
+      afterVoiceLeave.current = { then, onDropped };
       setVoiceLeaveRequest((request) => request + 1);
+      return true;
     },
     [recordingNow],
   );
   const onVoiceLeaveDropped = useCallback(() => {
+    const waiting = afterVoiceLeave.current;
     afterVoiceLeave.current = undefined;
+    waiting?.onDropped?.();
   }, []);
   useImperativeHandle(leaveGate, () => ({ requestLeave: leaveYourVoice }), [
     leaveYourVoice,
   ]);
   const onVoiceLeaveAllowed = useCallback(() => {
-    const then = afterVoiceLeave.current;
+    const waiting = afterVoiceLeave.current;
     afterVoiceLeave.current = undefined;
-    then?.();
+    waiting?.then();
   }, []);
 
   const hasUnsavedChanges =

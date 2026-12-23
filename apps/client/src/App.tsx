@@ -12,7 +12,11 @@ import {
 } from "./enrolment/tauriEnrolment";
 import { onLauncherCommand } from "./launcher/launcherHost";
 import { createNotificationHub } from "./notificationHub";
-import { NotificationCards, useNotificationCards } from "./notifications";
+import {
+  NotificationCards,
+  openCardList,
+  useNotificationCards,
+} from "./notifications";
 import {
   backStep,
   isPhone,
@@ -139,11 +143,13 @@ export function App(props: { walk?: boolean }) {
   // main home, not to the set-up.
   const before = useRef<Screen[]>(screen === "settings" ? ["main"] : []);
   const goBack = () => setScreen(before.current.pop() ?? "setup");
-  const { cards, setListOpen } = useNotificationCards(
-    feed,
-    desktopNotificationSound,
-  );
-  const [cardListOpen, setCardListOpen] = useState(false);
+  const {
+    cards,
+    listOpen: cardListOpen,
+    setListOpen,
+    holdCards,
+    cardsHeld,
+  } = useNotificationCards(feed, desktopNotificationSound);
   // Goes up when a card of the assistant's area asks for the page "Your voice".
   const [yourVoiceRequest, setYourVoiceRequest] = useState(0);
   // Screens shown once stay mounted, so their state survives a visit elsewhere.
@@ -170,12 +176,14 @@ export function App(props: { walk?: boolean }) {
   openSettingsNow.current = openSettings;
   // The settings' leave gate (decision 1965): while the page "Your voice"
   // records, every way out of the settings asks "Stop recording?" first.
-  // `then` runs at once, or after "Stop"; "Keep recording" drops it.
+  // `then` runs at once, or after "Stop"; "Keep recording" drops it and runs
+  // `onDropped`. True when the request waits for that answer.
   const leaveGate = useRef<SettingsLeaveGate>(null);
-  const leaveSettingsThen = (then: () => void) => {
+  const leaveSettingsThen = (then: () => void, onDropped?: () => void) => {
     if (screenNow.current === "settings" && leaveGate.current)
-      leaveGate.current.requestLeave(then);
-    else then();
+      return leaveGate.current.requestLeave(then, onDropped);
+    then();
+    return false;
   };
   const leaveSettingsThenNow = useRef(leaveSettingsThen);
   leaveSettingsThenNow.current = leaveSettingsThen;
@@ -378,15 +386,12 @@ export function App(props: { walk?: boolean }) {
       <NotificationCards
         cards={cards}
         listOpen={cardListOpen}
+        held={cardsHeld}
         onListOpenChange={(open) => {
-          const apply = () => {
-            setListOpen(open);
-            setCardListOpen(open);
-          };
           // Opening the list hides the settings page and stops a recording:
           // ask first.
-          if (open) leaveSettingsThen(apply);
-          else apply();
+          if (open) openCardList({ setListOpen, holdCards }, leaveSettingsThen);
+          else setListOpen(false);
         }}
       />
     </>
