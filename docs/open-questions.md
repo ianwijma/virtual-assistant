@@ -460,16 +460,13 @@ detail.
     for now: the solid ground, as drawn. Which holds? Drawn on [the tab
     bar page](design/visual/components/composed/tab-bar.html).
     [components]
-42. What does the small playing row look like (decision 2055), and where
-    does it stand on the desktop? The designs are being drawn.
-    [components]
 
 ### Assistant visuals
 
 
 ### The clients
 
-43. How does a person reach the settings of the voice page, which has no
+42. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
 
 ### The mockups

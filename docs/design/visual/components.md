@@ -1044,8 +1044,15 @@ This is "A", the picture on top, on
   control off.
 - **There is no full-screen button, queue list, speed, captions or casting
   for now.**
-- **While music plays, a small playing row stands on the screens outside
-  Chat,** with the title and a pause button.
+- **Outside Chat the player is a small playing row:** the player's own
+  compact row, with the title, the time left, Next and Pause. It looks the
+  same on the desktop and on the phone. On the desktop it stands at the
+  bottom of the content, on the phone just above the tab bar.
+- **Outside Chat a touch on the row, apart from its buttons, goes back to
+  the player card in Chat.** It does not open the sheet there.
+- **The playing row is shown only while something from a self-hosted
+  source is loaded in the player,** since YouTube stops when the person
+  leaves Chat.
 
 ## The core components
 
@@ -1178,8 +1185,6 @@ dark, built from [components.css](examples/components.css).
   now: the Slow duration with the standard easing, no overshoot,
   shrinking back into its origin; only a fade with reduced motion. Drawn
   on [the sheet page](components/composed/sheet.html).
-- What does the small playing row look like (decision 2055), and where
-  does it stand on the desktop? The designs are being drawn.
 
 ### Work for the components thread
 

@@ -360,9 +360,10 @@ first release. Each has a spoken form.
 - **The media player always starts by itself** when its card appears.
 - **Music from a self-hosted source goes on when the person leaves
   Chat,** while the app runs. YouTube always stops.
-- **A small playing row with the title and a pause button** stands on the
-  screens outside Chat while music plays. It is built in the package
-  Cards an assistant composes, after the owner has chosen its design.
+- **Outside Chat a small playing row stands for the player** while
+  something from a self-hosted source is loaded in it. It is built in the
+  package Cards an assistant composes. See
+  [media player](../visual/components.md#media-player).
 - **The media player's music comes from self-hosted media servers and
   YouTube** (decisions 1207, 1208 and 1522 to 1526). The player's front
   end is built in the package Cards an assistant composes. The backend
