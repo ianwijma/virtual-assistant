@@ -15,6 +15,9 @@ pub struct ExecContext<'a> {
     pub name: &'a str,
     pub icon: Option<&'a str>,
     pub desktop_file_path: &'a str,
+    /// The address `%u` or `%U` stands for. Without one of the codes it is
+    /// the last argument.
+    pub link: Option<&'a str>,
 }
 
 /// Split an Exec value (already unescaped as a string) into the program and
@@ -29,6 +32,7 @@ pub fn exec_arguments(exec: &str, context: &ExecContext) -> Result<Vec<String>, 
     // An argument is kept when it has a literal character or was quoted.
     let mut has_content = false;
     let mut in_quotes = false;
+    let mut link = context.link;
     let mut characters = exec.chars();
     while let Some(character) = characters.next() {
         match character {
@@ -74,6 +78,11 @@ pub fn exec_arguments(exec: &str, context: &ExecContext) -> Result<Vec<String>, 
                         arguments.push(icon.to_owned());
                     }
                 }
+                // Never in the name of the program to start.
+                Some('u' | 'U') if link.is_some() && !arguments.is_empty() => {
+                    current.push_str(link.take().unwrap_or_default());
+                    has_content = true;
+                }
                 Some(code) if DROPPED_CODES.contains(code) => {}
                 Some(other) => return Err(format!("unknown field code %{other} in Exec: {exec}")),
                 None => return Err(format!("Exec ends with a lone %: {exec}")),
@@ -100,6 +109,7 @@ pub fn exec_arguments(exec: &str, context: &ExecContext) -> Result<Vec<String>, 
     if arguments.is_empty() {
         return Err(format!("empty Exec: {exec}"));
     }
+    arguments.extend(link.map(str::to_owned));
     Ok(arguments)
 }
 
@@ -108,6 +118,7 @@ pub fn command_of(
     entry: &DesktopEntry,
     desktop_file_path: &str,
     environment: &Environment,
+    link: Option<&str>,
 ) -> Result<(Vec<String>, Option<std::path::PathBuf>), String> {
     let name = display_name(entry, environment.locale.as_deref()).unwrap_or_default();
     let arguments = exec_arguments(
@@ -116,6 +127,7 @@ pub fn command_of(
             name: &name,
             icon: entry.icon.as_deref().filter(|icon| !icon.is_empty()),
             desktop_file_path,
+            link,
         },
     )?;
     // A `Path` that is not a folder is a start error, not a reason to run
@@ -141,7 +153,17 @@ pub fn launch(application: &InstalledApplication) -> Result<(), String> {
                 application.application_name
             )
         })?;
-    let (arguments, folder) = command_of(&entry, &application.desktop_file_path, &environment)?;
+    let (arguments, folder) =
+        command_of(&entry, &application.desktop_file_path, &environment, None)?;
+    start(&arguments, folder, &application.application_name)
+}
+
+/// Run a program with its arguments, never through a shell.
+pub fn start(
+    arguments: &[String],
+    folder: Option<std::path::PathBuf>,
+    application_name: &str,
+) -> Result<(), String> {
     let mut command = Command::new(&arguments[0]);
     command
         .args(&arguments[1..])
@@ -153,7 +175,7 @@ pub fn launch(application: &InstalledApplication) -> Result<(), String> {
     }
     let mut child = command
         .spawn()
-        .map_err(|error| format!("could not start {}: {error}", application.application_name))?;
+        .map_err(|error| format!("could not start {application_name}: {error}"))?;
     std::thread::spawn(move || {
         let _ = child.wait();
     });

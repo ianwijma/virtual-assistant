@@ -1,4 +1,4 @@
-import { EnvelopeSimple, House } from "@heem/assets/icons";
+import { House } from "@heem/assets/icons";
 import type { Notification, Section } from "@heem/bridge";
 import {
   Character,
@@ -9,16 +9,13 @@ import {
   NotificationListHead,
   NotificationListQuiet,
   NotificationSection,
-  type NotificationSectionName,
-  RowTime,
-  SnoozedLine,
   TopBar,
 } from "@heem/ui";
 import type { ReactNode } from "react";
 import { NarrowPage } from "../layout/NarrowPage";
 import type { WidthClass } from "../layout/width";
-import { kindIcons, kindWords } from "./kinds";
-import { isSnoozed, needYouCount, sortIntoSections } from "./sections";
+import { NotificationRow } from "./NotificationRow";
+import { needYouCount, sortIntoSections } from "./sections";
 
 export type OverviewScreenProps = {
   notifications: Notification[];
@@ -47,27 +44,6 @@ export type OverviewScreenProps = {
   /** Show the Settled section. Default true; the household tablet leaves it out. */
   settledShown?: boolean;
 };
-
-/** The source name of a new email's notification. */
-const emailSource = "email";
-
-const sectionNames: Record<Section, NotificationSectionName> = {
-  needs_attention: "attention",
-  being_worked_on: "working",
-  settled: "settled",
-};
-const sectionsByName: Record<NotificationSectionName, Section> = {
-  attention: "needs_attention",
-  working: "being_worked_on",
-  settled: "settled",
-};
-
-function clock(timestamp: number): string {
-  return new Date(timestamp).toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 /**
  * The Overview: the assistant's card, then Notifications in three sections.
@@ -98,56 +74,22 @@ export function OverviewScreen({
       sections.beingWorkedOn.length === 0 &&
       (!settledShown || sections.settled.length === 0));
 
-  const row = (notification: Notification, dimmed: boolean): ReactNode => {
-    const snoozed = isSnoozed(notification, now);
-    const buttons = rowButtons?.(notification);
-    return (
-      <NotificationItem
-        key={notification.notification_id}
-        plain={plain}
-        dimmed={dimmed || snoozed}
-        fresh={!notification.seen_by.includes(personId)}
-        onClick={() => onOpen?.(notification)}
-        section={sectionNames[notification.section]}
-        onAcknowledge={
-          onAcknowledge &&
-          !notification.needs_answer &&
-          (notification.owner.type === "household" ||
-            notification.owner.person === personId)
-            ? () => onAcknowledge(notification.notification_id)
-            : undefined
-        }
-        onSnooze={onSnooze && (() => onSnooze(notification.notification_id))}
-        onSettle={onSettle && (() => onSettle(notification.notification_id))}
-        onMoveTo={
-          onMoveTo &&
-          ((name) =>
-            onMoveTo(notification.notification_id, sectionsByName[name]))
-        }
-        leading={
-          <Icon
-            icon={
-              notification.source_name === emailSource
-                ? EnvelopeSimple
-                : kindIcons[notification.kind]
-            }
-          />
-        }
-        title={notification.title}
-        description={
-          snoozed && notification.snoozed_until !== undefined ? (
-            <SnoozedLine
-              kind={kindWords[notification.kind]}
-              until={clock(notification.snoozed_until)}
-            />
-          ) : (
-            notification.body
-          )
-        }
-        end={buttons ?? <RowTime>{clock(notification.arrived_at)}</RowTime>}
-      />
-    );
-  };
+  const row = (notification: Notification, dimmed: boolean): ReactNode => (
+    <NotificationRow
+      key={notification.notification_id}
+      notification={notification}
+      personId={personId}
+      now={now}
+      plain={plain}
+      dimmed={dimmed}
+      buttons={rowButtons?.(notification)}
+      onAcknowledge={onAcknowledge}
+      onSnooze={onSnooze}
+      onSettle={onSettle}
+      onMoveTo={onMoveTo}
+      onOpen={onOpen}
+    />
+  );
 
   const list = (
     <>
