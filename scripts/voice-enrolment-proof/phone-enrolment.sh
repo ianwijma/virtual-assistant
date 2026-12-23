@@ -70,16 +70,26 @@ ensure_injector() {
   fi
 }
 
-# Open the page Your voice from the bar: All, Settings, the group Voice, the row.
-open_your_voice() { # [picture of the Voice list]
+# Bring the app to a screen with the bar. Settings has no bar, and a page
+# inside it takes a back of its own; one back too many leaves the app, so the
+# screen is looked at before each.
+to_bar() {
   adb shell input keyevent KEYCODE_WAKEUP
-  ensure_app
-  # Settings has no bar, and a page inside it takes a back of its own.
-  for _ in 1 2 3; do
-    if has_text All bar; then break; fi
+  for _ in 1 2 3 4; do
+    if ! front_has app.heem.client; then
+      adb shell am start -n app.heem.client/.MainActivity
+      sleep 8
+    fi
+    if has_text All bar; then return 0; fi
     adb shell input keyevent 4
     sleep 3
   done
+  has_text All bar
+}
+
+# Open the page Your voice from the bar: All, Settings, the group Voice, the row.
+open_your_voice() { # [picture of the Voice list]
+  to_bar
   open_all_sheet && tap_tile Settings || return 1
   wait_for 60 "Settings to load" 'has_text "Settings groups" any' || return 1
   tap_text Voice any || return 1
@@ -172,7 +182,7 @@ record_rounds() { # picture prefix, takes expected, how to open the page again
 
 # The new wake word's page, from its card in the assistant's area.
 open_new_wake_word() {
-  ensure_app
+  to_bar || return 1
   tap_text Assistant bar || tap_text Heem bar || return 1
   wait_for 40 "the new wake word card" 'has_text "Heem has a new wake word*" any' || return 1
   tap_text Record any || return 1
@@ -326,7 +336,7 @@ voice_enrolment() {
 
   say "a new wake word: its card and page (#609, #606)"
   bun "$REPO/scripts/voice-enrolment-proof/add-wake-word.ts" "$HTTPS_PORT" "$ADMIN_FILE" "$WAKE_NEW" | tee "$EVIDENCE/add-wake-word.txt"
-  ensure_app
+  to_bar || true
   tap_text Assistant bar || tap_text Heem bar || true
   if wait_for 40 "the new wake word card" 'has_text "Heem has a new wake word*" any'; then
     sleep 2
@@ -367,7 +377,7 @@ voice_enrolment() {
   sleep 2
   adb shell am start -n app.heem.client/.MainActivity
   sleep 8
-  ensure_app
+  to_bar || true
   tap_text Assistant bar || tap_text Heem bar || true
   sleep 3
   tap_text Record any || true
