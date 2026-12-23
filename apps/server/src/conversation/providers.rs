@@ -19,6 +19,26 @@ pub const OLLAMA: &str = "ollama";
 /// The providers the admin panel lists, each with whether it needs an API key.
 pub const LISTED_PROVIDERS: [(&str, bool); 2] = [(OPENROUTER, true), (OLLAMA, false)];
 
+/// For the drives of `scripts/`: the address of a stand-in for OpenRouter on
+/// this machine. A release build does not read it, and
+/// `scripts/check-release-fakes.sh --server` proves it.
+#[cfg(debug_assertions)]
+const TEST_OPENROUTER_URL_VARIABLE: &str = "HEEM_TEST_OPENROUTER_URL";
+
+/// OpenRouter with this key.
+fn openrouter(api_key: String) -> heem_ai::openrouter::OpenRouterProvider {
+    use heem_ai::openrouter::OpenRouterProvider;
+
+    // Only this machine: the key and the conversation go to that address.
+    #[cfg(debug_assertions)]
+    if let Ok(address) = std::env::var(TEST_OPENROUTER_URL_VARIABLE)
+        && reqwest::Url::parse(&address).is_ok_and(|url| url.host_str() == Some("127.0.0.1"))
+    {
+        return OpenRouterProvider::with_base_url(api_key, address);
+    }
+    OpenRouterProvider::new(api_key)
+}
+
 /// The AI providers, by the name an assistant's record gives. A provider that was
 /// put in with [`AiProviders::insert`] wins. OpenRouter is built from the vault,
 /// and Ollama from its default address on this machine.
@@ -63,7 +83,7 @@ impl AiProviders {
         }
         if name == OPENROUTER {
             let key = self.vault.get(OPENROUTER_VAULT_SECRET_NAME)?;
-            return Some(Arc::new(heem_ai::openrouter::OpenRouterProvider::new(key)));
+            return Some(Arc::new(openrouter(key)));
         }
         if name == OLLAMA {
             // No message stores another address yet.
