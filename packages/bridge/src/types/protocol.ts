@@ -909,7 +909,7 @@ export type NotificationOwner = { "type": "person",
  */
 person: PersonId, } | { "type": "household" };
 
-export type NotificationKind = "notification" | "reminder" | "approval" | "question" | "timer" | "refused_change" | "voice_match_report";
+export type NotificationKind = "notification" | "reminder" | "approval" | "question" | "timer" | "refused_change" | "voice_match_report" | "update_notice";
 
 export type Section = "needs_attention" | "being_worked_on" | "settled";
 
@@ -1077,7 +1077,7 @@ export type NotificationAction = { "type": "open" } | { "type": "open_on_source"
 /**
  * The reply.
  */
-text: string, } | { "type": "approve" } | { "type": "refuse" } | { "type": "snooze", 
+text: string, } | { "type": "approve" } | { "type": "refuse" } | { "type": "accept" } | { "type": "skip_version" } | { "type": "snooze", 
 /**
  * Until when. Without it: until tomorrow morning.
  */
@@ -5264,6 +5264,46 @@ export type VendorToolStateChanged = { state: VendorToolState, };
 
 export type VendorToolRefused = { tool_name: VendorToolName, reason: string, };
 
+export type DatabaseCopy = { 
+/**
+ * The name of the file in the copies folder.
+ */
+file_name: string, 
+/**
+ * When the copy was made.
+ */
+made_at: Timestamp, 
+/**
+ * The version of the server program that made it.
+ */
+version: string, 
+/**
+ * The size of the file, in bytes.
+ */
+size_bytes: bigint, };
+
+export type DatabaseCopiesList = Record<string, never>;
+
+export type DatabaseCopies = { copies: Array<DatabaseCopy>, };
+
+export type DatabaseCopyRemove = { 
+/**
+ * The name of the file in the copies folder.
+ */
+file_name: string, };
+
+export type CopyRemovalGet = Record<string, never>;
+
+export type CopyRemovalSet = { removal_after_days: number | null, };
+
+export type CopyRemoval = { 
+/**
+ * Days after which a copy is removed. `null`: copies are never removed.
+ */
+removal_after_days: number | null, };
+
+export type UpdateRefused = { reason: string, };
+
 export type ModelKind = "speech_to_text" | "speech_gate" | "voice" | "speaker";
 
 export type ModelDownloadStage = { "type": "not_installed" } | { "type": "downloading", 
@@ -5694,6 +5734,13 @@ export type Messages = {
   "vendor_tools.sign_in_cancel": VendorToolSignInCancel,
   "vendor_tools.state": VendorToolStateChanged,
   "vendor_tools.refused": VendorToolRefused,
+  "update.database_copies.list": DatabaseCopiesList,
+  "update.database_copies": DatabaseCopies,
+  "update.database_copies.remove": DatabaseCopyRemove,
+  "update.copy_removal.get": CopyRemovalGet,
+  "update.copy_removal.set": CopyRemovalSet,
+  "update.copy_removal": CopyRemoval,
+  "update.refused": UpdateRefused,
   "models.list": ModelsList,
   "models.download": ModelsDownload,
   "models.states": ModelsStates,
