@@ -38,6 +38,9 @@ mod launcher;
 mod linux;
 #[cfg(desktop)]
 mod listening;
+// "Open in mail" on an email card.
+#[cfg(desktop)]
+mod mail_opener;
 // The page's way to the server's media and to YouTube's player.
 #[cfg(desktop)]
 mod media_relay;
@@ -321,6 +324,10 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         let (core, ui) = (core.clone(), ui.clone());
         move |()| core.tell_ui(&ui, &heem_protocol::device_copy::DeviceListsChanged {})
     });
+    copy.wallpaper_notice().set({
+        let (core, ui) = (core.clone(), ui.clone());
+        move |()| core.tell_ui(&ui, &heem_protocol::device_copy::DeviceWallpaperChanged {})
+    });
     // An item another device sent here: the clipboard view shows a short notice.
     copy.clipboard_notice().set({
         let (core, ui) = (core.clone(), ui.clone());
@@ -398,6 +405,29 @@ fn android_voice_taps() -> VoiceTaps {
             ..Capabilities::default()
         }),
     }
+}
+
+/// A signed-in Android device with no person is a household device: the tablet
+/// on the wall. It shows the idle screen, and the server sends glance bars only
+/// to a device that announces one. A personal device must not announce it, as
+/// the model is told what the device can do.
+#[cfg(target_os = "android")]
+fn with_idle_screen_if_household(
+    mut capabilities: Capabilities,
+    store: &DeviceStore,
+) -> Capabilities {
+    if store.signed_in_generation().ok().flatten().is_some()
+        && store.signed_in_person().ok().flatten().is_none()
+    {
+        capabilities.always_on = true;
+        capabilities.idle_screen = true;
+    }
+    capabilities
+}
+
+#[cfg(not(target_os = "android"))]
+fn with_idle_screen_if_household(capabilities: Capabilities, _store: &DeviceStore) -> Capabilities {
+    capabilities
 }
 
 /// The voice's taps, which also tell the own sounds (once they exist) about
@@ -635,7 +665,14 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
         }
     });
     if let Some(capabilities) = voice.capabilities {
-        core = core.with_capabilities(capabilities);
+        // The idle-screen flags are resolved at each hello, from the sign-in
+        // stored at that moment, not from the state at process start.
+        let resolve_store = store.clone();
+        core = core
+            .with_capabilities(capabilities)
+            .with_capabilities_resolver(move |capabilities| {
+                with_idle_screen_if_household(capabilities, &resolve_store)
+            });
     }
     // A credential goes only with the key it was granted under.
     let core = core.with_connection_key({
@@ -769,6 +806,7 @@ pub fn run() {
         applications::launch_application,
         applications::launcher_application_icons,
         applications::launcher_applications,
+        mail_opener::open_email_in_mail,
         launcher::launcher_action_scores,
         launcher::launcher_action_used,
         launcher::launcher_hide,

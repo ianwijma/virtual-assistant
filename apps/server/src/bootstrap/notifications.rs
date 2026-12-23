@@ -16,7 +16,7 @@ use serde::de::DeserializeOwned;
 
 use crate::connection::Registry;
 use crate::db::Database;
-use crate::identity::phone_in;
+use crate::identity::{desktops_in, phone_in};
 use crate::notifications::{DeviceSender, NotificationService};
 use crate::settings::SqliteSettingStore;
 
@@ -129,6 +129,15 @@ impl Directory for TableDirectory {
             .unwrap_or_else(|error| {
                 tracing::error!("cannot read the directory: {error}");
                 None
+            })
+    }
+
+    fn desktops_of(&self, person: &PersonId) -> Vec<DeviceId> {
+        self.db
+            .with(|connection| desktops_in(connection, person))
+            .unwrap_or_else(|error| {
+                tracing::error!("cannot read the directory: {error}");
+                Vec::new()
             })
     }
 

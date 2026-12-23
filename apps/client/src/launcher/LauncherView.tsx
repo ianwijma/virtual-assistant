@@ -12,10 +12,12 @@ import {
   pinnedAreasToKeys,
   screenAreas,
   sortIntoSections,
+  useApprovalAnswer,
 } from "@heem/screens";
 import {
   ActionPanel,
   AllAreasSheet,
+  ApprovalButtons,
   ApprovalView,
   Field,
   Icon,
@@ -224,6 +226,8 @@ export function LauncherView({
     { id: number; notificationId: string; timeout: number } | undefined
   >(undefined);
   const { timers, now } = useRunningTimers(bridge, active);
+  // Approve and Deny of the notification that is open.
+  const approval = useApprovalAnswer(bridge, readingId ?? "", signedIn);
 
   const focusLine = () =>
     root.current
@@ -272,6 +276,19 @@ export function LauncherView({
     showView("notifications");
     focusLine();
   }, [notifications]);
+
+  // The server has the answer to the approval that was given here.
+  const approvalAnswered =
+    approval.sent !== undefined &&
+    notifications.some(
+      (entry) =>
+        entry.notification_id === readingId && entry.answer_text !== undefined,
+    );
+  useEffect(() => {
+    if (!approvalAnswered) return;
+    showView("notifications");
+    focusLine();
+  }, [approvalAnswered]);
 
   // The server refused the reply: the draft stays, the field is given back.
   useEffect(
@@ -498,11 +515,11 @@ export function LauncherView({
       setPanelOpen(false);
       setReplyText("");
     };
-    // An approval with label and value rows is answered with Approve or Deny.
+    // An approval is answered with Approve or Deny, never with words.
     const canReply =
       notification.needs_answer &&
       notification.answer_text === undefined &&
-      notification.approval_view === undefined;
+      notification.kind !== "approval";
     return [
       ...(reading
         ? []
@@ -830,14 +847,11 @@ export function LauncherView({
             description={reading.approval_view.tool_description}
             rows={reading.approval_view.rows}
             toolName={reading.approval_view.tool_name}
-            onApprove={() => {
-              sendActed(bridge, reading.notification_id, { type: "approve" });
-              showView("notifications");
-            }}
-            onDeny={() => {
-              sendActed(bridge, reading.notification_id, { type: "refuse" });
-              showView("notifications");
-            }}
+            sent={approval.sent}
+            waiting={approval.waiting}
+            note={approval.note}
+            onApprove={() => approval.answer("approve")}
+            onDeny={() => approval.answer("refuse")}
           />
         ) : reading ? (
           <>
@@ -855,6 +869,17 @@ export function LauncherView({
               <p className="type-body mt-3 whitespace-pre-wrap text-text-2">
                 Your answer: {reading.answer_text}
               </p>
+            ) : reading.kind === "approval" ? (
+              // Its call is read back above: only Approve or Deny answers it.
+              <div className="mt-3">
+                <ApprovalButtons
+                  sent={approval.sent}
+                  waiting={approval.waiting}
+                  note={approval.note}
+                  onApprove={() => approval.answer("approve")}
+                  onDeny={() => approval.answer("refuse")}
+                />
+              </div>
             ) : reading.needs_answer ? (
               <div data-reply className="mt-3">
                 <Field

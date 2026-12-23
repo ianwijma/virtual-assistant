@@ -1,18 +1,32 @@
-import type { Bridge, ComposedCard } from "@heem/bridge";
+import type {
+  Bridge,
+  ComposedCard,
+  EmailDetails,
+  EmailReference,
+  EmailWordsPurpose,
+  Notification,
+} from "@heem/bridge";
 import {
   AppLayout,
   AssistantScreen,
   CallScreen,
   ChatScreen,
   callTimeLabel,
+  EmailCard,
+  EmailSheetLayer,
   type EnrolmentApp,
+  goneNotice,
+  hasEmailButtons,
   hasUnseen,
   householdCards,
   ListsArea,
   listIdOfSlotKey,
   listSlotKey,
+  notificationCards,
   OverviewScreen,
+  opensEmail,
   Placeholder,
+  personPhotos,
   resolveBarKeys,
   StageScreen,
   screenAreas,
@@ -21,6 +35,8 @@ import {
   timelineEntriesFromNotifications,
   useCall,
   useConversation,
+  useEmailWords,
+  useFeedbackReview,
   useListsCopy,
   useNotifications,
   useWidthClass,
@@ -28,17 +44,21 @@ import {
 import {
   type AllAreasLink,
   Avatar,
+  Banner,
+  Button,
   CardHost,
   type CardHostParts,
+  type ChatTextSize,
   type MediaPlayback,
   PlayingRow,
   type SideBarPerson,
   type TabArea,
   useMusicPlayer,
 } from "@heem/ui";
+import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useCopyCode } from "../notifications/CopyCodeButton";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { unreachableWords, useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "./AssistantFigure";
 import { EnrolmentCards } from "./EnrolmentCards";
 import {
@@ -68,6 +88,26 @@ export type DesktopScreensProps = {
   onOpenKeyChange?: (key: string) => void;
   /** Tiles after the areas in the all-areas sheet (narrow only). */
   links?: AllAreasLink[];
+  /** A chip beside the assistant's name on the assistant screen (wide). */
+  speakerChip?: ReactNode;
+  /** The written "Tap or say Hey" line on the assistant screen. Default true. */
+  wakeHintShown?: boolean;
+  /**
+   * A household tablet: the side bar has no pencil to change the pinned four
+   * and no person at its foot. Default false.
+   */
+  householdDevice?: boolean;
+  /**
+   * A conversation is open that this screen did not start (a wake-word turn):
+   * the assistant opens on the stage with the transcript column, Mute and End.
+   */
+  conversationOpen?: boolean;
+  /** The assistant to show and call, when it is not the first assigned one. */
+  assistant?: { assistantId: string; name: string };
+  /** Called whenever a call that a button started begins or ends. */
+  onButtonCallChange?: (callOn: boolean) => void;
+  /** The size of the text in the Chat area. Left out: medium. */
+  chatTextSize?: ChatTextSize;
   /**
    * "Record" on a card of the assistant's area: opens the settings page
    * "Your voice". Left out: the cards are not shown.
@@ -85,6 +125,9 @@ export type DesktopScreensProps = {
   covered?: boolean;
 };
 
+/** The four of a household tablet with none saved: the assistant, Lists, Timeline and Chat. */
+const householdBarKeys = ["assistant", "lists", "timeline", "chat"];
+
 const accents = [
   "tide",
   "ember",
@@ -99,11 +142,16 @@ function accentOf(value: unknown): SideBarPerson["accent"] {
   return accents.find((accent) => accent === value) ?? "tide";
 }
 
-// The address may be private, so a failure is told without it.
-function openCardPage(address: string) {
+// A page a card points at. The address may be private, so a failure is told
+// without it.
+function openPage(address: string) {
   openUrl(address).catch(() =>
     console.warn("the page a card points at could not be opened"),
   );
+}
+
+function notificationEmail(notificationId: string): EmailReference {
+  return { kind: "notification", notification_id: notificationId };
 }
 
 /**
@@ -111,22 +159,7 @@ function openCardPage(address: string) {
  * areas, the Overview, the assistant with its call, the Timeline and the Chat.
  * A call runs with the microphone off.
  */
-export function DesktopScreens(props: DesktopScreensProps) {
-  const { bridge, playback, covered } = props;
-  const householdCard = useMemo(() => householdCards(bridge), [bridge]);
-  // What the cards an assistant composes can do in this app.
-  const cardHostParts = useMemo<CardHostParts>(
-    () => ({ openUrl: openCardPage, householdCard, playback, covered }),
-    [householdCard, playback, covered],
-  );
-  return (
-    <CardHost parts={cardHostParts}>
-      <Screens {...props} />
-    </CardHost>
-  );
-}
-
-function Screens({
+export function DesktopScreens({
   bridge,
   startArea = "overview",
   onOpenSettings,
@@ -135,12 +168,31 @@ function Screens({
   onSheetOpenChange,
   onOpenKeyChange,
   links,
+  speakerChip,
+  wakeHintShown,
+  householdDevice = false,
+  conversationOpen = false,
+  assistant,
+  onButtonCallChange,
+  chatTextSize,
   onOpenYourVoice,
   enrolmentApp = "desktop",
   playback,
   onCard,
   onOpenPlayer,
+  covered,
 }: DesktopScreensProps) {
+  // Made once for a bridge: a new one draws every card afresh.
+  const drawnFromHome = useMemo<CardHostParts>(
+    () => ({
+      householdCard: householdCards(bridge),
+      notificationCard: notificationCards(bridge, function useConnected() {
+        return useSession(bridge).signedIn;
+      }),
+      usePersonPhotos: personPhotos(bridge),
+    }),
+    [bridge],
+  );
   const musicPlayer = useMusicPlayer(playback);
   const [openKey, setOpenKey] = useState(startArea);
   useEffect(() => onOpenKeyChange?.(openKey), [openKey, onOpenKeyChange]);
@@ -149,7 +201,10 @@ function Screens({
     if (areaRequest) setOpenKey(areaRequest.key);
   }, [areaRequest]);
   // The four on the bar: read from the `pinned_areas` setting, saved on change.
-  const [savedBarKeys, changeBar] = usePinnedAreas(bridge);
+  const [savedBarKeys, changeBar] = usePinnedAreas(
+    bridge,
+    householdDevice ? householdBarKeys : undefined,
+  );
   const { lists, loaded: listsLoaded } = useListsCopy(bridge);
   // A list that is gone falls back to the default of its place.
   const barKeys = useMemo(
@@ -158,9 +213,10 @@ function Screens({
         ? resolveBarKeys(
             savedBarKeys,
             new Set(lists.map((entry) => entry.list_id)),
+            householdDevice ? householdBarKeys : undefined,
           )
         : savedBarKeys,
-    [savedBarKeys, lists, listsLoaded],
+    [savedBarKeys, lists, listsLoaded, householdDevice],
   );
   // The areas of the app, and a slot for each list on the bar.
   const listIcon = screenAreas.find((area) => area.key === "lists")?.icon;
@@ -183,18 +239,124 @@ function Screens({
   const [now, setNow] = useState(Date.now());
   const [assistantChat, setAssistantChat] = useState(false);
   const [captionsOn, setCaptionsOn] = useState(false);
+  // The mute and the transcript column of a conversation this screen did not
+  // start. Each conversation begins unmuted, with the column shown.
+  const [turnMuted, setTurnMuted] = useState(false);
+  const [turnChatShown, setTurnChatShown] = useState(true);
   const widthClass = useWidthClass();
 
   const session = useSession(bridge);
-  const assistantId = session.assistantId ?? "";
-  const assistantName = session.assistantName ?? "Assistant";
+  const assistantId = assistant?.assistantId ?? session.assistantId ?? "";
+  const assistantName = assistant?.name ?? session.assistantName ?? "Assistant";
   const notifications = useNotifications(bridge);
   const copyCode = useCopyCode(bridge, session.signedIn);
+  // Reports are reviewed on the desktop only (decision 2044).
+  const review = useFeedbackReview(bridge, enrolmentApp === "desktop");
   const conversation = useConversation(
     bridge,
     assistantId,
     session.signedIn,
     onCard,
+  );
+  const emailWords = useEmailWords(bridge, assistantId, conversation.sendTyped);
+  const { drop: dropEmail } = emailWords;
+  // The email whose sheet is open.
+  const [openedEmail, setOpenedEmail] = useState<EmailReference>();
+  const [mailNotice, setMailNotice] = useState<string>();
+  // Leaving Chat drops the email the next words were about.
+  useEffect(() => {
+    if (openKey !== "chat") dropEmail();
+  }, [openKey, dropEmail]);
+  const openEmail = (email: EmailReference) => {
+    setMailNotice(undefined);
+    setOpenedEmail(email);
+  };
+  const wordsAbout = (
+    email: EmailReference,
+    purpose: EmailWordsPurpose,
+    from: string,
+    subject: string,
+  ) => {
+    setOpenedEmail(undefined);
+    setOpenKey("chat");
+    emailWords.start({ about: { email, purpose }, from, subject });
+  };
+  const replyTo = (email: EmailReference, from: string, subject: string) =>
+    wordsAbout(email, "reply", from, subject);
+  // Reply on an Overview row: the row above the bar names the email itself.
+  const replyFromRow = (notification: Notification) => {
+    const email = notificationEmail(notification.notification_id);
+    // The row's title is the sender.
+    bridge.request("email.get", { email }).then(
+      (answer) => {
+        const found = (answer.body as { email?: EmailDetails | null }).email;
+        if (!found) {
+          setMailNotice(goneNotice);
+          return;
+        }
+        replyTo(
+          email,
+          found.from_display || found.from_address,
+          found.subject || "(no subject)",
+        );
+      },
+      () => setMailNotice(unreachableWords),
+    );
+  };
+  // What the cards an assistant composes can do in this app.
+  const cardHostParts: CardHostParts = {
+    ...drawnFromHome,
+    openUrl: openPage,
+    playback,
+    covered,
+    emailCard: (emailId) => (
+      <EmailCard
+        bridge={bridge}
+        email={{ kind: "email", email_id: emailId }}
+        copyCode={copyCode.button}
+        onOpen={openEmail}
+        onReply={replyTo}
+      />
+    ),
+  };
+  const emailSheet = openedEmail ? (
+    <EmailSheetLayer
+      bridge={bridge}
+      email={openedEmail}
+      copyCode={copyCode.button}
+      notice={
+        <>
+          {copyCode.notice}
+          {mailNotice ? <Banner kind="error">{mailNotice}</Banner> : null}
+        </>
+      }
+      onReply={replyTo}
+      onAsk={(email, from, subject) =>
+        wordsAbout(email, "question", from, subject)
+      }
+      onSummarise={(email) => {
+        setOpenedEmail(undefined);
+        setOpenKey("chat");
+        emailWords.summarise(email);
+      }}
+      onOpenInMail={
+        // The phone keeps what it does today.
+        enrolmentApp === "desktop"
+          ? (messageIdHeader) => {
+              setMailNotice(undefined);
+              invoke("open_email_in_mail", { messageIdHeader }).catch(() =>
+                setMailNotice("No mail application could be opened."),
+              );
+            }
+          : undefined
+      }
+      onClose={() => setOpenedEmail(undefined)}
+    />
+  ) : null;
+  const chatNotice = emailWords.notice ? (
+    <Banner kind="error">{emailWords.notice}</Banner>
+  ) : (
+    copyCode.notice
   );
   const timerEntries = useTimerEntries(bridge);
   // The id of the `call.start` the server has not yet accepted or refused.
@@ -207,6 +369,41 @@ function Screens({
     onEnd: () => bridge.send("call.end", {}),
   });
   const resetCall = call.reset;
+  const buttonCallOn = call.callOn;
+  useEffect(() => {
+    onButtonCallChange?.(buttonCallOn);
+    // A screen that goes away takes no call with it that it still reports.
+    return () => onButtonCallChange?.(false);
+  }, [buttonCallOn, onButtonCallChange]);
+  // Mute, the transcript column and End of the call, or of a conversation
+  // this screen did not start (a wake-word turn): the server takes the same
+  // messages for both.
+  const live = call.callOn || conversationOpen;
+  const muted = call.callOn ? call.muted : turnMuted;
+  const chatOpen = call.callOn ? call.chatShown : turnChatShown;
+  const toggleMute = () => {
+    if (call.callOn) {
+      call.toggleMute();
+      return;
+    }
+    setTurnMuted(!turnMuted);
+    bridge.send("call.mute", { muted: !turnMuted });
+  };
+  const toggleChat = () => {
+    if (call.callOn) call.toggleChat();
+    else setTurnChatShown(!turnChatShown);
+  };
+  const endConversation = () => {
+    if (call.callOn) call.endCall();
+    else bridge.send("call.end", {});
+  };
+  // A conversation opens on the stage, unmuted, with its column shown.
+  useEffect(() => {
+    if (!conversationOpen) return;
+    setTurnMuted(false);
+    setTurnChatShown(true);
+    setOpenKey("assistant");
+  }, [conversationOpen]);
   // The server refused the start, or the call is gone with the session: drop
   // the local call too.
   useEffect(() => {
@@ -263,8 +460,8 @@ function Screens({
   // Whether the chat's text of the reply is on the page, to time its tags by.
   // The narrow call screen only has captions, and the narrow assistant none.
   const replyTextShown =
-    call.callOn && openKey === "assistant" && widthClass !== "narrow"
-      ? call.chatShown
+    live && openKey === "assistant" && widthClass !== "narrow"
+      ? chatOpen
       : widthClass !== "narrow" && assistantChat;
   // The newest assistant line of the committed transcript, in code points as
   // the server counts them.
@@ -284,7 +481,7 @@ function Screens({
       shownReply={shownReply}
     />
   );
-  const callState: "listening" | "speaking" | "thinking" | "muted" = call.muted
+  const callState: "listening" | "speaking" | "thinking" | "muted" = muted
     ? "muted"
     : conversation.deviceState === "speaking"
       ? "speaking"
@@ -302,27 +499,27 @@ function Screens({
     figure,
     state: callState,
     time,
-    person: callPerson,
-    muted: call.muted,
-    onMute: call.toggleMute,
-    onEnd: call.endCall,
+    // A household tablet has no person of its own: the chip comes from the voice.
+    person: householdDevice ? undefined : callPerson,
+    muted,
+    onMute: toggleMute,
+    onEnd: endConversation,
     captionsOn,
     onToggleCaptions: () => setCaptionsOn((on) => !on),
   } as const;
-  const foldedCall = call.callOn
+  const foldedCall = live
     ? {
         face: <div className="size-11 rounded-full bg-accent-soft" />,
         name: assistantName,
         state: callState,
         onUnfold: () => setOpenKey("assistant"),
-        onMute: call.toggleMute,
-        onEnd: call.endCall,
+        onMute: toggleMute,
+        onEnd: endConversation,
       }
     : undefined;
 
   const open = screenAreas.find((area) => area.key === openKey);
-  const stageOn =
-    call.callOn && openKey === "assistant" && widthClass !== "narrow";
+  const stageOn = live && openKey === "assistant" && widthClass !== "narrow";
 
   const onOpen = (key: string) => {
     if (key === "settings" && onOpenSettings) {
@@ -334,17 +531,22 @@ function Screens({
 
   if (stageOn) {
     return (
-      <StageScreen
-        {...callProps}
-        onChat={call.toggleChat}
-        chatShown={call.chatShown}
-        entries={conversation.entries}
-        onSend={conversation.sendTyped}
-      />
+      <CardHost parts={cardHostParts}>
+        <StageScreen
+          {...callProps}
+          onChat={toggleChat}
+          chatShown={chatOpen}
+          speakerChip={speakerChip}
+          entries={conversation.entries}
+          textSize={chatTextSize}
+          onSend={conversation.sendTyped}
+        />
+        {emailSheet}
+      </CardHost>
     );
   }
 
-  return (
+  const layout = (
     <AppLayout
       areas={areas}
       barKeys={barKeys}
@@ -357,10 +559,11 @@ function Screens({
       links={links}
       widthClass={widthClass}
       dotKeys={hasUnseen(notifications, personId) ? ["overview"] : []}
-      person={sidePerson}
+      person={householdDevice ? undefined : sidePerson}
+      pinsChangeable={!householdDevice}
       playingRow={
-        // An open call lies over it.
-        musicPlayer && !(call.callOn && openKey === "assistant") ? (
+        // An open call or conversation lies over it.
+        musicPlayer && !(live && openKey === "assistant") ? (
           <PlayingRow
             playback={playback}
             player={musicPlayer}
@@ -377,13 +580,41 @@ function Screens({
           widthClass={widthClass}
           personId={personId}
           now={now}
+          settledShown={!householdDevice}
           onAcknowledge={(id) => sendActed(bridge, id, acknowledgeAction)}
           onSnooze={(id) => sendActed(bridge, id, snoozeAction)}
           onSettle={(id) => sendActed(bridge, id, settleAction)}
           onMoveTo={(id, section) => sendActed(bridge, id, moveAction(section))}
-          rowButtons={copyCode.rowButtons}
-          notice={copyCode.notice}
+          rowButtons={(notification) => {
+            const reviewButton = review.reviewButton(notification);
+            if (reviewButton) return reviewButton;
+            const code = copyCode.rowButtons(notification);
+            if (!hasEmailButtons(notification, personId)) return code;
+            return (
+              <>
+                {code}
+                <Button size="small" onClick={() => replyFromRow(notification)}>
+                  Reply
+                </Button>
+              </>
+            );
+          }}
+          notice={
+            <>
+              {copyCode.notice}
+              {mailNotice && !openedEmail ? (
+                <Banner kind="error" className="mb-3">
+                  {mailNotice}
+                </Banner>
+              ) : null}
+            </>
+          }
           onOpen={(notification) => {
+            review.openReport(notification);
+            // A new email opens its sheet.
+            if (opensEmail(notification, personId)) {
+              openEmail(notificationEmail(notification.notification_id));
+            }
             // A notice about a list opens that list.
             if (notification.list_ref)
               setOpenKey(listSlotKey(notification.list_ref.list_id));
@@ -392,7 +623,7 @@ function Screens({
       ) : openKey === "timeline" ? (
         <TimelineScreen entries={entries} widthClass={widthClass} now={now} />
       ) : openKey === "assistant" ? (
-        call.callOn && widthClass === "narrow" ? (
+        live && widthClass === "narrow" ? (
           <CallScreen {...callProps} onChat={() => setOpenKey("chat")} />
         ) : (
           <AssistantScreen
@@ -416,6 +647,8 @@ function Screens({
             onToggleChat={() => setAssistantChat((shown) => !shown)}
             entries={conversation.entries}
             onSend={conversation.sendTyped}
+            speakerChip={speakerChip}
+            wakeHintShown={wakeHintShown}
           />
         )
       ) : openKey === "chat" ? (
@@ -425,9 +658,15 @@ function Screens({
           entries={conversation.entries}
           widthClass={widthClass}
           conversations={[]}
-          onSend={conversation.sendTyped}
+          onSend={emailWords.send}
+          about={emailWords.about}
+          onDropAbout={emailWords.drop}
+          draft={emailWords.draft}
+          onDraftChange={emailWords.setDraft}
+          notice={chatNotice}
           onCall={session.signedIn ? startCall : undefined}
           foldedCall={foldedCall}
+          textSize={chatTextSize}
         />
       ) : openKey === "lists" || listIdOfSlotKey(openKey) !== undefined ? (
         <ListsArea
@@ -437,8 +676,11 @@ function Screens({
           widthClass={widthClass}
           openListId={listIdOfSlotKey(openKey)}
           connected={session.signedIn}
-          onPin={(listId) =>
-            setPinRequest({ key: listSlotKey(listId), at: Date.now() })
+          onPin={
+            householdDevice
+              ? undefined
+              : (listId) =>
+                  setPinRequest({ key: listSlotKey(listId), at: Date.now() })
           }
         />
       ) : openKey === "timers" ? (
@@ -447,5 +689,12 @@ function Screens({
         <Placeholder name={open?.label ?? openKey} />
       )}
     </AppLayout>
+  );
+  return (
+    <CardHost parts={cardHostParts}>
+      {layout}
+      {emailSheet}
+      {review.sheet}
+    </CardHost>
   );
 }

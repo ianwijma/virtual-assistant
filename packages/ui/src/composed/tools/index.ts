@@ -21,6 +21,8 @@ export {
   secondColourPair,
 } from "./colour-wheel/colour-wheel";
 export * from "./device-preview/DevicePreview";
+export * from "./email-card/EmailCard";
+export * from "./feedback-preview/FeedbackPreview";
 export * from "./image-gallery/ImageGallery";
 export * from "./launcher-foot/LauncherFoot";
 export * from "./launcher-head/LauncherHead";
