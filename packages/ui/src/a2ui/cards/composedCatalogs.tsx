@@ -32,6 +32,7 @@ import {
   ToggleView,
 } from "./BaseInputs";
 import { drawn, type ViewProps } from "./drawing";
+import { householdView } from "./household";
 import { AudioPlayerView, ImageView, VideoView } from "./media";
 import { basicComponentApis, cardComponents, cardsCatalogId } from "./schemas";
 import { IconView, TextView } from "./textAndIcons";
@@ -67,6 +68,11 @@ const cardViews: Record<string, AnyView> = {
   Toggle: ToggleView,
   Segmented: SegmentedView,
   RadioChoices: RadioChoicesView,
+  TimerCard: householdView("TimerCard"),
+  AlarmCard: householdView("AlarmCard"),
+  ReminderCard: householdView("ReminderCard"),
+  Checklist: householdView("Checklist"),
+  Note: householdView("Note"),
 };
 
 function drawAll(

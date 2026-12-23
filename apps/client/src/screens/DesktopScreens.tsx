@@ -7,6 +7,7 @@ import {
   callTimeLabel,
   type EnrolmentApp,
   hasUnseen,
+  householdCards,
   ListsArea,
   listIdOfSlotKey,
   listSlotKey,
@@ -103,8 +104,15 @@ const cardHostParts: CardHostParts = {
  * A call runs with the microphone off.
  */
 export function DesktopScreens(props: DesktopScreensProps) {
+  const parts = useMemo(
+    () => ({
+      ...cardHostParts,
+      householdCard: householdCards(props.bridge),
+    }),
+    [props.bridge],
+  );
   return (
-    <CardHost parts={cardHostParts}>
+    <CardHost parts={parts}>
       <Screens {...props} />
     </CardHost>
   );

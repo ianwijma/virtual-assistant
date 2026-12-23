@@ -1,23 +1,35 @@
 // A page that shows the cards an assistant composes, with sample content, for
-// screenshots. Open `cards.html`; `?show=chat`, `inputs`, `states` or
-// `contents` picks what it shows.
+// screenshots. Open `cards.html`; `?show=chat`, `inputs`, `states`,
+// `contents`, `household` or `gone` picks what it shows.
 
 import { HeemIconProvider } from "@heem/assets/icons";
 import type { Bridge } from "@heem/bridge";
 import {
   Backdrop,
+  CardHost,
   ComposedCard,
   type ComposedCardState,
   ReducedMotionProvider,
 } from "@heem/ui";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ChatScreen, useConversation } from "../src";
+import { ChatScreen, householdCards, useConversation } from "../src";
 import "./styles.css";
 
 const basic = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
 const ours = "heem.local:cards/1";
-const ourNames = ["Label", "Select", "Toggle", "Segmented", "RadioChoices"];
+const ourNames = [
+  "Label",
+  "Select",
+  "Toggle",
+  "Segmented",
+  "RadioChoices",
+  "TimerCard",
+  "AlarmCard",
+  "ReminderCard",
+  "Checklist",
+  "Note",
+];
 
 type Part = { component: string } & Record<string, unknown>;
 
@@ -347,6 +359,159 @@ function Chat({ withCard }: { withCard: boolean }) {
   );
 }
 
+const household = card("household", {
+  root: {
+    component: "Column",
+    children: ["title", "timer", "alarm", "reminder", "list", "note"],
+  },
+  title: words("Here is your Saturday"),
+  timer: { component: "TimerCard", timer_id: "timer" },
+  alarm: { component: "AlarmCard", timer_id: "alarm" },
+  reminder: { component: "ReminderCard", timer_id: "reminder" },
+  list: { component: "Checklist", list_id: "shopping" },
+  note: { component: "Note", list_id: "plans" },
+});
+
+const gone = card("gone", {
+  root: { component: "Column", children: ["title", "timer"] },
+  title: words("Your egg timer"),
+  timer: { component: "TimerCard", timer_id: "nothing" },
+});
+
+const setTimer = (
+  timerId: string,
+  kind: string,
+  label: string,
+  rest: Record<string, unknown>,
+) => ({
+  timer: {
+    timer_id: timerId,
+    kind,
+    label,
+    set_on: "d1",
+    ring_on: "d1",
+    repeat_days: [],
+    ...rest,
+  },
+  state: "running",
+  switched_on: true,
+});
+
+const line = (itemId: string, text: string, ticked = false) => ({
+  item_id: itemId,
+  item_text: text,
+  ticked,
+  added_by: "p1",
+  added_at: Date.now(),
+});
+
+const copies: Record<string, [string, unknown]> = {
+  "device_copy.timers_read": [
+    "device_copy.timers",
+    {
+      timers: [
+        setTimer("timer", "timer", "Bread in the oven", {
+          duration_ms: 900_000,
+          next_due_at: Date.now() + 754_000,
+        }),
+        setTimer("alarm", "alarm", "Get up", {
+          minute_of_day: 450,
+          repeat_days: ["saturday", "sunday"],
+        }),
+        setTimer("reminder", "reminder", "Water the plants", {
+          minute_of_day: 1080,
+          next_due_at: Date.now() + 3_600_000,
+        }),
+      ],
+    },
+  ],
+  "device_copy.lists_read": [
+    "device_copy.lists",
+    {
+      lists: [
+        {
+          list_id: "shopping",
+          list_name: "Shopping",
+          list_kind: "checklist",
+          may_make_private: false,
+          lines: [
+            line("1", "Apples", true),
+            line("2", "Oat milk"),
+            line("3", "Bread"),
+          ],
+        },
+        {
+          list_id: "plans",
+          list_name: "Saturday plans",
+          list_kind: "note",
+          may_make_private: false,
+          lines: [
+            line("4", "Swimming at 10:00"),
+            line("5", "Lunch with the neighbours"),
+            line("6", "Give the drill back"),
+          ],
+        },
+      ],
+    },
+  ],
+  "device_copy.people_read": [
+    "device_copy.people",
+    { people: [{ person_id: "p1", name: "Sam", has_photo: false }] },
+  ],
+  "device_copy.identity_read": ["device_copy.identity", { device_id: "d1" }],
+};
+
+/** A bridge with one conversation and the copy its cards read. */
+function householdBridge(messages: unknown): Bridge {
+  const listeners = new Map<string, ((body: unknown) => void)[]>();
+  const bring = (type: string, body: unknown) => {
+    for (const listener of listeners.get(type) ?? []) listener(body);
+  };
+  setTimeout(() => {
+    bring("voice.text", {
+      line: 1,
+      from: "typed",
+      append: "What do I have on Saturday?",
+      done: true,
+    });
+    bring("a2ui.card", {
+      card_id: "shown",
+      assistant: "juno",
+      a2ui_messages: messages,
+    });
+  }, 50);
+  return {
+    send: () => 1,
+    request: async (type: string) => {
+      const [reply, body] = copies[type] ?? ["none", {}];
+      return { type: reply, id: 1, body };
+    },
+    on: (type: string, listener: (body: unknown) => void) => {
+      listeners.set(type, [...(listeners.get(type) ?? []), listener]);
+      return () => {};
+    },
+  } as unknown as Bridge;
+}
+
+function HouseholdChat({ messages }: { messages: unknown }) {
+  const [bridge] = useState(() => householdBridge(messages));
+  const [parts] = useState(() => ({ householdCard: householdCards(bridge) }));
+  const { entries, sendTyped } = useConversation(bridge, "juno");
+  return (
+    <CardHost parts={parts}>
+      <Backdrop className="relative h-[760px] w-[430px] overflow-hidden rounded-xl">
+        <ChatScreen
+          assistantName="Juno"
+          entries={entries}
+          widthClass="narrow"
+          conversations={[]}
+          onSend={sendTyped}
+        />
+      </Backdrop>
+    </CardHost>
+  );
+}
+
 /** A card whose Book leads to the state it is named after. */
 function InState({ becomes }: { becomes: ComposedCardState | "refused" }) {
   const [state, setState] = useState<ComposedCardState>("open");
@@ -427,6 +592,16 @@ const pages: Record<string, ReactNode> = {
   contents: (
     <Schemes>
       <ComposedCard messages={contents} />
+    </Schemes>
+  ),
+  household: (
+    <Schemes>
+      <HouseholdChat messages={household} />
+    </Schemes>
+  ),
+  gone: (
+    <Schemes>
+      <HouseholdChat messages={gone} />
     </Schemes>
   ),
 };

@@ -167,6 +167,7 @@ export function TabsView({ props, buildChild }: ViewProps<TabsValues>) {
   const [opened, setOpened] = useState(0);
   const row = useRef<HTMLDivElement>(null);
   const tabs = props.tabs ?? [];
+  const { locked, offByPart } = useCardAround();
   const open = opened < tabs.length ? opened : 0;
   const child = tabs[open]?.child;
   const move = (event: KeyboardEvent) => {
@@ -186,6 +187,7 @@ export function TabsView({ props, buildChild }: ViewProps<TabsValues>) {
         ref={row}
         role="tablist"
         onKeyDown={move}
+        inert={offByPart && locked}
         className="flex flex-wrap gap-2"
       >
         {tabs.map((tab, index) => (

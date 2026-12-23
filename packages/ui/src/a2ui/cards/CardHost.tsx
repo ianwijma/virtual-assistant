@@ -1,4 +1,25 @@
-import { createContext, type ReactNode, useContext } from "react";
+import {
+  type ComponentType,
+  createContext,
+  type ReactNode,
+  useContext,
+} from "react";
+
+/** The cards that point at a timer or a list of the household. */
+export type HouseholdCardName =
+  | "TimerCard"
+  | "AlarmCard"
+  | "ReminderCard"
+  | "Checklist"
+  | "Note";
+
+export type HouseholdCardProps = {
+  cardName: HouseholdCardName;
+  /** The id of the timer or the list it points at. */
+  entryId: string;
+  /** The composed card takes no touch: what this one opened closes. */
+  locked: boolean;
+};
 
 /**
  * What an app gives the cards an assistant composes: the data they show and
@@ -11,6 +32,11 @@ export type CardHostParts = {
    * an `http` or `https` address.
    */
   openUrl?: (address: string) => void;
+  /**
+   * Draws the real timer, alarm, reminder, checklist or note a card points
+   * at. Left out, such a card says that it is no longer there.
+   */
+  householdCard?: ComponentType<HouseholdCardProps>;
 };
 
 const CardHostContext = createContext<CardHostParts>({});

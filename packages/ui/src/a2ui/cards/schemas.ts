@@ -56,6 +56,8 @@ function component(
 }
 
 const chosen = "The value of the chosen option. Bind it to the data model.";
+const timerId = "The `id` a timer tool gave. Never make one up.";
+const listId = "The `list_id` a list tool gave. Never make one up.";
 
 /** Our components: the base ones A2UI's basic catalogue lacks. */
 export const cardComponents: ComponentApi[] = [
@@ -85,6 +87,31 @@ export const cardComponents: ComponentApi[] = [
     options: options(),
     value: text(chosen),
   }),
+  // The household's own cards: the model gives the id, the device draws the
+  // real timer or list.
+  component(
+    "TimerCard",
+    "A running or paused timer of the household, counting down, with its buttons.",
+    { timer_id: text(timerId) },
+  ),
+  component(
+    "AlarmCard",
+    "An alarm of the household, with its on and off switch.",
+    { timer_id: text(timerId) },
+  ),
+  component("ReminderCard", "A reminder of the household.", {
+    timer_id: text(timerId),
+  }),
+  component(
+    "Checklist",
+    "A checklist of the household, which the person can tick and change.",
+    { list_id: text(listId) },
+  ),
+  component(
+    "Note",
+    "A note of the household, which the person can read and edit.",
+    { list_id: text(listId) },
+  ),
 ];
 
 const cardsCatalog = new Catalog(cardsCatalogId, "1.0", cardComponents, []);

@@ -5,7 +5,7 @@ import { Surface } from "../../core/surface/Surface";
 import { type A2uiMessage, A2uiScreen } from "../A2uiScreen";
 import { useCardHost } from "./CardHost";
 import { composedCatalogs } from "./composedCatalogs";
-import { type CardAround, CardAroundContext } from "./drawing";
+import { type CardAround, CardAroundContext, householdNames } from "./drawing";
 
 /** The values of a card, by their place in its data. */
 export type CardValues = Record<string, unknown>;
@@ -48,6 +48,17 @@ function enteredPlacesOf(messages: readonly A2uiMessage[]): Set<string> {
   return known;
 }
 
+function pointsAtHousehold(messages: readonly A2uiMessage[]): boolean {
+  return messages.some((message) => {
+    const created = message.createSurface as
+      | { components?: { component?: string }[] }
+      | undefined;
+    return created?.components?.some((part) =>
+      householdNames.has(part.component ?? ""),
+    );
+  });
+}
+
 // The thread may lie on the backdrop, where a coloured word needs a solid ground.
 const noteGround = "rounded-xs bg-glass-solid px-2 py-1";
 
@@ -78,6 +89,7 @@ export function ComposedCard({
   const [undrawable, setUndrawable] = useState(false);
   const [waitingButton, setWaitingButton] = useState<string>();
   const locked = state !== "open";
+  const offByPart = useMemo(() => pointsAtHousehold(messages), [messages]);
 
   const frame = useRef<HTMLDivElement>(null);
   const wasLocked = useRef(locked);
@@ -106,6 +118,9 @@ export function ComposedCard({
   const around = useMemo<CardAround>(
     () => ({
       locked,
+      offByPart,
+      // Their buttons act on the real thing and are no answer.
+      householdLocked: locked && state !== "answered",
       enteredPlaces: enteredPlacesOf(messages),
       waitingButton: state === "waiting" ? waitingButton : undefined,
       onAnswerPressed: (button) => {
@@ -113,7 +128,7 @@ export function ComposedCard({
         setWaitingButton(button);
       },
     }),
-    [locked, state, waitingButton, messages],
+    [locked, offByPart, state, waitingButton, messages],
   );
 
   if (undrawable) {
@@ -135,7 +150,10 @@ export function ComposedCard({
       // the hidden words of its state stay in it when its place scrolls.
       className="relative flex w-[calc(var(--s-16)*6)] max-w-full flex-col gap-2 outline-none"
     >
-      <Surface inert={locked} className="flex min-w-[0] flex-col p-4 text-text">
+      <Surface
+        inert={locked && !(offByPart && state === "answered")}
+        className="flex min-w-[0] flex-col p-4 text-text"
+      >
         <CardAroundContext.Provider value={around}>
           <A2uiScreen
             layout={messages}
