@@ -14,9 +14,10 @@ export function atFoot(scroll: {
 }
 
 /**
- * Whether the thread still follows after a scroll. Only the reader moves it up.
- * The position alone does not tell: a card that grows leaves the foot below, and
- * a layout that is shorter for a moment pulls the thread up.
+ * Whether the thread still follows after a scroll. A scroll up is the reader's,
+ * also when nothing else tells of it: a screen reader scrolls without a wheel,
+ * a touch or a key. The one exception is a scroll right after the thread itself
+ * changed, since a layout that is shorter for a moment pulls the thread up.
  */
 export function stillFollows(
   followed: boolean,
@@ -28,26 +29,96 @@ export function stillFollows(
   return followed && !(byReader && scroll.scrollTop < scrollTopBefore);
 }
 
+/** How many frames a scroll can come after the change that caused it. */
+const changeFrames = 3;
+
+/**
+ * Watches the thread for changes of what stands in it and of its size. Words
+ * that change in place, such as the time left of a track, do not count: when
+ * they take more room, the size tells it.
+ */
+export function watchChanges(
+  scroller: HTMLElement,
+  onResize: () => void,
+): {
+  /** Whether a scroll that is told now can come from a change. */
+  justChanged: () => boolean;
+  stop: () => void;
+} {
+  let framesLeft = 0;
+  let frame = 0;
+  const pass = () => {
+    framesLeft -= 1;
+    frame = framesLeft > 0 ? requestAnimationFrame(pass) : 0;
+  };
+  const changed = () => {
+    framesLeft = changeFrames;
+    if (frame === 0) frame = requestAnimationFrame(pass);
+  };
+  const size = () => `${scroller.scrollHeight} ${scroller.clientHeight}`;
+  let lastSize = size();
+  const contents = new MutationObserver((records) => {
+    // The thread's own fade is no change of what stands in it.
+    if (
+      records.some(
+        ({ type, target }) => type === "childList" || target !== scroller,
+      )
+    ) {
+      changed();
+    }
+  });
+  contents.observe(scroller, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+  });
+  const sizes =
+    typeof ResizeObserver === "undefined"
+      ? undefined
+      : new ResizeObserver(() => {
+          lastSize = size();
+          changed();
+          onResize();
+        });
+  sizes?.observe(scroller);
+  if (scroller.firstElementChild) sizes?.observe(scroller.firstElementChild);
+  return {
+    justChanged: () => {
+      // The scroll is told before the new size is.
+      const sizeNow = size();
+      if (sizeNow !== lastSize) changed();
+      lastSize = sizeNow;
+      return framesLeft > 0;
+    },
+    stop: () => {
+      contents.disconnect();
+      sizes?.disconnect();
+      cancelAnimationFrame(frame);
+    },
+  };
+}
+
 const upKeys = new Set(["ArrowUp", "PageUp", "Home"]);
+
+// In these the keys move the cursor or the value. A tick, a radio and a button
+// leave them to the thread.
+const ownKeys =
+  "input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=reset]), " +
+  "textarea, select, [contenteditable]";
 
 /** True for a key press that can move the thread up. */
 function movesUp(event: KeyboardEvent): boolean {
   // To an earlier control, which the browser then brings into view.
   if (event.key === "Tab") return event.shiftKey;
   const { target } = event;
-  // There these keys move the cursor or the value.
-  if (
-    target instanceof HTMLElement &&
-    target.closest("input, textarea, select, [contenteditable]")
-  ) {
-    return false;
-  }
+  if (target instanceof HTMLElement && target.closest(ownKeys)) return false;
   return upKeys.has(event.key) || (event.key === " " && event.shiftKey);
 }
 
 /**
  * Watches what the reader does to move the thread: the wheel, a touch, the keys,
- * and a pointer held down, which drags the scrollbar or a selection.
+ * and a pointer held down, which drags the scrollbar or a selection. With it the
+ * reader can leave the foot also while the thread keeps changing.
  */
 export function watchReader(scroller: HTMLElement): {
   /** Whether a scroll that is told now can be the reader's. */

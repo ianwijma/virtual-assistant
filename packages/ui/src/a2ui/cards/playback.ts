@@ -22,6 +22,8 @@ export type PlayerState = {
   itemIndex: number;
   /** `waiting`: it loads, or looks for the chosen place. */
   status: "waiting" | "playing" | "paused" | "unplayable";
+  /** It is paused because it could not play. Play tries again. */
+  couldNotPlay?: boolean;
   positionSeconds: number;
   durationSeconds?: number;
   /** The cover picture, at an address the page can load. */

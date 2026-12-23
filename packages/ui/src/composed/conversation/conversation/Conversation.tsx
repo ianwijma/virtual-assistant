@@ -18,7 +18,7 @@ import { Button } from "../../../core/button/Button";
 import { Icon } from "../../../core/icon/Icon";
 import { Divider } from "../../../core/label/Label";
 import { cx } from "../../../core/shared/hooks";
-import { atFoot, stillFollows, watchReader } from "./follow";
+import { atFoot, stillFollows, watchChanges, watchReader } from "./follow";
 import { LeaveFootContext } from "./leaveFoot";
 
 /** A small word between two days: Today, Yesterday or the date. */
@@ -187,13 +187,12 @@ export function Conversation({
   }, [entries, listening, unreachable, follow]);
 
   // A card that grows (a stage card) or a scroller that resizes: keep the foot in view while following.
+  const changes = useRef<ReturnType<typeof watchChanges>>(undefined);
   useEffect(() => {
-    const node = scroller.current;
-    if (!node || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(follow);
-    observer.observe(node);
-    if (node.firstElementChild) observer.observe(node.firstElementChild);
-    return () => observer.disconnect();
+    if (!scroller.current) return;
+    const watched = watchChanges(scroller.current, follow);
+    changes.current = watched;
+    return watched.stop;
   }, [follow]);
 
   return (
@@ -205,14 +204,15 @@ export function Conversation({
         ref={scroller}
         onScroll={(event) => {
           const node = event.currentTarget;
+          const byChange = changes.current?.justChanged() ?? false;
           following.current = stillFollows(
             following.current,
             lastScrollTop.current,
             node,
-            reader.current?.moves() ?? false,
+            !byChange || (reader.current?.moves() ?? false),
           );
           lastScrollTop.current = node.scrollTop;
-          // Something else moved it away from the foot: back to it.
+          // A change moved it away from the foot: back to it.
           if (!atFoot(node)) follow();
           setCut(node.scrollTop > 0);
         }}
