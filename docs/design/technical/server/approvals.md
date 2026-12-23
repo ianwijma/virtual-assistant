@@ -263,7 +263,7 @@ Today an assistant asks before it acts in two cases, see
 in milestone 3 (decision 983): a turn that has read something from
 outside the house, such as an email, needs an approval before a tool
 that sends a message, spends money or touches security. Searching the
-clipboard with `clipboard_search` marks the conversation in the same way,
+clipboard with `clipboard_search` follows the same rule as `email_read`,
 see [clipboard](clipboard.md). This file covers how such a question is
 kept and answered, whatever asks it.
 

@@ -27,10 +27,10 @@ The clipboard is a feature of the system. A
   from it,** and explains why. The person can say yes by voice or on
   screen. The tool that searches the clipboard is built in the Clipboard
   package and asks through Approvals.
-- **`clipboard_search` marks the conversation as holding content from
-  outside,** as reading an email does, since copied text can come from
-  anywhere. A message an assistant sends later in that conversation then
-  needs an approval.
+- **`clipboard_search` follows the same approval rule as `email_read`,**
+  since copied text can come from anywhere: what it returns is marked as
+  content from outside. See
+  [harness tools](../harness/tools.md#safety-in-a-home).
 - **The admin panel does not show other people's clipboard history.** It
   is treated as private. An admin who really wants to can still find it
   in the database, but there is no screen for it.

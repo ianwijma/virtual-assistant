@@ -1050,9 +1050,11 @@ This is "A", the picture on top, on
   bottom of the content, on the phone just above the tab bar.
 - **Outside Chat a touch on the row, apart from its buttons, goes back to
   the player card in Chat.** It does not open the sheet there.
-- **The playing row is shown only while something from a self-hosted
-  source is loaded in the player,** since YouTube stops when the person
-  leaves Chat.
+- **The playing row is only for a self-hosted source,** since YouTube
+  stops when the person leaves Chat.
+- Reading: the row appears when music plays, stays while it is paused so
+  that it can go on, and leaves when the last track has ended or the
+  player is closed.
 
 ## The core components
 
@@ -1185,6 +1187,10 @@ dark, built from [components.css](examples/components.css).
   now: the Slow duration with the standard easing, no overshoot,
   shrinking back into its origin; only a fade with reduced motion. Drawn
   on [the sheet page](components/composed/sheet.html).
+- When is the small playing row outside Chat shown (decision 2057)?
+  Reading: the row appears when music plays, stays while it is paused so
+  that it can go on, and leaves when the last track has ended or the
+  player is closed.
 
 ### Work for the components thread
 

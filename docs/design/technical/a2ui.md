@@ -298,13 +298,12 @@ An assistant may use everything in A2UI's basic catalogue on a composed
 card, links, remote pictures, video and audio included.
 
 Reading: the rule above still holds. Text always shows as plain
-characters, never as markdown. Once a turn has read content from an
-untrusted source, the server refuses a card with `Image`, `Video`,
-`AudioPlayer` or `openUrl`, in that turn and for the rest of the
-conversation, because the content stays in its history. A new
-conversation starts clean. Finding music in a media source counts as
-content from outside too. The media player card and the email card carry
-no address and stay allowed.
+characters, never as markdown. The server refuses a card with `Image`,
+`Video`, `AudioPlayer` or `openUrl` as long as content from outside is in
+the history the model is given, which is normally the rest of the
+conversation. A new conversation starts clean. Finding music in a media
+source counts as content from outside too. The media player card and the
+email card carry no address and stay allowed.
 
 ## Our catalog
 
@@ -360,10 +359,12 @@ first release. Each has a spoken form.
 - **The media player always starts by itself** when its card appears.
 - **Music from a self-hosted source goes on when the person leaves
   Chat,** while the app runs. YouTube always stops.
-- **Outside Chat a small playing row stands for the player** while
-  something from a self-hosted source is loaded in it. It is built in the
-  package Cards an assistant composes. See
-  [media player](../visual/components.md#media-player).
+- **Outside Chat a small playing row stands for the player** of a
+  self-hosted source. It is built in the package Cards an assistant
+  composes. See [media player](../visual/components.md#media-player).
+- Reading: the row appears when music plays, stays while it is paused so
+  that it can go on, and leaves when the last track has ended or the
+  player is closed.
 - **The media player's music comes from self-hosted media servers and
   YouTube** (decisions 1207, 1208 and 1522 to 1526). The player's front
   end is built in the package Cards an assistant composes. The backend
@@ -447,10 +448,13 @@ first release. Each has a spoken form.
 - An assistant may use all of A2UI's basic catalogue (decision 2046).
   What then protects against untrusted content?
   Reading: the rule under "Untrusted content" still holds. Text always
-  shows as plain characters, never as markdown. Once a turn has read
-  content from an untrusted source, the server refuses a card with
-  `Image`, `Video`, `AudioPlayer` or `openUrl`, in that turn and for the
-  rest of the conversation, because the content stays in its history. A
-  new conversation starts clean. Finding music in a media source counts
-  as content from outside too. The media player card and the email card
-  carry no address and stay allowed.
+  shows as plain characters, never as markdown. The server refuses a card
+  with `Image`, `Video`, `AudioPlayer` or `openUrl` as long as content
+  from outside is in the history the model is given, which is normally
+  the rest of the conversation. A new conversation starts clean. Finding
+  music in a media source counts as content from outside too. The media
+  player card and the email card carry no address and stay allowed.
+- When is the small playing row outside Chat shown (decision 2057)?
+  Reading: the row appears when music plays, stays while it is paused so
+  that it can go on, and leaves when the last track has ended or the
+  player is closed.
