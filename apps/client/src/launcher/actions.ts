@@ -27,6 +27,8 @@ export type LauncherAction = {
   name: string;
   title: string;
   icon: Icon;
+  /** An image of its own (an application's icon), drawn in place of `icon`. */
+  iconUrl?: string;
   /** Other words that find it. */
   keywords: string[];
   /** The Ctrl key in plain words, such as `Ctrl ,`. */

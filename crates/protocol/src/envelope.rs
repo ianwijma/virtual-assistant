@@ -46,7 +46,10 @@ pub trait Message: Serialize + DeserializeOwned {
 }
 
 /// One control message: who it is, what it answers, and its own fields.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+///
+/// Its `Debug` form gives the body's size only, never what is in it, so what
+/// a person entered can never reach a log.
+#[derive(Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct Envelope {
     /// The message name, for example `session.hello`.
     #[serde(rename = "type")]
@@ -61,6 +64,17 @@ pub struct Envelope {
     /// The message's own fields. Their shape depends on `type`.
     #[ts(type = "unknown")]
     pub body: serde_json::Value,
+}
+
+impl std::fmt::Debug for Envelope {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Envelope")
+            .field("kind", &self.kind)
+            .field("id", &self.id)
+            .field("re", &self.re)
+            .field("body_bytes", &self.body.to_string().len())
+            .finish()
+    }
 }
 
 impl Envelope {

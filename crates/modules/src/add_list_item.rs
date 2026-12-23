@@ -69,6 +69,8 @@ impl Tool for AddListItem {
                 ))
             })?;
         let added = self.lists.add_item(&ctx.actor, &list.id, text).await?;
-        Ok(json!({ "list": list.name, "item": added.id, "text": added.text }))
+        Ok(json!({
+            "list_id": list.id.0, "list": list.name, "item": added.id, "text": added.text
+        }))
     }
 }

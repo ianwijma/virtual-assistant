@@ -8,6 +8,7 @@ pub mod clock;
 pub mod conversation_backend;
 pub mod event_log;
 pub mod lists;
+pub mod media;
 pub mod network;
 pub mod permission;
 pub mod sound;

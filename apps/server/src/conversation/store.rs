@@ -248,6 +248,56 @@ impl ConversationStore {
         })
     }
 
+    /// Add a card's answer at the end, with the mark of outside content when
+    /// `marks` is given. `note` writes down the entry's number in the same
+    /// transaction; when it says no, nothing is saved. Returns whether it was.
+    pub fn append_answer(
+        &self,
+        conversation: &str,
+        entry: NewEntry,
+        marks: Option<&dyn EntryMarks>,
+        note: &dyn Fn(&rusqlite::Connection, i64) -> rusqlite::Result<bool>,
+    ) -> Result<bool, PortError> {
+        let now = self.clock.now().0;
+        self.db.with(|connection| {
+            let transaction = connection.transaction()?;
+            let number = insert_entry(&transaction, conversation, &entry, now)?;
+            if let Some(marks) = marks {
+                marks.mark(&transaction, conversation, number, None)?;
+            }
+            // Dropping the transaction rolls it back.
+            if !note(&transaction, number)? {
+                return Ok(false);
+            }
+            transaction.execute(
+                "UPDATE conversations SET last_active_at = ?2 WHERE conversation_id = ?1",
+                params![conversation, now],
+            )?;
+            transaction.commit()?;
+            Ok(true)
+        })
+    }
+
+    /// The conversation of this person with this assistant that was active
+    /// last, however long ago.
+    pub fn latest_conversation(
+        &self,
+        assistant: &AssistantId,
+        person: Option<&PersonId>,
+    ) -> Result<Option<String>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT conversation_id FROM conversations
+                     WHERE assistant_id = ?1 AND person_id IS ?2
+                     ORDER BY last_active_at DESC, started_at DESC LIMIT 1",
+                    params![assistant.0, person.map(|person| &person.0)],
+                    |row| row.get(0),
+                )
+                .optional()
+        })
+    }
+
     /// How many lines the device shows for a conversation: one for each thing the
     /// person typed, and one for each answer of the assistant (an entry with tool
     /// calls is a step, not a line).
@@ -280,7 +330,8 @@ impl ConversationStore {
 
     /// Like [`Self::append_all`], and in the same transaction marks the entries
     /// at `marked` (their place in `entries`, and the email they hold). When a
-    /// mark cannot be written, no entry is saved. Returns the entry numbers.
+    /// mark cannot be written, or there is a mark and nowhere to write it, no
+    /// entry is saved. Returns the entry numbers.
     pub fn append_marked(
         &self,
         conversation: &str,
@@ -288,6 +339,11 @@ impl ConversationStore {
         marks: Option<&dyn EntryMarks>,
         marked: &[(usize, Option<String>)],
     ) -> Result<Vec<i64>, PortError> {
+        if marks.is_none() && !marked.is_empty() {
+            return Err(PortError::other(
+                "text from outside was not saved: there is nowhere to keep its mark",
+            ));
+        }
         let now = self.clock.now().0;
         self.db.with(|connection| {
             let transaction = connection.transaction()?;

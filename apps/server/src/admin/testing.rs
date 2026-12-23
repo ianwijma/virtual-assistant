@@ -37,7 +37,7 @@ impl ReportAttachments for NoReportAttachments {
 struct NoNotifier;
 
 impl ReportNotifier for NoNotifier {
-    fn report_filed(&self, _title: &str, _body: &str) {}
+    fn report_filed(&self, _title: &str, _body: &str, _report_key: &str) {}
 }
 
 /// An admin handler, and the device its replies go to.

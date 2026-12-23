@@ -10,6 +10,9 @@ publish = false
 license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
+# Compiles A2UI Express, the short form a model writes a card in (Apache-2.0).
+# Pinned exactly: it is young, and its output is what a device draws.
+a2ui-express = "=0.3.0"
 ammonia = "4.2.6"
 async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
 async-trait = "0.1.92"
@@ -17,6 +20,11 @@ axum ={ version = "0.8.9", default-features = false, features = ["http1", "tokio
 axum-server = { version = "0.9.2", default-features = false, features = ["tls-rustls-no-provider"] }
 # Decodes the audio the cloud voices send (MIT OR Apache-2.0).
 base64 = "0.22.1"
+# Unpacks the model archives the server downloads (MIT OR Apache-2.0). The
+# default backend is the pure Rust libbz2-rs-sys (bzip2 licence, permissive).
+bzip2 = "0.6.1"
+# Reads `cargo metadata` for the licence list (MIT).
+cargo_metadata = "0.23.1"
 claxon = "0.4.3"
 cmake = "0.1.58"
 cpal = "0.18.2"
@@ -41,6 +49,7 @@ jiff = "0.2.46"
 js-sys = "0.3.107"
 lettre = { version = "0.11.26", default-features = false, features = ["ring", "rustls-native-certs", "smtp-transport", "tokio1", "tokio1-rustls"] }
 mail-parser = "1.0.4"
+md-5 = "0.11.0"
 mdns-sd = { version = "0.22.1", default-features = false }
 # `ort` runs on the ONNX Runtime that sherpa-onnx links, so nothing is downloaded
 # or linked by ort itself: `api-28` is the newest API that runtime offers, and

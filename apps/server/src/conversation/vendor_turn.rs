@@ -172,11 +172,11 @@ impl Conversations {
                             if !out.has_answered() {
                                 return Err(PortError::other("the vendor ended without any words"));
                             }
-                            self.save_answer(from, conversation, reply, out)
+                            self.save_reply(from, conversation, reply, out)
                         }
                         // The words said so far are kept, as for a cancelled turn.
                         TurnEndReason::Interrupted => {
-                            self.save_answer(from, conversation, reply, out)
+                            self.save_reply(from, conversation, reply, out)
                         }
                         TurnEndReason::Failed(message) => Err(PortError::other(format!(
                             "the vendor turn failed: {message}"
@@ -208,7 +208,7 @@ impl Conversations {
     }
 
     /// Save the answer and send its last piece.
-    fn save_answer(
+    fn save_reply(
         &self,
         from: &TurnOrigin,
         conversation: &str,
