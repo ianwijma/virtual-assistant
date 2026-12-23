@@ -377,6 +377,9 @@ jobs:
       - name: Build
         run: cargo build --release --locked -p heem-server
 
+      - name: The release server holds no test settings
+        run: bash scripts/check-release-fakes.sh --server target/release/heem-server
+
       # The admin panel, built once by `admin-panel`, goes in as `admin/`.
       - uses: actions/download-artifact@v8
         with:
