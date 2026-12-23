@@ -89,6 +89,10 @@ Status: agreed.
   [the second desktop settings board](examples/desktop-settings-board-2.html),
   and the designs before it are on
   [the first](examples/desktop-settings-board.html).
+- **The side bar of groups has the `SideBar` component's width:** 240 px
+  roomy and 216 px compact (`--side-w`, decision 1989). The list of the
+  group's settings and the chosen setting's page take the rest of the
+  window.
 - **The settings groups are Look, General, Voice, Account and Sound.**
   Look holds light and dark, density, glass level, see-through launcher,
   reduce motion and the chat text size; Sound holds the sounds of a
