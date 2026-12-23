@@ -57,6 +57,12 @@ impl OpenRouterProvider {
         }
     }
 
+    /// Send the requests with this client, for a test.
+    pub fn with_http_client(mut self, client: reqwest::Client) -> Self {
+        self.http = client;
+        self
+    }
+
     /// Steer which company serves the model.
     pub fn with_routing(mut self, routing: ProviderRouting) -> Self {
         self.routing = Some(routing);

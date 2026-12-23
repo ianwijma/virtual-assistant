@@ -1,5 +1,5 @@
 import { Check } from "@heem/assets/icons";
-import type { Bridge, Notification } from "@heem/bridge";
+import type { Bridge, EmailReference, Notification } from "@heem/bridge";
 import { Banner, Button } from "@heem/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
@@ -23,13 +23,28 @@ const answerWaitMs = 20_000;
 
 export type CopyCodeButtonProps = {
   bridge: Bridge;
-  /** The notification of the new email. */
-  notificationId: string;
+  /** The email whose code is copied. */
+  email: EmailReference;
   /** A signed-in session is open: the server can be asked. */
   signedIn: boolean;
   /** Tell the person that the copy failed. */
   onFailed: (words: string) => void;
 };
+
+/** Whether two references name an email in the same way, by the same id. */
+function sameEmail(
+  answered: EmailReference | undefined,
+  asked: EmailReference,
+): boolean {
+  if (answered?.kind === "email") {
+    return asked.kind === "email" && answered.email_id === asked.email_id;
+  }
+  return (
+    answered?.kind === "notification" &&
+    asked.kind === "notification" &&
+    answered.notification_id === asked.notification_id
+  );
+}
 
 /**
  * Settles with "lost" when the connection drops or the answer takes too long,
@@ -62,7 +77,7 @@ function whenLost(bridge: Bridge): {
  */
 export function CopyCodeButton({
   bridge,
-  notificationId,
+  email,
   signedIn,
   onFailed,
 }: CopyCodeButtonProps) {
@@ -87,9 +102,7 @@ export function CopyCodeButton({
     const { lost, stop } = whenLost(bridge);
     try {
       const answer = await Promise.race([
-        bridge.request("email.login_code.get", {
-          notification_id: notificationId,
-        }),
+        bridge.request("email.login_code.get", { email }),
         lost,
       ]);
       if (answer === "lost") {
@@ -99,12 +112,11 @@ export function CopyCodeButton({
       // The row is gone: its email was removed while the server answered.
       if (!shown.current) return;
       const body = answer.body as {
-        notification_id?: string;
+        email?: EmailReference;
         login_code?: string | null;
       };
       const code =
-        answer.type === "email.login_code" &&
-        body.notification_id === notificationId
+        answer.type === "email.login_code" && sameEmail(body.email, email)
           ? body.login_code
           : undefined;
       if (!code) {
@@ -169,7 +181,10 @@ export function useCopyCode(
       notification.has_login_code ? (
         <CopyCodeButton
           bridge={bridge}
-          notificationId={notification.notification_id}
+          email={{
+            kind: "notification",
+            notification_id: notification.notification_id,
+          }}
           signedIn={signedIn}
           onFailed={setFailure}
         />

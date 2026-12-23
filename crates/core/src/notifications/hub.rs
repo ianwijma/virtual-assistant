@@ -155,6 +155,8 @@ pub struct NewNotification {
     pub approval_view: Option<ApprovalView>,
     /// The list it opens, when a list was sent to a device.
     pub list_ref: Option<ListRef>,
+    /// The feedback report it is about.
+    pub feedback_report_key: Option<String>,
 }
 
 struct Stored {
@@ -663,6 +665,7 @@ impl NotificationHub {
             has_login_code: false,
             approval_view: None,
             list_ref: None,
+            feedback_report_key: None,
         };
         self.post(new, now, at)
     }
@@ -1138,6 +1141,7 @@ impl NotificationHub {
             has_login_code: new.has_login_code,
             approval_view: new.approval_view,
             list_ref: new.list_ref,
+            feedback_report_key: new.feedback_report_key,
         };
         self.notifications.insert(
             id.clone(),
@@ -1215,6 +1219,15 @@ impl NotificationHub {
             }
         }
         let mut notification = notification.clone();
+        // A report is for an admin to review: nobody else learns which it is.
+        if notification.feedback_report_key.is_some()
+            && !placement
+                .person
+                .as_ref()
+                .is_some_and(|person| self.directory.admins().contains(person))
+        {
+            notification.feedback_report_key = None;
+        }
         let personal = matches!(notification.owner, NotificationOwner::Person { .. });
         let owner_only = personal && placement.household;
         if owner_only {
@@ -1756,6 +1769,7 @@ mod tests {
             has_login_code: false,
             approval_view: None,
             list_ref: None,
+            feedback_report_key: None,
         }
     }
 

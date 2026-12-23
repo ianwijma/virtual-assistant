@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use common::client::TestClient;
 use common::{SmtpSink, start_server, start_server_with_tools};
+use futures::StreamExt;
 use heem_ai::openrouter::OpenRouterProvider;
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Risk;
@@ -21,7 +22,10 @@ use heem_protocol::signin::Granted;
 use heem_protocol::voice::{Closed, DeviceState, Speaker, Typed, VoiceState, VoiceText};
 use heem_server::RunningServer;
 use heem_server::assistants::{Assistant, NewAssistant};
+use heem_server::conversation::TurnOrigin;
 use heem_server::settings::SqliteSettingStore;
+use heem_server::voice::VoiceTimelines;
+use heem_voice::stream::{RequestTimeline, TimelineStep};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -292,6 +296,7 @@ async fn ask_for_a_card(setup: &mut Setup, held_replies: usize) -> (CardId, Seen
     setup
         .client
         .send(&Typed {
+            about_email: None,
             assistant: setup.assistant.id.clone(),
             text: "Ask my name".to_string(),
         })
@@ -426,6 +431,7 @@ async fn an_accepted_answer_is_in_the_history_before_the_model_replies() {
     assert_eq!(result.outcome, CardAnswerOutcome::AlreadyAnswered);
     client
         .send(&Typed {
+            about_email: None,
             assistant: assistant.id,
             text: "What did I say?".to_string(),
         })
@@ -489,6 +495,61 @@ async fn a_provider_error_that_repeats_an_entered_value_is_not_logged() {
     }
 }
 
+#[tokio::test]
+async fn a_voice_request_with_a_card_has_its_row() {
+    // Ollama gives a call whole, so nothing is held back here.
+    let mut card = card_reply("call-1", RIGHT_CARD);
+    card.held = false;
+    let mut setup = setup(vec![card, words_reply("What is your name?")]).await;
+    let state = &setup.server.state;
+    let device = setup.granted.device.clone();
+    let origin = TurnOrigin {
+        actor: state
+            .identity
+            .actor(&device, setup.granted.person.as_ref())
+            .unwrap(),
+        capabilities: screen(),
+    };
+    let mut timeline = RequestTimeline::new();
+    timeline.push(TimelineStep::SpeechStarted, state.clock.monotonic_ms());
+    timeline.push(TimelineStep::AssistantAsked, state.clock.monotonic_ms());
+    // Speech fails to start: the request ends here, before its card appears.
+    timeline.push(TimelineStep::Finished, state.clock.monotonic_ms());
+
+    let mut spoken = state
+        .conversations
+        .spoken(
+            origin,
+            setup.assistant.id.clone(),
+            "Ask my name".to_string(),
+            String::new(),
+        )
+        .await
+        .unwrap();
+    timeline.request_id = Some(spoken.request_id.clone());
+    while spoken.pieces.next().await.is_some() {}
+
+    VoiceTimelines::new(state.database.clone(), state.clock.clone())
+        .with_origin(device, setup.granted.person.clone())
+        .with_screens(state.cards.clone())
+        .record(&timeline)
+        .unwrap();
+    let rows: (i64, i64, i64) = state
+        .database
+        .with(|connection| {
+            connection.query_row(
+                "SELECT count(*), max(screen_number), max(rounds_needed)
+                 FROM request_timeline_screens",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+        })
+        .unwrap();
+    assert_eq!(rows, (1, 1, 1));
+    // The card reached the device all the same.
+    let _: (ComposedCard, _) = setup.client.expect().await;
+}
+
 /// The text of every message of a request to the model.
 fn all_messages(model: &Model, request: usize) -> String {
     model.requests.lock().unwrap()[request]["messages"].to_string()
@@ -520,6 +581,7 @@ async fn an_answer_continues_the_cards_conversation_with_its_marks() {
     setup
         .client
         .send(&Typed {
+            about_email: None,
             assistant: setup.assistant.id.clone(),
             text: "What time is it?".to_string(),
         })
@@ -539,6 +601,23 @@ async fn an_answer_continues_the_cards_conversation_with_its_marks() {
         "{told}"
     );
     assert!(!told.contains("What time is it?"), "{told}");
+    // The card was made with outside content, so its answer is marked too.
+    let marked: i64 = setup
+        .server
+        .state
+        .database
+        .with(|connection| {
+            connection.query_row(
+                "SELECT count(*) FROM composed_cards AS cards
+                 JOIN email_reads_in_conversations AS marks
+                   ON marks.conversation_id = cards.conversation_id
+                  AND marks.entry_number = cards.answer_entry_number",
+                [],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(marked, 1);
     // The mark came along: a card may not load an address.
     let (_, refusal) = last_message(&setup.model, 5);
     assert!(refusal.contains("from outside the house"), "{refusal}");
