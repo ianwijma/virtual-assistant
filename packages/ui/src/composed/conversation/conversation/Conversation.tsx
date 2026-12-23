@@ -18,7 +18,7 @@ import { Button } from "../../../core/button/Button";
 import { Icon } from "../../../core/icon/Icon";
 import { Divider } from "../../../core/label/Label";
 import { cx } from "../../../core/shared/hooks";
-import { stillFollows } from "./follow";
+import { atFoot, stillFollows, watchReader } from "./follow";
 
 /** A small word between two days: Today, Yesterday or the date. */
 export type DayEntry = { kind: "day"; id: string; label: string };
@@ -167,6 +167,14 @@ export function Conversation({
     lastScrollTop.current = node.scrollTop;
   }, []);
 
+  const reader = useRef<ReturnType<typeof watchReader>>(undefined);
+  useEffect(() => {
+    if (!scroller.current) return;
+    const watched = watchReader(scroller.current);
+    reader.current = watched;
+    return watched.stop;
+  }, []);
+
   // Newest at the foot: after a change the thread follows, unless the reader scrolled up.
   useLayoutEffect(() => {
     follow();
@@ -196,12 +204,17 @@ export function Conversation({
             following.current,
             lastScrollTop.current,
             node,
+            reader.current?.moves() ?? false,
           );
           lastScrollTop.current = node.scrollTop;
+          // Something else moved it away from the foot: back to it.
+          if (!atFoot(node)) follow();
           setCut(node.scrollTop > 0);
         }}
         className={cx(
-          "flex min-h-[0] flex-1 flex-col overflow-y-auto [scrollbar-width:thin]",
+          // Relative: an element hidden from sight, such as the input of a
+          // tick, is placed in the thread. Else it makes the window scroll.
+          "relative flex min-h-[0] flex-1 flex-col overflow-y-auto [scrollbar-width:thin]",
           fade &&
             cut &&
             "[mask-image:linear-gradient(to_bottom,transparent_0,#000_var(--s-5))]",
