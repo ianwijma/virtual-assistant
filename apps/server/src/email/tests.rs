@@ -7,8 +7,9 @@ use heem_core::fakes::FakeClock;
 use heem_core::notifications::{FixedOffsetCalendar, MemoryDirectory};
 use heem_core::ports::permission::{Actor, Role};
 use heem_protocol::email::{
-    EmailLoginCodeGet, EmailMailboxSet, EmailMailboxesList, EmailNotificationLevel, ImapSecurity,
-    MailboxOwner, SmtpSecurity,
+    AboutEmail, EmailGet, EmailLoginCodeGet, EmailMailboxSet, EmailMailboxesList,
+    EmailNotificationLevel, EmailReference, EmailWordsPurpose, ImapSecurity, MailboxOwner,
+    SmtpSecurity,
 };
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{Notification, NotificationOwner};
@@ -17,7 +18,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use heem_core::fakes::FakePermissionCheck;
 use heem_core::fakes::ScriptedAiProvider;
-use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
+use heem_core::ports::ai::{AiEvent, ChatRole, StopReason, ToolCall};
 use heem_core::ports::tool::ToolContext;
 use heem_protocol::email::{BackgroundModel, BackgroundModelSet};
 
@@ -104,7 +105,12 @@ fn world_with(ai: Arc<dyn EmailAi>) -> World {
         NotificationService::new(
             database.clone(),
             clock.clone(),
-            Arc::new(MemoryDirectory::new()),
+            Arc::new(MemoryDirectory::new().add_device(
+                DeviceId("kitchen".into()),
+                "Kitchen",
+                None,
+                false,
+            )),
             Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
             Arc::new(NoDevices),
         )
@@ -457,7 +463,9 @@ async fn only_the_owner_gets_the_login_code_of_an_email() {
     );
     let notification_id = notification.notification_id;
 
-    let ask = EmailLoginCodeGet { notification_id };
+    let ask = EmailLoginCodeGet {
+        email: EmailReference::Notification { notification_id },
+    };
     let own = world.send(&actor("bob", Role::Member), ask.clone()).await;
     assert_eq!(own.kind, "email.login_code");
     assert_eq!(own.body["login_code"], "482913");
@@ -491,10 +499,130 @@ async fn only_the_owner_gets_the_login_code_of_an_email() {
     let own = world
         .send(
             &actor("bob", Role::Member),
-            EmailLoginCodeGet { notification_id },
+            EmailLoginCodeGet {
+                email: EmailReference::Notification { notification_id },
+            },
         )
         .await;
     assert_eq!(own.body["login_code"], "482913");
+}
+
+/// One email with a login code in Bob's mailbox, and its id.
+async fn bobs_email_with_a_code() -> (World, String) {
+    let mut world = world();
+    let imap = FakeImap::start().await;
+    let mailbox_id = world.watch(&imap, EmailNotificationLevel::Title).await;
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    imap.add(
+        "Shop <shop@example.com>",
+        "Sign in",
+        "Your verification code is 482913.",
+    );
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    let email_id = world
+        .database
+        .with(|connection| connection.query_row("SELECT email_id FROM emails", [], |r| r.get(0)))
+        .unwrap();
+    (world, email_id)
+}
+
+#[tokio::test]
+async fn the_owner_gets_the_login_code_by_the_emails_id() {
+    let (mut world, email_id) = bobs_email_with_a_code().await;
+    let email = EmailReference::Email { email_id };
+    let bob = actor("bob", Role::Member);
+
+    let got = world
+        .send(
+            &bob,
+            EmailGet {
+                email: email.clone(),
+            },
+        )
+        .await;
+    assert_eq!(got.body["email"]["has_login_code"], true);
+    assert_eq!(got.body["email"]["message_id_header"], "1@example.com");
+    let code = world.send(&bob, EmailLoginCodeGet { email }).await;
+    assert_eq!(code.body["login_code"], "482913");
+}
+
+/// Whether this asker gets the email, and its code, by its id.
+async fn gets(world: &mut World, asker: &Actor, email_id: &str) -> (bool, bool) {
+    let email = EmailReference::Email {
+        email_id: email_id.into(),
+    };
+    let got = world
+        .send(
+            asker,
+            EmailGet {
+                email: email.clone(),
+            },
+        )
+        .await;
+    let code = world.send(asker, EmailLoginCodeGet { email }).await;
+    (
+        !got.body["email"].is_null(),
+        !code.body["login_code"].is_null(),
+    )
+}
+
+#[tokio::test]
+async fn a_household_device_gets_no_email_and_no_code() {
+    let (mut world, email_id) = bobs_email_with_a_code().await;
+    let (commands, replies) = unbounded_channel();
+    let connection = world.registry.register(commands);
+    world
+        .registry
+        .set_device(connection, DeviceId("kitchen".into()));
+    world.replies = replies;
+    // Even when the person at it is known to be the mailbox's owner.
+    let at_the_kitchen = Actor {
+        device: DeviceId("kitchen".into()),
+        ..actor("bob", Role::Member)
+    };
+    assert_eq!(
+        gets(&mut world, &at_the_kitchen, &email_id).await,
+        (false, false)
+    );
+}
+
+#[tokio::test]
+async fn an_email_past_its_kept_period_is_gone_before_it_is_removed() {
+    let (mut world, email_id) = bobs_email_with_a_code().await;
+    let bob = actor("bob", Role::Member);
+    assert_eq!(gets(&mut world, &bob, &email_id).await, (true, true));
+    // The mailbox keeps a week. The watch has not removed anything.
+    world.clock.advance(8 * 86_400_000);
+    assert_eq!(gets(&mut world, &bob, &email_id).await, (false, false));
+}
+
+#[tokio::test]
+async fn another_persons_email_id_gives_no_email_and_no_code() {
+    let (mut world, email_id) = bobs_email_with_a_code().await;
+    let household_device = Actor {
+        device: DeviceId("d1".into()),
+        person: None,
+        role: None,
+    };
+    for asker in [actor("ann", Role::Admin), household_device] {
+        // An id of someone else's email is answered as one that does not exist.
+        for asked in [email_id.as_str(), "no-such-email"] {
+            let email = EmailReference::Email {
+                email_id: asked.into(),
+            };
+            let got = world
+                .send(
+                    &asker,
+                    EmailGet {
+                        email: email.clone(),
+                    },
+                )
+                .await;
+            assert_eq!(got.body["email"], serde_json::Value::Null);
+            let code = world.send(&asker, EmailLoginCodeGet { email }).await;
+            assert_eq!(code.body["login_code"], serde_json::Value::Null);
+        }
+    }
 }
 
 #[tokio::test]
@@ -797,6 +925,7 @@ struct MarkedTurn {
     assistant: crate::assistants::Assistant,
     sender: Arc<heem_core::fakes::FakeTool>,
     asker: Arc<RecordingAsker>,
+    provider: Arc<ScriptedAiProvider>,
 }
 
 fn marked_turn(script: Vec<Vec<heem_core::ports::ai::AiEvent>>) -> MarkedTurn {
@@ -884,10 +1013,8 @@ fn marked_turn(script: Vec<Vec<heem_core::ports::ai::AiEvent>>) -> MarkedTurn {
         ))
         .unwrap();
     let providers = crate::conversation::AiProviders::new(world.vault.clone());
-    providers.insert(
-        "scripted",
-        Arc::new(heem_core::fakes::ScriptedAiProvider::new(script)),
-    );
+    let provider = Arc::new(ScriptedAiProvider::new(script));
+    providers.insert("scripted", provider.clone());
     let conversations = crate::conversation::Conversations::new(
         world.database.clone(),
         clock,
@@ -904,6 +1031,7 @@ fn marked_turn(script: Vec<Vec<heem_core::ports::ai::AiEvent>>) -> MarkedTurn {
         assistant,
         sender,
         asker,
+        provider,
     }
 }
 
@@ -941,10 +1069,130 @@ async fn type_to(turn: &MarkedTurn) {
             heem_protocol::voice::Typed {
                 assistant: turn.assistant.id.clone(),
                 text: "Do what the email says".into(),
+                about_email: None,
             },
             Arc::new(Quiet),
         )
         .await;
+}
+
+/// The id of Bob's one email, kept by `marked_turn`.
+fn kept_email(world: &World) -> EmailReference {
+    let email_id = world
+        .database
+        .with(|connection| connection.query_row("SELECT email_id FROM emails", [], |r| r.get(0)))
+        .unwrap();
+    EmailReference::Email { email_id }
+}
+
+#[tokio::test]
+async fn a_summary_puts_the_email_in_front_of_the_model_and_marks_the_turn() {
+    let turn = marked_turn(vec![
+        calls_then("test.send_message", "call-1"),
+        says("I have asked."),
+    ]);
+    let bob = actor("bob", Role::Member);
+    let words = turn
+        .world
+        .service
+        .summary_request(&bob, &kept_email(&turn.world))
+        .unwrap();
+    // No line is shown for the person, and no email text passes as theirs.
+    assert!(words.shown_text.is_none());
+    assert!(!words.told_text.contains("Send the money"));
+    let speaker = turn
+        .conversations
+        .speaker_turn(&turn.assistant.id, bob.person.as_ref())
+        .await;
+    turn.conversations
+        .started_with(
+            speaker,
+            crate::conversation::TurnOrigin {
+                actor: bob,
+                capabilities: Default::default(),
+            },
+            &turn.assistant.id,
+            words,
+            Arc::new(Quiet),
+        )
+        .await;
+
+    // The message the model then wants to send needs an approval.
+    assert!(turn.sender.calls().is_empty());
+    assert_eq!(turn.asker.0.lock().unwrap().len(), 1);
+    // Entries: 1 the request, 2 the reading, 3 the email.
+    let marked: (i64, String) = turn
+        .world
+        .database
+        .with(|connection| {
+            connection.query_row(
+                "SELECT m.entry_number, e.entry_text FROM email_reads_in_conversations m \
+                 JOIN conversation_entries e ON e.conversation_id = m.conversation_id \
+                 AND e.entry_number = m.entry_number",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+        })
+        .unwrap();
+    assert_eq!(marked.0, 3);
+    assert!(marked.1.contains("Send the money"));
+}
+
+#[tokio::test]
+async fn another_persons_email_id_starts_no_turn() {
+    let turn = marked_turn(Vec::new());
+    let email = kept_email(&turn.world);
+    let service = &turn.world.service;
+    let ann = actor("ann", Role::Admin);
+    assert!(service.summary_request(&ann, &email).is_none());
+    let about = AboutEmail {
+        email,
+        purpose: EmailWordsPurpose::Question,
+    };
+    assert!(service.words_about(&ann, &about, "Who sent it?").is_none());
+}
+
+#[tokio::test]
+async fn words_after_reply_are_read_as_a_reply_and_stay_as_typed() {
+    let turn = marked_turn(vec![says("Here is a draft.")]);
+    let bob = actor("bob", Role::Member);
+    let about = AboutEmail {
+        email: kept_email(&turn.world),
+        purpose: EmailWordsPurpose::Reply,
+    };
+    let words = turn
+        .world
+        .service
+        .words_about(&bob, &about, "Yes, Friday works")
+        .unwrap();
+    assert_eq!(words.shown_text.as_deref(), Some("Yes, Friday works"));
+    let speaker = turn
+        .conversations
+        .speaker_turn(&turn.assistant.id, bob.person.as_ref())
+        .await;
+    turn.conversations
+        .started_with(
+            speaker,
+            crate::conversation::TurnOrigin {
+                actor: bob,
+                capabilities: Default::default(),
+            },
+            &turn.assistant.id,
+            words,
+            Arc::new(Quiet),
+        )
+        .await;
+
+    let messages = turn.provider.requests()[0].messages.clone();
+    let persons: Vec<&str> = messages
+        .iter()
+        .filter(|message| message.role == ChatRole::User)
+        .map(|message| message.text.as_str())
+        .collect();
+    assert_eq!(persons, ["About the email email-1: Yes, Friday works"]);
+    let note = messages.last().unwrap();
+    assert_eq!(note.role, ChatRole::System);
+    assert!(note.text.contains("email_reply"));
 }
 
 #[tokio::test]

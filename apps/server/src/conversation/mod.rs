@@ -21,7 +21,7 @@ use heem_core::ports::permission::Actor;
 use heem_core::settings::{CONVERSATION_MEMORY_SECONDS, SettingOwner, resolve};
 use heem_modules::Gateway;
 use heem_protocol::Envelope;
-use heem_protocol::ids::{AssistantId, CardId, DeviceId, PersonId};
+use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use heem_protocol::session::Capabilities;
 use heem_protocol::voice::Typed;
 use serde_json::Value;
@@ -103,9 +103,16 @@ pub trait ToolInputWatcher: Send + Sync {
     /// A turn started to ask the model.
     fn turn_started(&self, turn: WatchedTurn);
 
+    /// The turn has read text from outside the house: what it calls from now
+    /// on is made with it.
+    fn turn_read_outside(&self, turn_id: &str);
+
     /// The next piece of the arguments of a call. `call_index` counts the
     /// calls of one reply of the model.
     fn piece(&self, turn_id: &str, call_index: u32, tool_name: &str, piece: &str);
+
+    /// A call came back without doing its work: refused, or failed.
+    fn call_failed(&self, turn_id: &str, tool_name: &str);
 
     /// The turn ended, however it ended.
     fn turn_ended(&self, turn_id: &str);
@@ -121,6 +128,10 @@ pub struct WatchedTurn {
     /// No person is a guest.
     pub person: Option<PersonId>,
     pub conversation_id: String,
+    /// The conversation holds content from outside the house.
+    pub read_outside: bool,
+    /// The id of the voice request, for a spoken turn.
+    pub request_id: Option<String>,
 }
 
 /// What a turn starts with.
@@ -129,6 +140,19 @@ pub struct PersonsWords {
     pub told_text: String,
     /// The line the device is shown as the person's own. `None`: no line.
     pub shown_text: Option<String>,
+    /// The email the words point at, read into the turn.
+    pub opened_email: Option<OpenedEmail>,
+}
+
+/// An email the person pointed at. The turn holds it as a reading by
+/// `email_read`: it is text from outside the house.
+pub struct OpenedEmail {
+    /// The email's id.
+    pub email_id: String,
+    /// What the reading gives the model.
+    pub read_result: Value,
+    /// What the server tells the model to do with it, in this turn only.
+    pub server_note: Option<&'static str>,
 }
 
 /// Where the marks of conversation entries are kept. An entry is marked when a
@@ -379,11 +403,27 @@ impl Conversations {
         let words = PersonsWords {
             told_text: typed.text.clone(),
             shown_text: Some(typed.text),
+            opened_email: None,
         };
-        let _speaker = self
+        let speaker = self
             .speaker_turn(&typed.assistant, from.actor.person.as_ref())
             .await;
-        self.run_turn(&from, &typed.assistant, &words, sink).await;
+        self.started_with(speaker, from, &typed.assistant, words, sink)
+            .await;
+    }
+
+    /// Run one turn that starts with these words, typed or made by the server,
+    /// once the speaker's turn is held.
+    pub async fn started_with(
+        &self,
+        speaker: SpeakerTurn,
+        from: TurnOrigin,
+        assistant: &AssistantId,
+        words: PersonsWords,
+        sink: Arc<dyn ReplySink>,
+    ) {
+        let _speaker = speaker;
+        self.run_turn(&from, assistant, &words, sink).await;
     }
 
     /// Wait until no turn of this person with this assistant runs, and keep it
@@ -400,16 +440,21 @@ impl Conversations {
 
     /// Save a card's answer as the person's entry in the card's conversation,
     /// before it is said to be accepted. `speaker` keeps it after the turn that
-    /// made the card. The device is shown no line.
+    /// made the card. `note` writes down the entry in the same transaction and
+    /// says no when the card has an answer: `None`, and nothing is saved. An
+    /// answer to a card made from outside content gets its mark. The device is
+    /// shown no line.
+    #[allow(clippy::too_many_arguments)]
     pub fn save_answer(
         &self,
         _speaker: &SpeakerTurn,
         from: &TurnOrigin,
         assistant: &AssistantId,
         conversation: &str,
-        card_id: &CardId,
         told_text: &str,
-    ) -> Result<SavedAnswer, PortError> {
+        from_outside: bool,
+        note: &dyn Fn(&rusqlite::Connection, i64) -> rusqlite::Result<bool>,
+    ) -> Result<Option<SavedAnswer>, PortError> {
         let person = from.actor.person.as_ref();
         let speaker = self.store.speaker(conversation)?;
         if speaker != Some((assistant.clone(), person.cloned())) {
@@ -429,18 +474,26 @@ impl Conversations {
             .latest_conversation(assistant, person)?
             .as_deref()
             == Some(conversation);
-        self.store.append(
+        let marks = match self.entry_marks.get() {
+            _ if !from_outside => None,
+            Some(marks) => Some(marks.as_ref()),
+            None => {
+                return Err(PortError::other(
+                    "text from outside was not saved: there is nowhere to keep its mark",
+                ));
+            }
+        };
+        let saved = self.store.append_answer(
             conversation,
-            store::NewEntry {
-                tool_call_id: Some(card_id.0.clone()),
-                ..turn::entry(from, ChatRole::User, told_text.to_string())
-            },
+            turn::entry(from, ChatRole::User, told_text.to_string()),
+            marks,
+            note,
         )?;
-        Ok(SavedAnswer {
+        Ok(saved.then(|| SavedAnswer {
             assistant: assistant.clone(),
             conversation: conversation.to_string(),
             was_latest,
-        })
+        }))
     }
 
     /// The turn that follows a saved answer.

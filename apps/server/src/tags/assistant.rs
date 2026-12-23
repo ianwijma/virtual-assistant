@@ -167,6 +167,7 @@ impl VoiceAssistant for TaggedAssistant {
             })),
             voice: start.voice,
             tag_offer: None,
+            request_id: start.request_id,
         })
     }
 

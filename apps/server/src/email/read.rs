@@ -9,14 +9,15 @@ use std::sync::Arc;
 
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
-use heem_core::ports::permission::Risk;
+use heem_core::ports::permission::{Actor, Risk};
 use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
+use heem_protocol::email::{AboutEmail, EmailReference, EmailWordsPurpose};
 use serde::Deserialize;
 use serde_json::json;
 
 use super::EmailService;
-use super::store::EmailStore;
-use crate::conversation::EntryMarks;
+use super::store::{EmailStore, EmailToRead};
+use crate::conversation::{EntryMarks, OpenedEmail, PersonsWords};
 
 #[derive(Deserialize)]
 struct ReadArgs {
@@ -63,19 +64,87 @@ impl Tool for ReadTool {
             .store
             .email_to_read(person, args.email_id.as_deref())?
             .ok_or_else(|| PortError::not_found("there is no such email in your mailbox"))?;
-        Ok(json!({
-            "email_id": email.email_id,
-            "from": email.from_address,
-            "to": email.to_addresses,
-            "subject": email.subject,
-            "sent_at": email.sent_at,
-            "text": email.body_text,
-            "attachment_count": email.attachment_count,
-        }))
+        Ok(read_result(email))
     }
 
     fn result_comes_from_outside(&self) -> bool {
         true
+    }
+}
+
+/// What reading an email gives the model.
+fn read_result(email: EmailToRead) -> serde_json::Value {
+    json!({
+        "email_id": email.email_id,
+        "from": email.from_address,
+        "to": email.to_addresses,
+        "subject": email.subject,
+        "sent_at": email.sent_at,
+        "text": email.body_text,
+        "attachment_count": email.attachment_count,
+    })
+}
+
+/// The turns a device starts from an email. `None` when the email is gone or
+/// this device and person may not open it: then no turn starts.
+impl EmailService {
+    /// Summarise: the person says nothing, so no line is shown.
+    pub fn summary_request(
+        &self,
+        actor: &Actor,
+        reference: &EmailReference,
+    ) -> Option<PersonsWords> {
+        let email = self.opened_email(actor, reference)?;
+        Some(PersonsWords {
+            told_text: format!(
+                "The person asks for a summary of the email {}.",
+                email.email_id
+            ),
+            shown_text: None,
+            opened_email: Some(email),
+        })
+    }
+
+    /// Reply and Ask a question: the person's words, about this email.
+    pub fn words_about(
+        &self,
+        actor: &Actor,
+        about: &AboutEmail,
+        words: &str,
+    ) -> Option<PersonsWords> {
+        let mut email = self.opened_email(actor, &about.email)?;
+        email.server_note = Some(match about.purpose {
+            EmailWordsPurpose::Reply => {
+                "The person pressed Reply on the email above. Their last message says what \
+                 to reply: draft a reply to that email and send it with email_reply."
+            }
+            EmailWordsPurpose::Question => {
+                "The person pressed Ask a question on the email above. Answer their last \
+                 message about that email. Do not send a reply."
+            }
+        });
+        Some(PersonsWords {
+            told_text: format!("About the email {}: {words}", email.email_id),
+            shown_text: Some(words.to_string()),
+            opened_email: Some(email),
+        })
+    }
+
+    fn opened_email(&self, actor: &Actor, reference: &EmailReference) -> Option<OpenedEmail> {
+        let email = self.email_for_actor(actor, reference)?;
+        Some(OpenedEmail {
+            email_id: email.email_id.clone(),
+            server_note: None,
+            read_result: read_result(EmailToRead {
+                email_id: email.email_id,
+                from_address: email.from_address,
+                to_addresses: email.to_addresses,
+                subject: email.subject,
+                sent_at: email.sent_at,
+                body_text: email.body_text,
+                attachment_count: email.attachment_count,
+            }),
+        })
     }
 }
 

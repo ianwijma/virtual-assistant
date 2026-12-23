@@ -41,6 +41,8 @@ pub struct TimelineMark {
 pub struct RequestTimeline {
     /// The marks, in the order they happened.
     pub marks: Vec<TimelineMark>,
+    /// The id the answer gave the request, if it gave one.
+    pub request_id: Option<String>,
     first_monotonic_ms: Option<u64>,
 }
 
@@ -57,6 +59,11 @@ impl RequestTimeline {
             step,
             at_ms: monotonic_ms.saturating_sub(first),
         });
+    }
+
+    /// When the first step was, on the monotonic clock.
+    pub fn first_monotonic_ms(&self) -> Option<u64> {
+        self.first_monotonic_ms
     }
 
     /// The step has been marked.

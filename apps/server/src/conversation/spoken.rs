@@ -16,9 +16,13 @@ use tokio::sync::{mpsc, oneshot};
 use super::output::Output;
 use super::turn::entry;
 use super::{Conversations, PersonsWords, ReplySink, TurnOrigin};
+use crate::identity::secrets::new_id;
 
 /// A spoken turn that is running. Read the pieces, then call `ending.finish`.
 pub struct SpokenTurn {
+    /// The request's own id: what the turn shows is noted under it, and the
+    /// request's timeline takes it by the same id.
+    pub request_id: String,
     /// The answer's text pieces, as they come. The stream ends when the answer is
     /// complete. Dropping it cancels the turn.
     pub pieces: Stream<'static, String>,
@@ -76,6 +80,8 @@ impl Conversations {
         let (outcome_sender, outcome_receiver) = oneshot::channel::<AnswerOutcome>();
         let (saved_sender, saved_receiver) = oneshot::channel::<()>();
         let conversations = self.clone();
+        let request_id = new_id();
+        let turn_request_id = request_id.clone();
         tokio::spawn(async move {
             let key = (assistant.clone(), from.actor.person.clone());
             let lock = conversations
@@ -89,9 +95,11 @@ impl Conversations {
             let words = PersonsWords {
                 told_text: request_text.clone(),
                 shown_text: Some(request_text),
+                opened_email: None,
             };
             let mut out = Output::new(Arc::new(PiecesSink(piece_sender.clone())));
             out.skip_final_answer = true;
+            out.request_id = Some(turn_request_id);
             let mut conversation = None;
             let outcome = {
                 let turn = AssertUnwindSafe(conversations.converse(
@@ -190,6 +198,7 @@ impl Conversations {
             |mut receiver| async move { receiver.recv().await.map(|piece| (piece, receiver)) },
         ));
         Ok(SpokenTurn {
+            request_id,
             pieces,
             ending: SpokenEnding {
                 outcome: outcome_sender,

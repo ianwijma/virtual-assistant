@@ -64,13 +64,14 @@ pub struct AppReport {
 
 /// Tells the admins that a report waits for them.
 pub trait ReportNotifier: Send + Sync {
-    /// Post a notification for the household. It reaches every admin.
-    fn report_filed(&self, title: &str, body: &str);
+    /// Post a notification for the household about the report. It reaches
+    /// every admin.
+    fn report_filed(&self, title: &str, body: &str, report_key: &str);
 }
 
 impl ReportNotifier for NotificationService {
-    fn report_filed(&self, title: &str, body: &str) {
-        self.post_to_household("Feedback", title, body);
+    fn report_filed(&self, title: &str, body: &str, report_key: &str) {
+        self.post_feedback_report(title, body, report_key);
     }
 }
 
@@ -418,7 +419,7 @@ impl FeedbackService {
             ReportKind::BugReport => format!("Bug report from {name}"),
             ReportKind::Suggestion => format!("Suggestion from {name}"),
         };
-        self.notifier.report_filed(&heading, title);
+        self.notifier.report_filed(&heading, title, &report_key);
         Ok(ReportKey(report_key))
     }
 }

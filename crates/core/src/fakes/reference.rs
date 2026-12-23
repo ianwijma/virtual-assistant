@@ -286,6 +286,7 @@ pub async fn reference_conversation() -> Result<ReferenceRun, PortError> {
     // Type a request. The server runs the tool loop and answers.
     device
         .send(&Typed {
+            about_email: None,
             assistant: AssistantId("assistant-1".to_string()),
             text: "Add eggs to the shopping list".to_string(),
         })

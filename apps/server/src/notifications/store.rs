@@ -227,6 +227,13 @@ fn insert_notification(
             params![n.notification_id.0, list.list_id.0],
         )?;
     }
+    if let Some(report_key) = &n.feedback_report_key {
+        transaction.execute(
+            "INSERT INTO notification_feedback_reports (notification_id, report_key) \
+             VALUES (?1, ?2)",
+            params![n.notification_id.0, report_key],
+        )?;
+    }
     if let Some(origin) = origin {
         transaction.execute(
             "INSERT INTO notification_forwarded_sources (notification_id, origin_device_id, \
@@ -301,6 +308,7 @@ fn load_notifications(connection: &Connection) -> rusqlite::Result<Vec<Notificat
             has_login_code: has_login_code(connection, &id)?,
             approval_view: approval_view_of(connection, &id)?,
             list_ref: list_ref_of(connection, &id)?,
+            feedback_report_key: feedback_report_of(connection, &id)?,
         };
         records.push(NotificationRecord {
             notification,
@@ -432,6 +440,17 @@ fn approval_view_of(connection: &Connection, id: &str) -> rusqlite::Result<Optio
         tool_description,
         rows,
     }))
+}
+
+/// The feedback report a notification is about, if it is about one.
+fn feedback_report_of(connection: &Connection, id: &str) -> rusqlite::Result<Option<String>> {
+    connection
+        .query_row(
+            "SELECT report_key FROM notification_feedback_reports WHERE notification_id = ?1",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()
 }
 
 /// The list a notification opens, if a list was sent.
