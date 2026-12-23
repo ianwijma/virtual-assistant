@@ -52,6 +52,10 @@ pub fn secret_name(source_id: &str, source_kind: MediaSourceKind) -> String {
     format!("media.source.{source_id}.{part}")
 }
 
+/// See [`MediaService::new`].
+#[cfg(debug_assertions)]
+pub(crate) const TEST_YOUTUBE_URL_VARIABLE: &str = "HEEM_TEST_YOUTUBE_URL";
+
 /// The connected media sources.
 pub struct MediaService {
     store: Arc<dyn MediaSourceStore>,
@@ -79,7 +83,17 @@ impl MediaService {
         let http = reqwest::Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
-            .referer(false)
+            .referer(false);
+        let youtube_base_url = youtube::API_BASE_URL.to_owned();
+        // For the drives of `scripts/`: a stand-in for YouTube's search on this
+        // machine, reached without a proxy. A release build does not read it.
+        #[cfg(debug_assertions)]
+        let (http, youtube_base_url) =
+            match crate::conversation::providers::test_address(TEST_YOUTUBE_URL_VARIABLE) {
+                Ok(Some(address)) => (http.no_proxy(), address),
+                _ => (http, youtube_base_url),
+            };
+        let http = http
             .build()
             .expect("the HTTP client of the media sources cannot be built");
         Self {
@@ -89,7 +103,7 @@ impl MediaService {
             http,
             play_tokens: PlayTokens::default(),
             ids: Mutex::new(MessageIds::new()),
-            youtube_base_url: youtube::API_BASE_URL.to_owned(),
+            youtube_base_url,
             storing: tokio::sync::Mutex::default(),
         }
     }
@@ -98,6 +112,18 @@ impl MediaService {
     pub fn with_youtube_base_url(mut self, base_url: impl Into<String>) -> Self {
         self.youtube_base_url = base_url.into();
         self
+    }
+
+    /// YouTube's client with this key. A stand-in for its search never gets
+    /// the real key.
+    fn youtube_client(&self, api_key: &str) -> youtube::YouTubeClient {
+        #[cfg(debug_assertions)]
+        let api_key = match crate::conversation::providers::test_address(TEST_YOUTUBE_URL_VARIABLE)
+        {
+            Ok(Some(_)) => crate::conversation::providers::STAND_IN_SECRET,
+            _ => api_key,
+        };
+        youtube::YouTubeClient::new(self.http.clone(), &self.youtube_base_url, api_key)
     }
 
     /// Handle a media message of a device. `false` means it is not one.
@@ -153,11 +179,7 @@ impl MediaService {
                 secret,
                 record.remote_user_id.clone().unwrap_or_default(),
             )),
-            MediaSourceKind::YouTube => SourceClient::YouTube(youtube::YouTubeClient::new(
-                http,
-                &self.youtube_base_url,
-                secret,
-            )),
+            MediaSourceKind::YouTube => SourceClient::YouTube(self.youtube_client(&secret)),
         })
     }
 

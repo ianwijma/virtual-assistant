@@ -2110,7 +2110,7 @@ Owns: `packages/screens/src/danger`, `apps/client/src-tauri/src/reset`, `apps/se
 
 Needs: Shared screens in the desktop app, Shared screens on the phone, Device store, Household tablet.
 
-Done when: On the desktop app with a test server, typing the word and resetting removes the device on the server, empties its device store and shows the first-run screen, and the device can be set up again as new; with the test server stopped the reset still clears the device; the same holds on the phone on the emulator; and on the household tablet on the emulator the section is shown to an admin and not to anyone else while the test server runs, and with it stopped anyone can reset after typing the word.
+Done when: On the desktop app with a test server, typing the word and resetting removes the device on the server, empties its device store and shows the first-run screen, and the device can be set up again as new; with the test server stopped the reset still clears the device; the same holds on the phone on the emulator; and on the household tablet on the emulator the section is shown to an admin and not to anyone else while the test server runs, and with it stopped anyone can reset after typing the word; Sign out removes and clears the device, keeps the computer's three choices and does nothing without home; a reset that the server answers with an error still clears; and the server refuses the tablet's removal without a valid admin code or after the five minutes.
 
 Design: [settings](design/technical/server/settings.md), [clients](design/technical/clients/README.md), [components](design/visual/components.md).
 

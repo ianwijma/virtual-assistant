@@ -171,18 +171,44 @@ the owner.
     like that of a bank until it is scrolled. (from decision 2059)
     [components]
 
+### Updates and backups
+
+12. In the package "Updates and backups": where are the ignored version
+    and the removal period of the database copies kept? (The design says
+    "a version that an admin has ignored is a setting", and the settings
+    catalogue lists neither.)
+    Reading: both are kept in tables of the update package's own
+    (`update_skipped_versions` and `database_copy_removal`), not in the
+    settings catalogue. An admin changes them through the update
+    messages.
+    (from the Updates and backups run) [server]
+13. In the package "Updates and backups": which icon and word does the
+    update notice get in the list of notifications? The design does not
+    say.
+    Reading: the icon of two arrows in a circle (`ArrowsClockwise`) and
+    the word "Update", until the visual design of the notice says
+    otherwise.
+    (from the Updates and backups run) [described screens]
+
 ### Reset and sign out on the clients
 
-12. When does the household tablet show the dangerous section?
+14. When does the household tablet show the dangerous section?
     Reading: while home cannot be reached, the tablet shows the section
     to everyone, with Reset only, because Sign out needs home. While home
     can be reached, it shows only after an admin's code.
     [household tablet]
-13. How does Sign out on the household tablet differ from Reset?
+15. How does Sign out on the household tablet differ from Reset?
     Reading: Sign out on the tablet needs the admin's code as Reset does,
     and removes and clears the tablet in the same way. The three kept
     choices do not exist there, so the difference is that Sign out needs
     home. [household tablet]
+16. What does Sign out do when the server answers with an error?
+    Suggested answer: it stops, shows the error and clears nothing, since
+    Sign out needs home. [settings]
+17. What does the Sign out row say on the household tablet, where nobody
+    is signed in?
+    Suggested answer: "Removes this tablet from the household."
+    [household tablet]
 
 ## 1. Now
 

@@ -243,12 +243,13 @@ Mute, Chat, End and the field to type. See
 The tablet has both Reset and Sign out, in a dangerous section of its
 settings. See [settings](../server/settings.md#reset).
 
-- **While home can be reached,** a row "For an admin" at the end of the
+- **While home can be reached,** a quiet row "For an admin" at the end of the
   settings asks for an admin's emailed code, as for leaving kiosk mode.
   Then the dangerous section shows.
 - **The server accepts this tablet's own removal** after that code, for 5
   minutes, on that connection, and for itself only. The code check is the
-  one of issue #531.
+  one of
+  [issue #531](https://github.com/ianwijma/virtual-assistant/issues/531).
 - **While home cannot be reached,** no code can be checked. The section
   shows to everyone, with Reset only, as Sign out needs home. Anyone can
   reset the tablet after typing the word.
@@ -269,7 +270,9 @@ reconnect, and the server does not ring it again. See
 
 ## Open questions
 
-None at the moment.
+- What does the Sign out row say on the household tablet, where nobody is
+  signed in?
+  Suggested answer: "Removes this tablet from the household."
 
 ## To confirm
 

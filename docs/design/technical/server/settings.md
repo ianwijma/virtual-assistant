@@ -413,7 +413,8 @@ dangerous section, with reset and signing out, in the settings of the
 desktop app and the phone app, with the danger section component and
 `devices.revoke` (decision 1617). The voice page gets it with its own
 package. The same package builds it for the household tablet too, with
-both Reset and Sign out, for an admin (decision 1626). See
+both Reset and Sign out, for an admin (decision 1626), except that while
+home cannot be reached anyone can reset it after typing the word. See
 [household tablet](../clients/household-tablet.md#reset-and-sign-out).
 
 ## The audit log
@@ -448,4 +449,6 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- What does Sign out do when the server answers with an error?
+  Suggested answer: it stops, shows the error and clears nothing, since
+  Sign out needs home.

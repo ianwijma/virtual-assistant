@@ -3,6 +3,7 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use heem_server::update::supervisor::supervise;
 use heem_server::{ServerConfig, start};
 use tracing_subscriber::filter::{LevelFilter, Targets};
 use tracing_subscriber::layer::SubscriberExt;
@@ -14,10 +15,14 @@ const DEFAULT_DATA_DIR: &str = "/var/lib/heem";
 /// Read the options: `--data-dir`, `--admin-dir`, `--https-port` and
 /// `--http-port`. The data folder can also come from the `HEEM_DATA_DIR`
 /// environment variable, and the admin panel's folder from `HEEM_ADMIN_DIR`.
+/// Update checking is on when `HEEM_UPDATE_RELEASES_URL` and
+/// `HEEM_UPDATE_PUBLIC_KEY` are both set.
 fn read_config(
     mut arguments: impl Iterator<Item = String>,
     data_dir_from_environment: Option<String>,
     admin_dir_from_environment: Option<String>,
+    update_releases_url: Option<String>,
+    update_public_key: Option<String>,
 ) -> Result<ServerConfig, String> {
     let mut data_dir = data_dir_from_environment.map(PathBuf::from);
     let mut admin_dir = admin_dir_from_environment.map(PathBuf::from);
@@ -49,6 +54,8 @@ fn read_config(
     config.https_port = https_port;
     config.http_port = http_port;
     config.admin_dir = admin_dir;
+    config.update_releases_url = update_releases_url;
+    config.update_public_key = update_public_key;
     Ok(config)
 }
 
@@ -95,10 +102,19 @@ async fn run() {
                 .with_target("async_imap", LevelFilter::OFF),
         )
         .init();
+    // `heem-server supervise [options]` runs the server as a child, to restart
+    // it after an update; the options are the server's own.
+    let mut arguments: Vec<String> = std::env::args().skip(1).collect();
+    let supervising = arguments.first().is_some_and(|first| first == "supervise");
+    if supervising {
+        arguments.remove(0);
+    }
     let config = match read_config(
-        std::env::args().skip(1),
+        arguments.clone().into_iter(),
         std::env::var("HEEM_DATA_DIR").ok(),
         std::env::var("HEEM_ADMIN_DIR").ok(),
+        std::env::var("HEEM_UPDATE_RELEASES_URL").ok(),
+        std::env::var("HEEM_UPDATE_PUBLIC_KEY").ok(),
     ) {
         Ok(config) => config,
         Err(error) => {
@@ -106,6 +122,13 @@ async fn run() {
             std::process::exit(2);
         }
     };
+    if supervising {
+        if let Err(error) = supervise(config.data_dir, arguments).await {
+            tracing::error!("the supervisor stopped: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let server = match start(config).await {
         Ok(server) => server,
         Err(error) => {
@@ -113,8 +136,14 @@ async fn run() {
             std::process::exit(1);
         }
     };
-    if let Err(error) = tokio::signal::ctrl_c().await {
-        tracing::error!("cannot wait for Ctrl-C: {error}");
+    // Stops on Ctrl-C, or when an installed update asks for the new program.
+    tokio::select! {
+        result = tokio::signal::ctrl_c() => {
+            if let Err(error) = result {
+                tracing::error!("cannot wait for Ctrl-C: {error}");
+            }
+        }
+        () = server.stop_requested.notified() => {}
     }
     tracing::info!("stopping");
     server.shutdown().await;

@@ -23,10 +23,12 @@ use axum_server::tls_rustls::RustlsConfig;
 use heem_core::approvals::ApprovalOrigin;
 use heem_core::ports::tool::Tool;
 use socket2::{Domain, Protocol, Socket, Type};
+use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
 pub use approvals::send_due_approval_reminders;
 pub use notifications::NOTIFICATION_ROUTING_RULES_SETTING;
+pub(crate) use routes::served_admin_dir;
 pub use routes::{http_router, https_router};
 pub use state::AppState;
 pub use voice::WAKE_WORD_SENSITIVITY_SETTING;
@@ -55,6 +57,11 @@ pub struct ServerConfig {
     pub admin_dir: Option<PathBuf>,
     /// Tools added at start-up, besides the modules' tools. Used by tests.
     pub extra_tools: Vec<Arc<dyn Tool>>,
+    /// The address of the releases list (a GitHub releases page as JSON). Update
+    /// checking is on only when this and `update_public_key` are both set.
+    pub update_releases_url: Option<String>,
+    /// The minisign public key (base64) the releases are signed with.
+    pub update_public_key: Option<String>,
 }
 
 impl fmt::Debug for ServerConfig {
@@ -66,6 +73,7 @@ impl fmt::Debug for ServerConfig {
             .field("announce_on_mdns", &self.announce_on_mdns)
             .field("admin_dir", &self.admin_dir)
             .field("extra_tools", &self.extra_tools.len())
+            .field("update_releases_url", &self.update_releases_url)
             .finish()
     }
 }
@@ -81,6 +89,8 @@ impl ServerConfig {
             announce_on_mdns: true,
             admin_dir: None,
             extra_tools: Vec::new(),
+            update_releases_url: None,
+            update_public_key: None,
         }
     }
 }
@@ -96,6 +106,8 @@ pub enum StartError {
     Tls(TlsError),
     /// The vault could not be opened.
     Vault(VaultError),
+    /// The supervisor did not commit this version as the update that stays.
+    NotCommitted(String),
     /// A setting that only a debug build reads cannot be used.
     TestSetting(String),
 }
@@ -107,6 +119,9 @@ impl fmt::Display for StartError {
             Self::Database(reason) => write!(f, "database: {reason}"),
             Self::Tls(error) => write!(f, "{error}"),
             Self::Vault(error) => write!(f, "{error}"),
+            Self::NotCommitted(version) => {
+                write!(f, "the update to {version} was not committed in time")
+            }
             Self::TestSetting(reason) => write!(f, "{reason}"),
         }
     }
@@ -128,6 +143,9 @@ pub struct RunningServer {
     pub ca_certificate_fingerprint: String,
     /// The shared state of the running server.
     pub state: AppState,
+    /// Notified when an installed update needs the server to stop, so the
+    /// supervisor starts the new program.
+    pub stop_requested: Arc<Notify>,
     https_handle: Handle<SocketAddr>,
     http_handle: Handle<SocketAddr>,
     tasks: Vec<JoinHandle<()>>,
@@ -165,13 +183,17 @@ impl RunningServer {
     }
 }
 
+/// How long a new version waits for the supervisor to commit it.
+const COMMIT_WAIT: Duration = Duration::from_secs(60);
+
 /// Start the server. From an empty data folder it sets itself up: the folder,
 /// the database, the certificate authority and the vault are made when missing.
 pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     #[cfg(debug_assertions)]
-    crate::conversation::providers::test_openrouter_address().map_err(StartError::TestSetting)?;
+    crate::conversation::providers::check_test_addresses().map_err(StartError::TestSetting)?;
     crate::files::create_private_dir(&config.data_dir)
         .map_err(|e| StartError::Io(format!("data folder {}", config.data_dir.display()), e))?;
+    crate::update::layout::clear_ready(&config.data_dir);
 
     let database = Database::open(config.data_dir.join("heem.db"))
         .map_err(|e| StartError::Database(e.to_string()))?;
@@ -194,8 +216,40 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     )
     .map_err(|e| StartError::Database(e.to_string()))?;
 
+    // The migrations ran: say so, then wait until the supervisor has committed
+    // this version (written `committed`), so no client reaches it before it is
+    // the one that stays. The wait is bounded: past the bound the process exits
+    // without serving.
+    crate::update::layout::write_ready(&state.config.data_dir);
+    if std::env::var_os("HEEM_SUPERVISED").is_some() {
+        let data_dir = &state.config.data_dir;
+        let pending = crate::update::layout::pending_path(data_dir);
+        let committed = crate::update::layout::committed_path(data_dir);
+        let running = crate::update::running_version();
+        let candidate = std::fs::read_to_string(&pending)
+            .ok()
+            .and_then(|text| crate::update::layout::PendingUpdate::parse(&text))
+            .is_some_and(|update| update.target == running);
+        if candidate {
+            let deadline = tokio::time::Instant::now() + COMMIT_WAIT;
+            while std::fs::read_to_string(&committed)
+                .ok()
+                .as_deref()
+                .map(str::trim)
+                != Some(running.as_str())
+            {
+                if tokio::time::Instant::now() >= deadline {
+                    return Err(StartError::NotCommitted(running));
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        }
+    }
+
     load_notification_settings(&state);
     load_voice_settings(&state);
+    let stop_requested = Arc::new(Notify::new());
+    crate::update::start_updates(&state, stop_requested.clone());
 
     // Without models the server still starts: the speech tests are refused.
     let models = speech::models_dir(&state.config.data_dir);
@@ -232,6 +286,8 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         voice::spawn_summoning_ticks(state.clone()),
         spawn_approval_reminder_ticks(state.clone()),
         spawn_clipboard_expiry(state.clone()),
+        spawn_update_check(state.clone()),
+        spawn_database_copy_removal(state.clone()),
         speech_reloads,
         // Models that are in place without a row, from an earlier build or by hand.
         tokio::spawn({
@@ -261,6 +317,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
 
     tracing::info!("HTTPS on {https_addr}, HTTP on {http_addr}");
     Ok(RunningServer {
+        stop_requested,
         https_addr,
         http_addr,
         server_key_fingerprint: identity.server_key_fingerprint,
@@ -331,6 +388,38 @@ fn spawn_notification_ticks(state: AppState) -> JoinHandle<()> {
             }
             settle_ignored_approvals_of_stopped_conversations(&state).await;
             complete_owed_approval_follow_ups(&state).await;
+        }
+    })
+}
+
+/// How long the server waits between two looks for a newer release.
+const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// At start, then once a day: look for a newer release, when update checking
+/// is on. (Skipping a version looks again on its own.)
+fn spawn_update_check(state: AppState) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(UPDATE_CHECK_INTERVAL);
+        loop {
+            interval.tick().await;
+            if let Err(error) = state.update.check().await {
+                tracing::error!("cannot check for an update: {error}");
+            }
+        }
+    })
+}
+
+/// Every hour: remove the database copies that are older than the admins chose.
+fn spawn_database_copy_removal(state: AppState) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(60 * 60));
+        loop {
+            interval.tick().await;
+            match state.update.remove_expired_copies() {
+                Ok(0) => {}
+                Ok(removed) => tracing::info!("removed {removed} old database copies"),
+                Err(error) => tracing::error!("cannot remove old database copies: {error}"),
+            }
         }
     })
 }

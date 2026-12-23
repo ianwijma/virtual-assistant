@@ -55,6 +55,7 @@ use crate::settings::SqliteSettingStore;
 use crate::settings::{DeviceAccessOwners, SettingsService};
 use crate::summoning::{SqliteSummoningLog, Summoner};
 use crate::timers::{TableCopyHolders, TimerService, TimersEventLog};
+use crate::update::{SqliteUpdateStateStore, UpdateService};
 use crate::vault::Vault;
 use crate::vendor_tools::VendorTools;
 use crate::vendor_tools::install::HttpReleaseSource;
@@ -133,6 +134,8 @@ pub struct AppState {
     pub wallpapers: Arc<WallpaperService>,
     /// The vendors' AI tools: installing them and signing in.
     pub vendor_tools: Arc<VendorTools>,
+    /// Updating the server program: the check, the notices and the install.
+    pub update: Arc<UpdateService>,
     /// The speech models the server downloads.
     pub models: Arc<Models>,
     /// Notifications and their routing.
@@ -233,13 +236,24 @@ impl AppState {
         ));
         let layouts = LayoutService::new(database.clone())?;
         layouts.publish_built_in(built_in_layouts())?;
+        let github = GitHubIssues::default();
+        #[cfg(debug_assertions)]
+        let github = match crate::conversation::providers::test_address(
+            crate::feedback::TEST_GITHUB_URL_VARIABLE,
+        ) {
+            Ok(Some(address)) => GitHubIssues::stand_in(
+                address.trim_end_matches('/'),
+                crate::conversation::providers::STAND_IN_SECRET,
+            ),
+            _ => github,
+        };
         let feedback = Arc::new(FeedbackService::new(
             database.clone(),
             clock.clone(),
             Arc::new(ServerLogAttachments),
             notifications.clone(),
             vault.clone(),
-            Arc::new(GitHubIssues::default()),
+            Arc::new(github),
         ));
         // A clone shares the providers put in later with the conversations.
         let providers = AiProviders::new(vault.clone());
@@ -364,6 +378,14 @@ impl AppState {
             Arc::new(HttpReleaseSource::new()),
             config.data_dir.clone(),
         ));
+        let update = Arc::new(UpdateService::new(
+            &config,
+            Arc::new(SqliteUpdateStateStore::new(database.clone())),
+            notifications.clone(),
+            identity.clone(),
+            connections.clone(),
+            clock.clone(),
+        ));
         let models = Arc::new(Models::new(
             database.clone(),
             models_dir(&config.data_dir),
@@ -409,6 +431,7 @@ impl AppState {
             admin_logs,
             wallpapers,
             vendor_tools,
+            update,
             models,
             voice_store,
             wrong_match_log,

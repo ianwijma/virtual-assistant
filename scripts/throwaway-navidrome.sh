@@ -3,6 +3,7 @@
 # one track that ffmpeg makes, on 127.0.0.1 only, with a password of its own.
 #
 #   scripts/throwaway-navidrome.sh start           # prints its folder, last line
+#   scripts/throwaway-navidrome.sh logs <folder>   # what the server logged
 #   scripts/throwaway-navidrome.sh stop <folder>   # a folder `start` printed
 #
 # `start` makes /tmp/heem-navidrome.XXXXXX and leaves address, account and
@@ -59,7 +60,7 @@ start() {
   trap stop EXIT
   trap 'exit 130' INT TERM
   mkdir -p "$folder/music" "$storage"
-  ffmpeg -loglevel error -y -f lavfi -i "sine=frequency=440:duration=90" -af volume=0.2 \
+  ffmpeg -loglevel error -y -f lavfi -i "sine=frequency=440:duration=300" -af volume=0.2 \
     -metadata "title=$TRACK_TITLE" -metadata artist="Proof" -metadata album="Proof" \
     "$folder/music/proof-tone.mp3"
   (umask 077 && head -c 18 /dev/urandom | base64 | tr '+/' 'ab' >"$folder/password")
@@ -68,6 +69,7 @@ start() {
   # No outside services: the server only holds this one track.
   "${engine[@]}" run -d --name "$name" --tmpfs /data -v "$folder/music:/music:ro" \
     -e ND_ENABLEEXTERNALSERVICES=false -e ND_ENABLEINSIGHTSCOLLECTOR=false \
+    -e ND_LOGLEVEL=debug \
     -p 127.0.0.1::4533 "$IMAGE" >/dev/null
   local address password salt token
   address="http://$("${engine[@]}" port "$name" 4533/tcp | head -1)"
@@ -106,12 +108,12 @@ case "${1:-}" in
     [ "$#" -eq 1 ] || usage
     start
     ;;
-  stop)
+  stop | logs)
     # Only a folder `start` made: its name, its owner, no link.
     [[ "${2:-}" =~ ^/tmp/heem-navidrome\.[A-Za-z0-9]{6}$ ]] &&
       [ -d "$2" ] && [ ! -L "$2" ] && [ -O "$2" ] || usage
     use_folder "$2"
-    stop
+    if [ "$1" = stop ]; then stop; else "${engine[@]}" logs "$name" 2>&1; fi
     ;;
   *) usage ;;
 esac
