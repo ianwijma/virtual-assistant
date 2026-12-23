@@ -31,8 +31,69 @@ export type ApprovalViewProps = {
   toolName: string;
   onApprove?: () => void;
   onDeny?: () => void;
+  /** The answer that may have arrived: only that one can be given again. */
+  sent?: ApprovalAnswer;
+  /** It is on its way: the buttons take no press. */
+  waiting?: boolean;
+  /** One line under the buttons, such as why nothing was sent. */
+  note?: string;
+  /** What came of it, in place of the buttons. */
+  outcome?: string;
   className?: string;
 };
+
+export type ApprovalAnswer = "approve" | "refuse";
+
+/**
+ * Approve and Deny, side by side. A button that waits keeps the keyboard focus,
+ * so neither is ever disabled.
+ */
+export function ApprovalButtons({
+  onApprove,
+  onDeny,
+  sent,
+  waiting,
+  note,
+}: Pick<
+  ApprovalViewProps,
+  "onApprove" | "onDeny" | "sent" | "waiting" | "note"
+>) {
+  const button = (
+    answer: ApprovalAnswer,
+    word: string,
+    onPress: (() => void) | undefined,
+  ) => {
+    const other = sent !== undefined && sent !== answer;
+    // Once nothing is on its way, only the sent answer is offered.
+    if (other && !waiting) return null;
+    return (
+      <Button
+        key={answer}
+        kind={answer === "approve" ? "primary" : undefined}
+        block
+        waiting={waiting && !other}
+        aria-disabled={waiting || undefined}
+        className={other ? "opacity-50" : undefined}
+        onClick={waiting ? undefined : onPress}
+      >
+        {sent === answer && !waiting ? `${word} again` : word}
+      </Button>
+    );
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="grid auto-cols-fr grid-flow-col gap-2">
+        {button("approve", "Approve", onApprove)}
+        {button("refuse", "Deny", onDeny)}
+      </div>
+      {note ? (
+        <p role="status" className="type-label m-0 text-text-2">
+          {note}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * What an approval shows for a tool without a read-back of its own: the
@@ -53,6 +114,10 @@ export function ApprovalView({
   toolName,
   onApprove,
   onDeny,
+  sent,
+  waiting,
+  note,
+  outcome,
   className,
 }: ApprovalViewProps) {
   return (
@@ -97,14 +162,19 @@ export function ApprovalView({
       <span className="type-caption font-code! font-semibold! text-text-2">
         {toolName}
       </span>
-      <div className="grid grid-cols-2 gap-2">
-        <Button kind="primary" block onClick={onApprove}>
-          Approve
-        </Button>
-        <Button block onClick={onDeny}>
-          Deny
-        </Button>
-      </div>
+      {outcome === undefined ? (
+        <ApprovalButtons
+          onApprove={onApprove}
+          onDeny={onDeny}
+          sent={sent}
+          waiting={waiting}
+          note={note}
+        />
+      ) : (
+        <p role="status" className="type-body-strong m-0 text-text-2">
+          {outcome}
+        </p>
+      )}
     </div>
   );
 }

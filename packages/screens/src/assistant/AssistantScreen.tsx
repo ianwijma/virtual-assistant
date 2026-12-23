@@ -115,7 +115,7 @@ export function AssistantScreen({
   if (widthClass === "narrow") {
     return (
       <div
-        className="absolute inset-[0px] flex flex-col items-center justify-center gap-5 px-3 pb-[calc(var(--s-16)+var(--s-8))]"
+        className="absolute inset-[0px] flex flex-col items-center justify-center gap-5 px-3 pb-[calc(var(--s-16)+var(--s-8)+var(--safe-bottom,0px))]"
         style={{ paddingTop: topBarOffset }}
       >
         <TopDock className="pt-[calc(0.75rem+var(--safe-top,0px))]! pr-[var(--safe-right,0px)] pl-[var(--safe-left,0px)]">

@@ -1,24 +1,30 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use heem_core::notifications::Directory;
 use heem_core::ports::ai::ChatRole;
 use heem_core::ports::permission::Actor;
 use heem_core::ports::tool::ToolContext;
-use heem_protocol::ids::{AssistantId, CardId, DeviceId};
+use heem_protocol::ids::{AssistantId, CardId, DeviceId, PersonId};
+use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
-use serde_json::Value;
+use heem_protocol::signin::{DeviceForm, DeviceKind};
+use serde_json::{Value, json};
 
 use super::CardService;
 use super::catalogue::{BASIC_CATALOGUE, CARDS_CATALOGUE, Catalogues, example_text};
 use super::draft::{CardDraft, CardMistake, CheckedCard};
+use super::fill::Choosable;
 use super::open_cards::ShownCard;
 use super::request_cards::RequestCards;
 use super::type_check::KNOWN_KEYWORDS;
+use crate::bootstrap::notifications::TableDirectory;
 use crate::connection::Registry;
 use crate::conversation::store::{ConversationStore, NewEntry};
 use crate::conversation::{ToolInputWatcher, WatchedTurn};
 use crate::db::Database;
-use crate::identity::SystemClock;
+use crate::identity::{Identity, NewDevice, SystemClock};
+use crate::settings::SqliteSettingStore;
 use crate::voice::RequestScreen;
 
 fn catalogues() -> Arc<Catalogues> {
@@ -95,6 +101,33 @@ fn every_example_the_model_reads_checks_out() {
     for example in examples {
         assert!(whole(&catalogues, example).is_ok(), "{example}");
     }
+}
+
+/// The items are as `media.find` returns them. They carry ids and no address, so
+/// the card is allowed after a search, whose result comes from outside.
+#[test]
+fn a_media_player_takes_what_media_find_returns() {
+    let catalogues = catalogues();
+    let player = |kinds: &[&str]| {
+        let items: Vec<String> = kinds
+            .iter()
+            .map(|kind| {
+                format!(
+                    "{{source_id: \"s\", item_id: \"t\", title: \"Rain\", media_kind: \"{kind}\", \
+                     artist_name: \"A\", album_name: \"B\", duration_seconds: 180}}"
+                )
+            })
+            .collect();
+        let text = format!("root = MediaPlayer([{}])\n", items.join(", "));
+        whole(&catalogues, &text)
+    };
+    let card = player(&["audio", "audio"]).expect("the card checks out");
+    assert!(!card.uses_addresses);
+    assert!(player(&["radio"]).is_err());
+    // A video stands alone.
+    assert!(player(&["video"]).is_ok());
+    assert!(player(&["video", "video"]).is_err());
+    assert!(player(&["audio", "video"]).is_err());
 }
 
 const CARD: &str = r#"root = Column([title, name, day, loud, list, send])
@@ -475,6 +508,103 @@ fn a_timeline_that_is_saved_late_still_has_its_cards() {
     assert_eq!(later.len(), 1);
     assert_eq!(earlier.len(), 1);
     assert_eq!(earlier[0].shown_monotonic_ms, 10);
+}
+
+#[test]
+fn a_model_writes_no_approval_prompt_and_no_choices() {
+    let catalogues = catalogues();
+    let picker = "root = PersonPicker(\"Who?\", $/who, false, true)\n$/who = []\n";
+    assert!(whole(&catalogues, picker).is_ok());
+    for text in [
+        "root = ApprovalPrompt(\"n\")\n",
+        "root = DevicePicker(\"Where?\", $/to, false, [{id: \"a\", name: \"b\"}])\n$/to = []\n",
+    ] {
+        assert!(whole(&catalogues, text).is_err(), "{text}");
+    }
+}
+
+#[test]
+fn a_picker_gets_the_choices_its_person_may_see() {
+    let database = Database::open_in_memory().unwrap();
+    let identity = Identity::new(database.clone(), Arc::new(SystemClock::new()));
+    let person = |email: &str, name: &str| {
+        let person = identity.invite_person(email, Role::Member).unwrap();
+        identity.set_person_name(&person.id, name).unwrap();
+        person.id
+    };
+    let ada = person("ada@example.org", "Ada");
+    let bo = person("bo@example.org", "Bo");
+    // Ada's second device is called like Bo's.
+    for (id, name, owner) in [
+        ("d1", "Phone", &ada),
+        ("d2", "tablet", &ada),
+        ("d3", "Tablet", &bo),
+    ] {
+        identity
+            .register_device(NewDevice {
+                id: DeviceId(id.to_string()),
+                kind: DeviceKind::Personal,
+                person: Some(owner.clone()),
+                name: name.to_string(),
+                room: None,
+                capabilities: Capabilities::default(),
+            })
+            .unwrap();
+    }
+    identity
+        .set_device_form(&DeviceId("d1".to_string()), DeviceForm::Phone)
+        .unwrap();
+    let directory = TableDirectory::new(database.clone());
+    let choosable = Choosable {
+        identity,
+        settings: SqliteSettingStore::new(database),
+    };
+    assert_eq!(directory.find_person("ada"), Some(ada.clone()));
+    let names = |person: Option<&PersonId>| {
+        let mut messages = [json!({ "createSurface": { "components": [
+            { "component": "PersonPicker", "allow_guest": true },
+            { "component": "DevicePicker" },
+        ] } })];
+        let actor = Actor {
+            device: DeviceId("d1".to_string()),
+            person: person.cloned(),
+            role: None,
+        };
+        choosable.fill(&mut messages, &actor).unwrap();
+        [0, 1].map(|at| {
+            messages[0]["createSurface"]["components"][at]["choices"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|choice| choice["id"].as_str().unwrap().to_string())
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(
+        names(Some(&ada)),
+        [vec!["Ada", "Bo", "Guest"], vec!["Phone", "d2"]]
+    );
+    // What the model gets leads back to the device that was picked.
+    for (picked, device) in [("Phone", "d1"), ("d2", "d2")] {
+        assert_eq!(
+            directory.find_device(picked),
+            Some(DeviceId(device.to_string()))
+        );
+    }
+    assert_eq!(names(None), [vec!["Guest"], Vec::new()]);
+    let mut messages =
+        [json!({ "createSurface": { "components": [{ "component": "DevicePicker" }] } })];
+    let actor = Actor {
+        device: DeviceId("d1".to_string()),
+        person: Some(ada.clone()),
+        role: None,
+    };
+    choosable.fill(&mut messages, &actor).unwrap();
+    let phone = &messages[0]["createSurface"]["components"][0]["choices"][0];
+    assert_eq!(
+        (&phone["kind"], &phone["form"]),
+        (&json!("personal"), &json!("phone"))
+    );
 }
 
 /// The gateway refuses a card that uses addresses in a marked turn, so what is

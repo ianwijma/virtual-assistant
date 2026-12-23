@@ -399,7 +399,7 @@ impl VoiceWiring {
 
 /// Guests are allowed for this owner (the household or a device), unless its setting says
 /// no. A setting that is not set or cannot be read counts as yes.
-fn guests_allowed_by(settings: &SqliteSettingStore, owner: &SettingOwner) -> bool {
+pub(crate) fn guests_allowed_by(settings: &SqliteSettingStore, owner: &SettingOwner) -> bool {
     match settings.value(owner, GUESTS_ALLOWED) {
         Ok(Some(value)) => value.as_bool().unwrap_or(true),
         Ok(None) => true,

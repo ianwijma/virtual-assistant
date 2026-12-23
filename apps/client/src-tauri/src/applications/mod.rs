@@ -2,9 +2,9 @@
 //! entries in the device store, kept up to date each time the launcher asks,
 //! and a command that starts one.
 
-mod desktop_entry;
+pub(crate) mod desktop_entry;
 mod icon;
-mod launch;
+pub(crate) mod launch;
 #[cfg(all(test, unix))]
 mod tests;
 

@@ -218,6 +218,7 @@ impl EmailService {
                         has_login_code: email.login_code.is_some(),
                         message_id_header: email.message_id_header,
                         email_id: email.email_id,
+                        from_display: email.from_display,
                         from_address: email.from_address,
                         reply_address: email.reply_address,
                         to_addresses: email.to_addresses,

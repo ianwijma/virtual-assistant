@@ -1,0 +1,212 @@
+import { ListChecks } from "@heem/assets/icons";
+import type { Bridge, HouseholdList } from "@heem/bridge";
+import {
+  CardGoneLine,
+  ChecklistView,
+  Icon,
+  NoteView,
+  OverWindow,
+  Sheet,
+  SheetLayer,
+  WaitLine,
+} from "@heem/ui";
+import { useMemo, useState } from "react";
+import { listDataModel, listsDataModel, peopleById } from "../../layouts";
+import { AnchoredMenu, ItemMenuItems } from "../lists/ListMenu";
+import { NoteSheet } from "../lists/NoteSheet";
+import { SendSheet } from "../lists/SendSheet";
+import { TextSheet } from "../lists/TextSheet";
+import { useListActions } from "../lists/useListActions";
+import { useSharedListsCopy } from "../lists/useListsCopy";
+import { useStillThere } from "./useStillThere";
+
+/**
+ * A card that points at a list, drawn as what the list really is: a checklist
+ * or a note. A touch opens its sheet; changes are sent as the Lists screen
+ * sends them.
+ */
+export function ListEntryCard({
+  bridge,
+  listId,
+  locked,
+}: {
+  bridge: Bridge;
+  listId: string;
+  locked: boolean;
+}) {
+  const { lists, people, photos } = useSharedListsCopy(bridge);
+  const list = lists.find((entry) => entry.list_id === listId);
+  const presence = useStillThere(list !== undefined);
+  const byId = useMemo(() => peopleById(people, photos), [people, photos]);
+  const [place, setPlace] = useState<HTMLDivElement | null>(null);
+
+  if (!list) return presence === "gone" ? <CardGoneLine /> : <WaitLine />;
+
+  return (
+    <div ref={setPlace} className="flex min-w-[0] flex-col">
+      {list.list_kind === "note" ? (
+        <NoteParts
+          bridge={bridge}
+          list={list}
+          byId={byId}
+          locked={locked}
+          over={place}
+        />
+      ) : (
+        <ChecklistParts
+          bridge={bridge}
+          list={list}
+          byId={byId}
+          locked={locked}
+          over={place}
+        />
+      )}
+    </div>
+  );
+}
+
+type PartsProps = {
+  bridge: Bridge;
+  list: HouseholdList;
+  byId: ReturnType<typeof peopleById>;
+  locked: boolean;
+  over: HTMLElement | null;
+};
+
+function NoteParts({ bridge, list, byId, locked, over }: PartsProps) {
+  const actions = useListActions(bridge);
+  const [sheet, setSheet] = useState<"read" | "edit">("read");
+  const [open, setOpen] = useState(false);
+  const [sending, setSending] = useState(false);
+  const note = listDataModel(list, byId).notes[0];
+  if (!note) return null;
+  const last = list.lines[list.lines.length - 1];
+  const show = (as: "read" | "edit") => {
+    setSheet(as);
+    setOpen(true);
+  };
+  return (
+    <>
+      <NoteView
+        plain
+        title={note.title}
+        text={note.text}
+        changed={note.changed}
+        onOpen={() => show("read")}
+        onEdit={() => show("edit")}
+        onSend={() => setSending(true)}
+      />
+      <OverWindow from={over}>
+        <NoteSheet
+          open={open && !locked}
+          list={list}
+          text={note.text}
+          changed={note.changed}
+          changedBy={last?.added_by ? byId[last.added_by] : undefined}
+          startEditing={sheet === "edit"}
+          onClose={() => setOpen(false)}
+          onSave={(before, edit) => actions.saveNote(before, edit, list.lines)}
+          onSend={() => {
+            setOpen(false);
+            setSending(true);
+          }}
+        />
+        <SendSheet
+          bridge={bridge}
+          listId={sending && !locked ? list.list_id : undefined}
+          onClose={() => setSending(false)}
+        />
+      </OverWindow>
+    </>
+  );
+}
+
+function ChecklistParts({ bridge, list, byId, locked, over }: PartsProps) {
+  const actions = useListActions(bridge);
+  const [open, setOpen] = useState(false);
+  const [heldId, setHeldId] = useState<string | undefined>();
+  const [editingId, setEditingId] = useState<string | undefined>();
+  const [textOpen, setTextOpen] = useState(false);
+  const [lines, setLines] = useState<HTMLDivElement | null>(null);
+  // The same words the Lists screen's row has.
+  const { household, private: own } = listsDataModel([list]).lists;
+  const row = household[0] ?? own[0];
+  const checklist = listDataModel(list, byId).checklists[0];
+  if (!row || !checklist) return null;
+  return (
+    <>
+      <ChecklistView
+        plain
+        title={row.title}
+        summary={row.summary}
+        isPrivate={row.is_private}
+        onOpen={() => setOpen(true)}
+      />
+      <OverWindow from={over}>
+        <SheetLayer open={open && !locked} onDismiss={() => setOpen(false)}>
+          <Sheet
+            title={
+              <>
+                <Icon icon={ListChecks} />
+                <span className="min-w-[0] flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
+                  {row.title}
+                </span>
+              </>
+            }
+            onClose={() => setOpen(false)}
+          >
+            <div ref={setLines}>
+              <ChecklistView
+                bare
+                title={checklist.title}
+                items={checklist.items}
+                onToggle={(itemId) => actions.toggleItem(list, itemId)}
+                onEditItem={(itemId, text) =>
+                  actions.editItem(list.list_id, itemId, text)
+                }
+                onAddItem={(text) => actions.addItem(list.list_id, text)}
+                onHoldItem={setHeldId}
+              />
+            </div>
+          </Sheet>
+        </SheetLayer>
+        <TextSheet
+          open={textOpen && !locked}
+          title="Edit item"
+          fieldLabel="Item"
+          initial={
+            list.lines.find((line) => line.item_id === editingId)?.item_text ??
+            ""
+          }
+          onClose={() => setTextOpen(false)}
+          onSave={(words) => {
+            if (editingId) actions.editItem(list.list_id, editingId, words);
+            setTextOpen(false);
+          }}
+        />
+      </OverWindow>
+      <AnchoredMenu
+        find={
+          heldId && !locked
+            ? () =>
+                lines?.querySelector<HTMLElement>(
+                  `[data-item-id="${heldId}"]`,
+                ) ?? null
+            : null
+        }
+        label="Item menu"
+        onClose={() => setHeldId(undefined)}
+      >
+        {heldId ? (
+          <ItemMenuItems
+            onEdit={() => {
+              setEditingId(heldId);
+              setTextOpen(true);
+            }}
+            onDelete={() => actions.removeItem(list.list_id, heldId)}
+          />
+        ) : null}
+      </AnchoredMenu>
+    </>
+  );
+}

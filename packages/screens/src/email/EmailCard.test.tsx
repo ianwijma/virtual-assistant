@@ -1,0 +1,169 @@
+// @vitest-environment jsdom
+
+import type { Bridge } from "@heem/bridge";
+import { ReducedMotionProvider } from "@heem/ui";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { ChatScreen } from "../chat/ChatScreen";
+import { EmailCard, EmailSheetLayer } from "./EmailCard";
+import { goneNotice, useEmailWords } from "./useEmailWords";
+
+beforeAll(() => {
+  // jsdom has neither; the core components ask for them.
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }) as unknown as MediaQueryList;
+  window.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
+
+afterEach(cleanup);
+
+/** A bridge with one email, or none, that records what is sent. */
+function fakeBridge(email: Record<string, unknown> | null) {
+  const sent: [string, unknown][] = [];
+  const listeners = new Map<
+    string,
+    (body: unknown, envelope: unknown) => void
+  >();
+  const bridge = {
+    send: (type: string, body: unknown) => sent.push([type, body]),
+    request: async () => ({ type: "email.email", body: { email } }),
+    on: (type: string, listener: (body: unknown) => void) => {
+      listeners.set(type, listener);
+      return () => {};
+    },
+  } as unknown as Bridge;
+  const bring = (type: string, body: unknown, re: number) =>
+    act(() => listeners.get(type)?.(body, { type, re, body }));
+  return { bridge, sent, bring };
+}
+
+const reference = { kind: "email", email_id: "email-1" } as const;
+const nothing = () => {};
+
+test("the email's words show as plain characters and do nothing", async () => {
+  const hostile =
+    '<img src="https://evil.example/x" onerror="alert(1)"> [x](http://y) javascript:alert(1) https://evil.example';
+  const { bridge } = fakeBridge({
+    email_id: "email-1",
+    from_display: "<b>Mallory</b>",
+    from_address: "m@example.com",
+    subject: "<a href='https://evil.example'>Win</a>",
+    sent_at: null,
+    text: hostile,
+    attachment_count: 0,
+    message_id_header: null,
+    has_login_code: false,
+  });
+  const view = render(
+    <ReducedMotionProvider reduced>
+      <EmailSheetLayer
+        bridge={bridge}
+        email={reference}
+        copyCode={() => null}
+        onReply={nothing}
+        onAsk={nothing}
+        onSummarise={nothing}
+        onClose={nothing}
+      />
+    </ReducedMotionProvider>,
+  );
+  expect(await screen.findByText(hostile)).toBeTruthy();
+  expect(screen.getByText("<b>Mallory</b>")).toBeTruthy();
+  expect(view.container.querySelector("a, img, b, iframe")).toBeNull();
+});
+
+test("an email that is gone says so, with no buttons", async () => {
+  const { bridge } = fakeBridge(null);
+  render(
+    <ReducedMotionProvider reduced>
+      <EmailCard
+        bridge={bridge}
+        email={reference}
+        copyCode={() => null}
+        onOpen={nothing}
+        onReply={nothing}
+      />
+    </ReducedMotionProvider>,
+  );
+  expect(await screen.findByText("This email is no longer kept")).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("the row above the bar goes with the words or its cross, and refused words stay", () => {
+  const { bridge, sent, bring } = fakeBridge(null);
+  const plain = vi.fn();
+  function Chat() {
+    const words = useEmailWords(bridge, "juno", plain);
+    return (
+      <ReducedMotionProvider reduced>
+        <button
+          type="button"
+          onClick={() =>
+            words.start({
+              about: { email: reference, purpose: "reply" },
+              from: "Sam Visser",
+              subject: "Dinner on Friday?",
+            })
+          }
+        >
+          start
+        </button>
+        <ChatScreen
+          assistantName="Juno"
+          entries={[]}
+          widthClass="narrow"
+          conversations={[]}
+          onSend={words.send}
+          about={words.about}
+          onDropAbout={words.drop}
+          draft={words.draft}
+          onDraftChange={words.setDraft}
+          notice={words.notice}
+        />
+      </ReducedMotionProvider>
+    );
+  }
+  render(<Chat />);
+  const bar = screen.getByRole("textbox") as HTMLTextAreaElement;
+  const say = (text: string) => {
+    fireEvent.change(bar, { target: { value: text } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  };
+
+  fireEvent.click(screen.getByText("start"));
+  expect(screen.getByText("Sam Visser")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Drop this email" }));
+  expect(screen.queryByText("Sam Visser")).toBeNull();
+  say("Hello");
+  expect(plain).toHaveBeenCalledWith("Hello");
+
+  fireEvent.click(screen.getByText("start"));
+  say("Friday works");
+  expect(sent[0]).toEqual([
+    "voice.typed",
+    {
+      assistant: "juno",
+      text: "Friday works",
+      about_email: { email: reference, purpose: "reply" },
+    },
+  ]);
+  expect(screen.queryByText("Sam Visser")).toBeNull();
+  bring("email.email", { email: null }, 1);
+  expect(bar.value).toBe("Friday works");
+  expect(screen.getByText(goneNotice)).toBeTruthy();
+});
