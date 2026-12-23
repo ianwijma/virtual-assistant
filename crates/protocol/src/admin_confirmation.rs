@@ -55,13 +55,16 @@ impl Message for AdminConfirmationAccepted {
     const TYPE: &'static str = "admin_confirmation.accepted";
 }
 
-/// Why a confirmation code was refused.
+/// Why a confirmation code was refused. Neither reason tells whether the
+/// address is known or an admin's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum AdminConfirmationRefusedReason {
-    /// The code is wrong.
+    /// The code is wrong, expired or used, or the address is unknown or of
+    /// someone who is not an admin. These are never told apart.
     Wrong,
-    /// Too many wrong tries.
+    /// The limit of wrong tries is reached. It counts the same for every
+    /// address, also an unknown one.
     TooManyTries,
 }
 
