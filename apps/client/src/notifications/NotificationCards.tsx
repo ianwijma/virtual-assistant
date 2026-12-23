@@ -36,11 +36,10 @@ export function NotificationCards({
   return (
     <div
       data-notification-cards=""
-      inert={held}
       className="pointer-events-none fixed top-4 right-4 bottom-4 z-[200] flex flex-col items-end"
     >
       <NotificationStack
-        className="pointer-events-auto"
+        className={held ? undefined : "pointer-events-auto"}
         open={listOpen}
         onOpenChange={onListOpenChange}
         notifications={cards.map((card) => ({
