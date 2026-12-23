@@ -153,6 +153,10 @@ const pickerChoices = z.array(
     guest: z.boolean().optional(),
     /** The room a device is in. */
     room_name: z.string().optional(),
+    /** Whether a device is personal or of the household. */
+    kind: z.enum(["personal", "household"]).optional(),
+    /** What a device is, when it said so. */
+    form: z.enum(["phone", "tablet", "desktop"]).optional(),
   }),
 );
 
