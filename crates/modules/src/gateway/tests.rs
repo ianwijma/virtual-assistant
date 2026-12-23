@@ -5,6 +5,7 @@ use heem_core::approvals::ApprovalKind;
 use heem_core::fakes::{FakeClock, FakeLists, FakePermissionCheck, FakeTool, MemoryEventLog};
 use heem_core::ports::lists::Lists;
 use heem_core::ports::permission::{Action, Actor, Decision, PermissionCheck, Risk, Role};
+use heem_core::ports::tool::MarkedTurnRule;
 use heem_protocol::ids::{AssistantId, DeviceId, ListId, PersonId, Timestamp};
 use serde_json::json;
 
@@ -187,12 +188,18 @@ impl Tool for ShowCard {
         Ok(json!({}))
     }
 
-    fn refusal_in_marked_turn(&self, args: &serde_json::Value) -> Option<String> {
-        args.get("address").map(|_| "no address".to_string())
+    fn marked_turn_rule(&self) -> Option<&dyn MarkedTurnRule> {
+        Some(self)
     }
 
     fn belongs_to_system(&self) -> bool {
         true
+    }
+}
+
+impl MarkedTurnRule for ShowCard {
+    fn refusal(&self, args: &serde_json::Value) -> Option<String> {
+        args.get("address").map(|_| "no address".to_string())
     }
 }
 
@@ -227,6 +234,8 @@ fn a_tool_refuses_its_arguments_only_in_a_marked_turn() {
 fn an_assistant_without_modules_has_a_system_tool() {
     let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
     gateway.register(Arc::new(ShowCard));
+    // No admin can switch its module off: there is none to choose.
+    assert!(gateway.module_names().is_empty());
     let none = AssistantModules::Named(BTreeSet::new());
     let member = caller(Some("person-1"), none.clone(), false);
     assert_eq!(block_on(gateway.tools_for(&member)).len(), 1);

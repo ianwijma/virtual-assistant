@@ -50,9 +50,14 @@ impl Gateway {
     }
 
     /// The names of the modules the registered tools belong to, sorted, each once.
+    /// A tool of the system belongs to none: no module switches it off.
     pub fn module_names(&self) -> Vec<String> {
-        let names: std::collections::BTreeSet<String> =
-            self.tools.values().map(|tool| tool.spec().module).collect();
+        let names: std::collections::BTreeSet<String> = self
+            .tools
+            .values()
+            .filter(|tool| !tool.belongs_to_system())
+            .map(|tool| tool.spec().module)
+            .collect();
         names.into_iter().collect()
     }
 
@@ -107,14 +112,16 @@ impl Gateway {
     }
 
     /// Whether a mark on the turn changes how the named tool is called: it
-    /// sends a message, spends money or touches security. A turn holds such a
-    /// call until it knows whether the calls of the same batch read outside text.
+    /// sends a message, spends money or touches security, or it has a rule for
+    /// marked turns. A turn holds such a call until it knows whether the calls
+    /// of the same batch read outside text.
     pub fn mark_matters(&self, name: &str) -> bool {
         self.tools.get(name).is_some_and(|tool| {
-            matches!(
-                tool.spec().risk,
-                Risk::Message | Risk::Money | Risk::Security
-            )
+            tool.marked_turn_rule().is_some()
+                || matches!(
+                    tool.spec().risk,
+                    Risk::Message | Risk::Money | Risk::Security
+                )
         })
     }
 
@@ -136,7 +143,9 @@ impl Gateway {
         // A marked turn: the tool may refuse these arguments. Before the
         // approval, so nobody is asked to approve a call that cannot run.
         if caller.turn_read_outside
-            && let Some(reason) = tool.refusal_in_marked_turn(&arguments)
+            && let Some(reason) = tool
+                .marked_turn_rule()
+                .and_then(|rule| rule.refusal(&arguments))
         {
             return ToolOutcome::Failed { reason };
         }

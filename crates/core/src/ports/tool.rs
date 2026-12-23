@@ -38,6 +38,12 @@ pub struct ToolContext {
     pub capabilities: Capabilities,
 }
 
+/// What a tool refuses in a turn that has read text from outside the house.
+pub trait MarkedTurnRule {
+    /// Why a call with these arguments is refused. `None`: it may run.
+    fn refusal(&self, args: &serde_json::Value) -> Option<String>;
+}
+
 /// A tool that does one thing.
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
@@ -69,9 +75,10 @@ pub trait Tool: SendOutsideWasm + SyncOutsideWasm {
         false
     }
 
-    /// Why a call with these arguments is refused in a turn that has read text
-    /// from outside the house. `None`: it may run.
-    fn refusal_in_marked_turn(&self, _args: &serde_json::Value) -> Option<String> {
+    /// The tool's rule for a turn that has read text from outside the house.
+    /// `None`: the tool has none. A turn holds a call to a tool with a rule
+    /// until it knows whether the calls of the same batch read outside text.
+    fn marked_turn_rule(&self) -> Option<&dyn MarkedTurnRule> {
         None
     }
 
