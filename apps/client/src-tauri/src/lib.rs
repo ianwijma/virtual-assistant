@@ -749,19 +749,11 @@ pub fn run() {
     let builder = builder
         .plugin(heem_bridge::tauri::plugin())
         .setup(move |app| {
-            // A reset or sign out left to do happens before anything opens the
-            // device store.
-            match reset::finish_pending(&app.path().app_data_dir()?) {
-                Ok(Some(token)) => {
-                    app.manage(token);
-                }
-                Ok(None) => {}
-                // Old data is still there: say so, and start nothing else.
-                Err(error) => {
-                    eprintln!("heem: could not finish the reset: {error}");
-                    build_main_window(app, reset::FAILED_PAGE)?;
-                    return Ok(());
-                }
+            // The data folder's lock, and a reset or sign out left to do, come
+            // before anything opens the device store. The fake core has none.
+            if !fake && let Err(page) = reset::before_the_store(app, &app.path().app_data_dir()?) {
+                build_main_window(app, page)?;
+                return Ok(());
             }
             #[cfg(debug_assertions)]
             let bridge = if fake {
@@ -770,11 +762,8 @@ pub fn run() {
                 relay_bridge(app)?
             };
             #[cfg(not(debug_assertions))]
-            let bridge = {
-                // `fake` is false in a release: no fake core is built.
-                let _ = fake;
-                relay_bridge(app)?
-            };
+            // `fake` is false in a release: no fake core is built.
+            let bridge = relay_bridge(app)?;
             // Hand the toggles counted so far (the first start's own flag too)
             // to the controller. With no controller they stay counted.
             #[cfg(desktop)]
@@ -840,7 +829,8 @@ pub fn run() {
         media_relay::media_relay_youtube_address,
         stated_capabilities::device_capabilities,
         reset::reset_begin,
-        reset::reset_restart
+        reset::reset_restart,
+        reset::start_again
     ]);
     // The phone opens the admin panel's one-time link in its browser.
     #[cfg(target_os = "android")]
@@ -869,7 +859,8 @@ pub fn run() {
         app_settings::open_app_settings,
         stated_capabilities::device_capabilities,
         reset::reset_begin,
-        reset::reset_restart
+        reset::reset_restart,
+        reset::start_again
     ]);
     builder
         .run(tauri::generate_context!())

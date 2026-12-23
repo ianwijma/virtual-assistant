@@ -114,13 +114,8 @@ pub fn create_launcher_window(app: &mut tauri::App) -> tauri::Result<()> {
             .transparent(true)
             .always_on_top(true)
             .skip_taskbar(true)
-            .resizable(false);
-    // After a wipe, the page storage is cleared too.
-    let window = match app.try_state::<crate::reset::PageStorageToken>() {
-        Some(token) => window.initialization_script(token.page_storage_script()),
-        None => window,
-    };
-    let window = window.build()?;
+            .resizable(false)
+            .build()?;
     // The page cannot get shorter than the window was built, so it is built
     // short and grown here.
     window.set_size(LogicalSize::new(width, height))?;
