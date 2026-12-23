@@ -123,8 +123,36 @@ struct PartialCall {
     id: String,
     name: String,
     arguments: String,
-    /// How many bytes of `arguments` were passed on as pieces.
+    /// How many bytes of `arguments` were cut into pieces.
     passed_on: usize,
+    /// Pieces that wait for the name, which can also come in parts.
+    held: Vec<String>,
+    name_settled: bool,
+}
+
+impl PartialCall {
+    /// Take what arrived since the last piece, without leading whitespace.
+    fn cut_piece(&mut self) {
+        let leading = self.arguments.len() - self.arguments.trim_start().len();
+        let start = self.passed_on.max(leading);
+        // Arguments that came before the name wait in `arguments` itself.
+        if !self.name.is_empty() && start < self.arguments.len() {
+            self.held.push(self.arguments[start..].to_owned());
+            self.passed_on = self.arguments.len();
+        }
+    }
+
+    /// The held pieces as events, under the name as it is now.
+    fn release(&mut self, call_index: u32) -> impl Iterator<Item = AiEvent> {
+        let tool_name = decode_tool_name(&self.name);
+        self.held
+            .drain(..)
+            .map(move |arguments_piece| AiEvent::ToolCallPiece {
+                call_index,
+                tool_name: tool_name.clone(),
+                arguments_piece,
+            })
+    }
 }
 
 struct State {
@@ -190,22 +218,23 @@ impl State {
             if let Some(id) = piece.id.filter(|id| !id.is_empty()) {
                 call.id = id;
             }
+            let mut has_name_part = false;
+            let mut has_arguments = false;
             if let Some(function) = piece.function {
                 if let Some(name) = function.name {
+                    has_name_part = !name.is_empty();
                     call.name.push_str(&name);
                 }
                 if let Some(arguments) = function.arguments {
+                    has_arguments = !arguments.is_empty();
                     call.arguments.push_str(&arguments);
                 }
             }
-            // Arguments that came before the name are held until it is known.
-            if !call.name.is_empty() && call.passed_on < call.arguments.len() {
-                self.pending.push_back(AiEvent::ToolCallPiece {
-                    call_index: piece.index,
-                    tool_name: decode_tool_name(&call.name),
-                    arguments_piece: call.arguments[call.passed_on..].to_owned(),
-                });
-                call.passed_on = call.arguments.len();
+            call.cut_piece();
+            // Arguments without a part of the name mean the name is complete.
+            call.name_settled |= has_arguments && !has_name_part && !call.name.is_empty();
+            if call.name_settled {
+                self.pending.extend(call.release(piece.index));
             }
         }
         for piece in choice.delta.reasoning_details.unwrap_or_default() {
@@ -219,7 +248,8 @@ impl State {
     /// The end of the answer: the tool calls, then `Done`.
     fn finish(&mut self) {
         let mut calls = Vec::new();
-        for (index, partial) in std::mem::take(&mut self.partial_calls) {
+        let mut held_pieces = Vec::new();
+        for (index, mut partial) in std::mem::take(&mut self.partial_calls) {
             let args = if partial.arguments.trim().is_empty() {
                 json!({})
             } else {
@@ -230,6 +260,7 @@ impl State {
                     }
                 }
             };
+            held_pieces.extend(partial.release(index));
             let id = if partial.id.is_empty() {
                 let n = CALL_COUNTER.fetch_add(1, Ordering::Relaxed);
                 format!("call_{index}_{n}")
@@ -264,6 +295,7 @@ impl State {
                 store.insert(call.id.clone(), self.reasoning_details.clone());
             }
         }
+        self.pending.extend(held_pieces);
         self.pending
             .extend(calls.into_iter().map(AiEvent::ToolCall));
         self.pending.push_back(AiEvent::Done { stop });

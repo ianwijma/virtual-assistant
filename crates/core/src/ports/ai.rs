@@ -72,7 +72,9 @@ pub enum AiEvent {
     /// A tool call.
     ToolCall(ToolCall),
     /// A piece of a tool call's arguments, as raw JSON text. The whole call
-    /// still follows as `ToolCall`. A provider that gets calls whole sends none.
+    /// still follows as `ToolCall`. The pieces of one call join to its final
+    /// arguments apart from leading whitespace. There may be none, also for a
+    /// provider that streams.
     ToolCallPiece {
         /// Which call of this model turn the piece belongs to.
         call_index: u32,

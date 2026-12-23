@@ -223,6 +223,60 @@ async fn tool_call_arguments_are_passed_on_in_pieces() {
 }
 
 #[tokio::test]
+async fn pieces_wait_for_a_name_that_comes_in_parts() {
+    let chunks = vec![
+        r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"lists__add","arguments":"{\"list\":"}}]}}]}"#,
+        r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"_item"}}]}}]}"#,
+        r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"shopping\"}"}}]},"finish_reason":"tool_calls"}]}"#,
+        DONE,
+    ];
+    let (base_url, server) = fake_openrouter(vec![chunks]).await;
+    let provider = OpenRouterProvider::with_base_url("k".to_string(), base_url);
+    let events = collect(
+        &provider,
+        request("openai/o3", vec![message(ChatRole::User, "Add eggs")]),
+    )
+    .await;
+    server.await.unwrap();
+
+    let names: Vec<&str> = events
+        .iter()
+        .filter_map(|event| match event {
+            AiEvent::ToolCallPiece { tool_name, .. } => Some(tool_name.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        names, ["lists.add_item"; 2],
+        "unexpected events: {events:?}"
+    );
+}
+
+#[tokio::test]
+async fn arguments_of_only_whitespace_send_no_pieces() {
+    let chunks = vec![
+        r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"lists__show","arguments":" "}}]}}]}"#,
+        r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\n "}}]},"finish_reason":"tool_calls"}]}"#,
+        DONE,
+    ];
+    let (base_url, server) = fake_openrouter(vec![chunks]).await;
+    let provider = OpenRouterProvider::with_base_url("k".to_string(), base_url);
+    let events = collect(
+        &provider,
+        request("openai/o3", vec![message(ChatRole::User, "Show the list")]),
+    )
+    .await;
+    server.await.unwrap();
+
+    // The whole call and the end of the turn, nothing before them.
+    assert_eq!(events.len(), 2, "unexpected events: {events:?}");
+    assert!(
+        matches!(&events[0], AiEvent::ToolCall(call) if call.args == json!({})),
+        "unexpected events: {events:?}"
+    );
+}
+
+#[tokio::test]
 async fn thinking_is_sent_back_with_the_tool_call() {
     let (base_url, server) =
         fake_openrouter(vec![tool_call_chunks(), vec![STOP_CHUNK, DONE]]).await;
