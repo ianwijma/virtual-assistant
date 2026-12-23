@@ -465,10 +465,12 @@ first release. Each has a spoken form.
   player after the first release: Soloist, the desktop client, or
   go-librespot? The user adds the client; Heem ships only its own side.
 - Can a model repair a screen well enough from one mistake per round,
-  with no line number on a checking mistake? This is tried with a real
-  model when the cards are built.
-- What does the renderer cost in time against plain React? This is
-  measured when it is built.
+  with no line number on a checking mistake? The cards are built, and were
+  tried with recorded replies only. It is still to be tried with a real
+  model. The table `request_timeline_screens` then gives the number of
+  rounds.
+- What does the renderer cost in time against plain React? It is built,
+  and this is not measured yet.
 - An assistant may use all of A2UI's basic catalogue (decision 2046).
   What then protects against untrusted content?
   Reading: the rule under "Untrusted content" still holds. Text always
