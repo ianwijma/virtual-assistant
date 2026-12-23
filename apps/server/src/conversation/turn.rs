@@ -509,11 +509,27 @@ impl Conversations {
                         running_call.state = CallState::Finished(outcome);
                     }
                 }
+                // A held call that reads from outside runs beside the other held
+                // calls, so they start as if it had already brought text in.
+                let held_reads = running
+                    .iter()
+                    .filter(|running_call| {
+                        matches!(running_call.state, CallState::Held)
+                            && self
+                                .gateway
+                                .result_comes_from_outside(&running_call.call.name)
+                    })
+                    .count();
                 for running_call in running.iter_mut() {
                     if matches!(running_call.state, CallState::Held) {
+                        let reads = self
+                            .gateway
+                            .result_comes_from_outside(&running_call.call.name);
+                        let mut held_caller = caller.clone();
+                        held_caller.turn_read_outside |= held_reads > usize::from(reads);
                         running_call.state = CallState::Started(start_call(
                             &self.gateway,
-                            &caller,
+                            &held_caller,
                             &running_call.call,
                         ));
                     }
