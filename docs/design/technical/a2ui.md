@@ -456,7 +456,8 @@ first release. Each has a spoken form.
 - **An assistant without the email module may read the one email whose
   card the person uses** to have it summarised, to reply or to ask a
   question. The person hands it over by pressing the button. It cannot
-  open any other email.
+  open any other email, and it cannot send a reply, as that takes the
+  email module.
 
 ## Open questions
 
