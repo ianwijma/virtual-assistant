@@ -23,7 +23,8 @@ INJECTOR=""
 
 # 0 when the screen has text that matches the pattern (a part of a sentence is enough).
 mentions() {
-  ui_dump && grep -qE "text=\"[^\"]*($1)" "$UI_XML"
+  # Without regard to capitals: the page styles its captions in capitals.
+  ui_dump && grep -qiE "text=\"[^\"]*($1)" "$UI_XML"
 }
 
 note_take() { echo "$*" | tee -a "$EVIDENCE/takes.txt" >&2; }
@@ -60,14 +61,15 @@ start_injector() {
 # The caption of the take the page asks for ("Sentence 2 of 5", "Wake word · 3 of 5"), or nothing.
 caption_now() {
   ui_dump || return 0
-  grep -oE 'text="[^"]*(Sentence|ake word)[^"]*[0-9] of [0-9]"' "$UI_XML" | head -n 1 | sed -E 's/^text="//; s/"$//' || true
+  # The phone shows it in capitals ("SENTENCE 1 OF 5"): any case is taken.
+  grep -oiE 'text="[^"]*(sentence|wake word)[^"]*[0-9] of [0-9]"' "$UI_XML" | head -n 1 | sed -E 's/^text="//; s/"$//' || true
 }
 
 clip_for() { # caption -> the clip file name
   local number
-  number="$(grep -oE '[0-9] of' <<<"$1" | head -n 1 | cut -d' ' -f1)"
-  case "$1" in
-    Sentence*) echo "es$((number - 1)).wav" ;;
+  number="$(grep -oiE '[0-9] of' <<<"$1" | head -n 1 | cut -d' ' -f1)"
+  case "${1,,}" in
+    sentence*) echo "es$((number - 1)).wav" ;;
     *) echo "ew$number.wav" ;;
   esac
 }
@@ -129,7 +131,12 @@ voice_enrolment() {
   fi
 
   [ -n "$CLIPS" ] && [ -d "$CLIPS" ] || { echo "set HEEM_VOICE_RECORDINGS to the folder with the clips" >&2; return 1; }
-  bash "$REPO/scripts/voice-enrolment-proof/check-clips.sh" "$CLIPS" | tee "$EVIDENCE/clips-check.txt"
+  # The check also wants the clips of the desktop's points (b) and (c); the phone
+  # only needs the ten takes, so a clip set without the others still runs.
+  bash "$REPO/scripts/voice-enrolment-proof/check-clips.sh" "$CLIPS" | tee "$EVIDENCE/clips-check.txt" || true
+  for clip in es0 es1 es2 es3 es4 ew1 ew2 ew3 ew4 ew5; do
+    grep -qE "^$clip\.wav +ok " "$EVIDENCE/clips-check.txt" || { echo "the clip $clip.wav is missing or not right: see $EVIDENCE/clips-check.txt" >&2; return 1; }
+  done
 
   say "the set-up step (#607)"
   if wait_for 90 "the set-up step" 'has_text "Teach*" any'; then
@@ -159,7 +166,7 @@ voice_enrolment() {
   say "the card opens the page Your voice; the Voice list before"
   start_injector
   tap_text Record any || true
-  wait_for 40 "the page Your voice" 'has_text "What it takes" any' || true
+  wait_for 40 "the page Your voice" 'mentions "what it takes"' || true
   pic 05-your-voice-start
   adb shell input keyevent 4 # back: the Voice list
   sleep 2
