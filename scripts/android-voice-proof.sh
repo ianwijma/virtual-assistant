@@ -20,10 +20,16 @@
 # run of the same label first moves the earlier folder aside (nothing is deleted).
 #
 # SCENARIO=vibration runs the phone half of "Sounds and vibration": vibration at
-# its default (off), then "On", then "Off", each chosen by the settings row of the
-# app, each followed by a notification from the assistant; the phone's vibrator
+# its default (off), then "On", "Off" and "Off in a conversation", each chosen by
+# the settings row of the app, each followed by a notification from the
+# assistant; then a spoken request (the wake clip), where the assistant starts to
+# listen and a notification arrives in the conversation. The phone's vibrator
 # service (dumpsys vibrator_manager) and the app's HeemVibration log line must
-# agree. Without KVM: ANDROID_I_WANT_MY_TCG=yes EMULATOR_ARGS="-accel off -no-audio"
+# agree. It also checks the notification sound of the new channel (Android's
+# event log and its player) and the listening tone. APK=<a release APK> runs the
+# same on a release build. Port 11434 taken by an Ollama of the machine: run it
+# as `unshare -rn bash -c 'ip link set lo up; exec scripts/android-voice-proof.sh'`.
+# Without KVM: ANDROID_I_WANT_MY_TCG=yes EMULATOR_ARGS="-accel off -no-audio"
 # BOOT_TIMEOUT=2700 (very slow). EMULATOR_PORT=<even port> picks the port;
 # ATTACH_SERIAL=emulator-<port> uses an emulator that is already booted and that
 # the caller started (it is left running). Evidence: <label folder>/evidence.
@@ -399,6 +405,16 @@ absent_clause() {
   if has_text "$2" "$3"; then clause "$1" "$4"; else clause "$1" ok; fi
 }
 
+# After pairing, a new person's phone offers to teach the assistant their
+# voice ("Step 6 of 6"). The proofs here do not enrol: "Not now".
+skip_voice_step() {
+  if has_text "Teach Heem your voice" any; then
+    tap_text "Not now" any || return 1
+    wait_for 30 "the voice step to close" '! has_text "Teach Heem your voice" any' || return 1
+    sleep 3
+  fi
+}
+
 top_activity() {
   local top
   top="$(adb shell dumpsys activity activities | tr -d '\r' | grep -E 'topResumedActivity|mResumedActivity' | head -n 1 || true)"
@@ -717,102 +733,255 @@ vibration_log_lines() { # the app's own log line, once per call
   adb logcat -d -s HeemVibration | tr -d '\r' | grep -c 'vibrate notification' || true
 }
 # Send one notification from the assistant and wait until it is on the phone.
+# The stub is armed by mark_counts, which every caller runs first.
 send_notification() { # title
+  clear_shade
+  ensure_app
+  mark_counts
   printf '%s' "$1" >"$TITLE_FILE"
-  curl -s -X POST "http://127.0.0.1:$STUB_PORT/arm" >/dev/null || true
   bun scripts/proof-second-device.ts "$HTTPS_PORT" "$ADMIN_FILE" notify "send me a notification" >>"$EVIDENCE/second-device-notify.txt" || true
   wait_for 240 "the notification '$1' on the phone" "adb shell dumpsys notification --noredact | grep -qF '$1'"
   sleep 8 # a vibration is made when the notification is posted: let it show up
 }
-# Open the app's Settings page (All -> Settings) and show the Vibration row.
+# Open the app's Settings page (All -> Settings), its Sound group, and show the
+# Vibration row.
 open_vibration_row() {
+  adb shell input keyevent KEYCODE_WAKEUP
+  adb shell wm dismiss-keyguard || true
   ensure_app
   open_all_sheet && tap_tile Settings || return 1
   wait_for 90 "Settings to load" 'has_text "Settings groups" any' || return 1
   scroll_top
-  text_scrolling Vibration any
+  tap_text Sound any || return 1 # the group; the page shows one group at a time
+  wait_for 30 "the Sound group" 'has_text Vibration any' || return 1
+}
+# Tap the control of a row: the node that follows the row's label (the label
+# itself is plain text and takes no tap).
+tap_row_control() { # label
+  local at line b left top right bottom
+  ui_dump || return 1
+  at="$(grep -n " text=\"$1\" " "$UI_XML" | head -n 1 | cut -d: -f1)"
+  [ -n "$at" ] || return 1
+  while IFS= read -r line; do
+    b="$(line_bounds "$line")"
+    [ -n "$b" ] || continue
+    read -r left top right bottom <<<"$b"
+    if [ "$left" -eq "$right" ] || [ "$top" -eq "$bottom" ]; then continue; fi
+    echo "tap the control of '$1' at $(((left + right) / 2)),$(((top + bottom) / 2))"
+    tap $(((left + right) / 2)) $(((top + bottom) / 2))
+    return 0
+  done < <(tail -n +"$((at + 1))" "$UI_XML")
+  return 1
+}
+# Press Save in the bar of unsaved changes and wait until the bar is gone.
+save_settings() {
+  tap_text Save any || return 1
+  wait_for 30 "the Save bar to go" '! has_text Save any' || return 1
 }
 # Choose <label> in the Vibration row's menu and save.
-choose_vibration() { # label
+choose_vibration() { # label, name for the files
   open_vibration_row || return 1
   sleep 2
   shot "vibration-row-before-$2"
-  tap_text Vibration any || return 1 # opens the menu
+  tap_row_control Vibration || return 1 # opens the menu
   sleep 2
   ui_dump && cp "$UI_XML" "$EVIDENCE/ui-vibration-menu-$2.xml"
   shot "vibration-menu-$2"
+  # The menu's choices come last in the dump: the row's own button may carry
+  # the same word.
   tap_text "$1" any || return 1
   sleep 2
-  TAP_WAIT=10 tap_text "Save*" any || echo "no Save button: the choice may save by itself"
-  sleep 3
+  save_settings || return 1
   shot "vibration-row-after-$2"
+}
+# Switch "Sounds of a conversation" on and save (it starts off).
+conversation_sounds_on() {
+  open_vibration_row || return 1
+  sleep 2
+  tap_text "Sounds of a conversation" any || return 1 # the last match is the switch
+  sleep 2
+  save_settings || return 1
+  shot conversation-sounds-on
+}
+vibration_setting() { db "select coalesce(vibration,'') from device_settings where device_id='$phone_id'"; }
+# Android's own record of each alert (the event log): the sound of a
+# notification of the app was really played (beep=1).
+alert_beeps() {
+  adb logcat -b events -d | tr -d '\r' | grep -cE 'notification_alert: \[0\|app\.heem\.client\|1\|[0-9a-f]+\|[0-9]+,[01],1,' || true
+}
+# The system's player was handed the app's own sound file.
+own_sound_plays() {
+  adb logcat -d | tr -d '\r' | grep -cE 'RingtonePlayer: play uri=android\.resource://app\.heem\.client/' || true
+}
+# The listening tone: a player of the app for USAGE_ASSISTANCE_SONIFICATION.
+tone_players() {
+  adb shell dumpsys audio | tr -d '\r' | grep -cE 'new player .*package:app\.heem\.client .*usage=USAGE_ASSISTANCE_SONIFICATION' || true
+}
+vibration_lines() { # of one moment: notification or listening
+  adb logcat -d -s HeemVibration | tr -d '\r' | grep -c "vibrate $1" || true
+}
+# Empty the shade. Android 16 groups an app's notifications by itself and
+# silences one that joins a group, so a sound is only due in an empty shade.
+clear_shade() {
+  adb shell input keyevent KEYCODE_WAKEUP
+  adb shell wm dismiss-keyguard || true
+  adb shell cmd statusbar expand-notifications
+  sleep 3
+  TAP_WAIT=3 tap_text "Clear all" any 2>/dev/null || true
+  sleep 2
+  adb shell cmd statusbar collapse
+  sleep 1
+}
+same_clause() { # name, value, expected
+  clause "$1" "$([ "$2" = "$3" ] && echo ok || echo "failed ($2, expected $3)")"
+}
+# Marks where the counts stand; run again at the start of each attempt of a
+# spoken request, so only the attempt that was heard is counted.
+mark_counts() {
+  calls_0="$(vibrator_calls)"
+  notification_0="$(vibration_lines notification)"
+  listening_0="$(vibration_lines listening)"
+  tones_0="$(tone_players)"
+  beeps_0="$(alert_beeps)"
+  plays_0="$(own_sound_plays)"
+  curl -s -X POST "http://127.0.0.1:$STUB_PORT/arm" >/dev/null || true
+}
+# A spoken request (the wake clip, screen off): the assistant starts to listen,
+# and the stub AI sends a notification while the conversation runs.
+spoken_request() { # label
+  clear_shade
+  ATTEMPT_START=mark_counts
+  if play_clip_until_heard "$1" yes; then
+    ATTEMPT_START=""
+    wait_for 60 "the notification '$NOTIFICATION_TITLE' on the phone" "adb shell dumpsys notification --noredact | grep -qF '$NOTIFICATION_TITLE'" || return 1
+    sleep 10
+    db -header -column "select decision_id, from_state, to_state, reason_code from summoning_decisions where device_id='$phone_id' and decision_id>$BASELINE order by decision_id" | tee "$EVIDENCE/summoning-$1.txt"
+    adb logcat -d -s HeemVibration >"$EVIDENCE/logcat-heemvibration-$1.txt"
+    adb shell dumpsys vibrator_manager >"$EVIDENCE/dumpsys-vibrator-$1.txt"
+    return 0
+  fi
+  ATTEMPT_START=""
+  return 1
 }
 vibration_proof() {
   : >"$CLAUSES"
+  local calls_0 notification_0 listening_0 tones_0 beeps_0 plays_0 aapt raw
   SCREEN_H="$(adb shell wm size | tr -d '\r' | grep -oE '[0-9]+x[0-9]+$' | tail -n 1 | cut -dx -f2)"
   adb shell input keyevent KEYCODE_WAKEUP
+  # Android's notification cooldown lowers and mutes sounds for two minutes
+  # after a boot and when several arrive close together: off for the proof.
+  adb shell settings put system notification_cooldown_enabled 0
   adb shell cmd vibrator_manager list | tr -d '\r' | tee "$EVIDENCE/vibrator-list.txt"
   adb shell dumpsys vibrator_manager >"$EVIDENCE/dumpsys-vibrator-before.txt"
   clause "00 the phone has a vibrator" "$([ -n "$(grep -E '^[0-9]+' "$EVIDENCE/vibrator-list.txt")" ] && echo ok || echo failed)"
+  # The two sounds in the APK are the shared WAVs, byte for byte: a release
+  # build that shrinks resources would leave an empty file.
+  aapt="$(ls "${ANDROID_HOME:-/nonexistent}"/build-tools/*/aapt2 2>/dev/null | tail -n 1 || true)"
+  if [ -n "$aapt" ]; then
+    "$aapt" dump resources "$APK" | grep -A2 -E 'resource 0x[0-9a-f]+ raw/(notification|listening)' | tee "$EVIDENCE/apk-raw-sounds.txt" || true
+    for raw in notification listening; do
+      file="$(grep -A2 "raw/$raw" "$EVIDENCE/apk-raw-sounds.txt" | grep -oE '\(file\) [^ ]+' | head -n 1 | cut -d' ' -f2 || true)"
+      clause "00 $raw.wav in the APK is the shared sound" "$([ -n "$file" ] && unzip -p "$APK" "$file" | cmp -s - "$REPO/packages/assets/sounds/$raw.wav" && echo ok || echo "failed (${file:-not in the APK})")"
+    done
+  else
+    clause "00 the sounds in the APK" "not checked (no aapt2)"
+  fi
+  skip_voice_step
   ensure_app
   sleep 3
 
-  say "01 the default (off): a notification does not vibrate"
-  local calls_0 logs_0
-  calls_0="$(vibrator_calls)"
-  logs_0="$(vibration_log_lines)"
+  say "01 the default (off): a notification does not vibrate, and sounds through the channel"
   send_notification "Vibration proof default"
   shot 01-default-notification
   clause "01 the notification is on the phone" ok
-  clause "01 default: no vibration by the app in dumpsys" "$([ "$(vibrator_calls)" = "$calls_0" ] && echo ok || echo failed)"
-  clause "01 default: no HeemVibration line" "$([ "$(vibration_log_lines)" = "$logs_0" ] && echo ok || echo failed)"
+  same_clause "01 default: no vibration by the app in dumpsys" "$(($(vibrator_calls) - calls_0))" 0
+  same_clause "01 default: no HeemVibration line" "$(($(vibration_lines notification) - notification_0))" 0
+  adb shell dumpsys notification --noredact | tr -d '\r' | grep -m1 "NotificationChannel{mId='notifications_sound'" | tee "$EVIDENCE/channel-notifications-sound.txt" || true
+  clause "01 the channel has the app's own sound and no vibration" "$(grep -q "mSound=android.resource://app.heem.client/" "$EVIDENCE/channel-notifications-sound.txt" && grep -q 'mVibrationEnabled=false' "$EVIDENCE/channel-notifications-sound.txt" && echo ok || echo failed)"
+  adb logcat -b events -d | grep notification_alert | grep app.heem.client >"$EVIDENCE/events-notification-alert-01.txt" || true
+  adb logcat -d | grep RingtonePlayer >"$EVIDENCE/logcat-ringtoneplayer-01.txt" || true
+  same_clause "01 Android played the sound of the notification (beep in the event log)" "$(($(alert_beeps) - beeps_0))" 1
+  same_clause "01 the player was given the app's own sound file" "$(($(own_sound_plays) - plays_0))" 1
 
   say "02 On, by the row: a notification vibrates once"
   if choose_vibration On on; then
-    wait_for 20 "vibration saved" "[ \"\$(db \"select vibration from device_settings where device_id='$phone_id'\")\" = on ]" || true
+    wait_for 20 "vibration saved" '[ "$(vibration_setting)" = on ]' || true
     db -header -column "select device_id, vibration from device_settings" | tee "$EVIDENCE/db-vibration-on.txt"
-    clause "02 the row saved on in the server" "$([ "$(db "select vibration from device_settings where device_id='$phone_id'")" = on ] && echo ok || echo failed)"
-    calls_0="$(vibrator_calls)"
-    logs_0="$(vibration_log_lines)"
+    same_clause "02 the row saved on in the server" "$(vibration_setting)" on
     ensure_app
     send_notification "Vibration proof on"
     adb shell dumpsys vibrator_manager >"$EVIDENCE/dumpsys-vibrator-on.txt"
     adb logcat -d -s HeemVibration >"$EVIDENCE/logcat-heemvibration-on.txt"
-    clause "02 On: one vibration by the app in dumpsys" "$([ "$(($(vibrator_calls) - calls_0))" = 1 ] && echo ok || echo "failed ($(($(vibrator_calls) - calls_0)))")"
-    clause "02 On: one HeemVibration line" "$([ "$(($(vibration_log_lines) - logs_0))" = 1 ] && echo ok || echo "failed ($(($(vibration_log_lines) - logs_0)))")"
+    same_clause "02 On: one vibration by the app in dumpsys" "$(($(vibrator_calls) - calls_0))" 1
+    same_clause "02 On: one HeemVibration line" "$(($(vibration_lines notification) - notification_0))" 1
   else
     clause "02 choose On in the row" failed
   fi
 
   say "03 Off, by the row: no vibration again"
   if choose_vibration Off off; then
-    wait_for 20 "vibration saved" "[ \"\$(db \"select vibration from device_settings where device_id='$phone_id'\")\" = off ]" || true
-    clause "03 the row saved off in the server" "$([ "$(db "select vibration from device_settings where device_id='$phone_id'")" = off ] && echo ok || echo failed)"
-    calls_0="$(vibrator_calls)"
-    logs_0="$(vibration_log_lines)"
+    wait_for 20 "vibration saved" '[ "$(vibration_setting)" = off ]' || true
+    same_clause "03 the row saved off in the server" "$(vibration_setting)" off
     ensure_app
     send_notification "Vibration proof off"
-    clause "03 Off: no vibration by the app in dumpsys" "$([ "$(vibrator_calls)" = "$calls_0" ] && echo ok || echo failed)"
-    clause "03 Off: no HeemVibration line" "$([ "$(vibration_log_lines)" = "$logs_0" ] && echo ok || echo failed)"
+    same_clause "03 Off: no vibration by the app in dumpsys" "$(($(vibrator_calls) - calls_0))" 0
+    same_clause "03 Off: no HeemVibration line" "$(($(vibration_lines notification) - notification_0))" 0
   else
     clause "03 choose Off in the row" failed
   fi
+
+  say "04 Off in a conversation: a notification outside a conversation vibrates once"
+  if choose_vibration "Off in a conversation" off-in-conversation; then
+    wait_for 20 "vibration saved" '[ "$(vibration_setting)" = off_in_conversation ]' || true
+    same_clause "04 the row saved off_in_conversation in the server" "$(vibration_setting)" off_in_conversation
+    ensure_app
+    send_notification "Vibration proof outside"
+    same_clause "04 outside a conversation: one vibration by the app in dumpsys" "$(($(vibrator_calls) - calls_0))" 1
+    same_clause "04 outside a conversation: one HeemVibration line" "$(($(vibration_lines notification) - notification_0))" 1
+
+    say "05 Off in a conversation: nothing vibrates in a conversation"
+    if spoken_request in-conversation; then
+      clause "05 a spoken request was heard and its notification is on the phone (attempt $attempt)" ok
+      same_clause "05 in a conversation: no vibration by the app in dumpsys" "$(($(vibrator_calls) - calls_0))" 0
+      same_clause "05 in a conversation: no HeemVibration line for the notification" "$(($(vibration_lines notification) - notification_0))" 0
+      same_clause "05 in a conversation: no HeemVibration line for listening" "$(($(vibration_lines listening) - listening_0))" 0
+      same_clause "05 sounds of a conversation off: no listening tone" "$(($(tone_players) - tones_0))" 0
+    else
+      clause "05 a spoken request in a conversation" failed
+    fi
+  else
+    clause "04 choose Off in a conversation in the row" failed
+  fi
+
+  say "06 On, and sounds of a conversation on: an assistant that starts to listen vibrates, and the tone plays"
+  if choose_vibration On on-again && conversation_sounds_on; then
+    wait_for 20 "the settings saved" '[ "$(vibration_setting)" = on ]' || true
+    db -header -column "select device_id, vibration, conversation_sounds, other_sounds from device_settings" | tee "$EVIDENCE/db-listening.txt"
+    same_clause "06 the row saved on in the server" "$(vibration_setting)" on
+    same_clause "06 sounds of a conversation saved on in the server" "$(db "select conversation_sounds from device_settings where device_id='$phone_id'")" 1
+    if spoken_request listening; then
+      adb shell dumpsys audio | tr -d '\r' | grep -E 'package:app\.heem\.client' >"$EVIDENCE/dumpsys-audio-players.txt" || true
+      adb logcat -d -s HeemListeningTone >"$EVIDENCE/logcat-heemlisteningtone.txt" || true
+      clause "06 a spoken request was heard and its notification is on the phone (attempt $attempt)" ok
+      same_clause "06 listening: one HeemVibration line" "$(($(vibration_lines listening) - listening_0))" 1
+      same_clause "06 the notification in the conversation: one HeemVibration line" "$(($(vibration_lines notification) - notification_0))" 1
+      same_clause "06 two vibrations by the app in dumpsys" "$(($(vibrator_calls) - calls_0))" 2
+      same_clause "06 the listening tone: one player of the app" "$(($(tone_players) - tones_0))" 1
+      clause "06 the listening tone did not fail" "$(grep -q 'did not play' "$EVIDENCE/logcat-heemlisteningtone.txt" && echo failed || echo ok)"
+    else
+      clause "06 a spoken request with On" failed
+    fi
+  else
+    clause "06 choose On and sounds of a conversation" failed
+  fi
+  adb shell input keyevent KEYCODE_WAKEUP
   adb shell dumpsys vibrator_manager >"$EVIDENCE/dumpsys-vibrator-after.txt"
+  adb logcat -b events -d | grep notification_alert | grep app.heem.client >"$EVIDENCE/events-notification-alert.txt" || true
+  adb logcat -d -s HeemVibration >"$EVIDENCE/logcat-heemvibration.txt" || true
   adb logcat -d >"$EVIDENCE/logcat-full.txt" || true
   strip_ansi "$LOG/server.log" >"$EVIDENCE/server.log" || true
+  cp "$LOG/stub-ollama.log" "$EVIDENCE/stub-ollama.log" || true
 }
-
-if [ "$SCENARIO" = vibration ]; then
-  vibration_proof
-  say "summary"
-  tee "$EVIDENCE/summary.txt" <"$CLAUSES"
-  echo "evidence: $EVIDENCE"
-  if grep -q ': failed' "$CLAUSES"; then
-    echo "the vibration proof has failed clauses" >&2
-    exit 1
-  fi
-  exit 0
-fi
 
 if [ "$SCENARIO" = phone-screens ]; then
   phone_screens
@@ -848,6 +1017,7 @@ heard() { [ "$(db "$(fresh_heard_sql)")" -ge 1 ]; }
 play_clip_until_heard() {
   local label="$1" restart_app="$2"
   for attempt in 1 2 3 4; do
+    ${ATTEMPT_START:-:}
     if [ "$restart_app" = yes ]; then
       say "$label attempt $attempt: restarting the paired app, screen off, then the wake clip"
       adb shell input keyevent KEYCODE_WAKEUP
@@ -898,6 +1068,18 @@ play_clip_until_heard() {
   done
   return 1
 }
+
+if [ "$SCENARIO" = vibration ]; then
+  vibration_proof
+  say "summary"
+  tee "$EVIDENCE/summary.txt" <"$CLAUSES"
+  echo "evidence: $EVIDENCE"
+  if grep -q ': failed' "$CLAUSES"; then
+    echo "the vibration proof has failed clauses" >&2
+    exit 1
+  fi
+  exit 0
+fi
 
 play_clip_until_heard main yes || {
   echo "no fresh wake_word_heard -> request_heard in 4 attempts" >&2
