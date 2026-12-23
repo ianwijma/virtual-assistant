@@ -16,7 +16,7 @@ type HouseholdValues = { timer_id?: unknown; list_id?: unknown };
 export function householdView(cardName: HouseholdCardName) {
   return function HouseholdView({ props }: ViewProps<HouseholdValues>) {
     const { householdCard: Drawn } = useCardHost();
-    const { locked } = useCardAround();
+    const { householdLocked = false } = useCardAround();
     const entryId = plainText(props.timer_id ?? props.list_id);
     return (
       // Marked, so a card that still waits does not count as drawn empty.
@@ -29,7 +29,7 @@ export function householdView(cardName: HouseholdCardName) {
             key={entryId}
             cardName={cardName}
             entryId={entryId}
-            locked={locked}
+            locked={householdLocked}
           />
         ) : (
           <CardGoneLine />
