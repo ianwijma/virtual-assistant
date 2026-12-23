@@ -134,4 +134,10 @@ tokens.
 
 ## Open questions
 
+- The mock-ups draw accent pairs and "Make your own" on the accent picker,
+  but for the household and a device the server only accepts the seven
+  built-in accents (decision 1250). What do their Accent pages show?
+  Suggested answer: only the seven built-in accents for now; pairs and
+  "Make your own" stay hidden there until the server stores them for the
+  household and a device. (To confirm.)
 

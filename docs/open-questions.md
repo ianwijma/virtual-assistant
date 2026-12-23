@@ -190,6 +190,42 @@ the owner.
     otherwise.
     (from the Updates and backups run) [described screens]
 
+### Accents of the household and a device
+
+14. In the package "Accents of the household and a device": how does an
+    admin save the accent of the household tablet from the tablet's own
+    settings (decision 1626)? The server refuses the write from the
+    tablet, and the check of an admin's code on the tablet is not built
+    yet (GitHub issue #531).
+    Suggested answer: the tablet sends the write together with the
+    emailed code of decision 1825, and the server checks it; no new
+    table. The tablet's Accent page is built once this is confirmed and
+    the code check exists.
+    (from the Accents of the household and a device run)
+    [household tablet] [web admin]
+15. A signed-in person's own accent is shown over the accent of their
+    device, so a change of the device's accent is not visible while that
+    person has an accent of their own. Is that order kept, and what does
+    the device's Accent page say about it?
+    Suggested answer: keep this order, and say so in one line on the
+    device's Accent page.
+    (from the Accents of the household and a device run) [web admin]
+    [colour]
+16. The mock-ups draw accent pairs and "Make your own" on the accent
+    picker, but for the household and a device the server only accepts
+    the seven built-in accents (decision 1250). What do their Accent
+    pages show?
+    Suggested answer: only the seven built-in accents for now; pairs and
+    "Make your own" stay hidden there until the server stores them for
+    the household and a device.
+    (from the Accents of the household and a device run) [colour]
+17. The household's accent page in the admin panel is called
+    "Appearance" in the mock-ups and "Accent" in the work package. Which
+    is it?
+    Suggested answer: "Appearance", as drawn. The page of one device
+    stays "Accent", as drawn.
+    (from the Accents of the household and a device run) [web admin]
+
 ## 1. Now
 
 ## 2. Next

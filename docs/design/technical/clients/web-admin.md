@@ -569,3 +569,22 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   said nothing about signing out and removing.
   Reading: sign out and remove come later, in small pull requests of
   their own. (To confirm.)
+- In the package "Accents of the household and a device": how does an
+  admin save the accent of the household tablet from the tablet's own
+  settings (decision 1626)? The server refuses the write from the tablet,
+  and the check of an admin's code on the tablet is not built yet (GitHub
+  issue #531).
+  Suggested answer: the tablet sends the write together with the emailed
+  code of decision 1825, and the server checks it; no new table. The
+  tablet's Accent page is built once this is confirmed and the code check
+  exists. (To confirm.)
+- A signed-in person's own accent is shown over the accent of their
+  device, so a change of the device's accent is not visible while that
+  person has an accent of their own. Is that order kept, and what does the
+  device's Accent page say about it?
+  Suggested answer: keep this order, and say so in one line on the
+  device's Accent page. (To confirm.)
+- The household's accent page in the admin panel is called "Appearance" in
+  the mock-ups and "Accent" in the work package. Which is it?
+  Suggested answer: "Appearance", as drawn. The page of one device stays
+  "Accent", as drawn. (To confirm.)
