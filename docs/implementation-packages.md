@@ -1869,6 +1869,7 @@ A building thread.
 - The rest of the catalogue: notification card, email card, approval prompt, device and person pickers, settings fields, feedback preview, media player. The email card's Copy code button is built in New-email notifications (decision 1708), on the Overview row (`apps/client/src/notifications/CopyCodeButton.tsx`); this package uses it, and draws the rest of the email card: Reply on the row, the sheet with its actions and Open in mail. The large form is built later, as an item of its own. The approval prompt uses the approval view built in New-email notifications (`ApprovalView` in `packages/ui`, decisions 1730 to 1732).
 - Sending what a person enters back to the assistant.
 - Timer, alarm, reminder, checklist and note cards are offered to an assistant and point at the real timer or list by its id.
+- A small playing row with the title and a pause button on the screens outside Chat, built after the owner has chosen its design (decision 2055).
 - Its protocol and server side first, in a file of its own (`crates/protocol/src/a2ui.rs`): the message that carries a composed card in a conversation, and the message that returns what a person enters, handled in `apps/server/src/a2ui`. The front end of the cards follows once that is merged, by the backend-first rule.
 - The media player's front end, playing what Media sources serves (decision 1207). For a YouTube item the card holds YouTube's own embedded player, kept visible and not covered or restyled (decision 1524).
 

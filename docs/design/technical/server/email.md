@@ -33,7 +33,10 @@ reader, and it does not mirror a mailbox.
   - ask an assistant questions about it;
   - reply to it. On the email card, Reply, Summarise and Ask a
     question open Chat with the assistant last used there. Summarise is
-    sent at once; the other two wait for the person's words.
+    sent at once; the other two wait for the person's words. After Reply
+    or Ask a question, a small row with the mail icon, the sender and the
+    subject stands just above the chat bar, with a cross to drop it. The
+    bar's own hint does not change.
     A reply goes through the tool `email_reply` with its approval. The
     reply is typed, dictated, or drafted by an
     assistant. The final text is always shown or read back to the person,
@@ -327,7 +330,3 @@ requires Modern Authentication (OAuth2) for IMAP.
   through a `mid:` link; when the handler is a browser, the message is
   opened in Gmail by a search on its Message-ID. When nothing can open it,
   one line says so.
-- After Reply or Ask a question on the email card, how does Chat show
-  that the next words are about that email?
-  Suggested answer: the chat bar's hint says "Reply to" and the sender's
-  name, or "Ask about this email".

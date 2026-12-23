@@ -262,7 +262,9 @@ Today an assistant asks before it acts in two cases, see
 [AI providers](ai-providers.md). A third is added with the email feature
 in milestone 3 (decision 983): a turn that has read something from
 outside the house, such as an email, needs an approval before a tool
-that sends a message, spends money or touches security. This file covers how such a question is
+that sends a message, spends money or touches security. Searching the
+clipboard with `clipboard_search` marks the conversation in the same way,
+see [clipboard](clipboard.md). This file covers how such a question is
 kept and answered, whatever asks it.
 
 ## Approvals in a vendor turn

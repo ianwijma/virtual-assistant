@@ -27,6 +27,10 @@ The clipboard is a feature of the system. A
   from it,** and explains why. The person can say yes by voice or on
   screen. The tool that searches the clipboard is built in the Clipboard
   package and asks through Approvals.
+- **`clipboard_search` marks the conversation as holding content from
+  outside,** as reading an email does, since copied text can come from
+  anywhere. A message an assistant sends later in that conversation then
+  needs an approval.
 - **The admin panel does not show other people's clipboard history.** It
   is treated as private. An admin who really wants to can still find it
   in the database, but there is no screen for it.
@@ -149,8 +153,3 @@ Verified from documentation and source code on 30 November 2026:
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
-- `clipboard_search` does not mark a conversation as holding content from
-  outside, though copied text can come from anywhere. Should it?
-  Suggested answer: yes. It also means that a message an assistant sends
-  later in that conversation needs an approval. It is a change in the
-  clipboard module, so it is made in a small pull request of its own.

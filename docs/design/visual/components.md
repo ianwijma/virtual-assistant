@@ -627,6 +627,9 @@ Drawn on [the approval view page](components/composed/approval-view.html).
   it is off too (not shown), since a call needs home.
 - **When the chat bar grows past one line its fully round ends become large
   round corners,** and send stays at the foot.
+- **After Reply or Ask a question on an email card, a small row stands
+  just above the chat bar,** with the mail icon, the sender and the
+  subject, and a cross to drop it. The bar's own hint does not change.
 
 ### Stage column
 
@@ -1041,6 +1044,8 @@ This is "A", the picture on top, on
   control off.
 - **There is no full-screen button, queue list, speed, captions or casting
   for now.**
+- **While music plays, a small playing row stands on the screens outside
+  Chat,** with the title and a pause button.
 
 ## The core components
 
@@ -1173,6 +1178,8 @@ dark, built from [components.css](examples/components.css).
   now: the Slow duration with the standard easing, no overshoot,
   shrinking back into its origin; only a fade with reduced motion. Drawn
   on [the sheet page](components/composed/sheet.html).
+- What does the small playing row look like (decision 2055), and where
+  does it stand on the desktop? The designs are being drawn.
 
 ### Work for the components thread
 
