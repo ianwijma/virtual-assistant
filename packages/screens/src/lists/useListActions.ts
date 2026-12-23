@@ -2,7 +2,7 @@
 
 import type { Bridge, HouseholdList } from "@heem/bridge";
 import { useCallback, useMemo } from "react";
-import { type LineChange, lineChanges } from "./noteChanges";
+import { type NoteEdit, saveNote } from "./saveNote";
 
 export function useListActions(bridge: Bridge) {
   const write = useCallback(
@@ -54,28 +54,12 @@ export function useListActions(bridge: Bridge) {
           });
         }
       },
-      /**
-       * A note's edit form was saved. No message holds a whole note, so only
-       * what differs is sent: the lines one by one, then the name and the kind.
-       */
+      /** A note's edit form was saved: see `saveNote`. */
       saveNote: (
-        list: HouseholdList,
-        saved: { name: string; kind: string; text: string },
-      ) => {
-        for (const change of lineChanges(list.lines, saved.text)) {
-          send(list.list_id, change);
-        }
-        const name = saved.name.trim();
-        if (name && name !== list.list_name) rename(list.list_id, name);
-        if (saved.kind !== list.list_kind) {
-          changeKind(list.list_id, saved.kind);
-        }
-      },
+        before: HouseholdList,
+        edit: NoteEdit,
+        now: HouseholdList["lines"],
+      ) => saveNote(bridge, before, edit, now),
     };
-    function send(listId: string, change: LineChange) {
-      if (change.what === "add") addItem(listId, change.text);
-      else if (change.what === "remove") removeItem(listId, change.itemId);
-      else editItem(listId, change.itemId, change.text);
-    }
-  }, [write]);
+  }, [bridge, write]);
 }

@@ -5,12 +5,14 @@ import {
   type ChecklistItemPerson,
   Field,
   Icon,
+  NoteError,
   NoteView,
   Segmented,
   Sheet,
   SheetLayer,
 } from "@heem/ui";
 import { useState } from "react";
+import type { NoteEdit, NoteSaved } from "./saveNote";
 
 export type NoteSheetProps = {
   open: boolean;
@@ -23,7 +25,8 @@ export type NoteSheetProps = {
   /** Show the fields at once, from the row's Edit button. */
   startEditing?: boolean;
   onClose: () => void;
-  onSave: (saved: { name: string; kind: string; text: string }) => void;
+  /** `before` is the list as editing began. */
+  onSave: (before: HouseholdList, edit: NoteEdit) => Promise<NoteSaved>;
   onSend: () => void;
 };
 
@@ -48,11 +51,25 @@ function NoteSheetContent({
   onSend,
 }: Omit<NoteSheetProps, "open">) {
   const fields = () => ({
+    before: list,
     name: list.list_name,
     kind: list.list_kind as string,
     text,
   });
   const [draft, setDraft] = useState(startEditing ? fields : undefined);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const save = async ({ before, ...edit }: ReturnType<typeof fields>) => {
+    setSaving(true);
+    setFailed(false);
+    const result = await onSave(before, edit);
+    setSaving(false);
+    if (result.saved) setDraft(undefined);
+    else {
+      setDraft({ ...edit, before: result.before });
+      setFailed(true);
+    }
+  };
   const title = (
     <>
       <Icon icon={PencilSimple} />
@@ -71,16 +88,20 @@ function NoteSheetContent({
           <>
             <Button
               kind="primary"
-              disabled={!draft.name.trim()}
-              onClick={() => {
-                onSave(draft);
-                setDraft(undefined);
-              }}
+              disabled={!draft.name.trim() || saving}
+              onClick={() => void save(draft)}
             >
               <Icon icon={Check} />
               Save
             </Button>
-            <Button kind="quiet" onClick={() => setDraft(undefined)}>
+            <Button
+              kind="quiet"
+              disabled={saving}
+              onClick={() => {
+                setFailed(false);
+                setDraft(undefined);
+              }}
+            >
               Cancel
             </Button>
           </>
@@ -110,6 +131,11 @@ function NoteSheetContent({
           value={draft.text}
           onValueChange={(words) => setDraft({ ...draft, text: words })}
         />
+        {failed ? (
+          <NoteError>
+            Not everything was saved. What you typed is still here.
+          </NoteError>
+        ) : null}
       </Sheet>
     );
   }

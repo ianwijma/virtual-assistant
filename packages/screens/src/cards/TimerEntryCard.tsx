@@ -17,7 +17,7 @@ import {
   useTimerActions,
   useTimerRows,
 } from "../timers/useTimerActions";
-import { useTimersCopy } from "../timers/useTimersCopy";
+import { useSharedTimersCopy } from "../timers/useTimersCopy";
 import { useStillThere } from "./useStillThere";
 
 /**
@@ -33,7 +33,7 @@ export function TimerEntryCard({
   timerId: string;
   locked: boolean;
 }) {
-  const copy = useTimersCopy(bridge);
+  const copy = useSharedTimersCopy(bridge);
   const notifications = useNotifications(bridge);
   const one = useMemo(
     () => ({

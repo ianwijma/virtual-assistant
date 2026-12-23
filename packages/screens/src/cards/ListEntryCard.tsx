@@ -17,7 +17,7 @@ import { NoteSheet } from "../lists/NoteSheet";
 import { SendSheet } from "../lists/SendSheet";
 import { TextSheet } from "../lists/TextSheet";
 import { useListActions } from "../lists/useListActions";
-import { useListsCopy } from "../lists/useListsCopy";
+import { useSharedListsCopy } from "../lists/useListsCopy";
 import { useStillThere } from "./useStillThere";
 
 /**
@@ -34,7 +34,7 @@ export function ListEntryCard({
   listId: string;
   locked: boolean;
 }) {
-  const { lists, people, photos } = useListsCopy(bridge);
+  const { lists, people, photos } = useSharedListsCopy(bridge);
   const list = lists.find((entry) => entry.list_id === listId);
   const presence = useStillThere(list !== undefined);
   const byId = useMemo(() => peopleById(people, photos), [people, photos]);
@@ -105,7 +105,7 @@ function NoteParts({ bridge, list, byId, locked, over }: PartsProps) {
           changedBy={last?.added_by ? byId[last.added_by] : undefined}
           startEditing={sheet === "edit"}
           onClose={() => setOpen(false)}
-          onSave={(saved) => actions.saveNote(list, saved)}
+          onSave={(before, edit) => actions.saveNote(before, edit, list.lines)}
           onSend={() => {
             setOpen(false);
             setSending(true);

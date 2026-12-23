@@ -76,28 +76,43 @@ const groceries = {
 /** A composed card with one component, on a bridge that holds these. */
 function show(component: string, id: Record<string, string>) {
   const sent: [string, unknown][] = [];
+  const core = {
+    lists: [note, groceries],
+    /** The write that is not saved. */
+    refuses: "",
+    changed: () => {},
+  };
   const bridge = {
     send: (type: string, body: unknown) => {
       sent.push([type, body]);
       return 0;
     },
-    request: async (type: string): Promise<Envelope> => {
+    request: async (type: string, body: unknown): Promise<Envelope> => {
+      if (/^device_copy\.list_(item|rename|kind)/.test(type)) {
+        sent.push([type, body]);
+        const saved = type !== core.refuses;
+        return {
+          type: "device_copy.list_saved",
+          id: 1,
+          body: { saved, list_id: "n1", item_id: "new" },
+        };
+      }
       const bodies: Record<string, [string, unknown]> = {
         "device_copy.timers_read": ["device_copy.timers", { timers: [pasta] }],
-        "device_copy.lists_read": [
-          "device_copy.lists",
-          { lists: [note, groceries] },
-        ],
+        "device_copy.lists_read": ["device_copy.lists", { lists: core.lists }],
         "device_copy.people_read": ["device_copy.people", { people: [] }],
         "device_copy.identity_read": [
           "device_copy.identity",
           { device_id: "d1" },
         ],
       };
-      const [reply, body] = bodies[type] ?? ["none", {}];
-      return { type: reply, id: 1, body };
+      const [reply, replyBody] = bodies[type] ?? ["none", {}];
+      return { type: reply, id: 1, body: replyBody };
     },
-    on: () => () => {},
+    on: (type: string, listener: () => void) => {
+      if (type === "device_copy.lists_changed") core.changed = listener;
+      return () => {};
+    },
     subscribe: () => () => {},
     close: () => {},
   } as unknown as Bridge;
@@ -121,7 +136,7 @@ function show(component: string, id: Record<string, string>) {
       </CardHost>
     </ReducedMotionProvider>,
   );
-  return sent;
+  return Object.assign(sent, { core });
 }
 
 const press = (name: string | RegExp) =>
@@ -131,7 +146,7 @@ test("a timer card pauses the real timer", async () => {
   const sent = show("TimerCard", { timer_id: "t1" });
   await screen.findByText("Pasta");
   press("Pause");
-  expect(sent).toEqual([["device_copy.timer_pause", { timer_id: "t1" }]]);
+  expect([...sent]).toEqual([["device_copy.timer_pause", { timer_id: "t1" }]]);
 });
 
 test("an id that leads nowhere says so after the wait for the sync", async () => {
@@ -163,7 +178,7 @@ test("a note edited in two lines sends two changes", async () => {
   });
   press("Save");
   await waitFor(() =>
-    expect(sent).toEqual([
+    expect([...sent]).toEqual([
       [
         "device_copy.list_item_change",
         { list_id: "n1", item_id: "i1", item_text: "Swimming at 10" },
@@ -174,4 +189,36 @@ test("a note edited in two lines sends two changes", async () => {
       ],
     ]),
   );
+});
+
+test("a save keeps what others changed while the note was edited", async () => {
+  const sent = show("Note", { list_id: "n1" });
+  await screen.findByText("Saturday plans");
+  press("Edit");
+  const field = await screen.findByLabelText("Text");
+  const theirs = { ...note.lines[0], item_id: "i4", item_text: "Call Sam" };
+  sent.core.lists = [
+    { ...note, list_name: "Sunday", lines: [...note.lines, theirs] },
+  ];
+  await act(async () => sent.core.changed());
+  fireEvent.change(field, { target: { value: "Swimming\nLunch" } });
+  press("Save");
+  await waitFor(() => expect(screen.queryByLabelText("Text")).toBeNull());
+  expect([...sent]).toEqual([
+    ["device_copy.list_item_remove", { list_id: "n1", item_id: "i3" }],
+  ]);
+});
+
+test("a save stops at a write that fails and keeps what was typed", async () => {
+  const sent = show("Note", { list_id: "n1" });
+  sent.core.refuses = "device_copy.list_item_change";
+  await screen.findByText("Saturday plans");
+  press("Edit");
+  const field = await screen.findByLabelText<HTMLTextAreaElement>("Text");
+  const typed = "Swim\nDinner\nBins out";
+  fireEvent.change(field, { target: { value: typed } });
+  press("Save");
+  await screen.findByText(/Not everything was saved/);
+  expect(sent).toHaveLength(1);
+  expect(field.value).toBe(typed);
 });

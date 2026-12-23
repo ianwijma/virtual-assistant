@@ -368,7 +368,11 @@ function ChecklistLine({
           onBlur={() => finish(true)}
           onKeyDown={(event: KeyboardEvent) => {
             if (event.key === "Enter") finish(true);
-            if (event.key === "Escape") finish(false);
+            if (event.key === "Escape") {
+              // The key is the field's: a sheet around it stays open.
+              event.stopPropagation();
+              finish(false);
+            }
           }}
         />
       ) : (
@@ -446,7 +450,10 @@ function AddItemLine({ onAddItem }: { onAddItem: (text: string) => void }) {
         onValueChange={setDraft}
         onBlur={() => finish(true)}
         onKeyDown={(event: KeyboardEvent) => {
-          if (event.key === "Escape") finish(false);
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            finish(false);
+          }
           if (event.key !== "Enter") return;
           const text = draft.trim();
           if (!text) return;
