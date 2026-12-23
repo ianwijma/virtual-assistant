@@ -10,6 +10,7 @@ export {
 } from "./feed.fake";
 export { createNotificationHistory, type NotificationHistory } from "./history";
 export { NotificationCards } from "./NotificationCards";
+export { openCardList } from "./openCardList";
 export {
   type NotificationCards as NotificationCardsState,
   useNotificationCards,

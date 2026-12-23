@@ -140,6 +140,17 @@ impl Registry {
         }
     }
 
+    /// Like [`Self::send_to_device`], and say whether a live connection took it.
+    pub fn send_to_connected_device(&self, device: &DeviceId, envelope: Envelope) -> bool {
+        let mut taken = false;
+        for entry in self.entries.lock().unwrap().values() {
+            if entry.device.as_ref() == Some(device) {
+                taken |= entry.commands.send(Command::Send(envelope.clone())).is_ok();
+            }
+        }
+        taken
+    }
+
     /// The devices that have a live connection.
     pub fn connected_devices(&self) -> BTreeSet<DeviceId> {
         self.entries

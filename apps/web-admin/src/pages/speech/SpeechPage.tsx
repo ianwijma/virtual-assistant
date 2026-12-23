@@ -1,3 +1,4 @@
+import type { Bridge } from "@heem/bridge";
 import {
   Button,
   PageHead,
@@ -12,6 +13,9 @@ import {
   Toggle,
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { DownloadFailure } from "../../models/ModelRows";
+import { ReferralLink } from "../../ReferralLink";
+import { ELEVENLABS_LINK } from "../../referralLinks";
 import {
   LANGUAGES,
   SPEECH_TO_TEXT,
@@ -21,6 +25,7 @@ import {
   withSpeechDefaults,
 } from "./api";
 import { useFavourites } from "./favourites";
+import { MissingListeningModels } from "./MissingListeningModels";
 import {
   changedDevices,
   type SpeechDraft,
@@ -28,6 +33,7 @@ import {
   withDeviceSensitivity,
   withVoice,
 } from "./speechDraft";
+import { selectorVoices, useSpeechModels } from "./speechModels";
 import { VoiceSelector } from "./VoiceSelector";
 
 /** What the three Test buttons found; for the preview it may start filled. */
@@ -84,6 +90,8 @@ function TestLine(props: {
 /** The speech page: listening, talking and the wake word, saved with the Save bar. */
 export function SpeechPage(props: {
   speechApi: SpeechApi;
+  /** For an admin: offers the download of missing speech models. */
+  bridge?: Bridge;
   /** For the preview only: a draft that differs from the saved settings. */
   initialDraft?: SpeechDraft;
   /** For the preview only: test results already shown. */
@@ -104,6 +112,12 @@ export function SpeechPage(props: {
   const [voices, setVoices] = useState<SpeechVoice[]>([]);
   const { favourites, setFavourite, favouriteProblem } =
     useFavourites(speechApi);
+  const speechModels = useSpeechModels(
+    props.bridge,
+    speechApi,
+    voices,
+    setVoices,
+  );
 
   useEffect(() => {
     let current = true;
@@ -205,6 +219,12 @@ export function SpeechPage(props: {
               results.heardText ? `Heard: “${results.heardText}”` : undefined
             }
           />
+          <MissingListeningModels
+            models={speechModels.models}
+            running={speechModels.downloading}
+            requesting={speechModels.requesting}
+            onDownload={speechModels.download}
+          />
         </SettingsLine>
       </SettingsGroup>
 
@@ -213,12 +233,36 @@ export function SpeechPage(props: {
           <VoiceSelector
             label="Household voice"
             speechApi={speechApi}
-            voices={voices}
+            voices={selectorVoices(speechModels.models, voices)}
+            onDownload={speechModels.download}
             voiceId={settings.voice}
             language={settings.language}
             favourites={favourites}
             onFavouriteChange={setFavourite}
             onChoose={(voice) => setSettings(withVoice(settings, voice))}
+          />
+          {settings.textToSpeech === "elevenlabs" ? (
+            <ReferralLink
+              href={ELEVENLABS_LINK.address}
+              isReferralAddress={ELEVENLABS_LINK.isReferralAddress}
+            >
+              Get an ElevenLabs key
+            </ReferralLink>
+          ) : null}
+          <DownloadFailure
+            models={speechModels.models.filter(
+              (one) => one.model_kind === "voice",
+            )}
+            action={
+              <Button
+                size="small"
+                waiting={speechModels.requesting}
+                disabled={speechModels.downloading}
+                onClick={speechModels.download}
+              >
+                Retry
+              </Button>
+            }
           />
         </SettingsLine>
         <SettingsLine>
@@ -337,9 +381,9 @@ export function SpeechPage(props: {
         })}
       </SettingsGroup>
 
-      {problem || favouriteProblem ? (
+      {problem || favouriteProblem || speechModels.problem ? (
         <p className="type-body m-[0] text-danger">
-          {problem || favouriteProblem}
+          {problem || favouriteProblem || speechModels.problem}
         </p>
       ) : null}
 

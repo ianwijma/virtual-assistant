@@ -4,49 +4,12 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Envelope, Messages } from "@heem/bridge";
 import { expect, type Page, test } from "@playwright/test";
+import { ADMIN, setUp, signIn } from "../../member/e2e/panelSteps";
 import { startTestServer, type TestServer } from "../../member/e2e/testServer";
 
-const ADMIN = "ada@example.org";
 const MEMBER = "grace@example.org";
 const SETTING = "chat_history_advanced_mode";
 const SHOTS_DIR = process.env.LOGS_SHOTS_DIR;
-
-const next = (page: Page) =>
-  page.getByRole("button", { name: "Continue" }).click();
-
-/** Fills in the email and code form that the page shows. */
-async function signIn(page: Page, server: TestServer, email: string) {
-  await page.getByLabel("Email").fill(email);
-  const before = server.mail.countTo(email);
-  await next(page);
-  await page.getByText("Enter the code sent to").waitFor();
-  await page.locator("input").first().focus();
-  await page.keyboard.type(await server.mail.codeTo(email, before));
-  await next(page);
-}
-
-/** The first-run set-up, through the panel's own wizard. */
-async function setUp(page: Page, server: TestServer) {
-  await page.getByRole("button", { name: "Get started" }).click();
-  await page.getByLabel("Host").fill("127.0.0.1");
-  await page.getByLabel("Port").fill(String(server.mail.port));
-  await page.getByRole("combobox", { name: "Security" }).click();
-  await page.getByRole("option", { name: "No encryption" }).click();
-  await page.getByLabel("From address").fill("heem@example.org");
-  await next(page);
-  await signIn(page, server, ADMIN);
-  await expect(
-    page.getByRole("heading", { name: "Your household" }),
-  ).toBeVisible();
-  await page.getByLabel("Name").fill("Lovelace");
-  await next(page);
-  await page.getByLabel("Model").fill("test-model");
-  await page.getByLabel("API key").fill("not-a-real-key");
-  await next(page);
-  await expect(page.getByRole("heading", { name: "Speech" })).toBeVisible();
-  await next(page);
-  await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
-}
 
 /**
  * Asks the server as the person signed in on the page, through a second core

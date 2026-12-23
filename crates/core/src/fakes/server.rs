@@ -424,6 +424,7 @@ impl FakeServer {
                         }
                     }
                     AiEvent::ToolCall(call) => calls.push(call),
+                    AiEvent::ToolCallPiece { .. } => {}
                     AiEvent::Done { .. } => break,
                 }
             }

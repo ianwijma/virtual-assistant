@@ -165,8 +165,8 @@ to the rule above. It is added with the email feature in milestone 3, see
 ## A2UI screens
 
 The model writes a screen in A2UI's compact text format, "Express". The
-server compiles it into A2UI JSON, checks it against our catalog, and
-sends it back to the model to fix when it is wrong. This is one path for
+server compiles it into A2UI JSON, checks it against A2UI's basic
+catalog and ours, and sends it back to the model to fix when it is wrong. This is one path for
 every provider, command-line tools included. See [A2UI](../a2ui.md).
 
 The messages that list the models of an AI provider (and the voices) are

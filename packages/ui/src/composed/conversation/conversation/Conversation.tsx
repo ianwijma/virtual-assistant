@@ -2,6 +2,7 @@ import { CloudSlash, Ear, Sparkle } from "@heem/assets/icons";
 import {
   type HTMLAttributes,
   type ReactNode,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -17,7 +18,8 @@ import { Button } from "../../../core/button/Button";
 import { Icon } from "../../../core/icon/Icon";
 import { Divider } from "../../../core/label/Label";
 import { cx } from "../../../core/shared/hooks";
-import { atFoot } from "./follow";
+import { atFoot, stillFollows, watchChanges, watchReader } from "./follow";
+import { LeaveFootContext } from "./leaveFoot";
 
 /** A small word between two days: Today, Yesterday or the date. */
 export type DayEntry = { kind: "day"; id: string; label: string };
@@ -157,26 +159,41 @@ export function Conversation({
 
   // Whether the reader sits at the foot: only then do new words pull the thread down.
   const following = useRef(true);
+  // Where the thread was at the last scroll, its own or the reader's.
+  const lastScrollTop = useRef(0);
+  const follow = useCallback(() => {
+    const node = scroller.current;
+    if (!node || !following.current) return;
+    node.scrollTop = node.scrollHeight;
+    lastScrollTop.current = node.scrollTop;
+  }, []);
+
+  const leaveFoot = useCallback(() => {
+    following.current = false;
+  }, []);
+
+  const reader = useRef<ReturnType<typeof watchReader>>(undefined);
+  useEffect(() => {
+    if (!scroller.current) return;
+    const watched = watchReader(scroller.current);
+    reader.current = watched;
+    return watched.stop;
+  }, []);
 
   // Newest at the foot: after a change the thread follows, unless the reader scrolled up.
   useLayoutEffect(() => {
-    const node = scroller.current;
-    if (!node) return;
-    if (following.current) node.scrollTop = node.scrollHeight;
-    setCut(node.scrollTop > 0);
-  }, [entries, listening, unreachable]);
+    follow();
+    setCut((scroller.current?.scrollTop ?? 0) > 0);
+  }, [entries, listening, unreachable, follow]);
 
   // A card that grows (a stage card) or a scroller that resizes: keep the foot in view while following.
+  const changes = useRef<ReturnType<typeof watchChanges>>(undefined);
   useEffect(() => {
-    const node = scroller.current;
-    if (!node || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      if (following.current) node.scrollTop = node.scrollHeight;
-    });
-    observer.observe(node);
-    if (node.firstElementChild) observer.observe(node.firstElementChild);
-    return () => observer.disconnect();
-  }, []);
+    if (!scroller.current) return;
+    const watched = watchChanges(scroller.current, follow);
+    changes.current = watched;
+    return watched.stop;
+  }, [follow]);
 
   return (
     <div
@@ -186,11 +203,23 @@ export function Conversation({
       <div
         ref={scroller}
         onScroll={(event) => {
-          following.current = atFoot(event.currentTarget);
-          setCut(event.currentTarget.scrollTop > 0);
+          const node = event.currentTarget;
+          const byChange = changes.current?.justChanged() ?? false;
+          following.current = stillFollows(
+            following.current,
+            lastScrollTop.current,
+            node,
+            !byChange || (reader.current?.moves() ?? false),
+          );
+          lastScrollTop.current = node.scrollTop;
+          // A change moved it away from the foot: back to it.
+          if (!atFoot(node)) follow();
+          setCut(node.scrollTop > 0);
         }}
         className={cx(
-          "flex min-h-[0] flex-1 flex-col overflow-y-auto [scrollbar-width:thin]",
+          // Relative: an element hidden from sight, such as the input of a
+          // tick, is placed in the thread. Else it makes the window scroll.
+          "relative flex min-h-[0] flex-1 flex-col overflow-y-auto [scrollbar-width:thin]",
           fade &&
             cut &&
             "[mask-image:linear-gradient(to_bottom,transparent_0,#000_var(--s-5))]",
@@ -198,9 +227,11 @@ export function Conversation({
       >
         <Chat textSize={textSize} className={empty ? "flex-1" : "mt-auto"}>
           {empty ? <EmptySentence /> : null}
-          {entries.map((entry) => (
-            <Entry key={entry.id} entry={entry} onTryAgain={onTryAgain} />
-          ))}
+          <LeaveFootContext.Provider value={leaveFoot}>
+            {entries.map((entry) => (
+              <Entry key={entry.id} entry={entry} onTryAgain={onTryAgain} />
+            ))}
+          </LeaveFootContext.Provider>
           {listening ? (
             <div className={line}>
               <Icon icon={Ear} small />

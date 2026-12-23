@@ -8,5 +8,9 @@ packages/bridge/wasm/
 # Browser build of heem-figure (the figure view's core)
 packages/figure-view/wasm/
 
+# The licence list, made by `just licences` (also under target/licences)
+apps/web-admin/public/licences.json
+apps/client/public/licences.json
+
 # Storybook build
 storybook-static/

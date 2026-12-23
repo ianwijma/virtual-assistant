@@ -73,7 +73,15 @@ export type FieldProps = Omit<
   /** A unit after a number. The number is aligned to the right. */
   unit?: string;
   /** `password` gets a Show and Hide button. */
-  type?: "text" | "password" | "number" | "email" | "url" | "tel";
+  type?:
+    | "text"
+    | "password"
+    | "number"
+    | "email"
+    | "url"
+    | "tel"
+    | "date"
+    | "time";
   /** The same field grown taller. It grows with its text, up to eight lines. */
   multiline?: boolean;
   /** A clear button at the end, shown while there is a value. */
@@ -245,7 +253,7 @@ export function Field({
               {...(rest as InputHTMLAttributes<HTMLInputElement>)}
               {...common}
               type={isPassword && revealed ? "text" : type}
-              inputMode={unit && type === "text" ? "decimal" : undefined}
+              inputMode={unit && type === "text" ? "decimal" : rest.inputMode}
               className={join(inputClass, "w-full")}
             />
             {leavingWords.copy(isNumber ? "justify-end" : undefined)}
