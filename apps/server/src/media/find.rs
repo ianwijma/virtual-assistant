@@ -102,6 +102,13 @@ impl MediaService {
             .store
             .get(&message.source_id)?
             .ok_or_else(Refusal::not_found)?;
+        // An id goes into the address of a call: refuse one of the wrong shape
+        // before a token is made.
+        if record.summary.source_kind == MediaSourceKind::Jellyfin
+            && !super::jellyfin::valid_id(&message.item_id)
+        {
+            return Err(Refusal::invalid("not a valid item id"));
+        }
         let (playback, cover_url) = match record.summary.source_kind {
             MediaSourceKind::YouTube => (
                 MediaPlayback::YouTube {
@@ -219,10 +226,14 @@ impl MediaService {
                 let mut videos = client
                     .search_videos(&summary.source_id, &request.query)
                     .await?;
-                if !for_device {
-                    for video in &mut videos {
-                        video.cover_url = None;
-                    }
+                // The thumbnail goes through this server's cover route, by the
+                // video id.
+                for video in &mut videos {
+                    video.cover_url = super::youtube::valid_video_id(&video.item_id)
+                        .then(|| {
+                            self.cover_url(&summary.source_id, Some(&video.item_id), for_device)
+                        })
+                        .flatten();
                 }
                 Ok((None, videos))
             }

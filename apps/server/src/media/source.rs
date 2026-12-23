@@ -105,7 +105,7 @@ impl SourceClient {
         match self {
             Self::OpenSubsonic(client) => client.cover_request(cover_id),
             Self::Jellyfin(client) => client.cover_request(cover_id),
-            Self::YouTube(_) => Err(music_server_only()),
+            Self::YouTube(client) => client.cover_request(cover_id),
         }
     }
 }

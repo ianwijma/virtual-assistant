@@ -19,6 +19,19 @@ use super::{MediaService, MediaSourceRecord, Refusal, secret_name};
 use crate::admin::permit::admin_only;
 use crate::identity::secrets::new_id;
 
+/// Whether `address` is an http or https address with a host and nothing a
+/// login could hide in: no user info, no query and no fragment.
+fn is_plain_http_address(address: &str) -> bool {
+    Url::parse(address).is_ok_and(|url| {
+        matches!(url.scheme(), "http" | "https")
+            && url.host_str().is_some()
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none()
+            && url.fragment().is_none()
+    })
+}
+
 /// What connecting a source came to.
 enum Connection {
     Connected(MediaSourceSummary),
@@ -133,10 +146,12 @@ impl MediaService {
                 .as_deref()
                 .map(str::trim)
                 .map(|url| url.trim_end_matches('/'))
-                .filter(|url| {
-                    Url::parse(url).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
-                })
-                .ok_or_else(|| Refusal::invalid("the server address is not an http address"))?;
+                .filter(|url| is_plain_http_address(url))
+                .ok_or_else(|| {
+                    Refusal::invalid(
+                        "the server address must be an http or https address without a login, query or fragment",
+                    )
+                })?;
             let account_name = message
                 .account_name
                 .as_deref()
@@ -197,20 +212,20 @@ impl MediaService {
             base_url,
             account_name,
         };
-        let name = secret_name(&summary.source_id, kind);
-        self.vault
-            .set(&name, &secret)
-            .map_err(|error| PortError::other(error.to_string()))?;
         let record = MediaSourceRecord {
             summary: summary.clone(),
             remote_user_id,
             connected_by_person_id: actor.person.as_ref().map(|person| person.0.clone()),
             connected_at: jiff::Timestamp::now().to_string(),
         };
-        if let Err(error) = self.store.insert(&record) {
-            // Nothing keeps the secret of a source that was not stored.
-            let _ = self.vault.remove(&name);
-            return Err(error.into());
+        // The row first, then the secret. When the secret cannot be kept, the
+        // row goes again. What can be left is a row an admin sees and removes,
+        // never a secret nobody knows about.
+        self.store.insert(&record)?;
+        let name = secret_name(&summary.source_id, kind);
+        if let Err(error) = self.vault.set(&name, &secret) {
+            let _ = self.store.remove(&summary.source_id);
+            return Err(PortError::other(error.to_string()).into());
         }
         Ok(Connection::Connected(summary))
     }
@@ -227,13 +242,15 @@ impl MediaService {
 
     fn remove(&self, source_id: &str) -> Result<(), Refusal> {
         let record = self.store.get(source_id)?.ok_or_else(Refusal::not_found)?;
-        if !self.store.remove(source_id)? {
-            return Err(Refusal::not_found());
-        }
+        // The secret first. When that fails the row stays, and a retry works. A
+        // secret that is already gone counts as done.
         let summary = record.summary;
         self.vault
             .remove(&secret_name(&summary.source_id, summary.source_kind))
             .map_err(|error| PortError::other(error.to_string()))?;
+        if !self.store.remove(source_id)? {
+            return Err(Refusal::not_found());
+        }
         Ok(())
     }
 }

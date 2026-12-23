@@ -18,6 +18,7 @@ use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Envelope;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::ids::Timestamp;
+use heem_protocol::push_to_talk::PushToTalkChange;
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
 use heem_voice::stream::{
     AnswerOutcome, AnswerStart, InterruptionSettings, LoudnessGate, RequestTimeline, SummonCheck,
@@ -25,6 +26,7 @@ use heem_voice::stream::{
 };
 use tokio::sync::mpsc;
 
+use super::session::WAITING_FRAMES;
 use super::*;
 use crate::db::Database;
 
@@ -60,6 +62,28 @@ impl SummonCheck for AlwaysForAssistant {
         SummonVerdict::ForAssistant {
             request_text: heard_text.to_owned(),
         }
+    }
+}
+
+/// Every heard turn is for the assistant, and what the key's hold said is noted.
+#[derive(Default)]
+struct NotesTheHold(Mutex<Vec<String>>);
+
+#[async_trait::async_trait]
+impl SummonCheck for NotesTheHold {
+    async fn check(
+        &self,
+        heard_text: &str,
+        _utterance: &[heem_protocol::audio::AudioFrame],
+    ) -> SummonVerdict {
+        self.0.lock().unwrap().push(format!("check:{heard_text}"));
+        SummonVerdict::ForAssistant {
+            request_text: heard_text.to_owned(),
+        }
+    }
+
+    async fn on_push_to_talk_ended(&self, _cancelled: bool) {
+        self.0.lock().unwrap().push("ended".into());
     }
 }
 
@@ -208,6 +232,15 @@ fn device_with(
     tts: Arc<dyn TextToSpeech>,
     timelines: VoiceTimelines,
 ) -> Device {
+    device_with_check(stt, tts, timelines, Arc::new(AlwaysForAssistant))
+}
+
+fn device_with_check(
+    stt: Arc<dyn SpeechToText>,
+    tts: Arc<dyn TextToSpeech>,
+    timelines: VoiceTimelines,
+    summon_check: Arc<dyn SummonCheck>,
+) -> Device {
     let (sent_tx, sent) = mpsc::unbounded_channel();
     let (outcome_tx, outcomes) = mpsc::unbounded_channel();
     let session = VoiceSession::start(
@@ -221,7 +254,7 @@ fn device_with(
                 end_ms: 700,
             },
             assistant: Arc::new(ScriptedAssistant(outcome_tx)),
-            summon_check: Arc::new(AlwaysForAssistant),
+            summon_check,
             gate: Box::new(LoudnessGate),
             clock: Arc::new(FakeClock::new(Timestamp(0))),
             // Small numbers, so the test stays short.
@@ -396,6 +429,38 @@ async fn a_spoken_request_is_answered_in_text_and_sound() {
 
     // The timeline is handed out once the request is finished.
     device.wait_for_timelines(1).await;
+}
+
+#[tokio::test]
+async fn a_key_let_go_arrives_after_the_frames_even_when_the_queue_is_full() {
+    let received = Arc::new(Mutex::new(Vec::new()));
+    let stt = RecordingStt {
+        after_frames: 3,
+        received: received.clone(),
+    };
+    let check = Arc::new(NotesTheHold::default());
+    let mut device = device_with_check(
+        Arc::new(stt),
+        Arc::new(FakeTextToSpeech::new()),
+        timelines(),
+        check.clone(),
+    );
+    // The loop has not run yet: the queue fills, and the frames past it are dropped.
+    device.session.on_push_to_talk(PushToTalkChange::Pressed);
+    device.say(WAITING_FRAMES + 100);
+    device.session.on_push_to_talk(PushToTalkChange::Released);
+    // The held request is checked once the release has closed the recogniser's audio.
+    device
+        .wait_until(|seen| {
+            seen.iter().any(|sent| {
+                matches!(sent, Sent::Message(envelope) if envelope.decode::<VoiceText>().is_some())
+            })
+        })
+        .await;
+
+    assert_eq!(*check.0.lock().unwrap(), ["check:hello", "ended"]);
+    // The stream the press opened heard every frame the queue held, before the release.
+    assert_eq!(received.lock().unwrap()[1].len(), WAITING_FRAMES);
 }
 
 #[tokio::test]

@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use heem_core::ports::PortError;
+use reqwest::StatusCode;
 use serde_json::Value;
 
 /// How long a call to a source's API may take. A stream has no such limit.
@@ -41,9 +42,32 @@ pub struct RemoteArtist {
     pub cover_id: Option<String>,
 }
 
-/// A failed call, without the address: it can hold a login or a key.
+/// A failed call, with a fixed message: the text of the error can hold the
+/// address, and so a login or a key.
 pub fn unreachable(error: reqwest::Error) -> PortError {
-    PortError::unavailable(error.without_url().to_string())
+    let message = if error.is_timeout() {
+        "the server did not answer in time"
+    } else if error.is_connect() {
+        "the server cannot be reached"
+    } else if error.is_decode() {
+        "the server's answer cannot be read"
+    } else {
+        "the call to the server failed"
+    };
+    PortError::unavailable(message)
+}
+
+/// A refusal by a status. Only a fixed message goes on: what the server says
+/// can echo the login. A redirect is never followed, because that would send
+/// the login on.
+pub fn status_error(status: StatusCode) -> PortError {
+    if status.is_redirection() {
+        PortError::refused("the server sends us to another address: enter its final address")
+    } else if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
+        PortError::refused("the server did not accept the login")
+    } else {
+        PortError::unavailable(format!("the server answered {status}"))
+    }
 }
 
 /// A server address that does not parse.

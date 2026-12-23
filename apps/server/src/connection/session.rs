@@ -10,6 +10,7 @@ use heem_core::ports::permission::{Action, Actor, Decision, Owner, Risk, Role as
 use heem_core::ports::sound::PlaybackPosition;
 use heem_core::settings::{SETTING_CHANGED, SettingChanged};
 use heem_core::sync::{Positions, SyncSession};
+use heem_modules::feedback::ReportKind;
 use heem_protocol::admin::SignInLink;
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::clipboard::{ClipboardSearch, ClipboardSendTargetsRead};
@@ -22,6 +23,7 @@ use heem_protocol::enrolment::{
     Delete as WireDelete, Done as WireDone, EnrolmentRefused as WireRefused,
     RecordingKind as WireRecordingKind, Submit as WireSubmit,
 };
+use heem_protocol::feedback::{FeedbackFiled, FeedbackKind, FileFeedback};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{AssistantId, DeviceId, ListId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
@@ -35,6 +37,7 @@ use heem_protocol::people::{
     PersonInvited, Role as WireRole,
 };
 use heem_protocol::permission::PermissionDenied;
+use heem_protocol::push_to_talk::{PushToTalk, PushToTalkChange};
 use heem_protocol::rooms::ListRooms;
 use heem_protocol::session::{
     Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, ProtocolVersion, Side,
@@ -60,7 +63,10 @@ use crate::bootstrap::AppState;
 use crate::conversation::{OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, TurnOrigin};
 use crate::enrolment::{
     EnrolmentError, EnrolmentRecording, EnrolmentRequirements, RecordingKind, VoiceStore,
+    phrases_to_record, send_voice_state_to_connection, send_voice_state_to_person,
+    wake_words_of_person,
 };
+use crate::feedback::{AppReport, FeedbackError};
 use crate::figures::assistants_and_figures_of_device;
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
@@ -125,6 +131,9 @@ pub struct Session {
     voice_slot_changes: u64,
     /// When a voice loop was last tried and could not start (no engines, no assistant).
     voice_tried_at: Option<Instant>,
+    /// The push-to-talk key is held: its voice loop has the press, maybe still in its
+    /// queue, so it is not replaced until the release or the cancel.
+    push_to_talk_held: bool,
 }
 
 /// How long to wait before a voice loop that could not start is tried again.
@@ -185,6 +194,7 @@ impl Session {
             voice_session: None,
             voice_slot_changes: 0,
             voice_tried_at: None,
+            push_to_talk_held: false,
         }
     }
 
@@ -194,8 +204,22 @@ impl Session {
     /// has since replaced or removed is closed at the first frame that finds the device
     /// idle, and the frame starts a new one on the engines now held (none: dropped).
     pub fn on_binary(&mut self, bytes: &[u8]) {
+        self.close_stale_voice_session();
+        if self.voice_session.is_none() {
+            self.start_voice_session(None);
+        }
+        if let Some(voice_session) = &self.voice_session {
+            voice_session.on_binary(bytes);
+        }
+    }
+
+    /// Close a voice loop that runs on engines the server has since replaced or removed,
+    /// when the device is idle and no key is held. The next sound or key press starts a
+    /// new one.
+    fn close_stale_voice_session(&mut self) {
         if let Some(principal) = &self.principal
             && self.voice_session.is_some()
+            && !self.push_to_talk_held
             && self
                 .state
                 .voice
@@ -206,12 +230,6 @@ impl Session {
             self.state
                 .voice
                 .connection_closed(&principal.device, self.connection);
-        }
-        if self.voice_session.is_none() {
-            self.start_voice_session(None);
-        }
-        if let Some(voice_session) = &self.voice_session {
-            voice_session.on_binary(bytes);
         }
     }
 
@@ -619,6 +637,11 @@ impl Session {
                     self.on_clipboard_search(re, search);
                 }
             }
+            FileFeedback::TYPE => {
+                if let Some(Ok(feedback)) = envelope.decode::<FileFeedback>() {
+                    self.on_file_feedback(re, feedback);
+                }
+            }
             ClipboardSendTargetsRead::TYPE => self.on_clipboard_send_targets(re),
             ListsSendTargetsRead::TYPE => {
                 if let Some(Ok(read)) = envelope.decode::<ListsSendTargetsRead>() {
@@ -704,6 +727,11 @@ impl Session {
             EndCall::TYPE => {
                 if envelope.decode::<EndCall>().is_some_and(|end| end.is_ok()) {
                     self.on_call_end(re);
+                }
+            }
+            PushToTalk::TYPE => {
+                if let Some(Ok(push)) = envelope.decode::<PushToTalk>() {
+                    self.on_push_to_talk(re, push.change);
                 }
             }
             WireSubmit::TYPE => {
@@ -809,32 +837,26 @@ impl Session {
             self.deny(re, NOT_SIGNED_IN);
             return;
         };
-        let device = principal.device.clone();
         let Some(enrolment) = self.state.voice.enrolment() else {
             self.refuse_enrolment(re, "voice is not available");
+            self.tell_voice_state(&person);
             return;
         };
         // The server decides which wake words must be recorded: the first spelling of
-        // every wake phrase of the assistants the person can talk to.
-        let wake_words: Vec<String> = match self.state.assistants.assigned_to(&device) {
-            Ok(assigned) => assigned
-                .into_iter()
-                .flat_map(|assistant| assistant.wake_phrases)
-                .filter_map(|phrase| phrase.spellings.into_iter().next())
-                .fold(Vec::new(), |mut words, word| {
-                    if !words.contains(&word) {
-                        words.push(word);
-                    }
-                    words
-                }),
-            Err(error) => {
-                tracing::warn!("the wake words to record could not be read: {error}");
-                self.refuse_enrolment(re, "enrolment failed");
-                return;
-            }
-        };
+        // every wake phrase of the person's assistants, on whichever device they record.
+        let wake_words: Vec<String> =
+            match wake_words_of_person(&self.state.assistants, &self.state.identity, &person) {
+                Ok(words) => phrases_to_record(&words),
+                Err(error) => {
+                    tracing::warn!("the wake words to record could not be read: {error}");
+                    self.refuse_enrolment(re, "enrolment failed");
+                    self.tell_voice_state(&person);
+                    return;
+                }
+            };
         if wake_words.is_empty() {
             self.refuse_enrolment(re, "no wake word to record");
+            self.tell_voice_state(&person);
             return;
         }
         let mut recordings = Vec::new();
@@ -854,12 +876,29 @@ impl Session {
                 audio: recording.frames,
             });
         }
+        // Numbered now, in the order received, so a delete that arrives before the
+        // task runs still supersedes this submit. It also takes this submit's place in
+        // the person's line, so their submits are handled one at a time in this order.
+        // The time is read in the same step, so it follows that order too.
+        let attempt = match enrolment.begin_attempt(&person, || self.state.clock.now()) {
+            Ok(attempt) => attempt,
+            Err(error) => {
+                tracing::warn!("an enrolment could not be numbered: {error}");
+                self.refuse_enrolment(re, "enrolment failed");
+                return;
+            }
+        };
         let commands = self.commands.clone();
         let id = self.ids.next();
+        let registry = self.state.connections.clone();
+        let assistants = self.state.assistants.clone();
+        let identity = self.state.identity.clone();
+        let voice_store = self.state.voice_store.clone();
         tokio::spawn(async move {
             let result = enrolment
-                .enrol(
+                .enrol_attempt(
                     &person,
+                    attempt,
                     &wake_words,
                     recordings,
                     EnrolmentRequirements::default(),
@@ -872,6 +911,7 @@ impl Session {
                     let reason = match error {
                         EnrolmentError::TooFewWakeWordRecordings { .. }
                         | EnrolmentError::TooFewSentenceRecordings { .. } => "too few recordings",
+                        EnrolmentError::NothingSent => "no recordings",
                         _ => "enrolment failed",
                     };
                     Envelope::reply(
@@ -886,6 +926,7 @@ impl Session {
             if let Ok(envelope) = envelope {
                 let _ = commands.send(Command::Send(envelope));
             }
+            send_voice_state_to_person(&registry, &assistants, &identity, &*voice_store, &person);
         });
     }
 
@@ -909,6 +950,46 @@ impl Session {
             Err(error) => {
                 tracing::warn!("a clipboard search failed: {error}");
                 self.deny(re, "the clipboard cannot be searched");
+            }
+        }
+    }
+
+    /// The device files a bug report or a suggestion. Guests may file one too.
+    fn on_file_feedback(&mut self, re: MessageId, feedback: FileFeedback) {
+        let Some(principal) = &self.principal else {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        };
+        let Ok(actor) = self
+            .state
+            .identity
+            .actor(&principal.device, principal.person.as_ref())
+        else {
+            self.deny(re, "the report cannot be filed");
+            return;
+        };
+        let report = AppReport {
+            kind: match feedback.kind {
+                FeedbackKind::BugReport => ReportKind::BugReport,
+                FeedbackKind::Suggestion => ReportKind::Suggestion,
+            },
+            words: feedback.words,
+            app_version: feedback.app_version,
+            platform: feedback.platform,
+            device_type: feedback.device_type,
+            app_log_lines: feedback.app_log_lines,
+        };
+        match self.state.feedback.file_from_app(&actor, report) {
+            Ok(report_key) => self.reply(
+                re,
+                &FeedbackFiled {
+                    report_key: report_key.0,
+                },
+            ),
+            Err(FeedbackError::NoWords) => self.deny(re, "the report has no words"),
+            Err(error) => {
+                tracing::warn!("a report from a device was not kept: {error}");
+                self.deny(re, "the report cannot be filed");
             }
         }
     }
@@ -1005,12 +1086,26 @@ impl Session {
         };
         // Deleting needs no engines: it goes to the voice store directly.
         match self.state.voice_store.delete_person(&person) {
-            Ok(()) => self.reply(re, &WireDone {}),
+            Ok(()) => {
+                self.reply(re, &WireDone {});
+                self.tell_voice_state(&person);
+            }
             Err(error) => {
                 tracing::warn!("an enrolment could not be deleted: {error}");
                 self.refuse_enrolment(re, "the voice could not be deleted");
             }
         }
+    }
+
+    /// Tell the person's apps the state of their voice.
+    fn tell_voice_state(&self, person: &PersonId) {
+        send_voice_state_to_person(
+            &self.state.connections,
+            &self.state.assistants,
+            &self.state.identity,
+            &*self.state.voice_store,
+            person,
+        );
     }
 
     /// Answer an enrolment message with a refusal.
@@ -1135,6 +1230,31 @@ impl Session {
         }
     }
 
+    /// The push-to-talk key went down, was let go or was cancelled. A press starts the
+    /// voice loop when there is none, at once and not after the retry wait. A release or
+    /// a cancel with no loop has nothing to end and is ignored.
+    fn on_push_to_talk(&mut self, re: MessageId, change: PushToTalkChange) {
+        if self.principal.is_none() {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        }
+        if change == PushToTalkChange::Pressed {
+            self.close_stale_voice_session();
+            if self.voice_session.is_none() {
+                self.voice_tried_at = None;
+                self.start_voice_session(None);
+            }
+            if self.voice_session.is_none() {
+                self.deny(re, "voice is not available");
+                return;
+            }
+        }
+        self.push_to_talk_held = change == PushToTalkChange::Pressed;
+        if let Some(voice_session) = &self.voice_session {
+            voice_session.on_push_to_talk(change);
+        }
+    }
+
     // Session
 
     fn on_hello(&mut self, re: MessageId, hello: Hello) -> Result<(), PortError> {
@@ -1239,8 +1359,20 @@ impl Session {
         // One read, so the list and the figures describe the same assistants.
         let (assigned, figures) =
             assistants_and_figures_of_device(&self.state.assistants, &principal.device)?;
+        let person = principal.person.clone();
         self.send(&assigned);
         self.send(&figures);
+        // A person's apps are told their voice state. A failure does not fail the connect.
+        // Queued under the lock of the broadcasts, so an older one cannot follow it.
+        if let Some(person) = &person {
+            send_voice_state_to_connection(
+                &self.commands,
+                &self.state.assistants,
+                &self.state.identity,
+                &*self.state.voice_store,
+                person,
+            );
+        }
         Ok(())
     }
 
@@ -2076,6 +2208,7 @@ impl Session {
             }
         };
         // The lock is released: now the other connections are told.
+        let was_registered = waiting.is_none();
         match waiting {
             Some(live) => {
                 if let Some(live) = live {
@@ -2089,6 +2222,15 @@ impl Session {
             None => self.state.connections.close_device(&revoke.device),
         }
         self.reply(re, &DeviceDone {});
+        if was_registered {
+            // The wake words a person records may have changed with the device.
+            crate::enrolment::send_voice_state_to_connected_people(
+                &self.state.connections,
+                &self.state.assistants,
+                &self.state.identity,
+                &*self.state.voice_store,
+            );
+        }
         Ok(())
     }
 

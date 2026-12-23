@@ -3,7 +3,7 @@
 // also makes the dialog the active window, so the Return that approves it does
 // not go to the app's own window (the real client has one open).
 var captions = [];
-workspace.windowList().forEach(function (window) {
+workspace.windowList().forEach((window) => {
   captions.push(window.caption);
   if (window.caption === "Global Shortcuts Requested") {
     workspace.activeWindow = window;

@@ -7,10 +7,21 @@ use heem_protocol::media::{MediaItem, MediaSourceKind};
 use reqwest::Url;
 use serde_json::Value;
 
-use super::remote::{API_TIMEOUT, bad_address, list, text, unreachable};
+use super::remote::{API_TIMEOUT, bad_address, list, status_error, text, unreachable};
 
 /// The address of the API.
 pub const API_BASE_URL: &str = "https://www.googleapis.com/youtube/v3";
+
+/// The fixed host of the thumbnails.
+const THUMBNAIL_BASE_URL: &str = "https://i.ytimg.com";
+
+/// Whether `id` is shaped like a YouTube video id: 11 letters, digits, `-` or `_`.
+pub fn valid_video_id(id: &str) -> bool {
+    id.len() == 11
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+}
 
 /// A video that exists, to test a key with. A `videos.list` call costs 1 unit of
 /// quota; a search costs 100.
@@ -47,13 +58,29 @@ impl YouTubeClient {
             .await
             .map_err(unreachable)?;
         let status = response.status();
-        let body: Value = response.json().await.unwrap_or(Value::Null);
         if status.is_success() {
-            return Ok(body);
+            return response.json().await.map_err(unreachable);
         }
-        let message =
-            text(&body["error"], "message").unwrap_or_else(|| format!("YouTube answered {status}"));
-        Err(PortError::refused(message))
+        // YouTube's own text can echo the key: only the status counts.
+        Err(match status.as_u16() {
+            400 | 401 | 403 => {
+                PortError::refused("YouTube did not accept the key, or its quota is used up")
+            }
+            _ => status_error(status),
+        })
+    }
+
+    /// The request for a video's thumbnail. It goes to YouTube's image host, by
+    /// the video id, with no key.
+    pub fn cover_request(&self, video_id: &str) -> Result<reqwest::Request, PortError> {
+        if !valid_video_id(video_id) {
+            return Err(PortError::refused("not a valid YouTube video id"));
+        }
+        let mut url = Url::parse(THUMBNAIL_BASE_URL).map_err(bad_address)?;
+        url.path_segments_mut()
+            .map_err(|()| bad_address("no path"))?
+            .extend(["vi", video_id, "mqdefault.jpg"]);
+        self.http.get(url).build().map_err(unreachable)
     }
 
     /// Whether the key is accepted.
@@ -90,8 +117,9 @@ impl YouTubeClient {
                     artist_name: text(snippet, "channelTitle"),
                     album_name: None,
                     duration_seconds: None,
-                    // YouTube's own public thumbnail, for a device only.
-                    cover_url: text(&snippet["thumbnails"]["medium"], "url"),
+                    // The thumbnail goes through this server's cover route, which
+                    // the service sets up.
+                    cover_url: None,
                 })
             })
             .collect())

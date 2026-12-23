@@ -7,7 +7,7 @@ use heem_core::ports::permission::{Actor, Role};
 use heem_protocol::ids::{DeviceId, PersonId};
 use heem_protocol::media::{
     MediaFind, MediaFound, MediaPlay, MediaPlayReady, MediaPlayback, MediaSourceConnect,
-    MediaSourceKind,
+    MediaSourceKind, MediaSourceRemove,
 };
 use heem_protocol::{Envelope, Message, MessageId};
 use tokio::net::TcpListener;
@@ -15,8 +15,10 @@ use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use super::jellyfin::JellyfinClient;
 use super::opensubsonic::{OpenSubsonicClient, login_token};
+use super::play_tokens::PlayKind;
 use super::testing::{
-    JELLYFIN_TOKEN, JELLYFIN_USER_ID, fake_jellyfin, fake_opensubsonic, fake_youtube,
+    JELLYFIN_ALBUM_ID, JELLYFIN_ARTIST_ID, JELLYFIN_TOKEN, JELLYFIN_TRACK_ID, JELLYFIN_USER_ID,
+    fake_jellyfin, fake_opensubsonic, fake_youtube,
 };
 use super::youtube::YouTubeClient;
 use super::{InMemoryMediaSourceStore, MediaService, MediaSourceStore, route, secret_name};
@@ -156,7 +158,7 @@ async fn the_jellyfin_client_signs_in_searches_and_browses() {
     assert_eq!(track.artist_name.as_deref(), Some("Tester"));
     assert_eq!(track.duration_seconds, Some(3));
     // The track has no picture of its own: it shows its album's.
-    assert_eq!(track.cover_id.as_deref(), Some("a1"));
+    assert_eq!(track.cover_id.as_deref(), Some(JELLYFIN_ALBUM_ID));
     let search = fake
         .seen()
         .into_iter()
@@ -165,15 +167,22 @@ async fn the_jellyfin_client_signs_in_searches_and_browses() {
     assert_eq!(search.query["userId"], JELLYFIN_USER_ID);
     assert_eq!(search.query["limit"], "10");
 
-    let (album, tracks) = client.album_tracks("a1").await.unwrap();
+    let (album, tracks) = client.album_tracks(JELLYFIN_ALBUM_ID).await.unwrap();
     assert_eq!(album.track_count, Some(2));
     assert_eq!(tracks.len(), 2);
     assert_eq!(
         client.artists(0, 10).await.unwrap()[0].artist_name,
         "Tester"
     );
-    assert_eq!(client.albums(Some("r1"), 0, 10).await.unwrap().len(), 1);
-    let request = client.stream_request("t1").unwrap();
+    assert_eq!(
+        client
+            .albums(Some(JELLYFIN_ARTIST_ID), 0, 10)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    let request = client.stream_request(JELLYFIN_TRACK_ID).unwrap();
     assert!(
         request.headers()["authorization"]
             .to_str()
@@ -183,6 +192,39 @@ async fn the_jellyfin_client_signs_in_searches_and_browses() {
 
     let wrong = JellyfinClient::new(http, &fake.base_url, "other", &user_id);
     assert!(wrong.ping().await.is_err());
+}
+
+#[test]
+fn a_jellyfin_id_cannot_reach_another_path() {
+    // The server may sit under a path of its own.
+    let client = JellyfinClient::new(
+        reqwest::Client::new(),
+        "http://host:8096/jellyfin/",
+        "token",
+        JELLYFIN_USER_ID,
+    );
+    let request = client.stream_request(JELLYFIN_TRACK_ID).unwrap();
+    assert_eq!(
+        request.url().path(),
+        format!("/jellyfin/Audio/{JELLYFIN_TRACK_ID}/stream")
+    );
+    // GUIDs with and without dashes are fine. Anything else is refused,
+    // before a request is made.
+    assert!(client.cover_request(JELLYFIN_ALBUM_ID).is_ok());
+    for bad in ["../Users/Me", "a/b", "t1", "", "%2e%2e", "?x=1"] {
+        assert!(client.stream_request(bad).is_err(), "{bad}");
+        assert!(client.cover_request(bad).is_err(), "{bad}");
+    }
+}
+
+#[tokio::test]
+async fn a_youtube_thumbnail_comes_from_the_fixed_host_by_the_video_id() {
+    let client = YouTubeClient::new(reqwest::Client::new(), "http://127.0.0.1:1", "key");
+    let request = client.cover_request("dQw4w9WgXcQ").unwrap();
+    assert_eq!(request.url().host_str(), Some("i.ytimg.com"));
+    assert_eq!(request.url().path(), "/vi/dQw4w9WgXcQ/mqdefault.jpg");
+    assert!(request.url().query().is_none());
+    assert!(client.cover_request("../x").is_err());
 }
 
 #[tokio::test]
@@ -206,7 +248,9 @@ async fn the_youtube_client_searches_with_the_key() {
 
     let wrong = YouTubeClient::new(http, &fake.base_url, "bad");
     let error = wrong.ping().await.unwrap_err();
-    assert_eq!(error.message, "API key not valid");
+    // The text of YouTube's answer is not passed on.
+    assert!(!error.message.contains("API key not valid"));
+    assert!(error.message.starts_with("YouTube did not accept"));
 }
 
 #[tokio::test]
@@ -350,6 +394,31 @@ async fn the_stream_route_passes_range_on_and_answers_206() {
         .unwrap();
     assert_eq!(cover.headers()["content-type"], "image/jpeg");
 
+    assert_eq!(cover.headers()["x-content-type-options"], "nosniff");
+
+    // What is not audio or a raster picture is not passed on.
+    let source_id = found.items[0].source_id.clone();
+    let html = world
+        .service
+        .play_tokens
+        .issue(&source_id, "html", PlayKind::Stream);
+    let svg = world
+        .service
+        .play_tokens
+        .issue(&source_id, "svg", PlayKind::Cover);
+    for path in [
+        format!("/media/stream/{html}"),
+        format!("/media/cover/{svg}"),
+    ] {
+        let response = http
+            .get(format!("http://{address}{path}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 502, "{path}");
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    }
+
     // A cover token is no stream token, and an unknown token is nothing.
     let wrong_kind = stream_url.replace("/stream/", "/cover/");
     for path in [wrong_kind.as_str(), "/media/stream/unknown"] {
@@ -360,4 +429,61 @@ async fn the_stream_route_passes_range_on_and_answers_206() {
             .unwrap();
         assert_eq!(response.status(), 404);
     }
+}
+
+#[tokio::test]
+async fn an_address_with_a_login_a_query_or_a_fragment_is_refused() {
+    let mut world = world();
+    for address in [
+        "http://ian:pw@127.0.0.1:1",
+        "http://127.0.0.1:1/?key=1",
+        "http://127.0.0.1:1/#x",
+        "ftp://127.0.0.1",
+        "file:///etc",
+    ] {
+        let reply = world
+            .send(&actor(Role::Admin), connect(address, "secret"))
+            .await;
+        assert_eq!(reply.kind, "admin.refused", "{address}");
+        assert!(!reply.to_json().unwrap().contains("pw@"));
+    }
+    assert!(world.store.list().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_failed_vault_leaves_a_row_to_remove_and_never_a_hidden_secret() {
+    let fake = fake_opensubsonic("ian", "secret").await;
+    let mut world = world();
+    let connected = world
+        .send(&actor(Role::Admin), connect(&fake.base_url, "secret"))
+        .await;
+    let source_id = connected.body["source"]["source_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // The vault cannot be written.
+    std::fs::remove_dir_all(world._dir.path()).unwrap();
+
+    // Connecting: the row is taken back, so nothing is left at all.
+    let failed = world
+        .send(&actor(Role::Admin), connect(&fake.base_url, "secret"))
+        .await;
+    assert_eq!(failed.kind, "admin.refused");
+    assert_eq!(world.store.list().unwrap().len(), 1);
+
+    // Removing: the secret goes first. It failed, so the row is still there.
+    let remove = || MediaSourceRemove {
+        source_id: source_id.clone(),
+    };
+    let failed = world.send(&actor(Role::Admin), remove()).await;
+    assert_eq!(failed.kind, "admin.refused");
+    assert_eq!(world.store.list().unwrap().len(), 1);
+
+    // A retry works once the vault does.
+    std::fs::create_dir_all(world._dir.path()).unwrap();
+    let removed = world.send(&actor(Role::Admin), remove()).await;
+    assert_eq!(removed.kind, "media.source.removed");
+    assert!(world.store.list().unwrap().is_empty());
+    assert!(world.vault.names().is_empty());
 }
