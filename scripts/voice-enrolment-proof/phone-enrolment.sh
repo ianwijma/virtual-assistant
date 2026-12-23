@@ -245,7 +245,23 @@ voice_enrolment() {
   say "(d) the recording: five sentences and the wake word, clips fed to the microphone"
   : >"$EVIDENCE/takes.txt"
   press Start
-  taken="$(record_takes 06-take || true)"
+  # The emulator's injected sound sometimes has a gap: a take then ends in the
+  # middle of its clip and the rest fills the next take, which the page calls
+  # very quiet (screen 10). Such a round is pictured, noted and started again,
+  # twice at most.
+  for round in 1 2 3; do
+    note_take "round $round"
+    taken="$(record_takes "06-take-round$round" || true)"
+    if [ "$taken" = 10 ] && ! mentions "very quiet"; then break; fi
+    sleep 3
+    pic "10-very-quiet-round$round"
+    note_take "round $round did not hold: $taken takes, the page says very quiet: $(mentions "very quiet" && echo yes || echo no)"
+    [ "$round" = 3 ] && break
+    tap_text "Start again" any || break
+    sleep 3
+    if has_text Start any; then press Start; fi
+  done
+  clause "(d) the recording held in round $round of 3" "$([ "$taken" = 10 ] && echo ok || echo failed)"
   if wait_for 90 "the page says the voice is known" 'mentions "knows your voice now"'; then
     pic 12-done
     clause "(d) the recording of $taken takes ends with the page saying the voice is known" "$([ "$taken" = 10 ] && echo ok || echo "failed ($taken takes)")"
