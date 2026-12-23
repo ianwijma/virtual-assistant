@@ -2,6 +2,7 @@ import { CloudSlash, Ear, Sparkle } from "@heem/assets/icons";
 import {
   type HTMLAttributes,
   type ReactNode,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -17,7 +18,7 @@ import { Button } from "../../../core/button/Button";
 import { Icon } from "../../../core/icon/Icon";
 import { Divider } from "../../../core/label/Label";
 import { cx } from "../../../core/shared/hooks";
-import { atFoot } from "./follow";
+import { stillFollows } from "./follow";
 
 /** A small word between two days: Today, Yesterday or the date. */
 export type DayEntry = { kind: "day"; id: string; label: string };
@@ -157,26 +158,30 @@ export function Conversation({
 
   // Whether the reader sits at the foot: only then do new words pull the thread down.
   const following = useRef(true);
+  // Where the thread was at the last scroll, its own or the reader's.
+  const lastScrollTop = useRef(0);
+  const follow = useCallback(() => {
+    const node = scroller.current;
+    if (!node || !following.current) return;
+    node.scrollTop = node.scrollHeight;
+    lastScrollTop.current = node.scrollTop;
+  }, []);
 
   // Newest at the foot: after a change the thread follows, unless the reader scrolled up.
   useLayoutEffect(() => {
-    const node = scroller.current;
-    if (!node) return;
-    if (following.current) node.scrollTop = node.scrollHeight;
-    setCut(node.scrollTop > 0);
-  }, [entries, listening, unreachable]);
+    follow();
+    setCut((scroller.current?.scrollTop ?? 0) > 0);
+  }, [entries, listening, unreachable, follow]);
 
   // A card that grows (a stage card) or a scroller that resizes: keep the foot in view while following.
   useEffect(() => {
     const node = scroller.current;
     if (!node || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      if (following.current) node.scrollTop = node.scrollHeight;
-    });
+    const observer = new ResizeObserver(follow);
     observer.observe(node);
     if (node.firstElementChild) observer.observe(node.firstElementChild);
     return () => observer.disconnect();
-  }, []);
+  }, [follow]);
 
   return (
     <div
@@ -186,8 +191,14 @@ export function Conversation({
       <div
         ref={scroller}
         onScroll={(event) => {
-          following.current = atFoot(event.currentTarget);
-          setCut(event.currentTarget.scrollTop > 0);
+          const node = event.currentTarget;
+          following.current = stillFollows(
+            following.current,
+            lastScrollTop.current,
+            node,
+          );
+          lastScrollTop.current = node.scrollTop;
+          setCut(node.scrollTop > 0);
         }}
         className={cx(
           "flex min-h-[0] flex-1 flex-col overflow-y-auto [scrollbar-width:thin]",
