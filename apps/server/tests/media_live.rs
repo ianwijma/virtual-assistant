@@ -1,8 +1,9 @@
-//! Media sources against real servers. Every test is `#[ignore]`: it needs a
-//! running Navidrome or Jellyfin, or a YouTube key, and reads its address and
-//! login from the environment.
+//! Media sources against real servers. A test against a real source is
+//! `#[ignore]`: it needs a running Navidrome or Jellyfin, or a YouTube key, and
+//! reads its address and login from the environment. The one test that always
+//! runs checks that the server offers `media.find` to the assistant.
 //!
-//! The test starts the server in-process, signs in an admin with a real device
+//! A live test starts the server in-process, signs in an admin with a real device
 //! connection, connects the source with the real `media.source.connect`
 //! message, runs the real `media.find` tool, asks `media.play` for the stream
 //! address, and fetches the stream with a `Range` header.
@@ -23,6 +24,8 @@ use std::sync::Arc;
 
 use common::client::TestClient;
 use common::{SmtpSink, https_request, start_server};
+use heem_core::fakes::ScriptedAiProvider;
+use heem_core::ports::ai::{AiEvent, StopReason};
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::ports::tool::{Tool, ToolContext};
 use heem_protocol::ids::AssistantId;
@@ -31,7 +34,61 @@ use heem_protocol::media::{
     MediaSourceKind,
 };
 use heem_protocol::session::Capabilities;
+use heem_protocol::voice::{DeviceState, Typed, VoiceState};
+use heem_server::assistants::NewAssistant;
 use serde_json::{Value, json};
+
+#[tokio::test]
+async fn the_server_offers_media_find_to_the_assistant() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut device = TestClient::connect(&server).await;
+    device.hello(None).await;
+    device.set_mail_account(&sink).await;
+    let capabilities = Capabilities {
+        media: true,
+        ..Capabilities::default()
+    };
+    device
+        .sign_in_personal_with(&sink, "admin@example.org", capabilities)
+        .await;
+    let assistant = server
+        .state
+        .assistants
+        .create(NewAssistant::default_household(
+            "Heem",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    let provider = Arc::new(ScriptedAiProvider::new(vec![vec![
+        AiEvent::Text("Hello.".to_string()),
+        AiEvent::Done {
+            stop: StopReason::Finished,
+        },
+    ]]));
+    server
+        .state
+        .conversations
+        .providers()
+        .insert("scripted", provider.clone());
+
+    device
+        .send(&Typed {
+            assistant: assistant.id,
+            text: "Hi".to_string(),
+        })
+        .await;
+    while device.expect::<VoiceState>().await.0.state != DeviceState::Idle {}
+
+    let offered = &provider.requests()[0].tools;
+    assert!(
+        offered.iter().any(|tool| tool.name == "media.find"),
+        "{offered:?}"
+    );
+    server.shutdown().await;
+}
 
 fn env(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("set {name} to run this test"))
