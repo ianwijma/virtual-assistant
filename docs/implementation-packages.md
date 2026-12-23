@@ -1879,7 +1879,7 @@ Needs: S3 AI and tools, A2UI renderer and bundled layouts, Shared screens in the
 
 Done when: From a recorded model reply, the server checks and compiles a card while it streams, the desktop app draws it in Chat, and what a person enters in it comes back to the assistant; and a media player card plays a track from a self-hosted source of Media sources, and plays a YouTube item in YouTube's own visible player.
 
-Design: [a2ui](design/technical/a2ui.md), [open-questions](open-questions.md).
+Design: [a2ui](design/technical/a2ui.md), [components](design/visual/components.md), [email](design/technical/server/email.md), [approvals](design/technical/server/approvals.md), [feedback](design/technical/server/feedback.md), [open-questions](open-questions.md).
 
 ### Research: media sources
 

@@ -1206,6 +1206,9 @@ face view, the character card and the colour wheel without a character's
 colours, and the admin, tablet, phone and desktop mockups. Where the
 interface used an assistant's colour, it uses the person's accent.
 
+The email card page gets the line with the sender's address in its opened
+sheet (decision 2059).
+
 Six more core pages disagree with what is decided above and are redrawn
 in the same thread:
 
