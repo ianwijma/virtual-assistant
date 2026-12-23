@@ -462,3 +462,19 @@ first release. Each has a spoken form.
   Reading: the row appears when music plays, stays while it is paused so
   that it can go on, and leaves when the last track has ended or the
   player is closed.
+- May an assistant without the email module read an email when the person
+  presses Summarise, Reply or Ask a question on its card (decision 2041)?
+  Suggested answer: yes, that one email, because the person hands it
+  over.
+- Do the timer, alarm, checklist and note in a card stay in use after the
+  card was answered (decisions 2043 and 2047)?
+  Suggested answer: yes. They act on the real timer or list and are no
+  answer. The rest of the card is switched off.
+- What does a card say when the server gives no result after an answer was
+  sent?
+  Suggested answer: "No reply from home yet." with the button Try again,
+  which sends exactly the same answer. The fields stay locked, as the
+  first one may have arrived.
+- How many YouTube videos does one media player card hold?
+  Suggested answer: one. None of our buttons may stand on YouTube's
+  player, so a second video gets a card of its own.
