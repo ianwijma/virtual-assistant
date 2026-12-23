@@ -137,6 +137,7 @@ wait_for 20 "the stand-in" grep -q listening "$LOG/stub-openrouter.log"
 start server env TMPDIR="$RUN/tmp" RUST_LOG=info \
   HEEM_TEST_OPENROUTER_URL="http://127.0.0.1:$STUB_PORT/api/v1/" \
   target/debug/heem-server --data-dir "$DATA" --https-port "$HTTPS_PORT" --http-port "$HTTP_PORT"
+SERVER_PID="${PIDS[-1]}" # the drive stops it and starts its own
 wait_for 60 "the server" grep -q "HTTPS on" "$LOG/server.log"
 
 say "first-run set-up over the connection (mail, admin, assistant, speech)"
@@ -172,5 +173,8 @@ DRIVER_URL="http://127.0.0.1:$DRIVER_PORT" APP_BINARY="$APP_BINARY" EVIDENCE="$E
   MAIL_DIR="$RUN/mail" EMAIL="$EMAIL" DEVICE_NAME="$DEVICE_NAME" HTTPS_PORT="$HTTPS_PORT" \
   ADMIN_FILE="$ADMIN_FILE" MUSIC_FOLDER="$MUSIC" \
   REQUESTS_FILE="$REQUESTS" OPENED_FILE="$RUN/opened.txt" \
+  HEEM_PROOF_RUN="$RUN" SERVER_PID="$SERVER_PID" SERVER_BINARY="$REPO/target/debug/heem-server" \
+  SERVER_DATA="$DATA" SERVER_LOG="$LOG/server.log" SERVER_TMPDIR="$RUN/tmp" \
+  HTTP_PORT="$HTTP_PORT" STUB_URL="http://127.0.0.1:$STUB_PORT/api/v1/" \
   bun scripts/composed-cards-drive.ts 2>&1 | tee "$LOG/drive.log" || status=$?
 exit "$status"

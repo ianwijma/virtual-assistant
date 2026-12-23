@@ -8,8 +8,10 @@
 //   2. the admin connects the music source, and its track streams,
 //   3. in the app's Chat: a typed line brings one card (after a mistake of the
 //      model), Save sends what was entered and switches it off, the model gets
-//      the values, a normal line is answered, and a link button opens its
-//      address only when pressed, with pictures,
+//      the values, a normal line is answered, a link button opens its address
+//      only when pressed, the thread keeps its end in view unless the person
+//      scrolled up, and an answer while the server is stopped is taken once
+//      after it is back, with pictures,
 //   4. from a second device that says it draws cards: the card is composed,
 //      sent and answered, and the values come back to the model,
 //   5. from that device: a player card is made from what `media.find` found.
@@ -19,7 +21,14 @@
 // stop the run. It passes only when the thing it names was seen; step 5 is
 // pending until the card is built. The result is written to
 // EVIDENCE/drive-clauses.txt.
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { type ChildProcess, spawn } from "node:child_process";
+import {
+  existsSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 const env = (name: string): string => {
@@ -543,26 +552,103 @@ const inCard = (card: number, xpath: string) =>
 const opened = () =>
   existsSync(OPENED_FILE) ? readFileSync(OPENED_FILE, "utf8") : "";
 
-/** Closes the app and opens it again, on the same data. */
-async function restartApp() {
-  await wd("DELETE", session(""));
-  sessionId = "";
-  await openApp();
-  await waitFor(
-    "the app's areas",
-    async () => {
-      const later = await first(clickableXpath("Not now"));
-      if (later) await clickHandle(later);
-      return first(clickableXpath("Chat"));
-    },
-    60,
+/** Where the thread is scrolled to, and how much of it lies below. */
+const threadScroll = () =>
+  run<{ top: number; below: number }>(
+    `let at = [...document.querySelectorAll('[data-side]')].at(-1);
+     while (at && getComputedStyle(at).overflowY !== 'auto') at = at.parentElement;
+     return { top: Math.round(at.scrollTop),
+       below: Math.round(at.scrollHeight - at.scrollTop - at.clientHeight) };`,
   );
+
+/** The thread's scroller at its foot, as a person who scrolls all the way down. */
+const scrollToFoot = () =>
+  run(
+    `let at = document.querySelector('[data-side]');
+     while (at && getComputedStyle(at).overflowY !== 'auto') at = at.parentElement;
+     at.scrollTop = at.scrollHeight;`,
+  );
+
+/** Notes each scroll of the thread and each change of its height, from now on. */
+const traceThread = () =>
+  run(
+    `let at = document.querySelector('[data-side]');
+     while (at && getComputedStyle(at).overflowY !== 'auto') at = at.parentElement;
+     window.__threadTrace = [];
+     const started = performance.now();
+     const note = (what) => window.__threadTrace.push([Math.round(performance.now() - started),
+       what, Math.round(at.scrollTop), at.scrollHeight, at.clientHeight]);
+     at.addEventListener("scroll", () => note("scroll"));
+     const resized = new ResizeObserver(() => note("resize"));
+     resized.observe(at);
+     resized.observe(at.firstElementChild);
+     new MutationObserver(() => note("change")).observe(at, { childList: true, subtree: true, characterData: true });
+     note("start");`,
+  );
+
+async function endInView(): Promise<string> {
+  // Time for the thread to scroll and the bubble to arrive.
+  await sleep(2000);
+  const { below } = await threadScroll();
+  if (below > 4) throw new Error(`${below}px of the thread lie below`);
+  return `${below}px below`;
+}
+
+/** Enters the name and ticks the box of the inputs card at this place. */
+async function fillCard(card: number) {
+  const field = await inCard(
+    card,
+    "//label[normalize-space(.)='Your name']/following::input[1]",
+  );
+  await clickHandle(field);
+  // WebKit's driver drops a character outside the basic plane when it sends
+  // keys, so the emoji goes in as a paste or an emoji picker would: as
+  // inserted text.
+  await wd("POST", session(`/element/${field}/value`), {
+    text: TYPED_NAME.replace(EMOJI, ""),
+  });
+  await run("document.execCommand('insertText', false, arguments[0])", EMOJI);
+  const typed = await run<string>("return arguments[0].value", {
+    [ELEMENT]: field,
+  });
+  if (typed !== TYPED_NAME)
+    throw new Error(`the field holds ${JSON.stringify(typed)}`);
+  await clickHandle(
+    await inCard(card, "//label[normalize-space(.)='Keep me posted']"),
+  );
+}
+
+const pressSave = async (card: number) =>
+  clickHandle(await inCard(card, "//button[normalize-space(.)='Save']"));
+
+/** What the model was told of an answer: the values, or nothing. */
+function enteredIn(request: ModelRequest): string | undefined {
+  const said = textOf(
+    request.messages.findLast((message) => message.role === "user")?.content ??
+      null,
+  );
+  return said.split("exactly as typed: ")[1];
+}
+
+/** Throws unless these are the values that were entered. */
+function checkEntered(entered: string) {
+  const values = JSON.parse(entered) as {
+    action_values: { name?: string };
+    entered_values: { form?: { name?: string; updates?: boolean } };
+  };
+  const { form } = values.entered_values;
+  if (
+    values.action_values.name !== TYPED_NAME ||
+    form?.name !== TYPED_NAME ||
+    form.updates !== true
+  )
+    throw new Error(`the values are ${entered}`);
 }
 
 async function cardsInTheApp() {
   // How many requests the stand-in had before Save was pressed.
   let askedBeforeSave = 0;
-  let offered = false;
+  let linkCardBelow: number | undefined;
 
   await clause(
     "cards are offered right after signing in",
@@ -579,20 +665,14 @@ async function cardsInTheApp() {
       );
       if (!words.includes("Here is the card."))
         throw new Error(`the reply: ${words}`);
-      offered = true;
       return words;
     },
     "app-0-first-run",
   );
-  // The server takes a device's abilities from its hello on each connection,
-  // so the steps below can still be walked when the first run has none.
-  if (!offered) await restartApp();
 
   await clause(
     "one card is drawn in Chat, after a mistake",
     async () => {
-      await click("Chat");
-      if (!offered) await say(CARD_LINE);
       await reply("Here is the card.");
       const results = requests()
         .flatMap((request) => request.messages)
@@ -621,36 +701,17 @@ async function cardsInTheApp() {
     "app-1-card",
   );
 
+  await clause("the thread ends in view after a card", endInView);
+
   await clause(
     "Save switches the card off, shows no line, and the reply follows",
     async () => {
-      const field = await inCard(
-        1,
-        "//label[normalize-space(.)='Your name']/following::input[1]",
-      );
-      await clickHandle(field);
-      // WebKit's driver drops a character outside the basic plane when it
-      // sends keys, so the emoji goes in as a paste or an emoji picker would:
-      // as inserted text.
-      await wd("POST", session(`/element/${field}/value`), {
-        text: TYPED_NAME.replace(EMOJI, ""),
-      });
-      await run(
-        "document.execCommand('insertText', false, arguments[0])",
-        EMOJI,
-      );
-      const typed = await run<string>("return arguments[0].value", {
-        [ELEMENT]: field,
-      });
-      if (typed !== TYPED_NAME)
-        throw new Error(`the field holds ${JSON.stringify(typed)}`);
-      await clickHandle(
-        await inCard(1, "//label[normalize-space(.)='Keep me posted']"),
-      );
+      await traceThread();
+      await fillCard(1);
       await screenshot("app-2-filled");
       const mine = await bubbles("me");
       askedBeforeSave = requests().length;
-      await clickHandle(await inCard(1, "//button[normalize-space(.)='Save']"));
+      await pressSave(1);
       await reply("You entered:");
       const card = await waitFor("the card to be answered", async () => {
         const [drawn] = await drawnCards();
@@ -670,23 +731,9 @@ async function cardsInTheApp() {
       "the request after Save",
       async () => requests()[askedBeforeSave],
     );
-    const said = textOf(
-      request.messages.findLast((message) => message.role === "user")
-        ?.content ?? null,
-    );
-    const [, entered] = said.split("exactly as typed: ");
-    if (!entered) throw new Error(`the model was told: ${said}`);
-    const values = JSON.parse(entered) as {
-      action_values: { name?: string };
-      entered_values: { form?: { name?: string; updates?: boolean } };
-    };
-    const { form } = values.entered_values;
-    if (
-      values.action_values.name !== TYPED_NAME ||
-      form?.name !== TYPED_NAME ||
-      form.updates !== true
-    )
-      throw new Error(`the values are ${entered}`);
+    const entered = enteredIn(request);
+    if (!entered) throw new Error("the model was told of no answer");
+    checkEntered(entered);
     return entered;
   });
 
@@ -697,19 +744,12 @@ async function cardsInTheApp() {
 
   await clause(
     "the thread follows to the newest words",
-    async () => {
-      // Time for the thread to scroll and the bubble to arrive.
-      await sleep(2000);
-      // How far the thread's scroller is from its foot.
-      const below = await run<number>(
-        `let at = [...document.querySelectorAll('[data-side]')].at(-1);
-         while (at && getComputedStyle(at).overflowY !== 'auto') at = at.parentElement;
-         return Math.round(at.scrollHeight - at.scrollTop - at.clientHeight);`,
-      );
-      if (below > 4) throw new Error(`${below}px of the thread lie below`);
-      return "at the foot";
-    },
+    endInView,
     "app-4-line",
+  );
+  writeFileSync(
+    join(EVIDENCE, "thread-scroll-trace.json"),
+    `${JSON.stringify(await run("return window.__threadTrace"))}\n`,
   );
 
   await clause(
@@ -722,6 +762,8 @@ async function cardsInTheApp() {
         "//button[normalize-space(.)='Open the page']",
       );
       await sleep(2000);
+      // Judged by the step after this one, before the press scrolls.
+      linkCardBelow = (await threadScroll()).below;
       if (opened()) throw new Error(`opened before the press: ${opened()}`);
       await screenshot("app-5-link");
       await clickHandle(button);
@@ -729,15 +771,167 @@ async function cardsInTheApp() {
       await sleep(1000);
       if (opened() !== `${LINK_ADDRESS}\n`)
         throw new Error(`the opener got ${JSON.stringify(opened())}`);
-      return `nothing before the press, then ${LINK_ADDRESS}`;
+      return `nothing opened before the press, then ${LINK_ADDRESS}`;
     },
     "app-6-link-pressed",
   );
+
+  await clause("the thread ends in view after a later card", async () => {
+    if (linkCardBelow === undefined) throw new Error("no link card came");
+    if (linkCardBelow > 4)
+      throw new Error(`${linkCardBelow}px of the thread lay below`);
+    return `${linkCardBelow}px below`;
+  });
+
+  await clause(
+    "a person who scrolled up is not pulled down by a reply",
+    async () => {
+      await scrollToFoot();
+      await sleep(1000);
+      const foot = await threadScroll();
+      // The wheel, over the thread.
+      await wd("POST", session("/actions"), {
+        actions: [
+          {
+            type: "wheel",
+            id: "wheel",
+            actions: [
+              { type: "scroll", x: 800, y: 400, deltaX: 0, deltaY: -300 },
+            ],
+          },
+        ],
+      });
+      await sleep(1000);
+      const up = await threadScroll();
+      if (up.top >= foot.top)
+        throw new Error(`the wheel did not scroll up: ${up.top}`);
+      await say("good night");
+      await reply("You said: good night");
+      await sleep(2000);
+      const after = await threadScroll();
+      await screenshot("app-7-scrolled-up");
+      // Back to the foot, as the person would, for the steps after this one.
+      await scrollToFoot();
+      if (Math.abs(after.top - up.top) > 1)
+        throw new Error(`the thread moved from ${up.top} to ${after.top}`);
+      return `scrolled up to ${up.top} by the wheel; after the reply still ${after.top}, ${after.below}px below`;
+    },
+  );
+
+  await clause(
+    "an answer with the server stopped says so, and is taken once after",
+    async () => {
+      await say("show me another card with inputs");
+      await waitFor("the third card", async () => (await drawnCards()).at(2));
+      await fillCard(3);
+      const seen = await watchBridge();
+      await stopServer();
+      await waitFor("the app to see it", () => seen("session.connect_failed"));
+      const before = requests().length;
+      const answersBefore = (await bubbles("assistant")).filter((words) =>
+        words.startsWith("You entered:"),
+      ).length;
+      await pressSave(3);
+      const refused = await waitFor("the card's line", async () => {
+        const card = (await drawnCards())[2];
+        return card.text.includes("Not sent. Try again.") ? card : null;
+      });
+      if (refused.switchedOff) throw new Error("the card is switched off");
+      await screenshot("app-8-not-sent");
+      await startServer();
+      await waitFor("the app to be back", () => seen("session.welcome"), 90);
+      await sleep(1000);
+      await pressSave(3);
+      await waitFor("the card to be answered", async () => {
+        const card = (await drawnCards())[2];
+        return card.status === "Answered" && card.switchedOff ? card : null;
+      });
+      await waitFor(
+        "the reply",
+        async () =>
+          (await bubbles("assistant")).filter((words) =>
+            words.startsWith("You entered:"),
+          ).length > answersBefore,
+        60,
+      );
+      // Time for a second answer to show, if one was sent.
+      await sleep(3000);
+      const answers = requests()
+        .slice(before)
+        .map(enteredIn)
+        .filter((entered) => entered !== undefined);
+      if (answers.length !== 1)
+        throw new Error(`the model got ${answers.length} answers`);
+      checkEntered(answers[0]);
+      return `"Not sent. Try again." with the card open; after the restart 1 answer: ${answers[0]}`;
+    },
+    "app-9-sent-again",
+  );
+}
+
+// ---- The server, stopped and started again
+
+/** The server the script started, until this drive starts its own. */
+let serverPid = Number(env("SERVER_PID"));
+let ownServer: ChildProcess | undefined;
+
+const serverListens = () =>
+  fetch(`https://localhost:${HTTPS_PORT}/`, {
+    tls: { rejectUnauthorized: false },
+  } as RequestInit).then(
+    () => true,
+    () => false,
+  );
+
+async function stopServer() {
+  process.kill(serverPid, "SIGINT");
+  await waitFor("the server to stop", async () => !(await serverListens()));
+}
+
+/** On the same data, with the same settings as the script gave the first. */
+async function startServer() {
+  const log = openSync(env("SERVER_LOG"), "a");
+  ownServer = spawn(
+    env("SERVER_BINARY"),
+    [
+      "--data-dir",
+      env("SERVER_DATA"),
+      "--https-port",
+      HTTPS_PORT,
+      "--http-port",
+      env("HTTP_PORT"),
+    ],
+    {
+      stdio: ["ignore", log, log],
+      env: {
+        ...process.env,
+        TMPDIR: env("SERVER_TMPDIR"),
+        RUST_LOG: "info",
+        HEEM_TEST_OPENROUTER_URL: env("STUB_URL"),
+      },
+    },
+  );
+  serverPid = ownServer.pid as number;
+  await waitFor("the server to start", serverListens, 60);
+}
+
+/** Notes what the core hands the page from now on; asks whether a type came. */
+async function watchBridge() {
+  await run(
+    `window.__bridgeSeen = [];
+     const tauri = window.__TAURI_INTERNALS__;
+     const handler = tauri.transformCallback((event) => {
+       try { window.__bridgeSeen.push(JSON.parse(String(event.payload)).type); } catch {}
+     });
+     tauri.invoke("plugin:event|listen", { event: "heem-bridge:message", target: { kind: "Any" }, handler });`,
+  );
+  return (type: string) =>
+    run<boolean>("return window.__bridgeSeen.includes(arguments[0])", type);
 }
 
 // ---- The walk
 
-async function openApp() {
+async function main() {
   await startSession();
   await wd("POST", session("/window/rect"), {
     x: 0,
@@ -746,10 +940,6 @@ async function openApp() {
     height: 800,
   });
   await sleep(2000);
-}
-
-async function main() {
-  await openApp();
 
   await clause(
     "a person signs in in the desktop app",
@@ -782,6 +972,7 @@ try {
   await screenshot("99-stopped").catch(() => {});
 } finally {
   if (sessionId) await wd("DELETE", session("")).catch(() => {});
+  ownServer?.kill("SIGINT");
   writeFileSync(join(EVIDENCE, "drive-clauses.txt"), `${clauses.join("\n")}\n`);
   process.exitCode = failed > 0 ? 1 : 0;
 }
