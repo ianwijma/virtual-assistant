@@ -11,6 +11,7 @@ pub mod device;
 pub mod feedback;
 pub mod gateway;
 pub mod lists;
+pub mod media;
 pub mod notifications;
 pub mod timers;
 
