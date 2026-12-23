@@ -789,9 +789,53 @@ async function standsStill(
     : "moved all 14 times";
 }
 
+const pressInSheet = (label: string) =>
+  inSheet(`//button[@aria-label='${label}']`)
+    .then(clickHandle)
+    .catch(() => {});
+
+/** A bare <audio> element of this page on this address, checked the same way. */
+async function bareElement(address: string): Promise<string> {
+  // Its own buttons, so that play comes from a press, as in the app.
+  await run(
+    `const bare = new Audio(arguments[0]);
+     window.__heard = [bare];
+     for (const type of ["play", "pause", "playing", "waiting", "seeking", "seeked", "canplay", "stalled", "error", "ended"])
+       bare.addEventListener(type, () => window.__soundEvents.push([Math.round(performance.now()),
+         "bare " + type, bare.readyState, Math.round(bare.currentTime * 10) / 10, bare.networkState, bare.error?.code ?? 0]));
+     for (const [id, act] of [["bare-play", () => window.__play.call(bare)], ["bare-pause", () => bare.pause()]]) {
+       const button = document.createElement("button");
+       button.id = id;
+       button.textContent = id;
+       button.style.cssText = "position:fixed;z-index:999;top:0;left:" + (id === "bare-play" ? 0 : 120) + "px;width:100px;height:40px";
+       button.addEventListener("click", act);
+       document.body.append(button);
+     }`,
+    address,
+  );
+  const press = async (id: string) =>
+    clickHandle(await waitFor(id, () => first(`//button[@id='${id}']`)));
+  await press("bare-play");
+  await sleep(3000);
+  const seen = await standsStill(
+    0,
+    () => press("bare-pause"),
+    () => press("bare-play"),
+    (part) =>
+      run(
+        "const bare = window.__heard[0]; bare.currentTime = bare.duration * arguments[0];",
+        part,
+      ),
+  );
+  await run(
+    "window.__heard[0].pause(); document.querySelectorAll('[id^=bare-]').forEach((button) => button.remove());",
+  );
+  return seen;
+}
+
 /**
- * The app's player, then a bare <audio> element of this same page with the same
- * file through the same relay and the same sink, without our player.
+ * The app's player, then a bare element with the same file and the same sink:
+ * through the same relay, and straight from the stand-in, without the relay.
  */
 async function controlStep() {
   await clause("compare: the app's player", async () => {
@@ -801,61 +845,23 @@ async function controlStep() {
     await run("window.__heard = [window.__sounds[0]];");
     const seen = await standsStill(
       0,
-      async () =>
-        clickHandle(await inSheet("//button[@aria-label='Pause']")).catch(
-          () => {},
-        ),
-      async () =>
-        clickHandle(await inSheet("//button[@aria-label='Play']")).catch(
-          () => {},
-        ),
+      () => pressInSheet("Pause"),
+      () => pressInSheet("Play"),
       seek,
     );
-    await clickHandle(await inSheet("//button[@aria-label='Pause']")).catch(
-      () => {},
-    );
+    await pressInSheet("Pause");
     await closeSheet();
     return seen;
   });
 
-  await clause("compare: a bare audio element", async () => {
-    // Its own buttons, so that play comes from a press, as in the app.
-    await run(
-      `const bare = new Audio(window.__sounds[0].getAttribute("src"));
-       window.__heard = [bare];
-       for (const type of ["play", "pause", "playing", "waiting", "seeking", "seeked", "canplay", "stalled", "error", "ended"])
-         bare.addEventListener(type, () => window.__soundEvents.push([Math.round(performance.now()),
-           "bare " + type, bare.readyState, Math.round(bare.currentTime * 10) / 10, bare.networkState, bare.error?.code ?? 0]));
-       for (const [id, act] of [["bare-play", () => window.__play.call(bare)], ["bare-pause", () => bare.pause()]]) {
-         const button = document.createElement("button");
-         button.id = id;
-         button.textContent = id;
-         button.style.cssText = "position:fixed;z-index:999;top:0;left:" + (id === "bare-play" ? 0 : 120) + "px;width:100px;height:40px";
-         button.addEventListener("click", act);
-         document.body.append(button);
-       }`,
-    );
-    const press = async (id: string) =>
-      clickHandle(
-        await waitFor(id, () => first(`//button[@id='${id}']`)),
-      );
-    await press("bare-play");
-    await sleep(3000);
-    const seen = await standsStill(
-      0,
-      () => press("bare-pause"),
-      () => press("bare-play"),
-      (part) =>
-        run(
-          "const bare = window.__heard[0]; bare.currentTime = bare.duration * arguments[0];",
-          part,
-        ),
-    );
-    await run(
-      "window.__heard[0].pause(); document.querySelectorAll('[id^=bare-]').forEach((button) => button.remove());",
-    );
-    return seen;
-  });
+  await clause("compare: a bare element through the relay", async () =>
+    bareElement(
+      await run<string>('return window.__sounds[0].getAttribute("src")'),
+    ),
+  );
+  await clause("compare: a bare element without the relay", () =>
+    bareElement(new URL("/tone.mp3", env("STUB_URL")).href),
+  );
 }
 
 /**

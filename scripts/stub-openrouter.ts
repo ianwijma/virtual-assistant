@@ -22,7 +22,7 @@
 //   STUB_PORT=18434 STUB_REQUESTS_FILE=requests.jsonl bun scripts/stub-openrouter.ts
 //
 // The server is pointed here with HEEM_TEST_OPENROUTER_URL (debug builds only).
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { mediaPlayerCard } from "./stub-openrouter-media-card";
 
 const port = Number(process.env.STUB_PORT ?? 18434);
@@ -176,6 +176,27 @@ Bun.serve({
   port,
   async fetch(request) {
     const { pathname } = new URL(request.url);
+    // The drive's comparison: the music server's own file, served from here
+    // with `Range`, so that a bare element can play it without the relay.
+    if (pathname === "/tone.mp3" && process.env.STUB_TONE_FOLDER_FILE) {
+      const folder = readFileSync(process.env.STUB_TONE_FOLDER_FILE, "utf8");
+      const file = Bun.file(`${folder.trim()}/music/proof-tone.mp3`);
+      const range = request.headers.get("range")?.match(/bytes=(\d+)-(\d*)/);
+      const headers = {
+        "content-type": "audio/mpeg",
+        "accept-ranges": "bytes",
+      };
+      if (!range) return new Response(file, { headers });
+      const start = Number(range[1]);
+      const end = range[2] ? Number(range[2]) : file.size - 1;
+      return new Response(file.slice(start, end + 1), {
+        status: 206,
+        headers: {
+          ...headers,
+          "content-range": `bytes ${start}-${end}/${file.size}`,
+        },
+      });
+    }
     // The stand-in for YouTube's search: there is no API key. It finds one
     // public video, the one the media trial used. The server is pointed here
     // with HEEM_TEST_YOUTUBE_URL (debug builds only).
