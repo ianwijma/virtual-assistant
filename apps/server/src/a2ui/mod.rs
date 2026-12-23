@@ -69,8 +69,6 @@ pub struct CardService {
     catalogues: Arc<Catalogues>,
     turns: Mutex<Turns>,
     open_cards: Arc<dyn OpenCardStore>,
-    /// Held while an answer is saved and noted, so that only one can be.
-    taking: Mutex<()>,
     registry: Arc<Registry>,
     clock: Arc<dyn Clock>,
     request_cards: RequestCards,

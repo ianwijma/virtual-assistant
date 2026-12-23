@@ -22,25 +22,12 @@ pub struct NewEntry {
     pub text: String,
     /// The tool calls an assistant entry asks for.
     pub tool_calls: Vec<ToolCall>,
-    /// For a tool entry: the call it answers. For a card's answer: the card,
-    /// which a typed or spoken line never names.
+    /// For a tool entry: the call it answers.
     pub tool_call_id: Option<String>,
     /// The device the entry came from or went to.
     pub device: DeviceId,
     /// The words were typed, not said aloud.
     pub was_typed: bool,
-}
-
-/// A composed card as the history holds it.
-pub struct CardInHistory {
-    /// The conversation the card was shown in.
-    pub conversation_id: String,
-    /// The arguments of the call that showed the card.
-    pub tool_args: serde_json::Value,
-    /// The device the card was sent to.
-    pub device: DeviceId,
-    /// Whether an entry with the card's answer is saved.
-    pub answered: bool,
 }
 
 /// The saved conversations.
@@ -184,18 +171,11 @@ impl ConversationStore {
             )?;
             let rows = statement.query_map([conversation], |row| {
                 let calls: Option<String> = row.get(2)?;
-                let role = role_from_text(&row.get::<_, String>(0)?);
-                // On a person's entry the column marks a card's answer, which
-                // is not for the model.
-                let tool_call_id = match role {
-                    ChatRole::Tool => row.get(3)?,
-                    _ => None,
-                };
                 Ok(ChatMessage {
-                    role,
+                    role: role_from_text(&row.get::<_, String>(0)?),
                     text: row.get(1)?,
                     tool_calls: calls.as_deref().map(calls_from_json).unwrap_or_default(),
-                    tool_call_id,
+                    tool_call_id: row.get(3)?,
                 })
             })?;
             let saved: Vec<ChatMessage> = rows.collect::<Result<_, _>>()?;
