@@ -69,8 +69,8 @@ pub trait Tool: SendOutsideWasm + SyncOutsideWasm {
         None
     }
 
-    /// The result holds text from outside the house, such as an email. Reading it
-    /// marks the turn.
+    /// The result holds text from outside the house, such as an email or copied
+    /// text. Reading it marks the turn.
     fn result_comes_from_outside(&self) -> bool {
         false
     }
