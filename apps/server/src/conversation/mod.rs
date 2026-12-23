@@ -129,6 +129,19 @@ pub struct PersonsWords {
     pub told_text: String,
     /// The line the device is shown as the person's own. `None`: no line.
     pub shown_text: Option<String>,
+    /// The email the words point at, read into the turn.
+    pub opened_email: Option<OpenedEmail>,
+}
+
+/// An email the person pointed at. The turn holds it as a reading by
+/// `email_read`: it is text from outside the house.
+pub struct OpenedEmail {
+    /// The email's id.
+    pub email_id: String,
+    /// What the reading gives the model.
+    pub read_result: Value,
+    /// What the server tells the model to do with it, in this turn only.
+    pub server_note: Option<&'static str>,
 }
 
 /// Where the marks of conversation entries are kept. An entry is marked when a
@@ -379,11 +392,27 @@ impl Conversations {
         let words = PersonsWords {
             told_text: typed.text.clone(),
             shown_text: Some(typed.text),
+            opened_email: None,
         };
-        let _speaker = self
+        let speaker = self
             .speaker_turn(&typed.assistant, from.actor.person.as_ref())
             .await;
-        self.run_turn(&from, &typed.assistant, &words, sink).await;
+        self.started_with(speaker, from, &typed.assistant, words, sink)
+            .await;
+    }
+
+    /// Run one turn that starts with these words, typed or made by the server,
+    /// once the speaker's turn is held.
+    pub async fn started_with(
+        &self,
+        speaker: SpeakerTurn,
+        from: TurnOrigin,
+        assistant: &AssistantId,
+        words: PersonsWords,
+        sink: Arc<dyn ReplySink>,
+    ) {
+        let _speaker = speaker;
+        self.run_turn(&from, assistant, &words, sink).await;
     }
 
     /// Wait until no turn of this person with this assistant runs, and keep it

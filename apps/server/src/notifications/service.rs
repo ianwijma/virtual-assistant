@@ -648,6 +648,12 @@ impl NotificationService {
         self.hub.lock().unwrap().list_for(owner, viewer)
     }
 
+    /// Whether a device keeps to the least level of detail: it belongs to the
+    /// household, by the same directory that cuts its notifications.
+    pub fn keeps_to_least(&self, device: &DeviceId) -> bool {
+        self.directory.is_household_device(device)
+    }
+
     /// One notification.
     pub fn notification(&self, id: &NotificationId) -> Option<Notification> {
         self.hub.lock().unwrap().notification(id).cloned()

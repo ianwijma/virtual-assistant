@@ -368,9 +368,42 @@ impl Conversations {
         out.state(DeviceState::Thinking);
 
         let remembered = self.store.messages(&conversation)?;
-        self.store.append(
+        let mut entries = vec![entry(from, ChatRole::User, words.told_text.clone())];
+        // The calls and results that follow the person's words.
+        let mut reading = Vec::new();
+        // An email they pointed at is saved and marked as `email_read` would.
+        let mut outside: Vec<(usize, Option<String>)> = Vec::new();
+        if let Some(email) = &words.opened_email {
+            let call = ToolCall {
+                id: format!("opened-{}", new_id()),
+                name: "email_read".to_string(),
+                args: json!({ "email_id": email.email_id }),
+            };
+            let result = email.read_result.to_string();
+            reading.push(ChatMessage {
+                tool_calls: vec![call.clone()],
+                ..chat(ChatRole::Assistant, "")
+            });
+            reading.push(ChatMessage {
+                tool_call_id: Some(call.id.clone()),
+                ..chat(ChatRole::Tool, &result)
+            });
+            entries.push(NewEntry {
+                tool_calls: vec![call.clone()],
+                ..entry(from, ChatRole::Assistant, String::new())
+            });
+            // The result is the third entry.
+            outside.push((entries.len(), Some(email.email_id.clone())));
+            entries.push(NewEntry {
+                tool_call_id: Some(call.id),
+                ..entry(from, ChatRole::Tool, result)
+            });
+        }
+        self.store.append_marked(
             &conversation,
-            entry(from, ChatRole::User, words.told_text.clone()),
+            entries,
+            self.entry_marks.get().map(|marks| marks.as_ref()),
+            &outside,
         )?;
         *saved_in = Some(conversation.clone());
 
@@ -382,7 +415,17 @@ impl Conversations {
         let mut messages = vec![chat(ChatRole::System, &system)];
         messages.extend(remembered);
         messages.push(chat(ChatRole::User, &words.told_text));
-        self.run_steps(from, &assistant, &conversation, messages, false, out)
+        messages.extend(reading);
+        // The server's own words, never saved as the person's.
+        if let Some(note) = words
+            .opened_email
+            .as_ref()
+            .and_then(|email| email.server_note)
+        {
+            messages.push(chat(ChatRole::System, note));
+        }
+        let read_outside = !outside.is_empty();
+        self.run_steps(from, &assistant, &conversation, messages, read_outside, out)
             .await
     }
 
