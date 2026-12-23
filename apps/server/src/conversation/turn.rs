@@ -572,6 +572,25 @@ impl Conversations {
         // A turn starts marked when an entry it loads is marked.
         caller.turn_read_outside = read_outside || self.conversation_is_marked(conversation)?;
         let tools = self.gateway.tools_for(&caller).await;
+        // Tells the watcher that the turn is over, also when it is cancelled.
+        // Registered before a vendor's turn too: `screen.show` finds its
+        // conversation through it.
+        let watched = self.tool_input_watcher.get().map(|watcher| {
+            let turn_id = new_id();
+            watcher.turn_started(WatchedTurn {
+                turn_id: turn_id.clone(),
+                device: from.actor.device.clone(),
+                assistant: assistant.id.clone(),
+                person: from.actor.person.clone(),
+                conversation_id: conversation.to_string(),
+                read_outside: caller.turn_read_outside,
+                request_id: out.request_id.clone(),
+            });
+            Watched {
+                watcher: watcher.clone(),
+                turn_id,
+            }
+        });
         if let Some(vendor) = self.vendor_turns.get()
             && vendor.handles(&assistant.provider_name)
         {
@@ -599,23 +618,6 @@ impl Conversations {
                     assistant.provider_name
                 ))
             })?;
-        // Tells the watcher that the turn is over, also when it is cancelled.
-        let watched = self.tool_input_watcher.get().map(|watcher| {
-            let turn_id = new_id();
-            watcher.turn_started(WatchedTurn {
-                turn_id: turn_id.clone(),
-                device: from.actor.device.clone(),
-                assistant: assistant.id.clone(),
-                person: from.actor.person.clone(),
-                conversation_id: conversation.to_string(),
-                read_outside: caller.turn_read_outside,
-                request_id: out.request_id.clone(),
-            });
-            Watched {
-                watcher: watcher.clone(),
-                turn_id,
-            }
-        });
         // Set once a call asked for an approval: the next request has no tools, so
         // the assistant says that it asked, and the turn ends (decision 970).
         let mut tools_off = false;

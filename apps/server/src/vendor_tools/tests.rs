@@ -553,8 +553,8 @@ mod vendor_turns {
 
     use crate::assistants::{Assistant, AssistantStore, NewAssistant};
     use crate::conversation::{
-        AiProviders, Conversations, FAILED_SENTENCE, ReplySink, TurnOrigin, VendorTurnStart,
-        VendorTurns,
+        AiProviders, Conversations, FAILED_SENTENCE, ReplySink, ToolInputWatcher, TurnOrigin,
+        VendorTurnStart, VendorTurns, WatchedTurn,
     };
     use crate::db::Database;
     use crate::vault::Vault;
@@ -955,6 +955,41 @@ mod vendor_turns {
             "{input}"
         );
         assert!(input.ends_with("What did I ask?"), "{input}");
+    }
+
+    /// Records what a watcher of tool calls is told.
+    #[derive(Default)]
+    struct RecordingWatcher(Mutex<Vec<String>>);
+
+    impl ToolInputWatcher for RecordingWatcher {
+        fn turn_started(&self, turn: WatchedTurn) {
+            let started = format!("started {}", turn.conversation_id);
+            self.0.lock().unwrap().push(started);
+        }
+        fn turn_read_outside(&self, _turn_id: &str) {}
+        fn conversation_read_outside(&self, _conversation_id: &str) {}
+        fn piece(&self, _turn_id: &str, _call_index: u32, _tool_name: &str, _piece: &str) {}
+        fn call_failed(&self, _turn_id: &str, _tool_name: &str) {}
+        fn turn_ended(&self, _turn_id: &str) {
+            self.0.lock().unwrap().push("ended".to_string());
+        }
+    }
+
+    // `screen.show` finds its conversation through the watcher.
+    #[tokio::test]
+    async fn a_vendor_turn_is_known_to_the_watcher_of_tool_calls() {
+        let setup = setup().await;
+        setup.backend.script(answer("Hello."));
+        let conversations = setup.start_server();
+        let watcher = Arc::new(RecordingWatcher::default());
+        conversations.set_tool_input_watcher(watcher.clone());
+        setup.type_text(&conversations, "Hi").await;
+
+        let started = format!("started {}", setup.conversation_id());
+        assert_eq!(
+            *watcher.0.lock().unwrap(),
+            vec![started, "ended".to_string()]
+        );
     }
 
     #[tokio::test]

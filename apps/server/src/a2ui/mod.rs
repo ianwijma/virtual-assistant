@@ -338,6 +338,14 @@ impl ToolInputWatcher for CardService {
         }
     }
 
+    fn conversation_read_outside(&self, conversation_id: &str) {
+        for running in self.turns().values_mut() {
+            if running.turn.conversation_id == conversation_id {
+                running.turn.read_outside = true;
+            }
+        }
+    }
+
     fn piece(&self, turn_id: &str, call_index: u32, tool_name: &str, piece: &str) {
         if tool_name != show_tool::SHOW_TOOL {
             return;

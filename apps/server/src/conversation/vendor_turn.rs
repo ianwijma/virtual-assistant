@@ -88,23 +88,50 @@ pub(super) fn plain_text(messages: &[ChatMessage], earlier: &[ChatMessage]) -> S
 }
 
 /// The remembered messages as a transcript: who said what, one paragraph each.
+/// A tool call keeps its arguments: a card's words are only there.
 pub(super) fn transcript(remembered: &[ChatMessage]) -> String {
     remembered
         .iter()
-        .filter_map(|message| {
+        .flat_map(|message| {
             let text = plain_text(std::slice::from_ref(message), remembered);
-            if text.is_empty() {
-                return None;
-            }
-            Some(match message.role {
+            let said = (!text.is_empty()).then(|| match message.role {
                 ChatRole::User => format!("Person: {text}"),
                 ChatRole::Assistant => format!("Assistant: {text}"),
                 ChatRole::System => format!("Note: {text}"),
                 ChatRole::Tool => text,
-            })
+            });
+            let calls = message
+                .tool_calls
+                .iter()
+                .map(|call| format!("Assistant used the tool {} with: {}", call.name, call.args));
+            said.into_iter().chain(calls)
         })
         .collect::<Vec<_>>()
         .join("\n\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use heem_core::ports::ai::ToolCall;
+
+    use super::*;
+
+    #[test]
+    fn the_transcript_holds_the_words_of_a_card() {
+        let shown = ChatMessage {
+            role: ChatRole::Assistant,
+            text: String::new(),
+            tool_calls: vec![ToolCall {
+                id: "call-1".to_string(),
+                name: "screen.show".to_string(),
+                args: serde_json::json!({ "screen_text": "Tea or coffee?" }),
+            }],
+            tool_call_id: None,
+        };
+        let text = transcript(&[shown]);
+        assert!(text.contains("screen.show"), "{text}");
+        assert!(text.contains("Tea or coffee?"), "{text}");
+    }
 }
 
 impl Conversations {
@@ -199,6 +226,10 @@ impl Conversations {
         conversation: &str,
         email_id: Option<&str>,
     ) -> Result<(), PortError> {
+        // A card shown later in this turn is made with the outside text.
+        if let Some(watcher) = self.tool_input_watcher.get() {
+            watcher.conversation_read_outside(conversation);
+        }
         match self.entry_marks.get() {
             Some(marks) => self
                 .store
