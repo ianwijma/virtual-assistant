@@ -322,8 +322,8 @@ a person said.
 - **The page of one request** shows each step as a bar, placed where it fell
   in time. Each step is recorded with its start and its end, so that steps
   that run at the same time overlap.
-- **A screen that an assistant composed** is recorded in it. See
-  [A2UI](../a2ui.md).
+- **A screen that an assistant composed** is recorded in it, one row per
+  card and no card text. See [A2UI](../a2ui.md).
 - **Clicking a row of the Requests log opens the page of that request,**
   with its bars. It is part of "Admin pages: logs".
 - **The Audit log has no "Kind of thing" filter chip** until the backend

@@ -137,8 +137,9 @@ async fn streamed_tool_call_is_assembled_and_request_asks_for_usage() {
     .await;
     let received = server.await.unwrap();
 
-    assert_eq!(events.len(), 2, "unexpected events: {events:?}");
-    match &events[0] {
+    // Two pieces of the arguments, then the whole call.
+    assert_eq!(events.len(), 4, "unexpected events: {events:?}");
+    match &events[2] {
         AiEvent::ToolCall(call) => {
             assert_eq!(call.id, "call_1");
             assert_eq!(call.name, "lists.add_item");
@@ -147,7 +148,7 @@ async fn streamed_tool_call_is_assembled_and_request_asks_for_usage() {
         other => panic!("expected a tool call, got {other:?}"),
     }
     assert_eq!(
-        events[1],
+        events[3],
         AiEvent::Done {
             stop: StopReason::ToolCalls
         }
@@ -167,6 +168,112 @@ async fn streamed_tool_call_is_assembled_and_request_asks_for_usage() {
     assert_eq!(body["stream_options"]["include_usage"], true);
     assert_eq!(body["stream"], true);
     assert_eq!(body["tools"][0]["function"]["name"], "lists__add_item");
+}
+
+#[tokio::test]
+async fn tool_call_arguments_are_passed_on_in_pieces() {
+    // The first piece of the arguments comes before the tool's name.
+    let chunks = vec![
+        r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"arguments":"{\"list\":"}}]}}]}"#,
+        r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"lists__add_item","arguments":"\"shop"}}]}}]}"#,
+        r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"ping\","}}]}}]}"#,
+        r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"text\":"}}]}}]}"#,
+        r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"eggs\""}}]}}]}"#,
+        r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"}"}}]},"finish_reason":"tool_calls"}]}"#,
+        DONE,
+    ];
+    let (base_url, server) = fake_openrouter(vec![chunks]).await;
+    let provider = OpenRouterProvider::with_base_url("k".to_string(), base_url);
+    let events = collect(
+        &provider,
+        request("openai/o3", vec![message(ChatRole::User, "Add eggs")]),
+    )
+    .await;
+    server.await.unwrap();
+
+    let pieces: Vec<&str> = events
+        .iter()
+        .filter_map(|event| match event {
+            AiEvent::ToolCallPiece {
+                call_index,
+                tool_name,
+                arguments_piece,
+            } => {
+                assert_eq!(*call_index, 0);
+                assert_eq!(tool_name, "lists.add_item");
+                Some(arguments_piece.as_str())
+            }
+            _ => None,
+        })
+        .collect();
+    // The held piece goes out with the one that names the tool.
+    assert_eq!(pieces.len(), 5, "unexpected events: {events:?}");
+    assert_eq!(pieces[0], r#"{"list":"shop"#);
+    let call = events
+        .iter()
+        .find_map(|event| match event {
+            AiEvent::ToolCall(call) => Some(call),
+            _ => None,
+        })
+        .expect("a tool call");
+    assert_eq!(
+        serde_json::from_str::<Value>(&pieces.concat()).unwrap(),
+        call.args
+    );
+}
+
+#[tokio::test]
+async fn pieces_wait_for_a_name_that_comes_in_parts() {
+    let chunks = vec![
+        r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"lists__add","arguments":"{\"list\":"}}]}}]}"#,
+        r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"_item"}}]}}]}"#,
+        r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"shopping\"}"}}]},"finish_reason":"tool_calls"}]}"#,
+        DONE,
+    ];
+    let (base_url, server) = fake_openrouter(vec![chunks]).await;
+    let provider = OpenRouterProvider::with_base_url("k".to_string(), base_url);
+    let events = collect(
+        &provider,
+        request("openai/o3", vec![message(ChatRole::User, "Add eggs")]),
+    )
+    .await;
+    server.await.unwrap();
+
+    let names: Vec<&str> = events
+        .iter()
+        .filter_map(|event| match event {
+            AiEvent::ToolCallPiece { tool_name, .. } => Some(tool_name.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        names, ["lists.add_item"; 2],
+        "unexpected events: {events:?}"
+    );
+}
+
+#[tokio::test]
+async fn arguments_of_only_whitespace_send_no_pieces() {
+    let chunks = vec![
+        r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"lists__show","arguments":" "}}]}}]}"#,
+        r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\n "}}]},"finish_reason":"tool_calls"}]}"#,
+        DONE,
+    ];
+    let (base_url, server) = fake_openrouter(vec![chunks]).await;
+    let provider = OpenRouterProvider::with_base_url("k".to_string(), base_url);
+    let events = collect(
+        &provider,
+        request("openai/o3", vec![message(ChatRole::User, "Show the list")]),
+    )
+    .await;
+    server.await.unwrap();
+
+    // The whole call and the end of the turn, nothing before them.
+    assert_eq!(events.len(), 2, "unexpected events: {events:?}");
+    assert!(
+        matches!(&events[0], AiEvent::ToolCall(call) if call.args == json!({})),
+        "unexpected events: {events:?}"
+    );
 }
 
 #[tokio::test]
