@@ -163,8 +163,16 @@ async function walk() {
        window.__windowScrolled = Math.max(window.__windowScrolled, document.scrollingElement.scrollTop);
      });`,
   );
-  await cardsInChat(click);
-  await mediaInTheApp();
+  // STEPS=player walks only the player's own checks, for a quick answer;
+  // STEPS=control compares the player with a bare audio element.
+  const only = process.env.STEPS;
+  if (only) {
+    await click("Chat");
+    await mediaInTheApp(only);
+  } else {
+    await cardsInChat(click);
+    await mediaInTheApp();
+  }
   await clause(
     "after the whole run the app's window is not scrolled",
     async () => {

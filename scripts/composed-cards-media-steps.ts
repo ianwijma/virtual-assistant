@@ -155,7 +155,7 @@ async function soundEvents(): Promise<string> {
     join(EVIDENCE, "sound-events.json"),
     `${JSON.stringify(events)}\n`,
   );
-  return `last events [ms, event, readyState, s, networkState, error]: ${JSON.stringify(events.slice(-8))}`;
+  return `last events [ms, event, readyState, s, networkState, error]: ${JSON.stringify(events.slice(-12))}`;
 }
 
 /** Waits a little for the card's row to say that it plays. */
@@ -287,16 +287,76 @@ async function trackSteps() {
   );
 }
 
-async function seekStep() {
+/** Starts the track again when it does not play, with the sheet open. */
+async function playInSheet() {
+  if ((await sound()).paused)
+    await clickHandle(await inSheet("//button[@aria-label='Play']"));
+  await waitFor("the sound", async () => !(await sound()).paused);
+}
+
+async function rowPressesStep() {
   await clause(
-    "pause, play and a seek to the middle: the sound and the card follow",
+    "Pause and Play on the row in Settings, ten times: the position never drops",
     async () => {
       await toChat();
       await openSheet();
-      // The track does not play here: an earlier step let it end, or a video
-      // took over. Play it again.
-      await clickHandle(await inSheet("//button[@aria-label='Play']"));
-      await waitFor("the sound", async () => !(await sound()).paused);
+      await playInSheet();
+      await sleep(3000);
+      await closeSheet();
+      await click("Settings");
+      await waitFor("Settings", settingsShown);
+      await inPlayingRow("");
+      // The position, twenty times a second, and at each event of the element,
+      // over all the presses.
+      await run(
+        `window.__times = [];
+         const sound = window.__sounds[0];
+         const note = () => window.__times.push(sound.currentTime);
+         window.__timer = setInterval(note, 50);
+         for (const type of ["play", "playing", "pause", "timeupdate"]) sound.addEventListener(type, note);`,
+      );
+      const first = (await sound()).time;
+      const stuck: string[] = [];
+      for (let press = 1; press <= 10; press += 1) {
+        await clickHandle(await inPlayingRow("//button[@aria-label='Pause']"));
+        await sleep(600);
+        const still = await sound();
+        if (!still.paused) stuck.push(`press ${press} did not pause`);
+        await clickHandle(await inPlayingRow("//button[@aria-label='Play']"));
+        await sleep(1200);
+        const early = await sound();
+        await sleep(800);
+        const late = await sound();
+        if (late.paused || late.time <= early.time)
+          stuck.push(
+            `press ${press} stood at ${late.time.toFixed(1)} s (paused ${late.paused})`,
+          );
+      }
+      const times = await run<number[]>(
+        "clearInterval(window.__timer); return window.__times;",
+      );
+      const atZero = times.filter((time) => time < 1).length;
+      const last = (await sound()).time;
+      await soundEvents();
+      await screenshot("row-pressed");
+      await leaveSettings();
+      const seen = `from ${first.toFixed(1)} to ${last.toFixed(1)} s; ${atZero} of ${times.length} samples near 0`;
+      if (stuck.length || atZero)
+        throw new Error(`${seen}; ${stuck.join(", ") || "none stood still"}`);
+      return `10 of 10; ${seen}`;
+    },
+  );
+}
+
+async function seekStep() {
+  await clause(
+    "pause, play and four seeks: the sound and the card follow",
+    async () => {
+      await toChat();
+      await openSheet();
+      // The track may not play here: an earlier step let it end, or a video
+      // took over.
+      await playInSheet();
       await sleep(2000);
       await screenshot("music-sheet");
       await clickHandle(await inSheet("//button[@aria-label='Pause']"));
@@ -309,20 +369,31 @@ async function seekStep() {
       await clickHandle(await inSheet("//button[@aria-label='Play']"));
       await sleep(2000);
       const resumed = await sound();
-      if (resumed.paused || resumed.time <= still.time)
-        throw new Error(`after Play: ${still.time} -> ${resumed.time}`);
-      await seek(0.5);
-      await sleep(2000);
-      const sought = await sound();
-      const middle = sought.duration / 2;
-      if (Math.abs(sought.time - middle) > 10)
+      if (resumed.paused || resumed.time <= still.time) {
+        await sleep(8000);
+        const later = await sound();
         throw new Error(
-          `after the seek: ${sought.time.toFixed(1)} s, middle ${middle.toFixed(1)} s`,
+          `after Play: ${still.time.toFixed(1)} -> ${resumed.time.toFixed(1)}, 8 s later ${later.time.toFixed(1)}, paused ${later.paused}; ${await soundEvents()}`,
         );
-      const moved = await movesOn();
+      }
+      const seeks: string[] = [];
+      for (const part of [0.5, 0.2, 0.8, 0.35]) {
+        await seek(part);
+        await sleep(2000);
+        const sought = await sound();
+        const wanted = sought.duration * part;
+        if (Math.abs(sought.time - wanted) > 15)
+          throw new Error(
+            `after a seek to ${wanted.toFixed(0)} s: ${sought.time.toFixed(1)} s`,
+          );
+        await movesOn();
+        await closeSheet();
+        await cardSaysPlaying();
+        seeks.push(`${wanted.toFixed(0)} s`);
+        await openSheet();
+      }
       await closeSheet();
-      const words = await cardSaysPlaying();
-      return `paused at ${still.time.toFixed(1)} s and held; played to ${resumed.time.toFixed(1)} s; sought to ${sought.time.toFixed(1)} s of ${sought.duration.toFixed(0)}, then ${moved}; the card: ${words}`;
+      return `paused at ${still.time.toFixed(1)} s and held; played to ${resumed.time.toFixed(1)} s; seeks to ${seeks.join(", ")}: each time the time moved on and the card said "Playing"`;
     },
     "music-sought",
   );
@@ -661,19 +732,170 @@ async function secretsStep() {
   );
 }
 
-export async function mediaInTheApp() {
-  // Keeps each sound element the page plays, and what YouTube's page says.
+/** The established connections to the relay's port, seen from this machine. */
+function relayConnections(address: string): number {
+  return execFileSync(
+    "ss",
+    ["-Htn", "state", "established", `( sport = :${new URL(address).port} )`],
+    { encoding: "utf8" },
+  )
+    .split("\n")
+    .filter(Boolean).length;
+}
+
+/**
+ * Ten pauses and plays and four seeks, counting each time the sound then does
+ * not move although it is not paused. The same for the app's player and for a
+ * bare element, so that the two can be told apart.
+ */
+async function standsStill(
+  index: number,
+  pause: () => Promise<unknown>,
+  play: () => Promise<unknown>,
+  seekTo: (part: number) => Promise<unknown>,
+): Promise<string> {
+  const read = () =>
+    run<Sound>(
+      `const sound = window.__heard[arguments[0]];
+       return { time: sound.currentTime, duration: sound.duration,
+         paused: sound.paused, source: sound.getAttribute("src") || "" };`,
+      index,
+    );
+  const still: string[] = [];
+  let first = "";
+  const look = async (what: string) => {
+    const early = await read();
+    await sleep(1500);
+    const late = await read();
+    if (late.paused || late.time <= early.time) {
+      still.push(`${what} at ${late.time.toFixed(1)} s`);
+      first ||= `${await soundEvents()}; relay connections: ${relayConnections(late.source)}`;
+    }
+  };
+  for (let press = 1; press <= 10; press += 1) {
+    await pause();
+    await sleep(600);
+    await play();
+    await sleep(1200);
+    await look(`press ${press}`);
+  }
+  for (const part of [0.5, 0.2, 0.8, 0.35]) {
+    await seekTo(part);
+    await sleep(2000);
+    await look(`seek ${part}`);
+  }
+  return still.length
+    ? `stood still ${still.length} of 14 times: ${still.slice(0, 3).join(", ")}; ${first}`
+    : "moved all 14 times";
+}
+
+/**
+ * The app's player, then a bare <audio> element of this same page with the same
+ * file through the same relay and the same sink, without our player.
+ */
+async function controlStep() {
+  await clause("compare: the app's player", async () => {
+    await toChat();
+    await openSheet();
+    await playInSheet();
+    await run("window.__heard = [window.__sounds[0]];");
+    const seen = await standsStill(
+      0,
+      async () =>
+        clickHandle(await inSheet("//button[@aria-label='Pause']")).catch(
+          () => {},
+        ),
+      async () =>
+        clickHandle(await inSheet("//button[@aria-label='Play']")).catch(
+          () => {},
+        ),
+      seek,
+    );
+    await clickHandle(await inSheet("//button[@aria-label='Pause']")).catch(
+      () => {},
+    );
+    await closeSheet();
+    return seen;
+  });
+
+  await clause("compare: a bare audio element", async () => {
+    // Its own buttons, so that play comes from a press, as in the app.
+    await run(
+      `const bare = new Audio(window.__sounds[0].getAttribute("src"));
+       window.__heard = [bare];
+       for (const type of ["play", "pause", "playing", "waiting", "seeking", "seeked", "canplay", "stalled", "error", "ended"])
+         bare.addEventListener(type, () => window.__soundEvents.push([Math.round(performance.now()),
+           "bare " + type, bare.readyState, Math.round(bare.currentTime * 10) / 10, bare.networkState, bare.error?.code ?? 0]));
+       for (const [id, act] of [["bare-play", () => window.__play.call(bare)], ["bare-pause", () => bare.pause()]]) {
+         const button = document.createElement("button");
+         button.id = id;
+         button.textContent = id;
+         button.style.cssText = "position:fixed;z-index:999;top:0;left:" + (id === "bare-play" ? 0 : 120) + "px;width:100px;height:40px";
+         button.addEventListener("click", act);
+         document.body.append(button);
+       }`,
+    );
+    const press = async (id: string) =>
+      clickHandle(
+        await waitFor(id, () => first(`//button[@id='${id}']`)),
+      );
+    await press("bare-play");
+    await sleep(3000);
+    const seen = await standsStill(
+      0,
+      () => press("bare-pause"),
+      () => press("bare-play"),
+      (part) =>
+        run(
+          "const bare = window.__heard[0]; bare.currentTime = bare.duration * arguments[0];",
+          part,
+        ),
+    );
+    await run(
+      "window.__heard[0].pause(); document.querySelectorAll('[id^=bare-]').forEach((button) => button.remove());",
+    );
+    return seen;
+  });
+}
+
+/**
+ * `only`: "player" is the track, the row's presses and the seeks; "control"
+ * compares the app's player with a bare element. Left out, everything.
+ */
+export async function mediaInTheApp(only?: string) {
+  // Keeps each sound element the page plays, what it was told to do and what it
+  // said, and what YouTube's page says.
   await run(
     `window.__sounds = [];
-     const play = HTMLMediaElement.prototype.play;
+     const proto = HTMLMediaElement.prototype;
+     const play = proto.play;
+     window.__play = play;
      window.__soundEvents = [];
-     HTMLMediaElement.prototype.play = function (...args) {
+     const note = (sound, what) => window.__soundEvents.push([Math.round(performance.now()),
+       what, sound.readyState, Math.round(sound.currentTime * 10) / 10, sound.networkState, sound.error?.code ?? 0]);
+     for (const method of ["pause", "load"]) {
+       const own = proto[method];
+       proto[method] = function (...args) {
+         note(this, "call " + method);
+         return own.apply(this, args);
+       };
+     }
+     const time = Object.getOwnPropertyDescriptor(proto, "currentTime");
+     Object.defineProperty(proto, "currentTime", {
+       configurable: true,
+       get: time.get,
+       set(value) {
+         note(this, "call currentTime=" + Math.round(value * 10) / 10);
+         time.set.call(this, value);
+       },
+     });
+     proto.play = function (...args) {
        if (!window.__sounds.includes(this)) {
          window.__sounds.push(this);
-         for (const type of ["play", "pause", "playing", "waiting", "seeking", "seeked", "canplay", "stalled", "error", "ended"])
-           this.addEventListener(type, () => window.__soundEvents.push([Math.round(performance.now()),
-             type, this.readyState, Math.round(this.currentTime * 10) / 10, this.networkState, this.error?.code ?? 0]));
+         for (const type of ["play", "pause", "playing", "waiting", "seeking", "seeked", "canplay", "stalled", "error", "ended", "emptied"])
+           this.addEventListener(type, () => note(this, type));
        }
+       note(this, "call play");
        return play.apply(this, args);
      };
      window.__player = [];
@@ -683,11 +905,21 @@ export async function mediaInTheApp() {
      });`,
   );
   await trackSteps();
+  if (only === "control") {
+    await controlStep();
+    return;
+  }
+  if (only === "player") {
+    await rowPressesStep();
+    await seekStep();
+    return;
+  }
   await playingRowSteps();
+  await rowPressesStep();
   await rowGoneStep();
   await videoSteps();
-  // Last of the player's steps: a seek can leave the card unusable, which
-  // would fail the steps behind it too.
+  // Last of the player's steps: a seek gone wrong leaves the card unusable,
+  // which would fail the steps behind it too.
   await seekStep();
   await secretsStep();
 }

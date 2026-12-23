@@ -157,6 +157,9 @@ if command -v pactl >/dev/null && pactl info >/dev/null 2>&1; then
   SINK_MODULE="$(pactl load-module module-null-sink "sink_name=$SINK")"
   SOUND=(PULSE_SINK="$SINK" PIPEWIRE_NODE="$SINK"
     PULSE_SERVER="unix:${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pulse/native")
+  # Silence into the null sink for the whole run, so that it never stands still
+  # or goes to sleep between the app's sounds.
+  command -v pacat >/dev/null && start silence pacat --device="$SINK" /dev/zero
 fi
 # The app starts unpaired, with folders and a session bus of its own, so the
 # person's own desktop sees nothing of it.
