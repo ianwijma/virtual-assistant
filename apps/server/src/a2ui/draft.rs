@@ -74,8 +74,7 @@ pub struct CardDraft {
     held_messages: usize,
     /// The text broke a bound: nothing more is read.
     refused: Option<String>,
-    /// What the stream said when it rejected the text.
-    stream_mistake: Option<String>,
+    stream_ended: bool,
 }
 
 impl CardDraft {
@@ -98,7 +97,7 @@ impl CardDraft {
             stream,
             held_messages: 0,
             refused: None,
-            stream_mistake: None,
+            stream_ended: false,
         }
     }
 
@@ -158,7 +157,7 @@ impl CardDraft {
             .map(|(at, _)| read_before + at + 1)
             .collect();
         for end in ends {
-            if self.refused.is_some() || self.stream_mistake.is_some() {
+            if self.refused.is_some() || self.stream_ended {
                 return;
             }
             if let Err(mistake) = check_text(&self.catalogues, &self.screen_text[..end]) {
@@ -173,7 +172,8 @@ impl CardDraft {
         }
     }
 
-    /// Count what the compiler returned, or note its mistake.
+    /// Count what the stream returned. When it rejects the text it ends, and
+    /// what is wrong is for [`Self::finish`] to say.
     fn hold(&mut self, parts: Result<Vec<Part>, String>) {
         match parts {
             Ok(parts) => {
@@ -183,7 +183,7 @@ impl CardDraft {
                     }
                 }
             }
-            Err(mistake) => self.stream_mistake = Some(mistake),
+            Err(_) => self.stream_ended = true,
         }
     }
 
@@ -194,27 +194,13 @@ impl CardDraft {
         }
         check_text(&self.catalogues, &self.screen_text).map_err(CardMistake::new)?;
         check_wrapper(&self.screen_text).map_err(CardMistake::new)?;
-        if self.stream_mistake.is_none() {
-            let rest = &self.screen_text[self.fed..];
-            let stream = &mut self.stream;
-            let parts = guarded(|| {
-                let mut parts = stream.push(rest)?;
-                parts.extend(stream.finish()?);
-                Ok(parts)
-            });
-            self.hold(parts);
-        }
-        let compiled = self.compile_whole();
-        if let Some(stream_mistake) = self.stream_mistake.take() {
-            // The compiler's words have a hint, the stream's do not. Only the
-            // stream sees some mistakes, such as a child that is missing.
-            return Err(CardMistake::new(compiled.err().unwrap_or(stream_mistake)));
-        }
         // What the stream gave along the way may hold a component or a value
-        // that a later line replaced. The card is the whole text compiled
-        // once, so that what is checked is exactly what is sent.
-        let message = compiled.map_err(CardMistake::new)?;
+        // that a later line replaced, and it judges a tree that is not finished.
+        // The card is the whole text compiled once, so that what is checked is
+        // exactly what is sent.
+        let message = self.compile_whole().map_err(CardMistake::new)?;
         let (components, data_model) = self.surface(&message).map_err(CardMistake::new)?;
+        self.check_tree(&message).map_err(CardMistake::new)?;
         let checked = check_components(&self.catalogues, &components, &data_model)
             .map_err(CardMistake::new)?;
         Ok(CheckedCard {
@@ -241,6 +227,17 @@ impl CardDraft {
         <[Value; 1]>::try_from(messages)
             .map(|[message]| message)
             .map_err(|_| "A card has one surface of its own.".to_string())
+    }
+
+    /// The shape of the tree: no child missing, no cycle and no component that
+    /// `root` does not lead to.
+    fn check_tree(&self, message: &Value) -> Result<(), String> {
+        let parser = ExpressParser::new(self.catalogues.compiler.clone(), &self.card_id.0);
+        let mut state = parser.new_state();
+        state
+            .apply(std::slice::from_ref(message))
+            .and_then(|_| state.check_topology([self.card_id.0.as_str()]))
+            .map_err(|error| error.to_string())
     }
 
     /// The components and the data of the message that creates the card.
