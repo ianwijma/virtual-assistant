@@ -88,7 +88,25 @@ A device's settings hold:
   light uses the time of day, with hours that can be set. By the hours
   stays a setting.
 - **An Android tablet reads its light sensor** without a permission
-  (verified from documentation).
+  (verified from documentation). Like the iPad's camera meter, it
+  calibrates its steps (day, dusk, night, dark) per tablet, not by fixed
+  lux values. It keeps the lowest and highest light it measured over the
+  last seven days, stored on the device (see the table below), and divides that range into day,
+  dusk, night and dark on a logarithmic scale. The seven-day window
+  rolls, so the steps are recalculated all the time and follow summer and
+  winter time shifts and other changes. Until it has a day of readings it
+  follows the hours.
+- **The room light table** is `room_light_hourly_readings` in the client's
+  device store, with a migration folder of its own. One row is one hour of
+  readings: `reading_hour_start_ms` (primary key, the start of the hour in
+  milliseconds since the epoch), `lowest_lux` and `highest_lux`. The page
+  sends each reading every 30 s (`device_copy.room_light_reading_save`); the
+  device updates the lowest and highest of that hour and deletes rows older
+  than seven days on each save. The page reads the hours
+  (`device_copy.room_light_readings_read`) when it starts, and the save
+  answers with them. A row is kept per hour, not per reading, because the
+  step needs only the lowest and highest light of the week: that is at most
+  169 rows, not 20,000, and it survives a restart.
 - **An iPad cannot read its light sensor** (verified from Apple's
   documentation). It may use the camera as a light meter: it takes a
   photo now and then, and is calibrated by photos through the day so it

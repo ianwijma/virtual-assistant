@@ -12,6 +12,7 @@ pub mod installed_applications;
 pub mod launcher_action_uses;
 pub mod lists;
 mod person_photos;
+pub mod room_light_readings;
 pub mod setting_values;
 pub mod signed_in_device;
 pub mod timers;

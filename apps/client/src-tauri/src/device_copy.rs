@@ -58,9 +58,10 @@ use heem_protocol::device_copy::{
     DeviceCopyReadFailed, DeviceFigurePackage, DeviceFigurePackageRead, DeviceIdentity,
     DeviceIdentityRead, DeviceLayout, DeviceLayoutRead, DeviceListsRead, DeviceNotifications,
     DeviceNotificationsRead, DevicePeople, DevicePeopleRead, DevicePerson, DevicePersonPhoto,
-    DevicePersonPhotoRead, DeviceSettingChange, DeviceSettingResult, DeviceSettingSaveOutcome,
-    DeviceSettingValue, DeviceSettings, DeviceSettingsRead, DeviceSettingsSave,
-    DeviceSettingsSaved, DeviceTimers, DeviceTimersRead, DeviceWallpaper,
+    DevicePersonPhotoRead, DeviceRoomLightReadingSave, DeviceRoomLightReadings,
+    DeviceRoomLightReadingsRead, DeviceSettingChange, DeviceSettingResult,
+    DeviceSettingSaveOutcome, DeviceSettingValue, DeviceSettings, DeviceSettingsRead,
+    DeviceSettingsSave, DeviceSettingsSaved, DeviceTimers, DeviceTimersRead, DeviceWallpaper,
     DeviceWallpaperPictureBytes, DeviceWallpaperPictureRead, DeviceWallpaperRead,
 };
 use heem_protocol::ids::{
@@ -1255,6 +1256,12 @@ impl DeviceCopyHost for DeviceCopy {
                 Err(error) => read_failed(&error),
             };
         }
+        if message.is::<DeviceRoomLightReadingsRead>() {
+            return room_light_answer(&self.store, None);
+        }
+        if let Some(Ok(save)) = message.decode::<DeviceRoomLightReadingSave>() {
+            return room_light_answer(&self.store, Some(save.lux));
+        }
         if message.kind.starts_with("device_copy.timer_") {
             let person = self.person_now();
             if let Some(reply) =
@@ -1480,6 +1487,23 @@ impl DeviceCopy {
             package_hash,
             package_base64,
         }
+    }
+}
+
+/// Keep a room light reading (when given), and answer with the hourly readings.
+fn room_light_answer(store: &DeviceStore, lux: Option<f64>) -> Option<DeviceCopyReply> {
+    let result = store.lock().and_then(|connection| {
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_millis() as i64);
+        if let Some(lux) = lux {
+            crate::storage::room_light_readings::save_room_light_reading(&connection, lux, now_ms)?;
+        }
+        crate::storage::room_light_readings::room_light_readings(&connection, now_ms)
+    });
+    match result {
+        Ok(readings) => DeviceCopyReply::of(&DeviceRoomLightReadings { readings }),
+        Err(error) => read_failed(&error),
     }
 }
 
