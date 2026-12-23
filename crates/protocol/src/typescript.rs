@@ -7,10 +7,11 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    admin, admin_logs, assistants, audio, call, character, clipboard, device_control, device_copy,
-    devices, email, enrolment, favourites, figure, figure_files, glance, health, ids, layouts,
-    lists, models, notifications, people, permission, pinned_areas, reference, rooms, session,
-    setup, signin, speaker, sync, timer_commands, timers, update, vendor_tools, voice, wallpapers,
+    a2ui, admin, admin_logs, assistants, audio, call, character, clipboard, device_control,
+    device_copy, devices, email, enrolment, favourites, feedback, figure, figure_files, glance,
+    health, ids, layouts, lists, media, models, notifications, people, permission, pinned_areas,
+    push_to_talk, reference, rooms, session, setup, signin, speaker, sync, timer_commands, timers,
+    update, vendor_tools, voice, wallpapers,
 };
 
 const HEADER: &str = "\
@@ -67,6 +68,7 @@ pub fn protocol_ts() -> String {
     o.plain::<ids::TimerId>();
     o.plain::<ids::ChangeId>();
     o.plain::<ids::CommandKey>();
+    o.plain::<ids::CardId>();
     o.plain::<ids::Credential>();
     o.plain::<ids::LogId>();
     o.plain::<ids::Seq>();
@@ -156,6 +158,8 @@ pub fn protocol_ts() -> String {
     o.message::<call::StartCall>();
     o.message::<call::MuteCall>();
     o.message::<call::EndCall>();
+    o.plain::<push_to_talk::PushToTalkChange>();
+    o.message::<push_to_talk::PushToTalk>();
     // Speaker.
     o.plain::<speaker::SpeakerChipId>();
     o.message::<speaker::SpeakerRecognised>();
@@ -169,6 +173,9 @@ pub fn protocol_ts() -> String {
     o.message::<enrolment::Done>();
     o.message::<enrolment::EnrolmentRefused>();
     o.message::<enrolment::Delete>();
+    o.plain::<enrolment::VoicePart>();
+    o.plain::<enrolment::VoicePartState>();
+    o.message::<enrolment::EnrolmentState>();
     // Notifications.
     o.plain::<notifications::NotificationId>();
     o.plain::<notifications::DeliveryId>();
@@ -248,7 +255,7 @@ pub fn protocol_ts() -> String {
     o.plain::<admin::ListedModule>();
     o.plain::<admin::ProviderState>();
     o.plain::<admin::ListedProvider>();
-    o.plain::<admin::FeedbackKind>();
+    o.plain::<feedback::FeedbackKind>();
     o.plain::<admin::FeedbackStatus>();
     o.plain::<admin::ListedReport>();
     o.plain::<admin::AdminRefusedReason>();
@@ -423,16 +430,49 @@ pub fn protocol_ts() -> String {
     o.message::<email::EmailMailboxes>();
     o.message::<email::EmailMailboxSet>();
     o.message::<email::EmailMailboxRemove>();
+    o.plain::<email::EmailReference>();
     o.message::<email::EmailLoginCodeGet>();
     o.message::<email::EmailLoginCode>();
     o.plain::<email::EmailDetails>();
     o.message::<email::EmailGet>();
     o.message::<email::EmailEmail>();
+    o.message::<email::EmailSummarise>();
+    o.plain::<email::EmailWordsPurpose>();
+    o.plain::<email::AboutEmail>();
+    o.message::<email::EmailTurnBusy>();
     o.plain::<email::BackgroundModel>();
     o.message::<email::BackgroundModelGet>();
     o.message::<email::BackgroundModelSet>();
     o.message::<email::BackgroundModelClear>();
     o.message::<email::BackgroundModelState>();
+    // Media sources.
+    o.plain::<media::MediaSourceKind>();
+    o.plain::<media::MediaFindKind>();
+    o.plain::<media::MediaSourceSummary>();
+    o.plain::<media::MediaPlayback>();
+    o.plain::<media::MediaItem>();
+    o.plain::<media::MediaAlbum>();
+    o.plain::<media::MediaArtist>();
+    o.message::<media::MediaSourcesList>();
+    o.message::<media::MediaSourcesListed>();
+    o.message::<media::MediaSourceConnect>();
+    o.message::<media::MediaSourceConnected>();
+    o.message::<media::MediaSourceTest>();
+    o.message::<media::MediaSourceTested>();
+    o.message::<media::MediaSourceRemove>();
+    o.message::<media::MediaSourceRemoved>();
+    o.message::<media::MediaFind>();
+    o.message::<media::MediaFound>();
+    o.message::<media::MediaPlay>();
+    o.message::<media::MediaPlayReady>();
+    o.message::<media::MediaBrowseSources>();
+    o.message::<media::MediaBrowseSourcesListed>();
+    o.message::<media::MediaBrowseArtists>();
+    o.message::<media::MediaArtistsListed>();
+    o.message::<media::MediaBrowseAlbums>();
+    o.message::<media::MediaAlbumsListed>();
+    o.message::<media::MediaBrowseAlbumTracks>();
+    o.message::<media::MediaAlbumTracksListed>();
     // Device copy.
     o.message::<device_copy::DeviceIdentityRead>();
     o.message::<device_copy::DeviceIdentity>();
@@ -453,6 +493,9 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DeviceListsRead>();
     o.message::<device_copy::DeviceLists>();
     o.message::<device_copy::DeviceListsChanged>();
+    o.message::<device_copy::DeviceEnrolmentRead>();
+    o.message::<device_copy::DeviceEnrolment>();
+    o.message::<device_copy::DeviceEnrolmentChanged>();
     o.message::<device_copy::DeviceListCreate>();
     o.message::<device_copy::DeviceListRename>();
     o.message::<device_copy::DeviceListKindChange>();
@@ -555,6 +598,14 @@ pub fn protocol_ts() -> String {
     o.message::<models::ModelsList>();
     o.message::<models::ModelsDownload>();
     o.message::<models::ModelsStates>();
+    // Feedback from the apps.
+    o.message::<feedback::FileFeedback>();
+    o.message::<feedback::FeedbackFiled>();
+    // Composed cards.
+    o.message::<a2ui::ComposedCard>();
+    o.message::<a2ui::CardAnswer>();
+    o.plain::<a2ui::CardAnswerOutcome>();
+    o.message::<a2ui::CardAnswerResult>();
     // Add new types here. A message body uses `o.message`, so it also joins `Messages`.
     o.finish()
 }

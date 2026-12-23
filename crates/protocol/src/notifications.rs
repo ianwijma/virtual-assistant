@@ -209,6 +209,10 @@ pub struct Notification {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub list_ref: Option<ListRef>,
+    /// The feedback report it is about. Only an admin's device gets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub feedback_report_key: Option<String>,
 }
 
 /// What a person does with a notification.

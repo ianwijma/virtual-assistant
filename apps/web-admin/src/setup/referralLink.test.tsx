@@ -26,11 +26,21 @@ beforeAll(() => {
     }) as unknown as MediaQueryList;
 });
 
+// The pane asks the server for the models when it opens; this one has none.
+const bridge = {
+  request: async () => ({
+    type: "models.states",
+    id: 1,
+    body: { models: [] },
+  }),
+  on: () => () => {},
+} as unknown as Bridge;
+
 test("the speech pane suggests ElevenLabs as a link", () => {
   render(
     <ReducedMotionProvider reduced={false}>
       <HeemIconProvider>
-        <SpeechPane bridge={{} as Bridge} language="en" onContinue={() => {}} />
+        <SpeechPane bridge={bridge} language="en" onContinue={() => {}} />
       </HeemIconProvider>
     </ReducedMotionProvider>,
   );

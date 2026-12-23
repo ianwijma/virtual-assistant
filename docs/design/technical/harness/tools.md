@@ -67,7 +67,9 @@ Every tool call passes these, whichever backend asks.
    follow-up after a "keep listening" tag is decided otherwise: anyone
    may give it, with the rights of the person who started the
    conversation, see [reply tags](../voice/reply-tags.md).
-3. **Whether the assistant has the module** or the tool server.
+3. **Whether the assistant has the module** or the tool server. A tool of
+   the system itself, such as the one that shows a card, belongs to no
+   module, and every assistant has it. The other checks hold for it too.
 4. **Whether the person may,** by role and by rule.
 5. **The risk,** together with what the turn has already read, decides:
    allow, ask, or refuse. See "Safety in a home" below.

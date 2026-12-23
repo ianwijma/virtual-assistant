@@ -3,6 +3,16 @@
 version = 4
 
 [[package]]
+name = "a2ui-express"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "050f47d5bf9559d9ba79a75e205ef04ae36957f50a081dbe93d7121791c4bc02"
+dependencies = [
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2298,6 +2308,7 @@ dependencies = [
  "heem-core",
  "heem-protocol",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]
@@ -2313,6 +2324,7 @@ dependencies = [
 name = "heem-server"
 version = "0.0.1-rc.3"
 dependencies = [
+ "a2ui-express",
  "async-imap",
  "async-trait",
  "axum",
@@ -2334,6 +2346,7 @@ dependencies = [
  "jiff 0.2.46",
  "lettre",
  "mail-parser",
+ "md-5",
  "mdns-sd",
  "minisign",
  "minisign-verify",
@@ -2379,6 +2392,7 @@ dependencies = [
  "cmake",
  "cpal",
  "futures",
+ "futures-timer",
  "heem-core",
  "heem-echo",
  "heem-protocol",
@@ -2412,6 +2426,7 @@ dependencies = [
 name = "heem-xtask"
 version = "0.0.1-rc.3"
 dependencies = [
+ "cargo_metadata",
  "serde",
  "serde_json",
  "sha2",
@@ -3346,6 +3361,16 @@ checksum = "3f607c237553f086e7043417a51df26b2eb899d3caff94e6a67592ff992fedc7"
 dependencies = [
  "autocfg",
  "rawpointer",
+]
+
+[[package]]
+name = "md-5"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
+dependencies = [
+ "cfg-if",
+ "digest 0.11.3",
 ]
 
 [[package]]
@@ -4649,9 +4674,9 @@ dependencies = [
 
 [[package]]
 name = "rtoolbox"
-version = "0.0.6"
+version = "0.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9a1efe12a1469752d0e6ff5ebec0b6ef4924cc5c4c71046b0ec730040535819d"
+checksum = "7166875aabc88ac462caab8975ae8ff94c01b918f155865ff1f86a654333a7b3"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",

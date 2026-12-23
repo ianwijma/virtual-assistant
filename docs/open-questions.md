@@ -120,22 +120,75 @@ the owner.
    to it; they show as soon as the address is a referral address. With
    the plain address the two pull requests (#565, #566) may be merged.
    (from 3. Later) [licensing] [admin panel]
-6. In the package "Updates and backups": where are the ignored version
-   and the removal period of the database copies kept? (The design says
-   "a version that an admin has ignored is a setting", and the settings
-   catalogue lists neither.)
-   Reading: both are kept in tables of the update package's own
-   (`update_skipped_versions` and `database_copy_removal`), not in the
-   settings catalogue. An admin changes them through the update
-   messages.
-   (from the Updates and backups run) [server]
-7. In the package "Updates and backups": which icon and word does the
-   update notice get in the list of notifications? The design does not
-   say.
-   Reading: the icon of two arrows in a circle (`ArrowsClockwise`) and
-   the word "Update", until the visual design of the notice says
-   otherwise.
-   (from the Updates and backups run) [described screens]
+6. Push-to-talk: what does pressing do while the reply plays? The owner
+   chose "Stops when you speak: the reply plays on until you really say
+   something, then it stops" (decision 1982).
+   Reading: while the key is held, the reply stops for good at the first
+   recognised words, without the 2 seconds of speech of decision 1100,
+   which stay for speech without the key. With a recogniser that gives no
+   text while someone speaks, that is the first short pause or the
+   release. A tap, or a hold with no words, leaves the reply playing to
+   its end. Words said from the press on belong to the request, also
+   those said before the reply stopped. The reply's own sound does not
+   count as words. (from decision 1982) [summoning]
+7. Push-to-talk: what does pressing do while the assistant is still
+   thinking? The owner approved that the new request replaces the one
+   being worked on (decision 1983).
+   Reading: the request being worked on is replaced only once words are
+   said in the hold. A tap while thinking changes nothing.
+   (from decision 1983) [summoning]
+8. Push-to-talk: what does pressing do during a call started with a
+   button (`call.start`)?
+   Reading: the press is ignored, since a call listens without a wake
+   word until End. The call still answers at each pause.
+   (from the review of #613) [summoning]
+
+### Cards an assistant composes
+
+9. An assistant may use all of A2UI's basic catalogue (decision 2046).
+   What then protects against untrusted content?
+   Reading: the rule under "Untrusted content" still holds. Text always
+   shows as plain characters, never as markdown. The server refuses a
+   card with `Image`, `Video`, `AudioPlayer` or `openUrl` as long as
+   content from outside is in the history the model is given, which is
+   normally the rest of the conversation. A new conversation starts
+   clean. Finding music in a media source counts as content from outside
+   too. The media player card and the email card stay allowed: an
+   assistant gives them only an id, never an address. For a YouTube item,
+   Heem itself makes the address of YouTube's player from the video's id.
+   (from decision 2046) [a2ui]
+10. How does "Open in mail" on the desktop use the default mail opener
+    (decision 2050)?
+    Reading: the desktop looks up the system's default handler for mail.
+    An application is asked to open that exact message by its
+    Message-ID, through a `mid:` link; when the handler is a browser, the
+    message is opened in Gmail by a search on its Message-ID. When nothing can open it, one
+    line says so. (from decision 2050) [email]
+11. Where does a sender's address that is too long for its line start
+    (decision 2059)?
+    Reading: at its end, as the domain that counts stands there. An edge
+    where the line goes on is faded. Otherwise a long address could look
+    like that of a bank until it is scrolled. (from decision 2059)
+    [components]
+
+### Updates and backups
+
+12. In the package "Updates and backups": where are the ignored version
+    and the removal period of the database copies kept? (The design says
+    "a version that an admin has ignored is a setting", and the settings
+    catalogue lists neither.)
+    Reading: both are kept in tables of the update package's own
+    (`update_skipped_versions` and `database_copy_removal`), not in the
+    settings catalogue. An admin changes them through the update
+    messages.
+    (from the Updates and backups run) [server]
+13. In the package "Updates and backups": which icon and word does the
+    update notice get in the list of notifications? The design does not
+    say.
+    Reading: the icon of two arrows in a circle (`ArrowsClockwise`) and
+    the word "Update", until the visual design of the notice says
+    otherwise.
+    (from the Updates and backups run) [described screens]
 
 ## 1. Now
 
@@ -380,16 +433,15 @@ product, not a complete study.
 ### Described screens, tokens and the repository
 
 36. Can a model repair a screen well enough from one mistake per round,
-    with no line number on a checking mistake? This is tried with a real
-    model when the cards are built. [a2ui]
-37. Does `@a2ui/react` draw a surface whose components come from two
-    catalogues, the basic one and ours? The crate marks each component
-    with its catalogue. This is tried when the renderer is built. [a2ui]
-38. Do passkeys work with the server's own certificate? They need a secure
+    with no line number on a checking mistake? The cards are built, and
+    were tried with recorded replies only. It is still to be tried with a
+    real model. The table `request_timeline_screens` then gives the
+    number of rounds. [a2ui]
+37. Do passkeys work with the server's own certificate? They need a secure
     page and a domain name in the browser. The owner does not want this
     worked out now. [repository]
-39. What does the renderer cost in time against plain React? This is
-    measured when it is built. [a2ui]
+38. What does the renderer cost in time against plain React? It is built,
+    and this is not measured yet. [a2ui]
 
 ## 6. Visual design
 
@@ -404,7 +456,7 @@ detail.
 
 ### The glass
 
-40. Can the launcher find out how bright the windows behind it are? This
+39. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -418,7 +470,7 @@ detail.
 
 ### Motion and sound
 
-41. How does a sheet close: which duration and which easing? The approved
+40. How does a sheet close: which duration and which easing? The approved
     sheet page says it shrinks back into what opened it, and with reduced
     motion only fades, but gives no duration or easing for closing. The
     motion page lists Slow (420 ms) for a sheet and says sheets end with
@@ -430,7 +482,7 @@ detail.
 
 ### Tokens and components
 
-42. Should a bar over text be more solid where glass cannot be blurred?
+41. Should a bar over text be more solid where glass cannot be blurred?
     Drawn: the usual flat glass, through which the settings under the bar
     show faintly. Note: the tab bar page says without blur the bar is
     "flat, almost solid glass", but its style sets a solid ground. Built
@@ -443,7 +495,7 @@ detail.
 
 ### The clients
 
-43. How does a person reach the settings of the voice page, which has no
+42. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
 
 ### The mockups

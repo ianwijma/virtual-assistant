@@ -1,0 +1,171 @@
+//! The cards that are out on a device, waiting for a person to press a button,
+//! kept in the `composed_cards` table.
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use heem_core::ports::PortError;
+use heem_core::ports::clock::Clock;
+use heem_protocol::ids::{AssistantId, CardId, DeviceId, PersonId};
+use rusqlite::{Connection, OptionalExtension, params};
+
+use super::catalogue::Catalogues;
+use super::draft::CardDraft;
+use crate::db::Database;
+
+/// A card as it is shown. It has no `Debug` form, as it holds the card's text.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ShownCard {
+    pub card_id: CardId,
+    /// The conversation the card was made in.
+    pub conversation_id: String,
+    pub device: DeviceId,
+    pub card_text: String,
+    /// The conversation held content from outside the house.
+    pub from_outside: bool,
+}
+
+/// A card that can be answered. It has no `Debug` form, as its action names are
+/// the card's own text.
+#[derive(Clone, PartialEq, Eq)]
+pub struct OpenCard {
+    pub card_id: CardId,
+    pub assistant: AssistantId,
+    /// No person is a guest.
+    pub person: Option<PersonId>,
+    pub device: DeviceId,
+    pub conversation_id: String,
+    pub from_outside: bool,
+    pub action_names: BTreeSet<String>,
+}
+
+/// Where shown cards are noted.
+pub trait OpenCardStore: Send + Sync {
+    fn note_open(&self, card: &ShownCard) -> Result<(), PortError>;
+    /// The card with this id, when its conversation is of this assistant and
+    /// this person. Nobody else finds it. An answered card is found too.
+    fn open_card(
+        &self,
+        card_id: &CardId,
+        assistant: &AssistantId,
+        person: Option<&PersonId>,
+    ) -> Result<Option<OpenCard>, PortError>;
+    /// Note the entry that holds the card's one answer, in the transaction that
+    /// saves it. False when the card was answered already: the transaction is
+    /// then to be rolled back.
+    fn note_answered(
+        &self,
+        connection: &Connection,
+        card_id: &CardId,
+        entry_number: i64,
+    ) -> rusqlite::Result<bool>;
+    /// A card that never reached its device.
+    fn forget(&self, card_id: &CardId) -> Result<(), PortError>;
+}
+
+pub(super) struct TableOpenCards {
+    database: Database,
+    clock: Arc<dyn Clock>,
+    catalogues: Arc<Catalogues>,
+}
+
+impl TableOpenCards {
+    pub(super) fn new(
+        database: Database,
+        clock: Arc<dyn Clock>,
+        catalogues: Arc<Catalogues>,
+    ) -> Self {
+        Self {
+            database,
+            clock,
+            catalogues,
+        }
+    }
+}
+
+impl OpenCardStore for TableOpenCards {
+    fn note_open(&self, card: &ShownCard) -> Result<(), PortError> {
+        let shown_at = self.clock.now().0;
+        self.database.with(|connection| {
+            connection.execute(
+                "INSERT INTO composed_cards
+                    (card_id, conversation_id, device_id, card_text, from_outside, shown_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    card.card_id.0,
+                    card.conversation_id,
+                    card.device.0,
+                    card.card_text,
+                    card.from_outside,
+                    shown_at,
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    fn open_card(
+        &self,
+        card_id: &CardId,
+        assistant: &AssistantId,
+        person: Option<&PersonId>,
+    ) -> Result<Option<OpenCard>, PortError> {
+        let found: Option<(String, String, String, bool)> = self.database.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT cards.conversation_id, cards.device_id, cards.card_text,
+                            cards.from_outside
+                     FROM composed_cards AS cards
+                     JOIN conversations
+                       ON conversations.conversation_id = cards.conversation_id
+                     WHERE cards.card_id = ?1 AND conversations.assistant_id = ?2
+                       AND conversations.person_id IS ?3",
+                    params![card_id.0, assistant.0, person.map(|person| &person.0)],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                )
+                .optional()
+        })?;
+        let Some((conversation_id, device, card_text, from_outside)) = found else {
+            return Ok(None);
+        };
+        // Its actions are known by compiling its text again.
+        let mut draft = CardDraft::with_card_id(self.catalogues.clone(), card_id.clone());
+        draft.push_text(&card_text);
+        let Ok(checked) = draft.finish() else {
+            return Ok(None);
+        };
+        Ok(Some(OpenCard {
+            card_id: card_id.clone(),
+            assistant: assistant.clone(),
+            person: person.cloned(),
+            device: DeviceId(device),
+            conversation_id,
+            from_outside,
+            action_names: checked.action_names,
+        }))
+    }
+
+    fn note_answered(
+        &self,
+        connection: &Connection,
+        card_id: &CardId,
+        entry_number: i64,
+    ) -> rusqlite::Result<bool> {
+        let noted = connection.execute(
+            "UPDATE composed_cards SET answer_entry_number = ?2
+             WHERE card_id = ?1 AND answer_entry_number IS NULL",
+            params![card_id.0, entry_number],
+        )?;
+        Ok(noted == 1)
+    }
+
+    fn forget(&self, card_id: &CardId) -> Result<(), PortError> {
+        self.database.with(|connection| {
+            connection.execute(
+                "DELETE FROM composed_cards WHERE card_id = ?1",
+                [&card_id.0],
+            )?;
+            Ok(())
+        })
+    }
+}

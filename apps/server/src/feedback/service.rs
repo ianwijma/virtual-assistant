@@ -10,7 +10,7 @@ use heem_core::settings::{FEEDBACK_REPOSITORY, SettingOwner};
 use heem_modules::feedback::{FeedbackFiler, FiledReport, ReportKey, ReportKind};
 
 use super::github::IssueTracker;
-use super::preview::{IssuePreview, build_preview};
+use super::preview::{DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview};
 use super::store::{
     AttachmentContent, NewReport, ReportStatus, ReportSummary, SentIssue, SqliteFeedbackStore,
     StoredReport,
@@ -31,15 +31,47 @@ pub trait ReportAttachments: Send + Sync {
     fn recent_logs(&self, actor: &Actor) -> Vec<String>;
 }
 
+/// How many of an app's own log lines a report keeps: the last ones.
+pub const APP_LOG_LINES_KEPT: usize = 200;
+
+/// The most characters of a title made from the person's words.
+const TITLE_CHARS_MAX: usize = 80;
+
+/// The most characters kept of the person's words.
+const WORDS_CHARS_MAX: usize = 4_000;
+
+/// The most characters kept of one log line sent by an app.
+const LOG_LINE_CHARS_MAX: usize = 180;
+
+/// The most characters kept of the app version, the platform and the device type.
+const FACT_CHARS_MAX: usize = 100;
+
+/// A report an app sent, before it is stored.
+pub struct AppReport {
+    /// A bug report or a suggestion.
+    pub kind: ReportKind,
+    /// What the person wrote.
+    pub words: String,
+    /// The version of the app.
+    pub app_version: String,
+    /// For example `linux`, `android`.
+    pub platform: String,
+    /// For example `Phone`, `Desktop`.
+    pub device_type: String,
+    /// The app's own recent log lines, oldest first.
+    pub app_log_lines: Vec<String>,
+}
+
 /// Tells the admins that a report waits for them.
 pub trait ReportNotifier: Send + Sync {
-    /// Post a notification for the household. It reaches every admin.
-    fn report_filed(&self, title: &str, body: &str);
+    /// Post a notification for the household about the report. It reaches
+    /// every admin.
+    fn report_filed(&self, title: &str, body: &str, report_key: &str);
 }
 
 impl ReportNotifier for NotificationService {
-    fn report_filed(&self, title: &str, body: &str) {
-        self.post_to_household("Feedback", title, body);
+    fn report_filed(&self, title: &str, body: &str, report_key: &str) {
+        self.post_feedback_report(title, body, report_key);
     }
 }
 
@@ -52,6 +84,8 @@ pub enum FeedbackError {
     NotAnAdmin,
     /// The report is already sent, or is being sent.
     AlreadySent,
+    /// The report has no words.
+    NoWords,
     /// The report changed after the preview was looked at.
     ReportChanged,
     /// The admin has not stored a GitHub token.
@@ -68,6 +102,7 @@ impl fmt::Display for FeedbackError {
             Self::NotFound => write!(f, "there is no such report"),
             Self::NotAnAdmin => write!(f, "only an admin may do this"),
             Self::AlreadySent => write!(f, "the report is already sent"),
+            Self::NoWords => write!(f, "the report has no words"),
             Self::ReportChanged => write!(f, "the report changed; look at the preview again"),
             Self::NoGitHubToken => write!(f, "the admin has no GitHub token"),
             Self::Tracker(error) => write!(f, "the issue was not created: {error}"),
@@ -293,26 +328,86 @@ fn admin_person(actor: &Actor) -> Result<String, FeedbackError> {
 #[async_trait::async_trait]
 impl FeedbackFiler for FeedbackService {
     async fn file(&self, actor: &Actor, report: FiledReport) -> Result<ReportKey, PortError> {
+        let facts = self.attachments.facts(actor);
+        self.keep_and_announce(
+            actor,
+            report.kind,
+            &report.title,
+            &report.words,
+            facts,
+            Vec::new(),
+        )
+    }
+}
+
+impl FeedbackService {
+    /// File a report a device sent: its words and facts, its own log lines and the
+    /// server's. Anyone with a session may file one.
+    pub fn file_from_app(
+        &self,
+        actor: &Actor,
+        report: AppReport,
+    ) -> Result<ReportKey, FeedbackError> {
+        let words = cut_chars(report.words.trim(), WORDS_CHARS_MAX);
+        if words.trim().is_empty() {
+            return Err(FeedbackError::NoWords);
+        }
+        let title = title_from_words(&words);
+        let facts = vec![
+            (
+                "App version".to_string(),
+                cut_chars(&report.app_version, FACT_CHARS_MAX),
+            ),
+            (
+                "Platform".to_string(),
+                cut_chars(&report.platform, FACT_CHARS_MAX),
+            ),
+            (
+                DEVICE_TYPE_FACT_LABEL.to_string(),
+                cut_chars(&report.device_type, FACT_CHARS_MAX),
+            ),
+        ];
+        let skipped = report
+            .app_log_lines
+            .len()
+            .saturating_sub(APP_LOG_LINES_KEPT);
+        let app_log_lines = report
+            .app_log_lines
+            .into_iter()
+            .skip(skipped)
+            .map(|line| format!("[app] {}", cut_chars(&line, LOG_LINE_CHARS_MAX)))
+            .collect();
+        self.keep_and_announce(actor, report.kind, &title, &words, facts, app_log_lines)
+            .map_err(FeedbackError::Store)
+    }
+
+    /// Store a report with its facts and log lines, and tell the admins. The server's own
+    /// log lines follow the given ones, each marked `[server]`.
+    fn keep_and_announce(
+        &self,
+        actor: &Actor,
+        kind: ReportKind,
+        title: &str,
+        words: &str,
+        facts: Vec<(String, String)>,
+        log_lines: Vec<String>,
+    ) -> Result<ReportKey, PortError> {
         let report_key = new_id();
         let name = self.display_name(actor);
-        let mut attachments: Vec<AttachmentContent> = self
-            .attachments
-            .facts(actor)
+        let mut attachments: Vec<AttachmentContent> = facts
             .into_iter()
             .map(|(label, value)| AttachmentContent::Fact { label, value })
             .collect();
-        attachments.extend(
-            self.attachments
-                .recent_logs(actor)
-                .into_iter()
-                .map(AttachmentContent::LogLine),
-        );
+        attachments.extend(log_lines.into_iter().map(AttachmentContent::LogLine));
+        attachments.extend(self.attachments.recent_logs(actor).into_iter().map(|line| {
+            AttachmentContent::LogLine(format!("[server] {}", cut_chars(&line, LOG_LINE_CHARS_MAX)))
+        }));
         self.store.insert(
             &NewReport {
                 report_key: &report_key,
-                kind: report.kind,
-                title: &report.title,
-                words: &report.words,
+                kind,
+                title,
+                words,
                 filed_by_person_key: actor.person.as_ref().map(|person| person.0.as_str()),
                 filed_by_name: &name,
                 filed_from_device_key: &actor.device.0,
@@ -320,11 +415,47 @@ impl FeedbackFiler for FeedbackService {
             },
             &attachments,
         )?;
-        let heading = match report.kind {
+        let heading = match kind {
             ReportKind::BugReport => format!("Bug report from {name}"),
             ReportKind::Suggestion => format!("Suggestion from {name}"),
         };
-        self.notifier.report_filed(&heading, &report.title);
+        self.notifier.report_filed(&heading, title, &report_key);
         Ok(ReportKey(report_key))
+    }
+}
+
+/// The first non-empty line of the words, cut to [`TITLE_CHARS_MAX`] characters.
+fn title_from_words(words: &str) -> String {
+    let line = words
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default();
+    if line.chars().count() <= TITLE_CHARS_MAX {
+        return line.to_string();
+    }
+    let kept: String = line.chars().take(TITLE_CHARS_MAX - 1).collect();
+    format!("{kept}…")
+}
+
+/// The first `max` characters of `text`; never splits a character.
+fn cut_chars(text: &str, max: usize) -> String {
+    match text.char_indices().nth(max) {
+        Some((cut, _)) => text[..cut].to_string(),
+        None => text.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod cutting_tests {
+    use super::{TITLE_CHARS_MAX, cut_chars, title_from_words};
+
+    #[test]
+    fn cuts_count_characters_and_keep_short_text() {
+        assert_eq!(cut_chars("héllo wörld", 5), "héllo");
+        assert_eq!(cut_chars("short", 5), "short");
+        let title = title_from_words(&"é".repeat(200));
+        assert_eq!(title.chars().count(), TITLE_CHARS_MAX);
+        assert!(title.ends_with('…'));
     }
 }

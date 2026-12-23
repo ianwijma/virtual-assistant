@@ -1,10 +1,14 @@
 //! The device store: SQLite on the device, behind the core's typed stores.
 //! Each store keeps its state in a table of its own, so the outbox, the read
 //! positions, the saved events, the sign-in and the last page survive a restart.
+pub mod chosen_microphones;
 pub mod clipboard;
+mod closed_cards;
+mod closed_wake_word_cards;
 mod delivered_notifications;
 mod figure_packages;
 mod held_screen_layouts;
+pub mod installed_applications;
 pub mod launcher_action_uses;
 pub mod lists;
 mod person_photos;

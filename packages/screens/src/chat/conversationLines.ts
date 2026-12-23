@@ -1,5 +1,7 @@
 import type { VoiceText } from "@heem/bridge";
 import type { ConversationEntry } from "@heem/ui";
+import type { ReactNode } from "react";
+import type { ConversationCard } from "./conversationCards";
 
 /** One line of the thread as it grows from `voice.text` messages. */
 export type ConversationLine = {
@@ -11,18 +13,21 @@ export type ConversationLine = {
   done: boolean;
 };
 
-/** The lines kept, with the assistant whose conversation they are. */
-export type AssistantLines = {
+/** The lines and cards kept, with the assistant whose conversation they are. */
+export type AssistantConversation = {
   assistantId: string;
   lines: ConversationLine[];
+  cards: ConversationCard[];
 };
 
-/** The lines of this assistant's conversation: empty after a switch. */
-export function linesOf(
-  kept: AssistantLines,
+/** This assistant's conversation: empty after a switch. */
+export function conversationOf(
+  kept: AssistantConversation,
   assistantId: string,
-): ConversationLine[] {
-  return kept.assistantId === assistantId ? kept.lines : [];
+): AssistantConversation {
+  return kept.assistantId === assistantId
+    ? kept
+    : { assistantId, lines: [], cards: [] };
 }
 
 /**
@@ -60,14 +65,35 @@ export function applyVoiceText(
   ];
 }
 
-/** One message entry per line, in order. */
+/**
+ * One message entry per line, in order, and each card after the lines that
+ * were there when it came.
+ */
 export function conversationEntries(
   lines: ConversationLine[],
+  cards: ConversationCard[] = [],
+  drawCard: (card: ConversationCard) => ReactNode = () => null,
 ): ConversationEntry[] {
-  return lines.map((entry) => ({
-    kind: "message",
-    id: `line-${entry.conversation}-${entry.line}`,
-    side: entry.side,
-    text: entry.text,
-  }));
+  const cardsAfter = (count: number) =>
+    cards
+      .filter((card) => card.linesBefore === count)
+      .map(
+        (card): ConversationEntry => ({
+          kind: "card",
+          id: `card-${card.composed.card_id}`,
+          card: drawCard(card),
+        }),
+      );
+  return [
+    ...cardsAfter(0),
+    ...lines.flatMap((entry, index): ConversationEntry[] => [
+      {
+        kind: "message",
+        id: `line-${entry.conversation}-${entry.line}`,
+        side: entry.side,
+        text: entry.text,
+      },
+      ...cardsAfter(index + 1),
+    ]),
+  ];
 }

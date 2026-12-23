@@ -5,16 +5,22 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import java.util.concurrent.Executors
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import app.heem.client.R
 import uniffi.heem_bridge.VoiceListener
+import uniffi.heem_bridge.voiceAlertSettings
 import uniffi.heem_bridge.voiceDeliveryWritten
+import uniffi.heem_bridge.voiceEnrolmentFailed
 import uniffi.heem_bridge.voiceListen
 import uniffi.heem_bridge.voiceNotificationShown
 import uniffi.heem_bridge.voiceReceiptsAgain
@@ -25,7 +31,10 @@ import uniffi.heem_bridge.voiceReceiptsAgain
 // not. The application class calls `install` once, at app start.
 object VoiceNotifications {
   const val CHANNEL_VOICE = "voice"
-  private const val CHANNEL_NOTIFICATIONS = "notifications"
+  // The channel before our own sound. Its settings cannot be changed once it
+  // is made, so it is replaced by CHANNEL_NOTIFICATIONS_SOUND and deleted.
+  private const val CHANNEL_NOTIFICATIONS_OLD = "notifications"
+  private const val CHANNEL_NOTIFICATIONS_SOUND = "notifications_sound"
   private const val CHANNEL_NOTIFICATIONS_SILENT = "notifications_silent"
   private const val ARRIVAL_SILENT = "silent"
   private const val PREFERENCES = "notifications"
@@ -38,6 +47,63 @@ object VoiceNotifications {
   private const val TAG = "HeemNotifications"
 
   private val mainHandler = Handler(Looper.getMainLooper())
+
+  // The enrolment recorder's microphone state, applied on the main thread only.
+  // Rust numbers each change with its capture generation; the highest applied
+  // so far wins and older ones that arrive late are ignored.
+  private var appliedGeneration = 0uL
+  // The generation of the run that wants the microphone, 0 for none. Main
+  // thread only.
+  private var wantedRun = 0uL
+  // The voice service was started for a run (not for listening), so the end
+  // of the run stops it again. Main thread only.
+  private var ownsService = false
+
+  // Whether a conversation runs, while the voice service runs. Start and stop
+  // are called by the service, state changes on the relay's read task.
+  private val conversation = ConversationTracker()
+
+  // Main thread. A service ended that served run `run`, but its recorder was
+  // never made for it: when the run still wants the microphone, capture for
+  // it again instead of failing it.
+  fun captureAgain(application: Context, run: ULong) {
+    if (run == wantedRun) serveRun(application, run)
+  }
+
+  // Main thread. Bring the service in line with the newest state Rust told.
+  private fun applyMicrophoneWanted(application: Context, generation: ULong, wanted: Boolean) {
+    if (generation <= appliedGeneration) return
+    appliedGeneration = generation
+    wantedRun = if (wanted) generation else 0uL
+    if (!wanted) {
+      if (ownsService) {
+        ownsService = false
+        VoiceService.stopForEnrolment(application)
+      }
+      return
+    }
+    serveRun(application, generation)
+  }
+
+  // Main thread. A service that runs (or is starting) and is not being
+  // stopped serves the run, whoever started it; otherwise one is started.
+  private fun serveRun(application: Context, run: ULong) {
+    if (VoiceService.serve(run)) return
+    ownsService = false
+    if (ActivityCompat.checkSelfPermission(application, Manifest.permission.RECORD_AUDIO) !=
+      PackageManager.PERMISSION_GRANTED
+    ) {
+      voiceEnrolmentFailed(run, "microphone_not_allowed")
+      return
+    }
+    try {
+      VoiceService.start(application, run)
+      ownsService = true
+    } catch (error: RuntimeException) {
+      Log.e(TAG, "could not start the voice service for the enrolment", error)
+      voiceEnrolmentFailed(run, "microphone_not_found")
+    }
+  }
 
   fun install(context: Context) {
     val application = context.applicationContext
@@ -52,16 +118,39 @@ object VoiceNotifications {
         CHANNEL_NOTIFICATIONS_SILENT,
         "Notifications (silent)",
         NotificationManager.IMPORTANCE_LOW,
-      )
+      ).apply { enableVibration(false) }
     )
-    manager.createNotificationChannel(
-      NotificationChannel(
-        CHANNEL_NOTIFICATIONS,
-        "Notifications",
-        NotificationManager.IMPORTANCE_DEFAULT,
-      )
-    )
+    createSoundChannel(application, manager)
     voiceListen(listener(application))
+  }
+
+  // The channel that plays our own sound, made once. It has vibration off:
+  // the app vibrates by itself, by the setting. The old channel is deleted. A
+  // person who blocked the old one keeps that choice: the new channel is made
+  // blocked too (they can switch it on again in the system settings). The
+  // other things a person changed on the old channel (importance, sound) are
+  // not carried over: that was the point of the new channel.
+  private fun createSoundChannel(application: Context, manager: NotificationManager) {
+    val old = manager.getNotificationChannel(CHANNEL_NOTIFICATIONS_OLD)
+    val blockedBefore = old?.importance == NotificationManager.IMPORTANCE_NONE
+    if (old != null) manager.deleteNotificationChannel(CHANNEL_NOTIFICATIONS_OLD)
+    // Importance is only read from a channel made now: one that exists stays.
+    val importance =
+      if (blockedBefore && manager.getNotificationChannel(CHANNEL_NOTIFICATIONS_SOUND) == null) {
+        NotificationManager.IMPORTANCE_NONE
+      } else {
+        NotificationManager.IMPORTANCE_DEFAULT
+      }
+    val channel = NotificationChannel(CHANNEL_NOTIFICATIONS_SOUND, "Notifications", importance)
+    channel.setSound(
+      Uri.parse("android.resource://${application.packageName}/${R.raw.notification}"),
+      AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build(),
+    )
+    channel.enableVibration(false)
+    manager.createNotificationChannel(channel)
   }
 
   // Called on the relay's read task: only forward or post, never block.
@@ -72,15 +161,27 @@ object VoiceNotifications {
 
     override fun speechStateChanged(state: String) {
       VoiceService.active?.speechState(state)
+      conversationMoment(application, state)
     }
 
     override fun voiceSessionEnded() {
+      conversation.reset()
       VoiceService.active?.sessionEnded()
+    }
+
+    // A run of the enrolment recorder started (`wanted`) or ended. The calls
+    // may cross between threads: all are applied on the main thread, newest
+    // generation wins, so a late start of an ended run starts nothing.
+    override fun enrolmentMicrophoneWanted(generation: ULong, wanted: Boolean) {
+      mainHandler.post { applyMicrophoneWanted(application, generation, wanted) }
     }
 
     override fun connectionChanged(connected: Boolean) {
       VoiceService.connectionChanged(connected)
-      if (!connected) return
+      if (!connected) {
+        conversation.reset()
+        return
+      }
       // A confirmation lost with the connection never comes by itself: the
       // receipts of what is still kept go again, and the server answers them.
       // Only of what the app's own list wrote: one shown but not written stays
@@ -98,24 +199,21 @@ object VoiceNotifications {
       body: String,
       arrival: String,
     ) {
-      mainHandler.post {
-        // The server sends a delivery again until it is confirmed: one posted
-        // before, also before a restart or still in the shade, is only
-        // confirmed again.
-        val posted = wasShown(application, deliveryId) || isPosted(application, deliveryId)
-        if (!posted && !notify(application, notificationId, deliveryId, title, body, arrival)) {
-          // The person switched notifications or this channel off: received,
-          // not shown. It stays in the app's list and is not sent again. The
-          // bridge sends no receipt for one the app's list could not take:
-          // the server sends it again, and the list takes it then.
-          Log.i(TAG, "notifications are off: a delivery is confirmed without an alert")
-          voiceNotificationShown(deliveryId)
-          return@post
-        }
-        // Written before the receipt is sent, so a restart never shows it
-        // twice. Not written, the server sends it again and the shade has it.
-        if (remember(application, KEY_SHOWN, deliveryId)) {
-          confirmWritten(application, deliveryId)
+      // Read now, on the relay's task, in order with the state changes: later
+      // on the main thread the conversation may have moved on.
+      val inConversation = conversation.inConversation()
+      // The settings are read at this moment, off the relay's task and the main
+      // thread (the database may be busy), then the post is made on the main
+      // thread. The executor keeps the order of what came.
+      inOrder {
+        val alerts = voiceAlertSettings()
+        val otherSounds = alerts.otherSounds
+        val vibration = alerts.vibration
+        mainHandler.post {
+          showOnMain(
+            application, notificationId, deliveryId, title, body, arrival,
+            otherSounds, vibration, inConversation,
+          )
         }
       }
     }
@@ -126,40 +224,136 @@ object VoiceNotifications {
       title: String,
       body: String,
     ) {
-      mainHandler.post {
-        // A change never alerts, also when it is sent again: it only updates
-        // a notification that is still posted, on the silent channel, and it
-        // keeps the delivery id of the post. One that is not posted stays
-        // away. With notifications off it is confirmed all the same.
-        // Explicitly silent, on the channel of the post, also when the person
-        // made the silent channel alert in the system settings.
-        val posted = postedNotification(application, notificationId)
-        if (posted != null) {
-          val postedDelivery = posted.notification.extras.getString(EXTRA_DELIVERY_ID) ?: ""
-          val channel = posted.notification.channelId ?: CHANNEL_NOTIFICATIONS_SILENT
-          post(application, notificationId, postedDelivery, title, body, channel, silent = true)
-        }
-        voiceNotificationShown(deliveryId)
-      }
+      inOrder { mainHandler.post { changeOnMain(application, notificationId, deliveryId, title, body) } }
     }
 
     // A notification deleted, or settled here or on another device: its system
     // notification comes down.
     override fun removeNotification(notificationId: String, deliveryId: String) {
-      mainHandler.post {
-        // Also when it was never posted: confirmed, the server stops sending it.
-        NotificationManagerCompat.from(application).cancel(notificationId, SYSTEM_NOTIFICATION_ID)
-        voiceNotificationShown(deliveryId)
+      inOrder {
+        mainHandler.post {
+          // Also when it was never posted: confirmed, the server stops sending it.
+          NotificationManagerCompat.from(application).cancel(notificationId, SYSTEM_NOTIFICATION_ID)
+          voiceNotificationShown(deliveryId)
+        }
       }
     }
 
     // The server saved these receipts and never sends them again: they are
     // forgotten. On the main thread, after the posts that came before.
     override fun deliveriesConfirmed(deliveryIds: List<String>) {
-      mainHandler.post {
-        forget(application, KEY_SHOWN, deliveryIds)
-        forget(application, KEY_WRITTEN, deliveryIds)
+      inOrder {
+        mainHandler.post {
+          forget(application, KEY_SHOWN, deliveryIds)
+          forget(application, KEY_WRITTEN, deliveryIds)
+        }
       }
+    }
+  }
+
+  // One background thread for what reads the settings: everything that reaches
+  // the main thread goes through it, so the order of what came is kept.
+  private val executor = Executors.newSingleThreadExecutor { Thread(it, "heem-alerts") }
+
+  private fun inOrder(block: () -> Unit) {
+    executor.execute {
+      try {
+        block()
+      } catch (error: RuntimeException) {
+        Log.e(TAG, "a notification step failed", error)
+      }
+    }
+  }
+
+  // Main thread.
+  private fun showOnMain(
+    application: Context,
+    notificationId: String,
+    deliveryId: String,
+    title: String,
+    body: String,
+    arrival: String,
+    otherSounds: Boolean,
+    vibration: String?,
+    inConversation: Boolean,
+  ) {
+    // The server sends a delivery again until it is confirmed: one posted
+    // before, also before a restart or still in the shade, is only
+    // confirmed again.
+    val posted = wasShown(application, deliveryId) || isPosted(application, deliveryId)
+    if (!posted) {
+      val where = notify(application, notificationId, deliveryId, title, body, arrival, otherSounds)
+      if (where == null) {
+        // The person switched notifications or this channel off: received,
+        // not shown. It stays in the app's list and is not sent again. The
+        // bridge sends no receipt for one the app's list could not take:
+        // the server sends it again, and the list takes it then.
+        Log.i(TAG, "notifications are off: a delivery is confirmed without an alert")
+        voiceNotificationShown(deliveryId)
+        return
+      }
+      // Really posted for the first time, and not silent: the one place a
+      // notification vibrates by hand. When the person made the channel
+      // vibrate in Android's settings, and the post is not silent, Android
+      // vibrates: not twice, and not against their choice of channel.
+      val androidVibrates = !where.silent && channelVibrates(application, where.channel)
+      if (arrival != ARRIVAL_SILENT && !androidVibrates &&
+        Vibration.shouldVibrate(vibration, VibrationMoment.NOTIFICATION, inConversation)
+      ) {
+        Vibration.vibrate(application, VibrationMoment.NOTIFICATION)
+      }
+    }
+    // Written before the receipt is sent, so a restart never shows it
+    // twice. Not written, the server sends it again and the shade has it.
+    if (remember(application, KEY_SHOWN, deliveryId)) {
+      confirmWritten(application, deliveryId)
+    }
+  }
+
+  // Main thread. A change never alerts, also when it is sent again: it only
+  // updates a notification that is still posted, on the silent channel, and it
+  // keeps the delivery id of the post. One that is not posted stays away. With
+  // notifications off it is confirmed all the same. Explicitly silent, on the
+  // channel of the post, also when the person made the silent channel alert in
+  // the system settings.
+  private fun changeOnMain(
+    application: Context,
+    notificationId: String,
+    deliveryId: String,
+    title: String,
+    body: String,
+  ) {
+    val posted = postedNotification(application, notificationId)
+    if (posted != null) {
+      val postedDelivery = posted.notification.extras.getString(EXTRA_DELIVERY_ID) ?: ""
+      val channel = posted.notification.channelId ?: CHANNEL_NOTIFICATIONS_SILENT
+      post(application, notificationId, postedDelivery, title, body, channel, silent = true)
+    }
+    voiceNotificationShown(deliveryId)
+  }
+
+  // The voice service started: a conversation counts from idle.
+  fun serviceStarted() = conversation.start()
+
+  // The voice service was torn down while the connection may stay up: no
+  // conversation holds, and a late state change is ignored.
+  fun serviceStopped() = conversation.stop()
+
+  // The assistant's state changed. Only idle to listening is the moment an
+  // assistant starts to listen: in a call the state returns to listening after
+  // every answer. Called on the relay's read task: nothing here blocks. The
+  // tracker only counts while the voice service runs: a conversation that the
+  // phone does not take part in gives no tone and no buzz.
+  private fun conversationMoment(application: Context, state: String) {
+    if (!conversation.changed(state)) return
+    // The edge is decided here, in order; the settings are read when the sound
+    // is due, on the background thread, which keeps the order of the sounds.
+    inOrder {
+      val alerts = voiceAlertSettings()
+      if (Vibration.shouldVibrate(alerts.vibration, VibrationMoment.LISTENING, true)) {
+        Vibration.vibrate(application, VibrationMoment.LISTENING)
+      }
+      if (alerts.conversationSounds) ListeningTone.play(application)
     }
   }
 
@@ -222,8 +416,8 @@ object VoiceNotifications {
 
   // Silent notifications arrive quietly; one with a sound or spoken aloud arrives
   // audibly. Who speaks a spoken one is decision 1519: the phone only shows it.
-  // Returns whether it was posted: not when the person switched notifications,
-  // or this channel, off.
+  // Returns where it was posted, or null when it was not: the person switched
+  // notifications, or this channel, off.
   private fun notify(
     context: Context,
     notificationId: String,
@@ -231,10 +425,24 @@ object VoiceNotifications {
     title: String,
     body: String,
     arrival: String,
-  ): Boolean {
-    val channel = if (arrival == ARRIVAL_SILENT) CHANNEL_NOTIFICATIONS_SILENT else CHANNEL_NOTIFICATIONS
-    return post(context, notificationId, deliveryId, title, body, channel)
+    otherSounds: Boolean,
+  ): Posted? {
+    // Sounds off in this device's settings: the silent channel, for all. Such
+    // a notification is also posted silent, so a silent channel the person
+    // made alert in the system settings cannot sound (or vibrate) for it.
+    val quiet = arrival == ARRIVAL_SILENT || !otherSounds
+    val channel = if (quiet) CHANNEL_NOTIFICATIONS_SILENT else CHANNEL_NOTIFICATIONS_SOUND
+    if (!post(context, notificationId, deliveryId, title, body, channel, silent = quiet)) return null
+    return Posted(channel, quiet)
   }
+
+  // Where a notification was posted, and whether it was posted silent.
+  private class Posted(val channel: String, val silent: Boolean)
+
+  // Whether the channel, as the person has it now, vibrates by itself.
+  private fun channelVibrates(context: Context, channel: String): Boolean =
+    context.getSystemService(NotificationManager::class.java)
+      .getNotificationChannel(channel)?.shouldVibrate() == true
 
   // Posts or replaces the system notification. Returns whether it was posted:
   // not when the person switched notifications, or this channel, off.

@@ -95,6 +95,7 @@ async fn run() {
     // whole emails included: those lines are never written, at any level.
     tracing_subscriber::registry()
         .with(tracing_subscriber::fmt::layer())
+        .with(heem_server::feedback::server_log_layer())
         .with(
             Targets::new()
                 .with_default(LevelFilter::INFO)

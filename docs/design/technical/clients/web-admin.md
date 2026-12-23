@@ -322,8 +322,8 @@ a person said.
 - **The page of one request** shows each step as a bar, placed where it fell
   in time. Each step is recorded with its start and its end, so that steps
   that run at the same time overlap.
-- **A screen that an assistant composed** is recorded in it. See
-  [A2UI](../a2ui.md).
+- **A screen that an assistant composed** is recorded in it, one row per
+  card and no card text. See [A2UI](../a2ui.md).
 - **Clicking a row of the Requests log opens the page of that request,**
   with its bars. It is part of "Admin pages: logs".
 - **The Audit log has no "Kind of thing" filter chip** until the backend
@@ -451,8 +451,26 @@ Moonshine and the Piper voice `ljspeech`. On Continue it sends
 `setup.speech` with `speech_to_text_provider` and
 `text_to_speech_provider`, each `local` (see
 [settings](../server/settings.md)),
-voice `ljspeech` (decision 722), and the language chosen on the welcome
-step.
+the voice id `en_US-ljspeech-medium`, which is the voice's file name, and
+the language chosen on the welcome step. `ljspeech` (decision 722) is the
+voice's short name: people see the voice as `ljspeech`, also once it is
+installed, and `en_US-ljspeech-medium` is only its id.
+
+The speech step lists each model it downloads in one row: its name, its
+licence, "by <publisher>" with a link, its size and its progress. The
+download starts on Continue, and the step waits, with progress shown,
+until it is done. When it fails or there is no network, the step shows
+an error with Retry and "Skip for now". Set-up can then finish, and the
+Speech page offers the download later: a download control in the rows
+of the voice selector, and a "Missing" chip with Download on speech to
+text. Either Download on the Speech page downloads every model that is
+missing, as in the set-up. The models, where they come from and how
+they are checked are in
+[licensing and hardware](../licensing-and-hardware.md#models-and-notices).
+
+The side bar has an "About" entry. It opens the Licences screen, which
+lists the same licences as the client does (see
+[licensing and hardware](../licensing-and-hardware.md#models-and-notices)).
 
 ## How it is built
 
