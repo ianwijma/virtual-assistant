@@ -9,14 +9,20 @@
 //! installed or not installed from the table, and a sign-in has to be started
 //! again. The tool keeps its own credential in its own home folder, which the
 //! server never reads.
+//!
+//! An assistant whose provider is one of the tools has its turns run by
+//! [`turns::ServerVendorTurns`], which keeps each conversation's vendor session
+//! in the table `vendor_conversation_sessions`.
 
 pub mod install;
 pub mod releases;
+pub mod sessions;
 pub mod sign_in;
 pub mod store;
 #[cfg(test)]
 mod tests;
 pub mod tool_server;
+pub mod turns;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU8, Ordering};

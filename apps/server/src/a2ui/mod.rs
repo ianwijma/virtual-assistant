@@ -33,6 +33,7 @@ use serde_json::json;
 pub use answer::answer_text;
 pub use draft::{CardDraft, CardMistake, CheckedCard};
 pub use open_cards::{OpenCard, OpenCardStore, ShownCard};
+pub(crate) use show_tool::SHOW_TOOL;
 
 use crate::connection::Registry;
 use crate::conversation::{ToolInputWatcher, WatchedTurn};
@@ -335,6 +336,14 @@ impl ToolInputWatcher for CardService {
     fn turn_read_outside(&self, turn_id: &str) {
         if let Some(running) = self.turns().get_mut(turn_id) {
             running.turn.read_outside = true;
+        }
+    }
+
+    fn conversation_read_outside(&self, conversation_id: &str) {
+        for running in self.turns().values_mut() {
+            if running.turn.conversation_id == conversation_id {
+                running.turn.read_outside = true;
+            }
         }
     }
 
