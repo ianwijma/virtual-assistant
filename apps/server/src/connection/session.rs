@@ -756,7 +756,7 @@ impl Session {
             ModelsList::TYPE | ModelsDownload::TYPE => self.on_setup_models(&envelope).await?,
             AdminConfirmationRequestCode::TYPE => {
                 if let Some(Ok(request)) = envelope.decode::<AdminConfirmationRequestCode>() {
-                    self.on_confirmation_request_code(re, request)?;
+                    self.on_confirmation_request_code(re, request).await?;
                 }
             }
             AdminConfirmationCheckCode::TYPE => {
@@ -1950,12 +1950,15 @@ impl Session {
         Ok(device)
     }
 
-    fn on_confirmation_request_code(
+    async fn on_confirmation_request_code(
         &mut self,
         re: MessageId,
         request: AdminConfirmationRequestCode,
     ) -> Result<(), PortError> {
         let Some(device) = self.confirming_device(re)? else {
+            return Ok(());
+        };
+        let Some(_held) = self.lock_writes().await? else {
             return Ok(());
         };
         if self.state.confirmation_codes.is_blocked(&device) {

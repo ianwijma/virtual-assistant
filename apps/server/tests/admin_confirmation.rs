@@ -190,6 +190,13 @@ async fn a_confirmation_counts_for_its_connection_and_its_device_only() {
 
     // Without a code.
     revoke_denied(&mut first, &granted.device).await;
+    // A personal device may not ask an admin to confirm.
+    let _: PermissionDenied = admin
+        .ask(&AdminConfirmationRequestCode {
+            email: ADMIN.to_string(),
+        })
+        .await;
+    let _: PermissionDenied = admin.ask(&check(ADMIN, "123456")).await;
 
     confirm(&mut first, &sink).await;
     // Another device.
@@ -258,12 +265,13 @@ async fn a_code_request_answers_the_same_and_mails_an_admin_only() {
     let sink = SmtpSink::start().await;
     let mut admin = first_admin(&server, &sink).await;
     admin.invite_person(MEMBER, Role::Member).await;
-    let (mut tablet, _) = tablet(&server, &mut admin).await;
     let mails_before = sink.messages().len();
     let to_admin = mails_to(&sink, ADMIN);
 
     // The admin last, so the others' tasks have had their time when its mail is in.
+    // A tablet each: one tablet has one mail on its way at a time.
     for address in [MEMBER, STRANGER, ADMIN] {
+        let (mut tablet, _) = tablet(&server, &mut admin).await;
         request_code(&mut tablet, address).await;
     }
     confirmation_code_after(&sink, ADMIN, to_admin).await;
@@ -279,12 +287,18 @@ async fn sign_in_codes_and_tablet_codes_stay_apart() {
     let server = start_server(folder.path()).await;
     let sink = SmtpSink::start().await;
     let mut admin = first_admin(&server, &sink).await;
-    let (mut tablet, _) = tablet(&server, &mut admin).await;
     let (mut laptop, sign_in_code) = pending_sign_in(&server, &sink, ADMIN).await;
 
-    let before = mails_to(&sink, ADMIN);
-    request_code(&mut tablet, ADMIN).await;
-    let tablet_code = confirmation_code_after(&sink, ADMIN, before).await;
+    // Both codes are random: take another tablet while they happen to be equal.
+    let (mut tablet, tablet_code) = loop {
+        let (mut tablet, _) = tablet(&server, &mut admin).await;
+        let before = mails_to(&sink, ADMIN);
+        request_code(&mut tablet, ADMIN).await;
+        let code = confirmation_code_after(&sink, ADMIN, before).await;
+        if code != sign_in_code {
+            break (tablet, code);
+        }
+    };
 
     // Five wrong tries at the tablet, the first with the sign-in code.
     for _ in 0..4 {
@@ -333,6 +347,11 @@ async fn a_code_asked_from_one_tablet_is_refused_at_another() {
         AdminConfirmationRefusedReason::Wrong
     );
     let _: AdminConfirmationAccepted = first.ask(&check(ADMIN, &code)).await;
+    // A used code is refused.
+    assert_eq!(
+        refusal(&mut first, ADMIN, &code).await,
+        AdminConfirmationRefusedReason::Wrong
+    );
 
     server.shutdown().await;
 }

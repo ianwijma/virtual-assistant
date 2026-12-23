@@ -16,6 +16,7 @@ use heem_protocol::admin_confirmation::AdminConfirmationRefusedReason;
 use heem_protocol::ids::DeviceId;
 use heem_protocol::people::Role;
 use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
 
 use crate::bootstrap::AppState;
 use crate::identity::secrets::six_digits;
@@ -61,8 +62,6 @@ struct AskedCode {
     code_hash: [u8; 32],
     /// On the clock's monotonic time.
     end_ms: u64,
-    /// Whether the task that mails it still runs.
-    being_sent: bool,
     /// Names this issuance, so an older task never touches a newer code.
     number: u64,
 }
@@ -71,9 +70,25 @@ struct AskedCode {
 #[derive(Default)]
 struct DeviceEntry {
     asked: Option<AskedCode>,
+    /// The number of the issuance whose mail task still runs. It outlives a
+    /// code that was used.
+    sending_number: Option<u64>,
     /// When each wrong try that may still count was made.
     wrong_at_ms: Vec<u64>,
     blocked_until_ms: Option<u64>,
+}
+
+impl DeviceEntry {
+    /// Whether anything of it still matters.
+    fn holds_something(&self, now: u64) -> bool {
+        self.asked.as_ref().is_some_and(|asked| now < asked.end_ms)
+            || self.sending_number.is_some()
+            || self
+                .wrong_at_ms
+                .iter()
+                .any(|at| now.saturating_sub(*at) <= BLOCK_MS)
+            || self.blocked_until_ms.is_some_and(|until| now < until)
+    }
 }
 
 #[derive(Default)]
@@ -88,8 +103,8 @@ pub struct ConfirmationCodes {
     kept: Mutex<Kept>,
 }
 
-/// A new code on its way. Dropping it ends the "being sent" mark, however the
-/// task that holds it ends.
+/// A new code on its way. Dropping it ends the device's "mail on its way" mark,
+/// however the task that holds it ends.
 pub(super) struct Mailing {
     codes: Arc<ConfirmationCodes>,
     device: DeviceId,
@@ -116,28 +131,16 @@ impl Mailing {
 impl Drop for Mailing {
     fn drop(&mut self) {
         let mut kept = self.codes.kept();
-        if let Some(asked) = kept
-            .devices
-            .get_mut(&self.device)
-            .and_then(|entry| entry.asked.as_mut())
-            && asked.number == self.number
+        if let Some(entry) = kept.devices.get_mut(&self.device)
+            && entry.sending_number == Some(self.number)
         {
-            asked.being_sent = false;
+            entry.sending_number = None;
         }
     }
 }
 
 fn hash_code(code: &str) -> [u8; 32] {
     Sha256::digest(code.trim().as_bytes()).into()
-}
-
-/// Compare two hashes in the same time wherever they differ.
-fn same_hash(left: &[u8; 32], right: &[u8; 32]) -> bool {
-    let difference = left
-        .iter()
-        .zip(right)
-        .fold(0u8, |difference, (l, r)| difference | (l ^ r));
-    std::hint::black_box(difference) == 0
 }
 
 impl ConfirmationCodes {
@@ -163,32 +166,30 @@ impl ConfirmationCodes {
             .is_some_and(|until| now < until)
     }
 
-    /// Keep a new code for the device, replacing its old one. `None` when the
-    /// code for this address is still being sent: that one stays. The work is
-    /// the same for every address.
+    /// Keep a new code for the device, replacing its old one. `None` while a
+    /// mail of this device is still on its way, for whatever address: then
+    /// nothing changes. The work is the same for every address. Adding a code
+    /// also drops the devices that hold nothing any more.
     pub(super) fn ask(self: &Arc<Self>, device: &DeviceId, email: &str) -> Option<Mailing> {
         let email = normalize_email(email);
         let code = six_digits();
         let code_hash = hash_code(&code);
-        let end_ms = self.clock.monotonic_ms() + CODE_VALID_MS;
+        let now = self.clock.monotonic_ms();
         let mut kept = self.kept();
         let number = kept.last_number + 1;
         let entry = kept.devices.entry(device.clone()).or_default();
-        if entry
-            .asked
-            .as_ref()
-            .is_some_and(|asked| asked.being_sent && asked.email == email)
-        {
+        if entry.sending_number.is_some() {
             return None;
         }
         entry.asked = Some(AskedCode {
             email: email.clone(),
             code_hash,
-            end_ms,
-            being_sent: true,
+            end_ms: now + CODE_VALID_MS,
             number,
         });
+        entry.sending_number = Some(number);
         kept.last_number = number;
+        kept.devices.retain(|_, entry| entry.holds_something(now));
         Some(Mailing {
             codes: self.clone(),
             device: device.clone(),
@@ -200,36 +201,41 @@ impl ConfirmationCodes {
 
     /// Try a code. It is right when it is this device's kept code for the
     /// address, has not run out and `is_admin` holds: then it is used up and the
-    /// tries are cleared. Anything else counts one wrong try.
+    /// tries are cleared. Anything else counts one wrong try. `is_admin` is
+    /// asked only for a code that matched.
     fn try_code(
         &self,
         device: &DeviceId,
         email: &str,
         code: &str,
-        is_admin: bool,
-    ) -> Result<(), AdminConfirmationRefusedReason> {
+        is_admin: impl FnOnce() -> Result<bool, PortError>,
+    ) -> Result<Result<(), AdminConfirmationRefusedReason>, PortError> {
         let code_hash = hash_code(code);
         let now = self.clock.monotonic_ms();
         let mut kept = self.kept();
         let entry = kept.devices.entry(device.clone()).or_default();
         let matches = entry.asked.as_ref().is_some_and(|asked| {
-            (asked.email == email) & same_hash(&asked.code_hash, &code_hash) & (now < asked.end_ms)
+            (asked.email == email)
+                & bool::from(asked.code_hash.ct_eq(&code_hash))
+                & (now < asked.end_ms)
         });
-        if matches && is_admin {
-            kept.devices.remove(device);
-            return Ok(());
+        if matches && is_admin()? {
+            entry.asked = None;
+            entry.wrong_at_ms.clear();
+            entry.blocked_until_ms = None;
+            return Ok(Ok(()));
         }
         entry
             .wrong_at_ms
             .retain(|at| now.saturating_sub(*at) <= BLOCK_MS);
         entry.wrong_at_ms.push(now);
         if entry.wrong_at_ms.len() < MAX_WRONG_TRIES {
-            return Err(AdminConfirmationRefusedReason::Wrong);
+            return Ok(Err(AdminConfirmationRefusedReason::Wrong));
         }
         // After the block the count starts again.
         entry.wrong_at_ms.clear();
         entry.blocked_until_ms = Some(now + BLOCK_MS);
-        Err(AdminConfirmationRefusedReason::TooManyTries)
+        Ok(Err(AdminConfirmationRefusedReason::TooManyTries))
     }
 
     /// Forget everything of a device.
@@ -289,8 +295,8 @@ pub(super) fn mail_code(state: &AppState, mailing: Mailing) {
 /// Check the code a device gives. Call it with the write lock held, so that the
 /// person's role is that of this moment and no two tries pass the block at once.
 ///
-/// The role is looked up for every address, so the timing does not tell who is
-/// an admin.
+/// The role is looked up only after the device's kept code matched the address,
+/// so every failed check does the same work whatever the address.
 pub(super) fn check_code(
     state: &AppState,
     device: &DeviceId,
@@ -302,8 +308,7 @@ pub(super) fn check_code(
         return Ok(Err(AdminConfirmationRefusedReason::TooManyTries));
     }
     let email = normalize_email(email);
-    let is_admin = is_admin(&state.identity, &email)?;
-    Ok(codes.try_code(device, &email, code, is_admin))
+    codes.try_code(device, &email, code, || is_admin(&state.identity, &email))
 }
 
 #[cfg(test)]
@@ -334,10 +339,19 @@ mod tests {
         (clock.clone(), Arc::new(ConfirmationCodes::new(clock)))
     }
 
+    /// Try a code at the tablet, for an address that is an admin's.
+    fn try_admin(
+        codes: &ConfirmationCodes,
+        email: &str,
+        code: &str,
+    ) -> Result<(), AdminConfirmationRefusedReason> {
+        codes.try_code(&tablet(), email, code, || Ok(true)).unwrap()
+    }
+
     #[test]
     fn a_block_ends_after_ten_minutes() {
         let (clock, codes) = codes();
-        let wrong = || codes.try_code(&tablet(), ADMIN, "x", true);
+        let wrong = || try_admin(&codes, ADMIN, "x");
         for _ in 0..4 {
             assert_eq!(wrong(), Err(AdminConfirmationRefusedReason::Wrong));
         }
@@ -356,7 +370,7 @@ mod tests {
         for (wait_ms, right) in [(10 * 60 * 1000 - 1, true), (10 * 60 * 1000, false)] {
             let mailing = codes.ask(&tablet(), ADMIN).unwrap();
             clock.advance(wait_ms);
-            let tried = codes.try_code(&tablet(), ADMIN, &mailing.code, true);
+            let tried = try_admin(&codes, ADMIN, &mailing.code);
             assert_eq!(tried.is_ok(), right);
         }
     }
@@ -366,16 +380,17 @@ mod tests {
         let (_, codes) = codes();
         let first = codes.ask(&tablet(), ADMIN).unwrap();
         assert!(codes.ask(&tablet(), " Admin@Example.org ").is_none());
+        // Another address gets none either.
+        assert!(codes.ask(&tablet(), "other@example.org").is_none());
         let code = first.code.clone();
         drop(first);
-        assert!(codes.try_code(&tablet(), ADMIN, &code, true).is_ok());
+        assert!(try_admin(&codes, ADMIN, &code).is_ok());
 
-        // Once sent, a new code replaces it, and a late failure of an older
-        // mail leaves the newer code.
+        // A late failure of a forgotten mail leaves the newer code.
         let older = codes.ask(&tablet(), ADMIN).unwrap();
+        codes.forget(&tablet());
         let newer = codes.ask(&tablet(), "other@example.org").unwrap();
         older.failed();
-        let tried = codes.try_code(&tablet(), "other@example.org", &newer.code, true);
-        assert!(tried.is_ok());
+        assert!(try_admin(&codes, "other@example.org", &newer.code).is_ok());
     }
 }
