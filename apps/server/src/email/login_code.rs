@@ -4,6 +4,7 @@ use heem_core::ports::permission::Actor;
 use heem_protocol::email::EmailReference;
 
 use super::store::EmailForDevice;
+use super::watch::row_opens;
 use super::{CodeCheck, EmailService};
 
 /// Phrases that say the number after them is a login code.
@@ -264,8 +265,8 @@ fn looks_like_code(word: &str) -> bool {
 impl EmailService {
     /// The email a device named, when the device and its person may open it.
     /// The person is the owner of its mailbox, or anyone of the household for
-    /// a household's. A device that keeps to the least level opens none, and
-    /// an email past its kept period is gone.
+    /// a household's. A device that keeps to the least level opens none, a
+    /// "New email" row opens none, and an email past its kept period is gone.
     pub(super) fn email_for_actor(
         &self,
         actor: &Actor,
@@ -276,7 +277,13 @@ impl EmailService {
             return None;
         }
         match self.store.email_for_device(reference, self.clock.now()) {
-            Ok(found) => found.filter(|email| email.is_for(person)),
+            Ok(found) => found.filter(|email| {
+                // By its id, as an assistant shows it, the mailbox's access
+                // rule alone decides.
+                email.is_for(person)
+                    && (matches!(reference, EmailReference::Email { .. })
+                        || row_opens(email.owner.is_none(), email.notification_level))
+            }),
             Err(error) => {
                 tracing::warn!("cannot read an email: {error:?}");
                 None

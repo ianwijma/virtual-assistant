@@ -20,6 +20,7 @@ import {
   listIdOfSlotKey,
   listSlotKey,
   OverviewScreen,
+  opensEmail,
   Placeholder,
   resolveBarKeys,
   StageScreen,
@@ -107,11 +108,6 @@ function openPage(address: string) {
     console.warn("the page a card points at could not be opened"),
   );
 }
-
-/** The source name of a new email's notification. */
-const emailSource = "email";
-/** The title of a row at the least level, and of a household mailbox's. */
-const leastTitle = "New email";
 
 function notificationEmail(notificationId: string): EmailReference {
   return { kind: "notification", notification_id: notificationId };
@@ -459,13 +455,7 @@ export function DesktopScreens({
           onMoveTo={(id, section) => sendActed(bridge, id, moveAction(section))}
           rowButtons={(notification) => {
             const code = copyCode.rowButtons(notification);
-            if (
-              notification.source_name !== emailSource ||
-              notification.title === "" ||
-              notification.title === leastTitle
-            ) {
-              return code;
-            }
+            if (!opensEmail(notification)) return code;
             return (
               <>
                 {code}
@@ -487,10 +477,7 @@ export function DesktopScreens({
           }
           onOpen={(notification) => {
             // A new email opens its sheet.
-            if (
-              notification.source_name === emailSource &&
-              notification.title !== ""
-            ) {
+            if (opensEmail(notification)) {
               openEmail(notificationEmail(notification.notification_id));
             }
             // A notice about a list opens that list.

@@ -128,10 +128,10 @@ export function ChatScreen({
   const [listShown, setListShown] = useState(false);
   // Reply and Ask a question put the cursor in the bar.
   const bar = useRef<HTMLDivElement>(null);
-  const aboutShown = about !== undefined;
+  // Each press gives a new `about`, also for the email already named.
   useEffect(() => {
-    if (aboutShown) bar.current?.querySelector("textarea")?.focus();
-  }, [aboutShown]);
+    if (about) bar.current?.querySelector("textarea")?.focus();
+  }, [about]);
   const narrow = widthClass === "narrow";
   const several = assistants.length > 1;
   const now = Date.now();

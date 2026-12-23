@@ -597,6 +597,29 @@ async fn an_email_past_its_kept_period_is_gone_before_it_is_removed() {
 }
 
 #[tokio::test]
+async fn a_new_email_row_opens_nothing_and_the_id_still_does() {
+    let mut world = world();
+    let imap = FakeImap::start().await;
+    let mailbox_id = world.watch(&imap, EmailNotificationLevel::Least).await;
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    imap.add("Carol <carol@example.com>", "Lunch", "Noon?");
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    let notification_id = world.bobs_notifications()[0].notification_id.clone();
+    let email_id: String = world
+        .database
+        .with(|connection| connection.query_row("SELECT email_id FROM emails", [], |r| r.get(0)))
+        .unwrap();
+    let bob = actor("bob", Role::Member);
+
+    let by_row = EmailReference::Notification { notification_id };
+    let got = world.send(&bob, EmailGet { email: by_row }).await;
+    assert_eq!(got.body["email"], serde_json::Value::Null);
+    let by_id = EmailReference::Email { email_id };
+    let got = world.send(&bob, EmailGet { email: by_id }).await;
+    assert_eq!(got.body["email"]["subject"], "Lunch");
+}
+
+#[tokio::test]
 async fn another_persons_email_id_gives_no_email_and_no_code() {
     let (mut world, email_id) = bobs_email_with_a_code().await;
     let household_device = Actor {

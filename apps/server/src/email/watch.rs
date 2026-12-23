@@ -365,9 +365,8 @@ impl EmailService {
     /// Checked once, when the email arrives: a check that does not finish
     /// gives no button.
     async fn code_for_row(&self, mailbox: &MailboxSettings, email: &UnnotifiedEmail) -> CodeCheck {
-        let with_buttons = matches!(mailbox.owner, MailboxOwner::Person { .. })
-            && mailbox.notification_level != EmailNotificationLevel::Least;
-        if !with_buttons {
+        let household = matches!(mailbox.owner, MailboxOwner::Household);
+        if !row_opens(household, mailbox.notification_level) {
             return CodeCheck::NoCode;
         }
         // A code saved by an earlier try is the one its notification offers.
@@ -380,6 +379,12 @@ impl EmailService {
     fn person_name(&self, person: &PersonId) -> Option<String> {
         self.store.person_name(person).ok().flatten()
     }
+}
+
+/// Whether the row of a new email has buttons and opens the email. A household
+/// mailbox's row and the least level say only "New email": neither does.
+pub(super) fn row_opens(household: bool, level: EmailNotificationLevel) -> bool {
+    !household && level != EmailNotificationLevel::Least
 }
 
 /// The text of a notification: the summary level's text (the AI's summary, or
