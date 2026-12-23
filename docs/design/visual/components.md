@@ -627,6 +627,9 @@ Drawn on [the approval view page](components/composed/approval-view.html).
   it is off too (not shown), since a call needs home.
 - **When the chat bar grows past one line its fully round ends become large
   round corners,** and send stays at the foot.
+- **After Reply or Ask a question on an email card, a small row stands
+  just above the chat bar,** with the mail icon, the sender and the
+  subject, and a cross to drop it. The bar's own hint does not change.
 
 ### Stage column
 
@@ -1041,6 +1044,17 @@ This is "A", the picture on top, on
   control off.
 - **There is no full-screen button, queue list, speed, captions or casting
   for now.**
+- **Outside Chat the player is a small playing row:** the player's own
+  compact row, with the title, the time left, Next and Pause. It looks the
+  same on the desktop and on the phone. On the desktop it stands at the
+  bottom of the content, on the phone just above the tab bar.
+- **Outside Chat a touch on the row, apart from its buttons, goes back to
+  the player card in Chat.** It does not open the sheet there.
+- **The playing row is only for a self-hosted source,** since YouTube
+  stops when the person leaves Chat.
+- Reading: the row appears when music plays, stays while it is paused so
+  that it can go on, and leaves when the last track has ended or the
+  player is closed.
 
 ## The core components
 
@@ -1173,6 +1187,10 @@ dark, built from [components.css](examples/components.css).
   now: the Slow duration with the standard easing, no overshoot,
   shrinking back into its origin; only a fade with reduced motion. Drawn
   on [the sheet page](components/composed/sheet.html).
+- When is the small playing row outside Chat shown (decision 2057)?
+  Reading: the row appears when music plays, stays while it is paused so
+  that it can go on, and leaves when the last track has ended or the
+  player is closed.
 
 ### Work for the components thread
 
