@@ -1,40 +1,91 @@
 import type { Bridge, DeviceState } from "@heem/bridge";
-import type { ConversationEntry } from "@heem/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  type AssistantLines,
+  type CardValues,
+  ComposedCard,
+  type ConversationEntry,
+} from "@heem/ui";
+import {
+  createElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { addCard, type ConversationCard } from "./conversationCards";
+import {
+  type AssistantConversation,
   applyVoiceText,
   conversationEntries,
-  linesOf,
+  conversationOf,
 } from "./conversationLines";
+import { useCardAnswers } from "./useCardAnswers";
 
 /**
- * The live conversation with one assistant: the lines of `voice.text`, what
- * the device is doing and whether it is muted. Memory only: it is sent and
- * forgotten, the kept history comes later from sync.
+ * The live conversation with one assistant: the lines of `voice.text`, the
+ * cards that came with them, what the device is doing and whether it is muted.
+ * Memory only: it is sent and forgotten, the kept history comes later from
+ * sync. `connected`: a signed-in session is open. Without one an answer cannot
+ * go.
  */
-export function useConversation(bridge: Bridge, assistantId: string) {
-  const [kept, setKept] = useState<AssistantLines>({
+export function useConversation(
+  bridge: Bridge,
+  assistantId: string,
+  connected = true,
+) {
+  const [kept, setKept] = useState<AssistantConversation>({
     assistantId,
     lines: [],
+    cards: [],
   });
   // Another assistant shows its own conversation, which starts empty.
-  const lines = linesOf(kept, assistantId);
+  const { lines, cards } = useMemo(
+    () => conversationOf(kept, assistantId),
+    [kept, assistantId],
+  );
   const [deviceState, setDeviceState] = useState<DeviceState>("idle");
   const [muted, setMuted] = useState(false);
 
   // Line numbers start at 1 again in each conversation: `voice.closed` ends one.
   const conversation = useRef(0);
+  // What was entered on each card, so it is still there when Chat opens again.
+  // In memory only: it is private.
+  const enteredValues = useRef(new Map<string, CardValues>());
+
+  const changeCards = useCallback(
+    (change: (current: ConversationCard[]) => ConversationCard[]) =>
+      setKept((current) => {
+        const own = conversationOf(current, assistantId);
+        return { ...own, cards: change(own.cards) };
+      }),
+    [assistantId],
+  );
+  const { answer, answerAgain } = useCardAnswers(
+    bridge,
+    changeCards,
+    connected,
+  );
 
   useEffect(() => {
     const stops = [
       bridge.on("voice.text", (message) => {
         const number = conversation.current;
-        setKept((current) => ({
-          assistantId,
-          lines: applyVoiceText(linesOf(current, assistantId), message, number),
-        }));
+        setKept((current) => {
+          const own = conversationOf(current, assistantId);
+          return { ...own, lines: applyVoiceText(own.lines, message, number) };
+        });
       }),
+      // A wake phrase can call another assistant: its words show here, and so
+      // do its cards.
+      bridge.on("a2ui.card", (composed) =>
+        setKept((current) => {
+          const own = conversationOf(current, assistantId);
+          return {
+            ...own,
+            cards: addCard(own.cards, composed, own.lines.length),
+          };
+        }),
+      ),
       bridge.on("voice.state", (message) => {
         setDeviceState(message.state);
         setMuted(message.muted ?? false);
@@ -51,8 +102,21 @@ export function useConversation(bridge: Bridge, assistantId: string) {
   }, [bridge, assistantId]);
 
   const entries: ConversationEntry[] = useMemo(
-    () => conversationEntries(lines),
-    [lines],
+    () =>
+      conversationEntries(lines, cards, ({ composed, state, refusal }) => {
+        const cardId = composed.card_id;
+        return createElement(ComposedCard, {
+          messages: composed.a2ui_messages as Record<string, unknown>[],
+          state,
+          refusal,
+          readEnteredValues: () => enteredValues.current.get(cardId),
+          onValuesChange: (values) => enteredValues.current.set(cardId, values),
+          onAnswer: (actionName, actionValues, values) =>
+            answer(composed, actionName, actionValues, values),
+          onAnswerAgain: () => answerAgain(cardId),
+        });
+      }),
+    [lines, cards, answer, answerAgain],
   );
 
   const sendTyped = useCallback(
