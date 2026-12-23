@@ -88,7 +88,7 @@ impl MediaService {
             }
             "media.source.remove" => {
                 if let Some(message) = self.decode::<MediaSourceRemove>(envelope) {
-                    match self.remove(&message.source_id) {
+                    match self.remove(&message.source_id).await {
                         Ok(()) => self.reply(
                             actor,
                             re,
@@ -220,7 +220,9 @@ impl MediaService {
         };
         // The row first, then the secret. When the secret cannot be kept, the
         // row goes again. What can be left is a row an admin sees and removes,
-        // never a secret nobody knows about.
+        // never a secret nobody knows about. The lock keeps a remove from coming
+        // between the two.
+        let _storing = self.storing.lock().await;
         self.store.insert(&record)?;
         let name = secret_name(&summary.source_id, kind);
         if let Err(error) = self.vault.set(&name, &secret) {
@@ -240,7 +242,8 @@ impl MediaService {
         })
     }
 
-    fn remove(&self, source_id: &str) -> Result<(), Refusal> {
+    async fn remove(&self, source_id: &str) -> Result<(), Refusal> {
+        let _storing = self.storing.lock().await;
         let record = self.store.get(source_id)?.ok_or_else(Refusal::not_found)?;
         // The secret first. When that fails the row stays, and a retry works. A
         // secret that is already gone counts as done.

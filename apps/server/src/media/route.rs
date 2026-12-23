@@ -102,7 +102,8 @@ fn failed(error: heem_core::ports::PortError) -> Response {
 /// The content type to send on, when the source may send its one for what the
 /// token stands for. A stream is audio. A cover is a raster picture, never SVG,
 /// which can hold a script. Only the type itself goes on, without parameters. A
-/// list of types is refused: a browser takes the last one.
+/// list of types is refused: a browser takes the last one. Servers send audio as
+/// `application/ogg`, which can also hold video: it goes on as `audio/ogg`.
 fn allowed_content_type(upstream: &reqwest::Response, kind: PlayKind) -> Option<HeaderValue> {
     let essence = upstream
         .headers()
@@ -123,6 +124,9 @@ fn allowed_content_type(upstream: &reqwest::Response, kind: PlayKind) -> Option<
     if !allowed || essence.contains(',') {
         return None;
     }
+    if essence == "application/ogg" {
+        return Some(HeaderValue::from_static("audio/ogg"));
+    }
     HeaderValue::from_str(&essence).ok()
 }
 
@@ -131,6 +135,15 @@ fn allowed_content_type(upstream: &reqwest::Response, kind: PlayKind) -> Option<
 fn answer(upstream: reqwest::Response, kind: PlayKind) -> Response {
     if upstream.status().is_redirection() {
         return failed(super::remote::status_error(upstream.status()));
+    }
+    // A range past the end: the player needs the status and the length, not the
+    // source's error body.
+    if upstream.status() == StatusCode::RANGE_NOT_SATISFIABLE {
+        let mut headers = HeaderMap::new();
+        if let Some(value) = upstream.headers().get(CONTENT_RANGE) {
+            headers.insert(CONTENT_RANGE, value.clone());
+        }
+        return (StatusCode::RANGE_NOT_SATISFIABLE, headers).into_response();
     }
     let Some(content_type) = allowed_content_type(&upstream, kind) else {
         tracing::warn!("media stream: the source sent a content type we do not pass on");
@@ -175,5 +188,22 @@ mod tests {
             passed_on("Audio/MPEG; x=1, text/html").unwrap(),
             "audio/mpeg"
         );
+    }
+
+    #[test]
+    fn ogg_goes_on_as_audio() {
+        assert_eq!(passed_on("application/ogg").unwrap(), "audio/ogg");
+    }
+
+    #[test]
+    fn a_range_past_the_end_stays_a_416() {
+        let upstream = axum::http::Response::builder()
+            .status(StatusCode::RANGE_NOT_SATISFIABLE)
+            .header(CONTENT_RANGE, "bytes */100")
+            .body("")
+            .unwrap();
+        let response = answer(upstream.into(), PlayKind::Stream);
+        assert_eq!(response.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+        assert_eq!(response.headers()[CONTENT_RANGE], "bytes */100");
     }
 }
