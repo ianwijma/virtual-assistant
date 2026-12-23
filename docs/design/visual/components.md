@@ -938,8 +938,10 @@ Drawn on [the email card page](components/composed/email-card.html).
 - **When the email has no code, Reply is the large primary button** and is
   not repeated as a row.
 - **The sheet's last row is Open in mail,** after Reply, or after Ask a
-  question when Reply is the large button. It opens the person's mail
-  application at the message. See [email](../technical/server/email.md).
+  question when Reply is the large button. It opens the message with the
+  system's default mail opener, an application or Gmail. A mail
+  application that cannot open the exact message opens at its inbox. See
+  [email](../technical/server/email.md).
 - **A touch on the card opens its sheet** on the person's own devices. The
   row of a device that keeps to the least level has no buttons and opens
   no sheet.
