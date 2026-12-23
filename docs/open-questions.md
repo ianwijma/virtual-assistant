@@ -168,19 +168,6 @@ the owner.
     Reading: the row appears when music plays, stays while it is paused
     so that it can go on, and leaves when the last track has ended or the
     player is closed. (from decision 2057) [components], [a2ui]
-12. May the table `composed_cards` be added? It has one row per card an
-    assistant showed, so that the server finds a card again after a
-    restart, knows its conversation, and knows for sure whether it was
-    answered. Columns: `card_id` (key), `conversation_id`, `device_id`
-    (where it was shown), `card_text` (the card as the assistant wrote
-    it), `from_outside` (whether content from outside was in the
-    conversation), `shown_at`, and `answer_entry_number` (the entry that
-    holds the answer, empty until it is answered). What a person entered
-    is not in this table; it stays in the conversation. A row goes with
-    its conversation.
-    Suggested answer: yes. Without it the server searches the history,
-    which is slower and less certain. (from the review of the build)
-    [a2ui]
 
 ## 1. Now
 
