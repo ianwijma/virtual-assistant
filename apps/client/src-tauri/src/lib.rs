@@ -38,6 +38,9 @@ mod launcher;
 mod linux;
 #[cfg(desktop)]
 mod listening;
+// "Open in mail" on an email card.
+#[cfg(desktop)]
+mod mail_opener;
 // The page's way to the server's media and to YouTube's player.
 #[cfg(desktop)]
 mod media_relay;
@@ -769,6 +772,7 @@ pub fn run() {
         applications::launch_application,
         applications::launcher_application_icons,
         applications::launcher_applications,
+        mail_opener::open_email_in_mail,
         launcher::launcher_action_scores,
         launcher::launcher_action_used,
         launcher::launcher_hide,

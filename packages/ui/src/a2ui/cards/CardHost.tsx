@@ -11,6 +11,8 @@ export type CardHostParts = {
    * an `http` or `https` address.
    */
   openUrl?: (address: string) => void;
+  /** A kept email, drawn by the app with its text and its actions. */
+  emailCard?: (emailId: string) => ReactNode;
 };
 
 const CardHostContext = createContext<CardHostParts>({});

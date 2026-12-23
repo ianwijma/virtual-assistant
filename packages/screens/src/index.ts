@@ -2,6 +2,7 @@
 export * from "./assistant";
 export * from "./call";
 export * from "./chat";
+export * from "./email";
 export * from "./enrolment";
 export { AppLayout, type AppLayoutProps } from "./layout/AppLayout";
 export {

@@ -1,11 +1,20 @@
-import type { Bridge } from "@heem/bridge";
+import type {
+  Bridge,
+  EmailDetails,
+  EmailReference,
+  EmailWordsPurpose,
+  Notification,
+} from "@heem/bridge";
 import {
   AppLayout,
   AssistantScreen,
   CallScreen,
   ChatScreen,
   callTimeLabel,
+  EmailCard,
+  EmailSheetLayer,
   type EnrolmentApp,
+  goneNotice,
   hasUnseen,
   ListsArea,
   listIdOfSlotKey,
@@ -20,6 +29,7 @@ import {
   timelineEntriesFromNotifications,
   useCall,
   useConversation,
+  useEmailWords,
   useListsCopy,
   useNotifications,
   useWidthClass,
@@ -27,14 +37,17 @@ import {
 import {
   type AllAreasLink,
   Avatar,
+  Banner,
+  Button,
   CardHost,
   type CardHostParts,
   type SideBarPerson,
   type TabArea,
 } from "@heem/ui";
+import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useCopyCode } from "../notifications/CopyCodeButton";
+import { unreachableWords, useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "./AssistantFigure";
 import { EnrolmentCards } from "./EnrolmentCards";
 import {
@@ -87,30 +100,29 @@ function accentOf(value: unknown): SideBarPerson["accent"] {
   return accents.find((accent) => accent === value) ?? "tide";
 }
 
-// What the cards an assistant composes can do in this app. The address may be
-// private, so a failure is told without it.
-const cardHostParts: CardHostParts = {
-  openUrl: (address) => {
-    openUrl(address).catch(() =>
-      console.warn("the page a card points at could not be opened"),
-    );
-  },
-};
+// A page a card points at. The address may be private, so a failure is told
+// without it.
+function openPage(address: string) {
+  openUrl(address).catch(() =>
+    console.warn("the page a card points at could not be opened"),
+  );
+}
+
+/** The source name of a new email's notification. */
+const emailSource = "email";
+/** The title of a row at the least level, and of a household mailbox's. */
+const leastTitle = "New email";
+
+function notificationEmail(notificationId: string): EmailReference {
+  return { kind: "notification", notification_id: notificationId };
+}
 
 /**
  * The shared screens on the desktop's real bridge: the bar of the four default
  * areas, the Overview, the assistant with its call, the Timeline and the Chat.
  * A call runs with the microphone off.
  */
-export function DesktopScreens(props: DesktopScreensProps) {
-  return (
-    <CardHost parts={cardHostParts}>
-      <Screens {...props} />
-    </CardHost>
-  );
-}
-
-function Screens({
+export function DesktopScreens({
   bridge,
   startArea = "overview",
   onOpenSettings,
@@ -171,6 +183,102 @@ function Screens({
   const notifications = useNotifications(bridge);
   const copyCode = useCopyCode(bridge, session.signedIn);
   const conversation = useConversation(bridge, assistantId, session.signedIn);
+  const emailWords = useEmailWords(bridge, assistantId, conversation.sendTyped);
+  const { drop: dropEmail } = emailWords;
+  // The email whose sheet is open.
+  const [openedEmail, setOpenedEmail] = useState<EmailReference>();
+  const [mailNotice, setMailNotice] = useState<string>();
+  // Leaving Chat drops the email the next words were about.
+  useEffect(() => {
+    if (openKey !== "chat") dropEmail();
+  }, [openKey, dropEmail]);
+  const openEmail = (email: EmailReference) => {
+    setMailNotice(undefined);
+    setOpenedEmail(email);
+  };
+  const wordsAbout = (
+    email: EmailReference,
+    purpose: EmailWordsPurpose,
+    from: string,
+    subject: string,
+  ) => {
+    setOpenedEmail(undefined);
+    setOpenKey("chat");
+    emailWords.start({ about: { email, purpose }, from, subject });
+  };
+  const replyTo = (email: EmailReference, from: string, subject: string) =>
+    wordsAbout(email, "reply", from, subject);
+  // Reply on an Overview row: the row above the bar names the email itself.
+  const replyFromRow = (notification: Notification) => {
+    const email = notificationEmail(notification.notification_id);
+    // The row's title is the sender.
+    bridge.request("email.get", { email }).then(
+      (answer) => {
+        const found = (answer.body as { email?: EmailDetails | null }).email;
+        if (!found) {
+          setMailNotice(goneNotice);
+          return;
+        }
+        replyTo(
+          email,
+          found.from_display || found.from_address,
+          found.subject || "(no subject)",
+        );
+      },
+      () => setMailNotice(unreachableWords),
+    );
+  };
+  const cardHostParts: CardHostParts = {
+    openUrl: openPage,
+    emailCard: (emailId) => (
+      <EmailCard
+        bridge={bridge}
+        email={{ kind: "email", email_id: emailId }}
+        copyCode={copyCode.button}
+        onOpen={openEmail}
+        onReply={replyTo}
+      />
+    ),
+  };
+  const emailSheet = openedEmail ? (
+    <EmailSheetLayer
+      bridge={bridge}
+      email={openedEmail}
+      copyCode={copyCode.button}
+      notice={
+        <>
+          {copyCode.notice}
+          {mailNotice ? <Banner kind="error">{mailNotice}</Banner> : null}
+        </>
+      }
+      onReply={replyTo}
+      onAsk={(email, from, subject) =>
+        wordsAbout(email, "question", from, subject)
+      }
+      onSummarise={(email) => {
+        setOpenedEmail(undefined);
+        setOpenKey("chat");
+        emailWords.summarise(email);
+      }}
+      onOpenInMail={
+        // The phone keeps what it does today.
+        enrolmentApp === "desktop"
+          ? (messageIdHeader) => {
+              setMailNotice(undefined);
+              invoke("open_email_in_mail", { messageIdHeader }).catch(() =>
+                setMailNotice("No mail application could be opened."),
+              );
+            }
+          : undefined
+      }
+      onClose={() => setOpenedEmail(undefined)}
+    />
+  ) : null;
+  const chatNotice = emailWords.notice ? (
+    <Banner kind="error">{emailWords.notice}</Banner>
+  ) : (
+    copyCode.notice
+  );
   const timerEntries = useTimerEntries(bridge);
   // The id of the `call.start` the server has not yet accepted or refused.
   const startId = useRef<number | undefined>(undefined);
@@ -309,17 +417,20 @@ function Screens({
 
   if (stageOn) {
     return (
-      <StageScreen
-        {...callProps}
-        onChat={call.toggleChat}
-        chatShown={call.chatShown}
-        entries={conversation.entries}
-        onSend={conversation.sendTyped}
-      />
+      <CardHost parts={cardHostParts}>
+        <StageScreen
+          {...callProps}
+          onChat={call.toggleChat}
+          chatShown={call.chatShown}
+          entries={conversation.entries}
+          onSend={conversation.sendTyped}
+        />
+        {emailSheet}
+      </CardHost>
     );
   }
 
-  return (
+  const layout = (
     <AppLayout
       areas={areas}
       barKeys={barKeys}
@@ -346,9 +457,42 @@ function Screens({
           onSnooze={(id) => sendActed(bridge, id, snoozeAction)}
           onSettle={(id) => sendActed(bridge, id, settleAction)}
           onMoveTo={(id, section) => sendActed(bridge, id, moveAction(section))}
-          rowButtons={copyCode.rowButtons}
-          notice={copyCode.notice}
+          rowButtons={(notification) => {
+            const code = copyCode.rowButtons(notification);
+            if (
+              notification.source_name !== emailSource ||
+              notification.title === "" ||
+              notification.title === leastTitle
+            ) {
+              return code;
+            }
+            return (
+              <>
+                {code}
+                <Button size="small" onClick={() => replyFromRow(notification)}>
+                  Reply
+                </Button>
+              </>
+            );
+          }}
+          notice={
+            <>
+              {copyCode.notice}
+              {mailNotice && !openedEmail ? (
+                <Banner kind="error" className="mb-3">
+                  {mailNotice}
+                </Banner>
+              ) : null}
+            </>
+          }
           onOpen={(notification) => {
+            // A new email opens its sheet.
+            if (
+              notification.source_name === emailSource &&
+              notification.title !== ""
+            ) {
+              openEmail(notificationEmail(notification.notification_id));
+            }
             // A notice about a list opens that list.
             if (notification.list_ref)
               setOpenKey(listSlotKey(notification.list_ref.list_id));
@@ -390,7 +534,12 @@ function Screens({
           entries={conversation.entries}
           widthClass={widthClass}
           conversations={[]}
-          onSend={conversation.sendTyped}
+          onSend={emailWords.send}
+          about={emailWords.about}
+          onDropAbout={emailWords.drop}
+          draft={emailWords.draft}
+          onDraftChange={emailWords.setDraft}
+          notice={chatNotice}
           onCall={session.signedIn ? startCall : undefined}
           foldedCall={foldedCall}
         />
@@ -412,5 +561,11 @@ function Screens({
         <Placeholder name={open?.label ?? openKey} />
       )}
     </AppLayout>
+  );
+  return (
+    <CardHost parts={cardHostParts}>
+      {layout}
+      {emailSheet}
+    </CardHost>
   );
 }

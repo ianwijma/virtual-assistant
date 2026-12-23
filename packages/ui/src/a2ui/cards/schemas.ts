@@ -85,6 +85,15 @@ export const cardComponents: ComponentApi[] = [
     options: options(),
     value: text(chosen),
   }),
+  component(
+    "EmailCard",
+    "One of the person's kept emails, with its text and actions such as Reply. It takes only the id: never write the email's words yourself.",
+    {
+      email_id: text(
+        "The id of the email, as email_read or email_search gave it.",
+      ),
+    },
+  ),
 ];
 
 const cardsCatalog = new Catalog(cardsCatalogId, "1.0", cardComponents, []);
