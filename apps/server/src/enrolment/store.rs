@@ -1,12 +1,13 @@
 //! Where a person's voice recordings and voiceprint are kept: the server's
-//! database, in the tables of the `10-voices` migration.
+//! database, in the tables of the `10-voices` and `51-recorded-voices` migrations.
 
 use heem_core::ports::PortError;
 use heem_core::ports::speaker_match::Voiceprint;
 use heem_protocol::audio::AudioFrame;
-use heem_protocol::ids::PersonId;
+use heem_protocol::ids::{PersonId, Timestamp};
 use rusqlite::{OptionalExtension, params};
 
+use super::queue::EnrolmentQueue;
 use crate::db::Database;
 
 /// What a recording is of.
@@ -27,24 +28,52 @@ pub struct EnrolmentRecording {
     pub audio: Vec<AudioFrame>,
 }
 
+/// What is kept of a person's voice, without the audio.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordedVoice {
+    /// What each kept recording is of, in the order they are kept.
+    pub kinds: Vec<RecordingKind>,
+    /// Since when the voice is recorded. `None` when it is not.
+    pub recorded_since: Option<Timestamp>,
+}
+
 /// Storage for voice recordings and voiceprints.
 pub trait VoiceStore: Send + Sync {
-    /// Start an enrolment attempt for a person, before the voiceprint is
-    /// made. Gives the attempt a new version; a later attempt or a delete
-    /// makes it stale.
+    /// Start an enrolment attempt for a person, in the order the submit was
+    /// received, before the voiceprint is made. Numbers only grow and are never
+    /// reused, also after the row is gone. The attempt has a row until
+    /// [`Self::finish_enrolment`]. A delete removes the rows of the person, which
+    /// makes every attempt before it stale; a refused or a saved attempt leaves
+    /// the others alone.
     fn begin_enrolment(&self, person: &PersonId) -> Result<u64, PortError>;
+    /// The attempt is over, whatever the outcome: remove its row. May run late,
+    /// after later attempts have begun or a delete has removed the row.
+    fn finish_enrolment(&self, person: &PersonId, attempt: u64) -> Result<(), PortError>;
+    /// The line of this store's enrolment submits, shared by every user of the store.
+    fn enrolment_queue(&self) -> &EnrolmentQueue;
     /// Keep the recordings and the voiceprint of a person together, replacing
-    /// any earlier ones, in one step, but only while `attempt` is still the
-    /// person's current attempt. Returns whether they were kept.
+    /// any earlier ones, in one step, but only while `attempt` is not stale
+    /// (its row is still there) and the kept recordings are still the ones
+    /// the new ones were merged with (`based_on` is their enrolment version, or
+    /// `None` when none were kept). Returns whether they were kept. `recorded_at`
+    /// becomes the time the voice is recorded since when `restarts_date`, or
+    /// when none is kept yet; otherwise the kept date stays.
+    #[allow(clippy::too_many_arguments)]
     fn save_enrolment(
         &self,
         person: &PersonId,
         attempt: u64,
+        based_on: Option<u64>,
         recordings: Vec<EnrolmentRecording>,
         voiceprint: Voiceprint,
+        recorded_at: Timestamp,
+        restarts_date: bool,
     ) -> Result<bool, PortError>;
     /// The kept recordings of a person. Empty when there are none.
     fn recordings(&self, person: &PersonId) -> Result<Vec<EnrolmentRecording>, PortError>;
+    /// What is kept of a person's voice, without reading the audio, read in one
+    /// step so the kinds and the date agree.
+    fn recorded_voice(&self, person: &PersonId) -> Result<RecordedVoice, PortError>;
     /// The kept recordings of a person with their enrolment version. The
     /// version changes on every `save_enrolment`. `None` when there are none.
     fn recordings_with_version(
@@ -110,12 +139,30 @@ pub(crate) fn decode_frames(bytes: &[u8]) -> Result<Vec<AudioFrame>, PortError> 
 /// A [`VoiceStore`] in the server's database.
 pub struct DatabaseVoiceStore {
     db: Database,
+    queue: EnrolmentQueue,
 }
 
 impl DatabaseVoiceStore {
-    /// A store over the database.
+    /// A store over the database. It changes nothing there, so a second one may
+    /// be made at any time to read. Each has its own line of submits: every
+    /// submit goes through the one store of the server's state.
     pub fn new(db: Database) -> Self {
-        Self { db }
+        Self {
+            db,
+            queue: EnrolmentQueue::default(),
+        }
+    }
+
+    /// Clear the attempts left over from a run that stopped; their numbers are
+    /// not reused. Only for server start-up, before any submit is received: it
+    /// makes every live attempt stale. A failure is logged and does no harm.
+    pub fn clear_abandoned_attempts_at_start_up(&self) {
+        if let Err(error) = self
+            .db
+            .with(|conn| conn.execute("DELETE FROM voice_enrolment_attempts", []))
+        {
+            tracing::warn!("abandoned enrolment attempts could not be cleared: {error}");
+        }
     }
 }
 
@@ -130,12 +177,31 @@ impl VoiceStore for DatabaseVoiceStore {
         })
     }
 
+    fn finish_enrolment(&self, person: &PersonId, attempt: u64) -> Result<(), PortError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "DELETE FROM voice_enrolment_attempts
+                 WHERE person_id = ?1 AND attempt_number = ?2",
+                params![person.0, attempt as i64],
+            )?;
+            Ok(())
+        })
+    }
+
+    fn enrolment_queue(&self) -> &EnrolmentQueue {
+        &self.queue
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn save_enrolment(
         &self,
         person: &PersonId,
         attempt: u64,
+        based_on: Option<u64>,
         recordings: Vec<EnrolmentRecording>,
         voiceprint: Voiceprint,
+        recorded_at: Timestamp,
+        restarts_date: bool,
     ) -> Result<bool, PortError> {
         let encoded: Vec<_> = recordings
             .iter()
@@ -143,12 +209,24 @@ impl VoiceStore for DatabaseVoiceStore {
             .collect();
         self.db.with(|conn| {
             let tx = conn.transaction()?;
-            let current: Option<i64> = tx.query_row(
-                "SELECT MAX(attempt_number) FROM voice_enrolment_attempts WHERE person_id = ?1",
+            // A delete removes every attempt of the person, so a missing row means
+            // the voice was deleted since this attempt was numbered.
+            let current: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM voice_enrolment_attempts
+                                WHERE person_id = ?1 AND attempt_number = ?2)",
+                params![person.0, attempt as i64],
+                |row| row.get(0),
+            )?;
+            if !current {
+                return Ok(false);
+            }
+            // The kept recordings must still be the ones the new ones were merged with.
+            let kept_version: Option<i64> = tx.query_row(
+                "SELECT MAX(attempt_number) FROM voice_recordings WHERE person_id = ?1",
                 params![person.0],
                 |row| row.get(0),
             )?;
-            if current != Some(attempt as i64) {
+            if kept_version != based_on.map(|version| version as i64) {
                 return Ok(false);
             }
             tx.execute(
@@ -179,10 +257,12 @@ impl VoiceStore for DatabaseVoiceStore {
                 "INSERT OR REPLACE INTO voiceprints (person_id, voiceprint_bytes) VALUES (?1, ?2)",
                 params![person.0, voiceprint.data],
             )?;
-            tx.execute(
-                "DELETE FROM voice_enrolment_attempts WHERE person_id = ?1 AND attempt_number < ?2",
-                params![person.0, attempt as i64],
-            )?;
+            let write_date = if restarts_date {
+                "INSERT OR REPLACE INTO recorded_voices (person_id, recorded_since) VALUES (?1, ?2)"
+            } else {
+                "INSERT OR IGNORE INTO recorded_voices (person_id, recorded_since) VALUES (?1, ?2)"
+            };
+            tx.execute(write_date, params![person.0, recorded_at.0])?;
             tx.commit()?;
             Ok(true)
         })
@@ -193,6 +273,42 @@ impl VoiceStore for DatabaseVoiceStore {
             .recordings_with_version(person)?
             .map(|(_, recordings)| recordings)
             .unwrap_or_default())
+    }
+
+    fn recorded_voice(&self, person: &PersonId) -> Result<RecordedVoice, PortError> {
+        type Row = (Option<String>, Option<i64>);
+        let (rows, recorded_since): (Vec<Row>, Option<i64>) = self.db.with(|conn| {
+            let tx = conn.transaction()?;
+            let rows = {
+                let mut statement = tx.prepare(
+                    "SELECT wake_word, sentence_id
+                     FROM voice_recordings WHERE person_id = ?1 ORDER BY recording_position",
+                )?;
+                statement
+                    .query_map(params![person.0], |row| Ok((row.get(0)?, row.get(1)?)))?
+                    .collect::<rusqlite::Result<Vec<Row>>>()?
+            };
+            let recorded_since = tx
+                .query_row(
+                    "SELECT recorded_since FROM recorded_voices WHERE person_id = ?1",
+                    params![person.0],
+                    |row| row.get::<_, i64>(0),
+                )
+                .optional()?;
+            Ok((rows, recorded_since))
+        })?;
+        let kinds = rows
+            .into_iter()
+            .map(|row| match row {
+                (Some(word), _) => Ok(RecordingKind::WakeWord(word)),
+                (None, Some(id)) => Ok(RecordingKind::Sentence(id as u32)),
+                (None, None) => Err(PortError::other("stored recording has no kind")),
+            })
+            .collect::<Result<_, PortError>>()?;
+        Ok(RecordedVoice {
+            kinds,
+            recorded_since: recorded_since.map(Timestamp),
+        })
     }
 
     fn recordings_with_version(
@@ -309,6 +425,7 @@ impl VoiceStore for DatabaseVoiceStore {
                 "voice_recordings",
                 "voiceprints",
                 "voice_enrolment_attempts",
+                "recorded_voices",
             ] {
                 tx.execute(
                     &format!("DELETE FROM {table} WHERE person_id = ?1"),

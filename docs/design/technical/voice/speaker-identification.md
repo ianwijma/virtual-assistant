@@ -284,12 +284,24 @@ Assumed, needing a build to confirm:
 - **The last thing the person did counts.** When they press Try again
   after their voice was deleted or recorded on another device, the
   recordings sent again are saved.
+- **A refused submit never cancels another.** Each submit is numbered in
+  the order it is received. The submits of one person, on all their
+  connections, are handled one at a time in that order, so an older one
+  never overwrites a newer one; different people do not wait for each
+  other. Only a delete supersedes earlier submits: a submit received
+  before a delete is not saved. Submits of different parts keep each
+  other's recordings; the voiceprint is made from exactly the recordings
+  that are kept. A submit's number is removed soon after it is handled,
+  or when the server next starts, and numbers are never reused. A submit
+  that ends early gives up only its own place. A recording of a sentence
+  the server does not know is dropped, and a submit left with nothing is
+  refused.
 - **A wake word that changes while a voice is being saved does not stop
   the saving.** The server then sends the state message, and the app asks
   for the new wake word alone.
 - `enrolment.delete` removes the person's voiceprint and recordings.
-- A new message from the server tells the person's own apps the state
-  of their voice. See [the state message](#the-state-message).
+- `enrolment.state` tells the person's own apps the state of their
+  voice. See [the state message](#the-state-message).
 - Only a signed-in person may use them, for their own voice.
 - The messages are in the protocol crate, in a file of their own. See
   [protocol](../server/protocol.md#enrolment).
@@ -303,8 +315,9 @@ Assumed, needing a build to confirm:
 
 ## The state message
 
-The building thread names the message. It is built in the package "Voice
-enrolment: what is recorded".
+The message is `enrolment.state`, built in the package "Voice enrolment:
+what is recorded". Since when the voice is recorded is kept in the table
+`recorded_voices`.
 
 - **It lists all that is recorded for a voice, in order:** first the
   sentences, each with its stable number and its text, then for each
@@ -317,7 +330,11 @@ enrolment: what is recorded".
   they record on. Recording once is then enough for every device.
 - **For each of them it says how many recordings are kept,** and which of
   them are still to record.
-- **It says since when the voice is recorded,** when it is.
+- **It says since when the voice is recorded,** when it is. A full
+  "Record again", a submit in which every part of the list is sent anew,
+  sets the date to that moment: when the server received the submit,
+  read together with its number. Recordings of only an added wake word
+  leave it as it is. Deleting the voice removes it (decision 1834).
 - **The server sends it when the person's app connects,** and again after
   a submit, a delete and a change of the wake words or of the assistants
   of the person.
@@ -326,10 +343,46 @@ enrolment: what is recorded".
   refused for too few recordings the server sends the message again, and
   the app waits for it before it goes on.
 
+## Recording on the device
+
+How the desktop app and the phone app record a person's voice for the
+screens.
+
+- **A recorder in the app's Rust side records the clips** (decision
+  1940). It takes the same microphone sound the app streams to the server.
+  The wake word is found in the server's transcript, so while a recording
+  runs the microphone sound is not streamed to the server, and saying
+  "Hey Juno" does not wake the assistant. It opens the microphone itself
+  when listening is off.
+- **It gives the screens** the live sound level, each finished recording,
+  and "microphone not allowed" or "not found".
+- **A loudness gate on the device finds the speech** (decision 1945).
+  Speech starts when the sound rises above the gate's level. It is Rust
+  shared by both apps, behind the same commands and events. The gate's
+  level is -50 dBFS, a fixed value in the recorder's code (decision
+  1947). If the proof run with a real microphone shows that recordings do
+  not end, the measured level is put to the owner again.
+- **Each recording ends by itself** (decision 1941), as soon as the sound
+  has been below the gate's level for 650 ms. It waits for speech as long
+  as it takes. The limits count from
+  the moment speech is first heard: a sentence is cut 10 seconds after
+  that, and a wake word 4 seconds after.
+- **A recording is very quiet** when the loudness of its speech part is
+  below -40 dBFS. The check is made on the device.
+- **The numbers are fixed values in one place in the recorder's code**
+  (decision 1946), not settings in the app or of an assistant, and not
+  shown to a person.
+- **The app's core keeps the last `enrolment.state` in memory**
+  (decision 1942), forgotten on restart; the server sends it again when
+  the app connects. The screens read it as they read the lists: with a
+  read request, and a "changed" notice when a new one arrives.
+
 ## Settings
 
-The timings and thresholds of this part are settings of an assistant,
-with defaults. See [assistants](assistants.md).
+The matching thresholds of this part, the strictness below, are
+settings of an assistant, with defaults. See [assistants](assistants.md).
+The defaults of the enrolment recorder are not; they are in
+[recording on the device](#recording-on-the-device).
 
 - **The default strictness for now is 0.6.** The strictness is the
   lowest cosine similarity of the two lists that counts as a match, from

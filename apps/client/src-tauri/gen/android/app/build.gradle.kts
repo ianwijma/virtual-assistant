@@ -1,4 +1,5 @@
 import java.util.Properties
+import javax.inject.Inject
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -11,6 +12,43 @@ val tauriProperties = Properties().apply {
     val propFile = file("tauri.properties")
     if (propFile.exists()) {
         propFile.inputStream().use { load(it) }
+    }
+}
+
+// The notification sound and the listening tone are the shared WAVs of
+// packages/assets: copied into res/raw of the build folder, never a second
+// copy in git. Code refers to them as R.raw.notification and R.raw.listening,
+// which also keeps them when a release build shrinks resources.
+abstract class CopyHeemSounds : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sounds: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val resDir: DirectoryProperty
+
+    @get:Inject
+    abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun copy() {
+        files.sync {
+            from(sounds)
+            into(resDir.dir("raw"))
+        }
+    }
+}
+
+val copyHeemSounds = tasks.register<CopyHeemSounds>("copyHeemSounds") {
+    sounds.from(
+        rootProject.file("../../../../../packages/assets/sounds/notification.wav"),
+        rootProject.file("../../../../../packages/assets/sounds/listening.wav"),
+    )
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.res?.addGeneratedSourceDirectory(copyHeemSounds, CopyHeemSounds::resDir)
     }
 }
 

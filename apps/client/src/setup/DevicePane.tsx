@@ -19,6 +19,10 @@ export function DevicePane(props: {
   walk: boolean;
   kind: DeviceKind;
   onBack: () => void;
+  /**
+   * The server granted the device. The set-up decides what comes next (the
+   * voice step or the app); the pane keeps waiting until it has.
+   */
   onGranted: (granted: Granted) => void;
 }) {
   const { bridge, walk } = props;

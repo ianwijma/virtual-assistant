@@ -764,6 +764,14 @@ muted: boolean, };
 
 export type EndCall = Record<string, never>;
 
+export type PushToTalkChange = "pressed" | "released" | "cancelled";
+
+export type PushToTalk = { 
+/**
+ * What happened to the key.
+ */
+change: PushToTalkChange, };
+
 export type SpeakerChipId = number;
 
 export type SpeakerRecognised = { 
@@ -832,6 +840,56 @@ export type EnrolmentRefused = {
 reason: string, };
 
 export type Delete = Record<string, never>;
+
+export type VoicePart = { "kind": "sentence", 
+/**
+ * The stable number of the sentence.
+ */
+index: number, 
+/**
+ * The sentence to read.
+ */
+text: string, } | { "kind": "wake_word", 
+/**
+ * The phrase to say.
+ */
+phrase: string, 
+/**
+ * The assistant the phrase belongs to.
+ */
+assistant: AssistantId, 
+/**
+ * The name of that assistant.
+ */
+assistant_name: string, };
+
+export type VoicePartState = { 
+/**
+ * The part.
+ */
+part: VoicePart, 
+/**
+ * How many recordings of it are kept.
+ */
+recordings_kept: number, 
+/**
+ * How many recordings of it are needed.
+ */
+recordings_needed: number, 
+/**
+ * Whether the part is still to record.
+ */
+to_record: boolean, };
+
+export type EnrolmentState = { 
+/**
+ * Since when the voice is recorded. Absent while no voice is recorded.
+ */
+recorded_since?: Timestamp, 
+/**
+ * Every part, in order: the sentences, then per assistant its wake word phrases.
+ */
+parts: Array<VoicePartState>, };
 
 export type NotificationId = string;
 
@@ -4044,6 +4102,16 @@ lists: Array<HouseholdList>, };
 
 export type DeviceListsChanged = Record<string, never>;
 
+export type DeviceEnrolmentRead = Record<string, never>;
+
+export type DeviceEnrolment = { 
+/**
+ * Absent until a state has arrived.
+ */
+state?: EnrolmentState, };
+
+export type DeviceEnrolmentChanged = Record<string, never>;
+
 export type DeviceListCreate = { 
 /**
  * The name of the new list.
@@ -4988,6 +5056,38 @@ export type ModelsDownload = Record<string, never>;
 
 export type ModelsStates = { models: Array<ModelState>, };
 
+export type FileFeedback = { 
+/**
+ * A bug report or a suggestion.
+ */
+kind: FeedbackKind, 
+/**
+ * What the person wrote. Never changed later.
+ */
+words: string, 
+/**
+ * The version of the app.
+ */
+app_version: string, 
+/**
+ * For example `linux`, `android`.
+ */
+platform: string, 
+/**
+ * For example `Phone`, `Desktop`.
+ */
+device_type: string, 
+/**
+ * The app's own recent log lines, oldest first.
+ */
+app_log_lines: Array<string>, };
+
+export type FeedbackFiled = { 
+/**
+ * The key of the kept report.
+ */
+report_key: string, };
+
 /** The body of every message, by its `type`. */
 export type Messages = {
   "session.hello": Hello,
@@ -5042,6 +5142,7 @@ export type Messages = {
   "call.start": StartCall,
   "call.mute": MuteCall,
   "call.end": EndCall,
+  "voice.push_to_talk": PushToTalk,
   "speaker.recognised": SpeakerRecognised,
   "speaker.guest": SpeakerGuest,
   "speaker.wrong_match": ReportWrongMatch,
@@ -5049,6 +5150,7 @@ export type Messages = {
   "enrolment.done": Done,
   "enrolment.refused": EnrolmentRefused,
   "enrolment.delete": Delete,
+  "enrolment.state": EnrolmentState,
   "notifications.delivered": NotificationDelivered,
   "notifications.received": NotificationsReceived,
   "notifications.confirmed": NotificationsConfirmed,
@@ -5229,6 +5331,9 @@ export type Messages = {
   "device_copy.lists_read": DeviceListsRead,
   "device_copy.lists": DeviceLists,
   "device_copy.lists_changed": DeviceListsChanged,
+  "device_copy.enrolment_read": DeviceEnrolmentRead,
+  "device_copy.enrolment": DeviceEnrolment,
+  "device_copy.enrolment_changed": DeviceEnrolmentChanged,
   "device_copy.list_create": DeviceListCreate,
   "device_copy.list_rename": DeviceListRename,
   "device_copy.list_kind_change": DeviceListKindChange,
@@ -5292,4 +5397,6 @@ export type Messages = {
   "models.list": ModelsList,
   "models.download": ModelsDownload,
   "models.states": ModelsStates,
+  "feedback.file": FileFeedback,
+  "feedback.filed": FeedbackFiled,
 };
