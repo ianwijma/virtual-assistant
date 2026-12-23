@@ -262,6 +262,12 @@ fn card_answer_round_trips_and_its_debug_form_has_no_values() {
     assert!(debug.contains("send"));
     assert!(!debug.contains("private"));
     assert!(!debug.contains("note"));
+
+    let envelope = Envelope::new(MessageIds::new().next(), &answer).unwrap();
+    let debug = format!("{envelope:?}");
+    assert!(debug.contains("a2ui.answer"));
+    assert!(!debug.contains("private"));
+    assert!(!debug.contains("note"));
 }
 
 #[test]
