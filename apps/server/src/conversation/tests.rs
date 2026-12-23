@@ -76,6 +76,7 @@ async fn a_guest_is_served_by_a_household_assistant_but_never_by_a_persons_assis
         capabilities: Capabilities::default(),
     };
     let typed = |assistant| Typed {
+        about_email: None,
         assistant,
         text: "Hi".to_string(),
     };
@@ -166,6 +167,7 @@ async fn a_persons_assistant_answers_only_that_person_unless_shared() {
         capabilities: Capabilities::default(),
     };
     let typed = |assistant| Typed {
+        about_email: None,
         assistant,
         text: "Hi".to_string(),
     };
@@ -258,6 +260,7 @@ async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
                 capabilities: Capabilities::default(),
             },
             Typed {
+                about_email: None,
                 assistant: assistant.id,
                 text: "Add eggs to the shopping list".to_string(),
             },
@@ -316,6 +319,7 @@ async fn run_scripted(script: Vec<Vec<AiEvent>>) -> Vec<Seen> {
                 capabilities: Capabilities::default(),
             },
             Typed {
+                about_email: None,
                 assistant: assistant.id,
                 text: "Hi".to_string(),
             },
@@ -405,6 +409,7 @@ async fn a_failure_in_a_later_step_does_not_repeat_the_words_of_an_earlier_step(
                     capabilities: Capabilities::default(),
                 },
                 Typed {
+                    about_email: None,
                     assistant: assistant.id.clone(),
                     text: "Add eggs".to_string(),
                 },
@@ -562,6 +567,7 @@ async fn a_tool_that_needs_an_approval_is_asked_and_the_turn_ends() {
         .typed(
             person_origin(),
             Typed {
+                about_email: None,
                 assistant: setup.assistant.id.clone(),
                 text: "Water the fern".to_string(),
             },
@@ -700,6 +706,7 @@ async fn the_turn_after_an_approval_takes_lines_of_its_own() {
         .typed(
             person_origin(),
             Typed {
+                about_email: None,
                 assistant: setup.assistant.id.clone(),
                 text: "Thanks".to_string(),
             },
@@ -890,6 +897,7 @@ async fn refused_beside_an_outside_read(outside_risk: Risk) -> bool {
         .typed(
             person_origin(),
             Typed {
+                about_email: None,
                 assistant: setup.assistant.id.clone(),
                 text: "Show what the mail says".to_string(),
             },
@@ -990,6 +998,7 @@ impl MemorySetup {
     /// The conversation the speaker would continue now, after a message was typed.
     async fn type_a_message(&self, origin: TurnOrigin) -> String {
         let typed = Typed {
+            about_email: None,
             assistant: self.assistant.id.clone(),
             text: "Hi".to_string(),
         };
@@ -1462,6 +1471,7 @@ async fn a_typed_reply_shows_no_tags_and_sends_them_as_events() {
         .typed(
             origin,
             Typed {
+                about_email: None,
                 assistant: assistant.id,
                 text: "Hi".to_string(),
             },
