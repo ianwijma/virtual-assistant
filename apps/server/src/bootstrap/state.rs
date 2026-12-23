@@ -34,6 +34,7 @@ use crate::approvals::ApprovalService;
 use crate::assistants::AssistantStore;
 use crate::clipboard::{ClipboardEventLog, ClipboardService, SqliteClipboardStore};
 use crate::connection::Registry;
+use crate::conversation::store::ConversationStore;
 use crate::conversation::{AiProviders, Conversations};
 use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;

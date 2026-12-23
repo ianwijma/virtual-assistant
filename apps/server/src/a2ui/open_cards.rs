@@ -81,6 +81,20 @@ impl TableOpenCards {
             catalogues,
         }
     }
+
+    /// The card, whoever asks.
+    fn filtered(
+        &self,
+        card_id: &CardId,
+        assistant: &AssistantId,
+        person: Option<&PersonId>,
+    ) -> Option<OpenCard> {
+        self.cards()
+            .open
+            .get(card_id)
+            .filter(|card| card.assistant == *assistant && card.person.as_ref() == person)
+            .cloned()
+    }
 }
 
 impl OpenCardStore for TableOpenCards {
@@ -167,5 +181,148 @@ impl OpenCardStore for TableOpenCards {
             )?;
             Ok(())
         })
+    }
+
+    fn forget(&self, card_id: &CardId) -> Result<(), PortError> {
+        let mut cards = self.cards();
+        cards.open.remove(card_id);
+        cards.open_order.retain(|open| open != card_id);
+        Ok(())
+    }
+}
+
+/// How many of a person's conversations with an assistant, the newest first, are
+/// searched for a card that is not in memory.
+const SEARCHED_CONVERSATIONS: u32 = 200;
+/// How often one device can cause such a search within [`SEARCH_WINDOW`]. A
+/// card id can be made up, and a search holds the database.
+const SEARCH_LIMIT: usize = 10;
+const SEARCH_WINDOW: Duration = Duration::from_secs(60);
+
+/// Whether an id has the form the server gives: 128 bits as lowercase hex.
+fn is_card_id(card_id: &CardId) -> bool {
+    card_id.0.len() == 32
+        && card_id
+            .0
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Open cards in memory first, and then in the history, which holds them over a
+/// restart. A guest's cards are in memory only, as the history does not tell one
+/// guest from another.
+pub(super) struct ConversationOpenCards {
+    memory: InMemoryOpenCards,
+    history: ConversationStore,
+    catalogues: Arc<Catalogues>,
+    /// When each device last caused a search of the history.
+    searches: Mutex<HashMap<DeviceId, VecDeque<Instant>>>,
+}
+
+impl ConversationOpenCards {
+    pub(super) fn new(history: ConversationStore, catalogues: Arc<Catalogues>) -> Self {
+        Self {
+            memory: InMemoryOpenCards::default(),
+            history,
+            catalogues,
+            searches: Mutex::default(),
+        }
+    }
+
+    /// Note a search of this device, unless it made too many lately.
+    fn may_search(&self, device: &DeviceId) -> bool {
+        let mut searches = self.searches.lock().unwrap_or_else(PoisonError::into_inner);
+        let made = searches.entry(device.clone()).or_default();
+        let now = Instant::now();
+        while made
+            .front()
+            .is_some_and(|at| now.duration_since(*at) >= SEARCH_WINDOW)
+        {
+            made.pop_front();
+        }
+        if made.len() >= SEARCH_LIMIT {
+            return false;
+        }
+        made.push_back(now);
+        true
+    }
+
+    /// Bring a card back from the history into memory. Its actions are known
+    /// by compiling its text again.
+    fn restore(
+        &self,
+        card_id: &CardId,
+        assistant: &AssistantId,
+        person: &PersonId,
+    ) -> Result<Option<OpenCard>, PortError> {
+        let found = self.history.card_in_history(
+            assistant,
+            person,
+            &card_id.0,
+            SHOW_TOOL,
+            &shown_result(card_id).to_string(),
+            SEARCHED_CONVERSATIONS,
+        )?;
+        let Some(found) = found else {
+            return Ok(None);
+        };
+        let Some(screen_text) = found.tool_args["screen_text"].as_str() else {
+            return Ok(None);
+        };
+        let mut draft = CardDraft::with_card_id(self.catalogues.clone(), card_id.clone());
+        draft.push_text(screen_text);
+        let Ok(checked) = draft.finish() else {
+            return Ok(None);
+        };
+        let card = OpenCard {
+            card_id: card_id.clone(),
+            assistant: assistant.clone(),
+            person: Some(person.clone()),
+            device: found.device,
+            conversation_id: found.conversation_id,
+            action_names: checked.action_names,
+        };
+        if found.answered {
+            self.memory.note_answered(card_id)?;
+        }
+        self.memory.note_open(card.clone())?;
+        Ok(Some(card))
+    }
+}
+
+impl OpenCardStore for ConversationOpenCards {
+    fn note_open(&self, card: OpenCard) -> Result<(), PortError> {
+        self.memory.note_open(card)
+    }
+
+    fn open_card(
+        &self,
+        card_id: &CardId,
+        assistant: &AssistantId,
+        person: Option<&PersonId>,
+        device: &DeviceId,
+    ) -> Result<Option<OpenCard>, PortError> {
+        if let Some(card) = self.memory.filtered(card_id, assistant, person) {
+            return Ok(Some(card));
+        }
+        let Some(person) = person.filter(|_| is_card_id(card_id)) else {
+            return Ok(None);
+        };
+        if !self.may_search(device) {
+            return Err(PortError::refused("too many unknown cards from one device"));
+        }
+        self.restore(card_id, assistant, person)
+    }
+
+    fn is_answered(&self, card_id: &CardId) -> Result<bool, PortError> {
+        self.memory.is_answered(card_id)
+    }
+
+    fn note_answered(&self, card_id: &CardId) -> Result<bool, PortError> {
+        self.memory.note_answered(card_id)
+    }
+
+    fn forget(&self, card_id: &CardId) -> Result<(), PortError> {
+        self.memory.forget(card_id)
     }
 }
