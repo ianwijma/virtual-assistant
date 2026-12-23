@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Video</title>
+<style>html, body, iframe { margin: 0; border: 0; width: 100%; height: 100%; display: block; background: #000; }</style>
+<body>
+<iframe id="player" title="YouTube video" allow="autoplay; encrypted-media; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+<script>
+(() => {
+  // The relay fills in both, as JSON strings.
+  const videoId = __VIDEO_ID__;
+  const appOrigin = __APP_ORIGIN__;
+  // How often the app is told where the video is.
+  const reportEveryMilliseconds = 2000;
+
+  // YouTube's own controls stay on, and nothing of ours lies over them.
+  document.getElementById("player").src =
+    `https://www.youtube-nocookie.com/embed/${videoId}` +
+    `?autoplay=1&controls=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+
+  // Only the app's own page is given a message.
+  const tell = (message) => parent.postMessage(message, appOrigin);
+  // YouTube's numbers: -1 unstarted, 0 ended, 1 playing, 2 paused,
+  // 3 buffering, 5 cued.
+  const playerStates = { 0: "ended", 1: "playing", 2: "paused" };
+
+  window.onYouTubeIframeAPIReady = () => {
+    // True from a blocked start until the video plays: the person starts it
+    // with YouTube's own play button, so the frame must stay.
+    let autoplayBlocked = false;
+    const report = (player) => {
+      const youtubeState = player.getPlayerState();
+      if (youtubeState === 1) autoplayBlocked = false;
+      tell({
+        message_kind: "youtube_state",
+        player_state: autoplayBlocked ? "autoplay_blocked" : (playerStates[youtubeState] ?? "waiting"),
+        position_seconds: player.getCurrentTime() ?? 0,
+        duration_seconds: player.getDuration() ?? 0,
+      });
+    };
+    new YT.Player("player", {
+      events: {
+        onReady: (event) =>
+          setInterval(() => {
+            if (!document.hidden) report(event.target);
+          }, reportEveryMilliseconds),
+        onStateChange: (event) => report(event.target),
+        onAutoplayBlocked: (event) => {
+          autoplayBlocked = true;
+          report(event.target);
+        },
+        onError: (event) => tell({ message_kind: "youtube_error", error_code: event.data }),
+      },
+    });
+  };
+  const api = document.createElement("script");
+  api.src = "https://www.youtube.com/iframe_api";
+  document.body.append(api);
+})();
+</script>
+</body>
+</html>
