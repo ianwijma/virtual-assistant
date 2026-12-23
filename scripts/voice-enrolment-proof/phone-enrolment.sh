@@ -216,12 +216,23 @@ voice_enrolment() {
     sleep 2
     clause "leave: Stop ends the recording" "$(! has_text "Stop recording?" any && [ -z "$(caption_now)" ] && echo ok || echo "failed (the take still shows)")"
     wait "${senders[@]}" 2>/dev/null || true
-    adb shell input keyevent 4 # close the list, when it is open
     sleep 10 # the cards go by themselves
   else
     clause "leave: a recording to leave" failed
   fi
-  # Back to the start of the page Your voice, by its own way.
+  # Back to the start of the page Your voice, by its own way. The app is started
+  # afresh first: after Stop on the card list's sheet the list does not open
+  # and Start on the page does nothing any more (a finding of the first runs),
+  # which would hide everything after it.
+  ui_dump && cp "$UI_XML" "$EVIDENCE/ui-after-leave-cards.xml"
+  tap_text Start any || true
+  sleep 5
+  pic leave-cards-start-pressed-after
+  clause "leave: after Stop on the card list's sheet, Start records again" "$([ -n "$(caption_now)" ] && echo ok || echo "failed (Start does nothing: see phone-leave-cards-start-pressed-after)")"
+  adb shell am force-stop app.heem.client
+  adb shell am start -n app.heem.client/.MainActivity
+  wait_for 90 "the app to be back" 'has_text All bar' || true
+  sleep 3
   ensure_app
   if open_all_sheet && tap_tile Settings; then
     wait_for 60 "Settings to load" 'has_text "Settings groups" any' || true
