@@ -34,6 +34,7 @@ import { Loader } from "../progress/Progress";
 import { List, Row, RowChevron, RowValue } from "../row/Row";
 import { Highlight, Search } from "../search/Search";
 import { cx, useIsReducedMotion } from "../shared/hooks";
+import { themeHost } from "../shared/theme-host";
 import { Glass } from "../surface/Surface";
 import {
   closedSelector,
@@ -102,16 +103,6 @@ function subscribePhone(onChange: () => void) {
   const list = window.matchMedia(phoneQuery);
   list.addEventListener("change", onChange);
   return () => list.removeEventListener("change", onChange);
-}
-
-const themeClass = /(^|\s)(light|dark|compact|accent-[\w-]+)(\s|$)/;
-
-/** The nearest element that sets the scheme, the density or the accent; else the body. */
-function themeHost(from: HTMLElement | null): HTMLElement {
-  for (let at = from?.parentElement; at; at = at.parentElement) {
-    if (themeClass.test(at.className)) return at;
-  }
-  return document.body;
 }
 
 function usePhone() {
@@ -225,7 +216,8 @@ function EntryRow({
       }
       description={entry.description}
       selected={chosen}
-      onClick={() => run({ kind: "choose", entry: key })}
+      // An entry that is still to be downloaded cannot be chosen.
+      onClick={download ? undefined : () => run({ kind: "choose", entry: key })}
       end={
         <Slots template={slotTemplate(slots)}>
           {slots.download ? (
@@ -291,7 +283,8 @@ function EntryRow({
           ) : null}
           {slots.star ? (
             <span>
-              {controls.star ? (
+              {/* Not newly starred before its download; a star can come off. */}
+              {controls.star && (!download || favourite) ? (
                 <Button
                   kind="quiet"
                   size="small"

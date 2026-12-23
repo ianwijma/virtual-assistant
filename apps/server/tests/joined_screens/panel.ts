@@ -123,7 +123,13 @@ const steps: Record<string, Step> = {
     await next();
     await page.getByRole("heading", { name: "Speech" }).waitFor();
     await next();
-    await page.getByRole("heading", { name: "People" }).waitFor();
+    // With the models linked in, the step goes on at once. Without them the
+    // download fails in the run's network namespace: "Skip for now".
+    const skip = page.getByRole("button", { name: "Skip for now" });
+    const people = page.getByRole("heading", { name: "People" });
+    await skip.or(people).waitFor();
+    if (await skip.isVisible()) await skip.click();
+    await people.waitFor();
     await shot("panel-3-signed-in");
     return `signed in with the mailed code ${code}`;
   },

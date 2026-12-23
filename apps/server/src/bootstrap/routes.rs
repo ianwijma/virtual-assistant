@@ -82,7 +82,10 @@ pub fn https_router(state: AppState) -> Router {
         }
         None => router.route("/", get(test_page)),
     };
-    router.with_state(state)
+    // The media routes carry their own state; the play token in the address is
+    // their login.
+    let media = crate::media::route::router(state.media.clone());
+    router.with_state(state).merge(media)
 }
 
 /// The routes of the plain HTTP listener: the install page and the certificate.

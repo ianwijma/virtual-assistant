@@ -1,6 +1,7 @@
 import {
   Alarm,
   Bell,
+  Devices,
   ListChecks,
   Lock,
   PencilSimple,
@@ -45,8 +46,8 @@ function RingingButtons({ onStop, onSnooze }: RingingButtonsProps) {
 }
 
 /**
- * What a timer card can do besides Stop and Snooze. The protocol has no
- * message for these yet, so a button without its handler is drawn off.
+ * What a timer card can do besides Stop and Snooze. A button without its
+ * handler is drawn off.
  */
 export type TimerControlsProps = {
   /** A touch on the row: opens the timer as a sheet. */
@@ -70,6 +71,8 @@ export type TimerCardViewProps = RingingButtonsProps &
     state: TimerStateWord;
     /** The large form: the time as a big number, with its buttons. */
     open?: boolean;
+    /** Inside a surface that has its own ground, such as a composed card. */
+    plain?: boolean;
   };
 
 function secondLine(
@@ -94,6 +97,7 @@ export function TimerCardView({
   place,
   state,
   open,
+  plain,
   onStop,
   onSnooze,
   onOpen,
@@ -146,6 +150,7 @@ export function TimerCardView({
   }
   return (
     <Card
+      plain={plain}
       leading={<Icon icon={Timer} />}
       title={label || "Timer"}
       description={secondLine(state, place, endsAtText)}
@@ -183,6 +188,7 @@ export type AlarmCardViewProps = RingingButtonsProps & {
   ringing: boolean;
   /** The toggle was touched: switch the alarm on or off. */
   onToggle?: () => void;
+  plain?: boolean;
 };
 
 /** An alarm in its row form. */
@@ -197,12 +203,14 @@ export function AlarmCardView({
   onSnooze,
   onOpen,
   onToggle,
+  plain,
 }: AlarmCardViewProps) {
   const line = ringing
     ? secondLine("ringing", place)
     : [timeText, repeatText, place].filter(Boolean).join(" · ");
   return (
     <Card
+      plain={plain}
       leading={<Icon icon={Alarm} />}
       title={label || "Alarm"}
       description={line}
@@ -236,6 +244,7 @@ export type ReminderCardViewProps = RingingButtonsProps & {
   state: TimerStateWord;
   /** A touch on the row: opens the reminder as a sheet. */
   onOpen?: () => void;
+  plain?: boolean;
 };
 
 export function ReminderCardView({
@@ -246,10 +255,12 @@ export function ReminderCardView({
   onStop,
   onSnooze,
   onOpen,
+  plain,
 }: ReminderCardViewProps) {
   const ringing = state === "ringing";
   return (
     <Card
+      plain={plain}
       leading={<Icon icon={Bell} />}
       title={label || "Reminder"}
       description={ringing ? "Ringing" : state === "done" ? "Done" : whenText}
@@ -306,6 +317,9 @@ export type ChecklistViewProps = {
   onAddItem?: (text: string) => void;
   /** A hold on a line. */
   onHoldItem?: (itemId: string) => void;
+  /** A touch on the row: opens the checklist as a sheet. */
+  onOpen?: () => void;
+  plain?: boolean;
 };
 
 type ChecklistLineProps = {
@@ -354,7 +368,11 @@ function ChecklistLine({
           onBlur={() => finish(true)}
           onKeyDown={(event: KeyboardEvent) => {
             if (event.key === "Enter") finish(true);
-            if (event.key === "Escape") finish(false);
+            if (event.key === "Escape") {
+              // The key is the field's: a sheet around it stays open.
+              event.stopPropagation();
+              finish(false);
+            }
           }}
         />
       ) : (
@@ -432,7 +450,10 @@ function AddItemLine({ onAddItem }: { onAddItem: (text: string) => void }) {
         onValueChange={setDraft}
         onBlur={() => finish(true)}
         onKeyDown={(event: KeyboardEvent) => {
-          if (event.key === "Escape") finish(false);
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            finish(false);
+          }
           if (event.key !== "Enter") return;
           const text = draft.trim();
           if (!text) return;
@@ -457,6 +478,8 @@ export function ChecklistView({
   onEditItem,
   onAddItem,
   onHoldItem,
+  onOpen,
+  plain,
 }: ChecklistViewProps) {
   if (open || bare) {
     const ordered = [
@@ -497,9 +520,11 @@ export function ChecklistView({
   }
   return (
     <Card
+      plain={plain}
       leading={<Icon icon={ListChecks} />}
       title={title}
       description={summary}
+      onClick={onOpen}
       end={
         isPrivate ? (
           <RowEnd>
@@ -519,10 +544,68 @@ export type NoteViewProps = {
   changed?: string;
   /** The opened form: the whole text on glass, with who changed it under it. */
   open?: boolean;
+  /**
+   * The opened form inside a sheet: one plain block with a rule between the
+   * lines, and the avatar of `changedBy` before who changed it.
+   */
+  inSheet?: boolean;
+  changedBy?: ChecklistItemPerson;
+  /** A touch on the row: opens the note as a sheet. */
+  onOpen?: () => void;
+  /** The row's two small buttons, when given. */
+  onEdit?: () => void;
+  onSend?: () => void;
+  plain?: boolean;
 };
 
 /** A note: its compact row (the pen, the title, who changed it and when), or opened. */
-export function NoteView({ title, text, changed, open }: NoteViewProps) {
+export function NoteView({
+  title,
+  text,
+  changed,
+  open,
+  inSheet,
+  changedBy,
+  onOpen,
+  onEdit,
+  onSend,
+  plain,
+}: NoteViewProps) {
+  if (inSheet) {
+    return (
+      <div className="flex flex-col gap-3 rounded-md border border-solid border-line bg-surface p-4">
+        {text ? (
+          <ul className="m-[0] flex list-none flex-col p-[0]">
+            {text.split("\n").map((line, index) => (
+              <li
+                key={index}
+                className="type-body border-0 border-b border-solid border-line py-2 text-text [overflow-wrap:anywhere] last:border-b-0"
+              >
+                {line}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="type-body m-[0] text-text-2">Nothing written yet.</p>
+        )}
+        {changed ? (
+          <span className="flex items-center gap-2 type-label text-text-2">
+            {changedBy ? (
+              <Avatar
+                size={24}
+                name={changedBy.name}
+                photo={changedBy.photo}
+                className={cx("flex-none", changedBy.accentClass)}
+              >
+                {changedBy.name.trim().charAt(0).toUpperCase()}
+              </Avatar>
+            ) : null}
+            {changed}
+          </span>
+        ) : null}
+      </div>
+    );
+  }
   if (open) {
     return (
       <Glass className="flex flex-col gap-2 rounded-lg p-4">
@@ -545,9 +628,32 @@ export function NoteView({ title, text, changed, open }: NoteViewProps) {
   }
   return (
     <Card
+      plain={plain}
       leading={<Icon icon={PencilSimple} />}
       title={title}
       description={changed || text}
+      onClick={onOpen}
+      end={
+        onEdit || onSend ? (
+          <RowEnd>
+            {onEdit ? (
+              <Button size="small" iconOnly aria-label="Edit" onClick={onEdit}>
+                <Icon icon={PencilSimple} />
+              </Button>
+            ) : null}
+            {onSend ? (
+              <Button
+                size="small"
+                iconOnly
+                aria-label="Send to a device"
+                onClick={onSend}
+              >
+                <Icon icon={Devices} />
+              </Button>
+            ) : null}
+          </RowEnd>
+        ) : undefined
+      }
     />
   );
 }
