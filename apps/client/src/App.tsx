@@ -1,4 +1,5 @@
 import { Monitor } from "@heem/assets/icons";
+import type { NotificationDelivered } from "@heem/bridge";
 import type { AllAreasLink } from "@heem/ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -48,6 +49,16 @@ const inMock = !("__TAURI_INTERNALS__" in window);
 // The Tauri app on an Android phone: it has its own opening screen, back
 // button and admin link.
 const phone = isPhone();
+// The desktop's own notification sound, for a delivery shown for the first
+// time. The phone plays its own in Kotlin; a browser has none.
+const desktopNotificationSound =
+  !phone && !inMock
+    ? (arrival: NotificationDelivered["arrival"]) => {
+        void import("@tauri-apps/api/core")
+          .then(({ invoke }) => invoke("notification_sound", { arrival }))
+          .catch(() => {});
+      }
+    : undefined;
 // One subscription to the notification messages feeds the card shelf and the
 // Overview list, so a notification sent before the screens mount reaches both.
 const notificationHub = createNotificationHub(bridge);
@@ -128,7 +139,10 @@ export function App(props: { walk?: boolean }) {
   // main home, not to the set-up.
   const before = useRef<Screen[]>(screen === "settings" ? ["main"] : []);
   const goBack = () => setScreen(before.current.pop() ?? "setup");
-  const { cards, setListOpen } = useNotificationCards(feed);
+  const { cards, setListOpen } = useNotificationCards(
+    feed,
+    desktopNotificationSound,
+  );
   const [cardListOpen, setCardListOpen] = useState(false);
   // Goes up when a card of the assistant's area asks for the page "Your voice".
   const [yourVoiceRequest, setYourVoiceRequest] = useState(0);

@@ -137,7 +137,6 @@ impl OwnSoundSender {
     /// Play a sound now, after any own sound that still plays. The voice
     /// drops a notification while an earlier one is still heard. Ignored when
     /// the voice runs without own sounds.
-    #[allow(dead_code, reason = "wired in by sounds and vibration part 4")]
     pub fn play(&self, kind: OwnSoundKind, samples: Vec<i16>) {
         let _ = self
             .incoming
@@ -167,7 +166,6 @@ impl ListeningSwitch {
     }
 
     /// Where the app's own sounds are played, for the same voice.
-    #[allow(dead_code, reason = "wired in by sounds and vibration part 4")]
     pub fn own_sounds(&self) -> OwnSoundSender {
         OwnSoundSender {
             incoming: self.incoming.clone(),
@@ -308,7 +306,6 @@ impl DesktopVoice {
 
     /// Play the app's own sounds on `speaker`, a second speaker apart from the
     /// reply's. Without it they are ignored.
-    #[allow(dead_code, reason = "wired in by sounds and vibration part 4")]
     pub fn with_own_sounds(self, speaker: Arc<dyn SoundOut>) -> Self {
         Self {
             own_sounds: Some(speaker),

@@ -2,10 +2,11 @@
 //! second speaker (`voice::OwnSoundSender`).
 
 use std::io::Cursor;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, mpsc};
 
+use heem_protocol::Envelope;
 use heem_protocol::notifications::Arrival;
-use heem_protocol::voice::DeviceState;
+use heem_protocol::voice::{DeviceState, VoiceState};
 use heem_voice::audio::{f32_to_i16, i16_to_f32, resample};
 
 use super::listening_edge::ListeningEdge;
@@ -19,7 +20,10 @@ static NOTIFICATION_WAV: &[u8] =
     include_bytes!("../../../../../packages/assets/sounds/notification.wav");
 static LISTENING_WAV: &[u8] = include_bytes!("../../../../../packages/assets/sounds/listening.wav");
 
-pub struct Sounds {
+type Job = Box<dyn FnOnce() + Send>;
+
+/// What the worker thread uses.
+struct Player {
     notification: Vec<i16>,
     listening: Vec<i16>,
     /// Plays samples on the second speaker. The voice loop drops a
@@ -27,7 +31,16 @@ pub struct Sounds {
     play: Box<dyn Fn(OwnSoundKind, Vec<i16>) + Send + Sync>,
     /// This device's settings, read each time a sound is due.
     settings: Box<dyn Fn() -> AlertSettings + Send + Sync>,
+}
+
+pub struct Sounds {
+    player: Arc<Player>,
     edge: Mutex<ListeningEdge>,
+    /// The settings are read in SQLite, which a sync transaction can hold up,
+    /// so the read and the play run on one thread of their own: not on the
+    /// relay's task, which carries the voice frames. One thread keeps the
+    /// sounds in the order they came.
+    jobs: mpsc::Sender<Job>,
 }
 
 impl Sounds {
@@ -35,13 +48,31 @@ impl Sounds {
         play: impl Fn(OwnSoundKind, Vec<i16>) + Send + Sync + 'static,
         settings: impl Fn() -> AlertSettings + Send + Sync + 'static,
     ) -> Result<Self, hound::Error> {
+        let (jobs, queue) = mpsc::channel::<Job>();
+        std::thread::Builder::new()
+            .name("heem-own-sounds".into())
+            .spawn(move || {
+                for job in queue {
+                    job();
+                }
+            })
+            .expect("could not start the own sounds thread");
         Ok(Self {
-            notification: decode(NOTIFICATION_WAV)?,
-            listening: decode(LISTENING_WAV)?,
-            play: Box::new(play),
-            settings: Box::new(settings),
+            player: Arc::new(Player {
+                notification: decode(NOTIFICATION_WAV)?,
+                listening: decode(LISTENING_WAV)?,
+                play: Box::new(play),
+                settings: Box::new(settings),
+            }),
             edge: Mutex::default(),
+            jobs,
         })
+    }
+
+    fn later(&self, job: impl FnOnce(&Player) + Send + 'static) {
+        let player = self.player.clone();
+        // The thread ends only when this is dropped.
+        let _ = self.jobs.send(Box::new(move || job(&player)));
     }
 
     /// A delivery is shown for the first time. `silent` plays nothing;
@@ -49,22 +80,50 @@ impl Sounds {
     /// speaks nothing yet). The voice drops one that arrives while the
     /// sound of an earlier one is still heard.
     pub fn notification(&self, arrival: Arrival) {
-        if arrival == Arrival::Silent || !(self.settings)().other_sounds {
+        if arrival == Arrival::Silent {
             return;
         }
-        (self.play)(OwnSoundKind::Notification, self.notification.clone());
+        self.later(|player| {
+            if (player.settings)().other_sounds {
+                (player.play)(OwnSoundKind::Notification, player.notification.clone());
+            }
+        });
     }
 
     /// A `voice.state` from the server: the tone for an assistant that
-    /// starts to listen, when conversation sounds are on.
+    /// starts to listen, when conversation sounds are on. The edge is
+    /// decided here, in order; the settings are read when the tone is due.
     pub fn voice_state(&self, state: DeviceState, muted: bool) {
         let starts = self
             .edge
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .on_state(state, muted);
-        if starts && (self.settings)().conversation_sounds {
-            (self.play)(OwnSoundKind::Listening, self.listening.clone());
+        if starts {
+            self.later(|player| {
+                if (player.settings)().conversation_sounds {
+                    (player.play)(OwnSoundKind::Listening, player.listening.clone());
+                }
+            });
+        }
+    }
+
+    /// Wait until what was handed over so far has been done.
+    #[cfg(test)]
+    fn wait_idle(&self) {
+        let (done, wait) = mpsc::channel();
+        let _ = self.jobs.send(Box::new(move || {
+            let _ = done.send(());
+        }));
+        let _ = wait.recv();
+    }
+
+    /// Any text message of the server; only a `voice.state` is used.
+    pub fn on_server_text(&self, text: &str) {
+        if let Ok(envelope) = Envelope::from_json(text)
+            && let Some(Ok(VoiceState { state, muted, .. })) = envelope.decode::<VoiceState>()
+        {
+            self.voice_state(state, muted);
         }
     }
 
@@ -79,8 +138,11 @@ impl Sounds {
 
 /// The page's first delivery of a notification asks for its sound.
 #[tauri::command]
-pub fn notification_sound(arrival: Arrival, sounds: tauri::State<'_, Sounds>) {
-    sounds.notification(arrival);
+pub fn notification_sound(arrival: Arrival, app: tauri::AppHandle) {
+    // Without the state (the sounds could not be set up) nothing plays.
+    if let Some(sounds) = tauri::Manager::try_state::<Arc<Sounds>>(&app) {
+        sounds.notification(arrival);
+    }
 }
 
 /// A 16-bit WAV as mono samples at the speaker's rate.
@@ -134,6 +196,7 @@ mod tests {
                 ..AlertSettings::default()
             });
             sounds.notification(arrival);
+            sounds.wait_idle();
             assert_eq!(played.load(Ordering::SeqCst), expected, "{arrival:?}");
         }
     }
@@ -147,6 +210,7 @@ mod tests {
             });
             sounds.voice_state(DeviceState::Listening, false);
             sounds.voice_state(DeviceState::Listening, false);
+            sounds.wait_idle();
             assert_eq!(played.load(Ordering::SeqCst), expected);
         }
     }
