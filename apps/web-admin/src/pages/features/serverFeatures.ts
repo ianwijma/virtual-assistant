@@ -407,66 +407,12 @@ function createRouting(bridge: Bridge) {
 
 // Feedback.
 
-type ParsedBody = {
-  words: string;
-  facts: { label: string; value: string }[];
-  logs: string[];
-};
-
-/** The issue text as the server builds it: words, facts and log lines. */
-export function parseIssueBody(body: string): ParsedBody {
-  // Only the server's own complete section headers end the words: a heading
-  // the author wrote stays part of them.
-  const [head = "", ...sections] = body.split(
-    /\n## (?=Attached automatically\n\n- |Recent logs \(\d+ lines\)\n\n```\n)/,
-  );
-  const parsed: ParsedBody = {
-    words: head.split("\n\n").slice(1).join("\n\n").trim(),
-    facts: [],
-    logs: [],
-  };
-  for (const section of sections) {
-    if (section.startsWith("Attached automatically")) {
-      for (const line of section.split("\n")) {
-        if (!line.startsWith("- ")) continue;
-        const at = line.indexOf(": ");
-        parsed.facts.push({
-          label: line.slice(2, at),
-          value: line.slice(at + 2),
-        });
-      }
-    } else if (section.startsWith("Recent logs")) {
-      const fenced = section.split("```\n")[1] ?? "";
-      parsed.logs = fenced.replace(/\n$/, "").split("\n").filter(Boolean);
-    }
-  }
-  return parsed;
-}
-
 /** The date of a timestamp in milliseconds, as "2026-12-01". */
 function dayOf(timestamp: number): string {
   return new Date(timestamp).toISOString().slice(0, 10);
 }
 
 function createFeedback(bridge: Bridge) {
-  // The preview lists only what is not removed. The server numbers the
-  // attachments from 0 and keeps removed ones, so the positions removed in this
-  // session are kept here to give the visible ones their real position.
-  const removedPositions = new Map<string, Set<number>>();
-  const removedOf = (reportKey: string) => {
-    const known = removedPositions.get(reportKey) ?? new Set<number>();
-    removedPositions.set(reportKey, known);
-    return known;
-  };
-  const positionsOf = (reportKey: string, count: number) => {
-    const removed = removedOf(reportKey);
-    const positions: number[] = [];
-    for (let at = 0; positions.length < count; at += 1) {
-      if (!removed.has(at)) positions.push(at);
-    }
-    return positions;
-  };
-
   async function load(): Promise<FeedbackReports> {
     const listed = (await ask(
       bridge,
@@ -483,10 +429,9 @@ function createFeedback(bridge: Bridge) {
           { report_key: one.report_key },
           "feedback.previewed",
         )) as ReportPreviewed;
-        const parsed = parseIssueBody(preview.body);
-        const positions = positionsOf(
-          one.report_key,
-          parsed.facts.length + parsed.logs.length,
+        // The panel lists only what is still in the issue.
+        const kept = preview.report_attachments.filter(
+          (attachment) => !attachment.is_removed,
         );
         return {
           reportKey: one.report_key,
@@ -494,16 +439,20 @@ function createFeedback(bridge: Bridge) {
           senderName: one.filed_by_name,
           title: preview.title,
           sentOn: dayOf(one.filed_at),
-          words: parsed.words,
-          attachedFacts: parsed.facts.map((fact, at) => ({
-            factKey: `fact-${positions[at]}`,
-            label: fact.label,
-            value: fact.value,
-          })),
-          logLines: parsed.logs.map((text, at) => ({
-            lineKey: `line-${positions[parsed.facts.length + at]}`,
-            text,
-          })),
+          words: preview.words,
+          attachedFacts: kept
+            .filter((attachment) => attachment.attachment_kind === "fact")
+            .map((fact) => ({
+              factKey: `fact-${fact.position}`,
+              label: fact.label ?? "",
+              value: fact.attachment_text,
+            })),
+          logLines: kept
+            .filter((attachment) => attachment.attachment_kind === "log_line")
+            .map((line) => ({
+              lineKey: `line-${line.position}`,
+              text: line.attachment_text,
+            })),
         };
       }),
     );
@@ -552,7 +501,6 @@ function createFeedback(bridge: Bridge) {
         (one) => one.reportKey === report.reportKey,
       );
       if (!draft) continue;
-      const removed = removedOf(report.reportKey);
       const gone = (
         before: { factKey?: string; lineKey?: string }[],
         after: { factKey?: string; lineKey?: string }[],
@@ -565,10 +513,7 @@ function createFeedback(bridge: Bridge) {
           .map(positionOfKey);
       const factPositions = gone(report.attachedFacts, draft.attachedFacts);
       const linePositions = gone(report.logLines, draft.logLines);
-      const done = (position: number, key: string) => {
-        removed.add(position);
-        acked.add(`${report.reportKey}/${key}`);
-      };
+      const done = (key: string) => acked.add(`${report.reportKey}/${key}`);
       for (const position of factPositions) {
         await ask(
           bridge,
@@ -576,7 +521,7 @@ function createFeedback(bridge: Bridge) {
           { report_key: report.reportKey, position },
           "feedback.edited",
         );
-        done(position, `fact-${position}`);
+        done(`fact-${position}`);
       }
       if (draft.logLines.length === 0 && linePositions.length > 0) {
         await ask(
@@ -585,8 +530,7 @@ function createFeedback(bridge: Bridge) {
           { report_key: report.reportKey },
           "feedback.edited",
         );
-        for (const position of linePositions)
-          done(position, `line-${position}`);
+        for (const position of linePositions) done(`line-${position}`);
       } else {
         for (const position of linePositions) {
           await ask(
@@ -595,7 +539,7 @@ function createFeedback(bridge: Bridge) {
             { report_key: report.reportKey, position },
             "feedback.edited",
           );
-          done(position, `line-${position}`);
+          done(`line-${position}`);
         }
       }
     }

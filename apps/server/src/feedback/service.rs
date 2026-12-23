@@ -1,7 +1,8 @@
 //! The feedback service: keeps reports, tells the admins and sends a report on as an issue.
 
+use std::collections::HashSet;
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
@@ -9,11 +10,11 @@ use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::{FEEDBACK_REPOSITORY, SettingOwner};
 use heem_modules::feedback::{FeedbackFiler, FiledReport, ReportKey, ReportKind};
 
-use super::github::IssueTracker;
+use super::github::{CreateIssueError, IssueTracker};
 use super::preview::{DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview};
 use super::store::{
-    AttachmentContent, NewReport, ReportStatus, ReportSummary, SentIssue, SqliteFeedbackStore,
-    StoredReport,
+    AttachmentContent, LogRemoval, NewReport, ReportStatus, ReportSummary, SentIssue,
+    SqliteFeedbackStore, StoredReport,
 };
 use super::{DEFAULT_FEEDBACK_REPOSITORY, github_token_secret_name};
 use crate::db::Database;
@@ -92,6 +93,8 @@ pub enum FeedbackError {
     NoGitHubToken,
     /// The tracker refused or could not be reached. The report waits for review.
     Tracker(PortError),
+    /// The issue may have been created. The report is not sent again.
+    SendUncertain(PortError),
     /// The report could not be read or stored.
     Store(PortError),
 }
@@ -106,6 +109,12 @@ impl fmt::Display for FeedbackError {
             Self::ReportChanged => write!(f, "the report changed; look at the preview again"),
             Self::NoGitHubToken => write!(f, "the admin has no GitHub token"),
             Self::Tracker(error) => write!(f, "the issue was not created: {error}"),
+            Self::SendUncertain(error) => {
+                write!(
+                    f,
+                    "it is not certain that the issue was not created: {error}"
+                )
+            }
             Self::Store(error) => write!(f, "feedback storage: {error}"),
         }
     }
@@ -129,6 +138,23 @@ pub struct ReportReview {
     pub issue_url: Option<String>,
     /// Whether this admin has stored a GitHub token.
     pub has_github_token: bool,
+    /// A send ended without saying whether the issue was made.
+    pub is_send_uncertain: bool,
+    /// What one undo of the logs puts back.
+    pub log_undo: Option<LogRemoval>,
+}
+
+/// A report whose send is running in this process. Dropping it ends that, also
+/// when the send itself is dropped half way.
+struct InFlight<'a> {
+    sending: &'a Mutex<HashSet<String>>,
+    report_key: &'a str,
+}
+
+impl Drop for InFlight<'_> {
+    fn drop(&mut self) {
+        self.sending.lock().unwrap().remove(self.report_key);
+    }
 }
 
 /// Reports from people, and the admins who send them on.
@@ -141,6 +167,9 @@ pub struct FeedbackService {
     notifier: Arc<dyn ReportNotifier>,
     vault: Vault,
     tracker: Arc<dyn IssueTracker>,
+    /// The reports being sent now. Kept in memory: after a restart a report
+    /// still marked `sending` has an unknown outcome.
+    sending: Mutex<HashSet<String>>,
 }
 
 impl FeedbackService {
@@ -162,6 +191,7 @@ impl FeedbackService {
             notifier,
             vault,
             tracker,
+            sending: Mutex::new(HashSet::new()),
         }
     }
 
@@ -240,14 +270,22 @@ impl FeedbackService {
     /// the report. Admins only.
     pub fn review(&self, report_key: &str, admin: &Actor) -> Result<ReportReview, FeedbackError> {
         let person = admin_person(admin)?;
-        let report = self
-            .store
-            .report(report_key)?
-            .ok_or(FeedbackError::NotFound)?;
+        // Held over the read, so no send starts or ends between the two.
+        let (report, is_send_uncertain) = {
+            let sending = self.sending.lock().unwrap();
+            let report = self
+                .store
+                .report(report_key)?
+                .ok_or(FeedbackError::NotFound)?;
+            let uncertain = report.status == ReportStatus::Sending && !sending.contains(report_key);
+            (report, uncertain)
+        };
         Ok(ReportReview {
             preview: build_preview(&report, &self.repository()?),
             issue_url: self.store.issue_url(report_key)?,
             has_github_token: self.vault.get(&github_token_secret_name(&person)).is_some(),
+            is_send_uncertain,
+            log_undo: self.store.last_log_removal(report_key)?,
             report,
         })
     }
@@ -278,6 +316,14 @@ impl FeedbackService {
         if report.review_revision != review_revision || repository != previewed_repository {
             return Err(FeedbackError::ReportChanged);
         }
+        // Noted as running before it is taken, so it never reads as uncertain.
+        if !self.sending.lock().unwrap().insert(report_key.to_owned()) {
+            return Err(FeedbackError::AlreadySent);
+        }
+        let _in_flight = InFlight {
+            sending: &self.sending,
+            report_key,
+        };
         // One statement takes the report: a second send finds it no longer waiting.
         if !self.store.claim_for_sending(report_key, review_revision)? {
             return Err(FeedbackError::AlreadySent);
@@ -285,7 +331,8 @@ impl FeedbackService {
         let result = self
             .send_claimed(&report, &repository, &person, &token)
             .await;
-        if result.is_err() {
+        // Only when nothing was made is the report free to be sent again.
+        if matches!(result, Err(FeedbackError::Tracker(_))) {
             self.store.release_claim(report_key)?;
         }
         result
@@ -303,14 +350,19 @@ impl FeedbackService {
             .tracker
             .create_issue(&preview.repository, token, &preview.title, &preview.body)
             .await
-            .map_err(FeedbackError::Tracker)?;
-        self.store.mark_sent(
-            &report.report_key,
-            person,
-            self.clock.now().0,
-            &preview.repository,
-            &issue,
-        )?;
+            .map_err(|error| match error {
+                CreateIssueError::NotCreated(error) => FeedbackError::Tracker(error),
+                CreateIssueError::Unknown(error) => FeedbackError::SendUncertain(error),
+            })?;
+        self.store
+            .mark_sent(
+                &report.report_key,
+                person,
+                self.clock.now().0,
+                &preview.repository,
+                &issue,
+            )
+            .map_err(FeedbackError::SendUncertain)?;
         Ok(issue)
     }
 

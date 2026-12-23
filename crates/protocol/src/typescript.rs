@@ -260,6 +260,7 @@ pub fn protocol_ts() -> String {
     o.plain::<admin::ListedReport>();
     o.plain::<admin::ReportAttachmentKind>();
     o.plain::<admin::ReportAttachment>();
+    o.plain::<admin::ReportLogUndo>();
     o.plain::<admin::AdminRefusedReason>();
     o.message::<admin::AdminRefused>();
     o.message::<admin::ListAssistants>();

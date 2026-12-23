@@ -16,8 +16,9 @@ use heem_protocol::notifications::{NotificationDelivered, NotificationOwner};
 use serde_json::json;
 
 use super::{
-    AppReport, DEVICE_TYPE_FACT_LABEL, FeedbackError, FeedbackService, GitHubIssues, IssueTracker,
-    ReportAttachments, ReportNotifier, ReportStatus, SentIssue, StoredAttachment,
+    AppReport, CreateIssueError, DEVICE_TYPE_FACT_LABEL, FeedbackError, FeedbackService,
+    GitHubIssues, IssueTracker, LogRemoval, ReportAttachments, ReportNotifier, ReportStatus,
+    SentIssue, StoredAttachment,
 };
 use crate::db::Database;
 use crate::identity::Identity;
@@ -110,6 +111,8 @@ impl ReportNotifier for NoNotifier {
 struct RecordingTracker {
     created: Mutex<Vec<(String, String, String, String)>>,
     fail: Mutex<bool>,
+    /// The issue may be made, but the answer is lost.
+    lose_answer: Mutex<bool>,
 }
 
 #[async_trait::async_trait]
@@ -120,9 +123,16 @@ impl IssueTracker for RecordingTracker {
         token: &str,
         title: &str,
         body: &str,
-    ) -> Result<SentIssue, PortError> {
+    ) -> Result<SentIssue, CreateIssueError> {
         if *self.fail.lock().unwrap() {
-            return Err(PortError::unavailable("no internet"));
+            return Err(CreateIssueError::NotCreated(PortError::unavailable(
+                "no internet",
+            )));
+        }
+        if *self.lose_answer.lock().unwrap() {
+            return Err(CreateIssueError::Unknown(PortError::unavailable(
+                "no answer",
+            )));
         }
         self.created.lock().unwrap().push((
             repository.to_owned(),
@@ -369,7 +379,11 @@ fn send_creates_issue_equal_to_preview() {
     assert!(!preview.body.contains("sam@"));
     assert!(!preview.body.contains(&sam.person.as_ref().unwrap().0));
     assert!(!preview.body.contains("sam-phone"));
-    assert!(preview.body.starts_with("Bug | Tablet | From a member\n"));
+    assert!(
+        preview
+            .body
+            .starts_with("```\nBug | Tablet | From a member\n```\n")
+    );
     assert!(preview.body.contains("Platform: linux"));
     assert!(!preview.body.contains("line one"));
     assert!(preview.body.contains("line two"));
@@ -503,11 +517,43 @@ fn undo_remove_all_logs_keeps_a_line_removed_earlier() {
     // "line one" is removed on its own first, as it may hold a secret.
     feedback.remove_attachment(&key, log, &admin()).unwrap();
     feedback.remove_all_logs(&key, &admin()).unwrap();
+    // The last step is the one an undo takes back.
+    let last_step = || feedback.review(&key, &admin()).unwrap().log_undo;
+    assert_eq!(last_step(), Some(LogRemoval::AllLogs));
     feedback.undo_remove_all_logs(&key, &admin()).unwrap();
 
     let body = feedback.preview(&key, &admin()).unwrap().body;
     assert!(!body.contains("line one"));
     assert!(body.contains("line two"));
+    assert_eq!(last_step(), Some(LogRemoval::OneLine(log)));
+}
+
+#[test]
+fn a_send_with_a_lost_answer_is_not_sent_again() {
+    let tracker = Arc::new(RecordingTracker::default());
+    let vault_dir = tempfile::tempdir().unwrap();
+    let db = Database::open_in_memory().unwrap();
+    let sam = sam(&db);
+    let feedback = Arc::new(service(
+        db,
+        Arc::new(NoNotifier),
+        tracker.clone(),
+        &vault_dir,
+    ));
+    let key = file_through_tool(&feedback, &sam, "Crash");
+    feedback.set_github_token(&admin(), "test-token").unwrap();
+    let preview = feedback.preview(&key, &admin()).unwrap();
+    let send =
+        || block_on(feedback.send(&key, preview.review_revision, &preview.repository, &admin()));
+
+    *tracker.lose_answer.lock().unwrap() = true;
+    assert!(matches!(send(), Err(FeedbackError::SendUncertain(_))));
+    *tracker.lose_answer.lock().unwrap() = false;
+
+    // Nothing runs any more, as after a restart: the outcome is unknown.
+    assert!(feedback.review(&key, &admin()).unwrap().is_send_uncertain);
+    assert!(matches!(send(), Err(FeedbackError::AlreadySent)));
+    assert!(tracker.created.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

@@ -111,6 +111,15 @@ pub struct ReportSummary {
     pub status: ReportStatus,
 }
 
+/// The last step that took log lines out of a report.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LogRemoval {
+    /// "Remove all logs".
+    AllLogs,
+    /// One line, at this place.
+    OneLine(i64),
+}
+
 /// The issue a report was sent as.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SentIssue {
@@ -257,6 +266,29 @@ impl SqliteFeedbackStore {
                 )
                 .optional()
                 .map(Option::flatten)
+        })
+    }
+
+    /// The last step that removed log lines which are still removed.
+    pub fn last_log_removal(&self, report_key: &str) -> Result<Option<LogRemoval>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT attachment_position, removed_with_all_logs FROM feedback_attachments \
+                     WHERE report_key = ?1 AND attachment_kind = 'log_line' \
+                     AND removed_at IS NOT NULL \
+                     ORDER BY removed_at DESC, removed_with_all_logs DESC, \
+                     attachment_position DESC LIMIT 1",
+                    params![report_key],
+                    |row| {
+                        Ok(if row.get::<_, bool>(1)? {
+                            LogRemoval::AllLogs
+                        } else {
+                            LogRemoval::OneLine(row.get(0)?)
+                        })
+                    },
+                )
+                .optional()
         })
     }
 

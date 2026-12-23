@@ -7,8 +7,8 @@ use heem_modules::feedback::ReportKind;
 use heem_protocol::admin::{
     AdminRefusedReason, FeedbackStatus, GithubTokenSaved, ListReports, ListedReport, PreviewReport,
     RemoveReportAttachment, RemoveReportLogs, ReportAttachment, ReportAttachmentKind, ReportEdited,
-    ReportPreviewed, ReportSent, ReportsListed, RestoreReportAttachment, RestoreReportLogs,
-    SendReport, SetGithubToken,
+    ReportLogUndo, ReportPreviewed, ReportSent, ReportsListed, RestoreReportAttachment,
+    RestoreReportLogs, SendReport, SetGithubToken,
 };
 use heem_protocol::feedback::FeedbackKind;
 use heem_protocol::ids::Timestamp;
@@ -17,8 +17,8 @@ use heem_protocol::{Envelope, MessageId};
 use super::Admin;
 use super::permit::admin_only;
 use crate::feedback::{
-    AttachmentContent, DEVICE_TYPE_FACT_LABEL, FeedbackError, ReportReview, ReportStatus,
-    StoredAttachment,
+    AttachmentContent, DEVICE_TYPE_FACT_LABEL, FeedbackError, LogRemoval, ReportReview,
+    ReportStatus, StoredAttachment,
 };
 
 fn kind_of(kind: ReportKind) -> FeedbackKind {
@@ -58,6 +58,8 @@ fn previewed(review: ReportReview) -> ReportPreviewed {
         report,
         issue_url,
         has_github_token,
+        is_send_uncertain,
+        log_undo,
     } = review;
     let report_attachments: Vec<_> = report.attachments.into_iter().map(attachment_of).collect();
     let device_type = report_attachments
@@ -80,6 +82,11 @@ fn previewed(review: ReportReview) -> ReportPreviewed {
         report_status: status_of(report.status),
         issue_url,
         has_github_token,
+        is_send_uncertain,
+        log_undo: log_undo.map(|step| match step {
+            LogRemoval::AllLogs => ReportLogUndo::AllLogs,
+            LogRemoval::OneLine(position) => ReportLogUndo::OneLine { position },
+        }),
     }
 }
 
@@ -207,7 +214,10 @@ impl Admin {
             FeedbackError::AlreadySent => (AdminRefusedReason::AlreadySent, None),
             FeedbackError::ReportChanged => (AdminRefusedReason::ReportChanged, None),
             FeedbackError::NoGitHubToken => (AdminRefusedReason::NoGitHubToken, None),
-            FeedbackError::NoWords | FeedbackError::Tracker(_) | FeedbackError::Store(_) => {
+            FeedbackError::NoWords
+            | FeedbackError::Tracker(_)
+            | FeedbackError::SendUncertain(_)
+            | FeedbackError::Store(_) => {
                 (AdminRefusedReason::ServiceFailed, Some(error.to_string()))
             }
         };

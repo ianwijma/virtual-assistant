@@ -1,13 +1,28 @@
 //! Creating issues on GitHub.
 
+use std::time::Duration;
+
 use heem_core::ports::PortError;
-use reqwest::{Client, RequestBuilder};
+use reqwest::{Client, RequestBuilder, StatusCode, redirect};
 use serde_json::{Value, json};
 
 use super::store::SentIssue;
 
 /// The address of the GitHub API.
 const GITHUB_API: &str = "https://api.github.com";
+
+/// How long a connection may take, and a whole request.
+const CONNECT_WAIT: Duration = Duration::from_secs(10);
+const ANSWER_WAIT: Duration = Duration::from_secs(30);
+
+/// Why there is no issue to show.
+#[derive(Debug)]
+pub enum CreateIssueError {
+    /// It is certain that no issue was made: a clear refusal, or no connection.
+    NotCreated(PortError),
+    /// The issue may have been made.
+    Unknown(PortError),
+}
 
 /// Where an issue is created. A fake in tests.
 #[async_trait::async_trait]
@@ -19,7 +34,7 @@ pub trait IssueTracker: Send + Sync {
         token: &str,
         title: &str,
         body: &str,
-    ) -> Result<SentIssue, PortError>;
+    ) -> Result<SentIssue, CreateIssueError>;
 }
 
 /// An issue as GitHub has it.
@@ -49,7 +64,13 @@ impl GitHubIssues {
     /// A client for the API at `base_url`, without a trailing slash.
     pub fn new(base_url: &str) -> Self {
         Self {
-            client: Client::new(),
+            // A redirect is not followed: it would turn the post into a read.
+            client: Client::builder()
+                .connect_timeout(CONNECT_WAIT)
+                .timeout(ANSWER_WAIT)
+                .redirect(redirect::Policy::none())
+                .build()
+                .unwrap_or_default(),
             base_url: base_url.to_string(),
         }
     }
@@ -118,14 +139,48 @@ impl IssueTracker for GitHubIssues {
         token: &str,
         title: &str,
         body: &str,
-    ) -> Result<SentIssue, PortError> {
+    ) -> Result<SentIssue, CreateIssueError> {
         let request = Self::headers(self.client.post(self.issues_url(repository)), token)
             .json(&json!({ "title": title, "body": body }));
-        let value = Self::send(request).await?;
-        let number = value["number"]
-            .as_u64()
-            .ok_or_else(|| PortError::other("GitHub gave no issue number"))?;
+        let response = request.send().await.map_err(|error| {
+            let certain = error.is_connect() || error.is_builder();
+            let error = PortError::unavailable(format!("cannot reach GitHub: {error}"));
+            if certain {
+                CreateIssueError::NotCreated(error)
+            } else {
+                CreateIssueError::Unknown(error)
+            }
+        })?;
+        let status = response.status();
+        let value: Value = response.json().await.unwrap_or(Value::Null);
+        if !status.is_success() {
+            let message = value["message"].as_str().unwrap_or("no message");
+            let error = PortError::other(format!("GitHub said {status}: {message}"));
+            let refused = status.is_redirection()
+                || (status.is_client_error() && status != StatusCode::REQUEST_TIMEOUT);
+            return Err(if refused {
+                CreateIssueError::NotCreated(error)
+            } else {
+                CreateIssueError::Unknown(error)
+            });
+        }
+        let number = value["number"].as_u64().ok_or_else(|| {
+            CreateIssueError::Unknown(PortError::other("GitHub gave no issue number"))
+        })?;
         let url = value["html_url"].as_str().unwrap_or_default().to_string();
         Ok(SentIssue { number, url })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn no_connection_means_no_issue() {
+        // Nothing listens on port 1.
+        let github = GitHubIssues::new("http://127.0.0.1:1");
+        let result = github.create_issue("a/b", "token", "title", "body").await;
+        assert!(matches!(result, Err(CreateIssueError::NotCreated(_))));
     }
 }

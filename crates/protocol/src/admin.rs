@@ -928,6 +928,28 @@ pub struct ReportPreviewed {
     pub issue_url: Option<String>,
     /// Whether the sender has stored a GitHub token. Without one they cannot send.
     pub has_github_token: bool,
+    /// A send ended without saying whether the issue was made. It is not sent
+    /// again: the repository has to be looked at.
+    pub is_send_uncertain: bool,
+    /// What one undo of the logs puts back. Absent when no log line is removed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub log_undo: Option<ReportLogUndo>,
+}
+
+/// The last step that removed log lines, which is what an undo takes back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "step", rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
+pub enum ReportLogUndo {
+    /// "Remove all logs": `feedback.restore_logs` takes it back.
+    AllLogs,
+    /// One line: `feedback.restore_attachment` with this position.
+    OneLine {
+        /// The place of the line in the report, from 0.
+        #[ts(type = "number")]
+        position: i64,
+    },
 }
 
 /// What one attachment of a report is.

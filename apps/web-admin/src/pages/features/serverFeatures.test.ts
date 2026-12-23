@@ -1,7 +1,6 @@
 import type { Bridge } from "@heem/bridge";
 import { describe, expect, it } from "vitest";
 import { createServerFeaturesInterface } from "./index";
-import { parseIssueBody } from "./serverFeatures";
 import { PartialSaveError } from "./useDraft";
 
 /** A bridge that answers by message type and records every request. */
@@ -163,10 +162,18 @@ describe("the server features interface", () => {
   });
 
   it("feedback: shows facts and logs, and removes a trimmed fact", async () => {
-    const body =
-      "Bug | Tablet | From Sam\n\nThe lights stay on.\n\n" +
-      "## Attached automatically\n\n- App version: 1.2.3\n- Battery: 82%\n\n" +
-      "## Recent logs (1 lines)\n\n```\nfirst\n```\n";
+    const attached = (
+      position: number,
+      attachment_kind: "fact" | "log_line",
+      attachment_text: string,
+      label?: string,
+    ) => ({
+      position,
+      attachment_kind,
+      label,
+      attachment_text,
+      is_removed: false,
+    });
     const { bridge, sent } = fakeBridge({
       "feedback.list": {
         type: "feedback.reports",
@@ -185,7 +192,17 @@ describe("the server features interface", () => {
       },
       "feedback.preview": {
         type: "feedback.previewed",
-        body: { repository: "a/b", title: "Lights", body, review_revision: 0 },
+        body: {
+          repository: "a/b",
+          title: "Lights",
+          review_revision: 0,
+          words: "The lights stay on.",
+          report_attachments: [
+            attached(0, "fact", "1.2.3", "App version"),
+            attached(1, "fact", "82%", "Battery"),
+            attached(2, "log_line", "first"),
+          ],
+        },
       },
       "feedback.remove_attachment": { type: "feedback.edited", body: {} },
     });
@@ -446,13 +463,5 @@ describe("the server features interface", () => {
     expect(
       JSON.stringify(sent.find((one) => one.type === "settings.write")),
     ).toContain('"device":"new"');
-  });
-
-  it("feedback: the words keep a heading of the author's own", () => {
-    const parsed = parseIssueBody(
-      "Bug | From Sam\n\nIt breaks.\n\n## Recent logs from my device\n\nmore\n\n## Attached automatically\n\n- App version: 1\n",
-    );
-    expect(parsed.words).toContain("## Recent logs from my device");
-    expect(parsed.facts).toEqual([{ label: "App version", value: "1" }]);
   });
 });

@@ -32,6 +32,10 @@ export type FeedbackPreviewProps = {
   report_attachments: readonly FeedbackAttachment[];
   report_status: "waiting_for_review" | "sending" | "sent";
   has_github_token: boolean;
+  /** A send ended without saying whether the issue was made. */
+  is_send_uncertain?: boolean;
+  /** Open the repository's issues, to look for a send that is uncertain. */
+  onOpenRepository?: () => void;
   issue_url?: string;
   /** A change is on its way to the server: nothing else can be pressed. */
   busy?: boolean;
@@ -42,8 +46,8 @@ export type FeedbackPreviewProps = {
   onRemove: (position: number) => void;
   onRestore: (position: number) => void;
   onRemoveLogs: () => void;
-  /** Put back every removed log line. */
-  onRestoreLogs: () => void;
+  /** Take back the last step that removed log lines. Left out: no Undo. */
+  onUndoLogs?: () => void;
   onCreate: () => void;
   /** Open the created issue. Left out: there is no button for it. */
   onOpenIssue?: () => void;
@@ -99,6 +103,8 @@ export function FeedbackPreview({
   report_attachments,
   report_status,
   has_github_token,
+  is_send_uncertain,
+  onOpenRepository,
   issue_url,
   busy,
   sending,
@@ -106,7 +112,7 @@ export function FeedbackPreview({
   onRemove,
   onRestore,
   onRemoveLogs,
-  onRestoreLogs,
+  onUndoLogs,
   onCreate,
   onOpenIssue,
   onClose,
@@ -141,7 +147,10 @@ export function FeedbackPreview({
         }
         actions={
           editable ? (
-            <div className="flex justify-center">
+            <div className="flex flex-col items-center gap-3">
+              <div role="status" className="type-label text-text empty:hidden">
+                {notice}
+              </div>
               <Button
                 kind="danger"
                 disabled={locked}
@@ -157,7 +166,7 @@ export function FeedbackPreview({
         }
       >
         <ul className="m-0 flex list-none flex-col p-0">
-          {keptLogs.map((line) => (
+          {keptLogs.map((line, index) => (
             <li
               key={line.position}
               className="flex min-h-control-sm items-center gap-2 rounded-sm px-2 text-text-2 focus-within:bg-control focus-within:text-text hover:bg-control hover:text-text"
@@ -172,7 +181,7 @@ export function FeedbackPreview({
                   kind="quiet"
                   size="small"
                   iconOnly
-                  aria-label="Remove line"
+                  aria-label={`Remove line ${index + 1}: ${line.attachment_text}`}
                   disabled={locked}
                   onClick={() => onRemove(line.position)}
                 >
@@ -209,6 +218,23 @@ export function FeedbackPreview({
               {onOpenIssue ? (
                 <Button size="large" block onClick={onOpenIssue}>
                   Open issue
+                </Button>
+              ) : null}
+            </>
+          ) : is_send_uncertain ? (
+            <>
+              <Line icon={<Globe aria-hidden />}>
+                <span className="[overflow-wrap:anywhere]" role="status">
+                  <span className="font-semibold text-text">
+                    It is not certain whether the issue was created.
+                  </span>{" "}
+                  Look in {repository} on GitHub. It is not sent again from
+                  here.
+                </span>
+              </Line>
+              {onOpenRepository ? (
+                <Button size="large" block onClick={onOpenRepository}>
+                  Open the repository
                 </Button>
               ) : null}
             </>
@@ -336,7 +362,7 @@ export function FeedbackPreview({
                 ? "Logs removed."
                 : `${removedLines} ${removedLines === 1 ? "line" : "lines"} removed.`
             }
-            onUndo={editable && !locked ? onRestoreLogs : undefined}
+            onUndo={editable && !locked ? onUndoLogs : undefined}
           />
         ) : null}
       </div>

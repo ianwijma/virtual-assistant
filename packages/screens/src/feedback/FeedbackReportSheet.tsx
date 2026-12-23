@@ -145,8 +145,12 @@ export function FeedbackReportSheet({
       setReport(undefined);
       setLine(gone);
     } else {
+      // What is listed afterwards is what the server holds.
+      await load();
       setNotice(
-        answer === "lost" ? unreachableWords : "The report was not changed.",
+        answer === "lost"
+          ? "No answer from home. Check what is listed before you create the issue."
+          : "That was not done. What is listed is still in the report.",
       );
     }
     return false;
@@ -163,26 +167,18 @@ export function FeedbackReportSheet({
       position: position as never,
     });
 
-  // "Remove all logs" is undone in one message. Lines removed one by one are
-  // still removed after it, and are put back each on its own.
-  const restoreLogs = () =>
-    void work(async () => {
-      const put = await change(() =>
-        bridge.request("feedback.restore_logs", { report_key: reportKey }),
-      );
-      if (!put) return;
-      const read = await load();
-      const left =
-        read?.report_attachments.filter(
-          (attachment) =>
-            attachment.attachment_kind === "log_line" && attachment.is_removed,
-        ) ?? [];
-      if (left.length === 0) return;
-      for (const attachment of left) {
-        if (!(await change(restore(attachment.position)))) break;
-      }
-      await load();
-    });
+  // One Undo takes back one step, as the server names it: "Remove all logs",
+  // or one line. A line removed before "Remove all logs" stays removed.
+  const step = report?.log_undo;
+  const undoLogs =
+    step &&
+    (() =>
+      edit(
+        step.step === "all_logs"
+          ? () =>
+              bridge.request("feedback.restore_logs", { report_key: reportKey })
+          : restore(Number(step.position)),
+      ));
 
   const create = () =>
     void work(async () => {
@@ -199,9 +195,9 @@ export function FeedbackReportSheet({
         sendWaitMs,
       );
       if (answer === "lost") {
-        setNotice(
-          "No answer from home. Open the report again to see whether it was sent.",
-        );
+        // Without a fresh read there is no button to press again.
+        if (!(await load())) setReport(undefined);
+        else setNotice("No answer from home. This is how the report is now.");
         return;
       }
       if (answer.type === "feedback.sent") {
@@ -227,11 +223,16 @@ export function FeedbackReportSheet({
       } else if (reason === "no_git_hub_token") {
         setReport({ ...report, has_github_token: false });
       } else {
-        setNotice(
-          detail
-            ? `${detail.charAt(0).toUpperCase()}${detail.slice(1)}`
-            : "The issue was not created.",
-        );
+        // The server says whether it is certain that nothing was made.
+        const read = await load();
+        if (!read) setReport(undefined);
+        else if (!read.is_send_uncertain) {
+          setNotice(
+            detail
+              ? `${detail.charAt(0).toUpperCase()}${detail.slice(1)}`
+              : "The issue was not created.",
+          );
+        }
       }
     });
 
@@ -240,6 +241,11 @@ export function FeedbackReportSheet({
   const openIssue =
     openUrl && issueUrl?.startsWith("https://")
       ? () => openUrl(issueUrl)
+      : undefined;
+  const repository = report?.repository;
+  const openRepository =
+    openUrl && repository
+      ? () => openUrl(`https://github.com/${repository}/issues`)
       : undefined;
 
   return (
@@ -265,9 +271,10 @@ export function FeedbackReportSheet({
               bridge.request("feedback.remove_logs", { report_key: reportKey }),
             )
           }
-          onRestoreLogs={restoreLogs}
+          onUndoLogs={undoLogs}
           onCreate={create}
           onOpenIssue={openIssue}
+          onOpenRepository={openRepository}
           onClose={onClose}
         />
       ) : (

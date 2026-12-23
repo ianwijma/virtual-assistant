@@ -156,3 +156,47 @@ test("a report that changed meanwhile is read again and not sent", async () => {
   await waitFor(() => expect(sends()).toHaveLength(2));
   expect(sends()[1]?.[1]).toMatchObject({ review_revision: 1 });
 });
+
+test("one Undo takes back the last step only", async () => {
+  const sent: string[] = [];
+  const line = (position: number, is_removed: boolean) => ({
+    position,
+    attachment_kind: "log_line",
+    attachment_text: `line ${position}`,
+    is_removed,
+  });
+  const bridge = {
+    request: async (type: string) => {
+      sent.push(type);
+      const undone = sent.includes("feedback.restore_logs");
+      return type === "feedback.preview"
+        ? {
+            type: "feedback.previewed",
+            body: {
+              repository: "home/reports",
+              title: "Timer",
+              words: "Timer",
+              filed_at: 0,
+              report_status: "waiting_for_review",
+              has_github_token: true,
+              // Line 1 was removed on its own, before all logs were.
+              report_attachments: [line(1, true), line(2, !undone)],
+              log_undo: undone
+                ? { step: "one_line", position: 1 }
+                : { step: "all_logs" },
+            },
+          }
+        : { type: "feedback.edited", body: {} };
+    },
+    on: () => () => {},
+  } as unknown as Bridge;
+  render(<Row bridge={bridge} reportKey="r" />);
+  fireEvent.click(screen.getByText("Review"));
+  fireEvent.click(await screen.findByText("Undo"));
+  await screen.findByText("1 line removed.");
+  expect(sent).toEqual([
+    "feedback.preview",
+    "feedback.restore_logs",
+    "feedback.preview",
+  ]);
+});

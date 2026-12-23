@@ -20,6 +20,39 @@ pub struct IssuePreview {
 /// The label of the attached fact that holds the device type, for example `Tablet`.
 pub const DEVICE_TYPE_FACT_LABEL: &str = "Device";
 
+/// `content` as plain characters in the issue: a fence longer than any run of
+/// backticks in it, so nothing inside can end it or mean anything.
+fn fenced(content: &str) -> String {
+    let longest = content
+        .split(|character| character != '`')
+        .map(str::len)
+        .max()
+        .unwrap_or(0);
+    let fence = "`".repeat((longest + 1).max(3));
+    format!("{fence}\n{content}\n{fence}\n")
+}
+
+/// The title with nothing GitHub acts on. A title cannot be fenced, so an
+/// invisible break splits what would be a mention or a reference (`@name`,
+/// `#12`, `GH-12`), which also leaves a closing word nothing to close.
+fn plain_title(title: &str) -> String {
+    let mut plain = String::with_capacity(title.len());
+    for character in title.chars() {
+        match character {
+            '@' | '#' => {
+                plain.push(character);
+                plain.push('\u{200B}');
+            }
+            // A backtick would make code of what follows.
+            '`' => plain.push('\u{02CB}'),
+            '-' if plain.to_ascii_lowercase().ends_with("gh") => plain.push_str("\u{200B}-"),
+            other if other.is_control() => plain.push(' '),
+            other => plain.push(other),
+        }
+    }
+    plain
+}
+
 /// The preview of a report. A section with nothing left in it is left out.
 pub fn build_preview(report: &StoredReport, repository: &str) -> IssuePreview {
     let kind = match report.kind {
@@ -41,7 +74,8 @@ pub fn build_preview(report: &StoredReport, repository: &str) -> IssuePreview {
     let mut chips = vec![kind.to_string()];
     chips.extend(device_chip.map(str::to_string));
     chips.push(format!("From {}", report.filed_by_name));
-    let mut body = format!("{}\n\n{}\n", chips.join(" | "), report.words);
+    // The device type comes from the app, so the chips are fenced too.
+    let mut body = format!("{}\n{}", fenced(&chips.join(" | ")), fenced(&report.words));
 
     let facts: Vec<String> = report
         .attachments
@@ -54,8 +88,7 @@ pub fn build_preview(report: &StoredReport, repository: &str) -> IssuePreview {
         .collect();
     if !facts.is_empty() {
         body.push_str("\n## Attached automatically\n\n");
-        body.push_str(&facts.join("\n"));
-        body.push('\n');
+        body.push_str(&fenced(&facts.join("\n")));
     }
 
     let logs: Vec<&str> = report
@@ -69,14 +102,12 @@ pub fn build_preview(report: &StoredReport, repository: &str) -> IssuePreview {
         .collect();
     if !logs.is_empty() {
         body.push_str(&format!("\n## Recent logs ({} lines)\n\n", logs.len()));
-        body.push_str("```\n");
-        body.push_str(&logs.join("\n"));
-        body.push_str("\n```\n");
+        body.push_str(&fenced(&logs.join("\n")));
     }
 
     IssuePreview {
         repository: repository.to_string(),
-        title: report.title.clone(),
+        title: plain_title(&report.title),
         body,
         review_revision: report.review_revision,
     }
@@ -126,8 +157,8 @@ mod tests {
         assert_eq!(preview.title, "Lights stay on");
         assert_eq!(
             preview.body,
-            "Bug | Tablet | From Sam\n\nThe lights do not turn off.\n\n\
-             ## Attached automatically\n\n- App version: 1.2.3\n- Device: Tablet\n\n\
+            "```\nBug | Tablet | From Sam\n```\n\n```\nThe lights do not turn off.\n```\n\n\
+             ## Attached automatically\n\n```\n- App version: 1.2.3\n- Device: Tablet\n```\n\n\
              ## Recent logs (1 lines)\n\n```\nfirst\n```\n"
         );
         assert!(!preview.body.contains("kitchen-tablet"));
@@ -135,13 +166,30 @@ mod tests {
         // Removing the device fact drops the device chip.
         report.attachments[2].removed = true;
         let no_device = build_preview(&report, "owner/repo");
-        assert!(no_device.body.starts_with("Bug | From Sam\n"));
+        assert!(no_device.body.starts_with("```\nBug | From Sam\n```\n"));
         assert!(!no_device.body.contains("kitchen-tablet"));
 
         for attachment in &mut report.attachments {
             attachment.removed = true;
         }
         let bare = build_preview(&report, "owner/repo");
-        assert_eq!(bare.body, "Bug | From Sam\n\nThe lights do not turn off.\n");
+        assert_eq!(
+            bare.body,
+            "```\nBug | From Sam\n```\n\n```\nThe lights do not turn off.\n```\n"
+        );
+
+        // Nothing in the words or the title means anything to GitHub.
+        report.words = "@sam <!-- hidden -->\n````\n# after".to_string();
+        report.title = "Fixes #12 for @sam, GH-3 `now`".to_string();
+        let hostile = build_preview(&report, "owner/repo");
+        assert!(
+            hostile
+                .body
+                .ends_with("`````\n@sam <!-- hidden -->\n````\n# after\n`````\n")
+        );
+        assert_eq!(
+            hostile.title,
+            "Fixes #\u{200B}12 for @\u{200B}sam, GH\u{200B}-3 \u{02CB}now\u{02CB}"
+        );
     }
 }

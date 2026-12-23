@@ -1848,6 +1848,12 @@ attachment_text: string,
  */
 is_removed: boolean, };
 
+export type ReportLogUndo = { "step": "all_logs" } | { "step": "one_line", 
+/**
+ * The place of the line in the report, from 0.
+ */
+position: number, };
+
 export type AdminRefusedReason = "not_found" | "last_admin" | "last_assistant" | "not_to_yourself" | "invalid_value" | "already_sent" | "report_changed" | "no_git_hub_token" | "service_failed" | "link_not_valid";
 
 export type AdminRefused = { 
@@ -2262,7 +2268,16 @@ issue_url?: string,
 /**
  * Whether the sender has stored a GitHub token. Without one they cannot send.
  */
-has_github_token: boolean, };
+has_github_token: boolean, 
+/**
+ * A send ended without saying whether the issue was made. It is not sent
+ * again: the repository has to be looked at.
+ */
+is_send_uncertain: boolean, 
+/**
+ * What one undo of the logs puts back. Absent when no log line is removed.
+ */
+log_undo?: ReportLogUndo, };
 
 export type SendReport = { 
 /**
