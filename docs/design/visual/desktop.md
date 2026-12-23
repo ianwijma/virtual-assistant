@@ -149,7 +149,7 @@ Status: agreed.
   item that is copying it. For a notification it is opening it to read,
   and a person can set it to acknowledge the notification instead.
 - **A mail notification opens its sheet, whose last row "Open in mail"
-  opens the person's own mail application.** See
+  uses the system's default mail opener, an application or Gmail.** See
   [email](../technical/server/email.md).
 - **Copied HTML is previewed in a sandbox,** with images from the
   internet shown as placeholders. See

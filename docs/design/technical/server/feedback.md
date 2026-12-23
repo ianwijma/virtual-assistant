@@ -22,16 +22,18 @@ release.
 - **Anyone may file one:** any member, from an app or by voice, and also
   an unrecognised voice through a guest assistant. Everything waits for
   an admin's review.
-- **A report goes to the admin panel first.** It is kept on the household
+- **A report waits for an admin first.** It is kept on the household
   server and nothing leaves the house yet.
 - **An admin is notified** that a report or a suggestion has arrived. It
   is an item in [Notifications](notifications-and-routing.md) of every
   admin, routed like any household notification.
-- **An admin reviews it** in the
-  [admin panel](../clients/web-admin.md), and sees a preview of the
-  GitHub issue exactly as it will be created. The repository is public,
-  and logs can contain email subjects or clipboard text. The preview is
-  drawn in [components](../../visual/components.md#feedback-preview).
+- **An admin reviews it** from the report's own notification on the
+  desktop, which opens a preview of the GitHub issue exactly as it will
+  be created. The repository is public, and logs can contain email
+  subjects or clipboard text. The preview is drawn in
+  [components](../../visual/components.md#feedback-preview). The
+  [admin panel](../clients/web-admin.md) can use the same card later, in
+  its own package.
 - **The admin can remove attached facts, single log lines or all logs**
   before the issue is created, in case they hold sensitive information.
   The issue is created from what is left. The person's own words cannot be
