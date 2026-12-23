@@ -171,7 +171,7 @@ approvals and questions from an assistant. How it looks is in
   [feedback report](feedback.md) goes to every admin's own desktops as
   well as their phone, as a report is reviewed on a desktop; a rule that
   matches decides alone, and household devices never get it (decision
-  2060). A device's form (phone, tablet or
+  2059). A device's form (phone, tablet or
   desktop) is said by the app when it signs in, and the server keeps it
   with the device. That is how the server knows a person's phone. See
   [pairing](pairing.md#the-messages).
