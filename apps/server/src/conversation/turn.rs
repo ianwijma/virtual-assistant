@@ -13,18 +13,20 @@ use heem_core::approvals::{
 use heem_core::ports::PortError;
 use heem_core::ports::ai::{AiEvent, AiRequest, ChatMessage, ChatRole, StopReason, ToolCall};
 use heem_modules::{Caller, Gateway, ToolOutcome};
-use heem_protocol::voice::{DeviceState, Typed};
+use heem_protocol::ids::AssistantId;
+use heem_protocol::voice::DeviceState;
 use serde_json::json;
 use tokio::task::JoinHandle;
 
 use super::output::Output;
 use super::store::NewEntry;
 use super::{
-    Conversations, FAILED_SENTENCE, GUESTS_REFUSED_SENTENCE, NOT_SHARED_SENTENCE, ReplySink,
-    STEP_LIMIT, TurnOrigin,
+    Conversations, FAILED_SENTENCE, GUESTS_REFUSED_SENTENCE, NOT_SHARED_SENTENCE, PersonsWords,
+    ReplySink, STEP_LIMIT, SavedAnswer, ToolInputWatcher, TurnOrigin, WatchedTurn,
 };
 use crate::assistants::Assistant;
 use crate::harness::instructions::instructions;
+use crate::identity::secrets::new_id;
 
 fn chat(role: ChatRole, text: &str) -> ChatMessage {
     ChatMessage {
@@ -123,29 +125,101 @@ impl Conversations {
     pub(super) async fn run_turn(
         &self,
         from: &TurnOrigin,
-        typed: &Typed,
+        assistant_id: &AssistantId,
+        words: &PersonsWords,
         sink: Arc<dyn ReplySink>,
     ) {
         let mut out = Output::new(sink);
-        // The assistant's figure decides the tags on offer. The tags are cut out of
-        // the text and sent as `character.tag` when the message is complete.
-        let mut tag_section = String::new();
-        if let Ok(Some(assistant)) = self.assistants.get(&typed.assistant) {
-            let offer = crate::bootstrap::voice_session::tag_offer_for_device(
-                assistant.figure.as_ref(),
-                &from.capabilities,
-            );
-            tag_section = offer.prompt_section();
-            out.with_tags(offer);
-        }
+        let tag_section = self.offer_tags(from, assistant_id, &mut out);
         // Set once the typed entry is saved, so a failed turn can be saved whole.
         let mut conversation = None;
         // A panic must not leave the device thinking or speaking: it ends in idle.
+        let outcome = AssertUnwindSafe(self.converse(
+            from,
+            assistant_id,
+            words,
+            &tag_section,
+            &mut out,
+            &mut conversation,
+        ))
+        .catch_unwind()
+        .await;
+        self.end_turn(from, out, conversation, outcome, "a typed turn");
+    }
+
+    /// The assistant's figure decides the tags on offer. The tags are cut out of
+    /// the text and sent as `character.tag` when the message is complete.
+    /// Returns what the instructions say of them.
+    fn offer_tags(
+        &self,
+        from: &TurnOrigin,
+        assistant_id: &AssistantId,
+        out: &mut Output,
+    ) -> String {
+        let Ok(Some(assistant)) = self.assistants.get(assistant_id) else {
+            return String::new();
+        };
+        let offer = crate::bootstrap::voice_session::tag_offer_for_device(
+            assistant.figure.as_ref(),
+            &from.capabilities,
+        );
+        let section = offer.prompt_section();
+        out.with_tags(offer);
+        section
+    }
+
+    /// Run the turn that follows a saved card answer, in the card's conversation.
+    pub(super) async fn run_answer_turn(
+        &self,
+        from: &TurnOrigin,
+        saved: SavedAnswer,
+        sink: Arc<dyn ReplySink>,
+    ) {
+        let mut out = Output::new(sink);
+        let tag_section = self.offer_tags(from, &saved.assistant, &mut out);
+        // The device numbers lines per conversation: going back to another one
+        // than the latest, its lines must not join those it shows.
+        if !saved.was_latest {
+            out.closed();
+        }
         let outcome =
-            AssertUnwindSafe(self.converse(from, typed, &tag_section, &mut out, &mut conversation))
+            AssertUnwindSafe(self.converse_after_answer(from, &saved, &tag_section, &mut out))
                 .catch_unwind()
                 .await;
-        self.end_turn(from, out, conversation, outcome, "a typed turn");
+        self.end_turn(
+            from,
+            out,
+            Some(saved.conversation),
+            outcome,
+            "a card answer turn",
+        );
+    }
+
+    async fn converse_after_answer(
+        &self,
+        from: &TurnOrigin,
+        saved: &SavedAnswer,
+        tag_section: &str,
+        out: &mut Output,
+    ) -> Result<(), PortError> {
+        let Some(assistant) = self.assistants.get(&saved.assistant)? else {
+            return Err(PortError::not_found("the assistant does not exist"));
+        };
+        if let Some(hook) = self.reminder_hook.get() {
+            hook.person_spoke(&saved.conversation);
+        }
+        // The saved answer counts as a line, though the device shows none.
+        out.assistant_on_line(self.store.lines_used(&saved.conversation)? + 1);
+        out.state(DeviceState::Thinking);
+        let mut system = instructions(&assistant, &from.capabilities);
+        if !tag_section.is_empty() {
+            system.push_str("\n\n");
+            system.push_str(tag_section);
+        }
+        let mut messages = vec![chat(ChatRole::System, &system)];
+        messages.extend(self.store.messages(&saved.conversation)?);
+        self.run_steps(from, &assistant, &saved.conversation, messages, false, out)
+            .await
     }
 
     /// Run the turn that follows a settled approval, in the conversation it was asked in.
@@ -186,7 +260,13 @@ impl Conversations {
         let failed = match outcome {
             Ok(Ok(())) => false,
             Ok(Err(error)) => {
-                tracing::warn!("{what} failed: {error}");
+                // Never the message: a provider can repeat in it what was sent
+                // to it, and with that what a person entered.
+                tracing::warn!(
+                    kind = ?error.kind,
+                    status = http_status(&error.message),
+                    "{what} failed"
+                );
                 true
             }
             Err(_) => {
@@ -245,42 +325,32 @@ impl Conversations {
         }
     }
 
-    /// The typed turn. `saved_in` is set to the conversation once the typed entry is saved.
+    /// The turn that starts with a person's words. `saved_in` is set to the
+    /// conversation once their entry is saved.
     /// `tag_section` is the reply-tag offer added to the instructions of a spoken
     /// turn (decision 1430); the typed turn passes an empty one.
     pub(super) async fn converse(
         &self,
         from: &TurnOrigin,
-        typed: &Typed,
+        assistant_id: &AssistantId,
+        words: &PersonsWords,
         tag_section: &str,
         out: &mut Output,
         saved_in: &mut Option<String>,
     ) -> Result<(), PortError> {
-        let Some(assistant) = self.assistants.get(&typed.assistant)? else {
-            out.typed_line(1, &typed.text);
+        let Some(assistant) = self.assistants.get(assistant_id)? else {
+            open_lines(out, 1, words);
             return Err(PortError::not_found("the assistant does not exist"));
         };
-        if !assistant.devices.contains(&from.actor.device) {
-            out.typed_line(1, &typed.text);
-            return Err(PortError::refused("the assistant is not on this device"));
-        }
-        // A guest is served only by a household assistant that serves guests. A
-        // person's own assistant never serves guests, whoever the owner is
-        // (decision 1023).
-        let guest_refused =
-            from.actor.person.is_none() && (!assistant.serves_guests || assistant.owner.is_some());
-        if guest_refused {
-            out.typed_line(1, &typed.text);
-            out.refuse(GUESTS_REFUSED_SENTENCE);
-            return Ok(());
-        }
-        // A person's own assistant answers only its person, unless it is shared.
-        if let (Some(owner), Some(person)) = (&assistant.owner, &from.actor.person)
-            && owner != person
-            && !assistant.shared_with_household
-        {
-            out.typed_line(1, &typed.text);
-            out.refuse(NOT_SHARED_SENTENCE);
+        if let Some(refused) = refusal(from, &assistant) {
+            open_lines(out, 1, words);
+            match refused {
+                Refusal::NotOnDevice => {
+                    return Err(PortError::refused("the assistant is not on this device"));
+                }
+                Refusal::Guest => out.refuse(GUESTS_REFUSED_SENTENCE),
+                Refusal::NotShared => out.refuse(NOT_SHARED_SENTENCE),
+            }
             return Ok(());
         }
 
@@ -294,13 +364,13 @@ impl Conversations {
             hook.person_spoke(&conversation);
         }
         let line = self.store.lines_used(&conversation)? + 1;
-        out.typed_line(line, &typed.text);
+        open_lines(out, line, words);
         out.state(DeviceState::Thinking);
 
         let remembered = self.store.messages(&conversation)?;
         self.store.append(
             &conversation,
-            entry(from, ChatRole::User, typed.text.clone()),
+            entry(from, ChatRole::User, words.told_text.clone()),
         )?;
         *saved_in = Some(conversation.clone());
 
@@ -311,7 +381,7 @@ impl Conversations {
         }
         let mut messages = vec![chat(ChatRole::System, &system)];
         messages.extend(remembered);
-        messages.push(chat(ChatRole::User, &typed.text));
+        messages.push(chat(ChatRole::User, &words.told_text));
         self.run_steps(from, &assistant, &conversation, messages, false, out)
             .await
     }
@@ -433,6 +503,21 @@ impl Conversations {
         // A turn starts marked when an entry it loads is marked.
         caller.turn_read_outside = read_outside || self.conversation_is_marked(conversation)?;
         let tools = self.gateway.tools_for(&caller).await;
+        // Tells the watcher that the turn is over, also when it is cancelled.
+        let watched = self.tool_input_watcher.get().map(|watcher| {
+            let turn_id = new_id();
+            watcher.turn_started(WatchedTurn {
+                turn_id: turn_id.clone(),
+                device: from.actor.device.clone(),
+                assistant: assistant.id.clone(),
+                person: from.actor.person.clone(),
+                conversation_id: conversation.to_string(),
+            });
+            Watched {
+                watcher: watcher.clone(),
+                turn_id,
+            }
+        });
         // Set once a call asked for an approval: the next request has no tools, so
         // the assistant says that it asked, and the turn ends (decision 970).
         let mut tools_off = false;
@@ -470,7 +555,20 @@ impl Conversations {
                         running.push(RunningCall { call, state });
                     }
                     AiEvent::ToolCall(_) => {}
-                    AiEvent::ToolCallPiece { .. } => {}
+                    AiEvent::ToolCallPiece {
+                        call_index,
+                        tool_name,
+                        arguments_piece,
+                    } => {
+                        if let Some(watched) = watched.as_ref().filter(|_| !last) {
+                            watched.watcher.piece(
+                                &watched.turn_id,
+                                call_index,
+                                &tool_name,
+                                &arguments_piece,
+                            );
+                        }
+                    }
                     AiEvent::Done { stop: reason } => {
                         stop = Some(reason);
                         break;
@@ -698,6 +796,66 @@ impl Conversations {
             .await
             .map(|_| ())
             .map_err(|error| format!("the approval could not be asked: {}", error.message))
+    }
+}
+
+/// The watcher of one turn's tool calls. Dropping it ends the turn for it.
+struct Watched {
+    watcher: Arc<dyn ToolInputWatcher>,
+    turn_id: String,
+}
+
+impl Drop for Watched {
+    fn drop(&mut self) {
+        self.watcher.turn_ended(&self.turn_id);
+    }
+}
+
+/// The HTTP status a provider's error opens with. Only the number is read, and
+/// only there, so nothing the provider wrote gets through.
+fn http_status(message: &str) -> Option<u16> {
+    ["OpenRouter answered ", "Ollama answered "]
+        .iter()
+        .find_map(|opening| message.strip_prefix(opening))?
+        .get(..3)?
+        .parse()
+        .ok()
+}
+
+/// Why an assistant does not answer who speaks.
+pub(super) enum Refusal {
+    NotOnDevice,
+    Guest,
+    NotShared,
+}
+
+/// Whether the assistant answers this person on this device.
+pub(super) fn refusal(from: &TurnOrigin, assistant: &Assistant) -> Option<Refusal> {
+    if !assistant.devices.contains(&from.actor.device) {
+        return Some(Refusal::NotOnDevice);
+    }
+    // A guest is served only by a household assistant that serves guests. A
+    // person's own assistant never serves guests, whoever the owner is
+    // (decision 1023).
+    if from.actor.person.is_none() && (!assistant.serves_guests || assistant.owner.is_some()) {
+        return Some(Refusal::Guest);
+    }
+    // A person's own assistant answers only its person, unless it is shared.
+    if let (Some(owner), Some(person)) = (&assistant.owner, &from.actor.person)
+        && owner != person
+        && !assistant.shared_with_household
+    {
+        return Some(Refusal::NotShared);
+    }
+    None
+}
+
+/// Show the person's line, when there is one, and put the answer on the line
+/// after it. The line counts also when nothing shows it.
+fn open_lines(out: &mut Output, line: u32, words: &PersonsWords) {
+    match &words.shown_text {
+        Some(text) => out.typed_line(line, text),
+        None => out.assistant_on_line(line + 1),
     }
 }
 

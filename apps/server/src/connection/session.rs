@@ -11,6 +11,7 @@ use heem_core::ports::sound::PlaybackPosition;
 use heem_core::settings::{SETTING_CHANGED, SettingChanged};
 use heem_core::sync::{Positions, SyncSession};
 use heem_modules::feedback::ReportKind;
+use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, CardAnswerResult};
 use heem_protocol::admin::SignInLink;
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::clipboard::{ClipboardSearch, ClipboardSendTargetsRead};
@@ -25,7 +26,7 @@ use heem_protocol::enrolment::{
 };
 use heem_protocol::feedback::{FeedbackFiled, FeedbackKind, FileFeedback};
 use heem_protocol::health::{Ping, Pong};
-use heem_protocol::ids::{AssistantId, DeviceId, ListId, LogId, PersonId, Version};
+use heem_protocol::ids::{AssistantId, CardId, DeviceId, ListId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
 use heem_protocol::lists::{ListsSend, ListsSendTargetsRead};
 use heem_protocol::models::{ModelsDownload, ModelsList};
@@ -59,8 +60,9 @@ use tokio::sync::OwnedMutexGuard;
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink};
+use crate::a2ui::PressedCard;
 use crate::bootstrap::AppState;
-use crate::conversation::{OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, TurnOrigin};
+use crate::conversation::{OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, ReplySink, TurnOrigin};
 use crate::enrolment::{
     EnrolmentError, EnrolmentRecording, EnrolmentRequirements, RecordingKind, VoiceStore,
     phrases_to_record, send_voice_state_to_connection, send_voice_state_to_person,
@@ -148,8 +150,60 @@ struct PendingTurn {
     device: DeviceId,
     person: Option<PersonId>,
     capabilities: Capabilities,
-    typed: Typed,
+    start: TurnStart,
     sink: Arc<ConnectionSink>,
+}
+
+/// What a waiting turn starts with.
+enum TurnStart {
+    Typed(Typed),
+    /// A card's answer, in the words the model gets. The device is told what
+    /// came of it once it is saved.
+    CardAnswer {
+        re: MessageId,
+        assistant: AssistantId,
+        card_id: CardId,
+        pressed: PressedCard,
+    },
+}
+
+/// Take a card's answer and run its turn. It waits for the turn that may still
+/// be running, the one that made the card among them: the answer is saved after
+/// it, and only then said to be accepted. A connection that ends stops it as
+/// it stops a typed turn: before the save the card stays open, after it the
+/// answer is in the history.
+async fn run_card_answer(
+    state: &AppState,
+    origin: TurnOrigin,
+    sink: Arc<ConnectionSink>,
+    re: MessageId,
+    assistant: AssistantId,
+    card_id: CardId,
+    pressed: PressedCard,
+) {
+    let conversations = &state.conversations;
+    let speaker = conversations
+        .speaker_turn(&assistant, origin.actor.person.as_ref())
+        .await;
+    let mut saved = None;
+    let outcome = state.cards.take_answer(&card_id, || {
+        saved = Some(conversations.save_answer(
+            &speaker,
+            &origin,
+            &assistant,
+            &pressed.conversation_id,
+            &card_id,
+            &pressed.told_text,
+        )?);
+        Ok(())
+    });
+    let result = CardAnswerResult { card_id, outcome };
+    if let Ok(envelope) = Envelope::reply(MessageId(0), re, &result) {
+        sink.send(envelope);
+    }
+    if let Some(saved) = saved {
+        conversations.answered(speaker, origin, saved, sink).await;
+    }
 }
 
 /// The queue of typed turns and the task that runs them. The task stops when
@@ -709,6 +763,11 @@ impl Session {
                     }
                 }
             }
+            CardAnswer::TYPE => {
+                if let Some(Ok(answer)) = envelope.decode::<CardAnswer>() {
+                    self.on_card_answer(re, &answer)?;
+                }
+            }
             Typed::TYPE => {
                 if let Some(Ok(typed)) = envelope.decode::<Typed>() {
                     self.on_typed(re, &typed)?;
@@ -1125,19 +1184,75 @@ impl Session {
             self.deny(re, NOT_SIGNED_IN);
             return Ok(());
         };
-        let sink = Arc::new(ConnectionSink::new(
-            self.commands.clone(),
-            self.state.connections.clone(),
-        ));
-        let pending = PendingTurn {
-            device: principal.device.clone(),
-            person: principal.person.clone(),
-            capabilities: self.capabilities.clone(),
-            typed: typed.clone(),
-            sink,
+        let pending = self.pending_turn(
+            principal.device.clone(),
+            principal.person.clone(),
+            TurnStart::Typed(typed.clone()),
+        );
+        // A full queue ignores the message.
+        let _ = self.turn_queue().try_send(pending);
+        Ok(())
+    }
+
+    /// Queue a card's answer. The turn takes it when its time comes; what is
+    /// wrong already now is answered at once.
+    fn on_card_answer(&mut self, re: MessageId, answer: &CardAnswer) -> Result<(), PortError> {
+        let Some(principal) = &self.principal else {
+            self.deny(re, NOT_SIGNED_IN);
+            return Ok(());
         };
-        // One task per connection takes the turns one by one, so they are
-        // answered in the order they were typed.
+        let (device, person) = (principal.device.clone(), principal.person.clone());
+        let actor = self.state.identity.actor(&device, person.as_ref())?;
+        let outcome = match self.state.cards.answer(&actor, answer) {
+            Err(outcome) => outcome,
+            Ok(pressed) => {
+                let pending = self.pending_turn(
+                    device,
+                    person,
+                    TurnStart::CardAnswer {
+                        re,
+                        assistant: answer.assistant.clone(),
+                        card_id: answer.card_id.clone(),
+                        pressed,
+                    },
+                );
+                match self.turn_queue().try_send(pending) {
+                    Ok(()) => return Ok(()),
+                    Err(_) => CardAnswerOutcome::Busy,
+                }
+            }
+        };
+        self.reply(
+            re,
+            &CardAnswerResult {
+                card_id: answer.card_id.clone(),
+                outcome,
+            },
+        );
+        Ok(())
+    }
+
+    fn pending_turn(
+        &self,
+        device: DeviceId,
+        person: Option<PersonId>,
+        start: TurnStart,
+    ) -> PendingTurn {
+        PendingTurn {
+            device,
+            person,
+            capabilities: self.capabilities.clone(),
+            start,
+            sink: Arc::new(ConnectionSink::new(
+                self.commands.clone(),
+                self.state.connections.clone(),
+            )),
+        }
+    }
+
+    /// The queue of this connection's turns. One task takes them one by one,
+    /// so they are answered in the order they arrived.
+    fn turn_queue(&mut self) -> &tokio::sync::mpsc::Sender<PendingTurn> {
         let turns = self.turns.get_or_insert_with(|| {
             let (queue, mut waiting) =
                 tokio::sync::mpsc::channel::<PendingTurn>(MAX_WAITING_TYPED_TURNS);
@@ -1156,17 +1271,27 @@ impl Session {
                         actor,
                         capabilities: turn.capabilities,
                     };
-                    state
-                        .conversations
-                        .typed(origin, turn.typed, turn.sink)
-                        .await;
+                    match turn.start {
+                        TurnStart::Typed(typed) => {
+                            state.conversations.typed(origin, typed, turn.sink).await;
+                        }
+                        TurnStart::CardAnswer {
+                            re,
+                            assistant,
+                            card_id,
+                            pressed,
+                        } => {
+                            run_card_answer(
+                                &state, origin, turn.sink, re, assistant, card_id, pressed,
+                            )
+                            .await;
+                        }
+                    }
                 }
             });
             TurnTask { queue, task }
         });
-        // A full queue ignores the message.
-        let _ = turns.queue.try_send(pending);
-        Ok(())
+        &turns.queue
     }
 
     /// Start a call: the device listens at once, without the wake word. The voice loop
