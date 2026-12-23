@@ -1758,6 +1758,7 @@ mod tests {
             has_login_code: false,
             approval_view: None,
             list_ref: None,
+            feedback_report_key: None,
         };
         copy.on_server_text(&text_of(&NotificationDelivered {
             notification: notification("n1", "first"),
@@ -1833,6 +1834,7 @@ mod tests {
                 has_login_code: false,
                 approval_view: None,
                 list_ref: None,
+                feedback_report_key: None,
             },
             delivery_id: DeliveryId("d-late".to_owned()),
             arrival: Arrival::Silent,
