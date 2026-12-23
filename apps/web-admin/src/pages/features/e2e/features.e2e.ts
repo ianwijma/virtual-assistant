@@ -446,6 +446,35 @@ test("the features pages show and save on a real server", async ({
     await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
     await reloaded(3);
 
+    // The tablet moves to a second gallery, which takes all household devices
+    // too. Then that gallery goes, and the first one stays.
+    const save = async () => {
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
+    };
+    const everywhere = page.getByRole("switch", {
+      name: "All household devices",
+    });
+    const openGallery = (name: string) =>
+      page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+    await page.getByRole("button", { name: "Make a gallery" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Calm evenings");
+    await page.getByRole("combobox", { name: "Add a device" }).click();
+    await page.getByRole("option", { name: "Kitchen tablet" }).click();
+    await everywhere.click();
+    await save();
+    await page.reload();
+    await openGallery("Calm evenings");
+    await expect(onKitchen).toBeVisible();
+    await expect(everywhere).toBeChecked();
+    await openGallery("Family trips");
+    await expect(onKitchen).toHaveCount(0);
+    await openGallery("Calm evenings");
+    await page.getByRole("button", { name: /^Remove gallery/ }).click();
+    await page.getByLabel(/to confirm/).fill("Remove");
+    await page.getByRole("button", { name: /^Remove gallery/ }).click();
+    await expect(page.getByRole("button", { name: /^Calm/ })).toHaveCount(0);
+
     const removeGallery = page.getByRole("button", { name: /^Remove gallery/ });
     await removeGallery.click();
     await page.getByLabel(/to confirm/).fill("Remove");

@@ -14,7 +14,7 @@ import {
   SettingsLine,
   Toggle,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
 import {
   type FeaturesInterface,
@@ -53,6 +53,49 @@ function newGallery(): WallpaperGallery {
   };
 }
 
+/**
+ * `value` without a gallery that was removed at once. A device, or all
+ * household devices, that was moved to it here and is not saved yet goes back
+ * to the gallery `saved` has it in: the person did not take it from there.
+ */
+export function withoutGallery(
+  value: WallpaperGalleries,
+  saved: WallpaperGalleries,
+  galleryKey: string,
+): WallpaperGalleries {
+  const removed = value.galleries.find((one) => one.galleryKey === galleryKey);
+  const galleries = value.galleries.filter(
+    (one) => one.galleryKey !== galleryKey,
+  );
+  if (!removed) return { ...value, galleries };
+  return {
+    ...value,
+    galleries: galleries.map((gallery) => {
+      const was = saved.galleries.find(
+        (one) => one.galleryKey === gallery.galleryKey,
+      );
+      if (!was) return gallery;
+      const allHouseholdDevices =
+        gallery.allHouseholdDevices ||
+        (removed.allHouseholdDevices && was.allHouseholdDevices);
+      const back = was.deviceKeys.filter((key) =>
+        removed.deviceKeys.includes(key),
+      );
+      if (back.length === 0) return { ...gallery, allHouseholdDevices };
+      const wanted = new Set([...gallery.deviceKeys, ...back]);
+      // In the saved order when that is all of them, so it counts as no change.
+      const asSaved = was.deviceKeys.filter((key) => wanted.has(key));
+      const deviceKeys =
+        asSaved.length === wanted.size
+          ? asSaved
+          : value.householdDevices
+              .map((device) => device.deviceKey)
+              .filter((key) => wanted.has(key));
+      return { ...gallery, deviceKeys, allHouseholdDevices };
+    }),
+  };
+}
+
 /** The line under the pictures: what was refused, or what can be undone. */
 type Note = {
   line: string;
@@ -64,6 +107,8 @@ function GalleryEditor(props: {
   householdDevices: WallpaperGalleries["householdDevices"];
   saving: boolean;
   urlOf: (picture: WallpaperPicture) => string;
+  note: Note | undefined;
+  onNoteChange: (note: Note | undefined) => void;
   onChange: (next: WallpaperGallery) => void;
   onRemoveGallery: () => void;
 }) {
@@ -72,15 +117,12 @@ function GalleryEditor(props: {
     householdDevices,
     saving,
     urlOf,
+    note,
+    onNoteChange: setNote,
     onChange,
     onRemoveGallery,
   } = props;
-  const [note, setNote] = useState<Note>();
   const [menu, setMenu] = useState<GalleryMenu | null>(null);
-  // What was removed before a save cannot be undone after it.
-  useEffect(() => {
-    if (saving) setNote(undefined);
-  }, [saving]);
 
   const chosen = householdDevices.filter((device) =>
     gallery.deviceKeys.includes(device.deviceKey),
@@ -112,6 +154,8 @@ function GalleryEditor(props: {
     setNote(refused.length > 0 ? { line: refused.join(" ") } : undefined);
   };
   const removePicture = (pictureKey: string) => {
+    // A focused picture takes the Delete key also inside a disabled fieldset.
+    if (saving) return;
     const at = gallery.pictures.findIndex(
       (picture) => picture.pictureKey === pictureKey,
     );
@@ -131,7 +175,7 @@ function GalleryEditor(props: {
       (picture) => picture.pictureKey === removed.picture.pictureKey,
     );
   const undo = () => {
-    if (!removed) return;
+    if (saving || !removed) return;
     const pictures = [...gallery.pictures];
     pictures.splice(removed.at, 0, removed.picture);
     onChange({ ...gallery, pictures });
@@ -289,11 +333,14 @@ const noFile = async () => undefined;
 /** The galleries on the left, the chosen gallery's page on the right. */
 export function WallpapersView({
   draft,
+  saved,
   onChange,
   saving = false,
   readPicture = noFile,
   onRemoveGallery,
 }: ViewProps<WallpaperGalleries> & {
+  /** What the server holds: Discard brings it back. */
+  saved?: WallpaperGalleries;
   saving?: boolean;
   /** The file of a stored picture, to show it. */
   readPicture?: (pictureKey: string) => Promise<Blob | undefined>;
@@ -306,12 +353,37 @@ export function WallpapersView({
     draft.galleries.find((one) => one.galleryKey === chosen?.key) ??
     draft.galleries[chosen?.at ?? 0] ??
     draft.galleries[0];
-  const urlOf = usePictureUrls(gallery?.pictures ?? [], readPicture);
-  const choose = (key: string) =>
+  // The note belongs to one gallery: choosing another one drops it.
+  const [held, setHeld] = useState<{ galleryKey: string; note: Note }>();
+  const note =
+    held && held.galleryKey === gallery?.galleryKey ? held.note : undefined;
+  // What was removed before a save cannot be undone after it.
+  useEffect(() => {
+    if (saving) setHeld(undefined);
+  }, [saving]);
+  // The pictures Undo or Discard can still bring back keep their address.
+  const kept = new Set(
+    [draft, saved]
+      .flatMap((value) => value?.galleries ?? [])
+      .flatMap((one) => one.pictures)
+      .concat(note?.removed?.picture ?? [])
+      .map((picture) => picture.pictureKey),
+  );
+  const urlOf = usePictureUrls(gallery?.pictures ?? [], kept, readPicture);
+  /**
+   * Nothing is edited while a save runs, by any way in: not every one of them
+   * is stopped by the disabled fieldset.
+   */
+  const change = (next: WallpaperGalleries) => {
+    if (!saving) onChange(next);
+  };
+  const choose = (key: string) => {
+    if (key !== gallery?.galleryKey) setHeld(undefined);
     setChosen({
       key,
       at: draft.galleries.findIndex((one) => one.galleryKey === key),
     });
+  };
   return (
     <div className="flex min-w-0 flex-col gap-4 md:flex-row">
       <ListColumn
@@ -337,7 +409,8 @@ export function WallpapersView({
         addLabel="Make a gallery"
         onAdd={() => {
           const made = newGallery();
-          onChange({ ...draft, galleries: [...draft.galleries, made] });
+          change({ ...draft, galleries: [...draft.galleries, made] });
+          setHeld(undefined);
           setChosen({ key: made.galleryKey, at: draft.galleries.length });
         }}
       />
@@ -350,8 +423,12 @@ export function WallpapersView({
             householdDevices={draft.householdDevices}
             saving={saving}
             urlOf={urlOf}
+            note={note}
+            onNoteChange={(next) =>
+              setHeld(next && { galleryKey: gallery.galleryKey, note: next })
+            }
             onChange={(next) =>
-              onChange({
+              change({
                 ...draft,
                 galleries: draft.galleries.map((one) =>
                   one.galleryKey === next.galleryKey
@@ -385,13 +462,18 @@ export function WallpapersPage(props: PageProps<FeaturesInterface>) {
     () => features.loadWallpapers(),
     (wallpapers) => features.saveWallpapers(wallpapers),
   );
-  const { applyToBoth, showProblem, saving } = state;
+  const { applyToBoth, showProblem, clearProblem, saving } = state;
+  // The removals that are on their way. One that ended during a save would
+  // change the draft under it, and the old draft would stay, so a save starts
+  // only when they are done.
+  const removals = useRef<Promise<unknown>>(Promise.resolve());
+  const save = () => removals.current.then(state.save);
   return (
     <FeaturePage
       path={["Wallpapers"]}
       title="Wallpapers"
       sentence="Galleries of pictures, and the devices that show them."
-      state={state}
+      state={{ ...state, save }}
       onUnsavedChanges={onUnsavedChanges}
     >
       {(draft, onChange) => (
@@ -399,21 +481,23 @@ export function WallpapersPage(props: PageProps<FeaturesInterface>) {
         <fieldset disabled={saving} className="contents">
           <WallpapersView
             draft={draft}
+            saved={state.saved}
             onChange={onChange}
             saving={saving}
             readPicture={features.readWallpaperPicture}
             onRemoveGallery={(galleryKey) => {
               // Acts at once: the save bar does not count it.
-              features.removeWallpaperGallery(galleryKey).then(
-                () =>
-                  applyToBoth((value) => ({
-                    ...value,
-                    galleries: value.galleries.filter(
-                      (one) => one.galleryKey !== galleryKey,
+              clearProblem();
+              const removal = features
+                .removeWallpaperGallery(galleryKey)
+                .then(
+                  () =>
+                    applyToBoth((value, saved) =>
+                      withoutGallery(value, saved, galleryKey),
                     ),
-                  })),
-                showProblem,
-              );
+                  showProblem,
+                );
+              removals.current = Promise.all([removals.current, removal]);
             }}
           />
         </fieldset>

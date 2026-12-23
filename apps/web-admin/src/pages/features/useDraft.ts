@@ -23,9 +23,10 @@ export type DraftState<T> = {
   /**
    * Applies a change that was already made on the server (an action that acts
    * at once) to both the saved value and the draft, so the save bar does not
-   * count it and other unsaved edits stay.
+   * count it and other unsaved edits stay. `saved` is the saved value before
+   * the change, for what the draft has to take back from it.
    */
-  applyToBoth: (change: (value: T) => T) => void;
+  applyToBoth: (change: (value: T, saved: T) => T) => void;
   /** Shows what went wrong with an action that acts at once, in the page banner. */
   showProblem: (error: unknown) => void;
   /** Takes the banner away: a new action that acts at once has started. */
@@ -230,12 +231,12 @@ export function createDraftController<T extends object>(
         set({ problem: "" });
       }
     },
-    applyToBoth(change: (value: T) => T): void {
+    applyToBoth(change: (value: T, saved: T) => T): void {
       const { saved, draft } = snapshot;
       if (saved === undefined || draft === undefined) return;
       set({
-        saved: change(structuredClone(saved)),
-        draft: change(structuredClone(draft)),
+        saved: change(structuredClone(saved), saved),
+        draft: change(structuredClone(draft), saved),
       });
     },
     showProblem(error: unknown): void {
