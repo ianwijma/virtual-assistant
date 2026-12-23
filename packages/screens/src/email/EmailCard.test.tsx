@@ -115,10 +115,34 @@ test("a long address is whole, can be scrolled and cannot be disguised", async (
       </ReducedMotionProvider>,
     );
   };
+  // jsdom lays nothing out: a line 200 wide with words 500 wide.
+  let scrolled = 0;
+  const sizes = { scrollWidth: 500, clientWidth: 200 };
+  for (const [name, value] of Object.entries(sizes)) {
+    Object.defineProperty(HTMLElement.prototype, name, {
+      configurable: true,
+      get: () => value,
+    });
+  }
+  Object.defineProperty(HTMLElement.prototype, "scrollLeft", {
+    configurable: true,
+    get: () => scrolled,
+    set: (to: number) => {
+      scrolled = Math.max(0, Math.min(to, 300));
+    },
+  });
   sheet("Bank", address);
   const line = await screen.findByText(address);
   expect(line.getAttribute("tabindex")).toBe("0");
   expect(line.className).not.toContain("truncate");
+  expect(scrolled).toBe(300);
+  expect(line.className).toContain("linear-gradient(to_right");
+  line.scrollLeft = 0;
+  fireEvent.scroll(line);
+  expect(line.className).toContain("linear-gradient(to_left");
+  for (const name of ["scrollWidth", "clientWidth", "scrollLeft"]) {
+    Reflect.deleteProperty(HTMLElement.prototype, name);
+  }
   cleanup();
 
   // Without a name the address stands once, and a turning mark shows.
