@@ -34,7 +34,6 @@ use crate::approvals::ApprovalService;
 use crate::assistants::AssistantStore;
 use crate::clipboard::{ClipboardEventLog, ClipboardService, SqliteClipboardStore};
 use crate::connection::Registry;
-use crate::conversation::store::ConversationStore;
 use crate::conversation::{AiProviders, Conversations};
 use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
@@ -279,10 +278,7 @@ impl AppState {
         {
             gateway.register(tool);
         }
-        let cards = CardService::new(
-            connections.clone(),
-            ConversationStore::new(database.clone(), clock.clone()),
-        );
+        let cards = CardService::new(connections.clone(), database.clone(), clock.clone());
         gateway.register(cards.tool());
         for tool in &config.extra_tools {
             gateway.register(tool.clone());
@@ -403,6 +399,7 @@ impl AppState {
             turn_speakers,
             wake_sensitivity.clone(),
         ));
+        voice.set_request_screens(cards.clone());
         Ok(Self {
             voice,
             cards,

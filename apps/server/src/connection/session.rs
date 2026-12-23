@@ -4,10 +4,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use heem_core::approvals::{Answerer, ApprovalAnswer};
-use heem_core::ports::PortError;
 use heem_core::ports::event_log::EventLog;
 use heem_core::ports::permission::{Action, Actor, Decision, Owner, Risk, Role as CheckRole};
 use heem_core::ports::sound::PlaybackPosition;
+use heem_core::ports::{PortError, PortErrorKind};
 use heem_core::settings::{SETTING_CHANGED, SettingChanged};
 use heem_core::sync::{Positions, SyncSession};
 use heem_modules::feedback::ReportKind;
@@ -225,23 +225,35 @@ async fn run_card_answer(
     let speaker = conversations
         .speaker_turn(&assistant, origin.actor.person.as_ref())
         .await;
-    let mut saved = None;
-    let outcome = state.cards.take_answer(&card_id, || {
-        saved = Some(conversations.save_answer(
-            &speaker,
-            &origin,
-            &assistant,
-            &pressed.conversation_id,
-            &card_id,
-            &pressed.told_text,
-        )?);
-        Ok(())
-    });
+    let saved = conversations.save_answer(
+        &speaker,
+        &origin,
+        &assistant,
+        &pressed.conversation_id,
+        &pressed.told_text,
+        pressed.from_outside,
+        &|connection, entry_number| {
+            state
+                .cards
+                .note_answered(connection, &card_id, entry_number)
+        },
+    );
+    let outcome = match &saved {
+        Ok(Some(_)) => CardAnswerOutcome::Accepted,
+        Ok(None) => CardAnswerOutcome::AlreadyAnswered,
+        Err(error) => {
+            tracing::warn!(%error, "a card's answer was not taken");
+            match error.kind {
+                PortErrorKind::NotFound => CardAnswerOutcome::CardUnknown,
+                _ => CardAnswerOutcome::Busy,
+            }
+        }
+    };
     let result = CardAnswerResult { card_id, outcome };
     if let Ok(envelope) = Envelope::reply(MessageId(0), re, &result) {
         sink.send(envelope);
     }
-    if let Some(saved) = saved {
+    if let Ok(Some(saved)) = saved {
         conversations.answered(speaker, origin, saved, sink).await;
     }
 }

@@ -359,6 +359,7 @@ impl NotificationService {
             has_login_code: false,
             approval_view: None,
             list_ref: None,
+            feedback_report_key: None,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -395,6 +396,28 @@ impl NotificationService {
 
     /// Post a notification of the household. With no rule it reaches every admin.
     pub fn post_to_household(&self, source_name: &str, title: &str, body: &str) -> NotificationId {
+        self.post_household(source_name, title, body, None)
+    }
+
+    /// Post the notification of a feedback report that waits for review. It
+    /// reaches every admin, and names the report to them. The name is stored in
+    /// the same transaction as the notification.
+    pub fn post_feedback_report(
+        &self,
+        title: &str,
+        body: &str,
+        report_key: &str,
+    ) -> NotificationId {
+        self.post_household("Feedback", title, body, Some(report_key.to_owned()))
+    }
+
+    fn post_household(
+        &self,
+        source_name: &str,
+        title: &str,
+        body: &str,
+        feedback_report_key: Option<String>,
+    ) -> NotificationId {
         let now = self.clock.now();
         let at = self.calendar.local_time(now);
         let new = NewNotification {
@@ -410,6 +433,7 @@ impl NotificationService {
             has_login_code: false,
             approval_view: None,
             list_ref: None,
+            feedback_report_key,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -450,6 +474,7 @@ impl NotificationService {
             has_login_code: false,
             approval_view: None,
             list_ref: None,
+            feedback_report_key: None,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -495,6 +520,7 @@ impl NotificationService {
             has_login_code,
             approval_view: None,
             list_ref: None,
+            feedback_report_key: None,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -541,6 +567,7 @@ impl NotificationService {
             has_login_code: false,
             approval_view,
             list_ref: None,
+            feedback_report_key: None,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -711,6 +738,7 @@ impl NotificationService {
             has_login_code: false,
             approval_view: None,
             list_ref: request.list_ref.clone(),
+            feedback_report_key: None,
         }
     }
 }
