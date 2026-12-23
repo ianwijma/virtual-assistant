@@ -14,7 +14,6 @@ use reqwest::Url;
 use super::jellyfin::JellyfinClient;
 use super::opensubsonic::OpenSubsonicClient;
 use super::source::SourceClient;
-use super::youtube::YouTubeClient;
 use super::{MediaService, MediaSourceRecord, Refusal, secret_name};
 use crate::admin::permit::admin_only;
 use crate::identity::secrets::new_id;
@@ -192,11 +191,7 @@ impl MediaService {
                 }
             }
             _ => (
-                SourceClient::YouTube(YouTubeClient::new(
-                    http,
-                    &self.youtube_base_url,
-                    &message.secret,
-                )),
+                SourceClient::YouTube(self.youtube_client(&message.secret)),
                 message.secret.clone(),
                 None,
             ),

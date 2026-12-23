@@ -241,13 +241,24 @@ impl AppState {
         ));
         let layouts = LayoutService::new(database.clone())?;
         layouts.publish_built_in(built_in_layouts())?;
+        let github = GitHubIssues::default();
+        #[cfg(debug_assertions)]
+        let github = match crate::conversation::providers::test_address(
+            crate::feedback::TEST_GITHUB_URL_VARIABLE,
+        ) {
+            Ok(Some(address)) => GitHubIssues::stand_in(
+                address.trim_end_matches('/'),
+                crate::conversation::providers::STAND_IN_SECRET,
+            ),
+            _ => github,
+        };
         let feedback = Arc::new(FeedbackService::new(
             database.clone(),
             clock.clone(),
             Arc::new(ServerLogAttachments),
             notifications.clone(),
             vault.clone(),
-            Arc::new(GitHubIssues::default()),
+            Arc::new(github),
         ));
         // A clone shares the providers put in later with the conversations.
         let providers = AiProviders::new(vault.clone());
