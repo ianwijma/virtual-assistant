@@ -54,11 +54,10 @@ export function useConversation(
 
   const changeCards = useCallback(
     (change: (current: ConversationCard[]) => ConversationCard[]) =>
-      setKept((current) => {
-        const own = conversationOf(current, assistantId);
-        return { ...own, cards: change(own.cards) };
-      }),
-    [assistantId],
+      // The conversation that is kept may not be the open one: a result or a
+      // timer finds its card by id, and never changes whose conversation it is.
+      setKept((current) => ({ ...current, cards: change(current.cards) })),
+    [],
   );
   const { answer, answerAgain } = useCardAnswers(
     bridge,

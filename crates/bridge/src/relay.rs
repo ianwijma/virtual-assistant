@@ -553,6 +553,11 @@ impl RelayCore {
         self
     }
 
+    /// The capabilities the hello carries, for a registration that says the same.
+    pub fn capabilities(&self) -> &Capabilities {
+        &self.capabilities
+    }
+
     /// The open connection, only when it is the one numbered `session` and
     /// the device is signed in on it. The check and the taking of the
     /// connection happen under one lock, so an item made for an older

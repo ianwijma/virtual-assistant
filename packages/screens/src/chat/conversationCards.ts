@@ -29,18 +29,14 @@ const refusals: Partial<Record<CardAnswerOutcome, string>> = {
   unknown_action: "This button does not work.",
 };
 
-/** Whether the server did not take the answer and leaves the card open. */
-export function isRefusal(outcome: CardAnswerOutcome): boolean {
-  return refusals[outcome] !== undefined;
-}
-
+/** Changes one card. An answered card stays answered, whatever comes late. */
 function change(
   cards: ConversationCard[],
   cardId: string,
   changed: Pick<ConversationCard, "state" | "refusal">,
 ): ConversationCard[] {
   return cards.map((card) =>
-    card.composed.card_id === cardId
+    card.composed.card_id === cardId && card.state !== "answered"
       ? { ...card, refusal: undefined, ...changed }
       : card,
   );
