@@ -896,6 +896,8 @@ impl Runner {
         let Ok(start) = self.config.assistant.answer(request_text).await else {
             return self.end_request(true).await;
         };
+        // Before speech starts: the timeline can end right there.
+        self.timeline.request_id = start.request_id;
         let pieces = start.pieces;
         let (clauses_tx, clauses_rx) = mpsc::unbounded();
         let Ok(chunks) = self.config.tts.speak(start.voice, boxed(clauses_rx)).await else {

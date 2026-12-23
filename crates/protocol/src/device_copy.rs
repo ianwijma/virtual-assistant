@@ -993,6 +993,7 @@ mod tests {
                 has_login_code: false,
                 approval_view: None,
                 list_ref: None,
+                feedback_report_key: None,
             }],
         });
         round_trip(DeviceNotifications {

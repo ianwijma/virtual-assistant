@@ -1061,7 +1061,11 @@ approval_view?: ApprovalView,
  * The list it opens, when a list was sent to the device. Opening the
  * notification opens the list.
  */
-list_ref?: ListRef, };
+list_ref?: ListRef, 
+/**
+ * The feedback report it is about. Only an admin's device gets it.
+ */
+feedback_report_key?: string, };
 
 export type NotificationAction = { "type": "open" } | { "type": "open_on_source" } | { "type": "acknowledge" } | { "type": "reply", 
 /**
@@ -3501,17 +3505,27 @@ export type EmailMailboxRemove = {
  */
 mailbox_id: string, };
 
-export type EmailLoginCodeGet = { 
+export type EmailReference = { "kind": "notification", 
 /**
  * The notification of the new email.
  */
-notification_id: NotificationId, };
+notification_id: NotificationId, } | { "kind": "email", 
+/**
+ * The email's opaque id.
+ */
+email_id: string, };
+
+export type EmailLoginCodeGet = { 
+/**
+ * The email.
+ */
+email: EmailReference, };
 
 export type EmailLoginCode = { 
 /**
- * The notification of the new email.
+ * The email that was asked for.
  */
-notification_id: NotificationId, 
+email: EmailReference, 
 /**
  * The login code in the email.
  */
@@ -3549,19 +3563,28 @@ text: string,
 /**
  * How many attachments it has. They are not kept.
  */
-attachment_count: number, };
+attachment_count: number, 
+/**
+ * Its Message-ID header, without angle brackets. None when it has none.
+ */
+message_id_header: string | null, 
+/**
+ * Whether a login code was found in it. The code is asked with
+ * `email.login_code.get`.
+ */
+has_login_code: boolean, };
 
 export type EmailGet = { 
 /**
- * The notification of the new email.
+ * The email.
  */
-notification_id: NotificationId, };
+email: EmailReference, };
 
 export type EmailEmail = { 
 /**
- * The notification of the new email.
+ * The email that was asked for.
  */
-notification_id: NotificationId, 
+email_reference: EmailReference, 
 /**
  * The email.
  */
