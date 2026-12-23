@@ -23,21 +23,20 @@ export function addCard(
   return [...cards, { composed, linesBefore, state: "open" }];
 }
 
-const notSent = "Not sent. Try again.";
-
 const refusals: Partial<Record<CardAnswerOutcome, string>> = {
   busy: "Too much is waiting right now. Try again.",
   too_large: "This is too much to send. Make it shorter.",
   unknown_action: "This button does not work.",
 };
 
+/** Changes one card. An answered card stays answered, whatever comes late. */
 function change(
   cards: ConversationCard[],
   cardId: string,
   changed: Pick<ConversationCard, "state" | "refusal">,
 ): ConversationCard[] {
   return cards.map((card) =>
-    card.composed.card_id === cardId
+    card.composed.card_id === cardId && card.state !== "answered"
       ? { ...card, refusal: undefined, ...changed }
       : card,
   );
@@ -49,6 +48,17 @@ export function answerSent(
   cardId: string,
 ): ConversationCard[] {
   return change(cards, cardId, { state: "waiting" });
+}
+
+/** The answer certainly did not go: the card can be used again. */
+export function answerNotSent(
+  cards: ConversationCard[],
+  cardId: string,
+): ConversationCard[] {
+  return change(cards, cardId, {
+    state: "open",
+    refusal: "Not sent. Try again.",
+  });
 }
 
 /**
@@ -69,15 +79,17 @@ export function answerSettled(
 }
 
 /**
- * The connection went, so no result comes for the answers on their way. Their
- * cards can be used again: an answer that did arrive is not taken twice.
+ * No result came, though the answer may have arrived: the waiting card, or
+ * every waiting card, stays as it was sent and offers to send that again.
  */
-export function answersLost(cards: ConversationCard[]): ConversationCard[] {
-  return cards.some((card) => card.state === "waiting")
-    ? cards.map((card) =>
-        card.state === "waiting"
-          ? { ...card, state: "open", refusal: notSent }
-          : card,
-      )
-    : cards;
+export function answersUnsure(
+  cards: ConversationCard[],
+  cardId?: string,
+): ConversationCard[] {
+  return cards.map((card) =>
+    card.state === "waiting" &&
+    (cardId === undefined || card.composed.card_id === cardId)
+      ? { ...card, state: "unsure", refusal: "No reply from home yet." }
+      : card,
+  );
 }

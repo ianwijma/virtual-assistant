@@ -12,26 +12,27 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  addCard,
-  answerSent,
-  answerSettled,
-  answersLost,
-  type ConversationCard,
-} from "./conversationCards";
+import { addCard, type ConversationCard } from "./conversationCards";
 import {
   type AssistantConversation,
   applyVoiceText,
   conversationEntries,
   conversationOf,
 } from "./conversationLines";
+import { useCardAnswers } from "./useCardAnswers";
 
 /**
  * The live conversation with one assistant: the lines of `voice.text`, the
- * cards it composed, what the device is doing and whether it is muted. Memory
- * only: it is sent and forgotten, the kept history comes later from sync.
+ * cards that came with them, what the device is doing and whether it is muted.
+ * Memory only: it is sent and forgotten, the kept history comes later from
+ * sync. `connected`: a signed-in session is open. Without one an answer cannot
+ * go.
  */
-export function useConversation(bridge: Bridge, assistantId: string) {
+export function useConversation(
+  bridge: Bridge,
+  assistantId: string,
+  connected = true,
+) {
   const [kept, setKept] = useState<AssistantConversation>({
     assistantId,
     lines: [],
@@ -50,23 +51,25 @@ export function useConversation(bridge: Bridge, assistantId: string) {
   // What was entered on each card, so it is still there when Chat opens again.
   // In memory only: it is private.
   const enteredValues = useRef(new Map<string, CardValues>());
-  // The cards whose answer is on its way, by the id of the message.
-  const answersUnderWay = useRef(new Map<number, string>());
 
   const changeCards = useCallback(
     (change: (current: ConversationCard[]) => ConversationCard[]) =>
-      setKept((current) => {
-        const own = conversationOf(current, assistantId);
-        return { ...own, cards: change(own.cards) };
-      }),
+      // A change that comes late, such as from a timer, must not put this
+      // conversation back in place of the one that is open now.
+      setKept((current) =>
+        current.assistantId === assistantId
+          ? { ...current, cards: change(current.cards) }
+          : current,
+      ),
     [assistantId],
+  );
+  const { answer, answerAgain } = useCardAnswers(
+    bridge,
+    changeCards,
+    connected,
   );
 
   useEffect(() => {
-    const loseAnswers = () => {
-      answersUnderWay.current.clear();
-      changeCards(answersLost);
-    };
     const stops = [
       bridge.on("voice.text", (message) => {
         const number = conversation.current;
@@ -75,6 +78,8 @@ export function useConversation(bridge: Bridge, assistantId: string) {
           return { ...own, lines: applyVoiceText(own.lines, message, number) };
         });
       }),
+      // A wake phrase can call another assistant: its words show here, and so
+      // do its cards.
       bridge.on("a2ui.card", (composed) =>
         setKept((current) => {
           const own = conversationOf(current, assistantId);
@@ -84,18 +89,6 @@ export function useConversation(bridge: Bridge, assistantId: string) {
           };
         }),
       ),
-      bridge.on("a2ui.answer_result", ({ card_id, outcome }) => {
-        for (const [message, card] of answersUnderWay.current) {
-          if (card === card_id) answersUnderWay.current.delete(message);
-        }
-        changeCards((current) => answerSettled(current, card_id, outcome));
-      }),
-      // The server took no message of this kind from this device.
-      bridge.on("permission.denied", (_, envelope) => {
-        if (answersUnderWay.current.has(envelope.re ?? -1)) loseAnswers();
-      }),
-      bridge.on("session.connect_failed", loseAnswers),
-      bridge.on("session.welcome", loseAnswers),
       bridge.on("voice.state", (message) => {
         setDeviceState(message.state);
         setMuted(message.muted ?? false);
@@ -109,7 +102,7 @@ export function useConversation(bridge: Bridge, assistantId: string) {
     return () => {
       for (const stop of stops) stop();
     };
-  }, [bridge, assistantId, changeCards]);
+  }, [bridge, assistantId]);
 
   const entries: ConversationEntry[] = useMemo(
     () =>
@@ -121,22 +114,12 @@ export function useConversation(bridge: Bridge, assistantId: string) {
           refusal,
           readEnteredValues: () => enteredValues.current.get(cardId),
           onValuesChange: (values) => enteredValues.current.set(cardId, values),
-          onAnswer: (actionName, actionValues, values) => {
-            // A second press before the first is drawn sends nothing.
-            if ([...answersUnderWay.current.values()].includes(cardId)) return;
-            changeCards((current) => answerSent(current, cardId));
-            const message = bridge.send("a2ui.answer", {
-              card_id: cardId,
-              assistant: composed.assistant,
-              action_name: actionName,
-              action_values: actionValues,
-              entered_values: values,
-            });
-            answersUnderWay.current.set(message, cardId);
-          },
+          onAnswer: (actionName, actionValues, values) =>
+            answer(composed, actionName, actionValues, values),
+          onAnswerAgain: () => answerAgain(cardId),
         });
       }),
-    [bridge, lines, cards, changeCards],
+    [lines, cards, answer, answerAgain],
   );
 
   const sendTyped = useCallback(

@@ -57,7 +57,7 @@ export function ImageView({ props, accessibilityRef }: ViewProps<ImageValues>) {
       className={cx(
         "block min-w-[0]",
         pictureSizes[props.variant ?? "mediumFeature"],
-        pictureFits[props.fit ?? "cover"],
+        pictureFits[props.fit ?? "fill"],
       )}
     />
   );

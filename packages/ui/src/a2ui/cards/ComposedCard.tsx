@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "../../core/button/Button";
 import { NoteError } from "../../core/label/Label";
 import { Surface } from "../../core/surface/Surface";
 import { type A2uiMessage, A2uiScreen } from "../A2uiScreen";
@@ -11,9 +12,11 @@ export type CardValues = Record<string, unknown>;
 
 /**
  * `open`: it can be used. `waiting`: an answer is on its way to the server.
- * `answered`: it stays in sight, switched off.
+ * `unsure`: no result came, though the answer may have arrived, so it stays as
+ * it was sent and offers to send that again. `answered`: it stays in sight,
+ * switched off.
  */
-export type ComposedCardState = "open" | "waiting" | "answered";
+export type ComposedCardState = "open" | "waiting" | "unsure" | "answered";
 
 export type ComposedCardProps = {
   /** The card, as A2UI 1.0 messages. Keep the same list between draws. */
@@ -31,7 +34,19 @@ export type ComposedCardProps = {
     actionValues: CardValues,
     enteredValues: CardValues,
   ) => void;
+  /** Send the same answer again, from the state `unsure`. */
+  onAnswerAgain?: () => void;
 };
+
+// The places in a card's data where a person entered something. Kept as long as
+// the card's messages, so that a card that is drawn again still knows them.
+const enteredPlaces = new WeakMap<readonly A2uiMessage[], Set<string>>();
+
+function enteredPlacesOf(messages: readonly A2uiMessage[]): Set<string> {
+  const known = enteredPlaces.get(messages) ?? new Set<string>();
+  enteredPlaces.set(messages, known);
+  return known;
+}
 
 // The thread may lie on the backdrop, where a coloured word needs a solid ground.
 const noteGround = "rounded-xs bg-glass-solid px-2 py-1";
@@ -48,6 +63,7 @@ export function ComposedCard({
   readEnteredValues,
   onValuesChange,
   onAnswer,
+  onAnswerAgain,
 }: ComposedCardProps) {
   const host = useCardHost();
   const hostRef = useRef(host);
@@ -90,13 +106,14 @@ export function ComposedCard({
   const around = useMemo<CardAround>(
     () => ({
       locked,
+      enteredPlaces: enteredPlacesOf(messages),
       waitingButton: state === "waiting" ? waitingButton : undefined,
       onAnswerPressed: (button) => {
         focusBefore.current = document.activeElement;
         setWaitingButton(button);
       },
     }),
-    [locked, state, waitingButton],
+    [locked, state, waitingButton, messages],
   );
 
   if (undrawable) {
@@ -135,6 +152,19 @@ export function ComposedCard({
         {state === "answered" ? "Answered" : ""}
       </span>
       {refusal ? <NoteError className={noteGround}>{refusal}</NoteError> : null}
+      {state === "unsure" ? (
+        <Button
+          size="small"
+          className="self-start"
+          onClick={() => {
+            // This button goes; the card holds the focus while it waits.
+            frame.current?.focus({ preventScroll: true });
+            onAnswerAgain?.();
+          }}
+        >
+          Try again
+        </Button>
+      ) : null}
     </div>
   );
 }

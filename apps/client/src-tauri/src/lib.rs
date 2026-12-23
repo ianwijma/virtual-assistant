@@ -44,6 +44,7 @@ mod media_relay;
 #[cfg(desktop)]
 mod microphone;
 mod sounds;
+mod stated_capabilities;
 mod storage;
 mod stored_server;
 // A desktop runs the timers runner with rings; a phone only keeps the copy.
@@ -202,6 +203,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     #[cfg(all(not(desktop), not(target_os = "android")))]
     let taps = VoiceTaps::default();
     let (core, store, copy) = relay_core_with_copy(&app.path().app_data_dir()?, taps)?;
+    // Pairing states the same capabilities as connecting.
+    app.manage(stated_capabilities::StatedCapabilities::of(&core));
     let timers_notice = copy.timers_notice();
     // A desktop rings its own timers from its copy, also without the server.
     // A phone does not ring: the server rings its timers. It still keeps the
@@ -773,7 +776,7 @@ pub fn run() {
         launcher::launcher_set_size,
         media_relay::media_relay_address,
         media_relay::media_relay_youtube_address,
-        windows::window_capabilities
+        stated_capabilities::device_capabilities
     ]);
     // The phone opens the admin panel's one-time link in its browser.
     #[cfg(target_os = "android")]
@@ -799,7 +802,8 @@ pub fn run() {
         closed_cards::card_close,
         closed_cards::closed_wake_word_phrases,
         closed_cards::wake_word_card_close,
-        app_settings::open_app_settings
+        app_settings::open_app_settings,
+        stated_capabilities::device_capabilities
     ]);
     builder
         .run(tauri::generate_context!())

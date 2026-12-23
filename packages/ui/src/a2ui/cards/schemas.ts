@@ -2,7 +2,7 @@
 // catalogue files the server reads (see docs/design/technical/a2ui.md).
 // `scripts/write-catalogue.ts` writes the files from here.
 
-import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
+import { basicCatalog, TextApi } from "@a2ui/web_core/catalogs/basic/v1";
 import {
   Catalog,
   CommonSchemas,
@@ -89,6 +89,25 @@ export const cardComponents: ComponentApi[] = [
 
 const cardsCatalog = new Catalog(cardsCatalogId, "1.0", cardComponents, []);
 
+// A card shows words as plain characters, so the model must not read that
+// Markdown works. Only this description differs from A2UI's own.
+const plainTextApi: ComponentApi = {
+  name: TextApi.name,
+  schema: spec(
+    TextApi.schema.extend({
+      text: text(
+        "The words to show. They show exactly as written, as plain characters: Markdown and HTML do not work.",
+      ),
+    }),
+    { mixins: [] },
+  ),
+};
+
+/** The components of A2UI's basic catalogue, as a composed card has them. */
+export const basicComponentApis: ComponentApi[] = [
+  ...basicCatalog.components.values(),
+].map((api) => (api.name === TextApi.name ? plainTextApi : api));
+
 type ObjectSchema = {
   properties?: Record<string, unknown>;
   required?: string[];
@@ -136,7 +155,9 @@ export function fileText(catalog: { toJson(): unknown }): string {
 /** What each catalogue file holds, by file name. */
 export function catalogueFiles() {
   return {
-    "basic.json": fileText(basicCatalog),
+    "basic.json": fileText(
+      basicCatalog.copyWith<ComponentApi>({ components: basicComponentApis }),
+    ),
     "cards.json": fileText(cardsCatalog),
   };
 }

@@ -10,7 +10,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, beforeAll, expect, test } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { ChatScreen } from "./ChatScreen";
 import { useConversation } from "./useConversation";
 
@@ -49,10 +49,11 @@ function fakeBridge() {
       return () => {};
     },
   } as unknown as Bridge;
-  const bring = (type: string, body: unknown) =>
+  // The id of a sent message is its place in `sent`, counted from 1.
+  const bring = (type: string, body: unknown, re?: number) =>
     act(() => {
       for (const listener of listeners.get(type) ?? []) {
-        listener(body, { type, id: 1, body });
+        listener(body, { type, id: 1, re, body });
       }
     });
   return { bridge, sent, bring };
@@ -88,8 +89,16 @@ const composed = {
   ],
 };
 
-function Chat({ bridge, open }: { bridge: Bridge; open: boolean }) {
-  const { entries, sendTyped } = useConversation(bridge, "juno");
+function Chat({
+  bridge,
+  open,
+  connected,
+}: {
+  bridge: Bridge;
+  open: boolean;
+  connected?: boolean;
+}) {
+  const { entries, sendTyped } = useConversation(bridge, "juno", connected);
   return (
     <ReducedMotionProvider reduced>
       {open ? (
@@ -164,14 +173,62 @@ test("a card is answered once: no line for the person, and it is switched off", 
   ]);
 });
 
-test("a lost connection opens a waiting card again", async () => {
+const press = (name: string) =>
+  act(async () => screen.getByRole("button", { name }).click());
+const line = () => screen.queryByRole("alert")?.textContent;
+
+test("another assistant's card shows, and is answered to that assistant", async () => {
+  const { bridge, sent, bring } = fakeBridge();
+  render(<Chat bridge={bridge} open />);
+  bring("a2ui.card", { ...composed, assistant: "mira" });
+  await nameField();
+  await press("Save");
+  expect(sent).toMatchObject([["a2ui.answer", { assistant: "mira" }]]);
+});
+
+test("offline at the press: nothing is sent, and the card can be used", async () => {
+  const { bridge, sent, bring } = fakeBridge();
+  render(<Chat bridge={bridge} open connected={false} />);
+  bring("a2ui.card", composed);
+  await nameField();
+  await press("Save");
+  expect(sent).toHaveLength(0);
+  expect(line()).toBe("Not sent. Try again.");
+  expect((await nameField()).disabled).toBe(false);
+});
+
+test("without a result the card stays as it was sent, and sends the same again", async () => {
   const { bridge, sent, bring } = fakeBridge();
   render(<Chat bridge={bridge} open />);
   bring("a2ui.card", composed);
-  await nameField();
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(sent).toHaveLength(1));
+  const name = await nameField();
+  fireEvent.change(name, { target: { value: "Ada" } });
+  vi.useFakeTimers();
+  try {
+    await press("Save");
+    expect(line()).toBeUndefined();
+    act(() => vi.advanceTimersByTime(30_000));
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(line()).toBe("No reply from home yet.");
+  expect(name.disabled).toBe(true);
+
+  await press("Try again");
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual(sent[0]);
+  // The second is refused, but the first may still be taken: it stays locked.
+  bring("a2ui.answer_result", { card_id: "card-1", outcome: "busy" }, 2);
+  expect(line()).toBe("No reply from home yet.");
+  expect(name.disabled).toBe(true);
+
+  // A lost connection leaves it so too, and a late result still counts.
+  await press("Try again");
   bring("session.connect_failed", {});
-  expect((await nameField()).disabled).toBe(false);
-  expect(screen.getByRole("alert").textContent).toBe("Not sent. Try again.");
+  expect(name.disabled).toBe(true);
+  bring("a2ui.answer_result", { card_id: "card-1", outcome: "accepted" }, 1);
+  expect(line()).toBeUndefined();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(name.disabled).toBe(true);
+  expect(name.value).toBe("Ada");
 });
