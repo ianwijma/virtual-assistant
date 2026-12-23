@@ -343,18 +343,20 @@ export function createPlayback({
       const state = states.get(id);
       if (!state || element.seeking || element.ended) return;
       const position = element.currentTime;
+      const movesOn = !element.paused && position > own.heardAt;
+      own.heardAt = position;
       if (isBehind(own, element)) {
-        // The kept place holds, also for a source that broke and says 0.
-        if (element.paused || putBack(own, element)) return;
+        // The kept place holds, also for a source that broke and says 0. When
+        // it cannot be reached, it holds until sound is heard elsewhere.
+        if (element.paused || putBack(own, element) || !movesOn) return;
       } else {
         own.placeTries = 0;
       }
       // What moves on is heard, whatever the element says of it.
-      if (!element.paused && position > own.heardAt) {
+      if (movesOn) {
         own.wantsPlay = true;
         tellStatus(id, "playing");
       }
-      own.heardAt = position;
       if (
         own.renewedAt !== undefined &&
         position > own.renewedAt + settledSeconds

@@ -373,6 +373,29 @@ test("a source that falls back to 0 goes on from the kept place", async () => {
   audio.starts();
   expect(audio.position).toBe(43);
   expect(screen.getByText("Playing, 2:37 left")).toBeTruthy();
+
+  // It never gets there: the place holds until the sound moves on elsewhere.
+  const failsToGoBack = () => {
+    for (let tries = 0; tries < 5; tries += 1) {
+      audio.at(0);
+      audio.lands();
+    }
+    audio.at(0);
+    audio.at(0);
+  };
+  failsToGoBack();
+  expect(screen.getByText("Playing, 2:37 left")).toBeTruthy();
+  audio.at(1);
+  expect(screen.getByText("Playing, 3:19 left")).toBeTruthy();
+
+  // Or until the person goes to the start.
+  audio.at(60);
+  failsToGoBack();
+  expect(screen.getByText("Playing, 2:20 left")).toBeTruthy();
+  await act(async () => screen.getByText("one").click());
+  fireEvent.change(screen.getByLabelText("Time"), { target: { value: "0" } });
+  audio.lands();
+  expect(screen.getByText("Playing, 3:20 left")).toBeTruthy();
 });
 
 test("a stream that broke gets one new token, and goes on from the same place", async () => {
