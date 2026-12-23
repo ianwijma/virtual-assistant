@@ -934,6 +934,8 @@ Drawn on [the email card page](components/composed/email-card.html).
 - **The sender's full address stands on a small quiet line under the
   name,** as anyone can put any name on an email. It is not cut: when it
   is too long, the line scrolls.
+- Reading: a line that is too long starts at its end, as the domain that
+  counts stands there, and an edge where the line goes on is faded.
 - **The plain text is cut after four lines,** with a row "Show more" under
   it, which becomes "Show less". The text is plain text only, see
   [A2UI](../technical/a2ui.md).
@@ -1191,6 +1193,9 @@ dark, built from [components.css](examples/components.css).
   now: the Slow duration with the standard easing, no overshoot,
   shrinking back into its origin; only a fade with reduced motion. Drawn
   on [the sheet page](components/composed/sheet.html).
+- Where does a sender's address that is too long for its line start
+  (decision 2059)? Reading: at its end, as the domain that counts stands
+  there. An edge where the line goes on is faded.
 
 ### Work for the components thread
 

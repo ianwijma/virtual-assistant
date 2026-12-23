@@ -164,6 +164,12 @@ the owner.
     Message-ID, through a `mid:` link; when the handler is a browser, the
     message is opened in Gmail by a search on its Message-ID. When nothing can open it, one
     line says so. (from decision 2050) [email]
+11. Where does a sender's address that is too long for its line start
+    (decision 2059)?
+    Reading: at its end, as the domain that counts stands there. An edge
+    where the line goes on is faded. Otherwise a long address could look
+    like that of a bank until it is scrolled. (from decision 2059)
+    [components]
 
 ## 1. Now
 
@@ -408,13 +414,15 @@ product, not a complete study.
 ### Described screens, tokens and the repository
 
 36. Can a model repair a screen well enough from one mistake per round,
-    with no line number on a checking mistake? This is tried with a real
-    model when the cards are built. [a2ui]
+    with no line number on a checking mistake? The cards are built, and
+    were tried with recorded replies only. It is still to be tried with a
+    real model. The table `request_timeline_screens` then gives the
+    number of rounds. [a2ui]
 37. Do passkeys work with the server's own certificate? They need a secure
     page and a domain name in the browser. The owner does not want this
     worked out now. [repository]
-38. What does the renderer cost in time against plain React? This is
-    measured when it is built. [a2ui]
+38. What does the renderer cost in time against plain React? It is built,
+    and this is not measured yet. [a2ui]
 
 ## 6. Visual design
 
