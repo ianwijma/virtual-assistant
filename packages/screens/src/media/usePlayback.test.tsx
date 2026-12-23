@@ -217,6 +217,9 @@ const settle = () => act(async () => {});
 const card = (name: string) => within(screen.getByLabelText(name));
 const button = (name: string) =>
   screen.getByRole<HTMLButtonElement>("button", { name });
+/** It takes no press, but it can hold the focus. */
+const isOff = (found: HTMLButtonElement) =>
+  !found.disabled && found.getAttribute("aria-disabled") === "true";
 
 async function open(cards: ReturnType<typeof playerCard>[]) {
   const server = fakeServer();
@@ -255,8 +258,14 @@ test("Next and Previous, and the next track after the end", async () => {
     playerCard("a", [track("one"), track("two"), track("three")]),
   ]);
   audio.starts();
+  button("Next").focus();
   await act(async () => button("Next").click());
   expect(asked).toEqual(["one", "two"]);
+  // It loads: Next takes no press, and keeps the focus for the next one.
+  await act(async () => button("Next").click());
+  expect(asked).toEqual(["one", "two"]);
+  expect(isOff(button("Next"))).toBe(true);
+  expect(document.activeElement).toBe(button("Next"));
   audio.starts();
   audio.position = 200;
   audio.ended = true;
@@ -265,13 +274,13 @@ test("Next and Previous, and the next track after the end", async () => {
   expect(asked).toEqual(["one", "two", "three"]);
   audio.starts();
   // The last one: nothing comes after it.
-  expect(button("Next").disabled).toBe(true);
+  expect(isOff(button("Next"))).toBe(true);
 
   await act(async () => screen.getByText("three").click());
   const sheet = within(screen.getByRole("dialog"));
   const inSheet = (name: string) =>
     sheet.getByRole<HTMLButtonElement>("button", { name });
-  expect(inSheet("Next").disabled).toBe(true);
+  expect(isOff(inSheet("Next"))).toBe(true);
   await act(async () => inSheet("Previous").click());
   expect(asked.at(-1)).toBe("two");
 });
@@ -317,8 +326,7 @@ test("while it looks for the chosen place it waits, with the controls off", asyn
   expect(sheet.getByRole("status", { name: "Loading" })).toBeTruthy();
   expect(sheet.getByText("2:30")).toBeTruthy();
   expect(
-    sheet.getByRole<HTMLButtonElement>("button", { name: /Play|Pause/ })
-      .disabled,
+    isOff(sheet.getByRole<HTMLButtonElement>("button", { name: /Play|Pause/ })),
   ).toBe(true);
   audio.lands();
   expect(screen.getByText("Playing, 0:50 left")).toBeTruthy();
@@ -341,7 +349,8 @@ test("a stream that broke gets one new token, and goes on from the same place", 
   audio.tell("error");
   await settle();
   expect(asked).toHaveLength(2);
-  expect(screen.getByText("Paused, 1:50 left")).toBeTruthy();
+  expect(screen.getByText("Could not play")).toBeTruthy();
+  expect(isOff(button("Play"))).toBe(false);
 
   // It is back: play goes on from the same place.
   await act(async () => button("Play").click());
@@ -354,7 +363,7 @@ test("a stream that broke gets one new token, and goes on from the same place", 
 test("an item that does not exist gives one calm line", async () => {
   await open([playerCard("a", [track("gone"), track("two")])]);
   expect(screen.getByText("Could not play")).toBeTruthy();
-  expect(button("Next").disabled).toBe(true);
+  expect(isOff(button("Next"))).toBe(true);
   await act(async () => screen.getByText("gone").click());
   expect(screen.getByText("This cannot be played here.")).toBeTruthy();
 });

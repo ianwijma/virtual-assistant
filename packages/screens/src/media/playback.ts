@@ -265,11 +265,14 @@ export function createPlayback({
       // The sound came, and it is not one this device can play.
       cannotPlay(own);
     } else if (!own.wantsPlay || own.renewedAt !== undefined) {
+      // The element gives one error for a server that is away and for a format
+      // it does not know, so the words fit both and play stays.
+      const couldNotPlay = own.wantsPlay;
       own.wantsPlay = false;
       own.streamLost = true;
       own.hasSound = false;
       silence();
-      change(playerId, { status: "paused" });
+      change(playerId, { status: "paused", couldNotPlay });
     } else {
       void load(
         own.player,
