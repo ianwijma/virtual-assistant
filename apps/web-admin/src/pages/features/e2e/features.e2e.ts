@@ -341,6 +341,8 @@ test("the features pages show and save on a real server", async ({
     await phoneShot(page, "backups", "Removing old copies", () =>
       choosePeriod("Off"),
     );
+    // A period that is not saved yet stays while a copy is removed.
+    await choosePeriod("After 365 days");
     const removeOlder = page.getByRole("button", {
       name: /^Remove the copy of .* 08:00/,
     });
@@ -356,8 +358,11 @@ test("the features pages show and save on a real server", async ({
     }
     await removeOlder.click();
     await expect(page.getByText(/08:00, version/)).toHaveCount(0);
+    await expect(period).toContainText("After 365 days");
+    await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
     await page.reload();
+    await expect(period).toContainText("After 365 days");
     await expect(page.getByText(/14:30, version 0\.0\.1-rc\.2/)).toBeVisible();
     await expect(page.getByText(/08:00, version/)).toHaveCount(0);
 
