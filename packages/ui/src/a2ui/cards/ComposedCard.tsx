@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../core/button/Button";
 import { NoteError } from "../../core/label/Label";
+import { cx } from "../../core/shared/hooks";
 import { Surface } from "../../core/surface/Surface";
 import { type A2uiMessage, A2uiScreen } from "../A2uiScreen";
 import { useCardHost } from "./CardHost";
 import { composedCatalogs } from "./composedCatalogs";
-import { type CardAround, CardAroundContext } from "./drawing";
+import { type CardAround, CardAroundContext, householdNames } from "./drawing";
 
 /** The values of a card, by their place in its data. */
 export type CardValues = Record<string, unknown>;
@@ -48,6 +49,32 @@ function enteredPlacesOf(messages: readonly A2uiMessage[]): Set<string> {
   return known;
 }
 
+/** The ready-made cards that are drawn as a row. */
+const rowComponents = new Set(["MediaPlayer"]);
+
+/** The kind of the component a card is made of. */
+function rootKindOf(messages: readonly A2uiMessage[]): string {
+  for (const { createSurface } of messages) {
+    const parts = (createSurface as { components?: unknown } | undefined)
+      ?.components;
+    if (!Array.isArray(parts)) continue;
+    const root = parts.find((part) => part?.id === "root");
+    if (root) return String(root.component);
+  }
+  return "";
+}
+
+function pointsAtHousehold(messages: readonly A2uiMessage[]): boolean {
+  return messages.some((message) => {
+    const created = message.createSurface as
+      | { components?: { component?: string }[] }
+      | undefined;
+    return created?.components?.some((part) =>
+      householdNames.has(part.component ?? ""),
+    );
+  });
+}
+
 // The thread may lie on the backdrop, where a coloured word needs a solid ground.
 const noteGround = "rounded-xs bg-glass-solid px-2 py-1";
 
@@ -78,6 +105,7 @@ export function ComposedCard({
   const [undrawable, setUndrawable] = useState(false);
   const [waitingButton, setWaitingButton] = useState<string>();
   const locked = state !== "open";
+  const offByPart = useMemo(() => pointsAtHousehold(messages), [messages]);
 
   const frame = useRef<HTMLDivElement>(null);
   const wasLocked = useRef(locked);
@@ -106,6 +134,9 @@ export function ComposedCard({
   const around = useMemo<CardAround>(
     () => ({
       locked,
+      offByPart,
+      // Their buttons act on the real thing and are no answer.
+      householdLocked: locked && state !== "answered",
       enteredPlaces: enteredPlacesOf(messages),
       waitingButton: state === "waiting" ? waitingButton : undefined,
       onAnswerPressed: (button) => {
@@ -113,7 +144,7 @@ export function ComposedCard({
         setWaitingButton(button);
       },
     }),
-    [locked, state, waitingButton, messages],
+    [locked, offByPart, state, waitingButton, messages],
   );
 
   if (undrawable) {
@@ -123,6 +154,9 @@ export function ComposedCard({
       </NoteError>
     );
   }
+  // A card that is one ready-made row has the ground of that row, not two.
+  const isRow = rowComponents.has(rootKindOf(messages));
+  const Ground = isRow ? "div" : Surface;
   return (
     // biome-ignore lint/a11y/useSemanticElements: a card is a group, not a set of form fields
     <div
@@ -135,7 +169,10 @@ export function ComposedCard({
       // the hidden words of its state stay in it when its place scrolls.
       className="relative flex w-[calc(var(--s-16)*6)] max-w-full flex-col gap-2 outline-none"
     >
-      <Surface inert={locked} className="flex min-w-[0] flex-col p-4 text-text">
+      <Ground
+        inert={locked && !(offByPart && state === "answered")}
+        className={cx("flex min-w-[0] flex-col text-text", !isRow && "p-4")}
+      >
         <CardAroundContext.Provider value={around}>
           <A2uiScreen
             layout={messages}
@@ -148,7 +185,7 @@ export function ComposedCard({
             onLayoutError={() => setUndrawable(true)}
           />
         </CardAroundContext.Provider>
-      </Surface>
+      </Ground>
       <span role="status" className="sr-only">
         {state === "answered" ? "Answered" : ""}
       </span>

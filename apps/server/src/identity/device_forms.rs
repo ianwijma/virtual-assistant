@@ -29,6 +29,19 @@ impl Identity {
             Ok(())
         })
     }
+
+    /// The form a device said it has, in the words of `DeviceForm`. None when
+    /// it never said.
+    pub fn device_form(&self, device: &DeviceId) -> Result<Option<String>, PortError> {
+        self.db.with(|c| {
+            c.query_row(
+                "SELECT device_form FROM device_forms WHERE device_id = ?1",
+                [&device.0],
+                |row| row.get(0),
+            )
+            .optional()
+        })
+    }
 }
 
 /// The phone of a person, read on a connection: their personal device that is not revoked and

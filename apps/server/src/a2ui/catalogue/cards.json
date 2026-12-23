@@ -176,6 +176,167 @@
         "value"
       ]
     },
+    "TimerCard": {
+      "type": "object",
+      "description": "A running or paused timer of the household, counting down, with its buttons.",
+      "properties": {
+        "component": {
+          "const": "TimerCard"
+        },
+        "timer_id": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The `id` a timer tool gave. Never make one up."
+        }
+      },
+      "required": [
+        "component",
+        "timer_id"
+      ]
+    },
+    "AlarmCard": {
+      "type": "object",
+      "description": "An alarm of the household, with its on and off switch.",
+      "properties": {
+        "component": {
+          "const": "AlarmCard"
+        },
+        "timer_id": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The `id` a timer tool gave. Never make one up."
+        }
+      },
+      "required": [
+        "component",
+        "timer_id"
+      ]
+    },
+    "ReminderCard": {
+      "type": "object",
+      "description": "A reminder of the household.",
+      "properties": {
+        "component": {
+          "const": "ReminderCard"
+        },
+        "timer_id": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The `id` a timer tool gave. Never make one up."
+        }
+      },
+      "required": [
+        "component",
+        "timer_id"
+      ]
+    },
+    "Checklist": {
+      "type": "object",
+      "description": "A checklist of the household, which the person can tick and change.",
+      "properties": {
+        "component": {
+          "const": "Checklist"
+        },
+        "list_id": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The `list_id` a list tool gave. Never make one up."
+        }
+      },
+      "required": [
+        "component",
+        "list_id"
+      ]
+    },
+    "Note": {
+      "type": "object",
+      "description": "A note of the household, which the person can read and edit.",
+      "properties": {
+        "component": {
+          "const": "Note"
+        },
+        "list_id": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The `list_id` a list tool gave. Never make one up."
+        }
+      },
+      "required": [
+        "component",
+        "list_id"
+      ]
+    },
+    "MediaPlayer": {
+      "type": "object",
+      "description": "Plays music or a video, and starts by itself. Give it the items that media.find returned, unchanged and in their order. Of videos, give only the one that fits best: a card plays one video.",
+      "properties": {
+        "component": {
+          "const": "MediaPlayer"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source_id": {
+                "type": "string",
+                "description": "The media source it comes from."
+              },
+              "item_id": {
+                "type": "string",
+                "description": "The item's id in that source."
+              },
+              "title": {
+                "type": "string",
+                "description": "The title."
+              },
+              "media_kind": {
+                "type": "string",
+                "enum": [
+                  "audio",
+                  "video"
+                ],
+                "description": "Whether it is music or a video."
+              },
+              "artist_name": {
+                "type": "string",
+                "description": "The artist, or the channel of a video."
+              },
+              "album_name": {
+                "type": "string",
+                "description": "The album a track is on."
+              },
+              "duration_seconds": {
+                "type": "number",
+                "description": "How long it plays, in seconds."
+              }
+            },
+            "required": [
+              "source_id",
+              "item_id",
+              "title",
+              "media_kind"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "description": "The tracks, played one after another, or exactly one video and nothing else.",
+          "if": {
+            "not": {
+              "items": {
+                "properties": {
+                  "media_kind": {
+                    "const": "audio"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "maxItems": 1
+          }
+        }
+      },
+      "required": [
+        "component",
+        "items"
+      ]
+    },
     "EmailCard": {
       "type": "object",
       "description": "One of the person's kept emails, with its text and actions such as Reply. It takes only the id: never write the email's words yourself.",
@@ -191,6 +352,86 @@
       "required": [
         "component",
         "email_id"
+      ]
+    },
+    "PersonPicker": {
+      "type": "object",
+      "description": "The people of the household to choose from. The choices are filled in for you.",
+      "properties": {
+        "component": {
+          "const": "PersonPicker"
+        },
+        "label": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "What the choice is for."
+        },
+        "choice": {
+          "$ref": "common_types.json#/$defs/DynamicStringList",
+          "description": "The names of the chosen ones. Bind it to the data model."
+        },
+        "several": {
+          "type": "boolean",
+          "description": "Whether more than one can be chosen."
+        },
+        "allow_guest": {
+          "type": "boolean",
+          "description": "Whether a guest can be chosen too."
+        }
+      },
+      "required": [
+        "component",
+        "label",
+        "choice",
+        "several",
+        "allow_guest"
+      ]
+    },
+    "DevicePicker": {
+      "type": "object",
+      "description": "The person's own devices to choose from. The choices are filled in for you.",
+      "properties": {
+        "component": {
+          "const": "DevicePicker"
+        },
+        "label": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "What the choice is for."
+        },
+        "choice": {
+          "$ref": "common_types.json#/$defs/DynamicStringList",
+          "description": "The names of the chosen ones. Bind it to the data model."
+        },
+        "several": {
+          "type": "boolean",
+          "description": "Whether more than one can be chosen."
+        }
+      },
+      "required": [
+        "component",
+        "label",
+        "choice",
+        "several"
+      ]
+    },
+    "SettingsFields": {
+      "type": "object",
+      "description": "A group of inputs under one heading. What is entered comes to you; it changes no setting.",
+      "properties": {
+        "component": {
+          "const": "SettingsFields"
+        },
+        "heading": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The heading of the group."
+        },
+        "children": {
+          "$ref": "common_types.json#/$defs/ChildList"
+        }
+      },
+      "required": [
+        "component",
+        "heading",
+        "children"
       ]
     }
   },
@@ -213,7 +454,34 @@
           "$ref": "#/components/RadioChoices"
         },
         {
+          "$ref": "#/components/TimerCard"
+        },
+        {
+          "$ref": "#/components/AlarmCard"
+        },
+        {
+          "$ref": "#/components/ReminderCard"
+        },
+        {
+          "$ref": "#/components/Checklist"
+        },
+        {
+          "$ref": "#/components/Note"
+        },
+        {
+          "$ref": "#/components/MediaPlayer"
+        },
+        {
           "$ref": "#/components/EmailCard"
+        },
+        {
+          "$ref": "#/components/PersonPicker"
+        },
+        {
+          "$ref": "#/components/DevicePicker"
+        },
+        {
+          "$ref": "#/components/SettingsFields"
         }
       ],
       "discriminator": {

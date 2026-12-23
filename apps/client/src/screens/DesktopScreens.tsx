@@ -1,5 +1,6 @@
 import type {
   Bridge,
+  ComposedCard,
   EmailDetails,
   EmailReference,
   EmailWordsPurpose,
@@ -16,11 +17,14 @@ import {
   type EnrolmentApp,
   goneNotice,
   hasUnseen,
+  householdCards,
   ListsArea,
   listIdOfSlotKey,
   listSlotKey,
+  notificationCards,
   OverviewScreen,
   Placeholder,
+  personPhotos,
   resolveBarKeys,
   StageScreen,
   screenAreas,
@@ -41,8 +45,11 @@ import {
   Button,
   CardHost,
   type CardHostParts,
+  type MediaPlayback,
+  PlayingRow,
   type SideBarPerson,
   type TabArea,
+  useMusicPlayer,
 } from "@heem/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -84,6 +91,14 @@ export type DesktopScreensProps = {
   onOpenYourVoice?: () => void;
   /** Which app draws the cards. Left out: the desktop. */
   enrolmentApp?: EnrolmentApp;
+  /** The one playback of the app, kept above every page. */
+  playback: MediaPlayback;
+  /** Called for each card that arrives. */
+  onCard: (composed: ComposedCard) => void;
+  /** The small playing row was touched: show that player's card in Chat. */
+  onOpenPlayer: (playerId: string) => void;
+  /** Another page, such as Settings, stands in front of these screens. */
+  covered?: boolean;
 };
 
 const accents = [
@@ -133,7 +148,23 @@ export function DesktopScreens({
   links,
   onOpenYourVoice,
   enrolmentApp = "desktop",
+  playback,
+  onCard,
+  onOpenPlayer,
+  covered,
 }: DesktopScreensProps) {
+  // Made once for a bridge: a new one draws every card afresh.
+  const drawnFromHome = useMemo<CardHostParts>(
+    () => ({
+      householdCard: householdCards(bridge),
+      notificationCard: notificationCards(bridge, function useConnected() {
+        return useSession(bridge).signedIn;
+      }),
+      usePersonPhotos: personPhotos(bridge),
+    }),
+    [bridge],
+  );
+  const musicPlayer = useMusicPlayer(playback);
   const [openKey, setOpenKey] = useState(startArea);
   useEffect(() => onOpenKeyChange?.(openKey), [openKey, onOpenKeyChange]);
   // The launcher asked for an area.
@@ -182,7 +213,12 @@ export function DesktopScreens({
   const assistantName = session.assistantName ?? "Assistant";
   const notifications = useNotifications(bridge);
   const copyCode = useCopyCode(bridge, session.signedIn);
-  const conversation = useConversation(bridge, assistantId, session.signedIn);
+  const conversation = useConversation(
+    bridge,
+    assistantId,
+    session.signedIn,
+    onCard,
+  );
   const emailWords = useEmailWords(bridge, assistantId, conversation.sendTyped);
   const { drop: dropEmail } = emailWords;
   // The email whose sheet is open.
@@ -228,8 +264,12 @@ export function DesktopScreens({
       () => setMailNotice(unreachableWords),
     );
   };
+  // What the cards an assistant composes can do in this app.
   const cardHostParts: CardHostParts = {
+    ...drawnFromHome,
     openUrl: openPage,
+    playback,
+    covered,
     emailCard: (emailId) => (
       <EmailCard
         bridge={bridge}
@@ -444,6 +484,16 @@ export function DesktopScreens({
       widthClass={widthClass}
       dotKeys={hasUnseen(notifications, personId) ? ["overview"] : []}
       person={sidePerson}
+      playingRow={
+        // An open call lies over it.
+        musicPlayer && !(call.callOn && openKey === "assistant") ? (
+          <PlayingRow
+            playback={playback}
+            player={musicPlayer}
+            onOpen={onOpenPlayer}
+          />
+        ) : undefined
+      }
     >
       {openKey === "overview" ? (
         <OverviewScreen
