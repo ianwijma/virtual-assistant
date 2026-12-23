@@ -26,7 +26,7 @@ use heem_protocol::enrolment::{
 };
 use heem_protocol::feedback::{FeedbackFiled, FeedbackKind, FileFeedback};
 use heem_protocol::health::{Ping, Pong};
-use heem_protocol::ids::{AssistantId, DeviceId, ListId, LogId, PersonId, Version};
+use heem_protocol::ids::{AssistantId, CardId, DeviceId, ListId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
 use heem_protocol::lists::{ListsSend, ListsSendTargetsRead};
 use heem_protocol::models::{ModelsDownload, ModelsList};
@@ -159,6 +159,7 @@ enum TurnStart {
     /// A card's answer, in the words the model gets.
     CardAnswer {
         assistant: AssistantId,
+        card_id: CardId,
         told_text: String,
     },
 }
@@ -1168,6 +1169,7 @@ impl Session {
                     person,
                     TurnStart::CardAnswer {
                         assistant: answer.assistant.clone(),
+                        card_id: answer.card_id.clone(),
                         told_text,
                     },
                 );
@@ -1243,10 +1245,11 @@ impl Session {
                         }
                         TurnStart::CardAnswer {
                             assistant,
+                            card_id,
                             told_text,
                         } => {
                             conversations
-                                .answered(origin, assistant, told_text, turn.sink)
+                                .answered(origin, assistant, card_id, told_text, turn.sink)
                                 .await;
                         }
                     }

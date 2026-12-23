@@ -20,7 +20,7 @@ use heem_core::ports::permission::Actor;
 use heem_core::settings::{CONVERSATION_MEMORY_SECONDS, SettingOwner, resolve};
 use heem_modules::Gateway;
 use heem_protocol::Envelope;
-use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
+use heem_protocol::ids::{AssistantId, CardId, DeviceId, PersonId};
 use heem_protocol::session::Capabilities;
 use heem_protocol::voice::Typed;
 use serde_json::Value;
@@ -113,6 +113,8 @@ pub struct PersonsWords {
     pub told_text: String,
     /// The line the device is shown as the person's own. `None`: no line.
     pub shown_text: Option<String>,
+    /// The card these words answer: the turn continues its conversation.
+    pub answers_card: Option<CardId>,
 }
 
 /// Where the marks of conversation entries are kept. An entry is marked when a
@@ -352,22 +354,25 @@ impl Conversations {
         let words = PersonsWords {
             told_text: typed.text.clone(),
             shown_text: Some(typed.text),
+            answers_card: None,
         };
         self.one_turn(from, typed.assistant, words, sink).await;
     }
 
-    /// A turn that starts with a card's answer. The device is shown no line; the
-    /// history and the model get `told_text`.
+    /// A turn that starts with a card's answer, in the card's conversation. The
+    /// device is shown no line; the history and the model get `told_text`.
     pub async fn answered(
         &self,
         from: TurnOrigin,
         assistant: AssistantId,
+        card_id: CardId,
         told_text: String,
         sink: Arc<dyn ReplySink>,
     ) {
         let words = PersonsWords {
             told_text,
             shown_text: None,
+            answers_card: Some(card_id),
         };
         self.one_turn(from, assistant, words, sink).await;
     }

@@ -295,11 +295,14 @@ impl Conversations {
         }
 
         // The conversation to continue, and the line numbers that follow from it.
-        let conversation = self.store.continue_or_start(
-            &assistant.id,
-            from.actor.person.as_ref(),
-            self.memory_for(from.actor.person.as_ref())?,
-        )?;
+        let conversation = match self.conversation_of_card(from, &assistant.id, words, out)? {
+            Some(conversation) => conversation,
+            None => self.store.continue_or_start(
+                &assistant.id,
+                from.actor.person.as_ref(),
+                self.memory_for(from.actor.person.as_ref())?,
+            )?,
+        };
         if let Some(hook) = self.reminder_hook.get() {
             hook.person_spoke(&conversation);
         }
@@ -324,6 +327,33 @@ impl Conversations {
         messages.push(chat(ChatRole::User, &words.told_text));
         self.run_steps(from, &assistant, &conversation, messages, false, out)
             .await
+    }
+
+    /// The conversation of the card a turn answers: a card lives in the one it
+    /// was made in, however long ago that was. Saving the answer makes it the
+    /// latest again, so what the person says next continues it too.
+    fn conversation_of_card(
+        &self,
+        from: &TurnOrigin,
+        assistant: &AssistantId,
+        words: &PersonsWords,
+        out: &Output,
+    ) -> Result<Option<String>, PortError> {
+        let Some(card_id) = &words.answers_card else {
+            return Ok(None);
+        };
+        let person = from.actor.person.as_ref();
+        let found = self
+            .store
+            .card_conversation(assistant, person, &card_id.0)?;
+        // The device numbers lines per conversation: going back to another one
+        // than the latest, its lines must not join those it shows.
+        if let Some(conversation) = &found
+            && self.store.latest_conversation(assistant, person)?.as_ref() != Some(conversation)
+        {
+            out.closed();
+        }
+        Ok(found)
     }
 
     /// The turn after a settled approval: the model is told how it ended, the

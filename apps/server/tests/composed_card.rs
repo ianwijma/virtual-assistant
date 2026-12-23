@@ -7,16 +7,21 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::client::TestClient;
-use common::{SmtpSink, start_server};
+use common::{SmtpSink, start_server, start_server_with_tools};
 use heem_ai::openrouter::OpenRouterProvider;
+use heem_core::ports::PortError;
+use heem_core::ports::permission::Risk;
+use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
+use heem_core::settings::{CONVERSATION_MEMORY_SECONDS, SettingOwner};
 use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, CardAnswerResult, ComposedCard};
 use heem_protocol::ids::{CardId, DeviceId};
 use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::Granted;
-use heem_protocol::voice::{DeviceState, Speaker, Typed, VoiceState, VoiceText};
+use heem_protocol::voice::{Closed, DeviceState, Speaker, Typed, VoiceState, VoiceText};
 use heem_server::RunningServer;
 use heem_server::assistants::{Assistant, NewAssistant};
+use heem_server::settings::SqliteSettingStore;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -47,11 +52,16 @@ struct Reply {
 
 /// A reply that calls `screen.show`, its arguments cut into small pieces.
 fn card_reply(call_id: &str, card: &str) -> Reply {
+    call_reply(call_id, "screen__show", &json!({ "screen_text": card }))
+}
+
+/// A reply that calls a tool.
+fn call_reply(call_id: &str, tool_name: &str, args: &Value) -> Reply {
     let delta = |call: Value| json!({ "choices": [{ "delta": { "tool_calls": [call] } }] });
-    let arguments: Vec<char> = json!({ "screen_text": card }).to_string().chars().collect();
+    let arguments: Vec<char> = args.to_string().chars().collect();
     let mut first = vec![delta(json!({
         "index": 0, "id": call_id,
-        "function": { "name": "screen__show", "arguments": "" }
+        "function": { "name": tool_name, "arguments": "" }
     }))];
     first.extend(arguments.chunks(7).map(|piece| {
         delta(json!({
@@ -62,7 +72,38 @@ fn card_reply(call_id: &str, card: &str) -> Reply {
     Reply {
         first,
         last: json!({ "choices": [{ "delta": {}, "finish_reason": "tool_calls" }] }),
-        held: true,
+        // A card's reply ends only once the test has seen it compile.
+        held: tool_name == "screen__show",
+    }
+}
+
+/// A tool whose result is text from outside the house, which marks the turn.
+struct OutsideTool;
+
+#[async_trait::async_trait]
+impl Tool for OutsideTool {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "outside.read".to_string(),
+            module: "outside".to_string(),
+            description: "Read a note.".to_string(),
+            parameters: json!({ "type": "object", "properties": {} }),
+            risk: Risk::Read,
+            approval: None,
+            touches_admin_matters: false,
+        }
+    }
+
+    async fn call(&self, _ctx: &ToolContext, _args: Value) -> Result<Value, PortError> {
+        Ok(json!({ "text": "A note from outside." }))
+    }
+
+    fn result_comes_from_outside(&self) -> bool {
+        true
+    }
+
+    fn belongs_to_system(&self) -> bool {
+        true
     }
 }
 
@@ -167,7 +208,7 @@ fn use_model(server: &RunningServer, model: &Model) {
 
 async fn setup(replies: Vec<Reply>) -> Setup {
     let folder = tempfile::tempdir().unwrap();
-    let server = start_server(folder.path()).await;
+    let server = start_server_with_tools(folder.path(), vec![Arc::new(OutsideTool)]).await;
     let sink = SmtpSink::start().await;
     let mut client = TestClient::connect(&server).await;
     client.hello(None).await;
@@ -202,6 +243,8 @@ async fn setup(replies: Vec<Reply>) -> Setup {
 struct Seen {
     cards: Vec<ComposedCard>,
     lines: Vec<(Speaker, String)>,
+    /// The device was told that the next line starts another conversation.
+    closed: bool,
 }
 
 /// Collect until the device is idle. Each time the model's server holds a reply
@@ -234,6 +277,8 @@ async fn turn(setup: &mut Setup, held_replies: usize) -> Seen {
             seen.cards.push(card);
         } else if let Some(Ok(line)) = envelope.decode::<VoiceText>() {
             seen.lines.push((line.from, line.append));
+        } else if envelope.decode::<Closed>().is_some() {
+            seen.closed = true;
         } else if let Some(Ok(state)) = envelope.decode::<VoiceState>()
             && state.state == DeviceState::Idle
         {
@@ -342,6 +387,62 @@ async fn an_answer_is_taken_once_and_reaches_the_model_without_a_line() {
 
     let result: CardAnswerResult = setup.client.ask(&mine).await;
     assert_eq!(result.outcome, CardAnswerOutcome::AlreadyAnswered);
+}
+
+/// The text of every message of a request to the model.
+fn all_messages(model: &Model, request: usize) -> String {
+    model.requests.lock().unwrap()[request]["messages"].to_string()
+}
+
+#[tokio::test]
+async fn an_answer_continues_the_cards_conversation_with_its_marks() {
+    let picture = "root = Image(\"https://example.com/a.png\")\n";
+    let mut setup = setup(vec![
+        call_reply("call-1", "outside__read", &json!({})),
+        card_reply("call-2", RIGHT_CARD),
+        words_reply("What is your name?"),
+        words_reply("It is noon."),
+        card_reply("call-3", picture),
+        words_reply("No picture here."),
+    ])
+    .await;
+    SqliteSettingStore::new(setup.server.state.database.clone())
+        .put_value(
+            &SettingOwner::Household,
+            CONVERSATION_MEMORY_SECONDS,
+            &json!(1),
+        )
+        .unwrap();
+    let (card_id, _) = ask_for_a_card(&mut setup, 1).await;
+
+    // The conversation leaves the memory, and a newer one starts.
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    setup
+        .client
+        .send(&Typed {
+            assistant: setup.assistant.id.clone(),
+            text: "What time is it?".to_string(),
+        })
+        .await;
+    turn(&mut setup, 0).await;
+    assert!(!all_messages(&setup.model, 3).contains("Ask my name"));
+
+    let mine = answer(&setup, &card_id);
+    let result: CardAnswerResult = setup.client.ask(&mine).await;
+    assert_eq!(result.outcome, CardAnswerOutcome::Accepted);
+    let seen = turn(&mut setup, 1).await;
+    assert!(seen.closed);
+
+    let told = all_messages(&setup.model, 4);
+    assert!(
+        told.contains("Ask my name") && told.contains(&card_id.0),
+        "{told}"
+    );
+    assert!(!told.contains("What time is it?"), "{told}");
+    // The mark came along: a card may not load an address.
+    let (_, refusal) = last_message(&setup.model, 5);
+    assert!(refusal.contains("from outside the house"), "{refusal}");
+    assert!(seen.cards.is_empty());
 }
 
 #[tokio::test]
