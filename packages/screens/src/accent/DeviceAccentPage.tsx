@@ -1,4 +1,4 @@
-import { AccentPicker, type DeviceKind, PageHead } from "@heem/ui";
+import { AccentPicker, type DeviceKind } from "@heem/ui";
 
 export type DeviceAccentPageProps = {
   /** The kind of device the page runs on: the one the preview draws. */
@@ -18,7 +18,10 @@ const previewTitles = {
   desktop: "This desktop",
 };
 
-/** The accent of this device. The host owns the draft and the Save bar. */
+/**
+ * The accent of this device. The host draws the title and the way back, and
+ * owns the draft and the Save bar.
+ */
 export function DeviceAccentPage({
   device,
   accentName,
@@ -27,28 +30,25 @@ export function DeviceAccentPage({
   onAccentNameChange,
 }: DeviceAccentPageProps) {
   return (
-    <>
-      <PageHead title="Accent" sentence="Only this device." />
-      <AccentPicker
-        label="Accent"
-        builtInOnly
-        value={{ kind: "accent", accent: accentName ?? householdAccentName }}
-        // A touch while following reports "Its own" first and the touched
-        // accent after it, so the touched one is what stays.
-        onValueChange={(next) => {
-          if (next.kind === "accent") onAccentNameChange(next.accent);
-        }}
-        household={{ kind: "accent", accent: householdAccentName }}
-        following={accentName === undefined}
-        onFollowingChange={(following) =>
-          onAccentNameChange(following ? undefined : householdAccentName)
-        }
-        ownDescription="Set for this device"
-        changed={changed}
-        previewDevices={[device]}
-        previewLabel="Preview, on this device only"
-        previewTitle={previewTitles[device]}
-      />
-    </>
+    <AccentPicker
+      label="Accent"
+      builtInOnly
+      value={{ kind: "accent", accent: accentName ?? householdAccentName }}
+      // A touch while following reports "Its own" first and the touched
+      // accent after it, so the touched one is what stays.
+      onValueChange={(next) => {
+        if (next.kind === "accent") onAccentNameChange(next.accent);
+      }}
+      household={{ kind: "accent", accent: householdAccentName }}
+      following={accentName === undefined}
+      onFollowingChange={(following) =>
+        onAccentNameChange(following ? undefined : householdAccentName)
+      }
+      ownDescription="Set for this device"
+      changed={changed}
+      previewDevices={[device]}
+      previewLabel="Preview, on this device only"
+      previewTitle={previewTitles[device]}
+    />
   );
 }

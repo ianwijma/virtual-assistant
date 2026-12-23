@@ -699,15 +699,18 @@ export function SettingsView({
               title="Accent"
               backLabel="Look"
               onBack={() => setAccentPageOpen(false)}
-              className="mt-[var(--safe-top,0px)] flex-none"
+              className="flex-none"
             />
           ) : accentShown ? (
-            <BackLink
-              className="self-start"
-              onClick={() => setAccentPageOpen(false)}
-            >
-              Look
-            </BackLink>
+            <>
+              <BackLink
+                className="self-start"
+                onClick={() => setAccentPageOpen(false)}
+              >
+                Look
+              </BackLink>
+              <PageHead title="Accent" sentence="Only this device." />
+            </>
           ) : (
             <PageHead
               title="Settings"

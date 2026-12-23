@@ -1,5 +1,13 @@
 import type { Bridge } from "@heem/bridge";
-import { refusal } from "../people/api";
+
+/** One line for a reply that is not the one asked for. */
+function refusal(answer: { type: string }): Error {
+  return new Error(
+    answer.type === "permission.denied"
+      ? "Only an admin may use the Appearance page."
+      : "The server did not answer as expected.",
+  );
+}
 
 /** The calls of the household Appearance page. */
 export type HouseholdAccentApi = {
