@@ -30,6 +30,8 @@ type ServerChoice = {
   accent?: unknown;
   has_photo?: boolean;
   guest?: boolean;
+  /** The room a device is in. */
+  room_name?: string;
 };
 
 type PickerValues = Omit<InputValues<string[]>, "value" | "setValue"> & {
@@ -48,15 +50,23 @@ function pickerView(kind: "person" | "device") {
     const usePhotos = useCardHost().usePersonPhotos ?? noPhotos;
     const photos = usePhotos();
     const several = props.several === true;
-    const choices: PickerChoice[] = (
-      Array.isArray(props.choices) ? props.choices : []
-    ).map((choice) => {
+    const offered = Array.isArray(props.choices) ? props.choices : [];
+    const choices: PickerChoice[] = offered.map((choice) => {
       const name = plainText(choice.name);
+      const shared = offered.some(
+        (other) => other.id !== choice.id && plainText(other.name) === name,
+      );
       return {
         id: choice.id,
         name,
         ...(kind === "device"
-          ? { deviceIcon: <Icon icon={Desktop} /> }
+          ? {
+              deviceIcon: <Icon icon={Desktop} />,
+              // Two of one name are told apart by their rooms.
+              note: shared
+                ? plainText(choice.room_name) || undefined
+                : undefined,
+            }
           : {
               initial: name.trim().charAt(0).toUpperCase(),
               accentClass: accentClassOf(choice.accent),
@@ -80,7 +90,9 @@ function pickerView(kind: "person" | "device") {
       <div {...input.frame} {...{ [heemContentAttribute]: "" }}>
         <GroupLabel id={id}>{label}</GroupLabel>
         {choices.length === 0 ? (
-          <EmptyLine className="p-[0]!">Nobody to choose from.</EmptyLine>
+          <EmptyLine className="p-[0]!">
+            {kind === "device" ? "No devices" : "Nobody to choose from."}
+          </EmptyLine>
         ) : (
           <PersonChoices
             start

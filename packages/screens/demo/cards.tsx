@@ -562,7 +562,7 @@ const approval = card("approval", {
 
 function ApprovalIn({ title, answer }: { title: string; answer?: string }) {
   const [parts] = useState(() => ({
-    notificationCard: notificationCards(approvalBridge(answer)),
+    notificationCard: notificationCards(approvalBridge(answer), () => true),
   }));
   return (
     <Titled title={title}>

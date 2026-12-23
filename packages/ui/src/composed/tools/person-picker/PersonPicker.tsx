@@ -49,7 +49,9 @@ function PickerChoiceButton({
       <Dot kind="success" />
       Signed in
     </>
-  ) : null;
+  ) : (
+    (choice.note ?? null)
+  );
 
   return (
     <button

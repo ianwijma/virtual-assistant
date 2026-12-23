@@ -64,7 +64,7 @@ function card(component: string, rest: Record<string, unknown>, data = {}) {
   ];
 }
 
-function showApproval() {
+function showApproval(connected = true) {
   const sent: [string, unknown][] = [];
   const listeners = new Map<string, (body: unknown) => void>();
   const bridge = {
@@ -80,7 +80,9 @@ function showApproval() {
       return () => {};
     },
   } as unknown as Bridge;
-  const parts = { notificationCard: notificationCards(bridge) };
+  const parts = {
+    notificationCard: notificationCards(bridge, () => connected),
+  };
   const messages = card("ApprovalPrompt", { notification_id: "a1" });
   render(
     <ReducedMotionProvider reduced>
@@ -99,8 +101,32 @@ function showApproval() {
         },
       }),
     );
-  return { sent, settle };
+  const reconnect = () => act(() => listeners.get("session.welcome")?.({}));
+  return { sent, settle, reconnect };
 }
+
+test("without a connection nothing is sent", async () => {
+  const { sent } = showApproval(false);
+  await screen.findByText(approval.title);
+  fireEvent.click(button("Approve"));
+  expect(screen.getByText("Not sent. Try again.")).toBeTruthy();
+  expect(sent).toEqual([]);
+  expect(button("Deny")).toBeTruthy();
+});
+
+test("after Approve, a returning connection offers no Deny", async () => {
+  const { sent, reconnect } = showApproval();
+  await screen.findByText(approval.title);
+  fireEvent.click(button("Approve"));
+  fireEvent.click(button("Deny"));
+  reconnect();
+  expect(screen.getByText("No reply from home yet.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Deny" })).toBeNull();
+  fireEvent.click(button("Approve again"));
+  expect(sent.map(([, body]) => body)).toEqual(
+    Array(2).fill({ notification_id: "a1", action: { type: "approve" } }),
+  );
+});
 
 const button = (name: string) =>
   screen.getByRole<HTMLButtonElement>("button", { name });

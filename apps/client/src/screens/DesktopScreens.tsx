@@ -110,7 +110,12 @@ export function DesktopScreens(props: DesktopScreensProps) {
     () => ({
       ...cardHostParts,
       householdCard: householdCards(props.bridge),
-      notificationCard: notificationCards(props.bridge),
+      notificationCard: notificationCards(
+        props.bridge,
+        function useConnected() {
+          return useSession(props.bridge).signedIn;
+        },
+      ),
       usePersonPhotos: personPhotos(props.bridge),
     }),
     [props.bridge],

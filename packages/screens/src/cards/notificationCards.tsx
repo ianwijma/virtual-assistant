@@ -7,23 +7,21 @@ import {
   type NotificationCardHostProps,
   WaitLine,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
 import { useSharedListsCopy } from "../lists/useListsCopy";
 import { NotificationRow } from "../overview/NotificationRow";
 import { useNotifications } from "../overview/useNotifications";
+import { useApprovalAnswer } from "./approvalAnswers";
 import { useStillThere } from "./useStillThere";
-
-/** How long the buttons wait for the server before they take a press again. */
-const ANSWER_WAIT_MS = 10_000;
 
 /** What the server writes on the item of an approval nobody answered in time. */
 const EXPIRED = "Expired";
 
 /**
  * What an app gives the card host as `notificationCard`. The bridge hands the
- * card the notifications that arrived before it was drawn.
+ * card the notifications that arrived before it was drawn. `useConnected` says
+ * whether home can be reached: without it no answer is sent.
  */
-export function notificationCards(bridge: Bridge) {
+export function notificationCards(bridge: Bridge, useConnected: () => boolean) {
   return function NotificationCardPart({
     cardName,
     notificationId,
@@ -42,7 +40,11 @@ export function notificationCards(bridge: Bridge) {
       });
     };
     return cardName === "ApprovalPrompt" ? (
-      <Approval notification={notification} act={act} />
+      <Approval
+        bridge={bridge}
+        notification={notification}
+        useConnected={useConnected}
+      />
     ) : (
       <NotificationRow
         plain
@@ -69,27 +71,24 @@ export function personPhotos(bridge: Bridge) {
  * notification holds one, wherever it was given.
  */
 function Approval({
+  bridge,
   notification,
-  act,
+  useConnected,
 }: {
+  bridge: Bridge;
   notification: Notification;
-  act: (action: NotificationAction) => void;
+  useConnected: () => boolean;
 }) {
-  const [sending, setSending] = useState(false);
-  useEffect(() => {
-    if (!sending) return;
-    const timer = setTimeout(() => setSending(false), ANSWER_WAIT_MS);
-    return () => clearTimeout(timer);
-  }, [sending]);
+  const connected = useConnected();
+  const { sent, waiting, note, answer } = useApprovalAnswer(
+    bridge,
+    notification.notification_id,
+    connected,
+  );
   const outcome = notification.answer_text;
   if (outcome === EXPIRED) {
     return <EmptyLine className="p-[0]!">This request has expired.</EmptyLine>;
   }
-  const answer = (type: "approve" | "refuse") => {
-    if (sending) return;
-    setSending(true);
-    act({ type });
-  };
   const view = notification.approval_view;
   if (view) {
     return (
@@ -98,7 +97,9 @@ function Approval({
         description={view.tool_description}
         rows={view.rows}
         toolName={view.tool_name}
-        sending={sending}
+        sent={sent}
+        waiting={waiting}
+        note={note}
         outcome={outcome}
         onApprove={() => answer("approve")}
         onDeny={() => answer("refuse")}
@@ -113,7 +114,9 @@ function Approval({
       </p>
       {outcome === undefined ? (
         <ApprovalButtons
-          sending={sending}
+          sent={sent}
+          waiting={waiting}
+          note={note}
           onApprove={() => answer("approve")}
           onDeny={() => answer("refuse")}
         />
