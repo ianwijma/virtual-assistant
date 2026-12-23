@@ -41,6 +41,8 @@ mod listening;
 // "Open in mail" on an email card.
 #[cfg(desktop)]
 mod mail_opener;
+// Reset and sign out: the marker, and the wipe at the next start.
+mod reset;
 // The page's way to the server's media and to YouTube's player.
 #[cfg(desktop)]
 mod media_relay;
@@ -114,6 +116,11 @@ fn build_main_window(manager: &impl Manager<tauri::Wry>, page: &str) -> tauri::R
         .title("Heem")
         .inner_size(960.0, 640.0)
         .decorations(true);
+    // After a wipe, the page storage is cleared too.
+    let window = match manager.try_state::<reset::Wiped>() {
+        Some(wiped) => window.initialization_script(wiped.page_storage_script()),
+        None => window,
+    };
     window.build()?;
     Ok(())
 }
@@ -189,6 +196,10 @@ fn device_sync(data_dir: &Path) -> Result<(Arc<DeviceStore>, SyncClient), Box<dy
 /// `session.connect`. It keeps the address and pin in `server.json` after
 /// the first successful connection.
 fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
+    // A reset or sign out left to do happens before the device store is opened.
+    if let Some(wiped) = reset::finish_pending(&app.path().app_data_dir()?) {
+        app.manage(wiped);
+    }
     // A desktop has a microphone and a speaker, and streams its voice. With
     // no speaker it runs without voice.
     #[cfg(desktop)]
@@ -814,7 +825,9 @@ pub fn run() {
         launcher::launcher_set_size,
         media_relay::media_relay_address,
         media_relay::media_relay_youtube_address,
-        stated_capabilities::device_capabilities
+        stated_capabilities::device_capabilities,
+        reset::reset_begin,
+        reset::reset_restart
     ]);
     // The phone opens the admin panel's one-time link in its browser.
     #[cfg(target_os = "android")]
@@ -841,7 +854,9 @@ pub fn run() {
         closed_cards::closed_wake_word_phrases,
         closed_cards::wake_word_card_close,
         app_settings::open_app_settings,
-        stated_capabilities::device_capabilities
+        stated_capabilities::device_capabilities,
+        reset::reset_begin,
+        reset::reset_restart
     ]);
     builder
         .run(tauri::generate_context!())
