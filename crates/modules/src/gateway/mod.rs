@@ -133,6 +133,13 @@ impl Gateway {
             Ok(arguments) => arguments,
             Err(reason) => return ToolOutcome::Failed { reason },
         };
+        // A marked turn: the tool may refuse these arguments. Before the
+        // approval, so nobody is asked to approve a call that cannot run.
+        if caller.turn_read_outside
+            && let Some(reason) = tool.refusal_in_marked_turn(&arguments)
+        {
+            return ToolOutcome::Failed { reason };
+        }
         // Check 6: the approval.
         // A marked turn asks before it sends a message, spends money or touches
         // security, and the person who asked must answer: Admin stays Admin,
@@ -178,8 +185,8 @@ impl Gateway {
         if caller.actor.person.is_none() && !caller.guest_assistant {
             return Err("this assistant does not serve guests".to_string());
         }
-        // Check 3: the module.
-        if !caller.assistant_modules.contains(&spec.module) {
+        // Check 3: the module. Every assistant has a tool of the system itself.
+        if !tool.belongs_to_system() && !caller.assistant_modules.contains(&spec.module) {
             return Err(format!(
                 "this assistant does not have the {} module",
                 spec.module

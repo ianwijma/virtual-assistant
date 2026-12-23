@@ -68,4 +68,15 @@ pub trait Tool: SendOutsideWasm + SyncOutsideWasm {
     fn result_comes_from_outside(&self) -> bool {
         false
     }
+
+    /// Why a call with these arguments is refused in a turn that has read text
+    /// from outside the house. `None`: it may run.
+    fn refusal_in_marked_turn(&self, _args: &serde_json::Value) -> Option<String> {
+        None
+    }
+
+    /// The tool belongs to the system, not to a module: every assistant has it.
+    fn belongs_to_system(&self) -> bool {
+        false
+    }
 }
