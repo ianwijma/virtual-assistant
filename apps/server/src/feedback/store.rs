@@ -246,6 +246,20 @@ impl SqliteFeedbackStore {
         })
     }
 
+    /// The address of the issue a report was sent as.
+    pub fn issue_url(&self, report_key: &str) -> Result<Option<String>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT issue_url FROM feedback_reports WHERE report_key = ?1",
+                    params![report_key],
+                    |row| row.get::<_, Option<String>>(0),
+                )
+                .optional()
+                .map(Option::flatten)
+        })
+    }
+
     /// Mark one attachment removed. Returns whether it exists.
     pub fn remove_attachment(
         &self,
@@ -284,7 +298,9 @@ impl SqliteFeedbackStore {
             transaction.execute(
                 "UPDATE feedback_attachments SET removed_by_person_key = ?2, removed_at = ?3, \
                  removed_with_all_logs = 1 \
-                 WHERE report_key = ?1 AND attachment_kind = 'log_line' AND removed_at IS NULL",
+                 WHERE report_key = ?1 AND attachment_kind = 'log_line' AND removed_at IS NULL \
+                 AND EXISTS (SELECT 1 FROM feedback_reports WHERE report_key = ?1 \
+                             AND report_status = 'waiting_for_review')",
                 params![report_key, removed_by_person_key, removed_at],
             )?;
             bump_revision(&transaction, report_key)?;
@@ -320,7 +336,9 @@ impl SqliteFeedbackStore {
             transaction.execute(
                 "UPDATE feedback_attachments SET removed_by_person_key = NULL, removed_at = NULL, \
                  removed_with_all_logs = 0 \
-                 WHERE report_key = ?1 AND removed_with_all_logs = 1",
+                 WHERE report_key = ?1 AND removed_with_all_logs = 1 \
+                 AND EXISTS (SELECT 1 FROM feedback_reports WHERE report_key = ?1 \
+                             AND report_status = 'waiting_for_review')",
                 params![report_key],
             )?;
             bump_revision(&transaction, report_key)?;

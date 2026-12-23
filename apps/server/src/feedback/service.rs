@@ -119,6 +119,18 @@ impl From<PortError> for FeedbackError {
     }
 }
 
+/// A report as an admin reviews it before sending.
+pub struct ReportReview {
+    /// The issue as it will be created.
+    pub preview: IssuePreview,
+    /// The report with its attachments, the removed ones too.
+    pub report: StoredReport,
+    /// The address of the issue, once it is sent.
+    pub issue_url: Option<String>,
+    /// Whether this admin has stored a GitHub token.
+    pub has_github_token: bool,
+}
+
 /// Reports from people, and the admins who send them on.
 pub struct FeedbackService {
     store: SqliteFeedbackStore,
@@ -222,6 +234,22 @@ impl FeedbackService {
             .report(report_key)?
             .ok_or(FeedbackError::NotFound)?;
         Ok(build_preview(&report, &self.repository()?))
+    }
+
+    /// The preview with what the admin needs to trim it and send it, from one read of
+    /// the report. Admins only.
+    pub fn review(&self, report_key: &str, admin: &Actor) -> Result<ReportReview, FeedbackError> {
+        let person = admin_person(admin)?;
+        let report = self
+            .store
+            .report(report_key)?
+            .ok_or(FeedbackError::NotFound)?;
+        Ok(ReportReview {
+            preview: build_preview(&report, &self.repository()?),
+            issue_url: self.store.issue_url(report_key)?,
+            has_github_token: self.vault.get(&github_token_secret_name(&person)).is_some(),
+            report,
+        })
     }
 
     /// Create the issue under the admin's own GitHub account. Once only. Refused when the

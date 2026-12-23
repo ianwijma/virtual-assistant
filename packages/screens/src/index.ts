@@ -3,6 +3,7 @@ export * from "./assistant";
 export * from "./call";
 export * from "./chat";
 export * from "./enrolment";
+export * from "./feedback";
 export { AppLayout, type AppLayoutProps } from "./layout/AppLayout";
 export {
   defaultBarKeys,

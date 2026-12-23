@@ -1818,6 +1818,30 @@ filed_at: Timestamp,
  */
 status: FeedbackStatus, };
 
+export type ReportAttachmentKind = "fact" | "log_line";
+
+export type ReportAttachment = { 
+/**
+ * The place of the attachment in the report, from 0.
+ */
+position: number, 
+/**
+ * A fact or a log line.
+ */
+attachment_kind: ReportAttachmentKind, 
+/**
+ * The name of a fact. Absent for a log line.
+ */
+label?: string, 
+/**
+ * The fact's value, or the log line.
+ */
+attachment_text: string, 
+/**
+ * Whether it is left out of the issue.
+ */
+is_removed: boolean, };
+
 export type AdminRefusedReason = "not_found" | "last_admin" | "last_assistant" | "not_to_yourself" | "invalid_value" | "already_sent" | "report_changed" | "no_git_hub_token" | "service_failed" | "link_not_valid";
 
 export type AdminRefused = { 
@@ -2196,7 +2220,43 @@ body: string,
 /**
  * The revision of the report the preview was built from. Sending needs it.
  */
-review_revision: bigint, };
+review_revision: bigint, 
+/**
+ * A bug report or a suggestion.
+ */
+report_kind: FeedbackKind, 
+/**
+ * The name shown in the issue.
+ */
+filed_by_name: string, 
+/**
+ * When it was filed.
+ */
+filed_at: Timestamp, 
+/**
+ * The device type shown in the issue. Absent when its fact is removed.
+ */
+device_type?: string, 
+/**
+ * The person's own words, as they stand in the issue.
+ */
+words: string, 
+/**
+ * Every fact and log line, the removed ones too.
+ */
+report_attachments: Array<ReportAttachment>, 
+/**
+ * Where the report is in its life.
+ */
+report_status: FeedbackStatus, 
+/**
+ * The address of the issue, once it is sent.
+ */
+issue_url?: string, 
+/**
+ * Whether the sender has stored a GitHub token. Without one they cannot send.
+ */
+has_github_token: boolean, };
 
 export type SendReport = { 
 /**

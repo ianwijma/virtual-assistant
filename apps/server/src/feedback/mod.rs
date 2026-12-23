@@ -20,7 +20,9 @@ pub use server_log_lines::{
     SERVER_LOG_LINES_KEPT, ServerLogAttachments, ServerLogLineLayer, recent_server_log_lines,
     server_log_layer,
 };
-pub use service::{AppReport, FeedbackError, FeedbackService, ReportAttachments, ReportNotifier};
+pub use service::{
+    AppReport, FeedbackError, FeedbackService, ReportAttachments, ReportNotifier, ReportReview,
+};
 pub use store::{
     AttachmentContent, ReportStatus, ReportSummary, SentIssue, SqliteFeedbackStore,
     StoredAttachment, StoredReport,

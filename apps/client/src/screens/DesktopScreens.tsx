@@ -20,6 +20,7 @@ import {
   timelineEntriesFromNotifications,
   useCall,
   useConversation,
+  useFeedbackReview,
   useListsCopy,
   useNotifications,
   useWidthClass,
@@ -149,6 +150,8 @@ export function DesktopScreens({
   const assistantName = session.assistantName ?? "Assistant";
   const notifications = useNotifications(bridge);
   const copyCode = useCopyCode(bridge, session.signedIn);
+  // Reports are reviewed on the desktop only (decision 2044).
+  const review = useFeedbackReview(bridge, enrolmentApp === "desktop");
   const conversation = useConversation(bridge, assistantId);
   const timerEntries = useTimerEntries(bridge);
   // The id of the `call.start` the server has not yet accepted or refused.
@@ -298,7 +301,7 @@ export function DesktopScreens({
     );
   }
 
-  return (
+  const layout = (
     <AppLayout
       areas={areas}
       barKeys={barKeys}
@@ -325,9 +328,13 @@ export function DesktopScreens({
           onSnooze={(id) => sendActed(bridge, id, snoozeAction)}
           onSettle={(id) => sendActed(bridge, id, settleAction)}
           onMoveTo={(id, section) => sendActed(bridge, id, moveAction(section))}
-          rowButtons={copyCode.rowButtons}
+          rowButtons={(notification) =>
+            review.reviewButton(notification) ??
+            copyCode.rowButtons(notification)
+          }
           notice={copyCode.notice}
           onOpen={(notification) => {
+            review.openReport(notification);
             // A notice about a list opens that list.
             if (notification.list_ref)
               setOpenKey(listSlotKey(notification.list_ref.list_id));
@@ -391,5 +398,11 @@ export function DesktopScreens({
         <Placeholder name={open?.label ?? openKey} />
       )}
     </AppLayout>
+  );
+  return (
+    <>
+      {layout}
+      {review.sheet}
+    </>
   );
 }
