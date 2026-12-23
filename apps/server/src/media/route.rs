@@ -99,30 +99,31 @@ fn failed(error: heem_core::ports::PortError) -> Response {
     StatusCode::BAD_GATEWAY.into_response()
 }
 
-/// Whether the source may send this content type for what the token stands for.
-/// A stream is audio. A cover is a raster picture, never SVG, which can hold a
-/// script.
-fn allowed_content_type(upstream: &reqwest::Response, kind: PlayKind) -> bool {
-    let Some(content_type) = upstream
+/// The content type to send on, when the source may send its one for what the
+/// token stands for. A stream is audio. A cover is a raster picture, never SVG,
+/// which can hold a script. Only the type itself goes on, without parameters. A
+/// list of types is refused: a browser takes the last one.
+fn allowed_content_type(upstream: &reqwest::Response, kind: PlayKind) -> Option<HeaderValue> {
+    let essence = upstream
         .headers()
-        .get(CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-    else {
-        return false;
-    };
-    let essence = content_type
+        .get(CONTENT_TYPE)?
+        .to_str()
+        .ok()?
         .split(';')
-        .next()
-        .unwrap_or_default()
+        .next()?
         .trim()
         .to_ascii_lowercase();
-    match kind {
+    let allowed = match kind {
         PlayKind::Stream => essence.starts_with("audio/") || essence == "application/ogg",
         PlayKind::Cover => matches!(
             essence.as_str(),
             "image/jpeg" | "image/png" | "image/gif" | "image/webp" | "image/avif"
         ),
+    };
+    if !allowed || essence.contains(',') {
+        return None;
     }
+    HeaderValue::from_str(&essence).ok()
 }
 
 /// The source's answer as ours: its status, the headers a player needs, and the
@@ -131,12 +132,13 @@ fn answer(upstream: reqwest::Response, kind: PlayKind) -> Response {
     if upstream.status().is_redirection() {
         return failed(super::remote::status_error(upstream.status()));
     }
-    if !allowed_content_type(&upstream, kind) {
+    let Some(content_type) = allowed_content_type(&upstream, kind) else {
         tracing::warn!("media stream: the source sent a content type we do not pass on");
         return StatusCode::BAD_GATEWAY.into_response();
-    }
+    };
     let mut headers = HeaderMap::new();
-    for name in [CONTENT_TYPE, CONTENT_LENGTH, CONTENT_RANGE, ACCEPT_RANGES] {
+    headers.insert(CONTENT_TYPE, content_type);
+    for name in [CONTENT_LENGTH, CONTENT_RANGE, ACCEPT_RANGES] {
         if let Some(value) = upstream.headers().get(&name) {
             headers.insert(name, value.clone());
         }
@@ -152,4 +154,26 @@ fn answer(upstream: reqwest::Response, kind: PlayKind) -> Response {
         }
     });
     (status, headers, Body::from_stream(chunks)).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn passed_on(content_type: &str) -> Option<HeaderValue> {
+        let upstream = axum::http::Response::builder()
+            .header(CONTENT_TYPE, content_type)
+            .body("")
+            .unwrap();
+        allowed_content_type(&upstream.into(), PlayKind::Stream)
+    }
+
+    #[test]
+    fn a_list_of_content_types_is_not_passed_on() {
+        assert!(passed_on("audio/mpeg, text/html").is_none());
+        assert_eq!(
+            passed_on("Audio/MPEG; x=1, text/html").unwrap(),
+            "audio/mpeg"
+        );
+    }
 }
