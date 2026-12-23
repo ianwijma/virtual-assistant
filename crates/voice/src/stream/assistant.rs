@@ -27,6 +27,9 @@ pub struct AnswerStart {
     /// The reply tags this answer's assistant may use. `None` leaves the
     /// choice to whatever wraps the assistant.
     pub tag_offer: Option<TagOffer>,
+    /// The request's own id, when the answer can leave something that belongs
+    /// to the request's timeline. It is put on that timeline.
+    pub request_id: Option<String>,
 }
 
 /// What answers the person. The server joins it to the conversation.

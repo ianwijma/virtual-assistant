@@ -62,6 +62,7 @@ async fn a_turn_carries_the_harness_instructions_with_the_assistants_personality
     for text in ["Hi", "Are you there?"] {
         client
             .send(&Typed {
+                about_email: None,
                 assistant: assistant.id.clone(),
                 text: text.to_string(),
             })

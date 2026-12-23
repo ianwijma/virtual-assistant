@@ -2,9 +2,10 @@
 //!
 //! The voice loop only puts items in. A sender future takes them out in order
 //! and does the network work, so the voice never waits on the network. The
-//! queue holds microphone frames and reports of how much speech was played,
-//! in one order, so a stop report is always sent before the microphone frames
-//! that were recorded after it.
+//! queue holds microphone frames, reports of how much speech was played and
+//! push-to-talk changes, in one order, so a stop report is always sent before
+//! the microphone frames that were recorded after it, and a push-to-talk
+//! change stays between the frames it was made between.
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -12,6 +13,7 @@ use std::task::Poll;
 
 use futures::task::AtomicWaker;
 use heem_bridge::relay::{SessionEvent, SessionId};
+use heem_protocol::push_to_talk::PushToTalkChange;
 use heem_protocol::voice::Played;
 
 use super::VoiceLink;
@@ -29,6 +31,9 @@ pub enum Outgoing {
     /// report, the report that the speech drained) is never dropped or
     /// merged into another; the others are merged into the one queued.
     Report { played: Played, must_keep: bool },
+    /// The push-to-talk key was pressed or let go. It is never dropped, merged
+    /// or overtaken, and it does not count against the microphone frames.
+    PushToTalk(PushToTalkChange),
 }
 
 /// The queue of one connection at a time.
@@ -107,6 +112,15 @@ impl Outbox {
         self.items.push_back(Outgoing::Report { played, must_keep });
     }
 
+    /// Queue a push-to-talk change, in order with the frames. With no
+    /// signed-in connection it is dropped.
+    pub fn push_push_to_talk(&mut self, change: PushToTalkChange) {
+        if self.session.is_none() {
+            return;
+        }
+        self.items.push_back(Outgoing::PushToTalk(change));
+    }
+
     /// The next item, with the connection it was made for.
     pub fn pop(&mut self) -> Option<(SessionId, Outgoing)> {
         let session = self.session?;
@@ -138,6 +152,10 @@ impl SharedOutbox {
 
     pub fn push_report(&self, played: Played, must_keep: bool) {
         self.with(|outbox| outbox.push_report(played, must_keep));
+    }
+
+    pub fn push_push_to_talk(&self, change: PushToTalkChange) {
+        self.with(|outbox| outbox.push_push_to_talk(change));
     }
 
     async fn next(&self) -> (SessionId, Outgoing) {
@@ -181,6 +199,7 @@ pub async fn send_outgoing(outbox: &SharedOutbox, link: &dyn VoiceLink) {
             match item {
                 Outgoing::Mic(bytes) => link.send_binary(session, bytes).await,
                 Outgoing::Report { played, .. } => link.send_played(session, played).await,
+                Outgoing::PushToTalk(change) => link.send_push_to_talk(session, change).await,
             }
         };
         let _ = futures::future::select(
@@ -225,6 +244,7 @@ mod tests {
             match item {
                 Outgoing::Mic(bytes) => mic.push(bytes[0]),
                 Outgoing::Report { played, .. } => reports.push(played),
+                Outgoing::PushToTalk(_) => {}
             }
         }
         assert!(mic.len() <= MIC_FRAMES_MAX);
@@ -267,6 +287,9 @@ mod tests {
                 true
             }
             async fn send_played(&self, _: SessionId, _: Played) -> bool {
+                true
+            }
+            async fn send_push_to_talk(&self, _: SessionId, _: PushToTalkChange) -> bool {
                 true
             }
         }

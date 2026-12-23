@@ -133,6 +133,7 @@ async fn a_notification_from_the_tool_reaches_the_device_and_its_action_comes_ba
     setup
         .admin
         .send(&Typed {
+            about_email: None,
             assistant: setup.assistant.id.clone(),
             text: "Remind me about the bins".to_string(),
         })
@@ -190,6 +191,7 @@ async fn a_personal_notification_without_a_rule_goes_to_the_phone_of_the_person(
     setup
         .admin
         .send(&Typed {
+            about_email: None,
             assistant: setup.assistant.id.clone(),
             text: "Remind me about the bins".to_string(),
         })
@@ -218,6 +220,7 @@ async fn a_household_notification_without_a_rule_goes_to_the_phone_of_an_admin()
         .await;
     member
         .send(&Typed {
+            about_email: None,
             assistant: setup.assistant.id.clone(),
             text: "The lamp is broken".to_string(),
         })
@@ -279,6 +282,7 @@ async fn a_tool_that_needs_an_approval_waits_for_the_device_answer() {
 
     admin
         .send(&Typed {
+            about_email: None,
             assistant: assistant.id.clone(),
             text: "Water the plants".to_string(),
         })
@@ -358,6 +362,7 @@ async fn an_approved_tool_whose_turn_cannot_start_is_closed_and_the_person_is_to
     );
     admin
         .send(&Typed {
+            about_email: None,
             assistant: assistant.id.clone(),
             text: "Water the plants".to_string(),
         })
@@ -459,6 +464,7 @@ async fn an_ignored_personal_approval_counts_as_no_once_its_conversation_stopped
         .insert("scripted", water_plants_script());
     admin
         .send(&Typed {
+            about_email: None,
             assistant: assistant.id.clone(),
             text: "Water the plants".to_string(),
         })
@@ -610,6 +616,7 @@ async fn an_admin_approval_reaches_every_admin_and_the_first_answer_settles_it_f
 
     member
         .send(&Typed {
+            about_email: None,
             assistant: assistant.id.clone(),
             text: "Water the plants".to_string(),
         })
@@ -684,6 +691,7 @@ async fn an_approved_step_is_closed_as_not_run_when_the_assistant_was_removed() 
         .insert("scripted", water_plants_script());
     admin
         .send(&Typed {
+            about_email: None,
             assistant: assistant.id.clone(),
             text: "Water the plants".to_string(),
         })
@@ -758,6 +766,7 @@ async fn a_report_filed_with_the_feedback_tool_reaches_the_admins() {
         .await;
     member
         .send(&Typed {
+            about_email: None,
             assistant: setup.assistant.id.clone(),
             text: "The lamp is broken".to_string(),
         })
@@ -766,6 +775,27 @@ async fn a_report_filed_with_the_feedback_tool_reaches_the_admins() {
     let (delivered, _) = setup.admin.expect::<NotificationDelivered>().await;
     assert_eq!(delivered.notification.title, "Bug report from a member");
     assert_eq!(delivered.notification.body, "The lamp stays on");
+    // It leads to its report, which the table keeps.
+    let report_key = delivered
+        .notification
+        .feedback_report_key
+        .expect("the notification names its report");
+    let kept: String = setup
+        .server
+        .state
+        .database
+        .with(|connection| {
+            connection.query_row(
+                "SELECT reports.report_key
+                 FROM notification_feedback_reports AS links
+                 JOIN feedback_reports AS reports ON reports.report_key = links.report_key
+                 WHERE links.notification_id = ?1",
+                [&delivered.notification.notification_id.0],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(kept, report_key);
 }
 
 #[tokio::test]

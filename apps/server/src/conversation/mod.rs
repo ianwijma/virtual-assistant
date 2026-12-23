@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use heem_core::approvals::{ApprovalOrigin, ApprovalRequest, SettledApproval};
 use heem_core::ports::PortError;
+use heem_core::ports::ai::ChatRole;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
 use heem_core::settings::{CONVERSATION_MEMORY_SECONDS, SettingOwner, resolve};
@@ -98,6 +99,64 @@ pub trait ReminderHook: Send + Sync {
     fn tick(&self, conversation_id: &str, person: Option<&PersonId>) -> Option<&'static str>;
 }
 
+/// Who follows a tool call's arguments while the model writes them. Each call
+/// is quick, and nothing it does fails a turn.
+pub trait ToolInputWatcher: Send + Sync {
+    /// A turn started to ask the model.
+    fn turn_started(&self, turn: WatchedTurn);
+
+    /// The turn has read text from outside the house: what it calls from now
+    /// on is made with it.
+    fn turn_read_outside(&self, turn_id: &str);
+
+    /// The next piece of the arguments of a call. `call_index` counts the
+    /// calls of one reply of the model.
+    fn piece(&self, turn_id: &str, call_index: u32, tool_name: &str, piece: &str);
+
+    /// A call came back without doing its work: refused, or failed.
+    fn call_failed(&self, turn_id: &str, tool_name: &str);
+
+    /// The turn ended, however it ended.
+    fn turn_ended(&self, turn_id: &str);
+}
+
+/// A running turn, as a watcher knows it.
+#[derive(Clone)]
+pub struct WatchedTurn {
+    /// Made when the turn starts, its own.
+    pub turn_id: String,
+    pub device: DeviceId,
+    pub assistant: AssistantId,
+    /// No person is a guest.
+    pub person: Option<PersonId>,
+    pub conversation_id: String,
+    /// The conversation holds content from outside the house.
+    pub read_outside: bool,
+    /// The id of the voice request, for a spoken turn.
+    pub request_id: Option<String>,
+}
+
+/// What a turn starts with.
+pub struct PersonsWords {
+    /// What the history and the model get.
+    pub told_text: String,
+    /// The line the device is shown as the person's own. `None`: no line.
+    pub shown_text: Option<String>,
+    /// The email the words point at, read into the turn.
+    pub opened_email: Option<OpenedEmail>,
+}
+
+/// An email the person pointed at. The turn holds it as a reading by
+/// `email_read`: it is text from outside the house.
+pub struct OpenedEmail {
+    /// The email's id.
+    pub email_id: String,
+    /// What the reading gives the model.
+    pub read_result: Value,
+    /// What the server tells the model to do with it, in this turn only.
+    pub server_note: Option<&'static str>,
+}
+
 /// Where the marks of conversation entries are kept. An entry is marked when a
 /// tool result in it came from outside the house, such as an email. The server
 /// wires it to the module that keeps the marks. Without one, nothing is marked
@@ -130,6 +189,19 @@ pub struct TurnOrigin {
 /// Whose conversations are one after another: a person (or the guests) with an assistant.
 type SpeakerKey = (AssistantId, Option<PersonId>);
 
+/// The one turn a person has with an assistant at a time, while it is held.
+pub struct SpeakerTurn(#[allow(dead_code)] tokio::sync::OwnedMutexGuard<()>);
+
+/// A card's answer that is in the history, and whose turn is still to run.
+pub struct SavedAnswer {
+    assistant: AssistantId,
+    conversation: String,
+    /// Whether the card's conversation was the latest when the answer came.
+    was_latest: bool,
+    /// When the newest entry before the answer was saved.
+    earlier_saved_until: Option<i64>,
+}
+
 /// Runs typed turns and saves the conversations.
 pub struct Conversations {
     assistants: Arc<AssistantStore>,
@@ -142,6 +214,7 @@ pub struct Conversations {
     reminder_hook: OnceLock<Arc<dyn ReminderHook>>,
     entry_marks: OnceLock<Arc<dyn EntryMarks>>,
     vendor_turns: OnceLock<Arc<dyn VendorTurns>>,
+    tool_input_watcher: OnceLock<Arc<dyn ToolInputWatcher>>,
 }
 
 impl Conversations {
@@ -164,6 +237,7 @@ impl Conversations {
             reminder_hook: OnceLock::new(),
             entry_marks: OnceLock::new(),
             vendor_turns: OnceLock::new(),
+            tool_input_watcher: OnceLock::new(),
         }
     }
 
@@ -172,6 +246,12 @@ impl Conversations {
     /// not set up. Set once; a second call changes nothing.
     pub fn set_vendor_turns(&self, turns: Arc<dyn VendorTurns>) {
         let _ = self.vendor_turns.set(turns);
+    }
+
+    /// Who follows the arguments of tool calls as they arrive. Set once; a
+    /// second call changes nothing.
+    pub fn set_tool_input_watcher(&self, watcher: Arc<dyn ToolInputWatcher>) {
+        let _ = self.tool_input_watcher.set(watcher);
     }
 
     /// Where the marks of entries are kept. Without one, nothing is marked.
@@ -333,10 +413,114 @@ impl Conversations {
     /// The envelopes go to `sink` as they happen. Turns of one conversation run one
     /// after another: a second message waits for the first turn to end.
     pub async fn typed(&self, from: TurnOrigin, typed: Typed, sink: Arc<dyn ReplySink>) {
-        let key = (typed.assistant.clone(), from.actor.person.clone());
+        let words = PersonsWords {
+            told_text: typed.text.clone(),
+            shown_text: Some(typed.text),
+            opened_email: None,
+        };
+        let speaker = self
+            .speaker_turn(&typed.assistant, from.actor.person.as_ref())
+            .await;
+        self.started_with(speaker, from, &typed.assistant, words, sink)
+            .await;
+    }
+
+    /// Run one turn that starts with these words, typed or made by the server,
+    /// once the speaker's turn is held.
+    pub async fn started_with(
+        &self,
+        speaker: SpeakerTurn,
+        from: TurnOrigin,
+        assistant: &AssistantId,
+        words: PersonsWords,
+        sink: Arc<dyn ReplySink>,
+    ) {
+        let _speaker = speaker;
+        self.run_turn(&from, assistant, &words, sink).await;
+    }
+
+    /// Wait until no turn of this person with this assistant runs, and keep it
+    /// that way while the answer is held.
+    pub async fn speaker_turn(
+        &self,
+        assistant: &AssistantId,
+        person: Option<&PersonId>,
+    ) -> SpeakerTurn {
+        let key = (assistant.clone(), person.cloned());
         let lock = self.locks.lock().unwrap().entry(key).or_default().clone();
-        let _one_at_a_time = lock.lock().await;
-        self.run_turn(&from, &typed, sink).await;
+        SpeakerTurn(lock.lock_owned().await)
+    }
+
+    /// Save a card's answer as the person's entry in the card's conversation,
+    /// before it is said to be accepted. `speaker` keeps it after the turn that
+    /// made the card. `note` writes down the entry in the same transaction and
+    /// says no when the card has an answer: `None`, and nothing is saved. An
+    /// answer to a card made from outside content gets its mark. The device is
+    /// shown no line.
+    #[allow(clippy::too_many_arguments)]
+    pub fn save_answer(
+        &self,
+        _speaker: &SpeakerTurn,
+        from: &TurnOrigin,
+        assistant: &AssistantId,
+        conversation: &str,
+        told_text: &str,
+        from_outside: bool,
+        note: &dyn Fn(&rusqlite::Connection, i64) -> rusqlite::Result<bool>,
+    ) -> Result<Option<SavedAnswer>, PortError> {
+        let person = from.actor.person.as_ref();
+        let speaker = self.store.speaker(conversation)?;
+        if speaker != Some((assistant.clone(), person.cloned())) {
+            return Err(PortError::not_found("the card's conversation is not found"));
+        }
+        let found = self
+            .assistants
+            .get(assistant)?
+            .ok_or_else(|| PortError::refused("the assistant does not exist"))?;
+        if turn::refusal(from, &found).is_some() {
+            return Err(PortError::refused(
+                "the assistant does not serve this answer",
+            ));
+        }
+        let was_latest = self
+            .store
+            .latest_conversation(assistant, person)?
+            .as_deref()
+            == Some(conversation);
+        let marks = match self.entry_marks.get() {
+            _ if !from_outside => None,
+            Some(marks) => Some(marks.as_ref()),
+            None => {
+                return Err(PortError::other(
+                    "text from outside was not saved: there is nowhere to keep its mark",
+                ));
+            }
+        };
+        let earlier_saved_until = self.store.last_entry_at(conversation)?;
+        let saved = self.store.append_answer(
+            conversation,
+            turn::entry(from, ChatRole::User, told_text.to_string()),
+            marks,
+            note,
+        )?;
+        Ok(saved.then(|| SavedAnswer {
+            assistant: assistant.clone(),
+            conversation: conversation.to_string(),
+            was_latest,
+            earlier_saved_until,
+        }))
+    }
+
+    /// The turn that follows a saved answer.
+    pub async fn answered(
+        &self,
+        speaker: SpeakerTurn,
+        from: TurnOrigin,
+        saved: SavedAnswer,
+        sink: Arc<dyn ReplySink>,
+    ) {
+        let _speaker = speaker;
+        self.run_answer_turn(&from, saved, sink).await;
     }
 
     /// Run the turn that follows a settled approval, in the conversation the

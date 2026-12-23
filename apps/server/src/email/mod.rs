@@ -197,15 +197,12 @@ impl EmailService {
                 let Some(message) = self.decode::<EmailLoginCodeGet>(envelope) else {
                     return Ok(true);
                 };
-                let login_code = match &actor.person {
-                    Some(person) => self.login_code(person, &message.notification_id),
-                    None => None,
-                };
+                let login_code = self.login_code(actor, &message.email);
                 self.reply(
                     actor,
                     envelope.id,
                     &EmailLoginCode {
-                        notification_id: message.notification_id,
+                        email: message.email,
                         login_code,
                     },
                 );
@@ -215,11 +212,11 @@ impl EmailService {
                 let Some(message) = self.decode::<EmailGet>(envelope) else {
                     return Ok(true);
                 };
-                let email = actor
-                    .person
-                    .as_ref()
-                    .and_then(|person| self.email_of_notification(person, &message.notification_id))
+                let email = self
+                    .email_for_actor(actor, &message.email)
                     .map(|email| EmailDetails {
+                        has_login_code: email.login_code.is_some(),
+                        message_id_header: email.message_id_header,
                         email_id: email.email_id,
                         from_address: email.from_address,
                         reply_address: email.reply_address,
@@ -233,7 +230,7 @@ impl EmailService {
                     actor,
                     envelope.id,
                     &EmailEmail {
-                        notification_id: message.notification_id,
+                        email_reference: message.email,
                         email,
                     },
                 );
@@ -252,12 +249,13 @@ impl EmailService {
     }
 
     /// Read the body of a message. A body that does not fit is logged and the
-    /// message is dropped: `None`.
+    /// message is dropped: `None`. The log does not say why, as the reason
+    /// can quote an id or a password from the body.
     fn decode<M: Message>(&self, envelope: &Envelope) -> Option<M> {
         match envelope.decode::<M>()? {
             Ok(message) => Some(message),
-            Err(error) => {
-                tracing::warn!("bad {}: {error}", envelope.kind);
+            Err(_) => {
+                tracing::warn!("bad {}", envelope.kind);
                 None
             }
         }

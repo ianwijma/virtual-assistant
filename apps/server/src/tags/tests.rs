@@ -72,6 +72,7 @@ fn answer_start_with_offer(pieces: Vec<String>, tag_offer: Option<TagOffer>) -> 
             language: "en".into(),
         },
         tag_offer,
+        request_id: None,
     }
 }
 

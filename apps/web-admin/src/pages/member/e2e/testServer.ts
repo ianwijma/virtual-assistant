@@ -66,11 +66,18 @@ async function startMailSink() {
   };
 }
 
+// A proxy nobody listens on: the server's downloads fail at once. The set-up
+// would otherwise download the speech models (about 200 MB) in every run.
+const NO_NETWORK = "http://127.0.0.1:9";
+
 /**
  * The built server with a fresh database, the built panel and a mail sink.
- * The server picks its own free ports and says in its log which ones.
+ * The server picks its own free ports and says in its log which ones. Its own
+ * downloads reach no network, unless `allowNetwork` is set.
  */
-export async function startTestServer() {
+export async function startTestServer(
+  options: { allowNetwork?: boolean } = {},
+) {
   const dataDir = await mkdtemp(join(tmpdir(), "heem-e2e-"));
   const mail = await startMailSink();
   const server = spawn(
@@ -82,7 +89,19 @@ export async function startTestServer() {
     ],
     {
       stdio: ["ignore", "pipe", "inherit"],
-      env: { ...process.env, NO_COLOR: "1", RUST_LOG: "info" },
+      env: {
+        ...process.env,
+        NO_COLOR: "1",
+        RUST_LOG: "info",
+        ...(options.allowNetwork
+          ? {}
+          : {
+              HTTPS_PROXY: NO_NETWORK,
+              https_proxy: NO_NETWORK,
+              NO_PROXY: "127.0.0.1,localhost",
+              no_proxy: "127.0.0.1,localhost",
+            }),
+      },
     },
   );
   const exited = new Promise<void>((resolve) => {

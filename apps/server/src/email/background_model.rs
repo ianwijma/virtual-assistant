@@ -195,6 +195,7 @@ impl BackgroundModels {
                         }
                     }
                     AiEvent::ToolCall(_) => return None,
+                    AiEvent::ToolCallPiece { .. } => {}
                     AiEvent::Done { stop } => {
                         return match stop {
                             StopReason::Finished => Some(answer),

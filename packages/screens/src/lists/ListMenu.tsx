@@ -20,6 +20,24 @@ import { createPortal } from "react-dom";
  */
 export type ListMenuKind = "row" | "entry" | "full";
 
+/** The menu of a held line: Edit and Delete. */
+export function ItemMenuItems({
+  onEdit,
+  onDelete,
+}: {
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <>
+      <MenuItem onSelect={onEdit}>Edit</MenuItem>
+      <MenuItem danger onSelect={onDelete}>
+        Delete
+      </MenuItem>
+    </>
+  );
+}
+
 export type ListMenuItemsProps = {
   list: HouseholdList;
   kind: ListMenuKind;

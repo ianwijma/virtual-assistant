@@ -22,16 +22,22 @@ release.
 - **Anyone may file one:** any member, from an app or by voice, and also
   an unrecognised voice through a guest assistant. Everything waits for
   an admin's review.
-- **A report goes to the admin panel first.** It is kept on the household
+- **A report waits for an admin first.** It is kept on the household
   server and nothing leaves the house yet.
 - **An admin is notified** that a report or a suggestion has arrived. It
   is an item in [Notifications](notifications-and-routing.md) of every
   admin, routed like any household notification.
-- **An admin reviews it** in the
-  [admin panel](../clients/web-admin.md), and sees a preview of the
-  GitHub issue exactly as it will be created. The repository is public,
-  and logs can contain email subjects or clipboard text. The preview is
-  drawn in [components](../../visual/components.md#feedback-preview).
+- **An admin reviews it** from the report's own notification on the
+  desktop, which opens a preview of the GitHub issue exactly as it will
+  be created. The repository is public, and logs can contain email
+  subjects or clipboard text. The preview is drawn in
+  [components](../../visual/components.md#feedback-preview). The
+  [admin panel](../clients/web-admin.md) can use the same card later, in
+  its own package.
+- **The table `notification_feedback_reports` says which report a
+  notification is about,** with exactly the columns `notification_id` and
+  `report_key`. A row is deleted when either the notification or the
+  report is.
 - **The admin can remove attached facts, single log lines or all logs**
   before the issue is created, in case they hold sensitive information.
   The issue is created from what is left. The person's own words cannot be
@@ -50,6 +56,20 @@ release.
   logs. The app that files the report sends its version, platform, device
   type and its own recent log lines with the report, and the server adds
   its own recent log lines.
+- **The title of a report filed from an app** is the first line of the
+  person's words, cut to 80 characters. The person types no separate
+  title (decision 1960).
+- **The app sends at most its last 200 log lines.** The server adds its
+  own last 100, kept in memory and forgotten on restart. Each line is
+  marked `[app]` or `[server]` (decision 1961).
+- **The server's log lines are not scrubbed or filtered.** The admin
+  reviews them in the preview and removes what should not go out
+  (decision 1962).
+- **The server cuts what an app sends,** so a full report fits in one
+  GitHub issue (limit 65,536 characters): the person's words to 4,000
+  characters, each log line to 180 characters, and the version, platform
+  and device type to 100 characters each. A cut report is still filed
+  (decision 1963).
 - **The package "Report a bug from the apps" of stage 5 builds the app's
   part** (decision 1616): a device message that files a report with the
   app's version, platform, device type and recent log lines, and the

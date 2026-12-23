@@ -1,5 +1,9 @@
-import type { Notification, NotificationId } from "@heem/bridge";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import type {
+  Notification,
+  NotificationDelivered,
+  NotificationId,
+} from "@heem/bridge";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createCardShelf } from "./cardShelf";
 import type { NotificationFeed } from "./feed";
 import { createNotificationHistory } from "./history";
@@ -10,8 +14,14 @@ export type NotificationCards = {
   cards: readonly Notification[];
   /** Everything delivered since start, the newest first. */
   history: readonly Notification[];
-  /** Tell the shelf the stack is open: no card leaves meanwhile. */
+  /** Whether the card list is open. */
+  listOpen: boolean;
+  /** Open or close the list: no card leaves while it is open. */
   setListOpen(open: boolean): void;
+  /** Keep every card while a question before opening the list waits. */
+  holdCards(held: boolean): void;
+  /** Whether that question waits. */
+  cardsHeld: boolean;
   /** Remove a card now, such as one that needs an answer. */
   dismiss(id: NotificationId): void;
 };
@@ -19,14 +29,19 @@ export type NotificationCards = {
 /** Feed -> shelf and history -> React state. */
 export function useNotificationCards(
   feed: NotificationFeed,
+  /** Called once for each delivery shown for the first time (never for a change or a resend). */
+  onNewDelivery?: (arrival: NotificationDelivered["arrival"]) => void,
 ): NotificationCards {
+  // The latest handler, without resubscribing the feed when it changes.
+  const newDelivery = useRef(onNewDelivery);
+  newDelivery.current = onNewDelivery;
   const [shelf] = useState(createCardShelf);
   const [history] = useState(createNotificationHistory);
   const [shown] = useState(() => createShownDeliveries());
 
   useEffect(() => {
     const stops = [
-      feed.onDelivered(({ notification, delivery_id }) => {
+      feed.onDelivered(({ notification, delivery_id, arrival }) => {
         // The server sends a delivery again until the device confirms it: a
         // delivery already shown, also before a restart, is no new card,
         // only its latest state.
@@ -37,6 +52,7 @@ export function useNotificationCards(
         }
         history.add(notification);
         shelf.add(notification);
+        newDelivery.current?.(arrival);
       }),
       feed.onChanged(({ notification }) => {
         history.update(notification);
@@ -63,11 +79,16 @@ export function useNotificationCards(
   }, [feed, shelf, history, shown]);
 
   const cards = useSyncExternalStore(shelf.subscribe, shelf.cards);
+  const listOpen = useSyncExternalStore(shelf.subscribe, shelf.listOpen);
+  const cardsHeld = useSyncExternalStore(shelf.subscribe, shelf.cardsHeld);
   const kept = useSyncExternalStore(history.subscribe, history.all);
   return {
     cards,
     history: kept,
+    listOpen,
     setListOpen: shelf.setListOpen,
+    holdCards: shelf.holdCards,
+    cardsHeld,
     dismiss: shelf.dismiss,
   };
 }

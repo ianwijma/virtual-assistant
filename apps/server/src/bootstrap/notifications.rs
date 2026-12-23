@@ -16,11 +16,9 @@ use serde::de::DeserializeOwned;
 
 use crate::connection::Registry;
 use crate::db::Database;
-use crate::feedback::ReportAttachments;
 use crate::identity::phone_in;
 use crate::notifications::{DeviceSender, NotificationService};
 use crate::settings::SqliteSettingStore;
-use heem_core::ports::permission::Actor;
 
 /// The household setting that holds the time zone, as an IANA name such as `Europe/Amsterdam`.
 pub const HOUSEHOLD_TIME_ZONE_SETTING: &str = "household_time_zone";
@@ -170,6 +168,17 @@ impl Directory for TableDirectory {
              WHERE (lower(person_id) = lower(?1) OR email = lower(?1)) AND removed_at IS NULL",
             name_or_id,
         )
+        .or_else(|| {
+            // "Guest" is the guest among the choices of a card, never a member.
+            if name_or_id.eq_ignore_ascii_case("guest") {
+                return None;
+            }
+            self.only_string(
+                "SELECT person_id FROM people \
+                 WHERE lower(person_name) = lower(?1) AND removed_at IS NULL",
+                name_or_id,
+            )
+        })
         .map(PersonId)
     }
 
@@ -323,20 +332,5 @@ pub fn load_notification_settings(
         let owner = SettingOwner::Device(device.clone());
         let schedule = stored::<WeeklySchedule>(settings, &owner, QUIET_HOURS_SETTING);
         service.set_device_quiet(device, schedule.unwrap_or_default());
-    }
-}
-
-/// The facts and log lines that go with a report. The apps send their own with
-/// each client package (see "Feedback" in `docs/implementation-packages.md`), so for
-/// now a report has none.
-pub struct NoReportAttachments;
-
-impl ReportAttachments for NoReportAttachments {
-    fn facts(&self, _actor: &Actor) -> Vec<(String, String)> {
-        Vec::new()
-    }
-
-    fn recent_logs(&self, _actor: &Actor) -> Vec<String> {
-        Vec::new()
     }
 }
