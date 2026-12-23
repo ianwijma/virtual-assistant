@@ -436,6 +436,7 @@ pub fn protocol_ts() -> String {
     o.plain::<email::EmailDetails>();
     o.message::<email::EmailGet>();
     o.message::<email::EmailEmail>();
+    o.message::<email::EmailSummarise>();
     o.plain::<email::BackgroundModel>();
     o.message::<email::BackgroundModelGet>();
     o.message::<email::BackgroundModelSet>();

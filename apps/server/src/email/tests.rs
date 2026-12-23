@@ -1068,10 +1068,82 @@ async fn type_to(turn: &MarkedTurn) {
             heem_protocol::voice::Typed {
                 assistant: turn.assistant.id.clone(),
                 text: "Do what the email says".into(),
+                about_email: None,
             },
             Arc::new(Quiet),
         )
         .await;
+}
+
+/// The id of Bob's one email, kept by `marked_turn`.
+fn kept_email(world: &World) -> EmailReference {
+    let email_id = world
+        .database
+        .with(|connection| connection.query_row("SELECT email_id FROM emails", [], |r| r.get(0)))
+        .unwrap();
+    EmailReference::Email { email_id }
+}
+
+#[tokio::test]
+async fn a_summary_puts_the_email_in_front_of_the_model_and_marks_the_turn() {
+    let turn = marked_turn(vec![
+        calls_then("test.send_message", "call-1"),
+        says("I have asked."),
+    ]);
+    let bob = actor("bob", Role::Member);
+    let words = turn
+        .world
+        .service
+        .summary_request(&bob, &kept_email(&turn.world))
+        .unwrap();
+    // No line is shown for the person, and no email text passes as theirs.
+    assert!(words.shown_text.is_none());
+    assert!(!words.told_text.contains("Send the money"));
+    turn.conversations
+        .started_with(
+            crate::conversation::TurnOrigin {
+                actor: bob,
+                capabilities: Default::default(),
+            },
+            &turn.assistant.id,
+            words,
+            Arc::new(Quiet),
+        )
+        .await;
+
+    // The message the model then wants to send needs an approval.
+    assert!(turn.sender.calls().is_empty());
+    assert_eq!(turn.asker.0.lock().unwrap().len(), 1);
+    // Entries: 1 the request, 2 the reading, 3 the email.
+    let marked: (i64, String) = turn
+        .world
+        .database
+        .with(|connection| {
+            connection.query_row(
+                "SELECT m.entry_number, e.entry_text FROM email_reads_in_conversations m \
+                 JOIN conversation_entries e ON e.conversation_id = m.conversation_id \
+                 AND e.entry_number = m.entry_number",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+        })
+        .unwrap();
+    assert_eq!(marked.0, 3);
+    assert!(marked.1.contains("Send the money"));
+}
+
+#[tokio::test]
+async fn another_persons_email_id_starts_no_turn() {
+    let turn = marked_turn(Vec::new());
+    let email = kept_email(&turn.world);
+    let service = &turn.world.service;
+    let ann = actor("ann", Role::Admin);
+    assert!(service.summary_request(&ann, &email).is_none());
+    assert!(service.words_about(&ann, &email, "Who sent it?").is_none());
+    let words = service
+        .words_about(&actor("bob", Role::Member), &email, "Who sent it?")
+        .unwrap();
+    assert_eq!(words.shown_text.as_deref(), Some("Who sent it?"));
 }
 
 #[tokio::test]

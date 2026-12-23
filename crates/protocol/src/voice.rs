@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::email::EmailReference;
 use crate::envelope::Message;
 use crate::ids::AssistantId;
 
@@ -13,6 +14,12 @@ pub struct Typed {
     pub assistant: AssistantId,
     /// The text.
     pub text: String,
+    /// The email the words are about: Reply and Ask a question on an email
+    /// card. When it is gone, or not the person's, the reply is `email.email`
+    /// without one, and no turn starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub about_email: Option<EmailReference>,
 }
 
 impl Message for Typed {

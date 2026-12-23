@@ -20,6 +20,7 @@ use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
     RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
 };
+use heem_protocol::email::{EmailEmail, EmailReference, EmailSummarise};
 use heem_protocol::enrolment::{
     Delete as WireDelete, Done as WireDone, EnrolmentRefused as WireRefused,
     RecordingKind as WireRecordingKind, Submit as WireSubmit,
@@ -62,7 +63,9 @@ use tokio::sync::mpsc::UnboundedSender;
 use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink};
 use crate::a2ui::PressedCard;
 use crate::bootstrap::AppState;
-use crate::conversation::{OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, ReplySink, TurnOrigin};
+use crate::conversation::{
+    OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, PersonsWords, ReplySink, TurnOrigin,
+};
 use crate::enrolment::{
     EnrolmentError, EnrolmentRecording, EnrolmentRequirements, RecordingKind, VoiceStore,
     phrases_to_record, send_voice_state_to_connection, send_voice_state_to_person,
@@ -156,7 +159,14 @@ struct PendingTurn {
 
 /// What a waiting turn starts with.
 enum TurnStart {
-    Typed(Typed),
+    Typed {
+        re: MessageId,
+        typed: Typed,
+    },
+    EmailSummary {
+        re: MessageId,
+        asked: EmailSummarise,
+    },
     /// A card's answer, in the words the model gets. The device is told what
     /// came of it once it is saved.
     CardAnswer {
@@ -165,6 +175,31 @@ enum TurnStart {
         card_id: CardId,
         pressed: PressedCard,
     },
+}
+
+/// Run a turn that points at an email. Without words the email is gone or not
+/// this person's: the device is told so, and no turn starts.
+async fn run_email_turn(
+    state: &AppState,
+    origin: TurnOrigin,
+    sink: Arc<ConnectionSink>,
+    (re, assistant, email): (MessageId, &AssistantId, &EmailReference),
+    words: Option<PersonsWords>,
+) {
+    let Some(words) = words else {
+        let gone = EmailEmail {
+            email_reference: email.clone(),
+            email: None,
+        };
+        if let Ok(envelope) = Envelope::reply(MessageId(0), re, &gone) {
+            sink.send(envelope);
+        }
+        return;
+    };
+    state
+        .conversations
+        .started_with(origin, assistant, words, sink)
+        .await;
 }
 
 /// Take a card's answer and run its turn. It waits for the turn that may still
@@ -770,7 +805,12 @@ impl Session {
             }
             Typed::TYPE => {
                 if let Some(Ok(typed)) = envelope.decode::<Typed>() {
-                    self.on_typed(re, &typed)?;
+                    self.queue_turn(TurnStart::Typed { re, typed });
+                }
+            }
+            EmailSummarise::TYPE => {
+                if let Some(Ok(asked)) = envelope.decode::<EmailSummarise>() {
+                    self.queue_turn(TurnStart::EmailSummary { re, asked });
                 }
             }
             StartCall::TYPE => {
@@ -1177,21 +1217,19 @@ impl Session {
         );
     }
 
-    /// Start a typed turn. It runs in its own task, so the reply streams and the
-    /// connection keeps reading.
-    fn on_typed(&mut self, re: MessageId, typed: &Typed) -> Result<(), PortError> {
+    /// Start a turn from a message. It runs in its own task, so the reply
+    /// streams and the connection keeps reading.
+    fn queue_turn(&mut self, start: TurnStart) {
         let Some(principal) = &self.principal else {
+            let (TurnStart::Typed { re, .. }
+            | TurnStart::EmailSummary { re, .. }
+            | TurnStart::CardAnswer { re, .. }) = start;
             self.deny(re, NOT_SIGNED_IN);
-            return Ok(());
+            return;
         };
-        let pending = self.pending_turn(
-            principal.device.clone(),
-            principal.person.clone(),
-            TurnStart::Typed(typed.clone()),
-        );
+        let pending = self.pending_turn(principal.device.clone(), principal.person.clone(), start);
         // A full queue ignores the message.
         let _ = self.turn_queue().try_send(pending);
-        Ok(())
     }
 
     /// Queue a card's answer. The turn takes it when its time comes; what is
@@ -1272,8 +1310,22 @@ impl Session {
                         capabilities: turn.capabilities,
                     };
                     match turn.start {
-                        TurnStart::Typed(typed) => {
-                            state.conversations.typed(origin, typed, turn.sink).await;
+                        TurnStart::Typed { re, typed } => match &typed.about_email {
+                            None => {
+                                state.conversations.typed(origin, typed, turn.sink).await;
+                            }
+                            // The email is read now, when the turn's time has come.
+                            Some(email) => {
+                                let words =
+                                    state.email.words_about(&origin.actor, email, &typed.text);
+                                let asked = (re, &typed.assistant, email);
+                                run_email_turn(&state, origin, turn.sink, asked, words).await;
+                            }
+                        },
+                        TurnStart::EmailSummary { re, asked } => {
+                            let words = state.email.summary_request(&origin.actor, &asked.email);
+                            let asked = (re, &asked.assistant, &asked.email);
+                            run_email_turn(&state, origin, turn.sink, asked, words).await;
                         }
                         TurnStart::CardAnswer {
                             re,

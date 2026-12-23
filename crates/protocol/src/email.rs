@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::envelope::Message;
-use crate::ids::PersonId;
+use crate::ids::{AssistantId, PersonId};
 use crate::notifications::NotificationId;
 
 /// How much of a new email its notification shows.
@@ -276,6 +276,21 @@ pub struct EmailEmail {
 
 impl Message for EmailEmail {
     const TYPE: &'static str = "email.email";
+}
+
+/// Device to server: have an assistant summarise an email. The answer is a
+/// normal turn with no line for the person. An email that is gone, or not the
+/// person's, gets `email.email` without one, and no turn.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailSummarise {
+    /// The assistant that is asked.
+    pub assistant: AssistantId,
+    /// The email.
+    pub email: EmailReference,
+}
+
+impl Message for EmailSummarise {
+    const TYPE: &'static str = "email.summarise";
 }
 
 /// The household's model for background work: the summaries of new emails,
