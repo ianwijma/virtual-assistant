@@ -32,6 +32,8 @@ release.
   GitHub issue exactly as it will be created. The repository is public,
   and logs can contain email subjects or clipboard text. The preview is
   drawn in [components](../../visual/components.md#feedback-preview).
+  It opens from the report's own notification on the desktop, for an
+  admin. The admin panel can use the same card later, in its own package.
 - **The admin can remove attached facts, single log lines or all logs**
   before the issue is created, in case they hold sensitive information.
   The issue is created from what is left. The person's own words cannot be

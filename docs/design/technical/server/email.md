@@ -31,7 +31,11 @@ reader, and it does not mirror a mailbox.
     forms; the AI model is asked only when that finds nothing clear;
   - have it summarised;
   - ask an assistant questions about it;
-  - reply to it. The reply is typed, dictated, or drafted by an
+  - reply to it. On the email card, Reply, "have it summarised" and
+    "Ask a question" open Chat with the assistant last used there; only
+    Summarise is sent at once, the other two wait for the person's words.
+    A reply goes through the tool `email_reply` with its approval. The
+    reply is typed, dictated, or drafted by an
     assistant. The final text is always shown or read back to the person,
     and it is sent only after they say so, because an email leaves the
     house under their name and cannot be recalled.
@@ -247,11 +251,13 @@ reader, and it does not mirror a mailbox.
   summaries and login codes. The control on an admin page comes later,
   after a design.
 - **A touch on the notification opens the email card's sheet** on the
-  person's own devices. The sheet's last row, "Open in mail", opens the
-  person's own mail application. In Thunderbird on Linux it opens the
-  exact message, through a `mid:` link; for Gmail on the web it opens the
-  exact message through a search link; elsewhere it opens the
-  application's inbox. This is assumed until tested on devices.
+  person's own devices. The sheet's last row, "Open in mail", uses the
+  system's default mail opener, which can be an application or Gmail.
+  The desktop looks up the default handler for mail. An application is
+  asked to open that exact message by its Message-ID, through a `mid:`
+  link. When the handler is a browser, the message is opened in Gmail by
+  a search on its Message-ID. When nothing can open it, one line says so.
+  This is assumed until tested on devices.
 - **A device that keeps to the least level** shows only "New email". The
   row has no buttons and opens no sheet.
 - **An account is connected through IMAP in the first release.** The
@@ -312,15 +318,3 @@ requires Modern Authentication (OAuth2) for IMAP.
 - The household model for background work has no control on an admin
   page yet. The server keeps it and has the admin messages to set, clear
   and read it. This is design work for a design thread the owner starts.
-- On the email card, what do Reply, Summarise and Ask a question do, and
-  with which assistant on the Overview? No message sends a typed reply;
-  only the assistant's tool `email_reply` sends one.
-  Suggested answer: all three open Chat with the assistant last used
-  there. Summarise is sent at once; the other two wait for the person's
-  words. The reply goes through `email_reply` with its approval, so it is
-  sent only after the person says so.
-- For "Open in mail" on the desktop, how is the person's mail application
-  known?
-  Suggested answer: Gmail addresses get the Gmail search link, all others
-  a `mid:` link. When it cannot open, the card says so in one line. "Open
-  the inbox elsewhere" has no portable way on Linux.

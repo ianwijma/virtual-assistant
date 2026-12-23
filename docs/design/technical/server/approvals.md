@@ -13,6 +13,8 @@ Status: draft.
   [Notifications](notifications-and-routing.md) that need an answer.
 - **It is shown where the person is.** On a device in a conversation it
   is a card on the stage, see [components](../../visual/components.md).
+  The server sends that card into the chat itself; an assistant cannot
+  make or change it.
   It is also an item in Notifications from the moment it is asked.
 - **It stays until it is answered, dismissed or runs out.** When the card
   closes, the item stays in Notifications under needs attention. A person
