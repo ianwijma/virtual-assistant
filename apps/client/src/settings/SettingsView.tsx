@@ -105,6 +105,11 @@ export type SettingsViewProps = {
    * page (the launcher's settings leave it out).
    */
   yourVoice?: YourVoiceSetup;
+  /**
+   * A count that goes up when something else asks for the page "Your voice"
+   * (the cards in the assistant's area): the view then shows that page.
+   */
+  openYourVoiceRequest?: number;
   /** Show the "Opens on" row. The phone only; the desktop leaves it out. */
   showOpeningScreen?: boolean;
   /** Leave out settings for a desktop only (the phone has no launcher). */
@@ -174,6 +179,7 @@ export function SettingsView({
   hideDesktopOnly = false,
   microphoneApi,
   yourVoice,
+  openYourVoiceRequest = 0,
 }: SettingsViewProps) {
   const settings = useSettingsDraft(store, initialDraft, active);
   const listening = useListening(
@@ -197,6 +203,17 @@ export function SettingsView({
     EnrolmentScreen["kind"] | undefined
   >();
   const voiceGroupShown = !hideListening || !!yourVoice;
+
+  // The cards ask for the page "Your voice": show the Voice group's page.
+  // Starts at 0, so a request made before this view was mounted is honoured.
+  const [seenYourVoiceRequest, setSeenYourVoiceRequest] = useState(0);
+  useEffect(() => {
+    if (openYourVoiceRequest === seenYourVoiceRequest) return;
+    setSeenYourVoiceRequest(openYourVoiceRequest);
+    setSearch("");
+    setChosenGroupId("voice");
+    setChosenVoicePage("your_voice");
+  }, [openYourVoiceRequest, seenYourVoiceRequest]);
 
   // Leaving the page "Your voice" while it records goes through the area's
   // "Stop recording?" sheet first: the area is told with `voiceLeaveRequest`
