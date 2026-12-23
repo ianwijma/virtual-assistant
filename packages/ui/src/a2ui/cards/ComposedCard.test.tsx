@@ -201,6 +201,27 @@ test("what the inputs show is what is sent, also when nobody touched them", asyn
   );
 });
 
+test("a select on the same place does not erase what is typed", async () => {
+  const at = { "@path": "/room" };
+  show(
+    card({
+      root: { component: "Column", children: ["pick", "type"] },
+      pick: {
+        component: "Select",
+        label: "Pick",
+        value: at,
+        options: [{ label: "Hall", value: "hall" }],
+      },
+      type: { component: "TextField", label: "Or type", value: at },
+    }),
+  );
+  const field = await screen.findByLabelText<HTMLInputElement>("Or type");
+  await act(async () => {
+    fireEvent.change(field, { target: { value: "att" } });
+  });
+  expect(field.value).toBe("att");
+});
+
 test("an answered card stays in sight, switched off, with what was entered", async () => {
   const { change, view } = show(form, {
     readEnteredValues: () => ({ form: { name: "Ada", quiet: true } }),

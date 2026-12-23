@@ -20,6 +20,8 @@ import { FieldMessage } from "../../core/field/Field";
 export type CardAround = {
   /** The card takes no touch: it waits for the server, or was answered. */
   locked: boolean;
+  /** Where in the card's data the person entered something. Inputs add to it. */
+  enteredPlaces: Set<string>;
   /** The button that waits for the server. */
   waitingButton?: string;
   /** A button that sends an answer was pressed. */
@@ -28,6 +30,7 @@ export type CardAround = {
 
 export const CardAroundContext = createContext<CardAround>({
   locked: false,
+  enteredPlaces: new Set(),
   onAnswerPressed: () => {},
 });
 
@@ -106,40 +109,41 @@ export type InputValues<Value> = {
  *
  * `shown` is the value as the input shows it. What a person sees is what is
  * sent: when the card's data holds something else, the shown value is put there.
+ * That ends at the first entry of the person in that place, so that another
+ * input bound to it never undoes what was entered.
  */
 export function useCardInput<Value>(
   { props, context, accessibilityRef }: ViewProps<InputValues<Value>>,
   control: string,
   shown: Value,
 ) {
-  const { locked } = useCardAround();
+  const { locked, enteredPlaces } = useCardAround();
   const [left, setLeft] = useState(false);
   const written = writtenProperty(context, "value");
-  const path =
+  const place =
     typeof written === "object" && written !== null && "@path" in written
-      ? String(written["@path"])
+      ? DataModel.resolvePath(
+          String(written["@path"]),
+          context.dataContext.path,
+        )
       : undefined;
-  const bound = path !== undefined;
+  const bound = place !== undefined;
   const { setValue } = props;
   // Read from the data itself: the renderer gives a value that is not there as
   // an empty one, and a missing value must be put there too.
   const { surface } = context.dataContext;
-  const value: unknown = bound
-    ? surface?.dataModel.get(
-        DataModel.resolvePath(path, context.dataContext.path),
-      )
-    : undefined;
+  const value: unknown = bound ? surface?.dataModel.get(place) : undefined;
   // Two inputs may be bound to one place and show it differently. Each puts a
   // value right once, so they never keep changing it back and forth.
   const putRight = useRef(new Set<string>());
   const kept = JSON.stringify(value) ?? "";
   const visible = JSON.stringify(shown);
   useEffect(() => {
-    if (locked || !bound || kept === visible) return;
-    if (putRight.current.has(kept)) return;
+    if (locked || place === undefined || kept === visible) return;
+    if (enteredPlaces.has(place) || putRight.current.has(kept)) return;
     putRight.current.add(kept);
     setValue?.(JSON.parse(visible) as Value);
-  }, [locked, bound, kept, visible, setValue]);
+  }, [locked, place, kept, visible, setValue, enteredPlaces]);
   const named = props["@accessibility"] !== undefined;
   const ref = useCallback(
     (element: HTMLElement | null) => {
@@ -150,7 +154,7 @@ export function useCardInput<Value>(
   return {
     disabled: locked || !bound,
     setValue: (next: Value) => {
-      putRight.current.clear();
+      if (place !== undefined) enteredPlaces.add(place);
       setValue?.(next);
     },
     message:
