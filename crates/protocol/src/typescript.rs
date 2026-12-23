@@ -530,6 +530,13 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DevicePersonPhoto>();
     o.message::<device_copy::DeviceFigurePackageRead>();
     o.message::<device_copy::DeviceFigurePackage>();
+    o.message::<device_copy::DeviceWallpaperRead>();
+    o.plain::<device_copy::DeviceWallpaperPictureRef>();
+    o.plain::<device_copy::DeviceWallpaperGallery>();
+    o.message::<device_copy::DeviceWallpaper>();
+    o.message::<device_copy::DeviceWallpaperChanged>();
+    o.message::<device_copy::DeviceWallpaperPictureRead>();
+    o.message::<device_copy::DeviceWallpaperPictureBytes>();
     // Admin logs.
     o.plain::<admin_logs::LogFilter>();
     o.plain::<admin_logs::LogPagePosition>();

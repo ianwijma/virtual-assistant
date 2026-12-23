@@ -83,6 +83,11 @@ pub trait DeviceCopyHost: SendOutsideWasm + SyncOutsideWasm {
     /// keeps in memory for it.
     async fn sign_in_forgotten(&self) {}
 
+    /// A connection signed in and sync started on it. This is told also when
+    /// the server then sends no events, so the host can reconcile what it keeps
+    /// and retry work the previous connection left unfinished.
+    async fn sign_in_connected(&self) {}
+
     /// The device's sync has handled one message of the server (`sync.events`
     /// or `sync.push_result`): its events are saved and its outbox is settled.
     /// `refused` holds the changes a push result refused, as they were in the
@@ -1121,6 +1126,9 @@ impl RelayCore {
                 if let Some(push) = push {
                     self.send_push(connection, push, run).await;
                 }
+            }
+            if let Some(host) = &self.device_copy {
+                host.sign_in_connected().await;
             }
         } else if !run.started {
             // Not signed in: nothing of sync is sent or handled.

@@ -60,9 +60,12 @@ use heem_protocol::device_copy::{
     DeviceNotificationsRead, DevicePeople, DevicePeopleRead, DevicePerson, DevicePersonPhoto,
     DevicePersonPhotoRead, DeviceSettingChange, DeviceSettingResult, DeviceSettingSaveOutcome,
     DeviceSettingValue, DeviceSettings, DeviceSettingsRead, DeviceSettingsSave,
-    DeviceSettingsSaved, DeviceTimers, DeviceTimersRead,
+    DeviceSettingsSaved, DeviceTimers, DeviceTimersRead, DeviceWallpaper,
+    DeviceWallpaperPictureBytes, DeviceWallpaperPictureRead, DeviceWallpaperRead,
 };
-use heem_protocol::ids::{AssistantId, ChangeId, DeviceId, LogId, PersonId, Seq, Version};
+use heem_protocol::ids::{
+    AssistantId, ChangeId, DeviceId, LogId, PersonId, PictureId, Seq, Version,
+};
 use heem_protocol::layouts::LayoutUpdate;
 use heem_protocol::notifications::{
     DeliveryId, NotificationChanged, NotificationDelivered, NotificationRemoved,
@@ -81,6 +84,11 @@ use crate::device_lists;
 use crate::device_timer_writes;
 use crate::figures::{ConnectionSource, SnapshotFetcher};
 use crate::storage::DeviceStore;
+use crate::storage::signed_in_device::SignedInGeneration;
+
+/// The wallpaper gallery assigned to this device.
+mod wallpaper;
+use wallpaper as device_wallpaper;
 
 /// How long a save waits for the server's answer. After it the change is
 /// `Waiting`: it stays in the outbox and is sent when the server can be reached.
@@ -173,6 +181,38 @@ fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
     state.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// The sign-in and the assigned gallery the background picture work is for,
+/// with the pictures being fetched. A download is kept only while it still
+/// matches this.
+#[derive(Default)]
+struct WallpaperWanted {
+    generation: Option<SignedInGeneration>,
+    gallery_id: String,
+    picture_ids: Vec<String>,
+    /// The pictures a background download is working on.
+    fetching: Vec<String>,
+    /// Counts the authenticated connections. A download started on an earlier
+    /// connection is stale: its mark does not hold back a retry.
+    connection: u64,
+}
+
+impl WallpaperWanted {
+    fn wants(&self, generation: Option<&SignedInGeneration>, gallery_id: &str, id: &str) -> bool {
+        self.generation.as_ref() == generation
+            && self.gallery_id == gallery_id
+            && self.picture_ids.iter().any(|wanted| wanted == id)
+    }
+}
+
+/// The pictures a reconcile found missing, and what they are fetched for.
+struct WallpaperFetchPlan {
+    generation: Option<SignedInGeneration>,
+    gallery_id: String,
+    missing: Vec<String>,
+    /// The connection the downloads belong to.
+    connection: u64,
+}
+
 /// The device's copy as the page reads it.
 pub struct DeviceCopy {
     store: Arc<DeviceStore>,
@@ -201,6 +241,10 @@ pub struct DeviceCopy {
     layouts: Layouts,
     layouts_notice: Arc<Notice<String>>,
     lists_notice: Arc<Notice<()>>,
+    /// The assigned wallpaper gallery, or a picture of it, changed.
+    wallpaper_notice: Arc<Notice<()>>,
+    /// The gallery the background picture work is for.
+    wallpaper_wanted: Arc<Mutex<WallpaperWanted>>,
     /// An item another device sent here: the item, and the device it came from.
     clipboard_notice: Arc<Notice<(ClipboardItemId, DeviceId)>>,
 }
@@ -230,6 +274,8 @@ impl DeviceCopy {
             layouts,
             layouts_notice: Arc::new(Notice::default()),
             lists_notice: Arc::new(Notice::default()),
+            wallpaper_notice: Arc::new(Notice::default()),
+            wallpaper_wanted: Arc::default(),
             clipboard_notice: Arc::new(Notice::default()),
         }
     }
@@ -237,6 +283,13 @@ impl DeviceCopy {
     /// The notice fired when another device sent a clipboard item to this one.
     pub fn clipboard_notice(&self) -> Arc<Notice<(ClipboardItemId, DeviceId)>> {
         self.clipboard_notice.clone()
+    }
+
+    /// The notice fired when the assigned wallpaper gallery changed. Its use
+    /// from `relay_bridge` is wired in the pull request that wires the root.
+    #[allow(dead_code)]
+    pub fn wallpaper_notice(&self) -> Arc<Notice<()>> {
+        self.wallpaper_notice.clone()
     }
 
     /// The notice fired after a sync changed the lists.
@@ -893,6 +946,200 @@ impl DeviceCopy {
         Ok(photo_answer(person_id, kept))
     }
 
+    /// The gallery assigned to this device, folded from the saved events.
+    async fn assigned_wallpaper(&self) -> Result<DeviceWallpaper, PortError> {
+        let own_device = self.store.signed_in_generation().ok().flatten();
+        let settings = self.held_settings()?;
+        device_wallpaper::read(
+            &self.sync,
+            &settings,
+            own_device.as_ref().map(|kept| &kept.device),
+        )
+        .await
+    }
+
+    /// Drop the kept pictures that are no longer in the assigned gallery, and
+    /// fetch the ones not kept yet in the background.
+    async fn keep_wallpaper_pictures(&self) {
+        let Some(plan) = self.plan_wallpaper_fetch().await else {
+            return;
+        };
+        let store = self.store.clone();
+        let connection = self.connection.clone();
+        let wanted_state = self.wallpaper_wanted.clone();
+        tauri::async_runtime::spawn(async move {
+            let fetcher = connection().and_then(|target| SnapshotFetcher::new(&target).ok());
+            if let Some(fetcher) = &fetcher {
+                fetch_wallpaper_pictures(
+                    &store,
+                    &wanted_state,
+                    plan.generation.as_ref(),
+                    &plan.gallery_id,
+                    plan.missing.clone(),
+                    |picture_id| async move { fetcher.wallpaper_picture(&picture_id).await },
+                )
+                .await;
+            }
+            let mut state = lock(&wanted_state);
+            // A newer connection has taken over the marks.
+            if state.connection == plan.connection {
+                state.fetching.retain(|id| !plan.missing.contains(id));
+            }
+        });
+    }
+
+    /// An authenticated connection starts: marks left by downloads of an
+    /// earlier connection are stale and are cleared.
+    fn wallpaper_connection_started(&self) {
+        let mut state = lock(&self.wallpaper_wanted);
+        state.connection += 1;
+        state.fetching.clear();
+    }
+
+    /// Reconcile the kept pictures with the assigned gallery: drop the ones
+    /// that left it and mark the ones not kept yet as being fetched. None when
+    /// there is nothing to fetch.
+    async fn plan_wallpaper_fetch(&self) -> Option<WallpaperFetchPlan> {
+        let assigned = match self.assigned_wallpaper().await {
+            Ok(assigned) => assigned,
+            Err(error) => {
+                eprintln!("heem: could not read the wallpaper gallery: {error}");
+                return None;
+            }
+        };
+        let generation = self.store.signed_in_generation().ok().flatten();
+        let (gallery_id, wanted): (String, Vec<String>) = match assigned.gallery {
+            Some(gallery) => (
+                gallery.gallery_id.0,
+                gallery
+                    .pictures
+                    .into_iter()
+                    .map(|picture| picture.picture_id.0)
+                    .collect(),
+            ),
+            None => (String::new(), Vec::new()),
+        };
+        // The new assignment is set before the old pictures are dropped, so a
+        // download of the old gallery that lands later is refused.
+        {
+            let mut state = lock(&self.wallpaper_wanted);
+            state.generation = generation.clone();
+            state.gallery_id = gallery_id.clone();
+            state.picture_ids = wanted.clone();
+        }
+        if let Err(error) = self.store.drop_wallpaper_pictures_except(&wanted) {
+            eprintln!("heem: could not drop wallpaper pictures: {error}");
+        }
+        let kept = self.store.kept_wallpaper_picture_ids().ok()?;
+        let (missing, connection) = {
+            let mut state = lock(&self.wallpaper_wanted);
+            let missing: Vec<String> = wanted
+                .into_iter()
+                .filter(|id| !kept.contains(id) && !state.fetching.contains(id))
+                .collect();
+            state.fetching.extend(missing.iter().cloned());
+            (missing, state.connection)
+        };
+        if missing.is_empty() {
+            return None;
+        }
+        Some(WallpaperFetchPlan {
+            generation,
+            gallery_id,
+            missing,
+            connection,
+        })
+    }
+
+    /// One wallpaper picture: the kept one when there is one, else fetched
+    /// from the server with the device credential, and kept when it is in the
+    /// assigned gallery. Not connected, or not found: the answer has no bytes.
+    async fn wallpaper_picture(
+        &self,
+        picture_id: PictureId,
+    ) -> Result<DeviceWallpaperPictureBytes, PortError> {
+        let generation = self.store.signed_in_generation()?;
+        let assigned = match self.assigned_wallpaper().await {
+            Ok(DeviceWallpaper {
+                gallery: Some(gallery),
+            }) if gallery
+                .pictures
+                .iter()
+                .any(|picture| picture.picture_id == picture_id) =>
+            {
+                Some(gallery)
+            }
+            _ => None,
+        };
+        // A picture that is not in the assigned gallery is not served.
+        let Some(gallery) = assigned else {
+            return Ok(DeviceWallpaperPictureBytes {
+                picture_id,
+                media_type: None,
+                picture_base64: None,
+            });
+        };
+        if let Some((media_type, bytes)) = self.store.kept_wallpaper_picture(&picture_id.0)? {
+            return Ok(DeviceWallpaperPictureBytes {
+                picture_id,
+                media_type,
+                picture_base64: Some(STANDARD.encode(bytes)),
+            });
+        }
+        let fetched = match (self.connection)() {
+            Some(target) => {
+                SnapshotFetcher::new(&target)?
+                    .wallpaper_picture(&picture_id.0)
+                    .await?
+            }
+            None => None,
+        };
+        // Served and kept only if the sign-in and the assignment did not change
+        // while it was fetched, and the picture is still in the gallery.
+        let still_assigned = fetched.is_some()
+            && self.store.signed_in_generation()? == generation
+            && matches!(
+                self.assigned_wallpaper().await,
+                Ok(DeviceWallpaper { gallery: Some(now) })
+                    if now.gallery_id == gallery.gallery_id
+                        && now.pictures.iter().any(|picture| picture.picture_id == picture_id)
+            );
+        let fetched = fetched.filter(|_| still_assigned);
+        if let Some((media_type, bytes)) = &fetched {
+            let gallery_id = &gallery.gallery_id.0;
+            if let Err(error) = self.store.keep_wallpaper_picture(
+                generation.as_ref(),
+                gallery_id,
+                &picture_id.0,
+                media_type,
+                bytes,
+                || {
+                    let state = lock(&self.wallpaper_wanted);
+                    state.generation.as_ref() == generation.as_ref()
+                        && state.gallery_id == *gallery_id
+                        && state.picture_ids.contains(&picture_id.0)
+                },
+            ) {
+                eprintln!(
+                    "heem: could not keep wallpaper picture {}: {error}",
+                    picture_id.0
+                );
+            }
+        }
+        Ok(match fetched {
+            Some((media_type, bytes)) => DeviceWallpaperPictureBytes {
+                picture_id,
+                media_type: Some(media_type),
+                picture_base64: Some(STANDARD.encode(bytes)),
+            },
+            None => DeviceWallpaperPictureBytes {
+                picture_id,
+                media_type: None,
+                picture_base64: None,
+            },
+        })
+    }
+
     /// The identity the device kept from its last sign-in: the device, the
     /// person and the assistant of the kept assignments. Each is absent when not
     /// kept, so a device that is not signed in answers none.
@@ -922,6 +1169,47 @@ impl DeviceCopy {
             person_id,
             assistant_id,
         })
+    }
+}
+
+/// Fetch and keep the pictures not kept yet. A picture that fails is left for
+/// the next reconcile, and the others are still fetched.
+/// A picture is kept only while the sign-in and the assigned gallery are still
+/// the ones the work started for.
+async fn fetch_wallpaper_pictures<F, Fut>(
+    store: &DeviceStore,
+    wanted: &Mutex<WallpaperWanted>,
+    generation: Option<&SignedInGeneration>,
+    gallery_id: &str,
+    missing: Vec<String>,
+    fetch: F,
+) where
+    F: Fn(String) -> Fut,
+    Fut: std::future::Future<Output = Result<Option<(String, Vec<u8>)>, PortError>>,
+{
+    for picture_id in missing {
+        match fetch(picture_id.clone()).await {
+            Ok(Some((media_type, bytes))) => {
+                // The store checks it again under its lock, before publishing.
+                if !lock(wanted).wants(generation, gallery_id, &picture_id) {
+                    continue;
+                }
+                if let Err(error) = store.keep_wallpaper_picture(
+                    generation,
+                    gallery_id,
+                    &picture_id,
+                    &media_type,
+                    &bytes,
+                    || lock(wanted).wants(generation, gallery_id, &picture_id),
+                ) {
+                    eprintln!("heem: could not keep wallpaper picture {picture_id}: {error}");
+                }
+            }
+            Ok(None) => {}
+            Err(error) => {
+                eprintln!("heem: could not fetch wallpaper picture {picture_id}: {error}");
+            }
+        }
     }
 }
 
@@ -1027,6 +1315,30 @@ impl DeviceCopyHost for DeviceCopy {
         if let Some(Ok(read)) = message.decode::<DeviceFigurePackageRead>() {
             return DeviceCopyReply::of(&self.figure_package(read.assistant_id));
         }
+        if message.is::<DeviceWallpaperRead>() {
+            let own_device = self.store.signed_in_generation().ok().flatten();
+            let answer = match self.held_settings() {
+                Ok(settings) => {
+                    device_wallpaper::read(
+                        &self.sync,
+                        &settings,
+                        own_device.as_ref().map(|kept| &kept.device),
+                    )
+                    .await
+                }
+                Err(error) => Err(error),
+            };
+            return match answer {
+                Ok(wallpaper) => DeviceCopyReply::of(&wallpaper),
+                Err(error) => read_failed(&error),
+            };
+        }
+        if let Some(Ok(read)) = message.decode::<DeviceWallpaperPictureRead>() {
+            return match self.wallpaper_picture(read.picture_id).await {
+                Ok(picture) => DeviceCopyReply::of(&picture),
+                Err(error) => read_failed(&error),
+            };
+        }
         if message.is::<DeviceIdentityRead>() {
             return match self.identity() {
                 Ok(identity) => DeviceCopyReply::of(&identity),
@@ -1034,6 +1346,13 @@ impl DeviceCopyHost for DeviceCopy {
             };
         }
         None
+    }
+
+    async fn sign_in_connected(&self) {
+        // A reconnect with no new events sends no page: reconcile here, and
+        // retry the downloads the previous connection left marked.
+        self.wallpaper_connection_started();
+        self.keep_wallpaper_pictures().await;
     }
 
     async fn sign_in_forgotten(&self) {
@@ -1072,6 +1391,17 @@ impl DeviceCopyHost for DeviceCopy {
             {
                 // Saved events touch settings, and are readable now.
                 self.settings_notice.fire(Vec::new());
+            }
+            // Every sync that brings events reconciles the kept pictures, so a
+            // picture that failed earlier is fetched again after a reconnect.
+            self.keep_wallpaper_pictures().await;
+            if saved.events.iter().any(|event| {
+                device_wallpaper::is_gallery_event(event)
+                    || (event.kind == SETTING_CHANGED
+                        && event.data.get("setting_key").and_then(|key| key.as_str())
+                            == Some(device_wallpaper::WALLPAPER_SETTING_KEY))
+            }) {
+                self.wallpaper_notice.fire(());
             }
             if saved
                 .events
@@ -3303,5 +3633,188 @@ mod tests {
         assert_eq!(back[0].timer_state, CoreState::Paused);
         assert_eq!(back[0].remaining_ms, Some(1_000_000));
         assert_eq!(fired.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn a_failed_picture_download_is_retried_by_the_next_reconcile() {
+        let (_copy, store, _dir) = offline_copy();
+        let fail_second = Arc::new(Mutex::new(true));
+        let fetch = |fail: Arc<Mutex<bool>>| {
+            move |id: String| {
+                let fail = fail.clone();
+                async move {
+                    if id == "pic2" && *fail.lock().unwrap() {
+                        Err(PortError::unavailable("cut off"))
+                    } else {
+                        Ok(Some(("image/png".to_owned(), vec![1])))
+                    }
+                }
+            }
+        };
+        let all: Vec<String> = ["pic1", "pic2", "pic3"].map(String::from).to_vec();
+        let generation = store.signed_in_generation().unwrap();
+        let wanted = Mutex::new(WallpaperWanted {
+            generation: generation.clone(),
+            gallery_id: "g1".into(),
+            picture_ids: all.clone(),
+            fetching: Vec::new(),
+            connection: 0,
+        });
+        let run = |ids: Vec<String>, fail: Arc<Mutex<bool>>| {
+            fetch_wallpaper_pictures(&store, &wanted, generation.as_ref(), "g1", ids, fetch(fail))
+        };
+        run(all, fail_second.clone()).await;
+        let mut kept = store.kept_wallpaper_picture_ids().unwrap();
+        kept.sort();
+        assert_eq!(kept, ["pic1", "pic3"]);
+
+        *fail_second.lock().unwrap() = false;
+        run(vec!["pic2".into()], fail_second).await;
+        assert!(store.kept_wallpaper_picture("pic2").unwrap().is_some());
+
+        // The gallery changed while a picture was downloading: it is not kept.
+        lock(&wanted).gallery_id = "g2".into();
+        run(vec!["pic9".into()], Arc::new(Mutex::new(false))).await;
+        assert_eq!(store.kept_wallpaper_picture("pic9").unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn a_kept_wallpaper_picture_is_read_offline_and_a_removed_one_is_dropped() {
+        use heem_core::ports::storage::SavedEventStore;
+
+        let (copy, store, _dir) = offline_copy();
+        let event = |seq: u64, kind: &str, data: serde_json::Value| LogEvent {
+            seq: Seq(seq),
+            kind: kind.to_owned(),
+            record_key: None,
+            by: None,
+            at: heem_protocol::ids::Timestamp(0),
+            data,
+        };
+        let added = |seq: u64, picture: &str| {
+            event(
+                seq,
+                "gallery.picture_added",
+                json!({ "gallery_id": "g1", "picture_id": picture,
+                        "picture_path": format!("/wallpapers/pictures/{picture}"),
+                        "added_by": "p1" }),
+            )
+        };
+        let events = vec![
+            event(
+                1,
+                "gallery.saved",
+                json!({ "gallery_id": "g1", "gallery_name": "House",
+                        "change_every_minutes": 15, "members_may_add": false }),
+            ),
+            added(2, "pic1"),
+            added(3, "pic2"),
+            event(
+                4,
+                SETTING_CHANGED,
+                serde_json::to_value(SettingChanged {
+                    owner: settings::SettingOwner::Household,
+                    setting_key: "wallpaper_gallery_id".to_owned(),
+                    value: json!("g1"),
+                })
+                .unwrap(),
+            ),
+        ];
+        SavedEventStore::save(&*store, &LogId::Household, events)
+            .await
+            .unwrap();
+        let generation = store.signed_in_generation().unwrap();
+        store
+            .keep_wallpaper_picture(
+                generation.as_ref(),
+                "g1",
+                "pic1",
+                "image/png",
+                &[0, 1, 2],
+                || true,
+            )
+            .unwrap();
+        store
+            .keep_wallpaper_picture(
+                generation.as_ref(),
+                "g1",
+                "pic2",
+                "image/png",
+                &[3, 4, 5],
+                || true,
+            )
+            .unwrap();
+        // A picture that left the gallery meanwhile is not published.
+        assert!(
+            !store
+                .keep_wallpaper_picture(
+                    generation.as_ref(),
+                    "g1",
+                    "pic7",
+                    "image/png",
+                    &[9],
+                    || { false }
+                )
+                .unwrap()
+        );
+        assert_eq!(store.kept_wallpaper_picture("pic7").unwrap(), None);
+
+        // Home cannot be reached: the kept picture is answered.
+        let picture = copy
+            .wallpaper_picture(PictureId("pic1".into()))
+            .await
+            .unwrap();
+        assert_eq!(picture.media_type.as_deref(), Some("image/png"));
+        assert_eq!(picture.picture_base64.as_deref(), Some("AAEC"));
+
+        // The picture leaves the gallery: it is dropped, the other stays.
+        SavedEventStore::save(
+            &*store,
+            &LogId::Household,
+            vec![event(
+                5,
+                "gallery.picture_removed",
+                json!({ "gallery_id": "g1", "picture_id": "pic1" }),
+            )],
+        )
+        .await
+        .unwrap();
+        copy.keep_wallpaper_pictures().await;
+        assert_eq!(store.kept_wallpaper_picture("pic1").unwrap(), None);
+        assert!(store.kept_wallpaper_picture("pic2").unwrap().is_some());
+        let gone = copy
+            .wallpaper_picture(PictureId("pic1".into()))
+            .await
+            .unwrap();
+        assert_eq!(gone.picture_base64, None);
+
+        // A download fails, and the next connection has no new events: the
+        // reconnect alone retries it, though the mark of the old download stays.
+        store.drop_wallpaper_pictures_except(&[]).unwrap();
+        let plan = copy.plan_wallpaper_fetch().await.expect("pic2 is missing");
+        assert_eq!(plan.missing, ["pic2"]);
+        fetch_wallpaper_pictures(
+            &store,
+            &copy.wallpaper_wanted,
+            plan.generation.as_ref(),
+            &plan.gallery_id,
+            plan.missing,
+            |_| async { Err(PortError::unavailable("cut off")) },
+        )
+        .await;
+        assert_eq!(store.kept_wallpaper_picture("pic2").unwrap(), None);
+        assert!(copy.plan_wallpaper_fetch().await.is_none());
+        copy.wallpaper_connection_started();
+        let plan = copy.plan_wallpaper_fetch().await.expect("retried");
+        fetch_wallpaper_pictures(
+            &store,
+            &copy.wallpaper_wanted,
+            plan.generation.as_ref(),
+            &plan.gallery_id,
+            plan.missing,
+            |_| async { Ok(Some(("image/png".to_owned(), vec![7]))) },
+        )
+        .await;
+        assert!(store.kept_wallpaper_picture("pic2").unwrap().is_some());
     }
 }
