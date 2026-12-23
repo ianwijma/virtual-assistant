@@ -116,8 +116,8 @@ pub fn create_launcher_window(app: &mut tauri::App) -> tauri::Result<()> {
             .skip_taskbar(true)
             .resizable(false);
     // After a wipe, the page storage is cleared too.
-    let window = match app.try_state::<crate::reset::Wiped>() {
-        Some(wiped) => window.initialization_script(wiped.page_storage_script()),
+    let window = match app.try_state::<crate::reset::PageStorageToken>() {
+        Some(token) => window.initialization_script(token.page_storage_script()),
         None => window,
     };
     let window = window.build()?;

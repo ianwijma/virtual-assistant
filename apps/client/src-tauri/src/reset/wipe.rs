@@ -1,17 +1,21 @@
-//! The wipe itself. It deletes by a fixed list of names, never the whole data
-//! folder: the web view's own files may live inside it. Every step can run
-//! again, and the marker goes last, so a stopped wipe finishes at a later
+//! The wipe itself. It moves a fixed list of names aside, never the whole data
+//! folder: the web view's own files may live inside it. A new set-up therefore
+//! never shares a path with old data. Every step can run again, and the marker
+//! goes only when all before it worked, so a stopped wipe finishes at a later
 //! start.
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use super::{PendingReset, ResetKind, Wiped, marker_path, sync_folder};
+use super::{Marker, PageStorageToken, ResetKind, marker_path, read_marker, sync_folder};
 use crate::storage::DeviceStore;
+use crate::stored_server;
 
 const DATABASE: &str = "device.sqlite";
 /// The database a sign-out builds, before it takes the old one's place.
 const NEW_DATABASE: &str = "device.sqlite.new";
+/// Where old data is moved to, one folder per attempt. Nothing reads it.
+const LEFTOVERS: &str = "reset_leftovers";
 
 /// The computer's own choices, which a sign-out keeps. Every other table is
 /// cleared, also one added later.
@@ -21,6 +25,8 @@ const KEPT_TABLES: [&str; 3] = [
     "chosen_microphones",
 ];
 
+/// The main file goes first: a new database counts as complete exactly when
+/// the old main file is gone.
 const DATABASE_FILES: [&str; 3] = [DATABASE, "device.sqlite-wal", "device.sqlite-shm"];
 const NEW_DATABASE_FILES: [&str; 4] = [
     NEW_DATABASE,
@@ -36,52 +42,117 @@ const FOLDERS: [&str; 4] = [
     "clipboard_contents",
 ];
 
-/// Wipe what the marker asks for. Call before anything opens the device store.
-/// `None` when there is no marker, or when the database could not be cleared:
-/// the marker then stays, and the next start tries again.
-pub fn finish_pending(data_dir: &Path) -> Option<Wiped> {
-    let marker = marker_path(data_dir);
-    let kind = match std::fs::read_to_string(&marker) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
-        Err(_) => ResetKind::Reset,
-        Ok(text) => serde_json::from_str::<PendingReset>(&text)
-            .map_or(ResetKind::Reset, |pending| pending.kind),
-    };
-    if let Err(error) = wipe(data_dir, kind) {
-        eprintln!("heem: could not finish the reset, the next start tries again: {error}");
-        return None;
-    }
-    // The deletes last on the disk before the marker goes.
-    let removed = sync_folder(data_dir)
-        .and_then(|()| remove_file(&marker))
-        .and_then(|()| sync_folder(data_dir));
-    if let Err(error) = removed {
-        eprintln!("heem: could not remove the reset marker: {error}");
-    }
-    Some(Wiped::new())
+/// One run over a pending marker.
+struct Attempt<'a> {
+    data_dir: &'a Path,
+    kind: ResetKind,
+    /// This attempt's own folder, so a move never meets a file of an earlier one.
+    leftovers: PathBuf,
 }
 
-/// Fails only when the database could not be cleared. Another file or folder
-/// that cannot be deleted is logged: a marker that stayed for it would wipe
-/// the next set-up.
-fn wipe(data_dir: &Path, kind: ResetKind) -> io::Result<()> {
-    let database = match kind {
-        ResetKind::Reset => delete_database(data_dir),
-        ResetKind::SignOut => keep_own_choices(data_dir).or_else(|error| {
-            eprintln!("heem: could not keep this computer's choices: {error}");
-            delete_database(data_dir)
-        }),
+type Step = fn(&Attempt) -> io::Result<()>;
+
+/// What a pending marker takes, in order. The marker goes last.
+const STEPS: [Step; 5] = [
+    make_leftovers_folder,
+    build_new_database,
+    move_aside,
+    put_in_place,
+    remove_marker,
+];
+
+/// Wipe what the marker asks for. Call before anything opens the device store.
+/// Gives the token of the last wipe, if there ever was one. On an error the
+/// marker stays and the device store must not be opened.
+pub fn finish_pending(data_dir: &Path) -> io::Result<Option<PageStorageToken>> {
+    run_steps(data_dir, STEPS.len())?;
+    delete_leftovers(data_dir);
+    Ok(PageStorageToken::read(data_dir))
+}
+
+/// The first `count` steps of a pending wipe; all of them but in a test.
+fn run_steps(data_dir: &Path, count: usize) -> io::Result<()> {
+    let kind = match read_marker(data_dir) {
+        Marker::Missing => return Ok(()),
+        Marker::Damaged(reason) => {
+            // It does not say what to clear, so it clears nothing.
+            eprintln!("heem: the reset marker cannot be read: {reason}");
+            if let Err(error) = std::fs::remove_file(marker_path(data_dir)) {
+                eprintln!("heem: could not remove the reset marker: {error}");
+            }
+            return Ok(());
+        }
+        Marker::Pending(kind) => kind,
     };
-    let files = OTHER_FILES
-        .iter()
-        .map(|name| remove_file(&data_dir.join(name)));
-    let folders = FOLDERS
-        .iter()
-        .map(|name| missing_is_fine(std::fs::remove_dir_all(data_dir.join(name))));
-    for error in files.chain(folders).filter_map(Result::err) {
-        eprintln!("heem: a file of the earlier sign-in could not be deleted: {error}");
+    let attempt = Attempt {
+        data_dir,
+        kind,
+        leftovers: data_dir
+            .join(LEFTOVERS)
+            .join(uuid::Uuid::new_v4().to_string()),
+    };
+    STEPS.iter().take(count).try_for_each(|step| step(&attempt))
+}
+
+fn make_leftovers_folder(attempt: &Attempt) -> io::Result<()> {
+    std::fs::create_dir_all(&attempt.leftovers)
+}
+
+/// For a sign-out, while the old database is still there: a new one with the
+/// kept tables. A copy that fails costs the choices, not the sign-out.
+fn build_new_database(attempt: &Attempt) -> io::Result<()> {
+    let old = attempt.data_dir.join(DATABASE);
+    if attempt.kind != ResetKind::SignOut || !old.try_exists()? {
+        return Ok(());
     }
-    database
+    // One found here may be half made.
+    remove_new_database(attempt.data_dir)?;
+    if let Err(error) = copy_kept_tables(&old, &attempt.data_dir.join(NEW_DATABASE)) {
+        eprintln!("heem: could not keep this computer's choices: {error}");
+        // Left behind, it would count as complete once the old one is gone.
+        remove_new_database(attempt.data_dir)?;
+    }
+    Ok(())
+}
+
+fn move_aside(attempt: &Attempt) -> io::Result<()> {
+    let stray: &[&str] = match attempt.kind {
+        ResetKind::Reset => &NEW_DATABASE_FILES,
+        ResetKind::SignOut => &[],
+    };
+    DATABASE_FILES
+        .iter()
+        .chain(&OTHER_FILES)
+        .chain(&FOLDERS)
+        .chain(stray)
+        .try_for_each(|name| {
+            missing_is_fine(std::fs::rename(
+                attempt.data_dir.join(name),
+                attempt.leftovers.join(name),
+            ))
+        })
+}
+
+/// Give the new database its place, and the page storage a new token.
+fn put_in_place(attempt: &Attempt) -> io::Result<()> {
+    let new = attempt.data_dir.join(NEW_DATABASE);
+    if attempt.kind == ResetKind::SignOut && new.try_exists()? {
+        std::fs::rename(new, attempt.data_dir.join(DATABASE))?;
+    }
+    PageStorageToken::write_new(attempt.data_dir)?;
+    sync_folder(attempt.data_dir)
+}
+
+fn remove_marker(attempt: &Attempt) -> io::Result<()> {
+    std::fs::remove_file(marker_path(attempt.data_dir))?;
+    sync_folder(attempt.data_dir)
+}
+
+/// A failure is only logged: every later start tries again.
+fn delete_leftovers(data_dir: &Path) {
+    if let Err(error) = missing_is_fine(std::fs::remove_dir_all(data_dir.join(LEFTOVERS))) {
+        eprintln!("heem: could not delete what a reset moved aside: {error}");
+    }
 }
 
 fn missing_is_fine(result: io::Result<()>) -> io::Result<()> {
@@ -91,42 +162,33 @@ fn missing_is_fine(result: io::Result<()>) -> io::Result<()> {
     }
 }
 
-fn remove_file(path: &Path) -> io::Result<()> {
-    missing_is_fine(std::fs::remove_file(path))
-}
-
-fn remove_files(data_dir: &Path, names: &[&str]) -> io::Result<()> {
-    let results: Vec<_> = names
+fn remove_new_database(data_dir: &Path) -> io::Result<()> {
+    NEW_DATABASE_FILES
         .iter()
-        .map(|name| remove_file(&data_dir.join(name)))
-        .collect();
-    results.into_iter().collect()
+        .try_for_each(|name| missing_is_fine(std::fs::remove_file(data_dir.join(name))))
 }
 
-/// The new database goes first: one that is found without the old one is
-/// taken as complete.
-fn delete_database(data_dir: &Path) -> io::Result<()> {
-    remove_files(data_dir, &NEW_DATABASE_FILES)?;
-    remove_files(data_dir, &DATABASE_FILES)
-}
-
-/// Replace the database with a fresh one that holds only the kept tables.
-fn keep_own_choices(data_dir: &Path) -> io::Result<()> {
-    let old = data_dir.join(DATABASE);
-    let new = data_dir.join(NEW_DATABASE);
-    if old.try_exists()? {
-        // A new file next to the old one may be half made: make it again.
-        remove_files(data_dir, &NEW_DATABASE_FILES)?;
-        copy_kept_tables(&old, &new).map_err(io::Error::other)?;
-    } else if !new.try_exists()? {
-        return remove_files(data_dir, &DATABASE_FILES);
+impl PageStorageToken {
+    fn path(data_dir: &Path) -> PathBuf {
+        data_dir.join("page_storage_token")
     }
-    // The new database is closed and holds everything in its main file. What
-    // is left beside either file must not meet the other one.
-    remove_files(data_dir, &NEW_DATABASE_FILES[1..])?;
-    remove_files(data_dir, &DATABASE_FILES[1..])?;
-    std::fs::rename(&new, &old)?;
-    sync_folder(data_dir)
+
+    fn write_new(data_dir: &Path) -> io::Result<()> {
+        let token = uuid::Uuid::new_v4().to_string();
+        stored_server::write_private(&Self::path(data_dir), &token)
+    }
+
+    fn read(data_dir: &Path) -> Option<Self> {
+        match std::fs::read_to_string(Self::path(data_dir)) {
+            Ok(token) => Some(Self(token)),
+            Err(error) => {
+                if error.kind() != io::ErrorKind::NotFound {
+                    eprintln!("heem: could not read the page storage token: {error}");
+                }
+                None
+            }
+        }
+    }
 }
 
 /// Copy the kept tables' rows into a new database, and close both.
@@ -187,6 +249,7 @@ mod tests {
             std::fs::create_dir_all(dir.join(name)).unwrap();
             std::fs::write(dir.join(name).join("picture"), "x").unwrap();
         }
+        std::fs::write(dir.join("web_view_file"), "x").unwrap();
     }
 
     fn rows(dir: &Path, table: &str) -> i64 {
@@ -199,63 +262,90 @@ mod tests {
             .unwrap()
     }
 
-    fn assert_gone<'a>(dir: &Path, names: impl IntoIterator<Item = &'a &'a str>) {
-        for name in names {
+    fn assert_wiped(dir: &Path, kind: ResetKind) {
+        let gone = OTHER_FILES
+            .iter()
+            .chain(&FOLDERS)
+            .chain(&NEW_DATABASE_FILES)
+            .chain(&[LEFTOVERS]);
+        for name in gone {
             assert!(!dir.join(name).exists(), "{name} is still there");
         }
-    }
-
-    #[test]
-    fn a_reset_deletes_the_listed_names_and_nothing_else() {
-        let dir = tempfile::tempdir().unwrap();
-        let dir = dir.path();
-        filled(dir);
-        std::fs::write(dir.join("web_view_file"), "x").unwrap();
-        write_marker(dir, ResetKind::Reset).unwrap();
-
-        assert!(finish_pending(dir).is_some());
-
-        assert_gone(
-            dir,
-            DATABASE_FILES
-                .iter()
-                .chain(&NEW_DATABASE_FILES)
-                .chain(&OTHER_FILES)
-                .chain(&FOLDERS),
-        );
         assert!(!marker_path(dir).exists());
         assert!(dir.join("web_view_file").exists());
-    }
-
-    #[test]
-    fn a_sign_out_keeps_the_three_tables_only() {
-        let dir = tempfile::tempdir().unwrap();
-        let dir = dir.path();
-        filled(dir);
-        write_marker(dir, ResetKind::SignOut).unwrap();
-
-        assert!(finish_pending(dir).is_some());
-
-        assert_gone(dir, NEW_DATABASE_FILES.iter().chain(&OTHER_FILES));
-        for table in KEPT_TABLES {
-            assert_eq!(rows(dir, table), 1, "{table}");
+        match kind {
+            ResetKind::Reset => {
+                for name in DATABASE_FILES {
+                    assert!(!dir.join(name).exists(), "{name} is still there");
+                }
+            }
+            ResetKind::SignOut => {
+                for table in KEPT_TABLES {
+                    assert_eq!(rows(dir, table), 1, "{table}");
+                }
+                assert_eq!(rows(dir, "kept_sign_in"), 0);
+                assert_eq!(rows(dir, "last_page"), 0);
+            }
         }
-        assert_eq!(rows(dir, "kept_sign_in"), 0);
-        assert_eq!(rows(dir, "last_page"), 0);
     }
 
     #[test]
-    fn a_reset_stopped_after_the_database_finishes_at_the_next_start() {
+    fn a_wipe_cut_off_after_any_step_finishes_at_the_next_start() {
+        for kind in [ResetKind::Reset, ResetKind::SignOut] {
+            for count in 0..=STEPS.len() {
+                let dir = tempfile::tempdir().unwrap();
+                let dir = dir.path();
+                filled(dir);
+                write_marker(dir, kind).unwrap();
+                run_steps(dir, count).unwrap();
+
+                let token = finish_pending(dir).unwrap().expect("a token");
+                assert_wiped(dir, kind);
+
+                // A further start changes nothing.
+                let again = finish_pending(dir).unwrap().expect("a token");
+                assert_eq!(again.0, token.0);
+                assert_wiped(dir, kind);
+            }
+        }
+    }
+
+    #[test]
+    fn what_cannot_be_moved_keeps_the_marker_and_the_old_files() {
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path();
         filled(dir);
         write_marker(dir, ResetKind::SignOut).unwrap();
-        keep_own_choices(dir).unwrap();
+        // A file where the folder for the old data belongs.
+        std::fs::write(dir.join(LEFTOVERS), "in the way").unwrap();
+        let database = std::fs::read(dir.join(DATABASE)).unwrap();
 
-        assert!(finish_pending(dir).is_some());
+        assert!(finish_pending(dir).is_err());
 
-        assert_gone(dir, OTHER_FILES.iter().chain(&FOLDERS));
+        assert!(marker_path(dir).exists());
+        assert_eq!(std::fs::read(dir.join(DATABASE)).unwrap(), database);
+        for name in OTHER_FILES.iter().chain(&FOLDERS) {
+            assert!(dir.join(name).exists(), "{name} is gone");
+        }
+
+        std::fs::remove_file(dir.join(LEFTOVERS)).unwrap();
+        finish_pending(dir).unwrap();
+        assert_wiped(dir, ResetKind::SignOut);
+    }
+
+    #[test]
+    fn a_damaged_marker_clears_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        filled(dir);
+        std::fs::write(marker_path(dir), "{\"kind\":").unwrap();
+
+        assert!(finish_pending(dir).unwrap().is_none());
+
         assert!(!marker_path(dir).exists());
-        assert_eq!(rows(dir, "chosen_microphones"), 1);
+        assert_eq!(rows(dir, "kept_sign_in"), 1);
+        for name in OTHER_FILES.iter().chain(&FOLDERS) {
+            assert!(dir.join(name).exists(), "{name} is gone");
+        }
     }
 }
