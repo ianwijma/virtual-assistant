@@ -5,7 +5,7 @@
 #
 # `--server <binary>` checks a server built for a release instead
 # (`cargo build --release -p heem-server`): it fails when the binary can be
-# pointed at a stand-in for OpenRouter.
+# pointed at a stand-in for OpenRouter or for YouTube.
 set -euo pipefail
 
 if [ "${1:-}" = --server ]; then
@@ -13,9 +13,10 @@ if [ "${1:-}" = --server ]; then
   [ -f "$binary" ] || { echo "no server at $binary: run 'cargo build --release -p heem-server' first" >&2; exit 2; }
   # grep: 0 found, 1 not found, more: it could not read.
   found=0
-  grep -qaF -- "HEEM_TEST_OPENROUTER_URL" "$binary" || found=$?
+  # Every test setting of the server starts with this.
+  grep -qaF -- "HEEM_TEST_" "$binary" || found=$?
   case "$found" in
-    0) echo "release server reads a test setting: found 'HEEM_TEST_OPENROUTER_URL' in $binary" >&2
+    0) echo "release server reads a test setting: found 'HEEM_TEST_' in $binary" >&2
        exit 1 ;;
     1) echo "release server holds no test settings"
        exit 0 ;;

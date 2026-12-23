@@ -103,6 +103,35 @@ pub async fn send_sign_in_code(
     to_address: &str,
     code: &str,
 ) -> Result<(), MailError> {
+    let subject = format!("Your Heem sign-in code: {code}");
+    let text = format!("Your Heem sign-in code is {code}.\r\n\r\nIt is valid for 10 minutes.\r\n");
+    send_code(account, to_address, code, "sign-in", &subject, &text).await
+}
+
+/// Send the code with which an admin confirms at a household tablet. The
+/// addresses are as for [`send_sign_in_code`].
+pub async fn send_confirmation_code(
+    account: &MailAccount,
+    to_address: &str,
+    code: &str,
+) -> Result<(), MailError> {
+    let subject = format!("Your Heem confirmation code: {code}");
+    let text = format!(
+        "A Heem tablet at home asks an admin to confirm. The code is {code}.\r\n\r\n\
+         It is valid for 10 minutes. If you did not ask for this, do nothing.\r\n"
+    );
+    send_code(account, to_address, code, "confirmation", &subject, &text).await
+}
+
+/// Send one mail that carries a code. `mail_name` names it in the log.
+async fn send_code(
+    account: &MailAccount,
+    to_address: &str,
+    code: &str,
+    mail_name: &str,
+    subject: &str,
+    text: &str,
+) -> Result<(), MailError> {
     if !code.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err(MailError::Message(
             "the code is not letters and digits".into(),
@@ -120,16 +149,16 @@ pub async fn send_sign_in_code(
     // Built by hand: lettre's message builder pulls in a crate (quoted_printable)
     // under a licence our check does not allow. Everything here is plain ASCII.
     let message = format!(
-        "From: <{from}>\r\nTo: <{to}>\r\nDate: {}\r\nSubject: Your Heem sign-in code: {code}\r\n\
+        "From: <{from}>\r\nTo: <{to}>\r\nDate: {}\r\nSubject: {subject}\r\n\
          MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\
          Content-Transfer-Encoding: 7bit\r\n\r\n\
-         Your Heem sign-in code is {code}.\r\n\r\nIt is valid for 10 minutes.\r\n",
+         {text}",
         mail_date_now()
     );
 
     if account.security == MailSecurity::None {
         tracing::warn!(
-            "the sign-in mail is sent without encryption to {}",
+            "the {mail_name} mail is sent without encryption to {}",
             account.host
         );
     }

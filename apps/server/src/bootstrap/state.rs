@@ -33,7 +33,7 @@ use crate::admin_logs::AdminLogs;
 use crate::approvals::ApprovalService;
 use crate::assistants::AssistantStore;
 use crate::clipboard::{ClipboardEventLog, ClipboardService, SqliteClipboardStore};
-use crate::connection::Registry;
+use crate::connection::{ConfirmationCodes, Registry};
 use crate::conversation::{AiProviders, Conversations};
 use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
@@ -87,6 +87,8 @@ pub struct AppState {
     pub permissions: Arc<dyn PermissionCheck>,
     /// The sign-in codes that were sent.
     pub sign_in_codes: Arc<SignInCodes>,
+    /// The admin confirmation codes and wrong tries per household device.
+    pub confirmation_codes: Arc<ConfirmationCodes>,
     /// The invite codes for household devices.
     pub device_invites: DeviceInvites,
     /// The household devices that wait for approval.
@@ -236,13 +238,24 @@ impl AppState {
         ));
         let layouts = LayoutService::new(database.clone())?;
         layouts.publish_built_in(built_in_layouts())?;
+        let github = GitHubIssues::default();
+        #[cfg(debug_assertions)]
+        let github = match crate::conversation::providers::test_address(
+            crate::feedback::TEST_GITHUB_URL_VARIABLE,
+        ) {
+            Ok(Some(address)) => GitHubIssues::stand_in(
+                address.trim_end_matches('/'),
+                crate::conversation::providers::STAND_IN_SECRET,
+            ),
+            _ => github,
+        };
         let feedback = Arc::new(FeedbackService::new(
             database.clone(),
             clock.clone(),
             Arc::new(ServerLogAttachments),
             notifications.clone(),
             vault.clone(),
-            Arc::new(GitHubIssues::default()),
+            Arc::new(github),
         ));
         // A clone shares the providers put in later with the conversations.
         let providers = AiProviders::new(vault.clone());
@@ -442,6 +455,7 @@ impl AppState {
             config: Arc::new(config),
             device_invites,
             sign_in_codes,
+            confirmation_codes: Arc::new(ConfirmationCodes::new(clock.clone())),
             database,
             vault,
             server_key_fingerprint: server_key_fingerprint.into(),

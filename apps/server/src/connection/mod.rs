@@ -1,5 +1,6 @@
 //! The WebSocket every device talks to the server over, at `/connection`.
 
+mod admin_confirmation;
 mod device_control;
 mod registry;
 mod rooms;
@@ -15,6 +16,7 @@ use heem_protocol::signin::Granted;
 use heem_protocol::{Envelope, Message as ProtocolMessage};
 use tokio::sync::mpsc;
 
+pub use admin_confirmation::ConfirmationCodes;
 pub use device_control::{OUTCOME_TIMEOUT, PendingOutcome, send_device_command};
 pub use registry::{Command, ConnectionId, ConnectionSink, Registry};
 use session::Session;

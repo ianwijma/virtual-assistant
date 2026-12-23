@@ -6,9 +6,12 @@
 //   "... card with inputs ..."  a card with inputs and a Save button: first
 //                               with a mistake, and after the server's refusal
 //                               right
+//   "... card with a link ..."  a card with a button that opens a page
 //   "... play the test track ..."  `media.find`, then a media player card made
 //                               from what it found
 //                               (scripts/stub-openrouter-media-card.ts)
+//   "... play the test video ..."  the same for a YouTube video; this server
+//                               also stands in for YouTube's search
 //   a card's answer             the entered values, repeated
 //   anything else               "You said: ..."
 //
@@ -21,6 +24,7 @@
 // The server is pointed here with HEEM_TEST_OPENROUTER_URL (debug builds only).
 import { appendFileSync } from "node:fs";
 import { mediaPlayerCard } from "./stub-openrouter-media-card";
+import { otherCard } from "./stub-openrouter-other-cards";
 
 const port = Number(process.env.STUB_PORT ?? 18434);
 const requestsFile = process.env.STUB_REQUESTS_FILE;
@@ -28,6 +32,8 @@ const requestsFile = process.env.STUB_REQUESTS_FILE;
 /** The size of one piece, and the pause after it. */
 const PIECE_CHARACTERS = 7;
 const PIECE_PAUSE_MS = 10;
+
+const VIDEO_ID = "aqz-KE-bpKQ";
 
 const SHOW_TOOL = "screen__show";
 const FIND_TOOL = "media__find";
@@ -54,13 +60,22 @@ $/form/count = 2
 $/form/size = "small"
 `;
 
+/** A button that opens a page on the device; the drive checks the address. */
+const LINK_CARD = `root = Column([title, link])
+title = Text("A page to read")
+link = Button(linkText, openUrl("https://example.org/heem-proof?from=card"))
+linkText = Text("Open the page")
+`;
+
 type Content = string | { type: string; text?: string }[] | null;
 type Message = { role: string; content?: Content };
 type Request = {
   messages?: Message[];
   tools?: { function: { name: string } }[];
 };
-type Reply = { words: string } | { toolName: string; arguments: object };
+type Reply =
+  | { words: string }
+  | { toolName: string; arguments: object; pauseMs?: number };
 
 const textOf = (content: Content | undefined): string =>
   typeof content === "string"
@@ -95,11 +110,24 @@ function choose(request: Request): Reply {
     if (results.length === 1) return show(RIGHT_CARD);
     return { words: `The card was refused: ${results.at(-1)}` };
   }
-  if (/play the test track/i.test(said)) {
+  if (/card with a link/i.test(said)) {
+    if (shown) return { words: "Here is the link." };
+    if (results.length === 0) return show(LINK_CARD);
+    return { words: `The card was refused: ${results.at(-1)}` };
+  }
+  const other = otherCard(said, results);
+  if (other) return "card" in other ? show(other.card) : other;
+  const video = /play the test video/i.test(said);
+  if (video || /play the test track/i.test(said)) {
     if (shown) return { words: "Playing it." };
     if (results.length === 0) {
+      const search = video
+        ? { query: "Big Buck Bunny", find_kind: "video" }
+        : { query: "Heem Proof Tone" };
+      // "after a moment": time for the drive to do something first.
+      const pauseMs = /after a moment/i.test(said) ? 4000 : 0;
       return offered(FIND_TOOL)
-        ? { toolName: FIND_TOOL, arguments: { query: "Heem Proof Tone" } }
+        ? { toolName: FIND_TOOL, arguments: search, pauseMs }
         : { words: "This device was not offered the media search." };
     }
     if (results.length === 1) {
@@ -150,7 +178,52 @@ Bun.serve({
   hostname: "127.0.0.1",
   port,
   async fetch(request) {
-    if (!new URL(request.url).pathname.endsWith("/chat/completions"))
+    const { pathname, searchParams } = new URL(request.url);
+    // A debug server gives a stand-in a dummy, never the key it was set up
+    // with. Anything else is refused, so a run fails when that changes.
+    const key = pathname.startsWith("/youtube/")
+      ? searchParams.get("key")
+      : request.headers.get("authorization")?.replace(/^Bearer /, "");
+    if (key !== "not-a-real-secret") {
+      console.log(`[stub-openrouter] refused a real-looking key: ${pathname}`);
+      return new Response("{}", { status: 401 });
+    }
+    // The stand-in for GitHub: it keeps each issue it is sent. The server is
+    // pointed here with HEEM_TEST_GITHUB_URL (debug builds only).
+    if (pathname.startsWith("/repos/")) {
+      const text = await request.text();
+      if (process.env.STUB_ISSUES_FILE)
+        appendFileSync(
+          process.env.STUB_ISSUES_FILE,
+          `${JSON.stringify({ method: request.method, pathname, text })}\n`,
+        );
+      if (request.method !== "POST") return Response.json([]);
+      const issue = JSON.parse(text) as { title: string; body: string };
+      return Response.json(
+        {
+          number: 1,
+          html_url: "http://127.0.0.1/issues/1",
+          state: "open",
+          ...issue,
+        },
+        { status: 201 },
+      );
+    }
+    // The stand-in for YouTube's search: there is no API key. It finds one
+    // public video, the one the media trial used. The server is pointed here
+    // with HEEM_TEST_YOUTUBE_URL (debug builds only).
+    if (pathname === "/youtube/v3/videos")
+      return Response.json({ items: [{ id: VIDEO_ID }] });
+    if (pathname === "/youtube/v3/search")
+      return Response.json({
+        items: [
+          {
+            id: { videoId: VIDEO_ID },
+            snippet: { title: "Big Buck Bunny", channelTitle: "Blender" },
+          },
+        ],
+      });
+    if (!pathname.endsWith("/chat/completions"))
       return new Response("{}", { status: 404 });
     const body = (await request.json()) as Request;
     if (requestsFile) appendFileSync(requestsFile, `${JSON.stringify(body)}\n`);
@@ -158,6 +231,7 @@ Bun.serve({
     console.log(
       `[stub-openrouter] ${"words" in reply ? `words: ${reply.words.slice(0, 120)}` : `calls ${reply.toolName}`}`,
     );
+    if ("pauseMs" in reply && reply.pauseMs) await Bun.sleep(reply.pauseMs);
     const events = [
       ...chunks(reply).map((chunk) => JSON.stringify(chunk)),
       "[DONE]",
