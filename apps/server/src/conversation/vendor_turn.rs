@@ -113,38 +113,6 @@ pub(super) fn transcript(remembered: &[ChatMessage]) -> String {
         .join("\n\n")
 }
 
-#[cfg(test)]
-mod tests {
-    use heem_core::ports::ai::ToolCall;
-
-    use super::*;
-
-    #[test]
-    fn the_transcript_holds_the_words_of_a_card() {
-        let shown = ChatMessage {
-            role: ChatRole::Assistant,
-            text: String::new(),
-            tool_calls: vec![
-                ToolCall {
-                    id: "call-1".to_string(),
-                    name: SHOW_TOOL.to_string(),
-                    args: serde_json::json!({ "screen_text": "Tea or coffee?" }),
-                },
-                ToolCall {
-                    id: "call-2".to_string(),
-                    name: "email_reply".to_string(),
-                    args: serde_json::json!({ "body": "An unsent draft" }),
-                },
-            ],
-            tool_call_id: None,
-        };
-        let text = transcript(&[shown]);
-        assert!(text.contains("screen.show"), "{text}");
-        assert!(text.contains("Tea or coffee?"), "{text}");
-        assert!(!text.contains("An unsent draft"), "{text}");
-    }
-}
-
 impl Conversations {
     /// Run the turn through the vendor's tool. `messages[0]` is the system
     /// prompt and `messages[fresh_from..]` is what this turn adds.
@@ -263,5 +231,37 @@ impl Conversations {
         }
         out.finish();
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use heem_core::ports::ai::ToolCall;
+
+    use super::*;
+
+    #[test]
+    fn the_transcript_holds_the_words_of_a_card() {
+        let shown = ChatMessage {
+            role: ChatRole::Assistant,
+            text: String::new(),
+            tool_calls: vec![
+                ToolCall {
+                    id: "call-1".to_string(),
+                    name: SHOW_TOOL.to_string(),
+                    args: serde_json::json!({ "screen_text": "Tea or coffee?" }),
+                },
+                ToolCall {
+                    id: "call-2".to_string(),
+                    name: "email_reply".to_string(),
+                    args: serde_json::json!({ "body": "An unsent draft" }),
+                },
+            ],
+            tool_call_id: None,
+        };
+        let text = transcript(&[shown]);
+        assert!(text.contains("screen.show"), "{text}");
+        assert!(text.contains("Tea or coffee?"), "{text}");
+        assert!(!text.contains("An unsent draft"), "{text}");
     }
 }
