@@ -77,8 +77,36 @@ fn check_address(value: &Value, data: Data<'_>) -> Result<(), String> {
     }
 }
 
+/// Whether everything a `formatString` can run is known from what is written:
+/// its value is a literal, and every `${...}` in it holds a plain path.
+///
+/// This rests on `@a2ui/web_core` 0.18.0: `formatString` is the one function of
+/// the basic catalogue whose text is evaluated again
+/// (`executeFormatString`, the only user of `ExpressionParser`). The parser
+/// reads calls and quoted strings, with their escapes and nested `${...}`,
+/// only inside `${...}`, and `\${` outside one is a literal. A path is made of
+/// letters, digits, `_`, `/`, `.` and `-`, so it can call nothing, and what it
+/// reads is put in as text. No spelling is searched for.
+fn formats_only_paths(value: &Value) -> bool {
+    let Some(text) = value.as_str() else {
+        // A binding or a call: what it gives can hold `${...}` of its own.
+        return false;
+    };
+    text.match_indices("${")
+        .filter(|(at, _)| !text[..*at].ends_with('\\'))
+        .all(|(at, _)| {
+            text[at + 2..].split_once('}').is_some_and(|(held, _)| {
+                held.trim()
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || matches!(c, '_' | '/' | '.' | '-'))
+            })
+        })
+}
+
 /// Refuse a call of `openUrl` anywhere in a value, also one written inside a
-/// text that is formatted while drawing, as in `${openUrl(url:'...')}`.
+/// text that is formatted while drawing, as in `${openUrl(url:'...')}`. A
+/// `formatString` whose calls cannot all be told from here counts as using
+/// addresses.
 fn refuse_open_url(value: &Value, checked: &mut CheckedComponents) -> Result<(), String> {
     let found = match value {
         Value::String(text) => text.contains("${") && text.contains(OPEN_URL),
@@ -88,6 +116,9 @@ fn refuse_open_url(value: &Value, checked: &mut CheckedComponents) -> Result<(),
                 .try_for_each(|entry| refuse_open_url(entry, checked));
         }
         Value::Object(map) => {
+            if map.get("@call").is_some_and(|call| call == "formatString") {
+                checked.uses_addresses |= !formats_only_paths(&value["args"]["value"]);
+            }
             if map.get("@call").is_none_or(|call| call != OPEN_URL) {
                 return map
                     .values()
