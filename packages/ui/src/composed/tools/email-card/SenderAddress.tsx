@@ -1,4 +1,10 @@
-import { useEffect, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { cx } from "../../../core/shared/hooks";
 
 // Characters that turn the direction of text, take no room or look like none.
@@ -13,9 +19,17 @@ function plain(address: string): string {
   );
 }
 
+// The edge fades where the line goes on, as the lists and menus fade theirs.
+const fades = {
+  left: "[mask-image:linear-gradient(to_right,transparent,#000_var(--s-5))]",
+  right: "[mask-image:linear-gradient(to_left,transparent,#000_var(--s-5))]",
+  both: "[mask-image:linear-gradient(to_right,transparent,#000_var(--s-5),#000_calc(100%-var(--s-5)),transparent)]",
+};
+
 /**
  * The sender's address, whole and on one line. It is never cut: a long one
- * scrolls sideways, by touch, wheel and arrow keys.
+ * scrolls sideways, by touch, wheel and arrow keys. It starts at its end, as
+ * the domain that counts stands there.
  */
 export function SenderAddress({
   address,
@@ -25,6 +39,40 @@ export function SenderAddress({
   className?: string;
 }) {
   const line = useRef<HTMLElement>(null);
+  const [fade, setFade] = useState<keyof typeof fades>();
+  // Until the person scrolls away from the end, the line stays there.
+  const atEnd = useRef(true);
+  const measure = useCallback(() => {
+    const element = line.current;
+    if (!element) return;
+    const left = element.scrollLeft > 1;
+    const right =
+      element.scrollLeft + element.clientWidth < element.scrollWidth - 1;
+    setFade(left ? (right ? "both" : "left") : right ? "right" : undefined);
+  }, []);
+  const shown = plain(address);
+  // Another address, or another width, shows the end again.
+  useLayoutEffect(() => {
+    const element = line.current;
+    if (!element || shown === "") return;
+    atEnd.current = true;
+    const settle = () => {
+      if (atEnd.current) element.scrollLeft = element.scrollWidth;
+      measure();
+    };
+    settle();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(settle);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [shown, measure]);
+  const onScroll = () => {
+    const element = line.current;
+    if (!element) return;
+    atEnd.current =
+      element.scrollLeft + element.clientWidth >= element.scrollWidth - 1;
+    measure();
+  };
   // A wheel turns up and down: here it moves along the line. Not React's
   // `onWheel`, which cannot stop the page from scrolling too.
   useEffect(() => {
@@ -39,19 +87,23 @@ export function SenderAddress({
     return () => element.removeEventListener("wheel", turn);
   }, []);
   return (
-    <section
-      ref={line}
-      aria-label="Sender's address"
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: the arrow keys scroll it
-      tabIndex={0}
-      dir="ltr"
-      className={cx(
-        "min-w-[0] overflow-x-auto whitespace-nowrap rounded-xs [scrollbar-width:thin] [unicode-bidi:bidi-override]",
-        "outline-solid outline-transparent outline-focus focus-visible:outline-accent",
-        className,
-      )}
-    >
-      {plain(address)}
-    </section>
+    // The ring is drawn around the line, as the fade would take it with it.
+    <span className="flex min-w-[0] flex-col rounded-xs outline-solid outline-transparent outline-focus has-focus-visible:outline-accent">
+      <section
+        ref={line}
+        aria-label="Sender's address"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the arrow keys scroll it
+        tabIndex={0}
+        dir="ltr"
+        onScroll={onScroll}
+        className={cx(
+          "min-w-[0] overflow-x-auto whitespace-nowrap outline-none [scrollbar-width:thin] [unicode-bidi:bidi-override]",
+          fade && fades[fade],
+          className,
+        )}
+      >
+        {shown}
+      </section>
+    </span>
   );
 }
