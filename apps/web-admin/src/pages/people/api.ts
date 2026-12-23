@@ -80,7 +80,7 @@ export function keptCredential(): string | undefined {
 }
 
 /** One line for a reply that is not the one asked for. */
-function refusal(answer: Envelope): Error {
+export function refusal(answer: Envelope): Error {
   if (answer.type === "permission.denied") {
     return new Error("Only an admin may use the People pages.");
   }
