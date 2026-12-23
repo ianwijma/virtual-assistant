@@ -143,6 +143,24 @@ the owner.
    word until End. The call still answers at each pause.
    (from the review of #613) [summoning]
 
+### Cards an assistant composes
+
+9. An assistant may use all of A2UI's basic catalogue (decision 2046).
+   What then protects against untrusted content?
+   Reading: the rule under "Untrusted content" still holds. Text always
+   shows as plain characters, never as markdown. In a conversation turn
+   that has read content from an untrusted source, the server refuses a
+   card that loads an address or opens a link, so that such content
+   cannot make a device load an address. In every other turn they are
+   allowed. (from decision 2046) [a2ui]
+10. How does "Open in mail" on the desktop use the default mail opener
+    (decision 2050)?
+    Reading: the desktop looks up the system's default handler for mail.
+    An application is asked to open that exact message by its
+    Message-ID, through a `mid:` link; when the handler is a browser, the
+    message is opened in Gmail by a search on its Message-ID. When nothing can open it, one
+    line says so. (from decision 2050) [email]
+
 ## 1. Now
 
 ## 2. Next
@@ -388,13 +406,10 @@ product, not a complete study.
 36. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? This is tried with a real
     model when the cards are built. [a2ui]
-37. Does `@a2ui/react` draw a surface whose components come from two
-    catalogues, the basic one and ours? The crate marks each component
-    with its catalogue. This is tried when the renderer is built. [a2ui]
-38. Do passkeys work with the server's own certificate? They need a secure
+37. Do passkeys work with the server's own certificate? They need a secure
     page and a domain name in the browser. The owner does not want this
     worked out now. [repository]
-39. What does the renderer cost in time against plain React? This is
+38. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -410,7 +425,7 @@ detail.
 
 ### The glass
 
-40. Can the launcher find out how bright the windows behind it are? This
+39. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -424,7 +439,7 @@ detail.
 
 ### Motion and sound
 
-41. How does a sheet close: which duration and which easing? The approved
+40. How does a sheet close: which duration and which easing? The approved
     sheet page says it shrinks back into what opened it, and with reduced
     motion only fades, but gives no duration or easing for closing. The
     motion page lists Slow (420 ms) for a sheet and says sheets end with
@@ -436,7 +451,7 @@ detail.
 
 ### Tokens and components
 
-42. Should a bar over text be more solid where glass cannot be blurred?
+41. Should a bar over text be more solid where glass cannot be blurred?
     Drawn: the usual flat glass, through which the settings under the bar
     show faintly. Note: the tab bar page says without blur the bar is
     "flat, almost solid glass", but its style sets a solid ground. Built
@@ -449,7 +464,7 @@ detail.
 
 ### The clients
 
-43. How does a person reach the settings of the voice page, which has no
+42. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
 
 ### The mockups
