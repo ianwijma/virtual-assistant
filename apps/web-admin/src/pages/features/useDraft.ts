@@ -15,6 +15,8 @@ export type DraftState<T> = {
   problem: string;
   /** Resolves with true when the server stored the draft. */
   save: () => Promise<boolean>;
+  /** `save`, or the save that already runs. True when stored and no change is left. */
+  saveToLeave: () => Promise<boolean>;
   discard: () => void;
   /**
    * Applies a change that was already made on the server (an action that acts
@@ -99,6 +101,7 @@ export type DraftSnapshot<T> = Omit<
   DraftState<T>,
   | "setDraft"
   | "save"
+  | "saveToLeave"
   | "discard"
   | "applyToBoth"
   | "showProblem"
@@ -134,7 +137,10 @@ export function createDraftController<T extends object>(
     for (const listener of listeners) listener();
   };
 
-  return {
+  // The save that was started last.
+  let running = Promise.resolve(false);
+
+  const controller = {
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -157,6 +163,10 @@ export function createDraftController<T extends object>(
       const sent = snapshot.draft;
       if (sent === undefined || snapshot.saving) return false;
       const sentSnapshot = JSON.stringify(sent);
+      let settle: (stored: boolean) => void = () => {};
+      running = new Promise((resolve) => {
+        settle = resolve;
+      });
       set({ saving: true, problem: "" });
       try {
         const stored = await save(sent);
@@ -169,6 +179,7 @@ export function createDraftController<T extends object>(
           draft: untouched ? structuredClone(stored) : snapshot.draft,
           saving: false,
         });
+        settle(true);
         return true;
       } catch (error) {
         const untouched =
@@ -186,8 +197,13 @@ export function createDraftController<T extends object>(
           problem: wordsOf(error),
           saving: false,
         });
+        settle(false);
         return false;
       }
+    },
+    async saveToLeave(): Promise<boolean> {
+      const stored = await (snapshot.saving ? running : controller.save());
+      return stored && snapshot.changeCount === 0;
     },
     discard(): void {
       if (snapshot.saved !== undefined) {
@@ -211,6 +227,7 @@ export function createDraftController<T extends object>(
       set({ problem: "" });
     },
   };
+  return controller;
 }
 
 /**
@@ -246,6 +263,7 @@ export function useDraft<T extends object>(
     ...snapshot,
     setDraft: controller.setDraft,
     save: controller.save,
+    saveToLeave: controller.saveToLeave,
     discard: controller.discard,
     applyToBoth: controller.applyToBoth,
     showProblem: controller.showProblem,

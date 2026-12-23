@@ -2,13 +2,16 @@
 
 import type { Bridge } from "@heem/bridge";
 import { ReducedMotionProvider } from "@heem/ui";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { Frame } from "./Frame";
 
-// Whether the fake server refuses the next save of a person's routing.
-const server = vi.hoisted(() => ({ refuses: false }));
+// How the fake server answers a save of a person's routing: when, and how.
+const server = vi.hoisted(() => ({
+  refuses: false,
+  reply: Promise.resolve(),
+}));
 
 vi.mock("../pages/features", async (importOriginal) => {
   const real = await importOriginal<typeof import("../pages/features")>();
@@ -17,10 +20,11 @@ vi.mock("../pages/features", async (importOriginal) => {
     createFakeFeaturesInterface: () => {
       const features = real.createFakeFeaturesInterface();
       const save = features.saveRouting.bind(features);
-      features.saveRouting = (email, routing) =>
-        server.refuses
-          ? Promise.reject(new Error("The server said no."))
-          : save(email, routing);
+      features.saveRouting = async (email, routing) => {
+        await server.reply;
+        if (server.refuses) throw new Error("The server said no.");
+        return save(email, routing);
+      };
       return features;
     },
   };
@@ -60,6 +64,17 @@ const pressOnSheet = (name: string) =>
   userEvent.click(
     screen.getAllByRole("button", { name }).at(-1) as HTMLElement,
   );
+
+const heading = () => screen.getByRole("heading", { level: 2 }).textContent;
+
+/** Holds the server's answers back until the returned function is called. */
+function holdReply() {
+  let release = () => {};
+  server.reply = new Promise((resolve) => {
+    release = resolve;
+  });
+  return () => act(async () => release());
+}
 
 async function changedNotifications() {
   render(
@@ -104,4 +119,33 @@ test("a failed Save stays, a good Save goes on", async () => {
       "Timers",
     ),
   );
+});
+
+test("an edit undone while the Save is pending stays", async () => {
+  server.refuses = false;
+  const reply = holdReply();
+  await changedNotifications();
+  await press(/^Timers/);
+  await pressOnSheet("Save");
+  await userEvent.click(
+    screen
+      .getAllByRole("button", { name: "Remove the rule for Everything" })
+      .at(-1) as HTMLElement,
+  );
+  // Nothing goes on before the server has replied.
+  expect(heading()).toBe("Notifications");
+  await reply();
+  expect(heading()).toBe("Notifications");
+});
+
+test("the sheet's Save waits for a save that already runs", async () => {
+  server.refuses = false;
+  const reply = holdReply();
+  await changedNotifications();
+  await press("Save");
+  await press(/^Timers/);
+  await pressOnSheet("Save");
+  expect(heading()).toBe("Notifications");
+  await reply();
+  expect(heading()).toBe("Timers");
 });

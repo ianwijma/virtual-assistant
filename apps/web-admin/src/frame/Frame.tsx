@@ -353,6 +353,21 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     }
   }, [people, opened.personId, setChosen]);
 
+  // Only a signed-in browser of the real server has a device to remove.
+  const signOutControl =
+    onServer && opened.device !== undefined
+      ? () => {
+          setSigningOut(true);
+          setSignOutProblem("");
+          signOut(bridge, opened.device as string).then(
+            () => window.location.reload(),
+            (error: Error) => {
+              setSigningOut(false);
+              setSignOutProblem(error.message);
+            },
+          );
+        }
+      : undefined;
   const signOutBanner = signOutProblem ? (
     <Banner kind="error">{signOutProblem}</Banner>
   ) : null;
@@ -375,6 +390,8 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const featurePage = SHOWN_PAGES.find((page) => page.title === destination);
   // The open features page's draft, as it last reported it.
   const featureDraft = useRef<DraftActions | null>(null);
+  // Where to go once a features page's save has succeeded.
+  const featureWaiting = useRef<{ go: () => void } | null>(null);
   // Leaving the assistant page with changes asks first: Save, Discard or Stay.
   // The same holds for Speech, AI providers and the features pages.
   const leave = (go: () => void) => {
@@ -384,28 +401,12 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       destination === "AI providers" ||
       featurePage !== undefined;
     // A newer way out replaces one that still waits for its save.
-    setAfterSave(null);
+    featureWaiting.current = null;
     if (hasSave && pageChanged) setAsking({ go });
     else go();
   };
-  // Only a signed-in browser of the real server has a device to remove.
-  const signOutControl =
-    onServer && opened.device !== undefined
-      ? () =>
-          leave(() => {
-            setSigningOut(true);
-            setSignOutProblem("");
-            signOut(bridge, opened.device as string).then(
-              () => window.location.reload(),
-              (error: Error) => {
-                setSigningOut(false);
-                setSignOutProblem(error.message);
-              },
-            );
-          })
-      : undefined;
-  // Speech, AI providers and the features pages report no "saved": their page
-  // is clean again when the Save pressed on the leave sheet has finished.
+  // Speech and AI providers report no "saved": their page is clean again when
+  // the Save pressed on the leave sheet has finished.
   useEffect(() => {
     if (afterSave && !pageChanged && destination !== "Assistants") {
       afterSave.go();
@@ -780,14 +781,18 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
                   : (featurePage?.title ?? "This assistant"),
             ]}
             onSave={() => {
-              setAfterSave(asking);
               setAsking(null);
               if (featurePage) {
-                // A failed save stays here: the page's banner says why.
-                void featureDraft.current?.save().then((saved) => {
-                  if (!saved) setAfterSave(null);
+                // Only the save's result goes on. When it failed, or an edit
+                // is left, the page stays.
+                featureWaiting.current = asking;
+                void featureDraft.current?.saveToLeave().then((clean) => {
+                  if (clean && featureWaiting.current === asking) asking.go();
                 });
-              } else setSaveRequest((now) => now + 1);
+              } else {
+                setAfterSave(asking);
+                setSaveRequest((now) => now + 1);
+              }
             }}
             onDiscard={() => {
               // The page may stay mounted (a phone's Back), so drop the draft.

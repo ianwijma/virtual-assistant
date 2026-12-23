@@ -9,7 +9,7 @@ export type ViewProps<T> = {
 };
 
 /** How a frame saves or drops the draft it was told about. */
-export type DraftActions = Pick<DraftState<object>, "save" | "discard">;
+export type DraftActions = Pick<DraftState<object>, "saveToLeave" | "discard">;
 
 /** The props every features page takes. */
 export type PageProps<Features> = {
@@ -88,8 +88,9 @@ export function FeaturePage<T extends object>({
     state;
   const report = useRef(onUnsavedChanges);
   report.current = onUnsavedChanges;
-  const actions = useRef({ save, discard });
-  actions.current = { save, discard };
+  const { saveToLeave } = state;
+  const actions = useRef({ saveToLeave, discard });
+  actions.current = { saveToLeave, discard };
   useEffect(() => {
     report.current?.(changeCount, actions.current);
   }, [changeCount]);
