@@ -164,15 +164,6 @@ the owner.
     Message-ID, through a `mid:` link; when the handler is a browser, the
     message is opened in Gmail by a search on its Message-ID. When nothing can open it, one
     line says so. (from decision 2050) [email]
-11. When is the small playing row outside Chat shown (decision 2057)?
-    Reading: the row appears when music plays, stays while it is paused
-    so that it can go on, and leaves when the last track has ended or the
-    player is closed. (from decision 2057) [components], [a2ui]
-12. How does the small playing row go away while the music is paused? A
-    player of a self-hosted source has no way to be closed.
-    Suggested answer: by itself, 10 minutes after the pause. The card in
-    Chat stays and can play again. (from the review of the build)
-    [components], [a2ui]
 
 ## 1. Now
 

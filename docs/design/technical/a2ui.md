@@ -374,9 +374,9 @@ first release. Each has a spoken form.
 - **Outside Chat a small playing row stands for the player** of a
   self-hosted source. It is built in the package Cards an assistant
   composes. See [media player](../visual/components.md#media-player).
-- Reading: the row appears when music plays, stays while it is paused so
-  that it can go on, and leaves when the last track has ended or the
-  player is closed.
+- **The row appears when music plays** and stays while it is paused, so
+  that it can go on. It leaves when the last track has ended, and 10
+  minutes after a pause. The card in Chat stays and can play again.
 - **The media player's music comes from self-hosted media servers and
   YouTube** (decisions 1207, 1208 and 1522 to 1526). The player's front
   end is built in the package Cards an assistant composes. The backend
@@ -480,7 +480,3 @@ first release. Each has a spoken form.
   player card and the email card stay allowed: an assistant gives them
   only an id, never an address. For a YouTube item, Heem itself makes the
   address of YouTube's player from the video's id.
-- When is the small playing row outside Chat shown (decision 2057)?
-  Reading: the row appears when music plays, stays while it is paused so
-  that it can go on, and leaves when the last track has ended or the
-  player is closed.

@@ -1053,9 +1053,9 @@ This is "A", the picture on top, on
   the player card in Chat.** It does not open the sheet there.
 - **The playing row is only for a self-hosted source,** since YouTube
   stops when the person leaves Chat.
-- Reading: the row appears when music plays, stays while it is paused so
-  that it can go on, and leaves when the last track has ended or the
-  player is closed.
+- **The row appears when music plays** and stays while it is paused, so
+  that it can go on. It leaves when the last track has ended, and 10
+  minutes after a pause. The card in Chat stays and can play again.
 
 ## The core components
 
