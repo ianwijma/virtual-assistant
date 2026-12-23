@@ -55,6 +55,36 @@ function component(
   };
 }
 
+// Written out, not bound: the app starts the music from the card as it arrives.
+// The tool `media.find` returns its items in exactly this shape
+// (crates/modules/src/media/mod.rs).
+function playerItems() {
+  return z
+    .array(
+      spec(
+        z.object({
+          source_id: z.string().describe("The media source it comes from."),
+          item_id: z.string().describe("The item's id in that source."),
+          title: z.string().describe("The title."),
+          media_kind: z
+            .enum(["audio", "video"])
+            .describe("Whether it is music or a video."),
+          artist_name: z
+            .string()
+            .describe("The artist, or the channel of a video.")
+            .optional(),
+          duration_seconds: z
+            .number()
+            .describe("How long it plays, in seconds.")
+            .optional(),
+        }),
+        { closure: "additionalProperties" },
+      ),
+    )
+    .min(1)
+    .describe("The tracks or videos, played one after another.");
+}
+
 const chosen = "The value of the chosen option. Bind it to the data model.";
 
 /** Our components: the base ones A2UI's basic catalogue lacks. */
@@ -85,6 +115,11 @@ export const cardComponents: ComponentApi[] = [
     options: options(),
     value: text(chosen),
   }),
+  component(
+    "MediaPlayer",
+    "Plays music or a video, and starts by itself. Give it the items that media.find returned, unchanged and in their order. For one video, give one item.",
+    { items: playerItems() },
+  ),
 ];
 
 const cardsCatalog = new Catalog(cardsCatalogId, "1.0", cardComponents, []);

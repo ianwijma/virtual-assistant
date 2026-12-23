@@ -32,6 +32,7 @@ import {
   ToggleView,
 } from "./BaseInputs";
 import { drawn, type ViewProps } from "./drawing";
+import { MediaPlayerView } from "./MediaPlayer";
 import { AudioPlayerView, ImageView, VideoView } from "./media";
 import { basicComponentApis, cardComponents, cardsCatalogId } from "./schemas";
 import { IconView, TextView } from "./textAndIcons";
@@ -67,6 +68,7 @@ const cardViews: Record<string, AnyView> = {
   Toggle: ToggleView,
   Segmented: SegmentedView,
   RadioChoices: RadioChoicesView,
+  MediaPlayer: MediaPlayerView,
 };
 
 function drawAll(

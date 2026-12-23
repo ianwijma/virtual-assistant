@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useContext } from "react";
+import type { MediaPlayback } from "./playback";
 
 /**
  * What an app gives the cards an assistant composes: the data they show and
@@ -11,6 +12,8 @@ export type CardHostParts = {
    * an `http` or `https` address.
    */
   openUrl?: (address: string) => void;
+  /** The one playback of the app, which the media player cards share. */
+  playback?: MediaPlayback;
 };
 
 const CardHostContext = createContext<CardHostParts>({});

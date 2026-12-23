@@ -175,6 +175,64 @@
         "options",
         "value"
       ]
+    },
+    "MediaPlayer": {
+      "type": "object",
+      "description": "Plays music or a video, and starts by itself. Give it the items that media.find returned, unchanged and in their order. For one video, give one item.",
+      "properties": {
+        "component": {
+          "const": "MediaPlayer"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source_id": {
+                "type": "string",
+                "description": "The media source it comes from."
+              },
+              "item_id": {
+                "type": "string",
+                "description": "The item's id in that source."
+              },
+              "title": {
+                "type": "string",
+                "description": "The title."
+              },
+              "media_kind": {
+                "type": "string",
+                "enum": [
+                  "audio",
+                  "video"
+                ],
+                "description": "Whether it is music or a video."
+              },
+              "artist_name": {
+                "type": "string",
+                "description": "The artist, or the channel of a video."
+              },
+              "duration_seconds": {
+                "type": "number",
+                "description": "How long it plays, in seconds."
+              }
+            },
+            "required": [
+              "source_id",
+              "item_id",
+              "title",
+              "media_kind"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "description": "The tracks or videos, played one after another."
+        }
+      },
+      "required": [
+        "component",
+        "items"
+      ]
     }
   },
   "$defs": {
@@ -194,6 +252,9 @@
         },
         {
           "$ref": "#/components/RadioChoices"
+        },
+        {
+          "$ref": "#/components/MediaPlayer"
         }
       ],
       "discriminator": {

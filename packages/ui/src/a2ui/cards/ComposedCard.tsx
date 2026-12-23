@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../core/button/Button";
 import { NoteError } from "../../core/label/Label";
+import { cx } from "../../core/shared/hooks";
 import { Surface } from "../../core/surface/Surface";
 import { type A2uiMessage, A2uiScreen } from "../A2uiScreen";
 import { useCardHost } from "./CardHost";
@@ -46,6 +47,21 @@ function enteredPlacesOf(messages: readonly A2uiMessage[]): Set<string> {
   const known = enteredPlaces.get(messages) ?? new Set<string>();
   enteredPlaces.set(messages, known);
   return known;
+}
+
+/** The ready-made cards that are drawn as a row. */
+const rowComponents = new Set(["MediaPlayer"]);
+
+/** The kind of the component a card is made of. */
+function rootKindOf(messages: readonly A2uiMessage[]): string {
+  for (const { createSurface } of messages) {
+    const parts = (createSurface as { components?: unknown } | undefined)
+      ?.components;
+    if (!Array.isArray(parts)) continue;
+    const root = parts.find((part) => part?.id === "root");
+    if (root) return String(root.component);
+  }
+  return "";
 }
 
 // The thread may lie on the backdrop, where a coloured word needs a solid ground.
@@ -123,6 +139,9 @@ export function ComposedCard({
       </NoteError>
     );
   }
+  // A card that is one ready-made row has the ground of that row, not two.
+  const isRow = rowComponents.has(rootKindOf(messages));
+  const Ground = isRow ? "div" : Surface;
   return (
     // biome-ignore lint/a11y/useSemanticElements: a card is a group, not a set of form fields
     <div
@@ -134,7 +153,10 @@ export function ComposedCard({
       // As wide as a card's sheet, and never wider than its place.
       className="flex w-[calc(var(--s-16)*6)] max-w-full flex-col gap-2 outline-none"
     >
-      <Surface inert={locked} className="flex min-w-[0] flex-col p-4 text-text">
+      <Ground
+        inert={locked}
+        className={cx("flex min-w-[0] flex-col text-text", !isRow && "p-4")}
+      >
         <CardAroundContext.Provider value={around}>
           <A2uiScreen
             layout={messages}
@@ -147,7 +169,7 @@ export function ComposedCard({
             onLayoutError={() => setUndrawable(true)}
           />
         </CardAroundContext.Provider>
-      </Surface>
+      </Ground>
       <span role="status" className="sr-only">
         {state === "answered" ? "Answered" : ""}
       </span>

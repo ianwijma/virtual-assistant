@@ -11,8 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
-import { Sheet, SheetLayer } from "../../composed/frames/sheet/Sheet";
+import { Sheet } from "../../composed/frames/sheet/Sheet";
 import { ChoiceChip } from "../../core/chip/Chip";
 import { Divider } from "../../core/label/Label";
 import { cx } from "../../core/shared/hooks";
@@ -27,6 +26,7 @@ import {
   type ViewProps,
   writtenProperty,
 } from "./drawing";
+import { OverWindow } from "./OverWindow";
 
 type ChildReference = string | { id: string; basePath?: string };
 
@@ -277,25 +277,20 @@ export function ModalView({
           {trigger}
         </button>
       )}
-      {sheet
-        ? createPortal(
-            <div className="pointer-events-none fixed inset-[0px] z-50">
-              <SheetLayer
-                // A card that waits or was answered closes what it opened.
-                open={open && !locked}
-                onDismiss={() => setOpen(false)}
-                className="pointer-events-auto"
-              >
-                <Sheet label={sheet.name} onClose={() => setOpen(false)}>
-                  <div className="flex min-w-[0] flex-col pt-[calc(var(--control-h-sm)-var(--s-2))]">
-                    {props.content ? buildChild(props.content) : null}
-                  </div>
-                </Sheet>
-              </SheetLayer>
-            </div>,
-            sheet.host,
-          )
-        : null}
+      {sheet ? (
+        <OverWindow
+          host={sheet.host}
+          // A card that waits or was answered closes what it opened.
+          open={open && !locked}
+          onDismiss={() => setOpen(false)}
+        >
+          <Sheet label={sheet.name} onClose={() => setOpen(false)}>
+            <div className="flex min-w-[0] flex-col pt-[calc(var(--control-h-sm)-var(--s-2))]">
+              {props.content ? buildChild(props.content) : null}
+            </div>
+          </Sheet>
+        </OverWindow>
+      ) : null}
     </div>
   );
 }

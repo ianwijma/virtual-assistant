@@ -1,0 +1,426 @@
+import type { Bridge, MediaPlayReady } from "@heem/bridge";
+import type {
+  MediaPlayback,
+  MediaPlayerCard,
+  PlayerState,
+  YoutubeMessage,
+} from "@heem/ui";
+
+/** Where the page loads media from: the app's own relay on this device. */
+export type MediaRelay = {
+  /** The start of the addresses of streams and covers. It holds a key. */
+  mediaAddress: () => Promise<string>;
+  /** The start of the address of the page with YouTube's player. */
+  youtubeAddress: () => Promise<string>;
+};
+
+export type PlaybackParts = {
+  bridge: Bridge;
+  relay: MediaRelay;
+  /** The one sound element. A test gives its own. */
+  createAudio?: () => HTMLAudioElement;
+};
+
+/** How long the server may take to say how an item is played. */
+const replyWaitMs = 15_000;
+/** How long YouTube's player may take to say anything. */
+const youtubeWaitMs = 15_000;
+/** A stream that ends this long before its end was cut off. */
+const cutOffSeconds = 5;
+/** After playing this long, a new token may be asked for again. */
+const settledSeconds = 5;
+
+// The server's addresses for a stream and a cover. Nothing else is loaded.
+const streamPath = /^\/media\/stream\/[0-9a-f]{64}$/;
+const coverPath = /^\/media\/cover\/[0-9a-f]{64}$/;
+const youtubeVideoId = /^[A-Za-z0-9_-]{11}$/;
+
+/** The player that has the sound, or YouTube's frame, now. */
+type Running = {
+  player: MediaPlayerCard;
+  /** The person wants it to play: false once paused. */
+  wantsPlay: boolean;
+  /** The sound element plays this player's item. */
+  hasSound: boolean;
+  /** Its stream no longer works: playing asks for a new one. */
+  streamLost: boolean;
+  /** Where it went on after the last new token. Nothing: none was asked. */
+  renewedAt?: number;
+  youtubeTimer?: ReturnType<typeof setTimeout>;
+};
+
+/**
+ * The one playback of the app. It owns the one sound element, so one player
+ * sounds at a time and music goes on when its card is no longer on the screen.
+ * No address is ever logged: it holds the relay's key and a play token.
+ */
+export function createPlayback({
+  bridge,
+  relay,
+  createAudio = () => new Audio(),
+}: PlaybackParts): MediaPlayback & { stop: () => void } {
+  const states = new Map<string, PlayerState>();
+  const appeared = new Set<string>();
+  const onScreen = new Map<string, number>();
+  const listeners = new Set<() => void>();
+  let running: Running | undefined;
+  let volume = 1;
+  // Counts the loads, so an answer to an earlier one is ignored.
+  let loads = 0;
+  let audio: HTMLAudioElement | undefined;
+
+  const change = (playerId: string, changed: Partial<PlayerState>) => {
+    const state = states.get(playerId);
+    if (!state) return;
+    states.set(playerId, { ...state, ...changed });
+    for (const listener of listeners) listener();
+  };
+
+  const runs = (playerId: string) => running?.player.playerId === playerId;
+
+  /** The player whose sound the element has, for the element's events. */
+  const sounding = () => (running?.hasSound ? running : undefined);
+
+  const silence = () => {
+    if (!audio) return;
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+  };
+
+  /** The running player stops where it is, and keeps its place. */
+  const letGo = () => {
+    if (!running) return;
+    const { playerId } = running.player;
+    clearTimeout(running.youtubeTimer);
+    const state = states.get(playerId);
+    running = undefined;
+    loads += 1;
+    silence();
+    change(playerId, {
+      youtubeFrameAddress: undefined,
+      status: state?.status === "unplayable" ? "unplayable" : "paused",
+    });
+  };
+
+  const cannotPlay = (own: Running) => {
+    own.wantsPlay = false;
+    own.hasSound = false;
+    clearTimeout(own.youtubeTimer);
+    silence();
+    change(own.player.playerId, {
+      status: "unplayable",
+      youtubeFrameAddress: undefined,
+    });
+  };
+
+  const startSound = (own: Running, element: HTMLAudioElement) => {
+    element.play().catch((error: unknown) => {
+      // The webview wants a press first: the play button waits for it. Any
+      // other failure comes as the element's own `error`.
+      if (
+        running === own &&
+        error instanceof DOMException &&
+        error.name === "NotAllowedError"
+      ) {
+        own.wantsPlay = false;
+        change(own.player.playerId, { status: "paused" });
+      }
+    });
+  };
+
+  /** Asks how the item is played. Nothing: no answer came. */
+  const askToPlay = async (
+    source_id: string,
+    item_id: string,
+  ): Promise<MediaPlayReady | "refused" | undefined> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const reply = await Promise.race([
+        bridge.request("media.play", { source_id, item_id }),
+        new Promise<undefined>((resolve) => {
+          timer = setTimeout(() => resolve(undefined), replyWaitMs);
+        }),
+      ]);
+      if (!reply) return undefined;
+      return reply.type === "media.play_ready"
+        ? (reply.body as MediaPlayReady)
+        : "refused";
+    } catch {
+      return undefined;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const load = async (
+    player: MediaPlayerCard,
+    itemIndex: number,
+    startAt: number,
+    renewedAt?: number,
+  ) => {
+    const item = player.items[itemIndex];
+    if (!item) return;
+    const { playerId } = player;
+    // One player at a time: the one before stops.
+    if (!runs(playerId)) letGo();
+    clearTimeout(running?.youtubeTimer);
+    const own: Running = {
+      player,
+      wantsPlay: true,
+      hasSound: false,
+      streamLost: false,
+      renewedAt,
+    };
+    running = own;
+    loads += 1;
+    const load = loads;
+    silence();
+    const before = states.get(playerId);
+    states.set(playerId, {
+      itemIndex,
+      status: "waiting",
+      positionSeconds: startAt,
+      durationSeconds: item.duration_seconds,
+      coverAddress:
+        before?.itemIndex === itemIndex ? before.coverAddress : undefined,
+      isYoutube: item.media_kind === "video",
+    });
+    change(playerId, {});
+
+    const ready = await askToPlay(item.source_id, item.item_id);
+    if (load !== loads) return;
+    if (ready === "refused") return cannotPlay(own);
+    if (!ready) {
+      // Home did not answer. That says nothing of the item: play tries again.
+      own.wantsPlay = false;
+      own.streamLost = true;
+      change(playerId, { status: "paused" });
+      return;
+    }
+    if (ready.playback.type === "youtube") {
+      await showYoutube(own, load, ready.playback.video_id);
+      return;
+    }
+    const { stream_url } = ready.playback;
+    const base = await relay.mediaAddress().catch(() => undefined);
+    if (load !== loads) return;
+    if (!base || !streamPath.test(stream_url)) return cannotPlay(own);
+    const cover = ready.cover_url;
+    change(playerId, {
+      isYoutube: false,
+      coverAddress:
+        cover && coverPath.test(cover) ? `${base}${cover}` : undefined,
+    });
+    const element = audio ?? hear(createAudio());
+    audio = element;
+    element.volume = volume;
+    element.src = `${base}${stream_url}`;
+    own.hasSound = true;
+    if (startAt > 0) {
+      element.addEventListener(
+        "loadedmetadata",
+        () => {
+          if (load === loads) element.currentTime = startAt;
+        },
+        { once: true },
+      );
+    }
+    if (own.wantsPlay) startSound(own, element);
+    else change(playerId, { status: "paused" });
+  };
+
+  const showYoutube = async (own: Running, load: number, videoId: string) => {
+    const { playerId } = own.player;
+    const base = await relay.youtubeAddress().catch(() => undefined);
+    if (load !== loads) return;
+    if (!base || !youtubeVideoId.test(videoId)) return cannotPlay(own);
+    change(playerId, { isYoutube: true });
+    // Its terms: a person sees the video the whole time.
+    if (!onScreen.has(playerId)) return letGo();
+    own.youtubeTimer = setTimeout(() => {
+      if (running === own) cannotPlay(own);
+    }, youtubeWaitMs);
+    change(playerId, { youtubeFrameAddress: `${base}/youtube/${videoId}` });
+  };
+
+  /**
+   * The stream broke. Its token may have ended, so a new one is asked for,
+   * once, and it goes on from the same place.
+   */
+  const streamBroke = (own: Running) => {
+    const { playerId } = own.player;
+    const state = states.get(playerId);
+    if (!state) return;
+    if (!own.wantsPlay) {
+      own.streamLost = true;
+      own.hasSound = false;
+      change(playerId, { status: "paused" });
+    } else if (own.renewedAt !== undefined) {
+      cannotPlay(own);
+    } else {
+      void load(
+        own.player,
+        state.itemIndex,
+        state.positionSeconds,
+        state.positionSeconds,
+      );
+    }
+  };
+
+  /** Follows the sound element. Every event is about the running player. */
+  const hear = (element: HTMLAudioElement): HTMLAudioElement => {
+    const on = (event: string, act: (own: Running, id: string) => void) =>
+      element.addEventListener(event, () => {
+        const own = sounding();
+        if (own) act(own, own.player.playerId);
+      });
+    on("durationchange", (_, id) => {
+      if (Number.isFinite(element.duration)) {
+        change(id, { durationSeconds: element.duration });
+      }
+    });
+    on("timeupdate", (own, id) => {
+      const state = states.get(id);
+      if (!state || element.seeking || element.ended) return;
+      const position = element.currentTime;
+      if (
+        own.renewedAt !== undefined &&
+        position > own.renewedAt + settledSeconds
+      ) {
+        own.renewedAt = undefined;
+      }
+      // The words change once a second, and so does what is drawn.
+      if (Math.floor(position) !== Math.floor(state.positionSeconds)) {
+        change(id, { positionSeconds: position });
+      }
+    });
+    on("playing", (own, id) => {
+      own.wantsPlay = true;
+      if (!element.seeking) change(id, { status: "playing" });
+    });
+    on("waiting", (_, id) => change(id, { status: "waiting" }));
+    on("seeking", (_, id) => change(id, { status: "waiting" }));
+    on("seeked", (own, id) => {
+      if (!own.wantsPlay) change(id, { status: "paused" });
+      else if (element.readyState >= 3) change(id, { status: "playing" });
+      // Else it waits for more sound, and `playing` ends that.
+    });
+    // Also a pause from outside, such as a key of the keyboard.
+    on("pause", (own, id) => {
+      if (element.ended || element.error) return;
+      own.wantsPlay = false;
+      if (!element.seeking) change(id, { status: "paused" });
+    });
+    on("error", (own) => streamBroke(own));
+    on("ended", (own, id) => {
+      const state = states.get(id);
+      if (!state) return;
+      const length = state.durationSeconds;
+      if (
+        length !== undefined &&
+        element.currentTime < length - cutOffSeconds
+      ) {
+        streamBroke(own);
+        return;
+      }
+      if (state.itemIndex + 1 < own.player.items.length) {
+        void load(own.player, state.itemIndex + 1, 0);
+        return;
+      }
+      own.wantsPlay = false;
+      change(id, { status: "paused", positionSeconds: 0 });
+    });
+    return element;
+  };
+
+  const play: MediaPlayback["play"] = (player) => {
+    const { playerId } = player;
+    const state = states.get(playerId);
+    if (state?.status === "unplayable") return;
+    if (running && runs(playerId) && running.hasSound && audio) {
+      running.wantsPlay = true;
+      startSound(running, audio);
+      return;
+    }
+    // YouTube keeps no place of ours: it starts again.
+    const startAt = state?.isYoutube ? 0 : (state?.positionSeconds ?? 0);
+    void load(player, state?.itemIndex ?? 0, startAt);
+  };
+
+  const closeYoutube = (playerId: string) => {
+    if (runs(playerId) && states.get(playerId)?.isYoutube) letGo();
+  };
+
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    stateOf: (playerId) => states.get(playerId),
+    current: () => running?.player,
+    volume: () => volume,
+    setVolume: (next) => {
+      volume = Math.min(1, Math.max(0, next));
+      if (audio) audio.volume = volume;
+      for (const listener of listeners) listener();
+    },
+    appear: (player) => {
+      if (appeared.has(player.playerId)) return;
+      appeared.add(player.playerId);
+      void load(player, 0, 0);
+    },
+    play,
+    pause: (playerId) => {
+      if (!running || !runs(playerId)) return;
+      running.wantsPlay = false;
+      if (running.hasSound) audio?.pause();
+    },
+    playItem: (player, itemIndex) => {
+      if (player.items[itemIndex]) void load(player, itemIndex, 0);
+    },
+    seek: (playerId, positionSeconds) => {
+      const state = states.get(playerId);
+      if (!state || state.isYoutube || state.status === "unplayable") return;
+      const position = Math.min(
+        state.durationSeconds ?? positionSeconds,
+        Math.max(0, positionSeconds),
+      );
+      change(playerId, { positionSeconds: position });
+      // Another seek during the wait takes the place of the first.
+      if (runs(playerId) && sounding() && audio) audio.currentTime = position;
+    },
+    onScreen: (playerId) => {
+      onScreen.set(playerId, (onScreen.get(playerId) ?? 0) + 1);
+      return () => {
+        const left = (onScreen.get(playerId) ?? 1) - 1;
+        if (left > 0) {
+          onScreen.set(playerId, left);
+          return;
+        }
+        onScreen.delete(playerId);
+        closeYoutube(playerId);
+      };
+    },
+    closeYoutube,
+    hearYoutube: (playerId, message: YoutubeMessage) => {
+      if (!running || !runs(playerId)) return;
+      if (!states.get(playerId)?.youtubeFrameAddress) return;
+      if (message.message_kind === "youtube_error") {
+        cannotPlay(running);
+        return;
+      }
+      clearTimeout(running.youtubeTimer);
+      const { player_state } = message;
+      change(playerId, {
+        status:
+          player_state === "playing" || player_state === "waiting"
+            ? player_state
+            : "paused",
+        positionSeconds: message.position_seconds,
+        durationSeconds: message.duration_seconds || undefined,
+      });
+    },
+    stop: letGo,
+  };
+}

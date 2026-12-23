@@ -1,4 +1,4 @@
-import type { Bridge } from "@heem/bridge";
+import type { Bridge, ComposedCard } from "@heem/bridge";
 import {
   AppLayout,
   AssistantScreen,
@@ -22,6 +22,7 @@ import {
   useConversation,
   useListsCopy,
   useNotifications,
+  usePlayback,
   useWidthClass,
 } from "@heem/screens";
 import {
@@ -34,6 +35,7 @@ import {
 } from "@heem/ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { mediaRelay } from "../media/mediaRelay";
 import { useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "./AssistantFigure";
 import { EnrolmentCards } from "./EnrolmentCards";
@@ -87,15 +89,12 @@ function accentOf(value: unknown): SideBarPerson["accent"] {
   return accents.find((accent) => accent === value) ?? "tide";
 }
 
-// What the cards an assistant composes can do in this app. The address may be
-// private, so a failure is told without it.
-const cardHostParts: CardHostParts = {
-  openUrl: (address) => {
-    openUrl(address).catch(() =>
-      console.warn("the page a card points at could not be opened"),
-    );
-  },
-};
+// The address may be private, so a failure is told without it.
+function openCardPage(address: string) {
+  openUrl(address).catch(() =>
+    console.warn("the page a card points at could not be opened"),
+  );
+}
 
 /**
  * The shared screens on the desktop's real bridge: the bar of the four default
@@ -103,9 +102,16 @@ const cardHostParts: CardHostParts = {
  * A call runs with the microphone off.
  */
 export function DesktopScreens(props: DesktopScreensProps) {
+  // Above the screens, so that music goes on whatever screen is open.
+  const { playback, onCard } = usePlayback(props.bridge, mediaRelay);
+  // What the cards an assistant composes can do in this app.
+  const cardHostParts = useMemo<CardHostParts>(
+    () => ({ openUrl: openCardPage, playback }),
+    [playback],
+  );
   return (
     <CardHost parts={cardHostParts}>
-      <Screens {...props} />
+      <Screens {...props} onCard={onCard} />
     </CardHost>
   );
 }
@@ -121,7 +127,8 @@ function Screens({
   links,
   onOpenYourVoice,
   enrolmentApp = "desktop",
-}: DesktopScreensProps) {
+  onCard,
+}: DesktopScreensProps & { onCard: (composed: ComposedCard) => void }) {
   const [openKey, setOpenKey] = useState(startArea);
   useEffect(() => onOpenKeyChange?.(openKey), [openKey, onOpenKeyChange]);
   // The launcher asked for an area.
@@ -170,7 +177,12 @@ function Screens({
   const assistantName = session.assistantName ?? "Assistant";
   const notifications = useNotifications(bridge);
   const copyCode = useCopyCode(bridge, session.signedIn);
-  const conversation = useConversation(bridge, assistantId, session.signedIn);
+  const conversation = useConversation(
+    bridge,
+    assistantId,
+    session.signedIn,
+    onCard,
+  );
   const timerEntries = useTimerEntries(bridge);
   // The id of the `call.start` the server has not yet accepted or refused.
   const startId = useRef<number | undefined>(undefined);
