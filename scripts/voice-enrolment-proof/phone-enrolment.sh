@@ -39,12 +39,17 @@ pic() { # name: the picture of this moment
   adb exec-out screencap -p >"$PICTURES/phone-$1.png"
 }
 
+# The injector's process id is kept in a file: the takes are recorded in a
+# subshell, which may have to start the injector again.
+INJECTOR_PID="$OUT/injector.pid"
+injector_alive() { [ -f "$INJECTOR_PID" ] && kill -0 "$(cat "$INJECTOR_PID")" 2>/dev/null; }
+
 stop_injector() {
-  if [ -n "$INJECTOR" ] && kill -0 "$INJECTOR" 2>/dev/null; then
-    kill -TERM "$INJECTOR" 2>/dev/null || true # a proper end hands the microphone back
-    wait "$INJECTOR" 2>/dev/null || true
+  if injector_alive; then
+    kill -TERM "$(cat "$INJECTOR_PID")" 2>/dev/null || true # a proper end hands the microphone back
+    sleep 2
   fi
-  INJECTOR=""
+  rm -f "$INJECTOR_PID"
 }
 
 # The injector feeds silence from now on and plays a clip whenever $PLAY_CLIP
@@ -52,10 +57,32 @@ stop_injector() {
 # emulator deliver the clips (see the header of emulator-inject-audio.ts).
 start_injector() {
   rm -f "$PLAY_CLIP"
-  (cd "$REPO" && INJECT_FAINT_NOISE=1 bun scripts/emulator-inject-audio.ts "$CLIPS/ew1.wav" "$GRPC_PORT" "$PLAY_CLIP") >"$LOG/microphone.log" 2>&1 &
-  INJECTOR=$!
+  (cd "$REPO" && INJECT_FAINT_NOISE=1 exec bun scripts/emulator-inject-audio.ts "$CLIPS/ew1.wav" "$GRPC_PORT" "$PLAY_CLIP") >>"$LOG/microphone.log" 2>&1 &
+  echo "$!" >"$INJECTOR_PID"
   sleep 3
-  kill -0 "$INJECTOR" 2>/dev/null || { echo "the microphone injector failed: see $LOG/microphone.log" >&2; return 1; }
+  injector_alive || { echo "the microphone injector failed: see $LOG/microphone.log" >&2; return 1; }
+}
+# The emulator sometimes ends the injector's call: start it again then.
+ensure_injector() {
+  if ! injector_alive; then
+    note_take "the injector had stopped: started again"
+    start_injector || true
+  fi
+}
+
+# Open the page Your voice from the bar: All, Settings, the group Voice, the row.
+open_your_voice() { # [picture of the Voice list]
+  adb shell input keyevent KEYCODE_WAKEUP
+  ensure_app
+  open_all_sheet && tap_tile Settings || return 1
+  wait_for 60 "Settings to load" 'has_text "Settings groups" any' || return 1
+  tap_text Voice any || return 1
+  wait_for 30 "the Voice list" 'has_text "Your voice*" any' || return 1
+  sleep 1
+  if [ -n "${1:-}" ]; then pic "$1"; fi
+  tap_text "Your voice*" any || return 1
+  wait_for 40 "the page Your voice" 'has_text Start any || has_text "Delete my voice*" any' || return 1
+  sleep 1
 }
 
 # The caption of the take the page asks for ("Sentence 2 of 5", "Wake word · 3 of 5"), or nothing.
@@ -93,6 +120,7 @@ record_takes() { # picture prefix; prints the number of takes (the notes go to s
     sleep 2 # the take is armed once the caption shows; give it a moment
     ended=no
     for try in 1 2 3; do
+      ensure_injector
       printf '%s' "$CLIPS/$clip" >"$PLAY_CLIP"
       wait_for 60 "the clip $clip to be played" '[ ! -e "$PLAY_CLIP" ]' || true
       if wait_for 25 "the take of '$caption' to end" '[ "$(caption_now)" != "'"$caption"'" ]'; then
@@ -181,10 +209,8 @@ voice_enrolment() {
   tap_text Record any || true
   wait_for 40 "the page Your voice" 'mentions "what it takes"' || true
   pic 05-your-voice-start
-  adb shell input keyevent 4 # back: the Voice list
-  sleep 2
-  pic 04-settings-voice-group
-  tap_text "Your voice*" any || true
+  clause "the card's Record opens the page Your voice" "$(has_text Start any && echo ok || echo failed)"
+  open_your_voice 04-settings-voice-group || clause "the page Your voice opens from Settings" failed
 
   say "leaving during a recording (decision 1965): each way asks Stop recording? first"
   press Start
@@ -233,17 +259,11 @@ voice_enrolment() {
   adb shell am start -n app.heem.client/.MainActivity
   wait_for 90 "the app to be back" 'has_text All bar' || true
   sleep 3
-  ensure_app
-  if open_all_sheet && tap_tile Settings; then
-    wait_for 60 "Settings to load" 'has_text "Settings groups" any' || true
-    tap_text Voice any || true
-    sleep 2
-    tap_text "Your voice*" any || true
-    wait_for 40 "the page Your voice" 'has_text Start any' || true
-  fi
+  open_your_voice || clause "the page Your voice opens after the restart" failed
 
   say "(d) the recording: five sentences and the wake word, clips fed to the microphone"
   : >"$EVIDENCE/takes.txt"
+  ensure_injector
   press Start
   # The emulator's injected sound sometimes has a gap: a take then ends in the
   # middle of its clip and the rest fills the next take, which the page calls
@@ -292,6 +312,7 @@ voice_enrolment() {
   tap_text Record any || true
   wait_for 40 "the page" 'has_text "Start" any' || true
   pic 15-new-wake-word-page
+  ensure_injector
   press Start
   taken="$(record_takes 16-new-wake-word-take || true)"
   clause "only the new wake word is recorded (5 takes)" "$([ "$taken" = 5 ] && echo ok || echo "failed ($taken takes)")"
