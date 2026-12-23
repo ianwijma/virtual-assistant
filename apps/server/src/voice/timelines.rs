@@ -30,6 +30,24 @@ pub struct VoiceTimelines {
     db: Database,
     clock: Arc<dyn Clock>,
     origin: Option<TimelineOrigin>,
+    screens: Option<Arc<dyn RequestScreens>>,
+}
+
+/// A card an assistant showed in a voice request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RequestScreen {
+    /// The id of the request it was shown in.
+    pub request_id: String,
+    /// How many times the model wrote it before it checked out.
+    pub rounds_needed: u32,
+    /// When it was shown, on the clock that times the request.
+    pub shown_monotonic_ms: u64,
+}
+
+/// Who knows the cards shown in the requests.
+pub trait RequestScreens: Send + Sync {
+    /// The cards shown on a device in one request, taken once.
+    fn take(&self, device: &DeviceId, request_id: &str) -> Vec<RequestScreen>;
 }
 
 /// Where the timelines a handle keeps came from.
@@ -48,7 +66,15 @@ impl VoiceTimelines {
             db,
             clock,
             origin: None,
+            screens: None,
         }
+    }
+
+    /// The same store, keeping a row for each card shown in a request, in the
+    /// save of its timeline. It needs the origin to know the device.
+    pub fn with_screens(mut self, screens: Arc<dyn RequestScreens>) -> Self {
+        self.screens = Some(screens);
+        self
     }
 
     /// The same store, noting the device and person on every timeline it keeps.
@@ -77,6 +103,15 @@ impl VoiceTimelines {
             .as_ref()
             .and_then(|origin| origin.person.as_ref())
             .map(|person| person.0.as_str());
+        let first_ms = timeline.first_monotonic_ms();
+        // By the request's id and not by time: a request can end before what
+        // it showed, when speech fails to start.
+        let shown = match (&self.screens, &self.origin, &timeline.request_id) {
+            (Some(screens), Some(origin), Some(request_id)) => {
+                screens.take(&origin.device, request_id)
+            }
+            _ => Vec::new(),
+        };
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
             transaction.execute(
@@ -99,6 +134,21 @@ impl VoiceTimelines {
                         mark.at_ms as i64
                     ])?;
                 }
+            }
+            for (number, card) in (1i64..).zip(&shown) {
+                transaction.execute(
+                    "INSERT INTO request_timeline_screens \
+                     (request_timeline_id, screen_number, rounds_needed, shown_at_ms) \
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![
+                        id,
+                        number,
+                        card.rounds_needed,
+                        card.shown_monotonic_ms
+                            .saturating_sub(first_ms.unwrap_or_default())
+                            as i64
+                    ],
+                )?;
             }
             transaction.commit()?;
             Ok(id)

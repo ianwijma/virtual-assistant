@@ -103,6 +103,7 @@ impl VoiceAssistant for ScriptedAssistant {
                 language: "en".into(),
             },
             tag_offer: None,
+            request_id: None,
         })
     }
 
