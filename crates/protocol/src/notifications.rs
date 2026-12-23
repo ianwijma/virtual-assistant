@@ -384,6 +384,16 @@ impl Message for NotificationActed {
     const TYPE: &'static str = "notifications.acted";
 }
 
+/// Core to page: an answer to an approval did not go out, as there was no
+/// connection. It is not kept to be sent later. It answers that
+/// `notifications.acted`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct NotificationAnswerNotSent {}
+
+impl Message for NotificationAnswerNotSent {
+    const TYPE: &'static str = "notifications.answer_not_sent";
+}
+
 /// Server to source device: do this on the notification's source.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct SourceActionRequested {

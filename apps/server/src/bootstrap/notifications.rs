@@ -16,7 +16,7 @@ use serde::de::DeserializeOwned;
 
 use crate::connection::Registry;
 use crate::db::Database;
-use crate::identity::phone_in;
+use crate::identity::{desktops_in, phone_in};
 use crate::notifications::{DeviceSender, NotificationService};
 use crate::settings::SqliteSettingStore;
 
@@ -132,6 +132,15 @@ impl Directory for TableDirectory {
             })
     }
 
+    fn desktops_of(&self, person: &PersonId) -> Vec<DeviceId> {
+        self.db
+            .with(|connection| desktops_in(connection, person))
+            .unwrap_or_else(|error| {
+                tracing::error!("cannot read the directory: {error}");
+                Vec::new()
+            })
+    }
+
     fn admins(&self) -> Vec<PersonId> {
         self.strings(
             "SELECT person_id FROM people WHERE role = 'admin' AND removed_at IS NULL",
@@ -168,6 +177,17 @@ impl Directory for TableDirectory {
              WHERE (lower(person_id) = lower(?1) OR email = lower(?1)) AND removed_at IS NULL",
             name_or_id,
         )
+        .or_else(|| {
+            // "Guest" is the guest among the choices of a card, never a member.
+            if name_or_id.eq_ignore_ascii_case("guest") {
+                return None;
+            }
+            self.only_string(
+                "SELECT person_id FROM people \
+                 WHERE lower(person_name) = lower(?1) AND removed_at IS NULL",
+                name_or_id,
+            )
+        })
         .map(PersonId)
     }
 

@@ -45,7 +45,8 @@ export type ListMenuItemsProps = {
   connected: boolean;
   onRename: () => void;
   onTurnInto: () => void;
-  onPin: () => void;
+  /** Left out: no Pin list item (a device whose four are not changed on it). */
+  onPin?: () => void;
   onMakePrivate: () => void;
   onShare: () => void;
   onSend: () => void;
@@ -88,9 +89,11 @@ export function ListMenuItems({
             : "Turn into a note"}
         </MenuItem>
       ) : null}
-      <MenuItem icon={icon(PushPin)} onSelect={onPin}>
-        Pin list
-      </MenuItem>
+      {onPin ? (
+        <MenuItem icon={icon(PushPin)} onSelect={onPin}>
+          Pin list
+        </MenuItem>
+      ) : null}
       {withSend ? (
         <MenuItem
           icon={icon(ArrowUp)}
@@ -169,7 +172,7 @@ export function AnchoredMenu({
     }
     const measure = () => {
       const row = findRef.current?.() ?? null;
-      if (!row || !row.isConnected) return;
+      if (!row?.isConnected) return;
       const rect = row.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) return;
       setShown((now) =>

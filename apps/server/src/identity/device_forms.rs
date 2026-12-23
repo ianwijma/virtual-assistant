@@ -29,6 +29,19 @@ impl Identity {
             Ok(())
         })
     }
+
+    /// The form a device said it has, in the words of `DeviceForm`. None when
+    /// it never said.
+    pub fn device_form(&self, device: &DeviceId) -> Result<Option<String>, PortError> {
+        self.db.with(|c| {
+            c.query_row(
+                "SELECT device_form FROM device_forms WHERE device_id = ?1",
+                [&device.0],
+                |row| row.get(0),
+            )
+            .optional()
+        })
+    }
 }
 
 /// The phone of a person, read on a connection: their personal device that is not revoked and
@@ -48,6 +61,23 @@ pub fn phone_in(c: &rusqlite::Connection, person: &PersonId) -> rusqlite::Result
     )
     .optional()
     .map(|id| id.map(DeviceId))
+}
+
+/// The desktops of a person, read on a connection: their personal devices that are not
+/// revoked and have the form `desktop`, when the person is not removed.
+/// The notification directory uses it.
+pub fn desktops_in(c: &rusqlite::Connection, person: &PersonId) -> rusqlite::Result<Vec<DeviceId>> {
+    let mut statement = c.prepare(
+        "SELECT d.device_id FROM devices d
+         JOIN device_forms f ON f.device_id = d.device_id
+         JOIN people p ON p.person_id = d.person_id
+         WHERE d.person_id = ?1 AND d.device_kind = 'personal'
+           AND p.removed_at IS NULL
+           AND d.revoked_at IS NULL AND f.device_form = 'desktop'
+         ORDER BY d.registered_at, d.rowid",
+    )?;
+    let found = statement.query_map([&person.0], |row| row.get(0).map(DeviceId))?;
+    found.collect()
 }
 
 #[cfg(test)]

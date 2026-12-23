@@ -157,6 +157,9 @@ pub struct NewNotification {
     pub list_ref: Option<ListRef>,
     /// The feedback report it is about.
     pub feedback_report_key: Option<String>,
+    /// A household notification that no rule matches also reaches the admins'
+    /// own desktops, not their phones alone.
+    pub also_to_desktops: bool,
 }
 
 struct Stored {
@@ -584,6 +587,7 @@ impl NotificationHub {
     ) -> (NotificationId, Vec<Outgoing>) {
         self.latest_now = now;
         let arrival_override = new.arrival_override;
+        let also_to_desktops = new.also_to_desktops;
         let origin_device = new
             .forwarded_from
             .as_ref()
@@ -598,7 +602,13 @@ impl NotificationHub {
         if let Some(stored) = self.notifications.get_mut(&id) {
             stored.reached_people.extend(handed_to);
         }
-        let routes = route(&notification, &self.rules, self.directory.as_ref(), at);
+        let routes = route(
+            &notification,
+            &self.rules,
+            self.directory.as_ref(),
+            at,
+            also_to_desktops,
+        );
         let mut out = Vec::new();
         for (device, arrival) in routes {
             // The device it came from already showed it.
@@ -636,6 +646,32 @@ impl NotificationHub {
         (id, out)
     }
 
+    /// Give a device a notification it does not have yet, silently and at
+    /// once, so that it can show it: quiet hours and the rules are not looked
+    /// at. It is the copy the device may see, or nothing. Nothing is kept: it
+    /// does not count as delivered, and a delivery that waits still comes.
+    pub fn show_on_device(&mut self, id: &NotificationId, device: &DeviceId) -> Vec<Outgoing> {
+        let Some(stored) = self.notifications.get(id) else {
+            return Vec::new();
+        };
+        if stored.delivered_to.contains(device) {
+            return Vec::new();
+        }
+        let Some((notification, owner_only)) = self.copy_for(&stored.notification, device) else {
+            return Vec::new();
+        };
+        let delivery_id = DeliveryId((self.next_id)());
+        vec![Outgoing {
+            device: device.clone(),
+            message: OutgoingMessage::Delivered(NotificationDelivered {
+                notification,
+                delivery_id,
+                arrival: Arrival::Silent,
+                owner_only,
+            }),
+        }]
+    }
+
     /// Post a notification a device forwarded from its own applications.
     pub fn forward(
         &mut self,
@@ -666,6 +702,7 @@ impl NotificationHub {
             approval_view: None,
             list_ref: None,
             feedback_report_key: None,
+            also_to_desktops: false,
         };
         self.post(new, now, at)
     }
@@ -1730,7 +1767,7 @@ mod tests {
                 Some(person("ian")),
                 true,
             )
-            .add_device(device("ian-desktop"), "Desktop", Some(person("ian")), false)
+            .add_desktop(device("ian-desktop"), "Desktop", person("ian"))
             .add_device(device("tablet"), "Tablet", None, false)
             .add_device(
                 device("sam-laptop"),
@@ -1773,6 +1810,7 @@ mod tests {
             approval_view: None,
             list_ref: None,
             feedback_report_key: None,
+            also_to_desktops: false,
         }
     }
 
@@ -1822,6 +1860,37 @@ mod tests {
         // A notification that could not be saved is taken back, and posts fresh.
         hub.withdraw(&id);
         assert_eq!(post(&mut hub).len(), 1);
+    }
+
+    #[test]
+    fn a_household_one_that_wants_desktops_reaches_an_admins_too_unless_a_rule_matches() {
+        let mut hub = hub();
+        let monday = at(Weekday::Monday, 12);
+        let devices_of = |out: Vec<Outgoing>| -> Vec<DeviceId> {
+            out.into_iter().map(|sent| sent.device).collect()
+        };
+        let report = |source: &str| {
+            let mut new = new_notification(NotificationOwner::Household, source);
+            new.also_to_desktops = true;
+            new
+        };
+
+        // No rule: the admin's phone and desktop. Never the tablet, never a member.
+        let (_, out) = hub.post(report("Feedback"), Timestamp(1), monday);
+        assert_eq!(
+            devices_of(out),
+            [device("ian-phone"), device("ian-desktop")]
+        );
+        // Another household notification stays on the phone.
+        let plain = new_notification(NotificationOwner::Household, "email");
+        let (_, out) = hub.post(plain, Timestamp(2), monday);
+        assert_eq!(devices_of(out), [device("ian-phone")]);
+        // A rule decides alone.
+        let mut only_tablet = rule(RuleWhat::Everything, &["tablet"], Arrival::Sound);
+        only_tablet.owner = NotificationOwner::Household;
+        hub.set_rules(vec![only_tablet]);
+        let (_, out) = hub.post(report("Feedback"), Timestamp(3), monday);
+        assert_eq!(devices_of(out), [device("tablet")]);
     }
 
     #[test]
@@ -1954,6 +2023,9 @@ mod tests {
         fn phone_of(&self, person: &PersonId) -> Option<DeviceId> {
             self.inner.phone_of(person)
         }
+        fn desktops_of(&self, person: &PersonId) -> Vec<DeviceId> {
+            self.inner.desktops_of(person)
+        }
         fn admins(&self) -> Vec<PersonId> {
             self.inner.admins()
         }
@@ -2077,6 +2149,25 @@ mod tests {
         assert_eq!(out.len(), 1);
         assert!(matches!(out[0].message, OutgoingMessage::Delivered(_)));
         assert!(hub.tick(Timestamp(4), at(Weekday::Tuesday, 9)).is_empty());
+    }
+
+    #[test]
+    fn a_device_that_shows_an_item_gets_it_silently_and_the_delivery_still_comes() {
+        let mut hub = hub();
+        hub.set_device_quiet(device("ian-phone"), quiet_at_night());
+        let mut approval = new_notification(ian(), "assistant");
+        approval.kind = NotificationKind::Approval;
+        let (id, out) = hub.post(approval, Timestamp(1), at(Weekday::Monday, 23));
+        assert!(out.is_empty());
+        let out = hub.show_on_device(&id, &device("ian-phone"));
+        assert!(matches!(
+            &out[..],
+            [Outgoing { message: OutgoingMessage::Delivered(sent), .. }]
+                if sent.arrival == Arrival::Silent
+        ));
+        // Another person's device gets nothing of it.
+        assert!(hub.show_on_device(&id, &device("sam-laptop")).is_empty());
+        assert_eq!(hub.tick(Timestamp(2), at(Weekday::Tuesday, 8)).len(), 1);
     }
 
     #[test]

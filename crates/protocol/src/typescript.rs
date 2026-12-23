@@ -200,6 +200,7 @@ pub fn protocol_ts() -> String {
     o.message::<notifications::NotificationRemoved>();
     o.message::<notifications::NotificationForwarded>();
     o.message::<notifications::NotificationActed>();
+    o.message::<notifications::NotificationAnswerNotSent>();
     o.message::<notifications::SourceActionRequested>();
     // Device control.
     o.plain::<device_control::WindowActionKind>();
@@ -258,6 +259,9 @@ pub fn protocol_ts() -> String {
     o.plain::<feedback::FeedbackKind>();
     o.plain::<admin::FeedbackStatus>();
     o.plain::<admin::ListedReport>();
+    o.plain::<admin::ReportAttachmentKind>();
+    o.plain::<admin::ReportAttachment>();
+    o.plain::<admin::ReportLogUndo>();
     o.plain::<admin::AdminRefusedReason>();
     o.message::<admin::AdminRefused>();
     o.message::<admin::ListAssistants>();
@@ -440,6 +444,7 @@ pub fn protocol_ts() -> String {
     o.plain::<email::EmailWordsPurpose>();
     o.plain::<email::AboutEmail>();
     o.message::<email::EmailTurnBusy>();
+    o.message::<email::EmailSummaryStarted>();
     o.plain::<email::BackgroundModel>();
     o.message::<email::BackgroundModelGet>();
     o.message::<email::BackgroundModelSet>();
@@ -528,6 +533,17 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DevicePersonPhoto>();
     o.message::<device_copy::DeviceFigurePackageRead>();
     o.message::<device_copy::DeviceFigurePackage>();
+    o.message::<device_copy::DeviceWallpaperRead>();
+    o.plain::<device_copy::DeviceWallpaperPictureRef>();
+    o.plain::<device_copy::DeviceWallpaperGallery>();
+    o.message::<device_copy::DeviceWallpaper>();
+    o.message::<device_copy::DeviceWallpaperChanged>();
+    o.message::<device_copy::DeviceWallpaperPictureRead>();
+    o.message::<device_copy::DeviceWallpaperPictureBytes>();
+    o.message::<device_copy::DeviceRoomLightReadingSave>();
+    o.message::<device_copy::DeviceRoomLightReadingsRead>();
+    o.plain::<device_copy::DeviceRoomLightHourlyReading>();
+    o.message::<device_copy::DeviceRoomLightReadings>();
     // Admin logs.
     o.plain::<admin_logs::LogFilter>();
     o.plain::<admin_logs::LogPagePosition>();
