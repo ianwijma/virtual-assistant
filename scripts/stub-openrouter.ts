@@ -24,6 +24,7 @@
 // The server is pointed here with HEEM_TEST_OPENROUTER_URL (debug builds only).
 import { appendFileSync, readFileSync } from "node:fs";
 import { mediaPlayerCard } from "./stub-openrouter-media-card";
+import { otherCard } from "./stub-openrouter-other-cards";
 
 const port = Number(process.env.STUB_PORT ?? 18434);
 const requestsFile = process.env.STUB_REQUESTS_FILE;
@@ -114,6 +115,8 @@ function choose(request: Request): Reply {
     if (results.length === 0) return show(LINK_CARD);
     return { words: `The card was refused: ${results.at(-1)}` };
   }
+  const other = otherCard(said, results);
+  if (other) return "card" in other ? show(other.card) : other;
   const video = /play the test video/i.test(said);
   if (video || /play the test track/i.test(said)) {
     if (shown) return { words: "Playing it." };
@@ -196,6 +199,27 @@ Bun.serve({
           "content-range": `bytes ${start}-${end}/${file.size}`,
         },
       });
+    }
+    // The stand-in for GitHub: it keeps each issue it is sent. The server is
+    // pointed here with HEEM_TEST_GITHUB_URL (debug builds only).
+    if (pathname.startsWith("/repos/")) {
+      const text = await request.text();
+      if (process.env.STUB_ISSUES_FILE)
+        appendFileSync(
+          process.env.STUB_ISSUES_FILE,
+          `${JSON.stringify({ method: request.method, pathname, text })}\n`,
+        );
+      if (request.method !== "POST") return Response.json([]);
+      const issue = JSON.parse(text) as { title: string; body: string };
+      return Response.json(
+        {
+          number: 1,
+          html_url: "http://127.0.0.1/issues/1",
+          state: "open",
+          ...issue,
+        },
+        { status: 201 },
+      );
     }
     // The stand-in for YouTube's search: there is no API key. It finds one
     // public video, the one the media trial used. The server is pointed here

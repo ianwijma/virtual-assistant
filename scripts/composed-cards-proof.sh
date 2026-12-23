@@ -134,11 +134,13 @@ echo "$MUSIC" >"$RUN/music-server.txt.last"
 say "starting the mail sink, the stand-in for OpenRouter and the server"
 start mail-sink bun scripts/proof-mail-sink.ts "$MAIL_PORT" "$RUN/mail"
 start stub-openrouter env STUB_PORT="$STUB_PORT" STUB_REQUESTS_FILE="$REQUESTS" \
+  STUB_ISSUES_FILE="$EVIDENCE/github-requests.jsonl" \
   STUB_TONE_FOLDER_FILE="$RUN/music-server.txt.last" bun scripts/stub-openrouter.ts
 wait_for 20 "the stand-in" grep -q listening "$LOG/stub-openrouter.log"
 start server env TMPDIR="$RUN/tmp" RUST_LOG=info \
   HEEM_TEST_OPENROUTER_URL="http://127.0.0.1:$STUB_PORT/api/v1/" \
   HEEM_TEST_YOUTUBE_URL="http://127.0.0.1:$STUB_PORT/youtube/v3" \
+  HEEM_TEST_GITHUB_URL="http://127.0.0.1:$STUB_PORT" \
   target/debug/heem-server --data-dir "$DATA" --https-port "$HTTPS_PORT" --http-port "$HTTP_PORT"
 SERVER_PID="${PIDS[-1]}" # the drive stops it and starts its own
 wait_for 60 "the server" grep -q "HTTPS on" "$LOG/server.log"
@@ -190,6 +192,8 @@ DRIVER_URL="http://127.0.0.1:$DRIVER_PORT" APP_BINARY="$APP_BINARY" EVIDENCE="$E
   SERVER_DATA="$DATA" SERVER_LOG="$LOG/server.log" SERVER_TMPDIR="$RUN/tmp" \
   HTTP_PORT="$HTTP_PORT" STUB_URL="http://127.0.0.1:$STUB_PORT/api/v1/" \
   HEEM_TEST_YOUTUBE_URL="http://127.0.0.1:$STUB_PORT/youtube/v3" \
+  HEEM_TEST_GITHUB_URL="http://127.0.0.1:$STUB_PORT" \
+  ISSUES_FILE="$EVIDENCE/github-requests.jsonl" \
   APP_FOLDERS="$RUN/app-data $RUN/app-config $RUN/app-cache" SERVER_LOGS="$LOG" \
   bun scripts/composed-cards-drive.ts 2>&1 | tee "$LOG/drive.log" || status=$?
 exit "$status"

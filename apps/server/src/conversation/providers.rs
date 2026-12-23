@@ -34,6 +34,7 @@ const TEST_OPENROUTER_URL_VARIABLE: &str = "HEEM_TEST_OPENROUTER_URL";
 pub(crate) fn check_test_addresses() -> Result<(), String> {
     test_address(TEST_OPENROUTER_URL_VARIABLE)?;
     test_address(crate::media::TEST_YOUTUBE_URL_VARIABLE)?;
+    test_address(crate::feedback::TEST_GITHUB_URL_VARIABLE)?;
     Ok(())
 }
 

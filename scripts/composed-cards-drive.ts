@@ -41,6 +41,7 @@ import {
   writeClauses,
 } from "./composed-cards-drive-tools";
 import { mediaInTheApp } from "./composed-cards-media-steps";
+import { otherCards } from "./composed-cards-other-steps";
 
 const MAIL_DIR = env("MAIL_DIR");
 const EMAIL = env("EMAIL");
@@ -166,12 +167,16 @@ async function walk() {
   // STEPS=player walks only the player's own checks, for a quick answer;
   // STEPS=control compares the player with a bare audio element.
   const only = process.env.STEPS;
-  if (only) {
+  // STEPS=cards walks only the other cards.
+  if (only === "cards") {
+    await otherCards();
+  } else if (only) {
     await click("Chat");
     await mediaInTheApp(only);
   } else {
     await cardsInChat(click);
     await mediaInTheApp();
+    await otherCards();
   }
   await clause(
     "after the whole run the app's window is not scrolled",
