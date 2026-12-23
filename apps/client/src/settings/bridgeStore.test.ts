@@ -80,6 +80,66 @@ it("reads only the settings of this device", async () => {
   );
 });
 
+it("reads the accent as one word, also when it follows the household", async () => {
+  for (const [value, word] of [
+    [{ accent_name: "ember" }, "ember"],
+    [null, "follow_household"],
+  ] as const) {
+    const bridge = bridgeAnswering(() => ({
+      waiting_changes: [],
+      settings: [
+        { owner: thisDevice, setting_key: "accent", value, version: 2 },
+      ],
+    }));
+    const loaded = await bridgeSettingsStore(bridge, thisDevice).load();
+    expect(loaded.find((s) => s.setting_key === "accent")).toEqual({
+      setting_key: "accent",
+      value: word,
+      version: 2,
+    });
+  }
+});
+
+it("saves the accent as an object or null, and reads a stale one", async () => {
+  const sent: unknown[] = [];
+  const bridge = {
+    async request(_type: string, body: { changes: { value: unknown }[] }) {
+      sent.push(body.changes[0].value);
+      return {
+        type: "reply",
+        id: 1,
+        re: 1,
+        body: {
+          results: [
+            {
+              owner: thisDevice,
+              setting_key: "accent",
+              outcome: {
+                type: "stale",
+                current_value: { accent_name: "moss" },
+                current_version: 4,
+              },
+            },
+          ],
+        },
+      };
+    },
+  } as unknown as Bridge;
+  const store = bridgeSettingsStore(bridge, thisDevice);
+
+  const outcome = await store.save([
+    { change: "c1", setting_key: "accent", value: "ember", based_on: 3 },
+  ]);
+  await store.save([
+    { change: "c2", setting_key: "accent", value: "follow_household" },
+  ]);
+
+  expect(sent).toEqual([{ accent_name: "ember" }, null]);
+  expect(outcome.refused).toEqual([
+    { change: "c1", current: "moss", version: 4 },
+  ]);
+});
+
 it("waits for the device before it saves", async () => {
   const sent: unknown[] = [];
   const bridge = {
