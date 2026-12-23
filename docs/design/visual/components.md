@@ -931,6 +931,9 @@ Drawn on [the email card page](components/composed/email-card.html).
 - **The opened sheet leads with the sender,** with the subject as its
   title. This is "C" on
   [the email board](examples/four-cards-email-board.html).
+- **The sender's full address stands on a small quiet line under the
+  name,** as anyone can put any name on an email. It is not cut: when it
+  is too long, the line scrolls.
 - **The plain text is cut after four lines,** with a row "Show more" under
   it, which becomes "Show less". The text is plain text only, see
   [A2UI](../technical/a2ui.md).
