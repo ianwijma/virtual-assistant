@@ -153,8 +153,10 @@ the owner.
    content from outside is in the history the model is given, which is
    normally the rest of the conversation. A new conversation starts
    clean. Finding music in a media source counts as content from outside
-   too. The media player card and the email card carry no address and
-   stay allowed. (from decision 2046) [a2ui]
+   too. The media player card and the email card stay allowed: an
+   assistant gives them only an id, never an address. For a YouTube item,
+   Heem itself makes the address of YouTube's player from the video's id.
+   (from decision 2046) [a2ui]
 10. How does "Open in mail" on the desktop use the default mail opener
     (decision 2050)?
     Reading: the desktop looks up the system's default handler for mail.

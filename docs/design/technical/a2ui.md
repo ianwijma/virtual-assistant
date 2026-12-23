@@ -303,7 +303,9 @@ characters, never as markdown. The server refuses a card with `Image`,
 the history the model is given, which is normally the rest of the
 conversation. A new conversation starts clean. Finding music in a media
 source counts as content from outside too. The media player card and the
-email card carry no address and stay allowed.
+email card stay allowed: an assistant gives them only an id, never an
+address. For a YouTube item, Heem itself makes the address of YouTube's
+player from the video's id.
 
 ## Our catalog
 
@@ -453,7 +455,9 @@ first release. Each has a spoken form.
   from outside is in the history the model is given, which is normally
   the rest of the conversation. A new conversation starts clean. Finding
   music in a media source counts as content from outside too. The media
-  player card and the email card carry no address and stay allowed.
+  player card and the email card stay allowed: an assistant gives them
+  only an id, never an address. For a YouTube item, Heem itself makes the
+  address of YouTube's player from the video's id.
 - When is the small playing row outside Chat shown (decision 2057)?
   Reading: the row appears when music plays, stays while it is paused so
   that it can go on, and leaves when the last track has ended or the
