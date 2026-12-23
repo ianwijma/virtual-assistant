@@ -4,6 +4,7 @@ import {
   type ReactNode,
   useContext,
 } from "react";
+import type { MediaPlayback } from "./playback";
 
 /** The cards that point at a timer or a list of the household. */
 export type HouseholdCardName =
@@ -53,6 +54,10 @@ export type CardHostParts = {
   notificationCard?: ComponentType<NotificationCardHostProps>;
   /** The photos of the household's people by their id, for a picker. */
   usePersonPhotos?: () => Readonly<Record<string, string>>;
+  /** The one playback of the app, which the media player cards share. */
+  playback?: MediaPlayback;
+  /** Another page, such as Settings, stands in front of the cards. */
+  covered?: boolean;
 };
 
 const CardHostContext = createContext<CardHostParts>({});

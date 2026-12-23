@@ -1,4 +1,8 @@
-import type { Bridge, DeviceState } from "@heem/bridge";
+import type {
+  Bridge,
+  ComposedCard as ComposedCardMessage,
+  DeviceState,
+} from "@heem/bridge";
 import {
   type CardValues,
   ComposedCard,
@@ -26,13 +30,16 @@ import { useCardAnswers } from "./useCardAnswers";
  * cards that came with them, what the device is doing and whether it is muted.
  * Memory only: it is sent and forgotten, the kept history comes later from
  * sync. `connected`: a signed-in session is open. Without one an answer cannot
- * go.
+ * go. `onCard`: called for each card as it arrives, also while Chat is closed.
  */
 export function useConversation(
   bridge: Bridge,
   assistantId: string,
   connected = true,
+  onCard?: (composed: ComposedCardMessage) => void,
 ) {
+  const onCardRef = useRef(onCard);
+  onCardRef.current = onCard;
   const [kept, setKept] = useState<AssistantConversation>({
     assistantId,
     lines: [],
@@ -76,15 +83,16 @@ export function useConversation(
       }),
       // A wake phrase can call another assistant: its words show here, and so
       // do its cards.
-      bridge.on("a2ui.card", (composed) =>
+      bridge.on("a2ui.card", (composed) => {
         setKept((current) => {
           const own = conversationOf(current, assistantId);
           return {
             ...own,
             cards: addCard(own.cards, composed, own.lines.length),
           };
-        }),
-      ),
+        });
+        onCardRef.current?.(composed);
+      }),
       bridge.on("voice.state", (message) => {
         setDeviceState(message.state);
         setMuted(message.muted ?? false);
