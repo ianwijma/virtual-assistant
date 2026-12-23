@@ -51,8 +51,18 @@ export type MediaPlayback = {
   subscribe: (listener: () => void) => () => void;
   /** The same object until something changes. Nothing before it first played. */
   stateOf: (playerId: string) => PlayerState | undefined;
-  /** The player that plays or was paused last, for a row outside the card. */
-  current: () => MediaPlayerCard | undefined;
+  /**
+   * The player whose music plays, or is paused so that it can go on. Nothing
+   * before it is first heard, after its last track, for YouTube, and when it
+   * was closed.
+   */
+  musicPlayer: () => MediaPlayerCard | undefined;
+  /** Closes a player: it stops, and keeps its place. */
+  close: (playerId: string) => void;
+  /** Asks the player's card to come into view, once it is drawn. */
+  showCard: (playerId: string | undefined) => void;
+  /** The player whose card is asked for. The card answers with nothing. */
+  cardToShow: () => string | undefined;
   /** From 0 to 1, for every player. */
   volume: () => number;
   setVolume: (volume: number) => void;

@@ -22,7 +22,6 @@ import {
   useConversation,
   useListsCopy,
   useNotifications,
-  usePlayback,
   useWidthClass,
 } from "@heem/screens";
 import {
@@ -30,12 +29,14 @@ import {
   Avatar,
   CardHost,
   type CardHostParts,
+  type MediaPlayback,
+  PlayingRow,
   type SideBarPerson,
   type TabArea,
+  useMusicPlayer,
 } from "@heem/ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { mediaRelay } from "../media/mediaRelay";
 import { useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "./AssistantFigure";
 import { EnrolmentCards } from "./EnrolmentCards";
@@ -73,6 +74,14 @@ export type DesktopScreensProps = {
   onOpenYourVoice?: () => void;
   /** Which app draws the cards. Left out: the desktop. */
   enrolmentApp?: EnrolmentApp;
+  /** The one playback of the app, kept above every page. */
+  playback: MediaPlayback;
+  /** Called for each card that arrives. */
+  onCard: (composed: ComposedCard) => void;
+  /** The small playing row was touched: show that player's card in Chat. */
+  onOpenPlayer: (playerId: string) => void;
+  /** Another page, such as Settings, stands in front of these screens. */
+  covered?: boolean;
 };
 
 const accents = [
@@ -102,16 +111,15 @@ function openCardPage(address: string) {
  * A call runs with the microphone off.
  */
 export function DesktopScreens(props: DesktopScreensProps) {
-  // Above the screens, so that music goes on whatever screen is open.
-  const { playback, onCard } = usePlayback(props.bridge, mediaRelay);
+  const { playback, covered } = props;
   // What the cards an assistant composes can do in this app.
   const cardHostParts = useMemo<CardHostParts>(
-    () => ({ openUrl: openCardPage, playback }),
-    [playback],
+    () => ({ openUrl: openCardPage, playback, covered }),
+    [playback, covered],
   );
   return (
     <CardHost parts={cardHostParts}>
-      <Screens {...props} onCard={onCard} />
+      <Screens {...props} />
     </CardHost>
   );
 }
@@ -127,14 +135,21 @@ function Screens({
   links,
   onOpenYourVoice,
   enrolmentApp = "desktop",
+  playback,
   onCard,
-}: DesktopScreensProps & { onCard: (composed: ComposedCard) => void }) {
+  onOpenPlayer,
+}: DesktopScreensProps) {
+  const musicPlayer = useMusicPlayer(playback);
   const [openKey, setOpenKey] = useState(startArea);
   useEffect(() => onOpenKeyChange?.(openKey), [openKey, onOpenKeyChange]);
   // The launcher asked for an area.
   useEffect(() => {
     if (areaRequest) setOpenKey(areaRequest.key);
   }, [areaRequest]);
+  // A card that Chat did not have is not asked for again the next time.
+  useEffect(() => {
+    if (openKey === "chat") return () => playback.showCard(undefined);
+  }, [openKey, playback]);
   // The four on the bar: read from the `pinned_areas` setting, saved on change.
   const [savedBarKeys, changeBar] = usePinnedAreas(bridge);
   const { lists, loaded: listsLoaded } = useListsCopy(bridge);
@@ -345,6 +360,18 @@ function Screens({
       widthClass={widthClass}
       dotKeys={hasUnseen(notifications, personId) ? ["overview"] : []}
       person={sidePerson}
+      playingRow={
+        // In Chat the player's own card is there. An open call lies over it.
+        musicPlayer &&
+        openKey !== "chat" &&
+        !(call.callOn && openKey === "assistant") ? (
+          <PlayingRow
+            playback={playback}
+            player={musicPlayer}
+            onOpen={onOpenPlayer}
+          />
+        ) : undefined
+      }
     >
       {openKey === "overview" ? (
         <OverviewScreen

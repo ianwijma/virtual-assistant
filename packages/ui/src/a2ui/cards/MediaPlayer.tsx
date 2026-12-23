@@ -50,7 +50,7 @@ export function MediaPlayerView({
   props,
   context,
 }: ViewProps<{ items?: PlayerItem[] }>) {
-  const { playback } = useCardHost();
+  const { playback, covered } = useCardHost();
   const { locked } = useCardAround();
   const items = props.items ?? [];
   const playerId = playerIdOf(
@@ -92,17 +92,21 @@ export function MediaPlayerView({
 
   // It starts by itself, once, when a person can see it.
   useEffect(() => {
-    if (!playback || locked) return;
+    if (!playback || locked || covered) return;
     const start = () => {
       if (document.visibilityState === "visible") playback.appear(player);
     };
     start();
     document.addEventListener("visibilitychange", start);
     return () => document.removeEventListener("visibilitychange", start);
-  }, [playback, locked, player]);
+  }, [playback, locked, covered, player]);
 
   // YouTube's player is there only while the card and the window are seen.
-  useEffect(() => playback?.onScreen(playerId), [playback, playerId]);
+  useEffect(() => {
+    if (!covered) return playback?.onScreen(playerId);
+    // What this card opened does not stand over the page in front of it.
+    setOpen(false);
+  }, [playback, playerId, covered]);
   useEffect(() => {
     if (!youtubeFrameAddress || !playback) return;
     show();
@@ -117,10 +121,28 @@ export function MediaPlayerView({
 
   // Nobody could stop what plays from a card that takes no touch.
   useEffect(() => {
-    if (!locked) return;
-    playback?.pause(playerId);
-    playback?.closeYoutube(playerId);
+    if (locked) playback?.close(playerId);
   }, [locked, playback, playerId]);
+
+  // The row outside Chat was touched: this card comes into view, and holds the
+  // focus that row had.
+  const asked = useSyncExternalStore(
+    playback?.subscribe ?? noSubscription,
+    () => playback?.cardToShow() === playerId,
+  );
+  useEffect(() => {
+    if (!asked || covered) return;
+    // The thread goes to its end in the first frame it is drawn. After that a
+    // scroll up counts as the reader's, and it stays there.
+    let drawn = requestAnimationFrame(() => {
+      drawn = requestAnimationFrame(() => {
+        place.current?.scrollIntoView({ block: "center" });
+        place.current?.querySelector("button")?.focus({ preventScroll: true });
+        playback?.showCard(undefined);
+      });
+    });
+    return () => cancelAnimationFrame(drawn);
+  }, [asked, covered, playback]);
 
   const frame = useRef<HTMLIFrameElement>(null);
   useYoutubeWords(frame, youtubeFrameAddress, playback, playerId);
