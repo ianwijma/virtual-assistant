@@ -1,8 +1,11 @@
 package app.heem.client
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
@@ -82,6 +85,14 @@ class MainActivity : TauriActivity() {
     ) {
       VoiceService.start(this)
     }
+  }
+
+  // Opens this app's page in the system settings, where the microphone can be
+  // allowed. Rust calls it by name (app_settings.rs), so keep the name.
+  fun openAppSettings() {
+    startActivity(
+      Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+    )
   }
 
   private companion object {

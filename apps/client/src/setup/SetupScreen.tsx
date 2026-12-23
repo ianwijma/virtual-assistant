@@ -21,7 +21,10 @@ import {
 } from "@heem/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { connectServer } from "../chat/conversation";
-import { tauriEnrolmentRecorder } from "../enrolment/tauriEnrolment";
+import {
+  openAppSettings,
+  tauriEnrolmentRecorder,
+} from "../enrolment/tauriEnrolment";
 import { isPhone } from "../phone";
 import { MicrophoneSetting } from "../settings/MicrophoneSetting";
 import { tauriMicrophoneApi } from "../settings/microphone";
@@ -220,6 +223,7 @@ export function SetupScreen(props: {
             recorder={recorder}
             app={isPhone() ? "phone" : "desktop"}
             startAtOnce
+            onOpenSystemSettings={isPhone() ? openAppSettings : undefined}
             microphonePicker={
               isPhone() ? undefined : <MicrophoneSetting api={microphoneApi} />
             }
