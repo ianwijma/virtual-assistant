@@ -16,8 +16,8 @@ CREATE TABLE media_sources (
     remote_user_id TEXT,
     -- The admin who connected the source.
     connected_by_person_id TEXT,
-    -- When the source was connected, as RFC 3339 text.
-    connected_at TEXT NOT NULL
+    -- When the source was connected, in milliseconds since 1970.
+    connected_at INTEGER NOT NULL
 );
 
 -- YouTube is one key for the whole install, so there is at most one.

@@ -15,8 +15,8 @@ pub struct MediaSourceRecord {
     pub remote_user_id: Option<String>,
     /// The admin who connected it.
     pub connected_by_person_id: Option<String>,
-    /// When it was connected, as RFC 3339 text.
-    pub connected_at: String,
+    /// When it was connected, in milliseconds since 1970.
+    pub connected_at: i64,
 }
 
 /// The connected sources. At most one is YouTube.
@@ -220,7 +220,7 @@ mod tests {
     fn record(
         source_id: &str,
         source_kind: MediaSourceKind,
-        connected_at: &str,
+        connected_at: i64,
     ) -> MediaSourceRecord {
         let youtube = source_kind == MediaSourceKind::YouTube;
         MediaSourceRecord {
@@ -233,7 +233,7 @@ mod tests {
             },
             remote_user_id: None,
             connected_by_person_id: Some("person-1".to_string()),
-            connected_at: connected_at.to_string(),
+            connected_at,
         }
     }
 
@@ -243,9 +243,9 @@ mod tests {
         let db = Database::open(folder.path().join("heem.db")).unwrap();
         let store = SqliteMediaSourceStore::new(db);
 
-        let later = record("b", MediaSourceKind::Jellyfin, "2026-01-02T00:00:00Z");
-        let earlier = record("a", MediaSourceKind::OpenSubsonic, "2026-01-01T00:00:00Z");
-        let youtube = record("y", MediaSourceKind::YouTube, "2026-01-03T00:00:00Z");
+        let later = record("b", MediaSourceKind::Jellyfin, 2_000);
+        let earlier = record("a", MediaSourceKind::OpenSubsonic, 1_000);
+        let youtube = record("y", MediaSourceKind::YouTube, 3_000);
         store.insert(&later).unwrap();
         store.insert(&earlier).unwrap();
         store.insert(&youtube).unwrap();
@@ -254,7 +254,7 @@ mod tests {
         assert_eq!(store.get("b").unwrap(), Some(later));
         assert_eq!(store.get("missing").unwrap(), None);
 
-        let second = record("y2", MediaSourceKind::YouTube, "2026-01-04T00:00:00Z");
+        let second = record("y2", MediaSourceKind::YouTube, 4_000);
         let error = store.insert(&second).unwrap_err();
         assert_eq!(error.kind, PortErrorKind::Refused);
 
