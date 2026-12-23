@@ -336,6 +336,103 @@
         "component",
         "items"
       ]
+    },
+    "NotificationCard": {
+      "type": "object",
+      "description": "A notification of the person, shown by its id.",
+      "properties": {
+        "component": {
+          "const": "NotificationCard"
+        },
+        "notification_id": {
+          "type": "string",
+          "description": "The id of the notification."
+        }
+      },
+      "required": [
+        "component",
+        "notification_id"
+      ]
+    },
+    "PersonPicker": {
+      "type": "object",
+      "description": "The people of the household to choose from. The choices are filled in for you.",
+      "properties": {
+        "component": {
+          "const": "PersonPicker"
+        },
+        "label": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "What the choice is for."
+        },
+        "choice": {
+          "$ref": "common_types.json#/$defs/DynamicStringList",
+          "description": "The names of the chosen ones. Bind it to the data model."
+        },
+        "several": {
+          "type": "boolean",
+          "description": "Whether more than one can be chosen."
+        },
+        "allow_guest": {
+          "type": "boolean",
+          "description": "Whether a guest can be chosen too."
+        }
+      },
+      "required": [
+        "component",
+        "label",
+        "choice",
+        "several",
+        "allow_guest"
+      ]
+    },
+    "DevicePicker": {
+      "type": "object",
+      "description": "The person's own devices to choose from. The choices are filled in for you.",
+      "properties": {
+        "component": {
+          "const": "DevicePicker"
+        },
+        "label": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "What the choice is for."
+        },
+        "choice": {
+          "$ref": "common_types.json#/$defs/DynamicStringList",
+          "description": "The names of the chosen ones. Bind it to the data model."
+        },
+        "several": {
+          "type": "boolean",
+          "description": "Whether more than one can be chosen."
+        }
+      },
+      "required": [
+        "component",
+        "label",
+        "choice",
+        "several"
+      ]
+    },
+    "SettingsFields": {
+      "type": "object",
+      "description": "A group of inputs under one heading. What is entered comes to you; it changes no setting.",
+      "properties": {
+        "component": {
+          "const": "SettingsFields"
+        },
+        "heading": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The heading of the group."
+        },
+        "children": {
+          "$ref": "common_types.json#/$defs/ChildList"
+        }
+      },
+      "required": [
+        "component",
+        "heading",
+        "children"
+      ]
     }
   },
   "$defs": {
@@ -373,6 +470,18 @@
         },
         {
           "$ref": "#/components/MediaPlayer"
+        },
+        {
+          "$ref": "#/components/NotificationCard"
+        },
+        {
+          "$ref": "#/components/PersonPicker"
+        },
+        {
+          "$ref": "#/components/DevicePicker"
+        },
+        {
+          "$ref": "#/components/SettingsFields"
         }
       ],
       "discriminator": {

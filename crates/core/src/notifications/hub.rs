@@ -636,6 +636,32 @@ impl NotificationHub {
         (id, out)
     }
 
+    /// Give a device a notification it does not have yet, silently and at
+    /// once, so that it can show it: quiet hours and the rules are not looked
+    /// at. It is the copy the device may see, or nothing. It goes as a change,
+    /// which never alerts: a device that lacks the item adds it. Nothing is
+    /// kept: it does not count as delivered, and a delivery that waits still
+    /// comes.
+    pub fn show_on_device(&mut self, id: &NotificationId, device: &DeviceId) -> Vec<Outgoing> {
+        let Some(stored) = self.notifications.get(id) else {
+            return Vec::new();
+        };
+        if stored.delivered_to.contains(device) {
+            return Vec::new();
+        }
+        let Some((notification, _)) = self.copy_for(&stored.notification, device) else {
+            return Vec::new();
+        };
+        let delivery_id = DeliveryId((self.next_id)());
+        vec![Outgoing {
+            device: device.clone(),
+            message: OutgoingMessage::Changed(NotificationChanged {
+                notification,
+                delivery_id,
+            }),
+        }]
+    }
+
     /// Post a notification a device forwarded from its own applications.
     pub fn forward(
         &mut self,
@@ -2074,6 +2100,28 @@ mod tests {
         assert_eq!(out.len(), 1);
         assert!(matches!(out[0].message, OutgoingMessage::Delivered(_)));
         assert!(hub.tick(Timestamp(4), at(Weekday::Tuesday, 9)).is_empty());
+    }
+
+    #[test]
+    fn a_device_that_shows_an_item_gets_it_silently_and_the_delivery_still_comes() {
+        let mut hub = hub();
+        hub.set_device_quiet(device("ian-phone"), quiet_at_night());
+        let mut approval = new_notification(ian(), "assistant");
+        approval.kind = NotificationKind::Approval;
+        let (id, out) = hub.post(approval, Timestamp(1), at(Weekday::Monday, 23));
+        assert!(out.is_empty());
+        let out = hub.show_on_device(&id, &device("ian-phone"));
+        // A change, which no device alerts for.
+        assert!(matches!(
+            &out[..],
+            [Outgoing {
+                message: OutgoingMessage::Changed(_),
+                ..
+            }]
+        ));
+        // Another person's device gets nothing of it.
+        assert!(hub.show_on_device(&id, &device("sam-laptop")).is_empty());
+        assert_eq!(hub.tick(Timestamp(2), at(Weekday::Tuesday, 8)).len(), 1);
     }
 
     #[test]
