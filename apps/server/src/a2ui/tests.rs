@@ -3,7 +3,7 @@ use std::sync::Arc;
 use heem_protocol::ids::CardId;
 use serde_json::Value;
 
-use super::catalogue::{BASIC_CATALOGUE, CARDS_CATALOGUE, Catalogues};
+use super::catalogue::{BASIC_CATALOGUE, CARDS_CATALOGUE, Catalogues, example_text};
 use super::draft::{CardDraft, CardMistake, CheckedCard};
 use super::type_check::KNOWN_KEYWORDS;
 
@@ -67,6 +67,20 @@ fn both_files_load_and_every_keyword_is_known() {
         }
     }
     assert_eq!(found, Vec::<String>::new());
+}
+
+#[test]
+fn every_example_the_model_reads_checks_out() {
+    let catalogues = catalogues();
+    let examples: Vec<&str> = catalogues
+        .description
+        .split("\n\n")
+        .filter_map(example_text)
+        .collect();
+    assert!(!examples.is_empty());
+    for example in examples {
+        assert!(whole(&catalogues, example).is_ok(), "{example}");
+    }
 }
 
 const CARD: &str = r#"root = Column([title, name, day, loud, list, send])

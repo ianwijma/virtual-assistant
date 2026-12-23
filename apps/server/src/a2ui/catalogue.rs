@@ -1,9 +1,13 @@
 //! The two catalogues a composed card is written in, and what the model is told
 //! about them.
 
+use std::sync::Arc;
+
 use a2ui_express::compile::Compiler;
 use a2ui_express::prompt::{PromptOptions, PromptStyle, generate_prompt};
 use a2ui_express::schema::Catalog;
+
+use super::draft::CardDraft;
 
 pub(super) const BASIC_CATALOGUE: &str = include_str!("catalogue/basic.json");
 pub(super) const CARDS_CATALOGUE: &str = include_str!("catalogue/cards.json");
@@ -44,12 +48,39 @@ impl Catalogues {
         };
         let prompt =
             generate_prompt(compiler.catalogs(), &options).map_err(|error| error.to_string())?;
-        let description = format!("{INTRODUCTION}\n\n{}", without_surfaces(&prompt));
+        // The examples are checked like any card, so the catalogues are needed
+        // before there is a description.
+        let checker = Arc::new(Self {
+            compiler: compiler.clone(),
+            description: String::new(),
+        });
+        let prompt = without_refused_examples(&checker, &without_surfaces(&prompt));
         Ok(Self {
             compiler,
-            description,
+            description: format!("{INTRODUCTION}\n\n{prompt}"),
         })
     }
+}
+
+/// The card text of a paragraph that is an example.
+pub(super) fn example_text(paragraph: &str) -> Option<&str> {
+    Some(paragraph.split_once("```\n")?.1.split_once("\n```")?.0)
+}
+
+/// Leave out the examples of the basic catalogue that our own check refuses:
+/// the model must not learn a card it cannot show.
+fn without_refused_examples(catalogues: &Arc<Catalogues>, prompt: &str) -> String {
+    prompt
+        .split("\n\n")
+        .filter(|paragraph| {
+            example_text(paragraph).is_none_or(|text| {
+                let mut draft = CardDraft::new(catalogues.clone());
+                draft.push_text(text);
+                draft.finish().is_ok()
+            })
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 /// The crate teaches tags and `surface()` lines, in a rule and in the examples
