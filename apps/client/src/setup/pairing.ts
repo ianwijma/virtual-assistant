@@ -40,7 +40,8 @@ export async function sendCode(
 /**
  * What this device can do, asked of the app itself: the registration states
  * exactly what the app states when it connects. Nothing is added here, so the
- * two cannot drift apart. Outside the app a page has a screen and typing.
+ * two cannot drift apart (`register` adds the idle screen of a household
+ * tablet). Outside the app a page has a screen and typing.
  */
 async function deviceCapabilities(): Promise<Capabilities> {
   try {
@@ -65,12 +66,18 @@ export async function register(
   },
 ): Promise<Registered> {
   const capabilities = await deviceCapabilities();
+  const form = deviceForm();
+  const onTheWall = entry.kind === "household" && form === "tablet";
   const answer = await bridge.request("signin.register", {
     kind: entry.kind,
-    form: deviceForm(),
+    form,
     name: entry.deviceName,
     ...(entry.room ? { room: entry.room } : {}),
-    capabilities,
+    // The tablet on the wall shows the idle screen and the glance bars. The app
+    // states these two itself only once it is signed in as a household device.
+    capabilities: onTheWall
+      ? { ...capabilities, always_on: true, idle_screen: true }
+      : capabilities,
   });
   if (answer.type === "signin.refused") {
     const reason = (answer.body as { reason?: string }).reason ?? "refused";

@@ -2,6 +2,7 @@ import { EnvelopeSimple, X } from "@heem/assets/icons";
 import {
   Button,
   ChatBar,
+  type ChatTextSize,
   Conversation,
   type ConversationEntry,
   FoldedCall,
@@ -54,6 +55,8 @@ export type ChatScreenProps = {
   onCall?: () => void;
   /** Present while a call is on: the call folded into the chat. */
   foldedCall?: FoldedCallProps;
+  /** The size of the chat text. Left out: medium. */
+  textSize?: ChatTextSize;
   /** The email the next words are about: a row just above the chat bar. */
   about?: { from: string; subject: string };
   /** The cross of that row. */
@@ -118,6 +121,7 @@ export function ChatScreen({
   onSend,
   onCall,
   foldedCall,
+  textSize,
   about,
   onDropAbout,
   draft,
@@ -182,6 +186,7 @@ export function ChatScreen({
       <Conversation
         entries={entries}
         listening={listening}
+        textSize={textSize}
         className="min-h-[0] flex-1"
       />
       {notice}
