@@ -59,6 +59,11 @@ impl RequestTimeline {
         });
     }
 
+    /// When the first step was, on the monotonic clock.
+    pub fn first_monotonic_ms(&self) -> Option<u64> {
+        self.first_monotonic_ms
+    }
+
     /// The step has been marked.
     pub fn contains(&self, step: TimelineStep) -> bool {
         self.marks.iter().any(|mark| mark.step == step)

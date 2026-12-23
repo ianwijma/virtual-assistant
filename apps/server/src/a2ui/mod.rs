@@ -9,6 +9,7 @@ mod answer;
 mod catalogue;
 mod draft;
 mod open_cards;
+mod request_cards;
 mod screen_text_reader;
 mod show_tool;
 mod text_limits;
@@ -17,22 +18,26 @@ mod type_check;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use heem_core::ports::PortError;
+use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
 use heem_core::ports::tool::{Tool, ToolContext};
-use heem_core::ports::{PortError, PortErrorKind};
 use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, ComposedCard};
 use heem_protocol::ids::{CardId, DeviceId};
 use heem_protocol::{Envelope, MessageId};
+use rusqlite::Connection;
 
 pub use answer::answer_text;
 pub use draft::{CardDraft, CardMistake, CheckedCard};
-pub use open_cards::{InMemoryOpenCards, OpenCard, OpenCardStore};
+pub use open_cards::{OpenCard, OpenCardStore, ShownCard};
 
 use crate::connection::Registry;
-use crate::conversation::store::ConversationStore;
 use crate::conversation::{ToolInputWatcher, WatchedTurn};
+use crate::db::Database;
+use crate::voice::{RequestScreen, RequestScreens};
 use catalogue::Catalogues;
-use open_cards::ConversationOpenCards;
+use open_cards::TableOpenCards;
+use request_cards::RequestCards;
 
 /// How many cards of one turn may be in the making at once.
 const DRAFT_LIMIT: usize = 8;
@@ -42,6 +47,8 @@ struct RunningTurn {
     turn: WatchedTurn,
     /// By the index of the call that writes each.
     drafts: BTreeMap<u32, CardDraft>,
+    /// How often the card being written was wrong so far.
+    mistakes: u32,
 }
 
 /// The running turns, by their ids.
@@ -53,6 +60,8 @@ pub struct PressedCard {
     pub told_text: String,
     /// The card's conversation.
     pub conversation_id: String,
+    /// The card was made while content from outside was in that conversation.
+    pub from_outside: bool,
 }
 
 /// The composed cards of the server.
@@ -60,9 +69,9 @@ pub struct CardService {
     catalogues: Arc<Catalogues>,
     turns: Mutex<Turns>,
     open_cards: Arc<dyn OpenCardStore>,
-    /// Held while an answer is saved and noted, so that only one can be.
-    taking: Mutex<()>,
     registry: Arc<Registry>,
+    clock: Arc<dyn Clock>,
+    request_cards: RequestCards,
 }
 
 impl CardService {
@@ -70,14 +79,19 @@ impl CardService {
     ///
     /// When the catalogue files built into the server cannot be read, which a
     /// test rules out.
-    pub fn new(registry: Arc<Registry>, history: ConversationStore) -> Arc<Self> {
+    pub fn new(registry: Arc<Registry>, database: Database, clock: Arc<dyn Clock>) -> Arc<Self> {
         let catalogues = Arc::new(Catalogues::load().expect("the built in catalogues can be read"));
         Arc::new(Self {
-            open_cards: Arc::new(ConversationOpenCards::new(history, catalogues.clone())),
+            open_cards: Arc::new(TableOpenCards::new(
+                database,
+                clock.clone(),
+                catalogues.clone(),
+            )),
             catalogues,
             turns: Mutex::default(),
-            taking: Mutex::default(),
             registry,
+            clock,
+            request_cards: RequestCards::default(),
         })
     }
 
@@ -89,7 +103,7 @@ impl CardService {
     }
 
     /// A person's answer, when the card and the answer hold. It takes nothing
-    /// yet: see [`Self::take_answer`].
+    /// yet: see [`Self::note_answered`].
     pub fn answer(
         &self,
         actor: &Actor,
@@ -97,12 +111,7 @@ impl CardService {
     ) -> Result<PressedCard, CardAnswerOutcome> {
         let card = self
             .open_cards
-            .open_card(
-                &answer.card_id,
-                &answer.assistant,
-                actor.person.as_ref(),
-                &actor.device,
-            )
+            .open_card(&answer.card_id, &answer.assistant, actor.person.as_ref())
             .map_err(|error| {
                 tracing::warn!(%error, "a card could not be looked up");
                 CardAnswerOutcome::Busy
@@ -115,32 +124,20 @@ impl CardService {
         Ok(PressedCard {
             told_text,
             conversation_id: card.conversation_id,
+            from_outside: card.from_outside,
         })
     }
 
-    /// Take the card's one answer: `save` it, and only then note the card as
-    /// answered. When saving fails the card stays open.
-    pub fn take_answer(
+    /// Note the entry that holds a card's one answer, in the transaction that
+    /// saves it: see [`OpenCardStore::note_answered`].
+    pub fn note_answered(
         &self,
+        connection: &Connection,
         card_id: &CardId,
-        save: impl FnOnce() -> Result<(), PortError>,
-    ) -> CardAnswerOutcome {
-        let _one_at_a_time = self.taking.lock().unwrap_or_else(PoisonError::into_inner);
-        let taken = (|| {
-            if self.open_cards.is_answered(card_id)? {
-                return Ok(CardAnswerOutcome::AlreadyAnswered);
-            }
-            save()?;
-            self.open_cards.note_answered(card_id)?;
-            Ok::<_, PortError>(CardAnswerOutcome::Accepted)
-        })();
-        taken.unwrap_or_else(|error| {
-            tracing::warn!(%error, "a card's answer was not taken");
-            match error.kind {
-                PortErrorKind::NotFound => CardAnswerOutcome::CardUnknown,
-                _ => CardAnswerOutcome::Busy,
-            }
-        })
+        entry_number: i64,
+    ) -> rusqlite::Result<bool> {
+        self.open_cards
+            .note_answered(connection, card_id, entry_number)
     }
 
     /// How many messages the cards in the making on a device hold back: what
@@ -206,9 +203,12 @@ impl CardService {
         };
         let draft = self.take_draft(&turn.turn_id, screen_text);
         let card_id = draft.card_id().clone();
-        let card = draft
-            .finish()
-            .map_err(|mistake| PortError::refused(mistake.message))?;
+        let card = draft.finish().map_err(|mistake| {
+            if let Some(running) = self.turns().get_mut(&turn.turn_id) {
+                running.mistakes = running.mistakes.saturating_add(1);
+            }
+            PortError::refused(mistake.message)
+        })?;
         let envelope = Envelope::new(
             MessageId(0),
             &ComposedCard {
@@ -218,14 +218,13 @@ impl CardService {
             },
         )
         .map_err(|_| PortError::other("the card was not shown"))?;
-        // Noted first: the answer can come before the send returns.
-        self.open_cards.note_open(OpenCard {
+        // Saved first: the answer can come before the send returns.
+        self.open_cards.note_open(&ShownCard {
             card_id: card_id.clone(),
-            assistant: ctx.assistant.clone(),
-            person: ctx.actor.person.clone(),
-            device: ctx.actor.device.clone(),
             conversation_id: turn.conversation_id,
-            action_names: card.action_names,
+            device: ctx.actor.device.clone(),
+            card_text: card.screen_text,
+            from_outside: turn.read_outside,
         })?;
         if !self
             .registry
@@ -236,7 +235,27 @@ impl CardService {
                 "the card was not shown: the device is not connected",
             ));
         }
+        let mistakes = self
+            .turns()
+            .get_mut(&turn.turn_id)
+            .map_or(0, |running| std::mem::take(&mut running.mistakes));
+        // Only a spoken request has a timeline to note the card on.
+        if turn.spoken {
+            self.request_cards.add(
+                &ctx.actor.device,
+                RequestScreen {
+                    rounds_needed: mistakes.saturating_add(1),
+                    shown_monotonic_ms: self.clock.monotonic_ms(),
+                },
+            );
+        }
         Ok(card_id)
+    }
+}
+
+impl RequestScreens for CardService {
+    fn take(&self, device: &DeviceId, from_ms: u64, to_ms: u64) -> Vec<RequestScreen> {
+        self.request_cards.take(device, from_ms, to_ms)
     }
 }
 
@@ -247,8 +266,15 @@ impl ToolInputWatcher for CardService {
             RunningTurn {
                 turn,
                 drafts: BTreeMap::new(),
+                mistakes: 0,
             },
         );
+    }
+
+    fn turn_read_outside(&self, turn_id: &str) {
+        if let Some(running) = self.turns().get_mut(turn_id) {
+            running.turn.read_outside = true;
+        }
     }
 
     fn piece(&self, turn_id: &str, call_index: u32, tool_name: &str, piece: &str) {
