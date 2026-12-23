@@ -129,13 +129,11 @@ say "starting the music server"
 # A failed start cleans up by itself; the last line it prints is its folder.
 "$REPO/scripts/throwaway-navidrome.sh" start >"$RUN/music-server.txt"
 MUSIC="$(tail -n 1 "$RUN/music-server.txt")"
-echo "$MUSIC" >"$RUN/music-server.txt.last"
 
 say "starting the mail sink, the stand-in for OpenRouter and the server"
 start mail-sink bun scripts/proof-mail-sink.ts "$MAIL_PORT" "$RUN/mail"
 start stub-openrouter env STUB_PORT="$STUB_PORT" STUB_REQUESTS_FILE="$REQUESTS" \
-  STUB_ISSUES_FILE="$EVIDENCE/github-requests.jsonl" \
-  STUB_TONE_FOLDER_FILE="$RUN/music-server.txt.last" bun scripts/stub-openrouter.ts
+  STUB_ISSUES_FILE="$EVIDENCE/github-requests.jsonl" bun scripts/stub-openrouter.ts
 wait_for 20 "the stand-in" grep -q listening "$LOG/stub-openrouter.log"
 start server env TMPDIR="$RUN/tmp" RUST_LOG=info \
   HEEM_TEST_OPENROUTER_URL="http://127.0.0.1:$STUB_PORT/api/v1/" \
@@ -158,19 +156,9 @@ SOUND=()
 if command -v pactl >/dev/null && pactl info >/dev/null 2>&1; then
   # The default sink is not changed; only the app is pointed at the null one.
   SINK="heem_proof_${RUN##*.}"
-  # SOUND_MASTER=<a real sink, `pactl list short sinks`> takes its hardware
-  # clock instead: a sink of our own on top of it, muted, so nothing is heard.
-  if [ -n "${SOUND_MASTER:-}" ]; then
-    SINK_MODULE="$(pactl load-module module-remap-sink "sink_name=$SINK" "master=$SOUND_MASTER")"
-    pactl set-sink-mute "$SINK" 1
-  else
-    SINK_MODULE="$(pactl load-module module-null-sink "sink_name=$SINK")"
-  fi
+  SINK_MODULE="$(pactl load-module module-null-sink "sink_name=$SINK")"
   SOUND=(PULSE_SINK="$SINK" PIPEWIRE_NODE="$SINK"
     PULSE_SERVER="unix:${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pulse/native")
-  # Silence into the null sink for the whole run, so that it never stands still
-  # or goes to sleep between the app's sounds.
-  command -v pacat >/dev/null && start silence pacat --device="$SINK" /dev/zero
 fi
 # The app starts unpaired, with folders and a session bus of its own, so the
 # person's own desktop sees nothing of it.

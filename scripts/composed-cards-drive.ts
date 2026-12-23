@@ -164,8 +164,7 @@ async function walk() {
        window.__windowScrolled = Math.max(window.__windowScrolled, document.scrollingElement.scrollTop);
      });`,
   );
-  // STEPS=player walks only the player's own checks, for a quick answer;
-  // STEPS=control compares the player with a bare audio element.
+  // STEPS=player walks only the player's own checks, for a quick answer.
   const only = process.env.STEPS;
   // STEPS=cards walks only the other cards.
   if (only === "cards") {

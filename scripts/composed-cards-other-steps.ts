@@ -17,11 +17,10 @@ import {
   click,
   clickAt,
   clickHandle,
+  element,
   env,
   first,
   HTTPS_PORT,
-  KEYS,
-  pressKeys,
   run,
   screenshot,
   sleep,
@@ -493,7 +492,16 @@ async function feedbackStep() {
           `the Overview has no report; the server's notifications: ${JSON.stringify(rows).slice(0, 700)}`,
         );
       }
-      await touch("body", "Bug report from");
+      // On the row where its words are drawn: far left of its Review button.
+      const button = await waitFor("the report's row", () =>
+        first("//button[normalize-space(.)='Review']"),
+      );
+      const [x, y] = await run<number[]>(
+        `const box = arguments[0].getBoundingClientRect();
+         return [box.left - 380, box.top + box.height / 2];`,
+        element(button),
+      );
+      await clickAt(x, y);
       const preview = () => first("//*[@role='dialog']");
       const byTouch = await waitFor("the preview", preview, 6).then(
         () => true,
@@ -503,10 +511,13 @@ async function feedbackStep() {
         await click("Review");
         await waitFor("the preview", preview);
       }
+      await screenshot("all-feedback-preview");
+      // The sheet shows a part of the logs; "Open" shows all of them.
+      await click("Open");
       await waitFor("the private line", async () =>
         (await bodyText()).includes(PRIVATE_LINE),
       );
-      await screenshot("all-feedback-preview");
+      await screenshot("all-feedback-logs");
       const remove = await waitFor("the line's remove button", () =>
         first(
           `//button[starts-with(@aria-label,'Remove line') and contains(@aria-label,'${PRIVATE_LINE}')]`,
@@ -515,6 +526,7 @@ async function feedbackStep() {
       await clickHandle(remove);
       await sleep(2000);
       await screenshot("all-feedback-removed");
+      await click("Report"); // back from the logs
       await click("Create issue");
       const file = env("ISSUES_FILE");
       const posted = await waitFor("the issue to arrive", async () =>

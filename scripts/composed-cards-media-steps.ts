@@ -732,142 +732,7 @@ async function secretsStep() {
   );
 }
 
-/** The established connections to the relay's port, seen from this machine. */
-function relayConnections(address: string): number {
-  return execFileSync(
-    "ss",
-    ["-Htn", "state", "established", `( sport = :${new URL(address).port} )`],
-    { encoding: "utf8" },
-  )
-    .split("\n")
-    .filter(Boolean).length;
-}
-
-/**
- * Ten pauses and plays and four seeks, counting each time the sound then does
- * not move although it is not paused. The same for the app's player and for a
- * bare element, so that the two can be told apart.
- */
-async function standsStill(
-  index: number,
-  pause: () => Promise<unknown>,
-  play: () => Promise<unknown>,
-  seekTo: (part: number) => Promise<unknown>,
-): Promise<string> {
-  const read = () =>
-    run<Sound>(
-      `const sound = window.__heard[arguments[0]];
-       return { time: sound.currentTime, duration: sound.duration,
-         paused: sound.paused, source: sound.getAttribute("src") || "" };`,
-      index,
-    );
-  const still: string[] = [];
-  let first = "";
-  const look = async (what: string) => {
-    const early = await read();
-    await sleep(1500);
-    const late = await read();
-    if (late.paused || late.time <= early.time) {
-      still.push(`${what} at ${late.time.toFixed(1)} s`);
-      first ||= `${await soundEvents()}; relay connections: ${relayConnections(late.source)}`;
-    }
-  };
-  for (let press = 1; press <= 10; press += 1) {
-    await pause();
-    await sleep(600);
-    await play();
-    await sleep(1200);
-    await look(`press ${press}`);
-  }
-  for (const part of [0.5, 0.2, 0.8, 0.35]) {
-    await seekTo(part);
-    await sleep(2000);
-    await look(`seek ${part}`);
-  }
-  return still.length
-    ? `stood still ${still.length} of 14 times: ${still.slice(0, 3).join(", ")}; ${first}`
-    : "moved all 14 times";
-}
-
-const pressInSheet = (label: string) =>
-  inSheet(`//button[@aria-label='${label}']`)
-    .then(clickHandle)
-    .catch(() => {});
-
-/** A bare <audio> element of this page on this address, checked the same way. */
-async function bareElement(address: string): Promise<string> {
-  // Its own buttons, so that play comes from a press, as in the app.
-  await run(
-    `const bare = new Audio(arguments[0]);
-     window.__heard = [bare];
-     for (const type of ["play", "pause", "playing", "waiting", "seeking", "seeked", "canplay", "stalled", "error", "ended"])
-       bare.addEventListener(type, () => window.__soundEvents.push([Math.round(performance.now()),
-         "bare " + type, bare.readyState, Math.round(bare.currentTime * 10) / 10, bare.networkState, bare.error?.code ?? 0]));
-     for (const [id, act] of [["bare-play", () => window.__play.call(bare)], ["bare-pause", () => bare.pause()]]) {
-       const button = document.createElement("button");
-       button.id = id;
-       button.textContent = id;
-       button.style.cssText = "position:fixed;z-index:999;top:0;left:" + (id === "bare-play" ? 0 : 120) + "px;width:100px;height:40px";
-       button.addEventListener("click", act);
-       document.body.append(button);
-     }`,
-    address,
-  );
-  const press = async (id: string) =>
-    clickHandle(await waitFor(id, () => first(`//button[@id='${id}']`)));
-  await press("bare-play");
-  await sleep(3000);
-  const seen = await standsStill(
-    0,
-    () => press("bare-pause"),
-    () => press("bare-play"),
-    (part) =>
-      run(
-        "const bare = window.__heard[0]; bare.currentTime = bare.duration * arguments[0];",
-        part,
-      ),
-  );
-  await run(
-    "window.__heard[0].pause(); document.querySelectorAll('[id^=bare-]').forEach((button) => button.remove());",
-  );
-  return seen;
-}
-
-/**
- * The app's player, then a bare element with the same file and the same sink:
- * through the same relay, and straight from the stand-in, without the relay.
- */
-async function controlStep() {
-  await clause("compare: the app's player", async () => {
-    await toChat();
-    await openSheet();
-    await playInSheet();
-    await run("window.__heard = [window.__sounds[0]];");
-    const seen = await standsStill(
-      0,
-      () => pressInSheet("Pause"),
-      () => pressInSheet("Play"),
-      seek,
-    );
-    await pressInSheet("Pause");
-    await closeSheet();
-    return seen;
-  });
-
-  await clause("compare: a bare element through the relay", async () =>
-    bareElement(
-      await run<string>('return window.__sounds[0].getAttribute("src")'),
-    ),
-  );
-  await clause("compare: a bare element without the relay", () =>
-    bareElement(new URL("/tone.mp3", env("STUB_URL")).href),
-  );
-}
-
-/**
- * `only`: "player" is the track, the row's presses and the seeks; "control"
- * compares the app's player with a bare element. Left out, everything.
- */
+/** `only`: "player" is the track, the row's presses and the seeks. */
 export async function mediaInTheApp(only?: string) {
   // Keeps each sound element the page plays, what it was told to do and what it
   // said, and what YouTube's page says.
@@ -875,7 +740,6 @@ export async function mediaInTheApp(only?: string) {
     `window.__sounds = [];
      const proto = HTMLMediaElement.prototype;
      const play = proto.play;
-     window.__play = play;
      window.__soundEvents = [];
      const note = (sound, what) => window.__soundEvents.push([Math.round(performance.now()),
        what, sound.readyState, Math.round(sound.currentTime * 10) / 10, sound.networkState, sound.error?.code ?? 0]);
@@ -911,21 +775,17 @@ export async function mediaInTheApp(only?: string) {
      });`,
   );
   await trackSteps();
-  if (only === "control") {
-    await controlStep();
-    return;
-  }
   if (only === "player") {
     await rowPressesStep();
     await seekStep();
     return;
   }
   await playingRowSteps();
-  await rowPressesStep();
   await rowGoneStep();
   await videoSteps();
-  // Last of the player's steps: a seek gone wrong leaves the card unusable,
-  // which would fail the steps behind it too.
+  // Last of the player's steps: many pauses and seeks, after which the webview's
+  // sound can stand still and fail the steps behind them.
+  await rowPressesStep();
   await seekStep();
   await secretsStep();
 }
