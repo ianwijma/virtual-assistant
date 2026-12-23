@@ -29,6 +29,11 @@ const youtubeWaitMs = 15_000;
 const cutOffSeconds = 5;
 /** After playing this long, a new token may be asked for again. */
 const settledSeconds = 5;
+/** A seek may land this long before the chosen place. */
+const placeSlackSeconds = 2;
+const maxPlaceTries = 3;
+/** `HTMLMediaElement.HAVE_FUTURE_DATA`. */
+const canPlayOn = 3;
 /** `MediaError.MEDIA_ERR_DECODE`. */
 const decodeError = 3;
 
@@ -44,6 +49,10 @@ type Running = {
   wantsPlay: boolean;
   /** The sound element plays this player's item. */
   hasSound: boolean;
+  /** Where the element was when it last told its time. */
+  heardAt: number;
+  /** How often it was brought back to the kept place without getting there. */
+  placeTries: number;
   /** Its stream no longer works: playing asks for a new one. */
   streamLost: boolean;
   /** Where it went on after the last new token. Nothing: none was asked. */
@@ -174,6 +183,8 @@ export function createPlayback({
       player,
       wantsPlay: true,
       hasSound: false,
+      heardAt: startAt,
+      placeTries: 0,
       streamLost: false,
       renewedAt,
     };
@@ -222,15 +233,6 @@ export function createPlayback({
     element.volume = volume;
     element.src = `${base}${stream_url}`;
     own.hasSound = true;
-    if (startAt > 0) {
-      element.addEventListener(
-        "loadedmetadata",
-        () => {
-          if (load === loads) element.currentTime = startAt;
-        },
-        { once: true },
-      );
-    }
     if (own.wantsPlay) startSound(own, element);
     else change(playerId, { status: "paused" });
   };
@@ -283,6 +285,46 @@ export function createPlayback({
     }
   };
 
+  const tellStatus = (playerId: string, status: PlayerState["status"]) => {
+    if (states.get(playerId)?.status !== status) change(playerId, { status });
+  };
+
+  /** Tells what the element does now, from its own state. */
+  const tellElement = (own: Running, element: HTMLAudioElement) => {
+    // These two have events of their own.
+    if (element.error || element.ended) return;
+    if (!element.paused) own.wantsPlay = true;
+    const { playerId } = own.player;
+    if (element.seeking) tellStatus(playerId, "waiting");
+    else if (!own.wantsPlay) tellStatus(playerId, "paused");
+    else if (!element.paused && element.readyState >= canPlayOn) {
+      tellStatus(playerId, "playing");
+    } else tellStatus(playerId, "waiting");
+  };
+
+  const keptPlace = (own: Running) =>
+    states.get(own.player.playerId)?.positionSeconds ?? 0;
+
+  /**
+   * The element is before the place that is kept. Its time only moves on by
+   * itself, so it lost the place: a new source, or one that broke.
+   */
+  const isBehind = (own: Running, element: HTMLAudioElement) =>
+    element.currentTime < keptPlace(own) - placeSlackSeconds;
+
+  /**
+   * Brings the element back to the kept place. False: it is there, or it does
+   * not go there after a few tries, since not every stream can.
+   */
+  const putBack = (own: Running, element: HTMLAudioElement): boolean => {
+    if (!isBehind(own, element) || own.placeTries >= maxPlaceTries) {
+      return false;
+    }
+    own.placeTries += 1;
+    element.currentTime = keptPlace(own);
+    return true;
+  };
+
   /** Follows the sound element. Every event is about the running player. */
   const hear = (element: HTMLAudioElement): HTMLAudioElement => {
     const on = (event: string, act: (own: Running, id: string) => void) =>
@@ -295,10 +337,24 @@ export function createPlayback({
         change(id, { durationSeconds: element.duration });
       }
     });
+    // A new source starts at 0, and goes to the kept place from there.
+    on("loadedmetadata", (own) => putBack(own, element));
     on("timeupdate", (own, id) => {
       const state = states.get(id);
       if (!state || element.seeking || element.ended) return;
       const position = element.currentTime;
+      if (isBehind(own, element)) {
+        // The kept place holds, also for a source that broke and says 0.
+        if (element.paused || putBack(own, element)) return;
+      } else {
+        own.placeTries = 0;
+      }
+      // What moves on is heard, whatever the element says of it.
+      if (!element.paused && position > own.heardAt) {
+        own.wantsPlay = true;
+        tellStatus(id, "playing");
+      }
+      own.heardAt = position;
       if (
         own.renewedAt !== undefined &&
         position > own.renewedAt + settledSeconds
@@ -312,15 +368,19 @@ export function createPlayback({
     });
     on("playing", (own, id) => {
       own.wantsPlay = true;
-      if (!element.seeking) change(id, { status: "playing" });
+      if (!element.seeking) tellStatus(id, "playing");
     });
-    on("waiting", (_, id) => change(id, { status: "waiting" }));
-    on("seeking", (_, id) => change(id, { status: "waiting" }));
-    on("seeked", (own, id) => {
-      if (!own.wantsPlay) change(id, { status: "paused" });
-      else if (element.readyState >= 3) change(id, { status: "playing" });
-      // Else it waits for more sound, and `playing` ends that.
-    });
+    for (const event of ["waiting", "seeking"]) {
+      on(event, (own, id) => {
+        own.heardAt = element.currentTime;
+        tellStatus(id, "waiting");
+      });
+    }
+    // WebKit does not send `playing` after a seek, so each of these, and the
+    // time that moves on, tells what the element does.
+    for (const event of ["play", "seeked", "canplay", "canplaythrough"]) {
+      on(event, (own) => tellElement(own, element));
+    }
     // Also a pause from outside, such as a key of the keyboard.
     on("pause", (own, id) => {
       if (element.ended || element.error) return;
@@ -355,6 +415,8 @@ export function createPlayback({
     if (state?.status === "unplayable") return;
     if (running && runs(playerId) && running.hasSound && audio) {
       running.wantsPlay = true;
+      // Before its metadata there is no place to go to: that event does it.
+      if (audio.readyState > 0) putBack(running, audio);
       startSound(running, audio);
       return;
     }
@@ -403,7 +465,10 @@ export function createPlayback({
       );
       change(playerId, { positionSeconds: position });
       // Another seek during the wait takes the place of the first.
-      if (runs(playerId) && sounding() && audio) audio.currentTime = position;
+      const own = runs(playerId) ? sounding() : undefined;
+      if (!own || !audio) return;
+      own.placeTries = 0;
+      audio.currentTime = position;
     },
     onScreen: (playerId) => {
       onScreen.set(playerId, (onScreen.get(playerId) ?? 0) + 1);
