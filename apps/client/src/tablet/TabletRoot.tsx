@@ -218,6 +218,7 @@ export function TabletRoot({
         conversationOpen={conversationOpen}
         assistant={activeAssistant}
         onOpenSettings={() => setSettingsOpen(true)}
+        enrolmentApp="phone"
         playback={playback}
         onCard={onCard}
         onOpenPlayer={openPlayer}

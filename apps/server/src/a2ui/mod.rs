@@ -8,6 +8,7 @@ mod address_check;
 mod answer;
 mod catalogue;
 mod draft;
+mod fill;
 mod open_cards;
 mod request_cards;
 mod screen_text_reader;
@@ -23,9 +24,11 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
 use heem_core::ports::tool::{Tool, ToolContext};
 use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, ComposedCard};
-use heem_protocol::ids::{CardId, DeviceId};
+use heem_protocol::ids::{AssistantId, CardId, DeviceId};
+use heem_protocol::notifications::NotificationId;
 use heem_protocol::{Envelope, MessageId};
 use rusqlite::Connection;
+use serde_json::json;
 
 pub use answer::answer_text;
 pub use draft::{CardDraft, CardMistake, CheckedCard};
@@ -34,10 +37,17 @@ pub use open_cards::{OpenCard, OpenCardStore, ShownCard};
 use crate::connection::Registry;
 use crate::conversation::{ToolInputWatcher, WatchedTurn};
 use crate::db::Database;
+use crate::identity::Identity;
+use crate::identity::secrets::new_id;
+use crate::settings::SqliteSettingStore;
 use crate::voice::{RequestScreen, RequestScreens};
 use catalogue::Catalogues;
+use fill::Choosable;
 use open_cards::TableOpenCards;
 use request_cards::RequestCards;
+
+/// The id of our catalogue, as `catalogue/cards.json` has it.
+const CARDS_CATALOGUE_ID: &str = "heem.local:cards/1";
 
 /// How many cards of one turn may be in the making at once.
 const DRAFT_LIMIT: usize = 8;
@@ -72,6 +82,7 @@ pub struct CardService {
     registry: Arc<Registry>,
     clock: Arc<dyn Clock>,
     request_cards: RequestCards,
+    choosable: Choosable,
 }
 
 impl CardService {
@@ -82,6 +93,10 @@ impl CardService {
     pub fn new(registry: Arc<Registry>, database: Database, clock: Arc<dyn Clock>) -> Arc<Self> {
         let catalogues = Arc::new(Catalogues::load().expect("the built in catalogues can be read"));
         Arc::new(Self {
+            choosable: Choosable {
+                identity: Identity::new(database.clone(), clock.clone()),
+                settings: SqliteSettingStore::new(database.clone()),
+            },
             open_cards: Arc::new(TableOpenCards::new(
                 database,
                 clock.clone(),
@@ -194,6 +209,43 @@ impl CardService {
         })
     }
 
+    /// Send the approval prompt of a notification to the device the approval
+    /// was asked on. The server writes it, and it holds only the id: the device
+    /// shows what the notification says. It takes no `a2ui.answer`; its buttons
+    /// act on the notification.
+    pub fn show_approval(
+        &self,
+        device: &DeviceId,
+        assistant: &AssistantId,
+        notification_id: &NotificationId,
+    ) {
+        let card_id = CardId(new_id());
+        let envelope = Envelope::new(
+            MessageId(0),
+            &ComposedCard {
+                card_id: card_id.clone(),
+                assistant: assistant.clone(),
+                a2ui_messages: vec![json!({
+                    "version": "1.0",
+                    "createSurface": {
+                        "surfaceId": card_id.0,
+                        "components": [{
+                            "id": "root",
+                            "component": "ApprovalPrompt",
+                            "@catalogId": CARDS_CATALOGUE_ID,
+                            "notification_id": notification_id,
+                        }],
+                        "dataModel": {},
+                    },
+                })],
+            },
+        );
+        match envelope {
+            Ok(envelope) => self.registry.send_to_device(device, envelope),
+            Err(error) => tracing::warn!(%error, "an approval prompt could not be made"),
+        }
+    }
+
     /// Check a card, note it as open and send it to the device.
     fn show(&self, ctx: &ToolContext, screen_text: &str) -> Result<CardId, PortError> {
         let Some(turn) = self.calling_turn(ctx) else {
@@ -203,9 +255,10 @@ impl CardService {
         };
         let draft = self.take_draft(&turn.turn_id, screen_text);
         let card_id = draft.card_id().clone();
-        let card = draft
+        let mut card = draft
             .finish()
             .map_err(|mistake| PortError::refused(mistake.message))?;
+        self.choosable.fill(&mut card.a2ui_messages, &ctx.actor)?;
         let envelope = Envelope::new(
             MessageId(0),
             &ComposedCard {

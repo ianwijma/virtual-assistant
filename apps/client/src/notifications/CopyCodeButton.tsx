@@ -27,6 +27,8 @@ export type CopyCodeButtonProps = {
   email: EmailReference;
   /** A signed-in session is open: the server can be asked. */
   signedIn: boolean;
+  /** The large button of an email's sheet. */
+  large?: boolean;
   /** Tell the person that the copy failed. */
   onFailed: (words: string) => void;
 };
@@ -79,6 +81,7 @@ export function CopyCodeButton({
   bridge,
   email,
   signedIn,
+  large,
   onFailed,
 }: CopyCodeButtonProps) {
   const [waiting, setWaiting] = useState(false);
@@ -146,7 +149,8 @@ export function CopyCodeButton({
   return (
     <Button
       kind="primary"
-      size="small"
+      size={large ? "large" : "small"}
+      block={large}
       waiting={waiting}
       icon={copied ? <Check /> : undefined}
       aria-label={copied ? "Copied" : "Copy code"}
@@ -167,6 +171,8 @@ export function useCopyCode(
   signedIn: boolean,
 ): {
   rowButtons: (notification: Notification) => ReactNode;
+  /** The button for an email card: `large` in its sheet. */
+  button: (email: EmailReference, large?: boolean) => ReactNode;
   notice: ReactNode;
 } {
   const [failure, setFailure] = useState<string | undefined>();
@@ -176,19 +182,25 @@ export function useCopyCode(
     return () => window.clearTimeout(timer);
   }, [failure]);
 
+  const button = (email: EmailReference, large?: boolean) => (
+    <CopyCodeButton
+      bridge={bridge}
+      email={email}
+      large={large}
+      signedIn={signedIn}
+      onFailed={setFailure}
+    />
+  );
+
   return {
+    button,
     rowButtons: (notification) =>
-      notification.has_login_code ? (
-        <CopyCodeButton
-          bridge={bridge}
-          email={{
+      notification.has_login_code
+        ? button({
             kind: "notification",
             notification_id: notification.notification_id,
-          }}
-          signedIn={signedIn}
-          onFailed={setFailure}
-        />
-      ) : undefined,
+          })
+        : undefined,
     notice: failure ? (
       <Banner kind="error" className="mb-3">
         {failure}
