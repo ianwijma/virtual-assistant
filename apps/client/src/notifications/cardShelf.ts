@@ -17,9 +17,17 @@ export type CardShelf = {
   dismiss(id: NotificationId): void;
   /**
    * While the list is open no card leaves. When it closes, every card
-   * that can time out gets a fresh CARD_STAY_MS.
+   * that can time out gets a fresh CARD_STAY_MS. With no cards the list
+   * does not open, and it closes when the last card is removed.
    */
   setListOpen(open: boolean): void;
+  /** Whether the list is open. */
+  listOpen(): boolean;
+  /**
+   * While held no card leaves. On release every card that can time out
+   * gets a fresh CARD_STAY_MS, unless the list is open.
+   */
+  holdCards(held: boolean): void;
   /** The cards shown, the newest first. A new array on every change. */
   cards(): readonly Notification[];
   subscribe(listener: () => void): () => void;
@@ -30,7 +38,8 @@ export type CardShelf = {
 /** The cards on screen and the timers that remove them. No framework. */
 export function createCardShelf(): CardShelf {
   let shown: readonly Notification[] = [];
-  let listOpen = false;
+  let isListOpen = false;
+  let isHeld = false;
   const timers = new Map<NotificationId, ReturnType<typeof setTimeout>>();
   const listeners = new Set<() => void>();
 
@@ -45,16 +54,21 @@ export function createCardShelf(): CardShelf {
   const remove = (id: NotificationId) => {
     stop(id);
     shown = shown.filter((card) => card.notification_id !== id);
+    if (shown.length === 0) isListOpen = false;
     changed();
   };
   const start = (notification: Notification) => {
     const id = notification.notification_id;
     stop(id);
-    if (listOpen || needsAnswer(notification)) return;
+    if (isListOpen || isHeld || needsAnswer(notification)) return;
     timers.set(
       id,
       setTimeout(() => remove(id), CARD_STAY_MS),
     );
+  };
+  // Stops every card's timer and starts those that may run now.
+  const restart = () => {
+    for (const card of shown) start(card);
   };
 
   return {
@@ -89,12 +103,16 @@ export function createCardShelf(): CardShelf {
       if (shown.some((card) => card.notification_id === id)) remove(id);
     },
     setListOpen(open) {
-      if (open === listOpen) return;
-      listOpen = open;
-      for (const card of shown) {
-        if (open) stop(card.notification_id);
-        else start(card);
-      }
+      if (open === isListOpen || (open && shown.length === 0)) return;
+      isListOpen = open;
+      restart();
+      changed();
+    },
+    listOpen: () => isListOpen,
+    holdCards(held) {
+      if (held === isHeld) return;
+      isHeld = held;
+      restart();
     },
     cards: () => shown,
     subscribe(listener) {

@@ -14,8 +14,12 @@ export type NotificationCards = {
   cards: readonly Notification[];
   /** Everything delivered since start, the newest first. */
   history: readonly Notification[];
-  /** Tell the shelf the stack is open: no card leaves meanwhile. */
+  /** Whether the card list is open. */
+  listOpen: boolean;
+  /** Open or close the list: no card leaves while it is open. */
   setListOpen(open: boolean): void;
+  /** Keep every card while a question before opening the list waits. */
+  holdCards(held: boolean): void;
   /** Remove a card now, such as one that needs an answer. */
   dismiss(id: NotificationId): void;
 };
@@ -73,11 +77,14 @@ export function useNotificationCards(
   }, [feed, shelf, history, shown]);
 
   const cards = useSyncExternalStore(shelf.subscribe, shelf.cards);
+  const listOpen = useSyncExternalStore(shelf.subscribe, shelf.listOpen);
   const kept = useSyncExternalStore(history.subscribe, history.all);
   return {
     cards,
     history: kept,
+    listOpen,
     setListOpen: shelf.setListOpen,
+    holdCards: shelf.holdCards,
     dismiss: shelf.dismiss,
   };
 }
