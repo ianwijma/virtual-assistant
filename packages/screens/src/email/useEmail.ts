@@ -7,16 +7,26 @@ import { useEffect, useState } from "react";
  */
 export type KeptEmail = EmailDetails | "loading" | "gone" | "unreachable";
 
+/** A reference as one word: equal for the same email, named the same way. */
+export function emailKey(email: EmailReference): string {
+  return email.kind === "email"
+    ? `email ${email.email_id}`
+    : `notification ${email.notification_id}`;
+}
+
 /**
  * One email, asked from the server. It is held only while it is shown and is
  * never stored or logged.
  */
 export function useEmail(bridge: Bridge, email: EmailReference): KeptEmail {
-  const [kept, setKept] = useState<KeptEmail>("loading");
+  // Kept with the email it is for, so another one never shows its details.
+  const [held, setHeld] = useState<{ key: string; kept: KeptEmail }>();
   // Named by their parts, so a new object for the same email asks nothing.
   const { kind } = email;
   const id = email.kind === "email" ? email.email_id : email.notification_id;
+  const key = emailKey(email);
   useEffect(() => {
+    const setKept = (kept: KeptEmail) => setHeld({ key, kept });
     let shown = true;
     const ask = () => {
       bridge
@@ -47,8 +57,8 @@ export function useEmail(bridge: Bridge, email: EmailReference): KeptEmail {
       shown = false;
       stop();
     };
-  }, [bridge, kind, id]);
-  return kept;
+  }, [bridge, kind, id, key]);
+  return held?.key === key ? held.kept : "loading";
 }
 
 /** The words shown in place of an email that cannot be shown. */

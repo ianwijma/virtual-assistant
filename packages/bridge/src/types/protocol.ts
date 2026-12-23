@@ -1175,6 +1175,8 @@ notification_id: NotificationId,
  */
 action: NotificationAction, };
 
+export type NotificationAnswerNotSent = Record<symbol, never>;
+
 export type SourceActionRequested = { 
 /**
  * The notification.
@@ -5360,6 +5362,7 @@ export type Messages = {
   "notifications.removed": NotificationRemoved,
   "notifications.forwarded": NotificationForwarded,
   "notifications.acted": NotificationActed,
+  "notifications.answer_not_sent": NotificationAnswerNotSent,
   "notifications.source_action": SourceActionRequested,
   "device_control.command": DeviceCommand,
   "device_control.outcome": DeviceCommandOutcome,

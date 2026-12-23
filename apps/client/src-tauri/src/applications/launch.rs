@@ -78,7 +78,8 @@ pub fn exec_arguments(exec: &str, context: &ExecContext) -> Result<Vec<String>, 
                         arguments.push(icon.to_owned());
                     }
                 }
-                Some('u' | 'U') if link.is_some() => {
+                // Never in the name of the program to start.
+                Some('u' | 'U') if link.is_some() && !arguments.is_empty() => {
                     current.push_str(link.take().unwrap_or_default());
                     has_content = true;
                 }
