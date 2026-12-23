@@ -42,8 +42,6 @@ function options() {
     .describe("The choices.");
 }
 
-// The order of the properties is the order of the arguments in Express, so
-// the required ones come first.
 function component(
   name: string,
   description: string,
@@ -91,8 +89,47 @@ const cardComponents: ComponentApi[] = [
 
 const cardsCatalog = new Catalog(cardsCatalogId, "1.0", cardComponents, []);
 
+type ObjectSchema = {
+  properties?: Record<string, unknown>;
+  required?: string[];
+  allOf?: ObjectSchema[];
+};
+
+type CatalogueJson = {
+  components?: Record<string, ObjectSchema>;
+  functions?: Record<string, ObjectSchema>;
+};
+
+// Express takes positional arguments in the order of the properties, so the
+// required ones go first. Each group keeps its order.
+function requiredFirst(schema: ObjectSchema) {
+  if (!schema.properties) return;
+  const required = new Set(schema.required);
+  schema.properties = Object.fromEntries(
+    Object.entries(schema.properties).sort(
+      ([a], [b]) => Number(required.has(b)) - Number(required.has(a)),
+    ),
+  );
+}
+
+// A schema and the parts it is made of.
+function parts(schema: ObjectSchema): ObjectSchema[] {
+  return [schema, ...(schema.allOf ?? [])];
+}
+
 function fileText(catalog: { toJson(): unknown }): string {
-  return `${JSON.stringify(catalog.toJson(), null, 2)}\n`;
+  // A copy, so that the catalogue the screens use stays as it is.
+  const json: CatalogueJson = JSON.parse(JSON.stringify(catalog.toJson()));
+  for (const schema of Object.values(json.components ?? {})) {
+    parts(schema).forEach(requiredFirst);
+  }
+  for (const schema of Object.values(json.functions ?? {})) {
+    for (const part of parts(schema)) {
+      const args = part.properties?.args as ObjectSchema | undefined;
+      if (args) requiredFirst(args);
+    }
+  }
+  return `${JSON.stringify(json, null, 2)}\n`;
 }
 
 /** What each catalogue file holds, by file name. */

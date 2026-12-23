@@ -477,6 +477,9 @@
               "$ref": "common_types.json#/$defs/Child",
               "description": "The ID of the child component. Use a 'Text' component for a labeled button. Only use an 'Icon' if the requirements explicitly ask for an icon-only button."
             },
+            "action": {
+              "$ref": "common_types.json#/$defs/Action"
+            },
             "variant": {
               "type": "string",
               "enum": [
@@ -486,9 +489,6 @@
               ],
               "description": "A hint for the button style. If omitted, a default button style is used. 'primary' indicates this is the main call-to-action button. 'borderless' means the button has no visual border or background, making its child content appear like a clickable link.",
               "default": "default"
-            },
-            "action": {
-              "$ref": "common_types.json#/$defs/Action"
             },
             "weight": {
               "$ref": "#/$defs/Weight"
@@ -594,19 +594,6 @@
             "component": {
               "const": "ChoicePicker"
             },
-            "label": {
-              "$ref": "common_types.json#/$defs/DynamicString",
-              "description": "The label for the group of options."
-            },
-            "variant": {
-              "type": "string",
-              "enum": [
-                "multipleSelection",
-                "mutuallyExclusive"
-              ],
-              "description": "A hint for how the choice picker should be displayed and behave.",
-              "default": "mutuallyExclusive"
-            },
             "options": {
               "type": "array",
               "items": {
@@ -632,6 +619,19 @@
             "value": {
               "$ref": "common_types.json#/$defs/DynamicStringList",
               "description": "The list of currently selected values. This should be bound to a string array in the data model."
+            },
+            "label": {
+              "$ref": "common_types.json#/$defs/DynamicString",
+              "description": "The label for the group of options."
+            },
+            "variant": {
+              "type": "string",
+              "enum": [
+                "multipleSelection",
+                "mutuallyExclusive"
+              ],
+              "description": "A hint for how the choice picker should be displayed and behave.",
+              "default": "mutuallyExclusive"
             },
             "displayStyle": {
               "type": "string",
@@ -671,6 +671,14 @@
             "component": {
               "const": "Slider"
             },
+            "max": {
+              "type": "number",
+              "description": "The maximum value of the slider."
+            },
+            "value": {
+              "$ref": "common_types.json#/$defs/DynamicNumber",
+              "description": "The current value of the slider."
+            },
             "label": {
               "$ref": "common_types.json#/$defs/DynamicString",
               "description": "The label for the slider."
@@ -679,14 +687,6 @@
               "type": "number",
               "description": "The minimum value of the slider.",
               "default": 0
-            },
-            "max": {
-              "type": "number",
-              "description": "The maximum value of the slider."
-            },
-            "value": {
-              "$ref": "common_types.json#/$defs/DynamicNumber",
-              "description": "The current value of the slider."
             },
             "steps": {
               "type": "integer",
@@ -1125,6 +1125,10 @@
               "$ref": "common_types.json#/$defs/DynamicNumber",
               "description": "The numeric value used to determine the plural category."
             },
+            "other": {
+              "$ref": "common_types.json#/$defs/DynamicString",
+              "description": "The default/fallback string (used for general plural cases)."
+            },
             "zero": {
               "$ref": "common_types.json#/$defs/DynamicString",
               "description": "String for the 'zero' category (e.g., 0 items)."
@@ -1144,10 +1148,6 @@
             "many": {
               "$ref": "common_types.json#/$defs/DynamicString",
               "description": "String for the 'many' category (e.g., large groups in various languages)."
-            },
-            "other": {
-              "$ref": "common_types.json#/$defs/DynamicString",
-              "description": "The default/fallback string (used for general plural cases)."
             }
           },
           "required": [
