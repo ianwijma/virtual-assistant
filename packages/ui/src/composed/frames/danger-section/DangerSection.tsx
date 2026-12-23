@@ -1,4 +1,4 @@
-import { CaretDown, Check, Clock } from "@heem/assets/icons";
+import { CaretDown, Check, Clock, Warning } from "@heem/assets/icons";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { Button } from "../../../core/button/Button";
-import { Field } from "../../../core/field/Field";
+import { Field, FieldMessage } from "../../../core/field/Field";
 import { Icon } from "../../../core/icon/Icon";
 import { List, Row } from "../../../core/row/Row";
 import { cx, useControlled } from "../../../core/shared/hooks";
@@ -34,6 +34,8 @@ export type DangerAction = {
   word: string;
   /** The line under the buttons while it works. */
   workingLine?: ReactNode;
+  /** Why the last try did not work. It shows under the field. */
+  errorLine?: string;
   /** What followed, in words, once it has acted. It takes the place of the open section. */
   doneNote?: ReactNode;
   /** `working`: the loader shows and nothing can be changed. `done`: the note shows. */
@@ -154,6 +156,14 @@ function OpenSection({
               : undefined
           }
         />
+        {/* Not the field's own message: the typed word is not at fault, so
+            the field keeps its normal look. */}
+        {action.errorLine && check !== "wrong" && !working ? (
+          <FieldMessage className="flex items-center gap-2">
+            <Icon icon={Warning} small />
+            {action.errorLine}
+          </FieldMessage>
+        ) : null}
       </div>
       <div className="flex justify-end gap-2 @max-[420px]:flex-wrap @max-[420px]:[&>*]:flex-1">
         <Button disabled={working} onClick={onKeep}>

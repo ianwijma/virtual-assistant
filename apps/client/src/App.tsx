@@ -32,12 +32,14 @@ import {
   bridgeSettingsStore,
   fakeListeningApi,
   fakeMicrophoneApi,
+  fakeResetApi,
   previewFromUrl,
   type SettingsLeaveGate,
   type SettingsStore,
   SettingsView,
   tauriListeningApi,
   tauriMicrophoneApi,
+  tauriResetApi,
 } from "./settings";
 import { deviceForm } from "./setup/device-form";
 import { SetupScreen } from "./setup/SetupScreen";
@@ -87,6 +89,8 @@ const listeningApi =
     : tauriListeningApi();
 const microphoneApi =
   import.meta.env.DEV && inMock ? fakeMicrophoneApi() : tauriMicrophoneApi();
+const resetApi =
+  import.meta.env.DEV && inMock ? fakeResetApi() : tauriResetApi();
 // The recorder of the page "Your voice" in the settings.
 const enrolmentRecorder = tauriEnrolmentRecorder();
 // `?settings=voice/listening` opens the Voice group.
@@ -284,6 +288,11 @@ export function App(props: { walk?: boolean }) {
   const { personId, signedIn, identityKnown, unauthenticated } = useSession(
     notificationHub.bridge,
   );
+  // This device's own id, for "Dangerous actions" in the settings.
+  const [ownDeviceId, setOwnDeviceId] = useState<string>();
+  useEffect(() => {
+    void deviceOwner.then((owner) => setOwnDeviceId(owner.device));
+  }, []);
   // The kiosk is asked for only once the stored identity says no person.
   const form = deviceForm();
   const awaitingIdentity =
@@ -424,6 +433,13 @@ export function App(props: { walk?: boolean }) {
               app: phone ? "phone" : "desktop",
               connected: signedIn,
               onOpenSystemSettings: phone ? openAppSettings : undefined,
+            }}
+            dangerous={{
+              bridge: notificationHub.bridge,
+              deviceId: ownDeviceId,
+              signedIn,
+              begin: resetApi.begin,
+              restart: resetApi.restart,
             }}
             hideDesktopOnly={phone}
             showOpeningScreen={phone}

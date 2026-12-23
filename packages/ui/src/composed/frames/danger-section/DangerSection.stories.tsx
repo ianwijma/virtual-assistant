@@ -17,8 +17,8 @@ import { Setting } from "../../../core/toggle/Setting";
 import { Toggle } from "../../../core/toggle/Toggle";
 import { SaveBar } from "../save-bar/SaveBar";
 import { SettingsGroup } from "../settings-group/SettingsGroup";
-import { Stage } from "../story/Viewport";
 import { stillStates } from "../story/stillStates";
+import { Stage } from "../story/Viewport";
 import { TabBar } from "../tab-bar/TabBar";
 import {
   type DangerAction,
@@ -194,6 +194,25 @@ function Working() {
       </Fig>
       <Fig caption="Done: what followed, in words">
         <Danger actions={[{ ...reset, status: "done" }, remove]} />
+      </Fig>
+    </PlainStage>
+  );
+}
+
+function Failed() {
+  return (
+    <PlainStage>
+      <Fig caption="It did not work: one line says why, the button stays live">
+        <Danger
+          actions={[
+            {
+              ...reset,
+              errorLine: "Home cannot be reached. Nothing was cleared.",
+            },
+          ]}
+          defaultOpenId="reset"
+          defaultTyped="Reset"
+        />
       </Fig>
     </PlainStage>
   );
@@ -385,6 +404,7 @@ const sections: [string, () => ReactNode][] = [
   ["A touch grows the row into a section", Grows],
   ["Typing the word", Typing],
   ["Working, and what follows", Working],
+  ["It did not work", Failed],
   ["Only one open at a time", OnlyOne],
   ["Narrow and wide", NarrowAndWide],
   ["With unsaved changes on the page", WithUnsaved],
@@ -424,6 +444,7 @@ export const WorkingAndWhatFollows: Story = {
   name: "Working, and what follows",
   render: Working,
 };
+export const ItDidNotWork: Story = { name: "It did not work", render: Failed };
 export const OnlyOneOpen: Story = {
   name: "Only one open at a time",
   render: OnlyOne,
