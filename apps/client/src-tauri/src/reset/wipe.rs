@@ -37,8 +37,8 @@ const FOLDERS: [&str; 4] = [
 ];
 
 /// Wipe what the marker asks for. Call before anything opens the device store.
-/// `None` when there is no marker, or when something could not be deleted: the
-/// marker then stays, and the next start tries again.
+/// `None` when there is no marker, or when the database could not be cleared:
+/// the marker then stays, and the next start tries again.
 pub fn finish_pending(data_dir: &Path) -> Option<Wiped> {
     let marker = marker_path(data_dir);
     let kind = match std::fs::read_to_string(&marker) {
@@ -51,13 +51,19 @@ pub fn finish_pending(data_dir: &Path) -> Option<Wiped> {
         eprintln!("heem: could not finish the reset, the next start tries again: {error}");
         return None;
     }
-    if let Err(error) = remove_file(&marker).and_then(|()| sync_folder(data_dir)) {
+    // The deletes last on the disk before the marker goes.
+    let removed = sync_folder(data_dir)
+        .and_then(|()| remove_file(&marker))
+        .and_then(|()| sync_folder(data_dir));
+    if let Err(error) = removed {
         eprintln!("heem: could not remove the reset marker: {error}");
     }
     Some(Wiped::new())
 }
 
-/// Every step is tried, also after one failed; the first failure is returned.
+/// Fails only when the database could not be cleared. Another file or folder
+/// that cannot be deleted is logged: a marker that stayed for it would wipe
+/// the next set-up.
 fn wipe(data_dir: &Path, kind: ResetKind) -> io::Result<()> {
     let database = match kind {
         ResetKind::Reset => delete_database(data_dir),
@@ -72,9 +78,10 @@ fn wipe(data_dir: &Path, kind: ResetKind) -> io::Result<()> {
     let folders = FOLDERS
         .iter()
         .map(|name| missing_is_fine(std::fs::remove_dir_all(data_dir.join(name))));
-    let results: Vec<_> = [database].into_iter().chain(files).chain(folders).collect();
-    results.into_iter().collect::<io::Result<()>>()?;
-    sync_folder(data_dir)
+    for error in files.chain(folders).filter_map(Result::err) {
+        eprintln!("heem: a file of the earlier sign-in could not be deleted: {error}");
+    }
+    database
 }
 
 fn missing_is_fine(result: io::Result<()>) -> io::Result<()> {
