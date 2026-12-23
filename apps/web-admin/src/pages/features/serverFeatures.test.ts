@@ -1,8 +1,13 @@
 import type { Bridge } from "@heem/bridge";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { WallpaperGalleries } from "./features";
 import { createServerFeaturesInterface } from "./index";
 import { CHANGE_LOST } from "./serverFeatures";
-import { createDraftController, PartialSaveError } from "./useDraft";
+import {
+  countChanges,
+  createDraftController,
+  PartialSaveError,
+} from "./useDraft";
 
 /** A bridge that answers by message type and records every request. */
 function fakeBridge(answers: Record<string, unknown>) {
@@ -633,5 +638,248 @@ describe("the server features interface", () => {
     expect(
       JSON.stringify(sent.find((one) => one.type === "settings.write")),
     ).toContain('"device":"new"');
+  });
+});
+
+/** A server that holds galleries and answers the wallpaper calls. */
+function wallpaperServer() {
+  const galleries: {
+    gallery_id: string;
+    gallery_name: string;
+    change_every_minutes: number;
+    members_may_add: boolean;
+    pictures: { picture_id: string; picture_path: string }[];
+    assigned_device_ids: string[];
+    assigned_to_all_household_devices: boolean;
+  }[] = [];
+  const sent: { type: string; body: Record<string, unknown> }[] = [];
+  const uploads: string[] = [];
+  /** Uploads of a file of this name are refused. */
+  const refused = new Set<string>();
+  let made = 0;
+
+  const answer = (type: string, body: Record<string, unknown>) => {
+    switch (type) {
+      case "wallpapers.galleries_read":
+        return {
+          type: "wallpapers.galleries",
+          body: {
+            galleries: structuredClone(galleries),
+            household_devices: [
+              { device_id: "d1", device_name: "Kitchen tablet" },
+              { device_id: "d2", device_name: "Hall tablet" },
+            ],
+          },
+        };
+      case "wallpapers.gallery_save": {
+        const { gallery_id, ...fields } = body;
+        let gallery = galleries.find((one) => one.gallery_id === gallery_id);
+        if (!gallery) {
+          made += 1;
+          gallery = {
+            gallery_id: `g${made}`,
+            pictures: [],
+            assigned_device_ids: [],
+            assigned_to_all_household_devices: false,
+          } as unknown as (typeof galleries)[number];
+          galleries.push(gallery);
+        }
+        Object.assign(gallery, fields);
+        return {
+          type: "wallpapers.gallery_saved",
+          body: { gallery_id: gallery.gallery_id },
+        };
+      }
+      case "wallpapers.gallery_remove":
+        galleries.splice(
+          galleries.findIndex((one) => one.gallery_id === body.gallery_id),
+          1,
+        );
+        return { type: "wallpapers.gallery_removed", body };
+      case "wallpapers.picture_remove":
+        for (const gallery of galleries) {
+          gallery.pictures = gallery.pictures.filter(
+            (one) => one.picture_id !== body.picture_id,
+          );
+        }
+        return { type: "wallpapers.picture_removed", body };
+      case "wallpapers.assign":
+        for (const gallery of galleries) {
+          const takes = gallery.gallery_id === body.gallery_id;
+          if (body.device_id === undefined) {
+            gallery.assigned_to_all_household_devices = takes;
+            continue;
+          }
+          gallery.assigned_device_ids = gallery.assigned_device_ids.filter(
+            (one) => one !== body.device_id,
+          );
+          if (takes) {
+            gallery.assigned_device_ids.push(body.device_id as string);
+          }
+        }
+        return { type: "wallpapers.assigned", body: {} };
+      default:
+        throw new Error(`not a wallpaper message: ${type}`);
+    }
+  };
+
+  vi.stubGlobal(
+    "fetch",
+    async (path: string, init: { method?: string; body: File }) => {
+      const gallery = galleries.find((one) => path.includes(one.gallery_id));
+      if (init.method !== "POST" || !gallery) throw new Error(path);
+      if (refused.has(init.body.name)) return { ok: false, status: 415 };
+      uploads.push(init.body.name);
+      const picture = {
+        picture_id: `p${uploads.length}`,
+        picture_path: `/wallpapers/pictures/p${uploads.length}`,
+      };
+      gallery.pictures.push(picture);
+      return { ok: true, json: async () => ({ picture }) };
+    },
+  );
+  const bridge = {
+    request: async (type: string, body: Record<string, unknown>) => {
+      sent.push({ type, body });
+      return { id: 1, re: 1, ...answer(type, body) };
+    },
+  } as unknown as Bridge;
+  const changes = () =>
+    sent.filter((one) => one.type !== "wallpapers.galleries_read");
+  return { bridge, galleries, changes, uploads, refused };
+}
+
+const photo = (name: string) => new File(["x"], name, { type: "image/png" });
+
+/** The page's draft with a new gallery of two pictures on the kitchen tablet. */
+function withNewGallery(loaded: WallpaperGalleries): WallpaperGalleries {
+  return {
+    ...loaded,
+    galleries: [
+      ...loaded.galleries,
+      {
+        galleryKey: "new-1",
+        name: "Trips",
+        pictures: [
+          { pictureKey: "new-2", file: photo("a.png") },
+          { pictureKey: "new-3", file: photo("b.png") },
+        ],
+        deviceKeys: ["d1"],
+        allHouseholdDevices: false,
+        changeEveryMinutes: 15,
+        membersMayAdd: true,
+      },
+    ],
+  };
+}
+
+describe("wallpapers on the server", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("makes a gallery, assigns it and uploads, and does none of it twice", async () => {
+    const server = wallpaperServer();
+    const features = createServerFeaturesInterface(server.bridge);
+    const draft = withNewGallery(await features.loadWallpapers());
+
+    const saved = await features.saveWallpapers(draft);
+    expect(saved.galleries).toEqual([
+      {
+        galleryKey: "g1",
+        name: "Trips",
+        pictures: [{ pictureKey: "p1" }, { pictureKey: "p2" }],
+        deviceKeys: ["d1"],
+        allHouseholdDevices: false,
+        changeEveryMinutes: 15,
+        membersMayAdd: true,
+      },
+    ]);
+    expect(server.changes().map((one) => one.type)).toEqual([
+      "wallpapers.gallery_save",
+      "wallpapers.assign",
+    ]);
+    expect(server.uploads).toEqual(["a.png", "b.png"]);
+
+    // A draft edited while the save ran still has the keys the page made.
+    await features.saveWallpapers(draft);
+    expect(server.galleries).toHaveLength(1);
+    expect(server.uploads).toEqual(["a.png", "b.png"]);
+  });
+
+  it("says what was not saved, and a second save sends only that", async () => {
+    const server = wallpaperServer();
+    server.refused.add("b.png");
+    const features = createServerFeaturesInterface(server.bridge);
+    const error = await features
+      .saveWallpapers(withNewGallery(await features.loadWallpapers()))
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(PartialSaveError);
+    const partial = error as PartialSaveError<WallpaperGalleries>;
+    expect(partial.message).toBe(
+      "Saved: the gallery Trips, the gallery of Kitchen tablet, a new picture in Trips. Not saved: a new picture in Trips. b.png was not added: only JPEG, PNG and WebP photos can be added.",
+    );
+    // What is stored has the server's keys; only the second picture is left.
+    expect(partial.stored.galleries[0]?.pictures).toEqual([
+      { pictureKey: "p1" },
+    ]);
+    if (!partial.draft) throw new Error("no draft");
+    expect(partial.draft.galleries[0]?.galleryKey).toBe("g1");
+    expect(countChanges(partial.stored, partial.draft)).toBe(1);
+
+    server.refused.clear();
+    const before = server.changes().length;
+    const saved = await features.saveWallpapers(partial.draft);
+    expect(server.changes()).toHaveLength(before);
+    expect(server.uploads).toEqual(["a.png", "b.png"]);
+    expect(saved.galleries[0]?.pictures).toHaveLength(2);
+  });
+
+  it("removes one picture with a save, moves a device, and removes a gallery at once", async () => {
+    const server = wallpaperServer();
+    const features = createServerFeaturesInterface(server.bridge);
+    const first = await features.saveWallpapers(
+      withNewGallery(await features.loadWallpapers()),
+    );
+    const trips = first.galleries[0];
+    if (!trips) throw new Error("no gallery");
+    const before = server.changes().length;
+
+    const saved = await features.saveWallpapers({
+      ...first,
+      galleries: [
+        { ...trips, pictures: trips.pictures.slice(1), deviceKeys: [] },
+        {
+          ...trips,
+          galleryKey: "new-4",
+          name: "Calm",
+          pictures: [],
+          allHouseholdDevices: true,
+        },
+      ],
+    });
+    // The device moves with one assignment: nothing clears it first.
+    expect(server.changes().slice(before)).toEqual([
+      {
+        type: "wallpapers.gallery_save",
+        body: expect.objectContaining({ gallery_name: "Calm" }),
+      },
+      { type: "wallpapers.picture_remove", body: { picture_id: "p1" } },
+      {
+        type: "wallpapers.assign",
+        body: { gallery_id: "g2" },
+      },
+      {
+        type: "wallpapers.assign",
+        body: { gallery_id: "g2", device_id: "d1" },
+      },
+    ]);
+    expect(saved.galleries.map((one) => one.deviceKeys)).toEqual([[], ["d1"]]);
+
+    const after = await features.removeWallpaperGallery("g1");
+    expect(after.galleries.map((one) => one.galleryKey)).toEqual(["g2"]);
+    expect(server.changes().at(-1)).toEqual({
+      type: "wallpapers.gallery_remove",
+      body: { gallery_id: "g1" },
+    });
   });
 });

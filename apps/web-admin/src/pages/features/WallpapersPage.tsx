@@ -3,22 +3,30 @@ import {
   Button,
   Chip,
   DangerSection,
+  Field,
+  type GalleryMenu,
   Icon,
   ImageGallery,
   ListColumn,
   Select,
+  Setting,
   SettingsGroup,
   SettingsLine,
+  Toggle,
 } from "@heem/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
 import {
   type FeaturesInterface,
-  gradientPicture,
+  isNewKey,
+  newKey,
+  pictureRefusal,
   type WallpaperGalleries,
   type WallpaperGallery,
+  type WallpaperPicture,
 } from "./features";
 import { useDraft } from "./useDraft";
+import { usePictureUrls } from "./usePictureUrls";
 
 /** From 1 minute to 1 day. */
 const INTERVAL_OPTIONS = [
@@ -32,147 +40,241 @@ const INTERVAL_OPTIONS = [
   { value: "1440", label: "Every day" },
 ];
 
-// The mock has no upload: an added file becomes a gradient picture with its name.
-const NEW_PICTURE_COLOURS = [
-  ["#f2c14e", "#c4452d"],
-  ["#7fd1ae", "#2a6f6b"],
-  ["#b79ced", "#3b2e7e"],
-];
-
-function nextPictureKey(gallery: WallpaperGallery): string {
-  const numbers = gallery.pictures.map(
-    (picture) => Number(picture.pictureKey.split("-")[1]) || 0,
-  );
-  return `picture-${Math.max(0, ...numbers) + 1}`;
+/** What a gallery that was just made holds. */
+function newGallery(): WallpaperGallery {
+  return {
+    galleryKey: newKey(),
+    name: "New gallery",
+    pictures: [],
+    deviceKeys: [],
+    allHouseholdDevices: false,
+    changeEveryMinutes: 5,
+    membersMayAdd: false,
+  };
 }
+
+/** The line under the pictures: what was refused, or what can be undone. */
+type Note = {
+  line: string;
+  removed?: { picture: WallpaperPicture; at: number };
+};
 
 function GalleryEditor(props: {
   gallery: WallpaperGallery;
-  householdDeviceNames: string[];
+  householdDevices: WallpaperGalleries["householdDevices"];
+  saving: boolean;
+  urlOf: (picture: WallpaperPicture) => string;
   onChange: (next: WallpaperGallery) => void;
   onRemoveGallery: () => void;
 }) {
-  const { gallery, householdDeviceNames, onChange, onRemoveGallery } = props;
-  const freeDevices = householdDeviceNames.filter(
-    (name) => !gallery.deviceNames.includes(name),
+  const {
+    gallery,
+    householdDevices,
+    saving,
+    urlOf,
+    onChange,
+    onRemoveGallery,
+  } = props;
+  const [note, setNote] = useState<Note>();
+  const [menu, setMenu] = useState<GalleryMenu | null>(null);
+  // What was removed before a save cannot be undone after it.
+  useEffect(() => {
+    if (saving) setNote(undefined);
+  }, [saving]);
+
+  const chosen = householdDevices.filter((device) =>
+    gallery.deviceKeys.includes(device.deviceKey),
   );
+  const free = householdDevices.filter(
+    (device) => !gallery.deviceKeys.includes(device.deviceKey),
+  );
+  /** The devices in the household's order, so a choice taken back is no change. */
+  const assign = (has: (deviceKey: string) => boolean) =>
+    onChange({
+      ...gallery,
+      deviceKeys: householdDevices
+        .map((device) => device.deviceKey)
+        .filter(has),
+    });
+
   const addFiles = (files: File[]) => {
-    let pictures = gallery.pictures;
+    if (saving) return;
+    const added: WallpaperPicture[] = [];
+    const refused: string[] = [];
     for (const file of files) {
-      const colours =
-        NEW_PICTURE_COLOURS[pictures.length % NEW_PICTURE_COLOURS.length] ?? [];
-      pictures = [
-        ...pictures,
-        {
-          pictureKey: nextPictureKey({ ...gallery, pictures }),
-          name: file.name,
-          src: gradientPicture(colours[0] ?? "#888", colours[1] ?? "#444"),
-        },
-      ];
+      const why = pictureRefusal(file);
+      if (why) refused.push(`${file.name} was not added: ${why}.`);
+      else added.push({ pictureKey: newKey(), file });
     }
-    onChange({ ...gallery, pictures });
+    if (added.length > 0) {
+      onChange({ ...gallery, pictures: [...gallery.pictures, ...added] });
+    }
+    setNote(refused.length > 0 ? { line: refused.join(" ") } : undefined);
   };
+  const removePicture = (pictureKey: string) => {
+    const at = gallery.pictures.findIndex(
+      (picture) => picture.pictureKey === pictureKey,
+    );
+    const picture = gallery.pictures[at];
+    if (!picture) return;
+    onChange({
+      ...gallery,
+      pictures: gallery.pictures.filter((one) => one !== picture),
+    });
+    setNote({ line: "Picture removed.", removed: { picture, at } });
+  };
+  const removed = note?.removed;
+  // Discard brings a removed picture back: then there is nothing to undo.
+  const stillGone =
+    removed !== undefined &&
+    !gallery.pictures.some(
+      (picture) => picture.pictureKey === removed.picture.pictureKey,
+    );
+  const undo = () => {
+    if (!removed) return;
+    const pictures = [...gallery.pictures];
+    pictures.splice(removed.at, 0, removed.picture);
+    onChange({ ...gallery, pictures });
+    setNote(undefined);
+  };
+
   return (
     <>
       <SettingsGroup
         heading="Pictures"
-        sentence="The devices that use this gallery show these pictures."
+        sentence="JPEG, PNG or WebP photos of up to 20 MB each."
       >
         <ImageGallery
-          pictures={gallery.pictures.map((picture) => ({
+          pictures={gallery.pictures.map((picture, at) => ({
             key: picture.pictureKey,
-            src: picture.src,
-            name: picture.name,
+            src: urlOf(picture),
+            name: `Picture ${at + 1}`,
           }))}
           onFilesAdd={addFiles}
-          onPictureRemove={(pictureKey) =>
-            onChange({
-              ...gallery,
-              pictures: gallery.pictures.filter(
-                (picture) => picture.pictureKey !== pictureKey,
-              ),
-            })
-          }
+          onPictureRemove={removePicture}
+          menu={menu}
+          onMenuChange={setMenu}
+          note={removed && !stillGone ? undefined : note?.line}
+          onUndo={stillGone ? undo : undefined}
         />
       </SettingsGroup>
-      <SettingsGroup
-        heading="Devices"
-        sentence="The devices that show this gallery."
-      >
-        <SettingsLine>
-          <div className="flex flex-wrap items-center gap-2">
-            {gallery.deviceNames.length === 0 ? (
-              <span className="type-body text-text-2">
-                No device uses this gallery.
-              </span>
-            ) : null}
-            {gallery.deviceNames.map((name) => (
-              <span key={name} className="inline-flex items-center gap-1">
-                <Chip>{name}</Chip>
-                <Button
-                  kind="quiet"
-                  size="small"
-                  aria-label={`Remove ${name} from this gallery`}
-                  onClick={() =>
-                    onChange({
-                      ...gallery,
-                      deviceNames: gallery.deviceNames.filter(
-                        (one) => one !== name,
-                      ),
-                    })
-                  }
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <SettingsGroup
+          heading="Devices"
+          sentence="A device shows one gallery: choosing it here takes it from the other one."
+        >
+          <Setting
+            title="All household devices"
+            description="A device with a gallery of its own shows that one."
+          >
+            <Toggle
+              aria-label="All household devices"
+              checked={gallery.allHouseholdDevices}
+              onCheckedChange={(allHouseholdDevices) =>
+                onChange({ ...gallery, allHouseholdDevices })
+              }
+            />
+          </Setting>
+          <SettingsLine>
+            <div className="flex flex-wrap items-center gap-2">
+              {chosen.length === 0 ? (
+                <span className="type-body text-text-2">
+                  No device is chosen.
+                </span>
+              ) : null}
+              {chosen.map((device) => (
+                <span
+                  key={device.deviceKey}
+                  className="inline-flex items-center gap-1"
                 >
-                  Remove
-                </Button>
-              </span>
-            ))}
-          </div>
-        </SettingsLine>
-        {freeDevices.length > 0 ? (
+                  <Chip>{device.deviceName}</Chip>
+                  <Button
+                    kind="quiet"
+                    size="small"
+                    aria-label={`Remove ${device.deviceName} from this gallery`}
+                    onClick={() =>
+                      assign(
+                        (key) =>
+                          key !== device.deviceKey &&
+                          gallery.deviceKeys.includes(key),
+                      )
+                    }
+                  >
+                    Remove
+                  </Button>
+                </span>
+              ))}
+            </div>
+          </SettingsLine>
+          {free.length > 0 ? (
+            <SettingsLine>
+              <Select
+                label="Add a device"
+                placeholder="Choose a device"
+                value=""
+                options={free.map((device) => ({
+                  value: device.deviceKey,
+                  label: device.deviceName,
+                }))}
+                onValueChange={(added) =>
+                  assign(
+                    (key) => key === added || gallery.deviceKeys.includes(key),
+                  )
+                }
+              />
+            </SettingsLine>
+          ) : null}
+        </SettingsGroup>
+        <SettingsGroup heading="Gallery">
+          <SettingsLine>
+            <Field
+              label="Name"
+              value={gallery.name}
+              message={
+                gallery.name.trim() === ""
+                  ? "A gallery needs a name."
+                  : undefined
+              }
+              onValueChange={(name) => onChange({ ...gallery, name })}
+            />
+          </SettingsLine>
           <SettingsLine>
             <Select
-              label="Add a device"
-              placeholder="Choose a device"
-              value=""
-              options={freeDevices.map((name) => ({
-                value: name,
-                label: name,
-              }))}
-              onValueChange={(name) =>
-                onChange({
-                  ...gallery,
-                  deviceNames: [...gallery.deviceNames, name],
-                })
+              label="Change the picture"
+              options={INTERVAL_OPTIONS}
+              value={String(gallery.changeEveryMinutes)}
+              onValueChange={(value) =>
+                onChange({ ...gallery, changeEveryMinutes: Number(value) })
               }
             />
           </SettingsLine>
-        ) : null}
-      </SettingsGroup>
-      <SettingsGroup heading="Changing pictures">
-        <SettingsLine>
-          <Select
-            label="Change the picture"
-            options={INTERVAL_OPTIONS}
-            value={String(gallery.changeEveryMinutes)}
-            onValueChange={(value) =>
-              onChange({ ...gallery, changeEveryMinutes: Number(value) })
-            }
-          />
-        </SettingsLine>
-      </SettingsGroup>
-      <DangerSection
-        actions={[
-          {
-            id: "remove-gallery",
-            icon: <Icon icon={Trash} />,
-            title: "Remove gallery",
-            summary: "Removes the gallery and its pictures.",
-            consequence: `The gallery ${gallery.name} and its ${gallery.pictures.length} pictures are removed. Its devices go back to their own wallpaper. This happens at once.`,
-            word: "Remove",
-          },
-        ]}
-        onConfirm={onRemoveGallery}
-      />
+          <Setting title="Members may add pictures">
+            <Toggle
+              aria-label="Members may add pictures"
+              checked={gallery.membersMayAdd}
+              onCheckedChange={(membersMayAdd) =>
+                onChange({ ...gallery, membersMayAdd })
+              }
+            />
+          </Setting>
+        </SettingsGroup>
+      </div>
+      {/* A gallery that is not saved yet goes with Discard. */}
+      {isNewKey(gallery.galleryKey) ? null : (
+        <DangerSection
+          actions={[
+            {
+              id: "remove-gallery",
+              icon: <Icon icon={Trash} />,
+              title: "Remove gallery",
+              summary: "Removes the gallery and its pictures.",
+              consequence: `The gallery ${gallery.name} and its pictures are removed. Devices that showed it show the gallery of all household devices, or the plain backdrop. This happens at once.`,
+              word: "Remove",
+            },
+          ]}
+          onConfirm={onRemoveGallery}
+        />
+      )}
     </>
   );
 }
@@ -182,22 +284,38 @@ function counted(amount: number, noun: string): string {
   return `${amount} ${noun}${amount === 1 ? "" : "s"}`;
 }
 
+const noFile = async () => undefined;
+
 /** The galleries on the left, the chosen gallery's page on the right. */
 export function WallpapersView({
   draft,
   onChange,
+  saving = false,
+  readPicture = noFile,
   onRemoveGallery,
 }: ViewProps<WallpaperGalleries> & {
+  saving?: boolean;
+  /** The file of a stored picture, to show it. */
+  readPicture?: (pictureKey: string) => Promise<Blob | undefined>;
   /** Removing a gallery acts at once: it is not an edit of the draft. */
   onRemoveGallery?: (galleryKey: string) => void;
 }) {
-  const [chosenKey, setChosenKey] = useState<string>();
+  const [chosen, setChosen] = useState<{ key: string; at: number }>();
+  // A gallery that was just saved has a new key: it keeps its place.
   const gallery =
-    draft.galleries.find((one) => one.galleryKey === chosenKey) ??
+    draft.galleries.find((one) => one.galleryKey === chosen?.key) ??
+    draft.galleries[chosen?.at ?? 0] ??
     draft.galleries[0];
+  const urlOf = usePictureUrls(gallery?.pictures ?? [], readPicture);
+  const choose = (key: string) =>
+    setChosen({
+      key,
+      at: draft.galleries.findIndex((one) => one.galleryKey === key),
+    });
   return (
-    <div className="flex min-w-0 gap-4">
+    <div className="flex min-w-0 flex-col gap-4 md:flex-row">
       <ListColumn
+        className="max-md:w-full"
         title="Galleries"
         emptyLine="No galleries yet."
         groups={[
@@ -206,30 +324,52 @@ export function WallpapersView({
             items: draft.galleries.map((one) => ({
               id: one.galleryKey,
               title: one.name,
-              description: `${counted(one.pictures.length, "picture")} · ${counted(one.deviceNames.length, "device")}`,
+              description: `${counted(one.pictures.length, "picture")} · ${
+                one.allHouseholdDevices
+                  ? "all devices"
+                  : counted(one.deviceKeys.length, "device")
+              }`,
             })),
           },
         ]}
         selectedId={gallery?.galleryKey}
-        onSelect={setChosenKey}
+        onSelect={choose}
+        addLabel="Make a gallery"
+        onAdd={() => {
+          const made = newGallery();
+          onChange({ ...draft, galleries: [...draft.galleries, made] });
+          setChosen({ key: made.galleryKey, at: draft.galleries.length });
+        }}
       />
       {gallery ? (
         <div className="flex min-w-0 flex-1 flex-col gap-4">
-          <h2 className="type-heading m-0">{gallery.name}</h2>
+          <h2 className="type-heading m-0 break-words">{gallery.name}</h2>
           <GalleryEditor
             key={gallery.galleryKey}
             gallery={gallery}
-            householdDeviceNames={draft.householdDeviceNames}
+            householdDevices={draft.householdDevices}
+            saving={saving}
+            urlOf={urlOf}
             onChange={(next) =>
               onChange({
                 ...draft,
                 galleries: draft.galleries.map((one) =>
-                  one.galleryKey === next.galleryKey ? next : one,
+                  one.galleryKey === next.galleryKey
+                    ? next
+                    : {
+                        ...one,
+                        // A device shows one gallery: the others lose it.
+                        deviceKeys: one.deviceKeys.filter(
+                          (key) => !next.deviceKeys.includes(key),
+                        ),
+                        allHouseholdDevices:
+                          one.allHouseholdDevices && !next.allHouseholdDevices,
+                      },
                 ),
               })
             }
             onRemoveGallery={() => {
-              setChosenKey(undefined);
+              setChosen(undefined);
               onRemoveGallery?.(gallery.galleryKey);
             }}
           />
@@ -245,7 +385,7 @@ export function WallpapersPage(props: PageProps<FeaturesInterface>) {
     () => features.loadWallpapers(),
     (wallpapers) => features.saveWallpapers(wallpapers),
   );
-  const { applyToBoth, showProblem } = state;
+  const { applyToBoth, showProblem, saving } = state;
   return (
     <FeaturePage
       path={["Wallpapers"]}
@@ -255,23 +395,28 @@ export function WallpapersPage(props: PageProps<FeaturesInterface>) {
       onUnsavedChanges={onUnsavedChanges}
     >
       {(draft, onChange) => (
-        <WallpapersView
-          draft={draft}
-          onChange={onChange}
-          onRemoveGallery={(galleryKey) => {
-            // Acts at once: the save bar does not count it.
-            features.removeWallpaperGallery(galleryKey).then(
-              () =>
-                applyToBoth((value) => ({
-                  ...value,
-                  galleries: value.galleries.filter(
-                    (one) => one.galleryKey !== galleryKey,
-                  ),
-                })),
-              showProblem,
-            );
-          }}
-        />
+        // Nothing is edited while a save is on its way.
+        <fieldset disabled={saving} className="contents">
+          <WallpapersView
+            draft={draft}
+            onChange={onChange}
+            saving={saving}
+            readPicture={features.readWallpaperPicture}
+            onRemoveGallery={(galleryKey) => {
+              // Acts at once: the save bar does not count it.
+              features.removeWallpaperGallery(galleryKey).then(
+                () =>
+                  applyToBoth((value) => ({
+                    ...value,
+                    galleries: value.galleries.filter(
+                      (one) => one.galleryKey !== galleryKey,
+                    ),
+                  })),
+                showProblem,
+              );
+            }}
+          />
+        </fieldset>
       )}
     </FeaturePage>
   );

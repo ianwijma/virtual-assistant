@@ -71,25 +71,58 @@ export type FeedbackReports = {
 
 export type WallpaperPicture = {
   pictureKey: string;
-  src: string;
-  name: string;
+  /** An address to show it from. Without one, its file is read by its key. */
+  src?: string;
+  /** A picture added here and not sent yet. */
+  file?: File;
 };
 
 export type WallpaperGallery = {
   galleryKey: string;
   name: string;
   pictures: WallpaperPicture[];
-  /** The devices that show this gallery. */
-  deviceNames: string[];
+  /** The devices that show this gallery, in the order of `householdDevices`. */
+  deviceKeys: string[];
+  /** Every household device without a gallery of its own shows this one. */
+  allHouseholdDevices: boolean;
   /** From 1 minute to 1 day (1440). */
   changeEveryMinutes: number;
+  /** Members may add pictures to it. */
+  membersMayAdd: boolean;
 };
 
 export type WallpaperGalleries = {
   galleries: WallpaperGallery[];
-  /** Every device of the household, to choose from. */
-  householdDeviceNames: string[];
+  /** Every household device, to choose from. */
+  householdDevices: { deviceKey: string; deviceName: string }[];
 };
+
+/** The largest picture file the server takes (`crates/protocol/src/wallpapers.rs`). */
+export const PICTURE_MAX_BYTES = 20 * 1024 * 1024;
+
+const PICTURE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+/** Why the server would not take this file, or nothing when it would. */
+export function pictureRefusal(file: File): string | undefined {
+  if (!PICTURE_TYPES.includes(file.type)) {
+    return "only JPEG, PNG and WebP photos can be added";
+  }
+  if (file.size === 0) return "the file is empty";
+  if (file.size > PICTURE_MAX_BYTES) return "it is over 20 MB";
+  return undefined;
+}
+
+let newKeys = 0;
+
+/** A key for what a page made and the server has not stored yet. */
+export function newKey(): string {
+  newKeys += 1;
+  return `new-${newKeys}`;
+}
+
+export function isNewKey(key: string): boolean {
+  return key.startsWith("new-");
+}
 
 // Backups, the copies made before updates.
 
@@ -167,6 +200,8 @@ export interface FeaturesInterface {
   saveWallpapers(wallpapers: WallpaperGalleries): Promise<WallpaperGalleries>;
   /** Acts at once, not with the save bar. Gives back what the server holds. */
   removeWallpaperGallery(galleryKey: string): Promise<WallpaperGalleries>;
+  /** The file of a stored picture, to show it. Undefined when there is none. */
+  readWallpaperPicture(pictureKey: string): Promise<Blob | undefined>;
   loadBackups(): Promise<BackupCopies>;
   saveBackups(backups: BackupCopies): Promise<BackupCopies>;
   /** Acts at once, not with the save bar. Gives back what the server holds. */
@@ -310,52 +345,51 @@ const SEED_FEEDBACK: FeedbackReports = {
 };
 
 const SEED_WALLPAPERS: WallpaperGalleries = {
-  householdDeviceNames: [
-    "Kitchen tablet",
-    "Home-office desktop",
-    "Living-room display",
+  householdDevices: [
+    { deviceKey: "device-1", deviceName: "Kitchen tablet" },
+    { deviceKey: "device-2", deviceName: "Hall tablet" },
+    { deviceKey: "device-3", deviceName: "Living-room display" },
   ],
   galleries: [
     {
       galleryKey: "gallery-1",
       name: "Family trips",
-      deviceNames: ["Kitchen tablet", "Living-room display"],
-      changeEveryMinutes: 5,
       pictures: [
         {
           pictureKey: "picture-1",
-          name: "Beach at dusk",
           src: gradientPicture("#f6a35c", "#5b3a8c"),
         },
         {
           pictureKey: "picture-2",
-          name: "Mountain lake",
           src: gradientPicture("#6fb7d6", "#1e4d5c"),
         },
         {
           pictureKey: "picture-3",
-          name: "Pine forest",
           src: gradientPicture("#8bc48a", "#1f4a2e"),
         },
       ],
+      deviceKeys: ["device-1", "device-3"],
+      allHouseholdDevices: false,
+      changeEveryMinutes: 5,
+      membersMayAdd: false,
     },
     {
       galleryKey: "gallery-2",
       name: "Calm colours",
-      deviceNames: ["Home-office desktop"],
-      changeEveryMinutes: 60,
       pictures: [
         {
-          pictureKey: "picture-1",
-          name: "Soft blue",
+          pictureKey: "picture-4",
           src: gradientPicture("#a8c8f0", "#e8f0fb"),
         },
         {
-          pictureKey: "picture-2",
-          name: "Soft green",
+          pictureKey: "picture-5",
           src: gradientPicture("#b7dcc0", "#eef8f0"),
         },
       ],
+      deviceKeys: ["device-2"],
+      allHouseholdDevices: false,
+      changeEveryMinutes: 60,
+      membersMayAdd: true,
     },
   ],
 };
@@ -504,7 +538,21 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     loadFeedback: feedback.load,
     saveFeedback: feedback.save,
     loadWallpapers: wallpapers.load,
-    saveWallpapers: wallpapers.save,
+    // The fake server gives what was made a key of its own, as the real one does.
+    saveWallpapers: (next) =>
+      wallpapers.save({
+        ...next,
+        galleries: next.galleries.map((gallery) => ({
+          ...gallery,
+          galleryKey: gallery.galleryKey.replace("new-", "stored-"),
+          pictures: gallery.pictures.map((picture) => ({
+            ...picture,
+            pictureKey: picture.pictureKey.replace("new-", "stored-"),
+          })),
+        })),
+      }),
+    // The fake's pictures have an address of their own.
+    readWallpaperPicture: async () => undefined,
     removeWallpaperGallery: (galleryKey) =>
       wallpapers.change((current) => ({
         ...current,
