@@ -2,7 +2,7 @@
 // catalogue files the server reads (see docs/design/technical/a2ui.md).
 // `scripts/write-catalogue.ts` writes the files from here.
 
-import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
+import { basicCatalog, TextApi } from "@a2ui/web_core/catalogs/basic/v1";
 import {
   Catalog,
   CommonSchemas,
@@ -58,7 +58,7 @@ function component(
 const chosen = "The value of the chosen option. Bind it to the data model.";
 
 /** Our components: the base ones A2UI's basic catalogue lacks. */
-const cardComponents: ComponentApi[] = [
+export const cardComponents: ComponentApi[] = [
   component("Label", "A small caption over a group or a control.", {
     text: text("The words of the label."),
   }),
@@ -89,6 +89,25 @@ const cardComponents: ComponentApi[] = [
 
 const cardsCatalog = new Catalog(cardsCatalogId, "1.0", cardComponents, []);
 
+// A card shows words as plain characters, so the model must not read that
+// Markdown works. Only this description differs from A2UI's own.
+const plainTextApi: ComponentApi = {
+  name: TextApi.name,
+  schema: spec(
+    TextApi.schema.extend({
+      text: text(
+        "The words to show. They show exactly as written, as plain characters: Markdown and HTML do not work.",
+      ),
+    }),
+    { mixins: [] },
+  ),
+};
+
+/** The components of A2UI's basic catalogue, as a composed card has them. */
+export const basicComponentApis: ComponentApi[] = [
+  ...basicCatalog.components.values(),
+].map((api) => (api.name === TextApi.name ? plainTextApi : api));
+
 type ObjectSchema = {
   properties?: Record<string, unknown>;
   required?: string[];
@@ -117,7 +136,8 @@ function parts(schema: ObjectSchema): ObjectSchema[] {
   return [schema, ...(schema.allOf ?? [])];
 }
 
-function fileText(catalog: { toJson(): unknown }): string {
+/** A catalogue as the text of its file. */
+export function fileText(catalog: { toJson(): unknown }): string {
   // A copy, so that the catalogue the screens use stays as it is.
   const json: CatalogueJson = JSON.parse(JSON.stringify(catalog.toJson()));
   for (const schema of Object.values(json.components ?? {})) {
@@ -135,7 +155,9 @@ function fileText(catalog: { toJson(): unknown }): string {
 /** What each catalogue file holds, by file name. */
 export function catalogueFiles() {
   return {
-    "basic.json": fileText(basicCatalog),
+    "basic.json": fileText(
+      basicCatalog.copyWith<ComponentApi>({ components: basicComponentApis }),
+    ),
     "cards.json": fileText(cardsCatalog),
   };
 }

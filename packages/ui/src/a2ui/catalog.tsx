@@ -20,9 +20,12 @@ import {
 } from "./ListGroup";
 import { VeryLongListView } from "./VeryLongList";
 
-/** The id of our catalog, and its version. A layout names the version it needs. */
+/**
+ * The id of our catalog, and the version of all a device can draw. A layout
+ * names the version it needs. Version 2 adds the cards an assistant composes.
+ */
 export const heemCatalogId = "heem.local:catalog/1";
-export const heemCatalogVersion = 1;
+export const heemCatalogVersion = 2;
 
 const { DynamicString, DynamicBoolean, DynamicValue, Action } = CommonSchemas;
 
