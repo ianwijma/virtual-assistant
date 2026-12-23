@@ -97,3 +97,17 @@ it("a second click while a removal runs does nothing", async () => {
   removal.open();
   await waitFor(() => expect(screen.queryByText(/2026-11-14/)).toBeNull());
 });
+
+it("a removal that works takes the refusal of an earlier one away", async () => {
+  const fake = createFakeFeaturesInterface();
+  const removeBackupCopy = vi
+    .fn(fake.removeBackupCopy)
+    .mockRejectedValueOnce(new Error("The server refused this: no such copy."));
+  const user = show({ ...fake, removeBackupCopy });
+
+  await user.click(await confirmRemoval(user, "2026-11-14"));
+  await screen.findByText(/no such copy/);
+  await user.click(await confirmRemoval(user, "2026-10-02"));
+  await waitFor(() => expect(screen.queryByText(/2026-10-02/)).toBeNull());
+  expect(screen.queryByText(/no such copy/)).toBeNull();
+});

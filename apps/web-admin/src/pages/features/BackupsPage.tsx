@@ -112,7 +112,7 @@ export function BackupsPage(props: PageProps<FeaturesInterface>) {
     async (period) =>
       periodOf(await features.saveBackups({ ...period, copies })),
   );
-  const { showProblem } = state;
+  const { showProblem, clearProblem } = state;
   return (
     <FeaturePage
       path={["Backups"]}
@@ -130,6 +130,7 @@ export function BackupsPage(props: PageProps<FeaturesInterface>) {
           removingKey={removing}
           onRemoveCopy={(copyKey) => {
             setRemoving(copyKey);
+            clearProblem();
             features
               .removeBackupCopy(copyKey)
               .then((backups) => setCopies(backups.copies), showProblem)
