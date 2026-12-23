@@ -1,6 +1,6 @@
 // The pickers, whose choices the server fills in, and the settings group.
 
-import { Desktop } from "@heem/assets/icons";
+import { Desktop, DeviceMobile, DeviceTablet } from "@heem/assets/icons";
 import { useId } from "react";
 import {
   SettingsGroup,
@@ -32,7 +32,20 @@ type ServerChoice = {
   guest?: boolean;
   /** The room a device is in. */
   room_name?: string;
+  kind?: "personal" | "household";
+  form?: "phone" | "tablet" | "desktop";
 };
+
+/**
+ * The form of a device when it said one. Else the icon the device list has for
+ * its kind.
+ */
+function deviceIconOf({ kind, form }: ServerChoice) {
+  if (form === "phone") return DeviceMobile;
+  if (form === "tablet") return DeviceTablet;
+  if (form === "desktop") return Desktop;
+  return kind === "household" ? DeviceTablet : Desktop;
+}
 
 type PickerValues = Omit<InputValues<string[]>, "value" | "setValue"> & {
   choice?: string[];
@@ -61,7 +74,7 @@ function pickerView(kind: "person" | "device") {
         name,
         ...(kind === "device"
           ? {
-              deviceIcon: <Icon icon={Desktop} />,
+              deviceIcon: <Icon icon={deviceIconOf(choice)} />,
               // Two of one name are told apart by their rooms.
               note: shared
                 ? plainText(choice.room_name) || undefined
