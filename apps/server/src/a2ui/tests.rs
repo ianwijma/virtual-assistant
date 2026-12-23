@@ -234,6 +234,62 @@ fn the_oldest_card_leaves_memory_and_its_answer_stays_taken() {
     assert!(!cards.note_answered(&first).unwrap());
 }
 
+#[test]
+fn every_step_of_a_data_path_counts_the_empty_ones_too() {
+    let catalogues = catalogues();
+    let slashes = "/".repeat(20);
+    for text in [
+        format!("root = Text(\"x\")\n$/a{slashes}b = 1\n"),
+        format!("root = Text($/a{slashes}b)\n"),
+        format!("root = Text({{\"@path\": \"/a{slashes}b\"}})\n"),
+    ] {
+        let mistake = whole(&catalogues, &text).expect_err("refused");
+        assert!(mistake.message.contains("too long"), "{text}");
+    }
+}
+
+#[test]
+fn a_component_that_is_drawn_again_and_again_counts_each_time() {
+    let catalogues = catalogues();
+    let ten = |name: &str| format!("[{}]", [name; 10].join(", "));
+    let nested = format!(
+        "root = Column({})\na = Column({})\nb = Column({})\nc = Column({})\nd = Divider()\n",
+        ten("a"),
+        ten("b"),
+        ten("c"),
+        ten("d")
+    );
+    let entries = ["1"; 90].join(", ");
+    let rows = format!(
+        "root = List(_template($/rows, a))\na = Column({})\nb = Column({})\nc = Divider()\n\
+         $/rows = [{entries}]\n",
+        ten("b"),
+        ten("c")
+    );
+    for text in [nested, rows] {
+        let mistake = whole(&catalogues, &text).expect_err("refused");
+        assert!(mistake.message.contains("too many"), "{}", mistake.message);
+    }
+}
+
+#[test]
+fn the_tree_is_judged_as_the_last_lines_leave_it() {
+    let catalogues = catalogues();
+    let text = "root = Column([Text(\"Draft\")])\nroot = Text(\"Done\")\n";
+    assert!(whole(&catalogues, text).is_ok());
+}
+
+#[test]
+fn a_skipped_property_is_left_out_and_a_required_one_is_missed() {
+    let catalogues = catalogues();
+    let text = "root = Image(\"https://example.com/photo.png\", _, \"contain\")\n";
+    let card = whole(&catalogues, text).expect("the card checks out");
+    let sent = serde_json::to_string(&card.a2ui_messages).unwrap();
+    assert!(!sent.contains("null"), "{sent}");
+    assert!(whole(&catalogues, text.trim_end()).is_ok());
+    assert!(whole(&catalogues, "root = Image(_, \"A photo\")\n").is_err());
+}
+
 /// The gateway refuses a card that uses addresses in a marked turn, so what is
 /// marked here is what such a turn refuses.
 #[test]

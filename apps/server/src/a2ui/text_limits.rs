@@ -133,12 +133,24 @@ fn too_deep() -> String {
     "A value refers to itself or is nested too deep.".to_string()
 }
 
-fn path_cost(path: &str) -> Result<usize, String> {
-    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
-    let mut cost = VALUE_COST * segments.len();
+/// The steps of a data path. Every `/` after the first one is a step, also
+/// with nothing between two: the compiler makes a map of each.
+fn path_segments(path: &str) -> Result<Vec<&str>, String> {
+    let path = path.strip_prefix('/').unwrap_or(path);
+    if path.is_empty() {
+        return Ok(Vec::new());
+    }
+    let segments: Vec<&str> = path.split('/').take(PATH_SEGMENT_LIMIT + 1).collect();
     if segments.len() > PATH_SEGMENT_LIMIT {
         return Err("A data path is too long.".to_string());
     }
+    Ok(segments)
+}
+
+/// What the maps and lists on the way of an assigned data path cost.
+fn path_cost(path: &str) -> Result<usize, String> {
+    let segments = path_segments(path)?;
+    let mut cost = VALUE_COST * segments.len();
     for segment in segments {
         if segment.bytes().all(|b| b.is_ascii_digit()) {
             let index = segment.parse::<usize>().unwrap_or(usize::MAX);
@@ -168,10 +180,21 @@ impl<'a> Measure<'a> {
         let mut height = 1;
         let mut children: Vec<&'a Expr> = Vec::new();
         match &value.kind {
-            ExprKind::String(text) | ExprKind::Path(text) => size += text.len(),
+            ExprKind::String(text) => size += text.len(),
+            ExprKind::Path(path) => {
+                path_segments(path)?;
+                size += path.len();
+            }
             ExprKind::List(items) => children.extend(items),
             ExprKind::Map(entries) => {
+                // A map can be a binding or a list's template written out.
+                let template = entries.iter().any(|entry| entry.key == "componentId");
                 for entry in entries {
+                    if let ExprKind::String(path) = &entry.value.kind
+                        && (entry.key == "@path" || (template && entry.key == "path"))
+                    {
+                        path_segments(path)?;
+                    }
                     size = size.saturating_add(entry.key.len());
                     children.push(&entry.value);
                 }

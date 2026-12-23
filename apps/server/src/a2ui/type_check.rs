@@ -4,7 +4,7 @@
 //! components from `root`, so that a value bound inside a list's template is
 //! read from each entry of the list.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use a2ui_express::schema::{Catalog, SymbolKind};
 use serde_json::{Map, Value};
@@ -12,8 +12,10 @@ use serde_json::{Map, Value};
 use super::address_check;
 use super::catalogue::Catalogues;
 
-/// How many times components may be read, a template once per entry.
-const VISIT_LIMIT: usize = 5000;
+/// How many components a card may draw, every reuse and every entry of a list
+/// counted. A list of a hundred rows of a dozen components each, far more than
+/// a card in a chat holds, is 1200.
+const DRAWN_LIMIT: u64 = 2000;
 
 /// Every keyword the checker understands, those that only annotate included. A
 /// test fails when a catalogue file holds another.
@@ -78,76 +80,137 @@ impl<'a> Data<'a> {
 /// A component another one names, and the list its template is drawn for.
 type Child = (String, Option<String>);
 
+/// A component with the list entry it is drawn for, or the list itself.
+type Drawing<'a> = (&'a str, Option<*const Value>);
+
 /// Check every component, and collect the names of the card's actions.
 pub(super) fn check_components(
     catalogues: &Catalogues,
     components: &Map<String, Value>,
     data_model: &Value,
 ) -> Result<CheckedComponents, String> {
-    let mut checked = CheckedComponents::default();
-    let mut visited = HashSet::new();
-    let mut reached = HashSet::new();
-    let mut waiting = vec![("root", Some(data_model))];
-    let mut unreached = components.keys();
-    let mut visits = 0;
-    address_check::check_data(data_model, &mut checked)?;
-    loop {
-        let Some((id, entry)) = waiting.pop() else {
-            // What `root` does not lead to is sent too, so it is checked too.
-            match unreached.find(|id| !reached.contains(id.as_str())) {
-                Some(id) => {
-                    waiting.push((id.as_str(), Some(data_model)));
-                    continue;
-                }
-                None => return Ok(checked),
-            }
-        };
-        let Some((id, component)) = components.get_key_value(id) else {
-            continue;
-        };
-        reached.insert(id.as_str());
-        if !visited.insert((id.as_str(), entry.map(std::ptr::from_ref))) {
-            continue;
+    let mut walk = Walk {
+        catalogues,
+        components,
+        data_model,
+        checked: CheckedComponents::default(),
+        drawn: HashMap::new(),
+        drawn_lists: HashMap::new(),
+        open: HashSet::new(),
+    };
+    address_check::check_data(data_model, &mut walk.checked)?;
+    walk.draw("root", Some(data_model))?;
+    // What `root` does not lead to is sent too, so it is checked too.
+    let reached: HashSet<&str> = walk.drawn.keys().map(|(id, _)| *id).collect();
+    for id in components.keys() {
+        if !reached.contains(id.as_str()) {
+            walk.draw(id, Some(data_model))?;
         }
-        visits += 1;
-        if visits > VISIT_LIMIT {
-            return Err("The card draws too many components.".to_string());
+    }
+    Ok(walk.checked)
+}
+
+/// The components as a device draws them: one that is named twice, or repeated
+/// for the entries of a list, is drawn each time. Each is checked and counted
+/// once for the data it is drawn with, and the counts are added up, so the
+/// work does not multiply as the drawing does.
+struct Walk<'a> {
+    catalogues: &'a Catalogues,
+    components: &'a Map<String, Value>,
+    data_model: &'a Value,
+    checked: CheckedComponents,
+    /// How many components one component draws, itself included.
+    drawn: HashMap<Drawing<'a>, u64>,
+    /// How many a template draws over a whole list.
+    drawn_lists: HashMap<Drawing<'a>, u64>,
+    /// The components being drawn, to stop at one that holds itself.
+    open: HashSet<&'a str>,
+}
+
+impl<'a> Walk<'a> {
+    fn draw(&mut self, id: &str, entry: Option<&'a Value>) -> Result<u64, String> {
+        let Some((id, component)) = self.components.get_key_value(id) else {
+            return Err(format!("Component '{id}' is named and not there."));
+        };
+        let id = id.as_str();
+        let drawing = (id, entry.map(std::ptr::from_ref));
+        if let Some(count) = self.drawn.get(&drawing) {
+            return Ok(*count);
+        }
+        // Every component read is drawn, so this many reads are too many.
+        if self.drawn.len() as u64 >= DRAWN_LIMIT {
+            return Err(too_many_drawn());
+        }
+        if !self.open.insert(id) {
+            return Err(format!("Component '{id}' is inside itself."));
         }
         let data = Data {
-            model: data_model,
+            model: self.data_model,
             entry,
         };
         let mut children = Vec::new();
-        check_component(catalogues, id, component, data, &mut children)?;
-        address_check::check_component(component, data, &mut checked)?;
+        check_component(self.catalogues, id, component, data, &mut children)?;
+        address_check::check_component(component, data, &mut self.checked)?;
         if let Some(name) = component["action"]["event"]["name"].as_str() {
-            checked.action_names.insert(name.to_string());
+            self.checked.action_names.insert(name.to_string());
         }
+        let mut count = 1u64;
         for (child, template) in children {
-            let Some((child, _)) = components.get_key_value(&child) else {
-                return Err(format!("Component '{id}' names a child that is not there."));
-            };
-            let child = child.as_str();
-            match template {
-                None => waiting.push((child, entry)),
+            let below = match template {
+                None => self.draw(&child, entry)?,
                 Some(path) => match data.first_value(&path) {
-                    Some(Value::Array(entries)) if !entries.is_empty() => {
-                        if entries.len() > VISIT_LIMIT {
-                            return Err("The card draws too many components.".to_string());
-                        }
-                        waiting.extend(entries.iter().map(|entry| (child, Some(entry))));
-                    }
+                    Some(list @ Value::Array(entries)) => self.draw_list(&child, list, entries)?,
                     // Nothing to draw yet: only the literal values are read.
-                    None | Some(Value::Array(_)) => waiting.push((child, None)),
+                    None => self.draw(&child, None)?,
                     Some(_) => {
                         return Err(format!(
                             "Component '{id}' draws a list from a value that is not a list."
                         ));
                     }
                 },
+            };
+            count = count.saturating_add(below);
+            if count > DRAWN_LIMIT {
+                return Err(too_many_drawn());
             }
         }
+        self.open.remove(id);
+        self.drawn.insert(drawing, count);
+        Ok(count)
     }
+
+    fn draw_list(
+        &mut self,
+        id: &str,
+        list: &'a Value,
+        entries: &'a [Value],
+    ) -> Result<u64, String> {
+        // An empty list draws nothing, and its template is still checked.
+        if entries.is_empty() {
+            self.draw(id, None)?;
+            return Ok(0);
+        }
+        let Some((key, _)) = self.components.get_key_value(id) else {
+            return Err(format!("Component '{id}' is named and not there."));
+        };
+        let drawing = (key.as_str(), Some(std::ptr::from_ref(list)));
+        if let Some(count) = self.drawn_lists.get(&drawing) {
+            return Ok(*count);
+        }
+        let mut count = 0u64;
+        for entry in entries {
+            count = count.saturating_add(self.draw(id, Some(entry))?);
+            if count > DRAWN_LIMIT {
+                return Err(too_many_drawn());
+            }
+        }
+        self.drawn_lists.insert(drawing, count);
+        Ok(count)
+    }
+}
+
+fn too_many_drawn() -> String {
+    format!("The card draws too many components: {DRAWN_LIMIT} at most. Show less.")
 }
 
 fn check_component(
