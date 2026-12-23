@@ -3,7 +3,7 @@
 mod approvals;
 mod device_control;
 mod lone_wake;
-mod notifications;
+pub(crate) mod notifications;
 mod routes;
 mod speech;
 mod state;

@@ -1,8 +1,8 @@
 //! The choices of the pickers on a card. The server fills them in just before
-//! it sends the card, so the model neither lists nor sees them: it only gets the
-//! names a person chose.
+//! it sends the card, so the model neither lists nor sees them: it only gets
+//! what a person chose.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
@@ -40,20 +40,41 @@ impl Choosable {
         Ok(())
     }
 
+    fn words(&self) -> Result<Words, PortError> {
+        let mut words = Words(HashMap::new());
+        for device in self.identity.list_devices()? {
+            if !device.revoked {
+                words.count(&device.id.0);
+                words.count(&device.name);
+            }
+        }
+        for person in self.identity.list_people()? {
+            words.count(&person.id.0);
+            words.count(&person.email);
+        }
+        for member in self.identity.household_members(&self.settings)? {
+            if let Some(name) = member.name {
+                words.count(&name);
+            }
+        }
+        Ok(words)
+    }
+
     fn people(&self, actor: &Actor, allow_guest: bool) -> Result<Vec<Value>, PortError> {
-        let mut choices = Choices::default();
+        let mut choices = Vec::new();
         if actor.person.is_some() {
+            let words = self.words()?;
             for member in self.identity.household_members(&self.settings)? {
                 let Some(name) = member.name else {
                     continue;
                 };
-                let mut choice = choices.named(&name);
+                let mut choice = words.choice(&member.person.0, &name);
                 choice.insert("person".into(), json!(member.person));
                 choice.insert("has_photo".into(), json!(member.has_photo));
                 if let Some(accent) = member.accent {
                     choice.insert("accent".into(), accent);
                 }
-                choices.list.push(Value::Object(choice));
+                choices.push(Value::Object(choice));
             }
         }
         let guests = allow_guest
@@ -61,49 +82,47 @@ impl Choosable {
             && guests_allowed_by(&self.settings, &SettingOwner::Device(actor.device.clone()));
         // A guest is the last choice.
         if guests {
-            let mut choice = choices.named(GUEST_NAME);
-            choice.insert("guest".into(), json!(true));
-            choices.list.push(Value::Object(choice));
+            choices.push(json!({ "id": GUEST_NAME, "name": GUEST_NAME, "guest": true }));
         }
-        Ok(choices.list)
+        Ok(choices)
     }
 
     fn devices(&self, actor: &Actor) -> Result<Vec<Value>, PortError> {
-        let mut choices = Choices::default();
+        let mut choices = Vec::new();
         if actor.person.is_none() {
-            return Ok(choices.list);
+            return Ok(choices);
         }
+        let words = self.words()?;
         for device in self.identity.list_devices()? {
             if device.revoked || device.person != actor.person {
                 continue;
             }
-            let mut choice = choices.named(&device.name);
+            let mut choice = words.choice(&device.id.0, &device.name);
             if let Some(room_name) = device.room_name {
                 choice.insert("room_name".into(), json!(room_name));
             }
-            choices.list.push(Value::Object(choice));
+            choices.push(Value::Object(choice));
         }
-        Ok(choices.list)
+        Ok(choices)
     }
 }
 
-/// The choices of one picker, each with an id of its own.
-#[derive(Default)]
-struct Choices {
-    list: Vec<Value>,
-    taken: HashSet<String>,
-}
+/// How often each word occurs, ignoring case, among the ids, names and emails
+/// that the tools find a device or a person by.
+struct Words(HashMap<String, u32>);
 
-impl Choices {
-    /// A new choice. Its id is what the model gets when it is chosen, so it is
-    /// the name, with a number when two share one.
-    fn named(&mut self, name: &str) -> Map<String, Value> {
-        let mut id = name.to_string();
-        let mut number = 2;
-        while !self.taken.insert(id.clone()) {
-            id = format!("{name} ({number})");
-            number += 1;
-        }
+impl Words {
+    fn count(&mut self, word: &str) {
+        *self.0.entry(word.to_lowercase()).or_default() += 1;
+    }
+
+    /// A choice. Its id is what the model gets when it is chosen, and must lead
+    /// back to this one only: the name when nothing else is called so, or else
+    /// the id of the device or person.
+    fn choice(&self, own_id: &str, name: &str) -> Map<String, Value> {
+        let word = name.to_lowercase();
+        let only_this = self.0.get(&word) == Some(&1) && word != GUEST_NAME.to_lowercase();
+        let id = if only_this { name } else { own_id };
         Map::from_iter([("id".into(), json!(id)), ("name".into(), json!(name))])
     }
 }

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use heem_core::notifications::Directory;
 use heem_core::ports::ai::ChatRole;
 use heem_core::ports::permission::Actor;
 use heem_core::ports::tool::ToolContext;
@@ -17,6 +18,7 @@ use super::fill::Choosable;
 use super::open_cards::ShownCard;
 use super::request_cards::RequestCards;
 use super::type_check::KNOWN_KEYWORDS;
+use crate::bootstrap::notifications::TableDirectory;
 use crate::connection::Registry;
 use crate::conversation::store::{ConversationStore, NewEntry};
 use crate::conversation::{ToolInputWatcher, WatchedTurn};
@@ -505,7 +507,12 @@ fn a_picker_gets_the_choices_its_person_may_see() {
     };
     let ada = person("ada@example.org", "Ada");
     let bo = person("bo@example.org", "Bo");
-    for (id, name, owner) in [("phone", "Phone", &ada), ("other", "Bo's phone", &bo)] {
+    // Ada's second device is called like Bo's.
+    for (id, name, owner) in [
+        ("d1", "Phone", &ada),
+        ("d2", "tablet", &ada),
+        ("d3", "Tablet", &bo),
+    ] {
         identity
             .register_device(NewDevice {
                 id: DeviceId(id.to_string()),
@@ -517,17 +524,19 @@ fn a_picker_gets_the_choices_its_person_may_see() {
             })
             .unwrap();
     }
+    let directory = TableDirectory::new(database.clone());
     let choosable = Choosable {
         identity,
         settings: SqliteSettingStore::new(database),
     };
+    assert_eq!(directory.find_person("ada"), Some(ada.clone()));
     let names = |person: Option<&PersonId>| {
         let mut messages = [json!({ "createSurface": { "components": [
             { "component": "PersonPicker", "allow_guest": true },
             { "component": "DevicePicker" },
         ] } })];
         let actor = Actor {
-            device: DeviceId("phone".to_string()),
+            device: DeviceId("d1".to_string()),
             person: person.cloned(),
             role: None,
         };
@@ -543,8 +552,15 @@ fn a_picker_gets_the_choices_its_person_may_see() {
     };
     assert_eq!(
         names(Some(&ada)),
-        [vec!["Ada", "Bo", "Guest"], vec!["Phone"]]
+        [vec!["Ada", "Bo", "Guest"], vec!["Phone", "d2"]]
     );
+    // What the model gets leads back to the device that was picked.
+    for (picked, device) in [("Phone", "d1"), ("d2", "d2")] {
+        assert_eq!(
+            directory.find_device(picked),
+            Some(DeviceId(device.to_string()))
+        );
+    }
     assert_eq!(names(None), [vec!["Guest"], Vec::new()]);
 }
 

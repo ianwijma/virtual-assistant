@@ -63,6 +63,10 @@ impl NotificationApprovalItems {
     /// that device can draw it and a tap there may answer. A tap carries only
     /// the device's own person, so no one else gets a prompt.
     fn show_prompt(&self, request: &ApprovalRequest, id: &NotificationId) -> Result<(), PortError> {
+        // A question takes words, not the yes or no of the prompt.
+        if request.form != ApprovalForm::Approval {
+            return Ok(());
+        }
         let ApprovalOrigin::Conversation { device, .. } = &request.origin else {
             return Ok(());
         };
@@ -95,6 +99,9 @@ impl NotificationApprovalItems {
             &answerer,
             device,
         ) {
+            // The card shows the item, which the routing or quiet hours may
+            // not have brought to this device.
+            self.notifications.show_on_device(id, device);
             self.cards
                 .show_approval(device, &request.asked_by_assistant, id);
         }
