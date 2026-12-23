@@ -412,9 +412,15 @@ function dayOf(timestamp: number): string {
   return new Date(timestamp).toISOString().slice(0, 10);
 }
 
+/** Another admin changed the report after the page read it. */
+class ChangedElsewhere extends Error {}
+
 function createFeedback(bridge: Bridge) {
-  // The revision each report was last read at. Every change names it.
-  const revisions = new Map<string, number>();
+  // Every report as it was read, by key and revision: a save works out its
+  // changes against what the page showed, never against a newer read.
+  const shown = new Map<string, FeedbackReport>();
+  const shownKey = (report: FeedbackReport) =>
+    `${report.reportKey}@${report.shownRevision}`;
 
   async function load(): Promise<FeedbackReports> {
     const listed = (await ask(
@@ -432,12 +438,12 @@ function createFeedback(bridge: Bridge) {
           { report_key: one.report_key },
           "feedback.previewed",
         )) as ReportPreviewed;
-        revisions.set(one.report_key, Number(preview.review_revision));
         // The panel lists only what is still in the issue.
         const kept = preview.report_attachments.filter(
           (attachment) => !attachment.is_removed,
         );
-        return {
+        const report: FeedbackReport = {
+          shownRevision: Number(preview.review_revision),
           reportKey: one.report_key,
           kind: one.kind === "bug_report" ? "bug" : "idea",
           senderName: one.filed_by_name,
@@ -458,6 +464,8 @@ function createFeedback(bridge: Bridge) {
               text: line.attachment_text,
             })),
         };
+        shown.set(shownKey(report), report);
+        return report;
       }),
     );
     // The server has no read for the token: Send is not offered yet.
@@ -467,44 +475,63 @@ function createFeedback(bridge: Bridge) {
   const positionOfKey = (key: string) => Number(key.split("-")[1]);
 
   async function save(feedback: FeedbackReports): Promise<FeedbackReports> {
-    const fresh = await load();
-    // What the server has acknowledged so far, as "report/key".
+    // What the server has acknowledged so far, as "report/key", and the
+    // revision that left each report at.
     const acked = new Set<string>();
+    const moved = new Map<string, number>();
     try {
-      await removeTrimmed(fresh, feedback, acked);
+      await removeTrimmed(feedback, acked, moved);
     } catch (error) {
+      if (error instanceof ChangedElsewhere) {
+        const stored = await load();
+        throw new PartialSaveError(error.message, stored, stored);
+      }
       if (acked.size === 0) throw error;
       // Part of the trim is stored: that is what Discard must show. The rest
       // stays in the draft.
       const message = error instanceof Error ? error.message : String(error);
       const stillThere = (reportKey: string, key: string) =>
         !acked.has(`${reportKey}/${key}`);
-      throw new PartialSaveError(message, {
-        ...fresh,
-        reports: fresh.reports.map((report) => ({
-          ...report,
-          attachedFacts: report.attachedFacts.filter((fact) =>
-            stillThere(report.reportKey, fact.factKey),
+      const revisionNow = (report: FeedbackReport) =>
+        moved.get(report.reportKey) ?? report.shownRevision;
+      const reports = feedback.reports.map((draft) => {
+        const before = shown.get(shownKey(draft)) ?? draft;
+        const stored = {
+          ...before,
+          shownRevision: revisionNow(draft),
+          attachedFacts: before.attachedFacts.filter((fact) =>
+            stillThere(before.reportKey, fact.factKey),
           ),
-          logLines: report.logLines.filter((line) =>
-            stillThere(report.reportKey, line.lineKey),
+          logLines: before.logLines.filter((line) =>
+            stillThere(before.reportKey, line.lineKey),
           ),
-        })),
+        };
+        shown.set(shownKey(stored), stored);
+        return stored;
       });
+      throw new PartialSaveError(
+        message,
+        { ...feedback, reports },
+        {
+          ...feedback,
+          reports: feedback.reports.map((draft) => ({
+            ...draft,
+            shownRevision: revisionNow(draft),
+          })),
+        },
+      );
     }
     return load();
   }
 
   async function removeTrimmed(
-    fresh: FeedbackReports,
     feedback: FeedbackReports,
     acked: Set<string>,
+    moved: Map<string, number>,
   ): Promise<void> {
-    for (const report of fresh.reports) {
-      const draft = feedback.reports.find(
-        (one) => one.reportKey === report.reportKey,
-      );
-      if (!draft) continue;
+    for (const draft of feedback.reports) {
+      const report = shown.get(shownKey(draft));
+      if (!report) continue;
       const gone = (
         before: { factKey?: string; lineKey?: string }[],
         after: { factKey?: string; lineKey?: string }[],
@@ -518,23 +545,32 @@ function createFeedback(bridge: Bridge) {
       const factPositions = gone(report.attachedFacts, draft.attachedFacts);
       const linePositions = gone(report.logLines, draft.logLines);
       const done = (key: string) => acked.add(`${report.reportKey}/${key}`);
-      let revision = revisions.get(report.reportKey) ?? 0;
+      let revision = report.shownRevision ?? 0;
       // Each change the server makes moves the report one revision on.
       const change = async (
         type: "feedback.remove_attachment" | "feedback.remove_logs",
         position?: number,
       ) => {
-        await ask(
-          bridge,
-          type,
-          {
-            report_key: report.reportKey,
-            review_revision: revision,
-            ...(position === undefined ? {} : { position }),
-          },
-          "feedback.edited",
-        );
+        const answer = await bridge.request(type, {
+          report_key: report.reportKey,
+          review_revision: revision,
+          ...(position === undefined ? {} : { position }),
+        } as never);
+        if (
+          answer.type === "admin.refused" &&
+          (answer.body as { reason: string }).reason === "report_changed"
+        ) {
+          throw new ChangedElsewhere(
+            "Someone else changed this report. This is how it is now.",
+          );
+        }
+        if (answer.type !== "feedback.edited") {
+          throw new Error(
+            refusalLine(answer) ?? "The server did not answer as expected.",
+          );
+        }
         revision += 1;
+        moved.set(report.reportKey, revision);
       };
       for (const position of factPositions) {
         await change("feedback.remove_attachment", position);

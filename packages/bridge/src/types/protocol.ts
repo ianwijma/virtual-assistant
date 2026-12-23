@@ -1175,6 +1175,8 @@ notification_id: NotificationId,
  */
 action: NotificationAction, };
 
+export type NotificationAnswerNotSent = Record<symbol, never>;
+
 export type SourceActionRequested = { 
 /**
  * The notification.
@@ -3719,6 +3721,12 @@ export type EmailTurnBusy = {
  */
 email_reference: EmailReference, };
 
+export type EmailSummaryStarted = { 
+/**
+ * The email that was named.
+ */
+email_reference: EmailReference, };
+
 export type BackgroundModel = { 
 /**
  * The AI provider, as an assistant names it: `openrouter` or `ollama`.
@@ -5360,6 +5368,7 @@ export type Messages = {
   "notifications.removed": NotificationRemoved,
   "notifications.forwarded": NotificationForwarded,
   "notifications.acted": NotificationActed,
+  "notifications.answer_not_sent": NotificationAnswerNotSent,
   "notifications.source_action": SourceActionRequested,
   "device_control.command": DeviceCommand,
   "device_control.outcome": DeviceCommandOutcome,
@@ -5496,6 +5505,7 @@ export type Messages = {
   "email.email": EmailEmail,
   "email.summarise": EmailSummarise,
   "email.turn_busy": EmailTurnBusy,
+  "email.summary_started": EmailSummaryStarted,
   "background_model.get": BackgroundModelGet,
   "background_model.set": BackgroundModelSet,
   "background_model.clear": BackgroundModelClear,

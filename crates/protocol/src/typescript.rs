@@ -200,6 +200,7 @@ pub fn protocol_ts() -> String {
     o.message::<notifications::NotificationRemoved>();
     o.message::<notifications::NotificationForwarded>();
     o.message::<notifications::NotificationActed>();
+    o.message::<notifications::NotificationAnswerNotSent>();
     o.message::<notifications::SourceActionRequested>();
     // Device control.
     o.plain::<device_control::WindowActionKind>();
@@ -443,6 +444,7 @@ pub fn protocol_ts() -> String {
     o.plain::<email::EmailWordsPurpose>();
     o.plain::<email::AboutEmail>();
     o.message::<email::EmailTurnBusy>();
+    o.message::<email::EmailSummaryStarted>();
     o.plain::<email::BackgroundModel>();
     o.message::<email::BackgroundModelGet>();
     o.message::<email::BackgroundModelSet>();

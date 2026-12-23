@@ -229,6 +229,49 @@ describe("the server features interface", () => {
     ).toEqual({ report_key: "r1", review_revision: 0, position: 0 });
   });
 
+  it("feedback: a save sends the revision the page showed", async () => {
+    const preview = (review_revision: number) => ({
+      type: "feedback.previewed",
+      body: {
+        review_revision,
+        words: "Words",
+        report_attachments: [
+          {
+            position: 0,
+            attachment_kind: "log_line",
+            attachment_text: "line",
+            is_removed: false,
+          },
+        ],
+      },
+    });
+    const answers = {
+      "feedback.list": {
+        type: "feedback.reports",
+        body: {
+          reports: [{ report_key: "r1", filed_at: 0, status: "sending" }],
+        },
+      },
+      "feedback.preview": preview(3),
+      "feedback.remove_logs": {
+        type: "admin.refused",
+        body: { reason: "report_changed" },
+      },
+    };
+    const { bridge, sent } = fakeBridge(answers);
+    const features = createServerFeaturesInterface(bridge);
+    const draft = await features.loadFeedback();
+    // Another admin changes the report.
+    answers["feedback.preview"] = preview(5);
+    const trimmed = draft.reports.map((one) => ({ ...one, logLines: [] }));
+    await expect(
+      features.saveFeedback({ ...draft, reports: trimmed }),
+    ).rejects.toThrow("Someone else changed this report");
+    expect(
+      sent.find((one) => one.type === "feedback.remove_logs")?.body,
+    ).toEqual({ report_key: "r1", review_revision: 3 });
+  });
+
   it("timers and lists: shows the server's, read-only, without private lists", async () => {
     const { bridge } = fakeBridge({
       "people.list": PEOPLE,

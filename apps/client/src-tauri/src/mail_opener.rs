@@ -138,9 +138,16 @@ mod system {
     }
 }
 
-/// Open a message in the person's mail application.
+/// Open a message in the person's mail application. Only the main window shows
+/// emails, so only it may ask.
 #[tauri::command]
-pub async fn open_email_in_mail(message_id_header: Option<String>) -> Result<(), String> {
+pub async fn open_email_in_mail(
+    window: tauri::WebviewWindow,
+    message_id_header: Option<String>,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err(NOTHING_OPENED.to_owned());
+    }
     let opened = tauri::async_runtime::spawn_blocking(move || system::open(message_id_header))
         .await
         .unwrap_or(false);

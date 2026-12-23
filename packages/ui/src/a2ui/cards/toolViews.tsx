@@ -64,14 +64,27 @@ function pickerView(kind: "person" | "device") {
     const photos = usePhotos();
     const several = props.several === true;
     const offered = Array.isArray(props.choices) ? props.choices : [];
+    // Two devices look the same with one name, one icon and one room.
+    const sameLook = (one: ServerChoice, other: ServerChoice) =>
+      plainText(one.name) === plainText(other.name) &&
+      deviceIconOf(one) === deviceIconOf(other) &&
+      plainText(one.room_name) === plainText(other.room_name);
     const choices: PickerChoice[] = offered.map((choice) => {
       const name = plainText(choice.name);
       const shared = offered.some(
         (other) => other.id !== choice.id && plainText(other.name) === name,
       );
+      const alike =
+        kind === "device"
+          ? offered.filter((other) => sameLook(other, choice))
+          : [];
       return {
         id: choice.id,
-        name,
+        // Devices that still look the same are numbered in the list's order.
+        name:
+          alike.length > 1
+            ? `${name}, ${alike.indexOf(choice) + 1} of ${alike.length}`
+            : name,
         ...(kind === "device"
           ? {
               deviceIcon: <Icon icon={deviceIconOf(choice)} />,

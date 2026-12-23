@@ -73,7 +73,12 @@ export function EmailSheetLayer({
         <Sheet label="Email" title={emailWords[kept]} onClose={onClose} />
       ) : (
         <EmailSheet
-          from={senderOf(kept)}
+          from={
+            kept.from_display === kept.from_address
+              ? undefined
+              : kept.from_display || undefined
+          }
+          address={kept.from_address}
           subject={subjectOf(kept)}
           text={kept.text}
           when={
