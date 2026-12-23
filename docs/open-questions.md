@@ -164,6 +164,10 @@ the owner.
     Message-ID, through a `mid:` link; when the handler is a browser, the
     message is opened in Gmail by a search on its Message-ID. When nothing can open it, one
     line says so. (from decision 2050) [email]
+11. Does the opened email card show the sender's address? Anyone can put
+    any name on an email, and the approved drawing shows only the name.
+    Suggested answer: yes, on a small quiet line under the name. (from
+    the review of the build) [components], [email]
 
 ## 1. Now
 
