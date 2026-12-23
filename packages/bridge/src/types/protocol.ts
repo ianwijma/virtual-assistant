@@ -3721,6 +3721,12 @@ export type EmailTurnBusy = {
  */
 email_reference: EmailReference, };
 
+export type EmailSummaryStarted = { 
+/**
+ * The email that was named.
+ */
+email_reference: EmailReference, };
+
 export type BackgroundModel = { 
 /**
  * The AI provider, as an assistant names it: `openrouter` or `ollama`.
@@ -5499,6 +5505,7 @@ export type Messages = {
   "email.email": EmailEmail,
   "email.summarise": EmailSummarise,
   "email.turn_busy": EmailTurnBusy,
+  "email.summary_started": EmailSummaryStarted,
   "background_model.get": BackgroundModelGet,
   "background_model.set": BackgroundModelSet,
   "background_model.clear": BackgroundModelClear,

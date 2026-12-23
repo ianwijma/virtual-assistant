@@ -444,6 +444,7 @@ pub fn protocol_ts() -> String {
     o.plain::<email::EmailWordsPurpose>();
     o.plain::<email::AboutEmail>();
     o.message::<email::EmailTurnBusy>();
+    o.message::<email::EmailSummaryStarted>();
     o.plain::<email::BackgroundModel>();
     o.message::<email::BackgroundModelGet>();
     o.message::<email::BackgroundModelSet>();
