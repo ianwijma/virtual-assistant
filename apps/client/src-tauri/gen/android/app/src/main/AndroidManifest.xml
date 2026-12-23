@@ -32,6 +32,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Restarts the app after a reset or sign out, from its own process. -->
+        <activity
+            android:name=".RestartActivity"
+            android:exported="false"
+            android:process=":restart"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true" />
+
         <service
             android:name=".voice.VoiceService"
             android:exported="false"
