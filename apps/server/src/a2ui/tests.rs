@@ -1,5 +1,7 @@
 use std::sync::Arc;
+use std::time::Duration;
 
+use heem_core::ports::ai::ChatRole;
 use heem_core::ports::permission::Actor;
 use heem_core::ports::tool::ToolContext;
 use heem_protocol::ids::{AssistantId, CardId, DeviceId};
@@ -9,13 +11,15 @@ use serde_json::Value;
 use super::CardService;
 use super::catalogue::{BASIC_CATALOGUE, CARDS_CATALOGUE, Catalogues, example_text};
 use super::draft::{CardDraft, CardMistake, CheckedCard};
-use super::open_cards::{InMemoryOpenCards, OPEN_LIMIT, OpenCard, OpenCardStore};
+use super::open_cards::ShownCard;
+use super::request_cards::RequestCards;
 use super::type_check::KNOWN_KEYWORDS;
 use crate::connection::Registry;
-use crate::conversation::store::ConversationStore;
+use crate::conversation::store::{ConversationStore, NewEntry};
 use crate::conversation::{ToolInputWatcher, WatchedTurn};
 use crate::db::Database;
 use crate::identity::SystemClock;
+use crate::voice::RequestScreen;
 
 fn catalogues() -> Arc<Catalogues> {
     Arc::new(Catalogues::load().expect("both catalogue files load"))
@@ -223,30 +227,41 @@ fn a_template_over_something_else_than_a_list_is_refused() {
 }
 
 #[test]
-fn the_oldest_card_leaves_memory_and_its_answer_stays_taken() {
-    let cards = InMemoryOpenCards::default();
-    let card = |number: usize| OpenCard {
-        card_id: CardId(number.to_string()),
-        assistant: AssistantId("assistant".to_string()),
-        person: None,
-        device: DeviceId("device".to_string()),
-        conversation_id: "conversation".to_string(),
-        action_names: Default::default(),
+fn of_two_answers_at_the_same_time_one_is_saved() {
+    let on = service();
+    let card_id = CardId("card".to_string());
+    on.service
+        .open_cards
+        .note_open(&ShownCard {
+            card_id: card_id.clone(),
+            conversation_id: on.conversation.clone(),
+            device: DeviceId("device".to_string()),
+            card_text: "root = Text(\"x\")\n".to_string(),
+            from_outside: false,
+        })
+        .unwrap();
+    let answer = || {
+        let entry = NewEntry {
+            role: ChatRole::User,
+            text: "answer".to_string(),
+            tool_calls: Vec::new(),
+            tool_call_id: None,
+            device: DeviceId("device".to_string()),
+            was_typed: true,
+        };
+        on.history
+            .append_answer(&on.conversation, entry, None, &|connection, number| {
+                on.service.note_answered(connection, &card_id, number)
+            })
+            .unwrap()
     };
-    let first = card(0).card_id;
-    cards.note_open(card(0)).unwrap();
-    assert!(cards.note_answered(&first).unwrap());
-    for number in 1..=OPEN_LIMIT {
-        cards.note_open(card(number)).unwrap();
-    }
-    let open = |card_id| {
-        let assistant = AssistantId("assistant".to_string());
-        let device = DeviceId("device".to_string());
-        cards.open_card(card_id, &assistant, None, &device).unwrap()
-    };
-    assert!(open(&first).is_none());
-    assert!(open(&card(1).card_id).is_some());
-    assert!(!cards.note_answered(&first).unwrap());
+    let (first, second) = std::thread::scope(|scope| {
+        let first = scope.spawn(answer);
+        let second = scope.spawn(answer);
+        (first.join().unwrap(), second.join().unwrap())
+    });
+    assert!(first != second);
+    assert_eq!(on.history.messages(&on.conversation).unwrap().len(), 1);
 }
 
 #[test]
@@ -305,27 +320,52 @@ fn a_skipped_property_is_left_out_and_a_required_one_is_missed() {
     assert!(whole(&catalogues, "root = Image(_, \"A photo\")\n").is_err());
 }
 
-/// A card service on an empty database, with no device connected.
-fn service() -> Arc<CardService> {
-    let database = Database::open_in_memory().unwrap();
-    let history = ConversationStore::new(database, Arc::new(SystemClock::new()));
-    CardService::new(Arc::new(Registry::new()), history)
+/// A card service with no device connected, on a database with one
+/// conversation.
+struct OneConversation {
+    service: Arc<CardService>,
+    database: Database,
+    history: ConversationStore,
+    conversation: String,
 }
 
-fn running_turn(turn_id: &str) -> WatchedTurn {
+fn service() -> OneConversation {
+    let database = Database::open_in_memory().unwrap();
+    let clock = Arc::new(SystemClock::new());
+    let history = ConversationStore::new(database.clone(), clock.clone());
+    let conversation = history
+        .continue_or_start(
+            &AssistantId("one".to_string()),
+            None,
+            Duration::from_secs(60),
+        )
+        .unwrap();
+    let service = CardService::new(Arc::new(Registry::new()), database.clone(), clock);
+    OneConversation {
+        service,
+        database,
+        history,
+        conversation,
+    }
+}
+
+fn running_turn(turn_id: &str, conversation: &str) -> WatchedTurn {
     WatchedTurn {
         turn_id: turn_id.to_string(),
         device: DeviceId("device".to_string()),
         assistant: AssistantId(turn_id.to_string()),
         person: None,
-        conversation_id: "conversation".to_string(),
+        conversation_id: conversation.to_string(),
+        read_outside: false,
+        request_id: None,
     }
 }
 
 #[tokio::test]
 async fn a_card_that_cannot_be_sent_is_not_shown() {
-    let service = service();
-    service.turn_started(running_turn("one"));
+    let on = service();
+    on.service
+        .turn_started(running_turn("one", &on.conversation));
     let context = ToolContext {
         actor: Actor {
             device: DeviceId("device".to_string()),
@@ -336,21 +376,31 @@ async fn a_card_that_cannot_be_sent_is_not_shown() {
         capabilities: Capabilities::default(),
     };
     let args = serde_json::json!({ "screen_text": "root = Text(\"x\")\n" });
-    let error = service
+    let error = on
+        .service
         .tool()
         .call(&context, args)
         .await
         .expect_err("no device takes the card");
     assert!(error.message.contains("not shown"), "{}", error.message);
+    // Nothing is left that could be answered.
+    let cards: i64 = on
+        .database
+        .with(|connection| {
+            connection.query_row("SELECT count(*) FROM composed_cards", [], |row| row.get(0))
+        })
+        .unwrap();
+    assert_eq!(cards, 0);
 }
 
 #[test]
 fn the_end_of_one_turn_leaves_the_cards_of_another() {
-    let service = service();
+    let on = service();
+    let service = on.service;
     let device = DeviceId("device".to_string());
     let arguments = serde_json::json!({ "screen_text": "root = Text(\"x\")\n" }).to_string();
     for turn_id in ["one", "two"] {
-        service.turn_started(running_turn(turn_id));
+        service.turn_started(running_turn(turn_id, &on.conversation));
         service.piece(turn_id, 0, "screen.show", &arguments);
     }
     let both = service.messages_in_drafts(&device);
@@ -403,6 +453,28 @@ fn a_bound_value_counts_by_its_size_for_every_draw() {
     );
     let mistake = whole(&catalogues, &text).expect_err("refused");
     assert!(mistake.message.contains("too many"), "{}", mistake.message);
+}
+
+#[test]
+fn a_timeline_that_is_saved_late_still_has_its_cards() {
+    let cards = RequestCards::default();
+    let device = DeviceId("device".to_string());
+    for (request_id, shown_monotonic_ms) in [("first", 10), ("second", 200)] {
+        cards.add(
+            &device,
+            RequestScreen {
+                request_id: request_id.to_string(),
+                rounds_needed: 1,
+                shown_monotonic_ms,
+            },
+        );
+    }
+    // The later request is saved first.
+    let later = cards.take(&device, "second");
+    let earlier = cards.take(&device, "first");
+    assert_eq!(later.len(), 1);
+    assert_eq!(earlier.len(), 1);
+    assert_eq!(earlier[0].shown_monotonic_ms, 10);
 }
 
 /// The gateway refuses a card that uses addresses in a marked turn, so what is
