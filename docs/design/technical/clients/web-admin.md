@@ -284,6 +284,14 @@ are a plain list under the search field.
   [text to speech](../voice/text-to-speech.md).
 - **The AI providers page has no list column,** like Speech and Feedback;
   its page takes the room of the second column.
+- **The vendors' AI tools have an own side-bar entry, "AI tools",** right
+  after "AI providers", with one card per tool. The Claude Code and Codex
+  rows of the AI providers page link to it. A card installs the tool,
+  signs in to it and updates it to the new fixed version; signing out and
+  removing come later, in small pull requests of their own. The page
+  shows Codex's own warning as the quote in
+  [harness research](../harness/research.md), without a link for now. See
+  [AI providers](../server/ai-providers.md#where-a-subscription-runs).
 - **The AI providers page** states two risks where a Claude subscription
   is signed in: a subscription is meant for ordinary, individual use, so
   shared household use can put the account at risk; and Anthropic's terms
@@ -314,8 +322,8 @@ a person said.
 - **The page of one request** shows each step as a bar, placed where it fell
   in time. Each step is recorded with its start and its end, so that steps
   that run at the same time overlap.
-- **A screen that an assistant composed** is recorded in it. See
-  [A2UI](../a2ui.md).
+- **A screen that an assistant composed** is recorded in it, one row per
+  card and no card text. See [A2UI](../a2ui.md).
 - **Clicking a row of the Requests log opens the page of that request,**
   with its bars. It is part of "Admin pages: logs".
 - **The Audit log has no "Kind of thing" filter chip** until the backend
@@ -443,8 +451,26 @@ Moonshine and the Piper voice `ljspeech`. On Continue it sends
 `setup.speech` with `speech_to_text_provider` and
 `text_to_speech_provider`, each `local` (see
 [settings](../server/settings.md)),
-voice `ljspeech` (decision 722), and the language chosen on the welcome
-step.
+the voice id `en_US-ljspeech-medium`, which is the voice's file name, and
+the language chosen on the welcome step. `ljspeech` (decision 722) is the
+voice's short name: people see the voice as `ljspeech`, also once it is
+installed, and `en_US-ljspeech-medium` is only its id.
+
+The speech step lists each model it downloads in one row: its name, its
+licence, "by <publisher>" with a link, its size and its progress. The
+download starts on Continue, and the step waits, with progress shown,
+until it is done. When it fails or there is no network, the step shows
+an error with Retry and "Skip for now". Set-up can then finish, and the
+Speech page offers the download later: a download control in the rows
+of the voice selector, and a "Missing" chip with Download on speech to
+text. Either Download on the Speech page downloads every model that is
+missing, as in the set-up. The models, where they come from and how
+they are checked are in
+[licensing and hardware](../licensing-and-hardware.md#models-and-notices).
+
+The side bar has an "About" entry. It opens the Licences screen, which
+lists the same licences as the client does (see
+[licensing and hardware](../licensing-and-hardware.md#models-and-notices)).
 
 ## How it is built
 
@@ -488,11 +514,11 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   it acts like an accepted code, and then the browser registers as a
   personal device, as on a normal sign-in. The address in the link is
   the server's own address that the device connected to.
-- **The provider list holds the supported providers,** OpenRouter and
-  Ollama. A provider's state is `not_set_up` (it needs a key and none is
-  in the vault), `ready` (a key is stored, or none is needed) or
-  `failing` (the last test failed, kept in memory). A test is a
-  one-token chat call to the chosen model.
+- **The provider list holds the supported providers,** OpenRouter,
+  Ollama, Claude Code and Codex. A provider's state is `not_set_up`,
+  `ready` or `failing`; what each means per kind of provider, and how a
+  test is made, is in
+  [AI providers](../server/ai-providers.md#the-provider-list-in-the-admin-panel).
 - **An admin sets a device's name and room, not its kind.** The kind
   stays fixed, and the device page only shows it, read-only.
 - **An assistant's page assigns it in a group "Assigned to",** in place of
@@ -537,4 +563,9 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
-
+- In the package "Claude Code and Codex": what can an admin do with an
+  installed tool besides install, sign in and update? The owner decided
+  that updating to the new fixed version is built in the package, and
+  said nothing about signing out and removing.
+  Reading: sign out and remove come later, in small pull requests of
+  their own. (To confirm.)

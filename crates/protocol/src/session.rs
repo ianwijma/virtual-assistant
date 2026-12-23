@@ -78,6 +78,9 @@ pub struct Capabilities {
     /// It can control windows.
     #[ts(as = "Option<bool>", optional)]
     pub window_control: bool,
+    /// It can open its own settings when asked.
+    #[ts(as = "Option<bool>", optional)]
+    pub open_settings: bool,
     /// It can start applications.
     #[ts(as = "Option<bool>", optional)]
     pub start_applications: bool,

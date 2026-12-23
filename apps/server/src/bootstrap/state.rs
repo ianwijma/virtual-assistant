@@ -8,8 +8,10 @@ use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::PermissionCheck;
 use heem_modules::clipboard::tools as clipboard_tools;
+use heem_modules::device::tools as device_tools;
 use heem_modules::feedback::feedback_tools;
 use heem_modules::lists::tools as list_tools;
+use heem_modules::media::tools as media_tools;
 use heem_modules::notifications::tools as notification_tools;
 use heem_modules::timers::tools as timer_tools;
 use heem_modules::{Gateway, base_tools};
@@ -19,11 +21,12 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::ServerConfig;
 use super::approvals::{ApprovalReminders, ConversationApprovalTurns, NotificationApprovalItems};
-use super::notifications::{
-    HouseholdCalendar, NoReportAttachments, RegistryDeviceSender, TableDirectory,
-};
+use super::device_control::RegistryDeviceCommands;
+use super::notifications::{HouseholdCalendar, RegistryDeviceSender, TableDirectory};
+use super::speech::models_dir;
 use super::voice::{build_summoner, default_wake_sensitivity};
 use super::voice_session::VoiceWiring;
+use crate::a2ui::CardService;
 use crate::access_log::AccessLog;
 use crate::admin::Admin;
 use crate::admin_logs::AdminLogs;
@@ -39,11 +42,13 @@ use crate::enrolment::speaker::{SpeakerReports, TurnSpeakers};
 use crate::enrolment::{
     DatabaseVoiceStore, DatabaseWrongMatchLog, NoAdminNotices, WrongMatchReporter,
 };
-use crate::feedback::{FeedbackService, GitHubIssues};
+use crate::feedback::{FeedbackService, GitHubIssues, ServerLogAttachments};
 use crate::figures::FigureCatalog;
 use crate::identity::{Identity, Permissions, SystemClock};
 use crate::layouts::{LayoutService, built_in_layouts};
 use crate::lists::{ListService, ListsEventLog, SqliteListStore};
+use crate::media::{MediaService, SqliteMediaSourceStore};
+use crate::models::Models;
 use crate::notifications::NotificationService;
 use crate::pairing::{Announcer, DeviceInvites, SignInCodes, WaitingDevices};
 use crate::settings::SqliteSettingStore;
@@ -51,6 +56,8 @@ use crate::settings::{DeviceAccessOwners, SettingsService};
 use crate::summoning::{SqliteSummoningLog, Summoner};
 use crate::timers::{TableCopyHolders, TimerService, TimersEventLog};
 use crate::vault::Vault;
+use crate::vendor_tools::VendorTools;
+use crate::vendor_tools::install::HttpReleaseSource;
 use crate::wallpapers::{WallpaperService, WallpapersEventLog};
 
 /// The server's shared state. Clones share everything. Later parts add their
@@ -95,6 +102,8 @@ pub struct AppState {
     pub timers: Arc<TimerService>,
     /// The watched mailboxes and their emails.
     pub email: Arc<EmailService>,
+    /// The connected music servers and YouTube key, and the stream addresses.
+    pub media: Arc<MediaService>,
     /// The lists, as the assistant's tools use them.
     pub lists: Arc<ListService>,
     /// The announcement on the home network.
@@ -110,6 +119,8 @@ pub struct AppState {
     pub figures: &'static FigureCatalog,
     /// The typed conversations.
     pub conversations: Arc<Conversations>,
+    /// The cards an assistant composes.
+    pub cards: Arc<CardService>,
     /// Saves settings and undoes changes.
     pub settings: Arc<SettingsService>,
     /// The admin panel's messages.
@@ -120,6 +131,10 @@ pub struct AppState {
     pub admin_logs: Arc<AdminLogs>,
     /// The wallpaper galleries and the pictures.
     pub wallpapers: Arc<WallpaperService>,
+    /// The vendors' AI tools: installing them and signing in.
+    pub vendor_tools: Arc<VendorTools>,
+    /// The speech models the server downloads.
+    pub models: Arc<Models>,
     /// Notifications and their routing.
     pub notifications: Arc<NotificationService>,
     /// The newest layout of each screen.
@@ -221,7 +236,7 @@ impl AppState {
         let feedback = Arc::new(FeedbackService::new(
             database.clone(),
             clock.clone(),
-            Arc::new(NoReportAttachments),
+            Arc::new(ServerLogAttachments),
             notifications.clone(),
             vault.clone(),
             Arc::new(GitHubIssues::default()),
@@ -242,18 +257,29 @@ impl AppState {
                 clock.clone(),
             )),
         ));
+        let media = Arc::new(MediaService::new(
+            Arc::new(SqliteMediaSourceStore::new(database.clone())),
+            vault.clone(),
+            connections.clone(),
+        ));
         let mut gateway = Gateway::new(permissions.clone());
         for tool in base_tools(lists.clone())
             .into_iter()
             .chain(list_tools(lists.clone()))
+            .chain(media_tools(media.clone()))
             .chain(timer_tools(timers.clone()))
             .chain(email_tools(email.clone()))
             .chain(notification_tools(notifications.clone()))
             .chain(feedback_tools(feedback.clone()))
             .chain(clipboard_tools(clipboard.clone()))
+            .chain(device_tools(Arc::new(RegistryDeviceCommands::new(
+                connections.clone(),
+            ))))
         {
             gateway.register(tool);
         }
+        let cards = CardService::new(connections.clone(), database.clone(), clock.clone());
+        gateway.register(cards.tool());
         for tool in &config.extra_tools {
             gateway.register(tool.clone());
         }
@@ -278,6 +304,7 @@ impl AppState {
             approval_items.clone(),
             Arc::new(ConversationApprovalTurns::new(settled_sender)),
         )?);
+        conversations.set_tool_input_watcher(cards.clone());
         conversations.set_approval_asker(approvals.clone());
         conversations.set_entry_marks(email.entry_marks());
         conversations.set_reminder_hook(Arc::new(ApprovalReminders::new(
@@ -329,12 +356,25 @@ impl AppState {
             clock.clone(),
             config.data_dir.clone(),
         ));
+        let vendor_tools = Arc::new(VendorTools::new(
+            database.clone(),
+            connections.clone(),
+            clock.clone(),
+            Arc::new(HttpReleaseSource::new()),
+            config.data_dir.clone(),
+        ));
+        let models = Arc::new(Models::new(
+            database.clone(),
+            models_dir(&config.data_dir),
+            connections.clone(),
+        ));
         let summoning_log = Arc::new(SqliteSummoningLog::new(database.clone()));
         let summoner = Arc::new(Mutex::new(build_summoner(
             clock.clone(),
             summoning_log.clone(),
         )));
         let voice_store = Arc::new(DatabaseVoiceStore::new(database.clone()));
+        voice_store.clear_abandoned_attempts_at_start_up();
         let wrong_match_log = Arc::new(DatabaseWrongMatchLog::new(database.clone(), clock.clone()));
         let turn_speakers = Arc::new(TurnSpeakers::new());
         let speaker_reports = Arc::new(SpeakerReports::new(
@@ -359,12 +399,16 @@ impl AppState {
             turn_speakers,
             wake_sensitivity.clone(),
         ));
+        voice.set_request_screens(cards.clone());
         Ok(Self {
             voice,
+            cards,
             admin,
             access_log,
             admin_logs,
             wallpapers,
+            vendor_tools,
+            models,
             voice_store,
             wrong_match_log,
             speaker_reports,
@@ -401,6 +445,7 @@ impl AppState {
             clipboard,
             timers,
             email,
+            media,
             lists,
             announcer: Announcer::new(https_addr.port(), server_key_fingerprint),
             write_lock: Arc::new(tokio::sync::Mutex::new(())),

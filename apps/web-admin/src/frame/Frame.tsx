@@ -2,6 +2,7 @@ import {
   Cpu,
   Desktop,
   Ear,
+  Info,
   Key,
   ListMagnifyingGlass,
   Microphone,
@@ -10,6 +11,7 @@ import {
   Robot,
   ShieldCheck,
   SignOut as SignOutIcon,
+  TerminalWindow,
   Users,
 } from "@heem/assets/icons";
 import type { Bridge } from "@heem/bridge";
@@ -28,7 +30,15 @@ import {
   Row,
   Search,
 } from "@heem/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AiProvidersPage } from "../pages/ai";
 import {
   type AiProvider,
@@ -86,6 +96,11 @@ import {
   VaultPage,
 } from "../pages/vault";
 import {
+  createFakeVendorToolsApi,
+  createServerVendorToolsApi,
+  VendorToolsPage,
+} from "../pages/vendor-tools";
+import {
   keepPageLocation,
   type Opened,
   type Person,
@@ -97,6 +112,11 @@ import {
   createMemberSpeechApi,
 } from "./memberApis";
 
+// About is its own chunk: the licence list is large and is read only there.
+const AboutPage = lazy(() =>
+  import("../pages/about").then((page) => ({ default: page.AboutPage })),
+);
+
 const DESTINATIONS = [
   { name: "People", icon: Users, summary: "The people of your household." },
   { name: "Assistants", icon: Robot, summary: "The assistants you made." },
@@ -105,6 +125,11 @@ const DESTINATIONS = [
     name: "AI providers",
     icon: Cpu,
     summary: "What the assistants think with.",
+  },
+  {
+    name: "AI tools",
+    icon: TerminalWindow,
+    summary: "Claude Code and Codex on the server.",
   },
   { name: "Speech", icon: Microphone, summary: "Listening and talking." },
   { name: "Vault", icon: Key, summary: "The secrets the server uses." },
@@ -125,6 +150,7 @@ const DESTINATIONS = [
     icon: page.icon,
     summary: page.summary,
   })),
+  { name: "About", icon: Info, summary: "Licences of everything in Heem." },
 ];
 
 const LOGS_VIEWS: Record<string, LogsView | undefined> = {
@@ -226,6 +252,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     onServer
       ? createServerVaultApi(bridge)
       : createFakeVaultApi(["openrouter_api_key"]),
+  );
+  const [vendorToolsApi] = useState(() =>
+    onServer ? createServerVendorToolsApi(bridge) : createFakeVendorToolsApi(),
   );
   const [logsApi] = useState(() =>
     onServer ? createServerLogsApi(bridge) : createFakeLogsApi(),
@@ -409,6 +438,8 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     destination === "AI providers" ||
     destination === "Speech" ||
     destination === "Vault" ||
+    destination === "AI tools" ||
+    destination === "About" ||
     logsView !== undefined ||
     featurePage !== undefined;
   // With two columns the third level (an item) turns the side bar into a rail.
@@ -623,6 +654,12 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           ) : null
         ) : destination === "Vault" ? (
           <VaultPage api={vaultApi} />
+        ) : destination === "AI tools" ? (
+          <VendorToolsPage api={vendorToolsApi} />
+        ) : destination === "About" ? (
+          <Suspense fallback={null}>
+            <AboutPage />
+          </Suspense>
         ) : logsView ? (
           <LogsPage api={logsApi} view={logsView} />
         ) : featurePage ? (
@@ -636,6 +673,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         ) : destination === "Speech" ? (
           <SpeechPage
             speechApi={assistants.apis.speechApi}
+            bridge={member ? undefined : bridge}
             onChangedChange={setPageChanged}
             saveRequest={saveRequest}
           />

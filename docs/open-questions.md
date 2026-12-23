@@ -80,6 +80,96 @@ the owner.
    [the talking screens](design/visual/talking-screens.md). Building it
    is work for the desktop thread, not this pull request.
    (from the M2 joined screens run) [desktop]
+2. What does decision 727 mean by "until then GNOME shows the system's
+   notifications"? On GNOME the app also needs to be the notification
+   service.
+   Reading: with our GNOME extension enabled, the app is the notification
+   service on GNOME too. The extension hands the name
+   `org.freedesktop.Notifications` to the app. Before GNOME 49, GNOME
+   Shell releases the name. From GNOME 49 a separate GNOME helper process
+   owns it, which the extension cannot release, so the extension ends that
+   process, and starts it again when the extension is disabled. On GNOME
+   42 too a separate GNOME helper may own the name (review finding), so
+   the extension hands over whatever owns it.
+   Reading: the extension supports a wide range of GNOME versions, older
+   ones included, because the owner uses an older GNOME; the build for
+   GNOME before 45 is tested in a real older shell, not only
+   syntax-checked.
+   (from 2. Next) [desktop]
+3. In the package "Claude Code and Codex": what can an admin do with an
+   installed tool besides install, sign in and update? (The owner decided
+   that updating to the new fixed version is built in this package, and
+   said nothing about signing out and removing.)
+   Reading: sign out and remove come later, in small pull requests of
+   their own.
+   [admin panel] [ai providers]
+4. In the package "Claude Code and Codex": how is a test of Claude Code
+   or Codex made, as they have no key and a chat call would use the
+   person's subscription? (Decision 1809 says "set up" means installed
+   and signed in, and says nothing about the test.)
+   Reading: for Claude Code and Codex the test is the tool's own check
+   (installed version and signed in), not a chat call.
+   (from decision 1809) [ai providers]
+5. In the package "Cloud speech": what does the ElevenLabs link show
+   until the owner has a referral address? The owner (19 December 2026,
+   dictated): "No, leave it for now. Just have it linked to the websites
+   for now until we update the actual referral links."
+   Reading: until the owner gives a referral address, the link goes to
+   the plain ElevenLabs website, `https://elevenlabs.io`. As that address
+   is not a referral link, the words "Referral link" are not shown next
+   to it; they show as soon as the address is a referral address. With
+   the plain address the two pull requests (#565, #566) may be merged.
+   (from 3. Later) [licensing] [admin panel]
+6. Push-to-talk: what does pressing do while the reply plays? The owner
+   chose "Stops when you speak: the reply plays on until you really say
+   something, then it stops" (decision 1982).
+   Reading: while the key is held, the reply stops for good at the first
+   recognised words, without the 2 seconds of speech of decision 1100,
+   which stay for speech without the key. With a recogniser that gives no
+   text while someone speaks, that is the first short pause or the
+   release. A tap, or a hold with no words, leaves the reply playing to
+   its end. Words said from the press on belong to the request, also
+   those said before the reply stopped. The reply's own sound does not
+   count as words. (from decision 1982) [summoning]
+7. Push-to-talk: what does pressing do while the assistant is still
+   thinking? The owner approved that the new request replaces the one
+   being worked on (decision 1983).
+   Reading: the request being worked on is replaced only once words are
+   said in the hold. A tap while thinking changes nothing.
+   (from decision 1983) [summoning]
+8. Push-to-talk: what does pressing do during a call started with a
+   button (`call.start`)?
+   Reading: the press is ignored, since a call listens without a wake
+   word until End. The call still answers at each pause.
+   (from the review of #613) [summoning]
+
+### Cards an assistant composes
+
+9. An assistant may use all of A2UI's basic catalogue (decision 2046).
+   What then protects against untrusted content?
+   Reading: the rule under "Untrusted content" still holds. Text always
+   shows as plain characters, never as markdown. The server refuses a
+   card with `Image`, `Video`, `AudioPlayer` or `openUrl` as long as
+   content from outside is in the history the model is given, which is
+   normally the rest of the conversation. A new conversation starts
+   clean. Finding music in a media source counts as content from outside
+   too. The media player card and the email card stay allowed: an
+   assistant gives them only an id, never an address. For a YouTube item,
+   Heem itself makes the address of YouTube's player from the video's id.
+   (from decision 2046) [a2ui]
+10. How does "Open in mail" on the desktop use the default mail opener
+    (decision 2050)?
+    Reading: the desktop looks up the system's default handler for mail.
+    An application is asked to open that exact message by its
+    Message-ID, through a `mid:` link; when the handler is a browser, the
+    message is opened in Gmail by a search on its Message-ID. When nothing can open it, one
+    line says so. (from decision 2050) [email]
+11. Where does a sender's address that is too long for its line start
+    (decision 2059)?
+    Reading: at its end, as the domain that counts stands there. An edge
+    where the line goes on is faded. Otherwise a long address could look
+    like that of a bank until it is scrolled. (from decision 2059)
+    [components]
 
 ## 1. Now
 
@@ -180,40 +270,62 @@ the owner.
 13. How do the interruption numbers (2000 ms, 500 ms and 4000 ms) relate
     to the silence timings of each assistant (250 ms and 600 ms, set per
     assistant)? [admin panel], [assistants]
+14. In the package "Cloud speech": which address is the ElevenLabs
+    referral link, and where is it kept? No document gives the address.
+    Feedback (19 December 2026): the owner has no referral address yet.
+    The two pull requests (#565, #566) link to the plain ElevenLabs
+    website until the owner gives the address.
+    [licensing]
 
 ### The harness and memory
 
-14. After the first release: may an assistant search a person's past
+15. After the first release: may an assistant search a person's past
     conversations, and is a short summary of each kept for that? The text
     itself is kept already. [harness memory]
-15. After the first release: does "remember this for me" go to memory
+16. After the first release: does "remember this for me" go to memory
     instead of a list entry, and are the entries kept that way before then
     moved into memory? [harness memory]
-16. Is there a memory of the household, who may add to it, and may guests
+17. Is there a memory of the household, who may add to it, and may guests
     hear it? [harness memory]
-17. Does an assistant say when it uses something it remembered, such as
+18. Does an assistant say when it uses something it remembered, such as
     "you told me last week"? Is there a switch to turn memory off for a
     person? [harness memory]
-18. After the first release: may a household install outside tool
+19. After the first release: may a household install outside tool
     servers at all, and is it enough that only an admin may? [harness
     tools]
-19. May a person have an answer remembered ("always allow this"), and for
+20. May a person have an answer remembered ("always allow this"), and for
     which risks? [harness tools]
-20. After the first release: may a household add skills, and who may: an
+21. After the first release: may a household add skills, and who may: an
     admin only, or a person for their own assistant? [harness skills]
-21. Skills with scripts: are they wanted at all, given that they need a
+22. Skills with scripts: are they wanted at all, given that they need a
     closed place to run and an admin's approval for each? [harness
     skills]
-22. After the first release: is a fast model put in front of a slow one,
+23. After the first release: is a fast model put in front of a slow one,
     so that a subscription can be used for speech without waiting for it?
     This would change decision 80, since an assistant would use two
     providers. [harness voice]
-23. Is there a limit to what one person, or one piece of background work,
+24. Is there a limit to what one person, or one piece of background work,
     may use of the AI in a day, and who sets it? [harness voice]
+25. What happens when a spoken vendor turn (a turn that Claude Code or
+    Codex runs for the assistant) is cut short? Our store keeps only
+    what was heard; the vendor keeps the whole answer. Options: (a)
+    nothing in part 8 of "Claude Code and Codex"; (b) the next turn's
+    input starts with a note of what was heard.
+    Suggested answer: (a) now, (b) when spoken vendor turns are built.
+    Waits for spoken vendor turns. [harness backends], [harness voice]
+26. How does the outside-read mark (decision 983, milestone 3) work
+    inside a vendor turn? The vendor runs calls in its own order, so our
+    rule "hold the risky call until the reads of the batch are in"
+    cannot be copied. Options: (a) the tool server marks the
+    conversation after a call whose result comes from outside, and later
+    calls see the mark; (b) a marked conversation is not served through
+    a vendor tool.
+    Suggested answer: (a), built with the email feature. Waits for the
+    email feature (milestone 3). [harness tools]
 
 ### Clients
 
-24. Which of the three container routes brings Spotify to the media
+27. Which of the three container routes brings Spotify to the media
     player after the first release: Soloist, the desktop client, or
     go-librespot? The user adds the client; Heem ships only its own
     side. See [media sources](design/technical/media-sources.md#spotify).
@@ -221,16 +333,16 @@ the owner.
 
 ### Described screens, tokens and the repository
 
-25. Where the translations live, when a second language is added. English
+28. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-26. Which web address does the project use? heem.com, heem.app, heem.nl
+29. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-27. How does the core wait, for a time-out or the next ping, without a
+30. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -265,7 +377,7 @@ product, not a complete study.
 
 ### Data and settings
 
-28. Whether audio on the same connection is fast enough, or needs a
+31. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -278,7 +390,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-29. Which small model finds the wake word in a stream, after the first
+32. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -289,29 +401,28 @@ product, not a complete study.
 
 ### The harness
 
-30. How a local model on a small box fares with our own loop, and whether
+33. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-31. Which share of what a household says the fast path can handle. Home
+34. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-32. How fast a small box reads the kept memories at the start of a
+35. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
 
 ### Described screens, tokens and the repository
 
-33. Can a model repair a screen well enough from one mistake per round,
-    with no line number on a checking mistake? This is tried with a real
-    model when the cards are built. [a2ui]
-34. Does `@a2ui/react` draw a surface whose components come from two
-    catalogues, the basic one and ours? The crate marks each component
-    with its catalogue. This is tried when the renderer is built. [a2ui]
-35. Do passkeys work with the server's own certificate? They need a secure
+36. Can a model repair a screen well enough from one mistake per round,
+    with no line number on a checking mistake? The cards are built, and
+    were tried with recorded replies only. It is still to be tried with a
+    real model. The table `request_timeline_screens` then gives the
+    number of rounds. [a2ui]
+37. Do passkeys work with the server's own certificate? They need a secure
     page and a domain name in the browser. The owner does not want this
     worked out now. [repository]
-36. What does the renderer cost in time against plain React? This is
-    measured when it is built. [a2ui]
+38. What does the renderer cost in time against plain React? It is built,
+    and this is not measured yet. [a2ui]
 
 ## 6. Visual design
 
@@ -326,7 +437,7 @@ detail.
 
 ### The glass
 
-37. Can the launcher find out how bright the windows behind it are? This
+39. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -340,7 +451,7 @@ detail.
 
 ### Motion and sound
 
-38. How does a sheet close: which duration and which easing? The approved
+40. How does a sheet close: which duration and which easing? The approved
     sheet page says it shrinks back into what opened it, and with reduced
     motion only fades, but gives no duration or easing for closing. The
     motion page lists Slow (420 ms) for a sheet and says sheets end with
@@ -352,7 +463,7 @@ detail.
 
 ### Tokens and components
 
-39. Should a bar over text be more solid where glass cannot be blurred?
+41. Should a bar over text be more solid where glass cannot be blurred?
     Drawn: the usual flat glass, through which the settings under the bar
     show faintly. Note: the tab bar page says without blur the bar is
     "flat, almost solid glass", but its style sets a solid ground. Built
@@ -365,7 +476,7 @@ detail.
 
 ### The clients
 
-40. How does a person reach the settings of the voice page, which has no
+42. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
 
 ### The mockups

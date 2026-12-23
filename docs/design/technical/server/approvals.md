@@ -13,6 +13,9 @@ Status: draft.
   [Notifications](notifications-and-routing.md) that need an answer.
 - **It is shown where the person is.** On a device in a conversation it
   is a card on the stage, see [components](../../visual/components.md).
+  The server sends that card into the chat itself; an assistant cannot
+  make or change it. A card that an assistant composed to look like one
+  approves nothing, and no mark tells the two apart.
   It is also an item in Notifications from the moment it is asked.
 - **It stays until it is answered, dismissed or runs out.** When the card
   closes, the item stays in Notifications under needs attention. A person
@@ -260,8 +263,19 @@ Today an assistant asks before it acts in two cases, see
 [AI providers](ai-providers.md). A third is added with the email feature
 in milestone 3 (decision 983): a turn that has read something from
 outside the house, such as an email, needs an approval before a tool
-that sends a message, spends money or touches security. This file covers how such a question is
+that sends a message, spends money or touches security. Searching the
+clipboard with `clipboard_search` follows the same rule as `email_read`,
+see [clipboard](clipboard.md). This file covers how such a question is
 kept and answered, whatever asks it.
+
+## Approvals in a vendor turn
+
+A turn that Claude Code or Codex runs for the assistant (a vendor turn)
+cannot make the "one more request without tools" of decision 1225. For
+now, a tool call in a vendor turn that needs an approval is answered with
+an error and does not run. The real flow (a card, then a new vendor turn
+that runs the waiting tool first) is built right after, in a pull request
+of its own.
 
 ## Open questions
 

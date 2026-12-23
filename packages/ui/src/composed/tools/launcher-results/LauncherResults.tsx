@@ -1,5 +1,5 @@
 import { type Icon as PhosphorIcon, PushPin } from "@heem/assets/icons";
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Icon } from "../../../core/icon/Icon";
 import { Key, Keys } from "../../../core/key/Key";
 import { EmptyLine, Label } from "../../../core/label/Label";
@@ -18,6 +18,12 @@ export type LauncherResultRow = {
   id: string;
   /** The row's icon. The assistant's rows show an icon too, never a drawn character. */
   icon: PhosphorIcon;
+  /**
+   * An image of its own (a data or file address), such as an application's
+   * icon. Drawn as an image element in the icon's size; `icon` shows instead
+   * while it is absent or cannot be shown.
+   */
+  iconUrl?: string;
   /** The title. The typed words in it are marked. */
   title: string;
   /** The quiet second part, on the same line. */
@@ -61,6 +67,31 @@ export type LauncherResultsProps = {
   className?: string;
 };
 
+/** The row's icon: its own image when it has one and it loads, else the glyph. */
+function RowLeading({
+  icon,
+  iconUrl,
+}: {
+  icon: PhosphorIcon;
+  iconUrl?: string;
+}) {
+  const [failedUrl, setFailedUrl] = useState<string | undefined>();
+  if (iconUrl && iconUrl !== failedUrl) {
+    return (
+      <img
+        src={iconUrl}
+        alt=""
+        aria-hidden
+        draggable={false}
+        onError={() => setFailedUrl(iconUrl)}
+        className="block flex-none object-contain"
+        style={{ width: "var(--icon)", height: "var(--icon)" }}
+      />
+    );
+  }
+  return <Icon icon={icon} />;
+}
+
 // The label sits 8 over and 4 under; the first one has 4 over. Dense: 4 over, none under.
 const labelUsual = "px-3 pt-2 pb-1 first:pt-1";
 const labelDense = "px-3 pt-1 pb-[0px]";
@@ -100,7 +131,7 @@ function ResultRow({
       data-state={row.state}
       data-highlighted={highlighted || undefined}
       onClick={() => onChoose?.(row.id)}
-      leading={<Icon icon={row.icon} />}
+      leading={<RowLeading icon={row.icon} iconUrl={row.iconUrl} />}
       title={<Highlight text={row.title} query={query} />}
       description={row.description}
       end={end}

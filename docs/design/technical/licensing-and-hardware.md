@@ -126,6 +126,22 @@ referral link with its mark where the Speech page and the set-up suggest
 ElevenLabs, in two small pull requests: one in the admin panel's Speech
 page and one in the speech pane of the first-run set-up (decision 1619).
 
+On the Speech page, a line "Get an ElevenLabs key" with the link shows
+under the household voice choice when an ElevenLabs voice is chosen. In
+the speech pane of the set-up, the line "You can add a cloud voice later,
+such as ElevenLabs" under the lead text carries the link. In both, the
+words "Referral link" stand after the link, in the small muted text style.
+A badge is not used. Until the project has its referral address, the link
+goes to the ElevenLabs website without the mark; the mark shows once the
+address is a referral address.
+
+The real server lists only the installed local voices, so no ElevenLabs
+voice can be chosen on the Speech page there yet. For now the Speech page
+link is shown on the admin panel's own preview of the page, and the
+set-up pane against the real server. Bringing the cloud voices into the
+server's list of voices is not part of Cloud speech. The Speech page link
+shows on the real server from then on.
+
 ## Verified and assumed
 
 Verified:
@@ -160,6 +176,55 @@ Assumed:
 
 - three.js is under the MIT licence. It is checked when it is added.
 
+## Models and notices
+
+The models the server runs on a fresh machine are downloaded at set-up,
+not shipped in the release.
+
+- The catalogue of models is a data file, `crates/voice/models.toml`. The
+  server and the licence generator both read it. Each entry holds the
+  key, the kind, the files, the upstream address, the SHA-256, the size,
+  the licence and the attribution line.
+- The files come from upstream (the k2-fsa GitHub releases and Hugging
+  Face `rhasspy/piper-voices`). Each file is checked against its pinned
+  SHA-256. The server patches Piper files on load (decision 918), so the
+  checksum is of the downloaded file.
+- Set-up downloads four models: Moonshine tiny int8, Silero VAD, the
+  Piper voice ljspeech (medium) and 3D-Speaker CAM++. Kokoro is not
+  downloaded.
+- The speech step of the set-up shows them with their licence and
+  attribution; see [admin panel](clients/web-admin.md#first-run-setup).
+- Each app has an About entry: in the admin panel a side-bar entry, in
+  the client Settings -> About. It opens the Licences screen.
+- The Licences screen is one list grouped by kind (Models and voices,
+  Fonts, Icons and sounds, Libraries). A row opens the copyright lines
+  and the full licence text.
+- The list is one list for the whole workspace, the same in every app.
+  It has everything: every Rust crate of the whole repository including
+  `xtask`, with build, test-only and development dependencies, the crates
+  of the Tauri `src-tauri` folders, and every TypeScript package,
+  development dependencies included.
+  The client also lists the server's models. It is made at build time by
+  `xtask licences` and ignored by git. Type checks and Storybook use a
+  small fixture.
+- A CI job downloads the catalogue files, checks the pinned checksums and
+  runs the model tests. It also runs weekly, so that a moved upstream
+  file is seen early.
+- The release ships a plain-text `THIRD-PARTY.txt` next to the server,
+  made from the same generator output.
+
 ## Open questions
 
-None at the moment.
+- Which address is the ElevenLabs referral link, and where is it kept?
+  No document gives the address.
+  Feedback (19 December 2026): the owner has no referral address yet.
+  The two pull requests (#565, #566) link to the plain ElevenLabs
+  website until the owner gives the address.
+- In the package Cloud speech: what does the ElevenLabs link show until
+  the owner has a referral address? Feedback (19 December 2026): "No,
+  leave it for now. Just have it linked to the websites for now until we
+  update the actual referral links."
+  Reading: until the owner gives a referral address, the link goes to the
+  plain ElevenLabs website without the mark; the mark shows as soon as
+  the address is a referral address. With the plain address the two pull
+  requests may be merged.

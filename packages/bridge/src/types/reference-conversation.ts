@@ -30,6 +30,7 @@ export const referenceConversation: Step[] = [
           "notifications_actions": false,
           "clipboard": false,
           "window_control": false,
+          "open_settings": false,
           "start_applications": false,
           "always_on": false,
           "idle_screen": false
@@ -104,6 +105,7 @@ export const referenceConversation: Step[] = [
           "notifications_actions": false,
           "clipboard": false,
           "window_control": false,
+          "open_settings": false,
           "start_applications": false,
           "always_on": false,
           "idle_screen": false
@@ -209,6 +211,7 @@ export const referenceConversation: Step[] = [
           "notifications_actions": false,
           "clipboard": false,
           "window_control": false,
+          "open_settings": false,
           "start_applications": false,
           "always_on": false,
           "idle_screen": false

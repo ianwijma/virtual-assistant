@@ -835,6 +835,8 @@ A building thread.
 - The row menu of a notification, with the `notifications.acted`
   messages.
 - The desktop's settings view with the save bar.
+- A captured Linux notification shows as a local card at once (decision 1794); until then the gap is accepted in development builds.
+- The settings page shows a short notice asking the person to log out once after the app installs the GNOME extension (decision 1797).
 
 - Merged on the mock, before the backend-first rule. Shared screens in the desktop app puts it on the real server.
 
@@ -1813,6 +1815,7 @@ A building thread.
 - The module with which an assistant acts on a device.
 - Window control on the Linux desktop.
 - The message that carries a command such as "open the settings" from the server to one device, in a file of its own (`crates/protocol/src/device_control.rs`), sent through the connection by a small wiring pull request of its own, which rebases on whichever dispatch change landed first. The protocol has no such message today.
+- A later step: window control on Wayland and GNOME (decision 1796).
 
 Owns: `crates/modules/src/device`, `apps/client/src-tauri/src/windows`, `crates/protocol/src/device_control.rs`, `apps/server/src/connection` (the device control dispatch only).
 
@@ -1847,6 +1850,8 @@ A building thread.
 - The GNOME extension.
 - The crate that blurs the desktop behind a window.
 - Capturing a notification from a Linux application, and carrying out its source actions.
+- A follow-up step, after the first pull request: the source application of a copy on Wayland and GNOME (decisions 1603 and 1796).
+- On KDE Plasma nothing is captured for now (decision 1798).
 
 Owns: `apps/client/src-tauri/src/linux`, `apps/client/gnome-extension`, the blur crate in `crates/` under its own name.
 
@@ -1861,8 +1866,10 @@ Design: [desktop](design/technical/clients/desktop.md), [notifications-and-routi
 A building thread.
 
 - Checking and compiling A2UI while the model writes.
-- The rest of the catalogue: notification card, email card, approval prompt, device and person pickers, settings fields, feedback preview, media player. The email card's Copy code button is built in New-email notifications (decision 1708), on the Overview row (`apps/client/src/notifications/CopyCodeButton.tsx`); this package uses it, and draws the rest of the email card: Reply on the row, the sheet with its actions and Open in mail, and the large form. The approval prompt uses the approval view built in New-email notifications (`ApprovalView` in `packages/ui`, decisions 1730 to 1732).
+- The rest of the catalogue: notification card, email card, approval prompt, device and person pickers, settings fields, feedback preview, media player. The email card's Copy code button is built in New-email notifications (decision 1708), on the Overview row (`apps/client/src/notifications/CopyCodeButton.tsx`); this package uses it, and draws the rest of the email card: Reply on the row, the sheet with its actions and Open in mail. The large form is built later, as an item of its own. The approval prompt uses the approval view built in New-email notifications (`ApprovalView` in `packages/ui`, decisions 1730 to 1732).
 - Sending what a person enters back to the assistant.
+- Timer, alarm, reminder, checklist and note cards are offered to an assistant and point at the real timer or list by its id.
+- The small playing row outside Chat: the media player's compact row with the title, the time left, Next and Pause (decisions 2055 and 2057).
 - Its protocol and server side first, in a file of its own (`crates/protocol/src/a2ui.rs`): the message that carries a composed card in a conversation, and the message that returns what a person enters, handled in `apps/server/src/a2ui`. The front end of the cards follows once that is merged, by the backend-first rule.
 - The media player's front end, playing what Media sources serves (decision 1207). For a YouTube item the card holds YouTube's own embedded player, kept visible and not covered or restyled (decision 1524).
 
@@ -1872,7 +1879,7 @@ Needs: S3 AI and tools, A2UI renderer and bundled layouts, Shared screens in the
 
 Done when: From a recorded model reply, the server checks and compiles a card while it streams, the desktop app draws it in Chat, and what a person enters in it comes back to the assistant; and a media player card plays a track from a self-hosted source of Media sources, and plays a YouTube item in YouTube's own visible player.
 
-Design: [a2ui](design/technical/a2ui.md), [open-questions](open-questions.md).
+Design: [a2ui](design/technical/a2ui.md), [components](design/visual/components.md), [email](design/technical/server/email.md), [approvals](design/technical/server/approvals.md), [feedback](design/technical/server/feedback.md), [open-questions](open-questions.md).
 
 ### Research: media sources
 
@@ -1895,8 +1902,8 @@ Design: [a2ui](design/technical/a2ui.md), [licensing-and-hardware](design/techni
 A building thread. The back end of the media player (decisions 1207 and 1208).
 
 - The integrations the owner chose (decisions 1522 to 1526), in the first release: OpenSubsonic and Jellyfin by plain HTTP, and YouTube by the official search API plus its embedded player, video only, with the install owner's own Google API key. Plex and Spotify are not in the first release. An admin connects a media server or an account, its credential goes to the vault, and an assistant can find and play its music. For the servers, the Heem server adds the login to the stream and passes it on.
-- The messages that list and stream a source's tracks to a device, in a file of their own (`crates/protocol/src/media.rs`), handled in `apps/server/src/media` and handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
-- The tool with which an assistant finds music and puts it in a media player card.
+- The messages that search, browse (albums and artists, decision 1889) and stream a source's tracks to a device, in a file of their own (`crates/protocol/src/media.rs`), handled in `apps/server/src/media` and handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
+- The tool with which an assistant finds music: tracks, and albums with their tracks (decision 1886). It returns the found tracks; the package "Cards an assistant composes" puts them in a media player card (decision 1888).
 
 Owns: `crates/protocol/src/media.rs`, `apps/server/src/media`, `crates/modules/src/media`, `apps/server/src/connection` (the media dispatch only).
 
@@ -1913,16 +1920,22 @@ A building thread.
 - The two vendor tools as providers.
 - Installing and signing in from the admin panel, on a page of its own.
 - The backend is a new interface beside `AiProvider`, added first in a small pull request of its own.
-- Tries throwing away a prepared turn in a running Claude Code; until that works, it starts at the real end of the turn.
+- Throws a turn away in a running Claude Code. A prepared turn still starts at the real end of the turn until copy is built.
 - The admin panel states Codex's warning at its sign-in.
+- Updating a tool to the new fixed version, from its card on the page (decision 1805). Signing out and removing come later, in small pull requests of their own.
+- Our tool server (MCP, a key per conversation), so the vendors' tools call our tools through it (decision 1801).
+- Claude Code and Codex listed on the AI providers page, with fixed lists of models pinned with the tool version (decision 1809).
+- An assistant's turn runs through the tool, with the conversation's vendor session kept in a table of the package's own, as stored state is.
 - The types for Claude Code's protocol are written by us; those for Codex come from Codex's own crate at the tool's fixed version.
-- Its admin messages first, in a file of their own (`crates/protocol/src/vendor_tools.rs`): each tool's state, installing the vendor's signed release, and the sign-in steps, handled in `apps/server/src/vendor_tools` and handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first. The page follows on those messages, by the backend-first rule.
+- Its admin messages first, in a file of their own (`crates/protocol/src/vendor_tools.rs`): each tool's state, installing the vendor's signed release, updating a tool to the new fixed version, and the sign-in steps, handled in `apps/server/src/vendor_tools` and handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first. The page follows on those messages, by the backend-first rule.
 
 Owns: `crates/ai/src/cli`, `apps/web-admin/src/pages/vendor-tools`, `crates/protocol/src/vendor_tools.rs`, `apps/server/src/vendor_tools`, `apps/server/src/connection` (the vendor tools dispatch only).
 
 Needs: S3 AI and tools, Research: agent runtime, Admin backend, Admin panel on the real server.
 
-Done when: An assistant runs a turn through each tool, signed in on the development machine; and against the real server, an admin installs a tool and signs in to it from its page.
+Done when: An assistant runs a turn through each tool, signed in on the development machine, and the tool calls one of our tools through the tool server; and against the real server, an admin installs a tool, signs in to it and updates it from its page.
+
+The owner has put off the turn through each real, signed-in tool until the tools are in use (decision 1817). The rest of "Done when" stands.
 
 Design: [ai-providers](design/technical/server/ai-providers.md), [harness backends](design/technical/harness/backends.md).
 
@@ -1934,13 +1947,13 @@ A building thread.
 - ElevenLabs and Cartesia for the voice.
 - Cartesia has retired `sonic-2`; use `sonic-3` or `sonic-latest`.
 - The timings of both voices returned with the audio: the time of each character from ElevenLabs, the time of each word from Cartesia.
-- The ElevenLabs referral link, marked as a referral link next to it, where the Speech page and the set-up suggest ElevenLabs (decision 1619). It follows after the first pull request, once Admin pages: assistants, AI and speech is merged, in two small pull requests of their own: one in the admin panel's Speech page, and one in the speech pane of the first-run set-up, in S6's folder (`apps/web-admin/src/setup`).
+- The ElevenLabs referral link, marked as a referral link next to it once the address is a referral address (until then it goes to the ElevenLabs website; reading under To confirm), where the Speech page and the set-up suggest ElevenLabs (decision 1619). It follows after the first pull request, once Admin pages: assistants, AI and speech is merged, in two small pull requests of their own: one in the admin panel's Speech page, and one in the speech pane of the first-run set-up, in S6's folder (`apps/web-admin/src/setup`).
 
 Owns: `crates/voice/src/cloud`, `apps/web-admin/src/pages/speech` (the referral link only), `apps/web-admin/src/setup` (the referral link only).
 
 Needs: S8 Speech parts.
 
-Done when: Through their interfaces, a recorded sentence is written down by Deepgram, and one sentence is spoken by ElevenLabs and by Cartesia, with the keys on the development machine; and against the real server both the Speech page and the speech pane of the first-run set-up show the ElevenLabs link with its referral mark.
+Done when: Through their interfaces, a recorded sentence is written down by Deepgram, and one sentence is spoken by ElevenLabs and by Cartesia, with the keys on the development machine; and the speech pane of the first-run set-up against the real server, and the Speech page on the panel's preview until the server lists cloud voices (decision 1833), show the ElevenLabs link, with its referral mark once the address is a referral address.
 
 Design: [speech-to-text](design/technical/voice/speech-to-text.md), [text-to-speech](design/technical/voice/text-to-speech.md), [development-machine](development-machine.md).
 
@@ -1950,6 +1963,7 @@ A building thread.
 
 - Reaching the server away from home.
 - The node state of an embedded Tailscale (keys, login) is kept in its own state folder inside the data folder; the vault holds only the auth key.
+- The test client "outside the home network" is a client in a network of its own on the development machine (a container that joins the tailnet with the test key) that can reach the server only on the server's tailnet address. A test from a real outside network, such as a phone on mobile data, is not part of this package.
 
 Owns: `crates/tailnet`.
 
@@ -2046,6 +2060,8 @@ Owns: `packages/screens/src/enrolment`.
 Needs: Design: voice enrolment screens, Voice enrolment: what is recorded, Voice wired in the server, Desktop voice, Android voice service, Shared screens in the desktop app, Shared screens on the phone.
 
 Done when: On the desktop app with a test server, a person records the wake word and reads the five sentences and the server answers `enrolment.done`; their voice is then recognised in a request; after they delete their voice, the same voice is treated as a guest; and the same screens enrol a person on the phone on the emulator, with recorded sound fed to its microphone.
+
+The phone part of "Done when" is proven after the merge, when the emulator can run (decision 1988).
 
 Design: [speaker-identification](design/technical/voice/speaker-identification.md), [voice-enrolment](design/visual/voice-enrolment.md), [desktop](design/visual/desktop.md), [phone](design/visual/phone.md).
 
@@ -2153,15 +2169,16 @@ Design: [clients](design/technical/clients/README.md), [components](design/visua
 A building thread (decision 1624).
 
 - The notification sound, on unless switched off, and the tone when an assistant starts to listen, off unless switched on, from `packages/assets`.
-- Vibration on the phone, off in a conversation unless switched on.
-- The switches for sounds and vibration, per device, in the settings of the desktop app and the phone app; the setting keys are added in a small pull request in the settings module.
+- Vibration on the phone, off unless switched on, with the three values of [motion](design/visual/motion.md#sound-and-vibration).
+- The switches for sounds, per device, in the settings of the desktop app and the phone app, and the row for vibration on the phone. The setting keys are already in the settings module.
+- Notification cards in windows of their own, so that a card and its sound also come while the main window is closed, are not part of this package (decision 2005).
 - How a ringing timer reaches the person on the desktop is not part of this package: it is a system notification with the alarm sound (decision 1662, issue 473).
 
 Owns: `packages/screens/src/sounds`, `apps/client/src-tauri/src/sounds`, the vibration in the Kotlin package of `apps/client/src-tauri/gen/android`.
 
 Needs: Notifications wired in the server, Desktop voice, Android voice service, Settings tables, Shared screens in the desktop app, Shared screens on the phone.
 
-Done when: On the desktop app with a test server, a notification plays the notification sound, and not once it is switched off; the listening tone plays only once switched on; and on the phone on the emulator, vibration is called when switched on and not otherwise.
+Done when: On the desktop app with a test server, a notification plays the notification sound, and not once it is switched off; the listening tone plays only once switched on; and on the phone on the emulator, vibration is called when switched on and not otherwise. The phone part was proven on the emulator on 23 December 2026 (issue 632). A sound for a second notification on Android 16 is still to be built (decision 2008, issue 633).
 
 Design: [motion](design/visual/motion.md), [notifications-and-routing](design/technical/server/notifications-and-routing.md).
 
@@ -2198,7 +2215,6 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Voice session, reply tags and enrolment not built in the running server; no audio frames on the connection | `apps/server/src/bootstrap/state.rs`, `apps/server/src/connection/session.rs` | Voice wired in the server |
 | No microphone or speaker in the desktop app (`device-sound` of `crates/voice` unused) | `apps/client/src-tauri` | Desktop voice |
 | No stored listening setting, push-to-talk key or lock check in the desktop app (decision 1469) | `apps/client/src-tauri` | Desktop listening setting |
-| No "push-to-talk pressed / released" voice message: the desktop only opens the microphone while the key is held and the wake word is still needed | `apps/client/src-tauri/src/listening`, `crates/protocol` | Push-to-talk message |
 | No microphone or speaker on the phone and the tablet | `apps/client/src-tauri/gen/android` | Android voice service (done) |
 | A notification that arrives spoken is shown on the phone and not spoken (decision 1519) | `apps/client/src-tauri/gen/android` (`VoiceNotifications`), `apps/server/src/notifications` | Notifications wired in the server |
 | Household devices waiting for approval held only in memory | `apps/server/src/bootstrap/state.rs` (`WaitingDevices`) | Sign-in codes kept |

@@ -67,7 +67,9 @@ Every tool call passes these, whichever backend asks.
    follow-up after a "keep listening" tag is decided otherwise: anyone
    may give it, with the rights of the person who started the
    conversation, see [reply tags](../voice/reply-tags.md).
-3. **Whether the assistant has the module** or the tool server.
+3. **Whether the assistant has the module** or the tool server. A tool of
+   the system itself, such as the one that shows a card, belongs to no
+   module, and every assistant has it. The other checks hold for it too.
 4. **Whether the person may,** by role and by rule.
 5. **The risk,** together with what the turn has already read, decides:
    allow, ask, or refuse. See "Safety in a home" below.
@@ -175,3 +177,11 @@ relied on here.
   which risks?
 - After the first release: may a household install outside tool
   servers at all, and is it enough that only an admin may?
+- With the email feature (milestone 3): how does the outside-read mark
+  (decision 983) work inside a vendor turn (a turn that Claude Code or
+  Codex runs for the assistant)? The vendor runs calls in its own order,
+  so our rule "hold the risky call until the reads of the batch are in"
+  cannot be copied. Options: (a) the tool server marks the conversation
+  after a call whose result comes from outside, and later calls see the
+  mark; (b) a marked conversation is not served through a vendor tool.
+  Suggested answer: (a), built with the email feature.

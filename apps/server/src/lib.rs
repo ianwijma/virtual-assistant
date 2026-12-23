@@ -1,5 +1,6 @@
 //! The Heem server.
 
+pub mod a2ui;
 pub mod access_log;
 pub mod admin;
 pub mod admin_logs;
@@ -21,6 +22,8 @@ pub mod identity;
 pub mod layouts;
 pub mod lists;
 pub mod mail;
+pub mod media;
+pub mod models;
 pub mod notifications;
 pub mod pairing;
 pub mod settings;
@@ -30,6 +33,7 @@ pub mod tags;
 pub mod timers;
 pub mod tls;
 pub mod vault;
+pub mod vendor_tools;
 pub mod voice;
 pub mod wallpapers;
 

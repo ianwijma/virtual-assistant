@@ -13,6 +13,7 @@ use heem_core::ports::ai::{AiEvent, AiProvider, AiRequest, ChatRole, StopReason,
 use heem_core::ports::lists::Lists;
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Envelope;
+use heem_protocol::email::{AboutEmail, EmailReference, EmailSummarise, EmailWordsPurpose};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::ListId;
 use heem_protocol::signin::Granted;
@@ -80,6 +81,7 @@ async fn type_and_wait(setup: &mut Setup, text: &str) -> Vec<Seen> {
     setup
         .client
         .send(&Typed {
+            about_email: None,
             assistant: setup.assistant.id.clone(),
             text: text.to_string(),
         })
@@ -98,6 +100,44 @@ async fn type_and_wait(setup: &mut Setup, text: &str) -> Vec<Seen> {
             }
         }
     }
+}
+
+#[tokio::test]
+async fn an_email_that_is_gone_is_answered_and_starts_no_turn() {
+    let mut setup = setup(Vec::new()).await;
+    let email = EmailReference::Email {
+        email_id: "no-such-email".into(),
+    };
+    let assistant = setup.assistant.id.clone();
+    setup
+        .client
+        .send(&EmailSummarise {
+            assistant: assistant.clone(),
+            email: email.clone(),
+        })
+        .await;
+    setup
+        .client
+        .send(&Typed {
+            assistant,
+            text: "Who sent it?".into(),
+            about_email: Some(AboutEmail {
+                email,
+                purpose: EmailWordsPurpose::Question,
+            }),
+        })
+        .await;
+    let mut answered = 0;
+    while answered < 2 {
+        let envelope = setup.client.next_envelope().await.expect("still connected");
+        // No line and no state comes first: no turn started.
+        assert!(!envelope.kind.starts_with("voice."), "{}", envelope.kind);
+        if envelope.kind == "email.email" {
+            assert_eq!(envelope.body["email"], serde_json::Value::Null);
+            answered += 1;
+        }
+    }
+    assert!(setup.provider.requests().is_empty());
 }
 
 fn text(line: u32, from: Speaker, append: &str, done: bool) -> Seen {
@@ -237,6 +277,7 @@ async fn messages_typed_back_to_back_are_answered_in_order() {
         setup
             .client
             .send(&Typed {
+                about_email: None,
                 assistant: setup.assistant.id.clone(),
                 text: text.to_string(),
             })
@@ -325,6 +366,7 @@ async fn queued_turns_stop_when_the_connection_ends() {
         setup
             .client
             .send(&Typed {
+                about_email: None,
                 assistant: setup.assistant.id.clone(),
                 text: text.to_string(),
             })

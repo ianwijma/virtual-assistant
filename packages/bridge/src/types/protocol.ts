@@ -40,6 +40,10 @@ export type TimerId = string;
 
 export type ChangeId = string;
 
+export type CommandKey = string;
+
+export type CardId = string;
+
 export type Credential = string;
 
 export type LogId = "household" | { "person": PersonId };
@@ -111,6 +115,10 @@ clipboard?: boolean,
  * It can control windows.
  */
 window_control?: boolean, 
+/**
+ * It can open its own settings when asked.
+ */
+open_settings?: boolean, 
 /**
  * It can start applications.
  */
@@ -686,7 +694,13 @@ assistant: AssistantId,
 /**
  * The text.
  */
-text: string, };
+text: string, 
+/**
+ * The email the words are about: Reply and Ask a question on an email
+ * card. When it is gone, or not the person's, the reply is `email.email`
+ * without one, and no turn starts.
+ */
+about_email?: AboutEmail, };
 
 export type Speaker = "heard" | "typed" | "assistant";
 
@@ -758,6 +772,14 @@ muted: boolean, };
 
 export type EndCall = Record<string, never>;
 
+export type PushToTalkChange = "pressed" | "released" | "cancelled";
+
+export type PushToTalk = { 
+/**
+ * What happened to the key.
+ */
+change: PushToTalkChange, };
+
 export type SpeakerChipId = number;
 
 export type SpeakerRecognised = { 
@@ -826,6 +848,56 @@ export type EnrolmentRefused = {
 reason: string, };
 
 export type Delete = Record<string, never>;
+
+export type VoicePart = { "kind": "sentence", 
+/**
+ * The stable number of the sentence.
+ */
+index: number, 
+/**
+ * The sentence to read.
+ */
+text: string, } | { "kind": "wake_word", 
+/**
+ * The phrase to say.
+ */
+phrase: string, 
+/**
+ * The assistant the phrase belongs to.
+ */
+assistant: AssistantId, 
+/**
+ * The name of that assistant.
+ */
+assistant_name: string, };
+
+export type VoicePartState = { 
+/**
+ * The part.
+ */
+part: VoicePart, 
+/**
+ * How many recordings of it are kept.
+ */
+recordings_kept: number, 
+/**
+ * How many recordings of it are needed.
+ */
+recordings_needed: number, 
+/**
+ * Whether the part is still to record.
+ */
+to_record: boolean, };
+
+export type EnrolmentState = { 
+/**
+ * Since when the voice is recorded. Absent while no voice is recorded.
+ */
+recorded_since?: Timestamp, 
+/**
+ * Every part, in order: the sentences, then per assistant its wake word phrases.
+ */
+parts: Array<VoicePartState>, };
 
 export type NotificationId = string;
 
@@ -995,7 +1067,11 @@ approval_view?: ApprovalView,
  * The list it opens, when a list was sent to the device. Opening the
  * notification opens the list.
  */
-list_ref?: ListRef, };
+list_ref?: ListRef, 
+/**
+ * The feedback report it is about. Only an admin's device gets it.
+ */
+feedback_report_key?: string, };
 
 export type NotificationAction = { "type": "open" } | { "type": "open_on_source" } | { "type": "acknowledge" } | { "type": "reply", 
 /**
@@ -1116,6 +1192,48 @@ source_key: string,
  * What to do.
  */
 request: SourceRequest, };
+
+export type WindowActionKind = "bring_forward" | "minimize" | "maximize" | "close";
+
+export type DeviceCommandKind = { "type": "open_settings" } | { "type": "window_action", 
+/**
+ * What to do with the window.
+ */
+action: WindowActionKind, 
+/**
+ * Part of the application's name, or `None` to ignore it.
+ */
+application_name: string | null, 
+/**
+ * Part of the window's title, or `None` to ignore it.
+ */
+window_title: string | null, };
+
+export type DeviceCommandResult = { "type": "done" } | { "type": "no_match" } | { "type": "ambiguous", 
+/**
+ * The titles of the windows that matched.
+ */
+window_titles: Array<string>, } | { "type": "failed" };
+
+export type DeviceCommand = { 
+/**
+ * Names this command, so the device's reply can say which one it answers.
+ */
+command_key: CommandKey, 
+/**
+ * What the device is asked to do.
+ */
+command: DeviceCommandKind, };
+
+export type DeviceCommandOutcome = { 
+/**
+ * The command this answers.
+ */
+command_key: CommandKey, 
+/**
+ * What came of it.
+ */
+outcome: DeviceCommandResult, };
 
 export type ScreenLayoutVersion = { 
 /**
@@ -3393,17 +3511,27 @@ export type EmailMailboxRemove = {
  */
 mailbox_id: string, };
 
-export type EmailLoginCodeGet = { 
+export type EmailReference = { "kind": "notification", 
 /**
  * The notification of the new email.
  */
-notification_id: NotificationId, };
+notification_id: NotificationId, } | { "kind": "email", 
+/**
+ * The email's opaque id.
+ */
+email_id: string, };
+
+export type EmailLoginCodeGet = { 
+/**
+ * The email.
+ */
+email: EmailReference, };
 
 export type EmailLoginCode = { 
 /**
- * The notification of the new email.
+ * The email that was asked for.
  */
-notification_id: NotificationId, 
+email: EmailReference, 
 /**
  * The login code in the email.
  */
@@ -3441,23 +3569,60 @@ text: string,
 /**
  * How many attachments it has. They are not kept.
  */
-attachment_count: number, };
+attachment_count: number, 
+/**
+ * Its Message-ID header, without angle brackets. None when it has none.
+ */
+message_id_header: string | null, 
+/**
+ * Whether a login code was found in it. The code is asked with
+ * `email.login_code.get`.
+ */
+has_login_code: boolean, };
 
 export type EmailGet = { 
 /**
- * The notification of the new email.
+ * The email.
  */
-notification_id: NotificationId, };
+email: EmailReference, };
 
 export type EmailEmail = { 
 /**
- * The notification of the new email.
+ * The email that was asked for.
  */
-notification_id: NotificationId, 
+email_reference: EmailReference, 
 /**
  * The email.
  */
 email: EmailDetails | null, };
+
+export type EmailSummarise = { 
+/**
+ * The assistant that is asked.
+ */
+assistant: AssistantId, 
+/**
+ * The email.
+ */
+email: EmailReference, };
+
+export type EmailWordsPurpose = "reply" | "question";
+
+export type AboutEmail = { 
+/**
+ * The email.
+ */
+email: EmailReference, 
+/**
+ * The button that was pressed.
+ */
+purpose: EmailWordsPurpose, };
+
+export type EmailTurnBusy = { 
+/**
+ * The email that was named.
+ */
+email_reference: EmailReference, };
 
 export type BackgroundModel = { 
 /**
@@ -3484,6 +3649,367 @@ export type BackgroundModelState = {
  * The model. None: none is set, and no email text goes to an AI.
  */
 model: BackgroundModel | null, };
+
+export type MediaSourceKind = "open_subsonic" | "jellyfin" | "youtube";
+
+export type MediaFindKind = "track" | "album" | "video";
+
+export type MediaSourceSummary = { 
+/**
+ * The source's opaque id, made by the server.
+ */
+source_id: string, 
+/**
+ * What kind of source it is.
+ */
+source_kind: MediaSourceKind, 
+/**
+ * The name shown to people and to the assistant.
+ */
+display_name: string, 
+/**
+ * The server's address. None for YouTube.
+ */
+base_url: string | null, 
+/**
+ * The name used to sign in to the server. None for YouTube.
+ */
+account_name: string | null, };
+
+export type MediaPlayback = { "type": "stream", 
+/**
+ * The URL to play.
+ */
+stream_url: string, } | { "type": "youtube", 
+/**
+ * The video's id.
+ */
+video_id: string, };
+
+export type MediaItem = { 
+/**
+ * The source it comes from.
+ */
+source_id: string, 
+/**
+ * What kind of source it is.
+ */
+source_kind: MediaSourceKind, 
+/**
+ * The item's id in the source.
+ */
+item_id: string, 
+/**
+ * The title.
+ */
+title: string, 
+/**
+ * The artist, or the channel for a video.
+ */
+artist_name: string | null, 
+/**
+ * The album the track is on.
+ */
+album_name: string | null, 
+/**
+ * How long it plays, in seconds.
+ */
+duration_seconds: number | null, 
+/**
+ * The cover picture. Filled only in replies to a device (browse, and a
+ * device's `media.find`). Always a Heem proxy address
+ * (`/media/cover/{token}`) for a self-hosted source, never an upstream
+ * URL. None in what the assistant's tool gets.
+ */
+cover_url: string | null, };
+
+export type MediaAlbum = { 
+/**
+ * The source it comes from.
+ */
+source_id: string, 
+/**
+ * What kind of source it is.
+ */
+source_kind: MediaSourceKind, 
+/**
+ * The album's id in the source.
+ */
+album_id: string, 
+/**
+ * The album's name.
+ */
+album_name: string, 
+/**
+ * The artist.
+ */
+artist_name: string | null, 
+/**
+ * The year it came out.
+ */
+release_year: number | null, 
+/**
+ * How many tracks it has.
+ */
+track_count: number | null, 
+/**
+ * The cover picture. Filled only in replies to a device, and always a
+ * Heem proxy address (`/media/cover/{token}`) for a self-hosted source,
+ * never an upstream URL. None in what the assistant's tool gets.
+ */
+cover_url: string | null, };
+
+export type MediaArtist = { 
+/**
+ * The source it comes from.
+ */
+source_id: string, 
+/**
+ * What kind of source it is.
+ */
+source_kind: MediaSourceKind, 
+/**
+ * The artist's id in the source.
+ */
+artist_id: string, 
+/**
+ * The artist's name.
+ */
+artist_name: string, 
+/**
+ * How many albums the artist has.
+ */
+album_count: number | null, 
+/**
+ * The cover picture. Filled only in replies to a device, and always a
+ * Heem proxy address (`/media/cover/{token}`) for a self-hosted source,
+ * never an upstream URL. None in what the assistant's tool gets.
+ */
+cover_url: string | null, };
+
+export type MediaSourcesList = Record<string, never>;
+
+export type MediaSourcesListed = { 
+/**
+ * The sources.
+ */
+sources: Array<MediaSourceSummary>, };
+
+export type MediaSourceConnect = { 
+/**
+ * What kind of source it is.
+ */
+source_kind: MediaSourceKind, 
+/**
+ * The name shown to people and to the assistant.
+ */
+display_name: string, 
+/**
+ * The server's address. None for YouTube.
+ */
+base_url: string | null, 
+/**
+ * The name to sign in with. None for YouTube.
+ */
+account_name: string | null, 
+/**
+ * The password, or the API key for YouTube. Sent to the server only.
+ */
+secret: string, };
+
+export type MediaSourceConnected = { 
+/**
+ * The new source.
+ */
+source: MediaSourceSummary, };
+
+export type MediaSourceTest = { 
+/**
+ * The source to test.
+ */
+source_id: string, };
+
+export type MediaSourceTested = { 
+/**
+ * The source that was tested. None: a source that was never stored.
+ */
+source_id: string | null, 
+/**
+ * Whether the connection works.
+ */
+works: boolean, 
+/**
+ * What went wrong, when it does not work.
+ */
+detail: string | null, };
+
+export type MediaSourceRemove = { 
+/**
+ * The source to remove.
+ */
+source_id: string, };
+
+export type MediaSourceRemoved = { 
+/**
+ * The source that was removed.
+ */
+source_id: string, };
+
+export type MediaFind = { 
+/**
+ * What to look for.
+ */
+query: string, 
+/**
+ * Whether to look for tracks, an album or videos.
+ */
+find_kind: MediaFindKind, 
+/**
+ * The source to look in. None: every source that fits.
+ */
+source_id: string | null, };
+
+export type MediaFound = { 
+/**
+ * What was looked for.
+ */
+query: string, 
+/**
+ * Whether tracks, an album or videos were looked for.
+ */
+find_kind: MediaFindKind, 
+/**
+ * The best matching album. Only for an album search.
+ */
+album: MediaAlbum | null, 
+/**
+ * The tracks or videos found.
+ */
+items: Array<MediaItem>, };
+
+export type MediaPlay = { 
+/**
+ * The source the item comes from.
+ */
+source_id: string, 
+/**
+ * The item's id in the source.
+ */
+item_id: string, };
+
+export type MediaPlayReady = { 
+/**
+ * The source the item comes from.
+ */
+source_id: string, 
+/**
+ * The item's id in the source.
+ */
+item_id: string, 
+/**
+ * How to play it.
+ */
+playback: MediaPlayback, 
+/**
+ * The cover picture, as a Heem proxy address. None for YouTube.
+ */
+cover_url: string | null, };
+
+export type MediaBrowseSources = Record<string, never>;
+
+export type MediaBrowseSourcesListed = { 
+/**
+ * The OpenSubsonic and Jellyfin sources.
+ */
+sources: Array<MediaSourceSummary>, };
+
+export type MediaBrowseArtists = { 
+/**
+ * The source to browse.
+ */
+source_id: string, 
+/**
+ * How many artists to skip.
+ */
+offset: number, 
+/**
+ * How many artists to return.
+ */
+limit: number, };
+
+export type MediaArtistsListed = { 
+/**
+ * The source that was browsed.
+ */
+source_id: string, 
+/**
+ * How many artists were skipped.
+ */
+offset: number, 
+/**
+ * The artists.
+ */
+artists: Array<MediaArtist>, };
+
+export type MediaBrowseAlbums = { 
+/**
+ * The source to browse.
+ */
+source_id: string, 
+/**
+ * The artist. None: every album, by name.
+ */
+artist_id: string | null, 
+/**
+ * How many albums to skip.
+ */
+offset: number, 
+/**
+ * How many albums to return.
+ */
+limit: number, };
+
+export type MediaAlbumsListed = { 
+/**
+ * The source that was browsed.
+ */
+source_id: string, 
+/**
+ * The artist that was asked for, if any.
+ */
+artist_id: string | null, 
+/**
+ * How many albums were skipped.
+ */
+offset: number, 
+/**
+ * The albums.
+ */
+albums: Array<MediaAlbum>, };
+
+export type MediaBrowseAlbumTracks = { 
+/**
+ * The source to browse.
+ */
+source_id: string, 
+/**
+ * The album.
+ */
+album_id: string, };
+
+export type MediaAlbumTracksListed = { 
+/**
+ * The source that was browsed.
+ */
+source_id: string, 
+/**
+ * The album.
+ */
+album: MediaAlbum, 
+/**
+ * The album's tracks.
+ */
+items: Array<MediaItem>, };
 
 export type DeviceIdentityRead = Record<string, never>;
 
@@ -3634,6 +4160,16 @@ export type DeviceLists = {
 lists: Array<HouseholdList>, };
 
 export type DeviceListsChanged = Record<string, never>;
+
+export type DeviceEnrolmentRead = Record<string, never>;
+
+export type DeviceEnrolment = { 
+/**
+ * Absent until a state has arrived.
+ */
+state?: EnrolmentState, };
+
+export type DeviceEnrolmentChanged = Record<string, never>;
 
 export type DeviceListCreate = { 
 /**
@@ -4510,6 +5046,205 @@ picture_id: PictureId,
  */
 gallery_id: GalleryId, };
 
+export type VendorToolName = "claude_code" | "codex";
+
+export type InstallStage = { "type": "not_installed" } | { "type": "downloading", 
+/**
+ * How much of the download is done, 0 to 100.
+ */
+percent: number, } | { "type": "installed" } | { "type": "failed", 
+/**
+ * Why, in words for the admin.
+ */
+reason: string, };
+
+export type SignInStage = { "type": "unknown" } | { "type": "signed_out" } | { "type": "waiting", 
+/**
+ * Names this sign-in. A pasted code or a cancel carries it, so a
+ * stale one cannot reach a newer sign-in.
+ */
+sign_in_attempt_id: string, 
+/**
+ * The page the person opens to sign in.
+ */
+link: string | null, 
+/**
+ * The code shown to the person, which they type on that page, when
+ * the vendor gives one.
+ */
+user_code: string | null, 
+/**
+ * Whether the page gives a code that the person pastes back.
+ */
+needs_pasted_code: boolean, } | { "type": "signed_in" } | { "type": "failed", 
+/**
+ * Why, in words for the admin.
+ */
+reason: string, };
+
+export type SignInWarning = { 
+/**
+ * The warning, in the vendor's words.
+ */
+warning_text: string, 
+/**
+ * The vendor's documentation page about it, when there is one.
+ */
+documentation_link: string | null, };
+
+export type VendorToolState = { tool_name: VendorToolName, 
+/**
+ * The warning the page states at the sign-in. Either tool can fill it.
+ */
+sign_in_warning: SignInWarning | null, 
+/**
+ * The version this build installs, fixed in the code.
+ */
+fixed_version: string, 
+/**
+ * The version on the server, or `None` when not installed. The page
+ * offers an update when it differs from `fixed_version`.
+ */
+installed_version: string | null, install: InstallStage, sign_in: SignInStage, };
+
+export type VendorToolsList = Record<string, never>;
+
+export type VendorToolsStates = { tools: Array<VendorToolState>, };
+
+export type VendorToolInstall = { tool_name: VendorToolName, };
+
+export type VendorToolUpdate = { tool_name: VendorToolName, };
+
+export type VendorToolSignIn = { tool_name: VendorToolName, };
+
+export type VendorToolSignInCode = { tool_name: VendorToolName, 
+/**
+ * The sign-in the code belongs to, from `SignInStage::Waiting`.
+ */
+sign_in_attempt_id: string, pasted_code: string, };
+
+export type VendorToolSignInCancel = { tool_name: VendorToolName, 
+/**
+ * The sign-in to stop, from `SignInStage::Waiting`.
+ */
+sign_in_attempt_id: string, };
+
+export type VendorToolStateChanged = { state: VendorToolState, };
+
+export type VendorToolRefused = { tool_name: VendorToolName, reason: string, };
+
+export type ModelKind = "speech_to_text" | "speech_gate" | "voice" | "speaker";
+
+export type ModelDownloadStage = { "type": "not_installed" } | { "type": "downloading", 
+/**
+ * How much of the download is done, 0 to 100.
+ */
+percent: number, } | { "type": "installed" } | { "type": "failed", 
+/**
+ * Why, in words for the admin.
+ */
+reason: string, };
+
+export type ModelState = { 
+/**
+ * The key of the model in the catalogue.
+ */
+model_key: string, model_kind: ModelKind, display_name: string, publisher_name: string, 
+/**
+ * The page the "by" link opens.
+ */
+publisher_link: string, licence_name: string, 
+/**
+ * The size of all its files together, in bytes.
+ */
+byte_count: number, stage: ModelDownloadStage, };
+
+export type ModelsList = Record<string, never>;
+
+export type ModelsDownload = Record<string, never>;
+
+export type ModelsStates = { models: Array<ModelState>, };
+
+export type FileFeedback = { 
+/**
+ * A bug report or a suggestion.
+ */
+kind: FeedbackKind, 
+/**
+ * What the person wrote. Never changed later.
+ */
+words: string, 
+/**
+ * The version of the app.
+ */
+app_version: string, 
+/**
+ * For example `linux`, `android`.
+ */
+platform: string, 
+/**
+ * For example `Phone`, `Desktop`.
+ */
+device_type: string, 
+/**
+ * The app's own recent log lines, oldest first.
+ */
+app_log_lines: Array<string>, };
+
+export type FeedbackFiled = { 
+/**
+ * The key of the kept report.
+ */
+report_key: string, };
+
+export type ComposedCard = { 
+/**
+ * The card's id.
+ */
+card_id: CardId, 
+/**
+ * The assistant that composed it.
+ */
+assistant: AssistantId, 
+/**
+ * A2UI 1.0 messages, in order. The surface id is the card id.
+ */
+a2ui_messages: Array<unknown>, };
+
+export type CardAnswer = { 
+/**
+ * The card that was answered.
+ */
+card_id: CardId, 
+/**
+ * The assistant that composed it.
+ */
+assistant: AssistantId, 
+/**
+ * The name of the pressed button's action.
+ */
+action_name: string, 
+/**
+ * The action's own context, as the card gave it.
+ */
+action_values: Record<string, unknown>, 
+/**
+ * The card's data as the person left it, unchanged.
+ */
+entered_values: Record<string, unknown>, };
+
+export type CardAnswerOutcome = "accepted" | "card_unknown" | "already_answered" | "unknown_action" | "too_large" | "busy";
+
+export type CardAnswerResult = { 
+/**
+ * The card that was answered.
+ */
+card_id: CardId, 
+/**
+ * What came of it.
+ */
+outcome: CardAnswerOutcome, };
+
 /** The body of every message, by its `type`. */
 export type Messages = {
   "session.hello": Hello,
@@ -4564,6 +5299,7 @@ export type Messages = {
   "call.start": StartCall,
   "call.mute": MuteCall,
   "call.end": EndCall,
+  "voice.push_to_talk": PushToTalk,
   "speaker.recognised": SpeakerRecognised,
   "speaker.guest": SpeakerGuest,
   "speaker.wrong_match": ReportWrongMatch,
@@ -4571,6 +5307,7 @@ export type Messages = {
   "enrolment.done": Done,
   "enrolment.refused": EnrolmentRefused,
   "enrolment.delete": Delete,
+  "enrolment.state": EnrolmentState,
   "notifications.delivered": NotificationDelivered,
   "notifications.received": NotificationsReceived,
   "notifications.confirmed": NotificationsConfirmed,
@@ -4579,6 +5316,8 @@ export type Messages = {
   "notifications.forwarded": NotificationForwarded,
   "notifications.acted": NotificationActed,
   "notifications.source_action": SourceActionRequested,
+  "device_control.command": DeviceCommand,
+  "device_control.outcome": DeviceCommandOutcome,
   "layouts.held": LayoutsHeld,
   "layouts.update": LayoutUpdate,
   "character.tag": TagEvent,
@@ -4710,10 +5449,32 @@ export type Messages = {
   "email.login_code": EmailLoginCode,
   "email.get": EmailGet,
   "email.email": EmailEmail,
+  "email.summarise": EmailSummarise,
+  "email.turn_busy": EmailTurnBusy,
   "background_model.get": BackgroundModelGet,
   "background_model.set": BackgroundModelSet,
   "background_model.clear": BackgroundModelClear,
   "background_model": BackgroundModelState,
+  "media.sources.list": MediaSourcesList,
+  "media.sources.listed": MediaSourcesListed,
+  "media.source.connect": MediaSourceConnect,
+  "media.source.connected": MediaSourceConnected,
+  "media.source.test": MediaSourceTest,
+  "media.source.tested": MediaSourceTested,
+  "media.source.remove": MediaSourceRemove,
+  "media.source.removed": MediaSourceRemoved,
+  "media.find": MediaFind,
+  "media.found": MediaFound,
+  "media.play": MediaPlay,
+  "media.play_ready": MediaPlayReady,
+  "media.browse.sources": MediaBrowseSources,
+  "media.browse.sources_listed": MediaBrowseSourcesListed,
+  "media.browse.artists": MediaBrowseArtists,
+  "media.browse.artists_listed": MediaArtistsListed,
+  "media.browse.albums": MediaBrowseAlbums,
+  "media.browse.albums_listed": MediaAlbumsListed,
+  "media.browse.album_tracks": MediaBrowseAlbumTracks,
+  "media.browse.album_tracks_listed": MediaAlbumTracksListed,
   "device_copy.identity_read": DeviceIdentityRead,
   "device_copy.identity": DeviceIdentity,
   "device_copy.settings_read": DeviceSettingsRead,
@@ -4729,6 +5490,9 @@ export type Messages = {
   "device_copy.lists_read": DeviceListsRead,
   "device_copy.lists": DeviceLists,
   "device_copy.lists_changed": DeviceListsChanged,
+  "device_copy.enrolment_read": DeviceEnrolmentRead,
+  "device_copy.enrolment": DeviceEnrolment,
+  "device_copy.enrolment_changed": DeviceEnrolmentChanged,
   "device_copy.list_create": DeviceListCreate,
   "device_copy.list_rename": DeviceListRename,
   "device_copy.list_kind_change": DeviceListKindChange,
@@ -4785,4 +5549,21 @@ export type Messages = {
   "wallpapers.picture_removed": WallpaperPictureRemoved,
   "wallpapers.assign": WallpaperAssign,
   "wallpapers.assigned": WallpaperAssigned,
+  "vendor_tools.list": VendorToolsList,
+  "vendor_tools.states": VendorToolsStates,
+  "vendor_tools.install": VendorToolInstall,
+  "vendor_tools.update": VendorToolUpdate,
+  "vendor_tools.sign_in": VendorToolSignIn,
+  "vendor_tools.sign_in_code": VendorToolSignInCode,
+  "vendor_tools.sign_in_cancel": VendorToolSignInCancel,
+  "vendor_tools.state": VendorToolStateChanged,
+  "vendor_tools.refused": VendorToolRefused,
+  "models.list": ModelsList,
+  "models.download": ModelsDownload,
+  "models.states": ModelsStates,
+  "feedback.file": FileFeedback,
+  "feedback.filed": FeedbackFiled,
+  "a2ui.card": ComposedCard,
+  "a2ui.answer": CardAnswer,
+  "a2ui.answer_result": CardAnswerResult,
 };

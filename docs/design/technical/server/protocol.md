@@ -69,7 +69,7 @@ Audio travels on the same connection as binary frames.
 | Sync | Events from the outbox, among them changed settings; how far it has read | New events, among them changed settings; confirmation of received events |
 | Notifications | A local notification; an action on a notification: open, acknowledge, reply, snooze with a time, delete, a move to another section, seen; the answer to an approval or a question | A notification to show or speak; a change of its section, snooze or seen state; an approval or a question from an assistant |
 | Commands | The result of a command | A command to carry out, such as "play this" or "open this" |
-| Voice | A wake word report with how well it was heard; audio; "stopped talking"; typed text to the assistant; the playback position and whether playback has stopped, `voice.played`; a report that the voice match is wrong; mute | The device's new state; speech audio; tag events; who was recognised; the text of what was heard and of what the assistant says, as it goes; that the conversation is closing, and that it has closed; that it is muted |
+| Voice | A wake word report with how well it was heard; audio; "stopped talking"; typed text to the assistant; push-to-talk pressed, released or cancelled; the playback position and whether playback has stopped, `voice.played`; a report that the voice match is wrong; mute | The device's new state; speech audio; tag events; who was recognised; the text of what was heard and of what the assistant says, as it goes; that the conversation is closing, and that it has closed; that it is muted |
 | Screens | What the person did on a described screen | A screen to show; new data for it |
 | Set-up | The mail account; the household's name | That set-up is needed; saved or refused |
 | Sign-in | Email address, code, invite | Code accepted; credential; "waiting for approval" |
@@ -177,6 +177,11 @@ with four fields:
   the assistant, `call.mute`, with `muted` true or false, and `call.end`.
   The server answers with `voice.state`, `voice.text` and `voice.closed`.
   `call.end` sends `voice.closed`.
+- **Push-to-talk has one message from the device:** `voice.push_to_talk`,
+  with `change` set to `pressed`, `released` or `cancelled`. It is sent in
+  order with the microphone frames, on the same connection, so the
+  request is the sound between the pressed and the released. It names no
+  assistant. It has no reply of its own.
 - A conversation has no id of its own: a device is in one conversation at
   a time.
 - A device is not told that a tool is called: it sees the reply, and the
@@ -211,7 +216,7 @@ with four fields:
 - The server answers `enrolment.done`, or `enrolment.refused { reason }`.
 - `enrolment.submit` may carry only the recordings of a wake word added
   later. The old voice stays until the new one is saved.
-- A server message tells the person's own apps the state of their voice:
+- `enrolment.state` tells the person's own apps the state of their voice:
   all that is recorded, in order, and what is still to record. The server
   sends it when the app connects and after a submit, a delete and a change
   of the wake words or assistants. See
@@ -339,11 +344,17 @@ own.
 | Clipboard | It captures and restores clipboard items |
 | Window control | It can control other applications' windows |
 | Start applications | It can open an application or a link |
+| Open settings | It can open its own settings when asked |
 | Always on | It is expected to stay on, such as a tablet in kiosk mode |
 | Idle screen | It shows an idle screen with glance bars while nobody uses it |
 
 The catalog version is one number. The server sends a device only
 components that its version knows.
+
+A device answers every device command with a reply message. When it
+could not carry a command out, it replies `failed` at once. With no reply
+at all, the assistant hears "no answer" after 5 seconds. See
+[Device control](../modules/README.md).
 
 ### The capability record on the wire
 

@@ -2,6 +2,8 @@
 //!
 //! - [`audio`]: WAV files, resampling, frames, and the microphone and speaker
 //!   (the last behind the `device-sound` feature).
+//! - [`catalogue`]: the models Heem downloads, with licence and checksum.
+//! - [`cloud`]: speech to text and text to speech by cloud providers.
 //! - [`echo`]: removes the device's own voice from the microphone.
 //! - [`vad`]: finding speech and the pauses in it.
 //! - [`stream`]: the conversation loop, from microphone frames to speech frames.
@@ -12,6 +14,8 @@
 
 pub mod audio;
 mod cancel;
+pub mod catalogue;
+pub mod cloud;
 pub mod echo;
 pub mod speaker;
 pub mod stream;

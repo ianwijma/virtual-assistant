@@ -69,9 +69,20 @@ never needs a terminal. Every device can then use it, and nothing depends on a d
 
 - **The server downloads the vendor's own signed release** into a tools
   folder in its data. In a container that is on the persistent volume.
+- **The download is checked against a pinned SHA-256.** The SHA-256 of
+  each platform's download is pinned in our code at the fixed version of
+  the tool. The vendor's signature is checked by hand when a version is
+  pinned.
+- **Each tool has a home folder of its own** under the data folder
+  (`<data>/tools/<tool>/home`, set with `CLAUDE_CONFIG_DIR` and
+  `CODEX_HOME`), apart from any personal sign-in of the server's user.
+  The tool keeps its credential file and settings there.
 - **Sign-in is done from the admin panel.** It shows the device code or
   the sign-in link and passes the pasted code to the tool. The tool keeps
   its own credential file.
+- **An admin can install a tool, sign in to it, and update it** to the
+  new fixed version. Signing out and removing a tool come later, in
+  small pull requests of their own.
 - **One shared subscription of an admin may serve the household.** The
   owner chose this knowing two risks from Anthropic's terms, set out
   below: a subscription is meant for "ordinary, individual usage", and
@@ -81,8 +92,10 @@ never needs a terminal. Every device can then use it, and nothing depends on a d
 - **A ChatGPT plan is used through the Codex tool,** as for every
   vendor's tool. OpenAI's "Sign in with ChatGPT" is not used for now.
   The admin panel states Codex's own warning, that its sign-in is not
-  meant for commercial services, where the sign-in is made. See
-  [harness research](../harness/research.md).
+  meant for commercial services, where the sign-in is made. It shows the
+  quote given in [harness research](../harness/research.md), without a
+  link for now: the link comes when someone confirms OpenAI's page by
+  hand. See [harness research](../harness/research.md).
 - **API keys are the other way.**
 
 Verified from
@@ -101,11 +114,23 @@ on 30 November 2026:
 
 ## The provider list in the admin panel
 
-The list holds the supported providers, OpenRouter and Ollama. A
-provider's state is `not_set_up` (it needs a key and none is in the
-vault), `ready` (a key is stored, or none is needed) or `failing` (the
-last test failed, kept in memory). A test is a one-token chat call to the
-chosen model.
+The list holds the supported providers, OpenRouter and Ollama, and Claude
+Code and Codex, added in the package "Claude Code and Codex" in a small
+pull request of its own. For these two, "set up" means installed and
+signed in, and the models are a fixed list pinned with the tool version
+(Claude Code: `sonnet`, `opus`, `haiku`; Codex: `gpt-5-codex`, `gpt-5`).
+When the tool is not installed or not signed in, the person hears the
+usual "Sorry, something went wrong." and the admin log gets a line, as
+for a provider that is not set up.
+
+A provider's state is `not_set_up`, `ready` or `failing` (the last test
+failed, kept in memory). For a provider with a key, `not_set_up` means it
+needs a key and none is in the vault, and `ready` means a key is stored,
+or none is needed. For Claude Code and Codex, `ready` means the tool is
+installed and signed in, and `not_set_up` means it is not. A test of a
+provider with a key is a one-token chat call to the chosen model.
+Reading: for Claude Code and Codex the test is the tool's own check
+(installed version and signed in), not a chat call. (To confirm.)
 
 The server sets Ollama up when it starts, with its default address
 http://localhost:11434, so that a second provider is set up beside
@@ -137,8 +162,8 @@ to the rule above. It is added with the email feature in milestone 3, see
 ## A2UI screens
 
 The model writes a screen in A2UI's compact text format, "Express". The
-server compiles it into A2UI JSON, checks it against our catalog, and
-sends it back to the model to fix when it is wrong. This is one path for
+server compiles it into A2UI JSON, checks it against A2UI's basic
+catalog and ours, and sends it back to the model to fix when it is wrong. This is one path for
 every provider, command-line tools included. See [A2UI](../a2ui.md).
 
 The messages that list the models of an AI provider (and the voices) are
@@ -157,4 +182,15 @@ never kept for the new provider.
 
 ## Open questions
 
-None at the moment.
+- In the package "Claude Code and Codex": what can an admin do with an
+  installed tool besides install, sign in and update? The owner decided
+  that updating to the new fixed version is built in the package, and
+  said nothing about signing out and removing.
+  Reading: sign out and remove come later, in small pull requests of
+  their own. (To confirm.)
+- In the package "Claude Code and Codex": how is a test of Claude Code
+  or Codex made, as they have no key and a chat call would use the
+  person's subscription? (Decision 1809 says "set up" means installed
+  and signed in, and says nothing about the test.)
+  Reading: for Claude Code and Codex the test is the tool's own check
+  (installed version and signed in), not a chat call. (To confirm.)

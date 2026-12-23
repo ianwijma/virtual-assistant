@@ -108,6 +108,12 @@ impl Tool for ClipboardSearchTool {
             .collect();
         Ok(json!({ "clipboard_items": items }))
     }
+
+    /// Copied text often comes from a web page or a message, so it counts as
+    /// content from outside the house, as an email does (decision 2056).
+    fn result_comes_from_outside(&self) -> bool {
+        true
+    }
 }
 
 #[cfg(test)]
@@ -158,6 +164,12 @@ mod tests {
                 }],
             })
         }
+    }
+
+    #[test]
+    fn a_clipboard_search_result_comes_from_outside() {
+        let tool = ClipboardSearchTool::new(Arc::new(FakeClipboardSearch::default()));
+        assert!(tool.result_comes_from_outside());
     }
 
     #[test]

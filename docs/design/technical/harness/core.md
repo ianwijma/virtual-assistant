@@ -149,8 +149,9 @@ this is a prepared turn:
   same as when it started; then its items join the conversation.
 - It is thrown away otherwise, also when the person recognised at the
   end of the turn is not the person assumed at the early end.
-- A Claude Code backend does not prepare a turn until throwing one away
-  is shown to work there, see [backends](backends.md) (decision 982).
+- A prepared turn needs copy support. Until copy is built, a Claude Code
+  backend starts at the real end of the turn, see
+  [backends](backends.md).
 
 LiveKit Agents and Pipecat both prepare an answer early. Neither runs
 any tool before the turn is confirmed: LiveKit lets the model write the
@@ -190,6 +191,9 @@ silence follows a false interruption the answer goes on. The numbers
 - A conversation can be copied, which is what a prepared turn uses.
 - It is saved in the server's SQLite database (decision 715), see
   [data and sync](../server/data-and-sync.md).
+- A turn that Claude Code or Codex runs for the assistant (a vendor
+  turn) saves the person's line and the final answer only. Its tool calls
+  are added when a history view needs them.
 
 ### What the core does not have
 

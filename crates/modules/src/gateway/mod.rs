@@ -50,9 +50,14 @@ impl Gateway {
     }
 
     /// The names of the modules the registered tools belong to, sorted, each once.
+    /// A tool of the system belongs to none: no module switches it off.
     pub fn module_names(&self) -> Vec<String> {
-        let names: std::collections::BTreeSet<String> =
-            self.tools.values().map(|tool| tool.spec().module).collect();
+        let names: std::collections::BTreeSet<String> = self
+            .tools
+            .values()
+            .filter(|tool| !tool.belongs_to_system())
+            .map(|tool| tool.spec().module)
+            .collect();
         names.into_iter().collect()
     }
 
@@ -62,7 +67,7 @@ impl Gateway {
         // The map is sorted by name, so the list has a stable order.
         for tool in self.tools.values() {
             let spec = tool.spec();
-            if self.check(caller, &spec).await.is_ok() {
+            if self.check(caller, tool.as_ref(), &spec).await.is_ok() {
                 specs.push(spec);
             }
         }
@@ -107,14 +112,16 @@ impl Gateway {
     }
 
     /// Whether a mark on the turn changes how the named tool is called: it
-    /// sends a message, spends money or touches security. A turn holds such a
-    /// call until it knows whether the calls of the same batch read outside text.
+    /// sends a message, spends money or touches security, or it has a rule for
+    /// marked turns. A turn holds such a call until it knows whether the calls
+    /// of the same batch read outside text.
     pub fn mark_matters(&self, name: &str) -> bool {
         self.tools.get(name).is_some_and(|tool| {
-            matches!(
-                tool.spec().risk,
-                Risk::Message | Risk::Money | Risk::Security
-            )
+            tool.marked_turn_rule().is_some()
+                || matches!(
+                    tool.spec().risk,
+                    Risk::Message | Risk::Money | Risk::Security
+                )
         })
     }
 
@@ -125,7 +132,7 @@ impl Gateway {
             };
         };
         let spec = tool.spec();
-        if let Err(reason) = self.check(caller, &spec).await {
+        if let Err(reason) = self.check(caller, tool.as_ref(), &spec).await {
             return ToolOutcome::Refused { reason };
         }
         // Check 1: the arguments. Before the approval, so it shows what runs.
@@ -133,6 +140,15 @@ impl Gateway {
             Ok(arguments) => arguments,
             Err(reason) => return ToolOutcome::Failed { reason },
         };
+        // A marked turn: the tool may refuse these arguments. Before the
+        // approval, so nobody is asked to approve a call that cannot run.
+        if caller.turn_read_outside
+            && let Some(reason) = tool
+                .marked_turn_rule()
+                .and_then(|rule| rule.refusal(&arguments))
+        {
+            return ToolOutcome::Failed { reason };
+        }
         // Check 6: the approval.
         // A marked turn asks before it sends a message, spends money or touches
         // security, and the person who asked must answer: Admin stays Admin,
@@ -167,15 +183,19 @@ impl Gateway {
         }
     }
 
-    /// Checks 2, 3 and 4. The error is the reason, in one line.
-    async fn check(&self, caller: &Caller, spec: &ToolSpec) -> Result<(), String> {
+    /// Checks 2, 3 and 4, and whether the tool fits the device. The error is the
+    /// reason, in one line.
+    async fn check(&self, caller: &Caller, tool: &dyn Tool, spec: &ToolSpec) -> Result<(), String> {
+        if !tool.fits_device(&caller.capabilities) {
+            return Err("this device cannot use this tool".to_string());
+        }
         // Check 2: the person. No person is a guest. Only a guest assistant serves one.
         // Device and household settings that allow guests do not exist yet.
         if caller.actor.person.is_none() && !caller.guest_assistant {
             return Err("this assistant does not serve guests".to_string());
         }
-        // Check 3: the module.
-        if !caller.assistant_modules.contains(&spec.module) {
+        // Check 3: the module. Every assistant has a tool of the system itself.
+        if !tool.belongs_to_system() && !caller.assistant_modules.contains(&spec.module) {
             return Err(format!(
                 "this assistant does not have the {} module",
                 spec.module

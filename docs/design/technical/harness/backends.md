@@ -32,17 +32,33 @@ What the interface offers:
 
 A backend answers with the events of [the core](core.md).
 
+All eight operations are in the interface. In the package "Claude Code
+and Codex", open, start a turn, interrupt, check and throw away are
+real; throwing away works in a running Claude Code. Add to a turn, copy
+and answer refuse until a part needs them. The backend's abilities
+report what can be called now, so copying shows as not possible until
+it is built, and a caller gates on that. A prepared turn runs on a copy
+(see [the core](core.md)), so until copy is built a Claude Code backend
+starts at the real end of the turn.
+
+Answering does not hold a call open: the turn ended when the question
+was asked, so the answer starts a new turn and gives back its events,
+like starting a turn (decision 970).
+
 Each backend also states what it can do, since they differ:
 
 | It states | Our loop | Claude Code | Codex |
 |---|---|---|---|
 | Who runs the loop | We | The vendor | The vendor |
-| Throwing away a turn | At once | Needs a new process | At once |
-| Copying a conversation | At once | Yes | Yes |
+| Throwing away a turn | At once | At once | At once |
+| Copying a conversation, what the tool can do | At once | Yes | Yes |
 | The prompt | Ours | Ours, replaced | Ours, replaced |
 | Keeping a conversation short | We | The vendor, or switched off | The vendor, on request |
 | How it gets our tools | Directly | As a tool server | As a tool server |
 | Conversations in one process | Any number | One | Any number |
+
+Copying is not built yet: the interface refuses it until a part needs
+it (decision 1802).
 
 **How this fits the interface that is built.** The merged `AiProvider`
 port, in `crates/core/src/ports/ai.rs`, is for a single request, not a
@@ -73,12 +89,9 @@ cancels it. It keeps no conversation and does not run tools.
   We can only keep the prompt and the list of tools the same, to the
   letter.
 - **Throwing away a turn.** In our loop the turn is simply not added.
-  Codex can go back in place. Claude Code needs a new process, which
-  costs 4 to 7 seconds; a spare process, already started at the last
-  confirmed turn, would hide that. No project that was read does this.
-  Whether a prepared turn can be thrown away in a running Claude Code is
-  tried inside the package "Claude Code and Codex"; until then a Claude
-  Code backend starts at the real end of the turn.
+  Codex can go back in place. So can a running Claude Code: a turn is
+  thrown away at once by rewinding to its user message
+  (`rewind_conversation`), and a running turn is interrupted first.
 - **A screen** is always written as the input of one of our tools, for
   every provider, so a wrong screen comes back as that tool's error and
   the words for speech stay apart from it. With a vendor's loop this is
@@ -86,7 +99,9 @@ cancels it. It keeps no conversation and does not run tools.
   [voice](voice.md) and [A2UI](../a2ui.md).
 - **The vendor's own features.** They are switched off, not mapped:
   the vendor's tools, its settings and instruction files, its own
-  memory, its skills, and its search for tools.
+  memory, its skills, and its search for tools. The exception is
+  Codex's three tools that have no switch, described under "Codex's own
+  tools without a switch" below.
 
 ### Our loop: OpenRouter and Ollama
 
@@ -151,6 +166,7 @@ OpenCode and Goose do, with a copy shipped in the server.
   Codex can also take tools directly, but marks that as experimental.
   `rmcp` is the MCP crate in the
   [starting list of crates](../repository.md#the-starting-list-of-crates).
+  The tool server is built in the package "Claude Code and Codex".
 - **ACP is not the interface.** It has no way to go back or throw away
   a turn, it cannot replace the prompt, and it reaches Claude Code and
   Codex only through adapters that others maintain, written for Node.
@@ -160,11 +176,13 @@ OpenCode and Goose do, with a copy shipped in the server.
 ### Keeping the vendors' tools running
 
 - **Claude Code: one running process for each conversation.** It is
-  restarted only when its prompt, tools or model change. A process that
-  is not used is closed after some minutes.
+  restarted only when its prompt, tools or model change.
 - **Codex: one running process for all conversations.**
+- **A process that is not used is closed after 10 minutes,** for both
+  tools (decision 1803).
 - **The number of running processes follows the memory of the box.**
-  Each uses 200 to 360 MB.
+  Each uses 200 to 360 MB. The cap is the free memory divided by 360 MB,
+  and at least 1.
 - **A process that hangs or crashes** marks its turn as failed. The
   conversation goes on in a new process.
 - **The versions are fixed.** A version that was not tested is not
@@ -181,6 +199,21 @@ OpenCode and Goose do, with a copy shipped in the server.
   also build for the browser (see [repository](../repository.md)).
 - **No call is held open for an approval.** The turn ends when an
   approval is asked, and the answer starts a new one (decision 970).
+- **An approval inside a vendor turn:** for now, the tool call is
+  answered with an error and does not run. The real flow (a card, then a
+  new vendor turn that runs the waiting tool first) is built right after,
+  in its own pull request. See [approvals](../server/approvals.md#approvals-in-a-vendor-turn).
+- **A vendor turn stores** the person's line and the final answer only.
+  Tool calls are added when a history view needs them.
+- **A conversation with no vendor session** (the provider was changed
+  halfway, the session was lost, or resuming failed) starts with our
+  stored conversation as a plain transcript at the start of the first
+  turn's input.
+- **Codex's own tools without a switch.** Codex is used with the three
+  that cannot be switched off: a JavaScript sandbox without files or
+  network (`exec`/`wait`), the clock, and reading resources of our own
+  tool server. They are switched off when a Codex version offers a
+  switch.
 
 ## Verified and assumed
 
@@ -189,12 +222,19 @@ interfaces of T3 Code, Zed, Goose, OpenCode and Vibe Kanban; that Codex
 can go back in place and copy a conversation; the provider quirks
 listed.
 
-Assumed: that a running Claude Code cannot go back in place; that a
-spare process hides the restart; that the vendors keep these protocols
-stable enough to follow.
+Verified against Claude Code 2.1.348: that a running Claude Code can go
+back in place.
+
+Assumed: that the vendors keep these protocols stable enough to follow.
 
 ## Open questions
 
 - To research: how a local model on a small box fares with our own
   loop, and whether Ollama keeps the start of a prompt ready between
   requests. Measured in the package "Ollama provider".
+- After the first release, with spoken vendor turns: what happens when a
+  spoken vendor turn is cut short? Our store keeps only what was heard;
+  the vendor keeps the whole answer. Options: (a) nothing in part 8 of
+  "Claude Code and Codex"; (b) the next turn's input starts with a note
+  of what was heard.
+  Suggested answer: (a) now, (b) when spoken vendor turns are built.

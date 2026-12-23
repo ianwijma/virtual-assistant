@@ -5,6 +5,7 @@ use heem_core::approvals::ApprovalKind;
 use heem_core::fakes::{FakeClock, FakeLists, FakePermissionCheck, FakeTool, MemoryEventLog};
 use heem_core::ports::lists::Lists;
 use heem_core::ports::permission::{Action, Actor, Decision, PermissionCheck, Risk, Role};
+use heem_core::ports::tool::MarkedTurnRule;
 use heem_protocol::ids::{AssistantId, DeviceId, ListId, PersonId, Timestamp};
 use serde_json::json;
 
@@ -99,6 +100,152 @@ fn an_assistant_needs_the_module() {
     let member = caller(Some("person-1"), other, false);
     assert!(block_on(gateway.tools_for(&member)).is_empty());
     let outcome = block_on(gateway.call(&member, &add_call("shopping")));
+    assert!(
+        matches!(outcome, ToolOutcome::Refused { .. }),
+        "{outcome:?}"
+    );
+}
+
+/// A tool that fits only a device with a screen.
+struct NeedsScreen;
+
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+impl Tool for NeedsScreen {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "lists.show".to_string(),
+            module: "lists".to_string(),
+            description: String::new(),
+            parameters: json!({ "type": "object", "properties": {} }),
+            risk: Risk::Read,
+            approval: None,
+            touches_admin_matters: false,
+        }
+    }
+
+    async fn call(
+        &self,
+        _ctx: &ToolContext,
+        _args: serde_json::Value,
+    ) -> Result<serde_json::Value, heem_core::ports::PortError> {
+        Ok(json!({}))
+    }
+
+    fn fits_device(&self, capabilities: &heem_protocol::session::Capabilities) -> bool {
+        capabilities.screen
+    }
+}
+
+#[test]
+fn a_tool_that_does_not_fit_the_device_is_not_listed_and_is_refused() {
+    let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    gateway.register(Arc::new(NeedsScreen));
+    let call = ToolCall {
+        id: "call-1".to_string(),
+        name: "lists.show".to_string(),
+        args: json!({}),
+    };
+
+    let without_screen = caller(Some("person-1"), lists_module(), false);
+    assert!(block_on(gateway.tools_for(&without_screen)).is_empty());
+    let outcome = block_on(gateway.call(&without_screen, &call));
+    assert!(
+        matches!(outcome, ToolOutcome::Refused { .. }),
+        "{outcome:?}"
+    );
+
+    let mut with_screen = caller(Some("person-1"), lists_module(), false);
+    with_screen.capabilities.screen = true;
+    assert_eq!(block_on(gateway.tools_for(&with_screen)).len(), 1);
+    let outcome = block_on(gateway.call(&with_screen, &call));
+    assert!(matches!(outcome, ToolOutcome::Done(_)), "{outcome:?}");
+}
+
+/// A tool of the system that refuses an address in a marked turn.
+struct ShowCard;
+
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+impl Tool for ShowCard {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "screen.show".to_string(),
+            module: "screen".to_string(),
+            description: String::new(),
+            parameters: json!({ "type": "object", "properties": { "address": { "type": "string" } } }),
+            risk: Risk::Read,
+            approval: None,
+            touches_admin_matters: false,
+        }
+    }
+
+    async fn call(
+        &self,
+        _ctx: &ToolContext,
+        _args: serde_json::Value,
+    ) -> Result<serde_json::Value, heem_core::ports::PortError> {
+        Ok(json!({}))
+    }
+
+    fn marked_turn_rule(&self) -> Option<&dyn MarkedTurnRule> {
+        Some(self)
+    }
+
+    fn belongs_to_system(&self) -> bool {
+        true
+    }
+}
+
+impl MarkedTurnRule for ShowCard {
+    fn refusal(&self, args: &serde_json::Value) -> Option<String> {
+        args.get("address").map(|_| "no address".to_string())
+    }
+}
+
+fn show_card_call(args: serde_json::Value) -> ToolCall {
+    ToolCall {
+        id: "call-1".to_string(),
+        name: "screen.show".to_string(),
+        args,
+    }
+}
+
+#[test]
+fn a_tool_refuses_its_arguments_only_in_a_marked_turn() {
+    let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    gateway.register(Arc::new(ShowCard));
+    let call = show_card_call(json!({ "address": "https://example.org" }));
+    let mut member = caller(Some("person-1"), AssistantModules::All, false);
+    let outcome = block_on(gateway.call(&member, &call));
+    assert!(matches!(outcome, ToolOutcome::Done(_)), "{outcome:?}");
+
+    member.turn_read_outside = true;
+    let refused = ToolOutcome::Failed {
+        reason: "no address".to_string(),
+    };
+    assert_eq!(block_on(gateway.call(&member, &call)), refused);
+    assert_eq!(block_on(gateway.call_approved(&member, &call)), refused);
+    let outcome = block_on(gateway.call(&member, &show_card_call(json!({}))));
+    assert!(matches!(outcome, ToolOutcome::Done(_)), "{outcome:?}");
+}
+
+#[test]
+fn an_assistant_without_modules_has_a_system_tool() {
+    let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    gateway.register(Arc::new(ShowCard));
+    // No admin can switch its module off: there is none to choose.
+    assert!(gateway.module_names().is_empty());
+    let none = AssistantModules::Named(BTreeSet::new());
+    let member = caller(Some("person-1"), none.clone(), false);
+    assert_eq!(block_on(gateway.tools_for(&member)).len(), 1);
+    let outcome = block_on(gateway.call(&member, &show_card_call(json!({}))));
+    assert!(matches!(outcome, ToolOutcome::Done(_)), "{outcome:?}");
+
+    // The other checks stay.
+    let guest = caller(None, none, false);
+    assert!(block_on(gateway.tools_for(&guest)).is_empty());
+    let outcome = block_on(gateway.call(&guest, &show_card_call(json!({}))));
     assert!(
         matches!(outcome, ToolOutcome::Refused { .. }),
         "{outcome:?}"

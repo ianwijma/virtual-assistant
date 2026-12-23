@@ -91,6 +91,23 @@ the use of the launcher is not gathered as statistics anywhere. How much
 recent use weighs is settled while building. Suggestions that follow
 what the person is doing may come later.
 
+Installed applications are in this list too, with two differences
+(decisions 1920 and 1923). On a first start only actions are listed. An
+application is listed before anything is typed once it has been started
+from the launcher at least once, and one use of an application counts as
+three quarters of a use of an action (on a tie the action comes first),
+so an application the person opens often shows up in the list. Only a
+start that worked counts as a use, and the use history covers 90 days:
+an application not started for 90 days leaves the list, as ranking by
+popularity implies. This
+holds only before anything is typed: a search lists every matching
+application, in the order searching already has. An application shows its
+own icon, in every row, when it has one that can be found (decision
+1921); otherwise it shows the default application icon. An application
+whose desktop entry says `Terminal=true` is left out of the first
+release, because starting it needs a choice of terminal program
+(decision 1922).
+
 Talking to an assistant is an action like any other, chosen from the
 list. Its "Talk" row has no key of its own at first. Until the compact
 chat bar is built, Talk opens the assistant area in the main window. Tab
@@ -153,7 +170,34 @@ item. A new feature adds commands, and they can be bound at once.
   of the installed applications is read from their desktop entries on
   Linux and kept in the device store; the package "Launcher:
   applications" builds it (decision 1615).
-- **Window control:** control the windows of other applications.
+- **Window control:** control the windows of other applications. The
+  actions are bring forward, minimize, maximize and close, picked by
+  application name or window title. On X11 the client does them itself
+  through EWMH. On Wayland and GNOME they come with the Linux glue
+  package. The client announces the `window_control` capability only
+  where it can do them, and the assistant is offered the window actions
+  only for such a device. When both an application name and a window
+  title are given, each is judged separately: a window must match both.
+  If exactly one of those windows matches the name or the title exactly,
+  it wins (for example, Firefox and "Inbox" pick "Firefox / Inbox - Mail"
+  over "Firefox Beta / Inbox - Work"). Otherwise, when several windows
+  match exactly, the action applies to the most recent one, the window
+  used last, which is read from the window stacking order
+  (`_NET_CLIENT_LIST_STACKING`): the highest of the exact matches. A
+  desktop that cannot tell the stacking order does not get window
+  control. With several matches and no exact one nothing is done, and the
+  client tells the assistant the request is ambiguous, with the matching window
+  titles. With no match it says so. The client answers every device
+  command with a reply message to the server. When it could not carry a
+  command out, because the desktop lost its connection to the display or
+  the window manager did not apply the action (for example maximize on a
+  fixed-size dialog), it replies `failed` at once. It checks the
+  resulting window state within about one second. When there is no reply
+  at all, the assistant hears "no answer" after 5 seconds. The
+  desktop app also announces the `open_settings` capability, and the
+  assistant is offered "open the settings" only for a device that has
+  it. See
+  [Device control](../modules/README.md).
 - **Clipboard:** history, search and sync. See
   [clipboard](../server/clipboard.md). Its preview is the only one for
   now. The short notice when an item is sent to the desktop shows in the
@@ -161,7 +205,8 @@ item. A new feature adds commands, and they can be bound at once.
   notices, it shows as a desktop notification card.
 - **Notifications:** see and act on notifications. The desktop is the
   notification service of the machine: it shows local notifications at
-  once and forwards them to the server. See
+  once and forwards them to the server. On KDE Plasma, Plasma stays the
+  service and the app captures nothing for now (decision 1798). See
   [notifications and routing](../server/notifications-and-routing.md).
 - **Assistant:** the desktop is a voice device by default. A person can
   summon an assistant by wake word, by a shortcut or a launcher action,
@@ -178,12 +223,21 @@ item. A new feature adds commands, and they can be bound at once.
   account, as shortcuts are. On Linux the lock check reads the logind
   session property `LockedHint`, polled every 500 ms; when it cannot be
   read, the computer counts as locked.
-  Push-to-talk for now only opens the microphone while the key is held:
-  the wake word is still needed, and the microphone closes at release.
-  The package "Push-to-talk message" of stage 5, before the first
-  release, adds a "push-to-talk pressed / released" voice message, so
-  the server listens without the wake word and ends the request at
-  release (decision 1621).
+  Push-to-talk opens the microphone while the key is held and sends the
+  server a "push-to-talk pressed / released" voice message, so the server
+  listens without the wake word and ends the request at release
+  (decision 1621). The message goes through the same queue as the
+  microphone frames: pressed before the first frame, released after the
+  last one that was ready, and the microphone closes at release. Several
+  held keys and the bound command together make one hold: one pressed at
+  the first and one released when none is left. A bound command sends it
+  too (decision 1984), and the desktop sends pressed again when the
+  connection comes back, or the first sign-in finishes, while the key is
+  still held (decision 1985). A hold that ends because the computer locks
+  or the keys are changed is sent as cancelled and dropped (decision
+  1981). A bound command that is on stays on when the keys are changed,
+  and starts a new hold. With listening always on, the microphone stays
+  open at release and nothing else changes.
   The listening switch and the push-to-talk keys sit on a page in the
   Voice group of the settings below. The three commands of the setting
   are called by that screen, and there is no other way to switch
@@ -208,7 +262,8 @@ newest on top. A card leaves by itself after about 8 seconds. One that
 needs an answer stays until it is answered or dismissed. The card does
 not take the keyboard, so it must never take focus from what the person
 is typing in. Either way the notification is in Notifications
-afterwards.
+afterwards. As long as the app runs, a card and its sound come also when
+the main window is closed.
 
 A timer that rings on the desktop while the window is hidden, or while
 another area is open, shows a system notification with the alarm sound,
@@ -231,7 +286,9 @@ Ctrl Shift L. The model is in
 ### The tray icon
 
 The client puts an icon in the system tray: the solid small form of the
-logo, in one colour that follows the tray. Its menu holds four things:
+logo, in one colour that follows the tray. It is drawn from the butterfly
+figure, in the drawing "A Chibi Front" (decision 1793); the files are
+`apps/client/src-tauri/icons/tray.svg` and `tray.png`. Its menu holds four things:
 open the launcher, the settings, the state of the connection, and quit.
 
 ## Glass over the desktop
@@ -304,9 +361,38 @@ screen that holds the pointer. On Wayland each is different:
   builds of the extension, since the format changed in GNOME 45. The
   app unpacks the fitting build into the person's extensions folder,
   enables it, and asks the person to log out once, which Wayland needs.
-  The extension and the app talk over D-Bus.
+  The extension and the app talk over D-Bus. On GNOME the app installs
+  and enables the extension at start when it is missing or older than the
+  app's own build. The settings page shows a short notice asking the
+  person to log out once; the notice is work for the settings page's
+  thread (decision 1797).
 - **Until the extension is there,** GNOME shows the system's own
-  notifications.
+  notifications. With the extension enabled, the app is the notification
+  service on GNOME too: the extension hands the name
+  `org.freedesktop.Notifications` to the app. Before GNOME 49, GNOME Shell
+  releases the name. From GNOME 49 a separate GNOME helper process owns
+  it, which the extension cannot release, so it ends that process, and
+  starts it again when the extension is disabled. On GNOME 42 too a
+  separate GNOME helper may own the name, so the extension hands over
+  whatever owns it. (A reading of decision 727, to confirm.)
+- **The extension supports a wide range of GNOME versions, older ones
+  included,** because the owner uses an older GNOME. The build for GNOME
+  before 45 is tested in a real older shell, not only syntax-checked.
+  (A reading, to confirm.)
+- **After the desktop carries out Open or Reply on the source of a
+  captured notification, it closes the notification there,** so the
+  application sees it as handled.
+- **On KDE Plasma the app captures nothing for now.** Plasma owns
+  `org.freedesktop.Notifications` and does not let another program take
+  it, so Plasma stays the notification service (decision 1798).
+- **The source application of a copy on Wayland and GNOME** is a
+  follow-up step of Linux glue, after its first pull request (decision
+  1603). **Window control on Wayland and GNOME** is a later step of
+  Device control (decision 1796).
+- **The launcher key and the push-to-talk key each open their own
+  GlobalShortcuts portal session.** Both keys in one portal session is
+  later work; until then the launcher key binds after push-to-talk, since
+  on GNOME two binds at the same moment lose the first one.
 - **The push-to-talk key is registered through the GlobalShortcuts
   portal on Wayland, and through the Tauri global-shortcut plugin on
   X11.** Where the portal is missing, the registration fails and is
@@ -325,6 +411,9 @@ screen that holds the pointer. On Wayland each is different:
   open like a held push-to-talk key: always listening is not affected,
   and locking the computer closes it again, so it does not reopen at
   unlock.
+- **The bound command also sends the push-to-talk message.**
+  The first run is pressed and the second run is released, and the answer
+  comes after the second run (decision 1984).
 - **Where the app cannot set the push-to-talk key itself,** the listening
   page shows the error banner. The Push-to-talk group always shows the
   command `heem-client --toggle-microphone` with a Copy button and the
@@ -581,3 +670,17 @@ are not gates.
   [the phone](../../visual/phone.md) (with several assistants, the name
   in the top bar opens a menu of them) and
   [the talking screens](../../visual/talking-screens.md).
+- What does decision 727 mean by "until then GNOME shows the system's
+  notifications"?
+  Reading: with our GNOME extension enabled, the app is the notification
+  service on GNOME too. The extension hands the name
+  `org.freedesktop.Notifications` to the app. Before GNOME 49, GNOME
+  Shell releases the name. From GNOME 49 a separate GNOME helper process
+  owns it, which the extension cannot release, so the extension ends that
+  process, and starts it again when the extension is disabled. On GNOME 42
+  too a separate GNOME helper may own the name (review finding), so the
+  extension hands over whatever owns it.
+  Reading: the extension supports a wide range of GNOME versions, older
+  ones included, because the owner uses an older GNOME; the build for
+  GNOME before 45 is tested in a real older shell, not only
+  syntax-checked.

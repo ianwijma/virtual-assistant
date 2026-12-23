@@ -3,11 +3,25 @@
 Voice input and output: audio helpers, voice activity, speech to text, text to
 speech.
 
+## Model catalogue
+
+`models.toml` lists the models Heem downloads (speech to text, voice activity,
+the Piper voice, the speaker model): address, SHA-256, size, publisher and
+licence of each. `catalogue::catalogue_models()` reads it. To add or change a
+model, download the file once and pin its SHA-256 and byte count, and take the
+publisher and licence from the upstream page.
+
 ## Models for the tests
 
 Tests marked `#[ignore]` need models. They are not in git. Put them in a
 directory and set `HEEM_VOICE_MODELS` to it. The tests stop with a message when
 it is not set.
+
+`cargo run -p heem-xtask -- fetch-models --to <directory>` downloads the models
+of `models.toml` into it and checks each against its pinned SHA-256. The model
+job in CI (`.github/workflows/models.yml`) does that and runs the tests, on
+pull requests that touch this crate and every week. Kokoro and LibriSpeech
+(below) are not in the catalogue, so that job skips the tests that need them.
 
 - `sherpa-onnx-moonshine-tiny-en-int8/`, from
   <https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-int8.tar.bz2>
@@ -21,6 +35,18 @@ it is not set.
 
 Run them with
 `HEEM_VOICE_MODELS=<directory> cargo nextest run -p heem-voice --run-ignored all`.
+
+## Cloud tests
+
+The tests of `cloud/` call real providers and are ignored by default. Each
+needs its key in the environment and skips itself when it is missing:
+`DEEPGRAM_API_KEY`, `ELEVENLABS_API_KEY` and `CARTESIA_API_KEY`. The Deepgram
+test also needs `HEEM_VOICE_MODELS` (the Moonshine test recording).
+
+```sh
+HEEM_VOICE_MODELS=<directory> cargo nextest run -p heem-voice --run-ignored all \
+  --no-capture -E 'test(/cloud/)'
+```
 
 ## Build
 

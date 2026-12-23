@@ -35,7 +35,10 @@ written.
 - **Modules belong to assistants, not to devices.** A device gets them
   through the assistants assigned to it.
 - **A module is given whole.** An assistant has all of a module's tools or
-  none of them, for now. Switching single tools off may come later.
+  none of them, for now. Switching single tools off may come later. One
+  exception gives no tool: a person may hand an assistant one email from
+  its card, also when it does not have the email module (decision 2059).
+  See [A2UI](../a2ui.md).
 - **A module is switched on or off per assistant only.** There is no
   household-wide switch. Turning a module on or off for an assistant
   changes the assistant's module list (`assistants.change`). The message
@@ -88,6 +91,34 @@ overall system and these are in place.
 | Timers and reminders | `set_timer`, `set_alarm`, `set_reminder`, `list_timers`, `cancel_timer`: set, list and cancel timers, alarms and reminders |
 | Lists | Add to, read and change lists; remember something on request |
 | Device control | Act on a device, such as showing something on its screen or opening an app |
+
+The tools of Device control act only on the device spoken to. An
+assistant cannot act on another device, such as "open the settings on the
+tablet". Its window actions bring forward, minimize, maximize and close a
+window of another application, picked by application name or window
+title. When both an application name and a window title are given, each
+is judged separately: a window must match both. If exactly one of those
+windows matches the name or the title exactly, it wins (for example,
+Firefox and "Inbox" pick "Firefox / Inbox - Mail" over "Firefox Beta /
+Inbox - Work"). Otherwise, when several windows match exactly, the action
+applies to the most recent one, the window used last, which is read from
+the window stacking order (`_NET_CLIENT_LIST_STACKING`): the highest of
+the exact matches. A desktop that cannot tell the stacking order does not
+get window control. With several matches and no exact one nothing is done,
+and the device tells the assistant the request is ambiguous, with the
+matching window titles. With no match it says so. The device answers
+every device command with a reply message to the server. When it could
+not carry a command out, because the desktop lost its connection to the
+display or the window manager did not apply the action (for example
+maximize on a fixed-size dialog), it replies `failed` at once. It checks
+the resulting window state within about one second. When there is no
+reply at all, the assistant hears "no answer" after 5 seconds. The window
+actions are
+offered only to a device with the `window_control` capability. "Open the
+settings" is offered only to a device with the `open_settings`
+capability: it can open its own settings when asked. The desktop app
+sets it now, and the phone and tablet set it once they handle the
+command. See [the desktop client](../clients/desktop.md#linux-desktops).
 
 There is no Home Assistant integration in the first release. It may be
 reconsidered later. The preference is that, when smart-home control is

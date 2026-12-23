@@ -118,8 +118,12 @@ impl PushToTalkKeys {
             Way::Plugin => register_all(app, control, generation, &keys),
             #[cfg(target_os = "linux")]
             Way::Portal(_) => {
+                // The launcher's key waits for this bind (see `BindGate`).
+                // The guard opens the gate when the task ends, however it ends.
+                let gate_guard = (!keys.is_empty()).then(|| super::portal::STARTUP_BIND.begin());
                 let (app, control) = (app.clone(), control.clone());
                 tauri::async_runtime::spawn(async move {
+                    let _gate_guard = gate_guard;
                     let shortcuts = tauri::Manager::state::<PushToTalkKeys>(&app);
                     let _turn = shortcuts.registration.lock().await;
                     // A Save that came first has made this registration old.
