@@ -10,20 +10,23 @@
 //! timing), so what it reads must give no way to the media. The keys and the
 //! play tokens are never logged: nothing here logs a request.
 //!
-//! Limits: at most [`MAX_CONNECTIONS`] connections at a time, and a new one
-//! past that is closed at once, so the player gets a network error. A request's
-//! head, the connection to the server and the server's silence are each bounded.
-//! A player that reads slowly or not at all is never cut off: a person may pause
-//! a track for an hour.
+//! Limits: every connection carries one request and is then closed. Until it
+//! shows a valid key it has one of [`MAX_UNPROVEN_CONNECTIONS`] places, and when
+//! all are taken the oldest of them is closed to make room, so a local program
+//! cannot shut the player out. Media answers have places of their own
+//! ([`MAX_MEDIA_CONNECTIONS`]). A request's head, the connection to the server
+//! and the server's silence are each bounded. A player that reads slowly or not
+//! at all is never cut off: a person may pause a track for an hour.
 //!
 //! Content Security Policy: the app has none now. When it gets one it needs
 //! `media-src http://127.0.0.1:*` and `frame-src http://127.0.0.1:*`, and for
 //! covers `img-src http://127.0.0.1:*` (not tested).
 
+use std::collections::VecDeque;
 use std::convert::Infallible;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use futures::stream;
@@ -39,8 +42,9 @@ use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use subtle::ConstantTimeEq;
-use tokio::net::TcpListener;
-use tokio::sync::Semaphore;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::task::AbortHandle;
 use tokio::time::timeout;
 
 use crate::figures::ConnectionSource;
@@ -53,14 +57,16 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// for the next bytes. It does not run while the player is not reading.
 const SERVER_SILENCE_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// How long a connection may take to send a request's head, also between two
-/// requests on a kept connection.
+/// How long a connection may take to send its request's head.
 const REQUEST_HEAD_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// How many connections may be open at a time. A web view opens about six to one
-/// host and an aborted Range request ends its connection at once, so this leaves
-/// room for paused players too.
-const MAX_CONNECTIONS: usize = 64;
+/// How many connections may be open that have not yet shown a valid key.
+const MAX_UNPROVEN_CONNECTIONS: usize = 16;
+
+/// How many media answers may be open at a time. A web view opens about six
+/// connections to one host and an aborted Range request ends its connection at
+/// once, so this leaves room for paused players too. Past it the answer is 503.
+const MAX_MEDIA_CONNECTIONS: usize = 64;
 
 /// A play token of the server: 32 random bytes as lowercase hex.
 const PLAY_TOKEN_LENGTH: usize = 64;
@@ -143,6 +149,8 @@ impl MediaRelay {
             app_origin: app_origin.to_owned(),
             media_server: self.media_server.clone(),
             client: Mutex::new(None),
+            unproven: Mutex::new(VecDeque::new()),
+            media_places: Arc::new(Semaphore::new(MAX_MEDIA_CONNECTIONS)),
         });
         tokio::spawn(accept(listener, served));
         *addresses = Some(started.clone());
@@ -202,38 +210,65 @@ struct Served {
     /// One client for all requests, so its connections are kept. Made again
     /// when the pinned key changes.
     client: Mutex<Option<(String, reqwest::Client)>>,
+    /// The connections that have not shown a valid key, the oldest first.
+    unproven: Mutex<VecDeque<(u64, AbortHandle)>>,
+    media_places: Arc<Semaphore>,
+}
+
+/// One open connection and the place it has.
+struct Connection {
+    connection_number: u64,
+    served: Arc<Served>,
+    /// Taken by a media answer, and held until the connection ends.
+    media_place: OnceLock<OwnedSemaphorePermit>,
+}
+
+impl Drop for Connection {
+    fn drop(&mut self) {
+        self.served.leave_unproven(self.connection_number);
+    }
 }
 
 async fn accept(listener: TcpListener, served: Arc<Served>) {
-    let open_connections = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+    let mut connection_number = 0_u64;
     loop {
-        let Ok((connection, _)) = listener.accept().await else {
+        let Ok((stream, _)) = listener.accept().await else {
             // Out of file handles, say: do not spin.
             tokio::time::sleep(Duration::from_millis(100)).await;
             continue;
         };
-        // Full: the connection is dropped here, before it gets a task.
-        let Ok(open_connection) = open_connections.clone().try_acquire_owned() else {
-            continue;
-        };
-        let served = served.clone();
-        tokio::spawn(async move {
-            // Held until the connection ends.
-            let _open_connection = open_connection;
-            let service = service_fn(move |request| {
-                let served = served.clone();
-                async move { Ok::<_, Infallible>(served.answer(request).await) }
-            });
-            // A player that hangs up ends this, which drops the answer in the
-            // making and with it the request to the server. That is normal and
-            // not logged.
-            let _ = hyper::server::conn::http1::Builder::new()
-                .timer(TokioTimer::new())
-                .header_read_timeout(REQUEST_HEAD_TIMEOUT)
-                .serve_connection(TokioIo::new(connection), service)
-                .await;
+        connection_number += 1;
+        // Locked over the spawn, so the task cannot leave before it is listed.
+        let mut unproven = lock(&served.unproven);
+        if unproven.len() >= MAX_UNPROVEN_CONNECTIONS
+            && let Some((_, oldest)) = unproven.pop_front()
+        {
+            oldest.abort();
+        }
+        let connection = Arc::new(Connection {
+            connection_number,
+            served: served.clone(),
+            media_place: OnceLock::new(),
         });
+        let task = tokio::spawn(serve(stream, connection));
+        unproven.push_back((connection_number, task.abort_handle()));
     }
+}
+
+async fn serve(stream: TcpStream, connection: Arc<Connection>) {
+    let service = service_fn(move |request| {
+        let connection = connection.clone();
+        async move { Ok::<_, Infallible>(connection.answer(request).await) }
+    });
+    // A player that hangs up ends this, which drops the answer in the making
+    // and with it the request to the server. That is normal and not logged.
+    // One request for each connection: none waits, kept open, for another.
+    let _ = hyper::server::conn::http1::Builder::new()
+        .keep_alive(false)
+        .timer(TokioTimer::new())
+        .header_read_timeout(REQUEST_HEAD_TIMEOUT)
+        .serve_connection(TokioIo::new(stream), service)
+        .await;
 }
 
 /// What a path asks for, once its key was right.
@@ -243,13 +278,30 @@ enum Wanted<'a> {
     YoutubePage(&'a str),
 }
 
-impl Served {
+impl Connection {
     async fn answer(&self, request: Request<Incoming>) -> Response<Body> {
-        match self.wanted(&request) {
-            Some(Wanted::Media(path)) => self.pass_on(&path, &request).await,
-            Some(Wanted::YoutubePage(video_id)) => self.youtube_page(video_id),
-            None => empty(StatusCode::NOT_FOUND),
+        let served = &self.served;
+        let Some(wanted) = served.wanted(&request) else {
+            return empty(StatusCode::NOT_FOUND);
+        };
+        served.leave_unproven(self.connection_number);
+        match wanted {
+            Wanted::Media(path) => {
+                let Ok(place) = served.media_places.clone().try_acquire_owned() else {
+                    return empty(StatusCode::SERVICE_UNAVAILABLE);
+                };
+                // Empty: a connection carries one request.
+                let _ = self.media_place.set(place);
+                served.pass_on(&path, &request).await
+            }
+            Wanted::YoutubePage(video_id) => served.youtube_page(video_id),
         }
+    }
+}
+
+impl Served {
+    fn leave_unproven(&self, connection_number: u64) {
+        lock(&self.unproven).retain(|(number, _)| *number != connection_number);
     }
 
     /// What the request asks for. None for everything the relay does not serve.
@@ -397,7 +449,6 @@ fn is_video_id(video_id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::TcpStream;
 
     use super::*;
 
@@ -593,32 +644,40 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_connection_past_the_cap_is_closed() {
-        let (_server, host, _, youtube_key) = started().await;
-        let mut open = Vec::new();
-        for _ in 0..MAX_CONNECTIONS {
-            open.push(TcpStream::connect(&host).await.unwrap());
+    async fn silent_connections_do_not_shut_the_player_out() {
+        let (server, host, media_key, _) = started().await;
+        let mut silent = Vec::new();
+        for _ in 0..MAX_UNPROVEN_CONNECTIONS {
+            silent.push(TcpStream::connect(&host).await.unwrap());
         }
-        let mut refused = TcpStream::connect(&host).await.unwrap();
-        let mut piece = [0; 16];
-        let read = timeout(WAIT, refused.read(&mut piece)).await.unwrap();
-        assert!(matches!(read, Ok(0) | Err(_)));
+        let serving = tokio::spawn(async move {
+            let (mut connection, _) = server.accept().await.unwrap();
+            head_of(&mut connection).await;
+            connection
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\n\
+                      Content-Length: 4\r\n\r\n2345",
+                )
+                .await
+                .unwrap();
+            connection
+        });
+        let path = format!("/{media_key}/media/stream/{}", "0f".repeat(32));
+        let mut player = ask(&host, &path, &format!("Host: {host}\r\n")).await;
+        let (head, mut body) = head_of(&mut player).await;
+        assert!(head.starts_with("http/1.1 200"));
+        // The connection is closed after its one answer.
+        timeout(WAIT, player.read_to_end(&mut body))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(body, b"2345");
+        serving.await.unwrap();
 
-        // A connection that ends makes room.
-        open.pop();
-        let request =
-            format!("GET /{youtube_key}/youtube/aqz-KE-bpKQ HTTP/1.1\r\nHost: {host}\r\n\r\n");
-        let answered = async {
-            loop {
-                let mut connection = TcpStream::connect(&host).await.unwrap();
-                let _ = connection.write_all(request.as_bytes()).await;
-                if matches!(connection.read(&mut piece).await, Ok(length) if length > 0) {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        };
-        timeout(WAIT, answered).await.unwrap();
+        // The oldest silent one made the room.
+        let mut piece = [0; 16];
+        let read = timeout(WAIT, silent[0].read(&mut piece)).await.unwrap();
+        assert!(matches!(read, Ok(0) | Err(_)));
     }
 
     #[test]
