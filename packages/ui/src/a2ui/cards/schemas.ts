@@ -216,9 +216,12 @@ const settingsFields = component(
   },
 );
 
-/** The components that show what the server or the person's account holds. */
+/**
+ * The components that show what the server or the person's account holds.
+ * `NotificationCard` is not offered to the model: no tool gives an assistant a
+ * notification's id yet.
+ */
 const offeredToolComponents: ComponentApi[] = [
-  notificationCard,
   component("PersonPicker", personPickerDescription, personPicker),
   component("DevicePicker", devicePickerDescription, picker),
   settingsFields,

@@ -11,8 +11,10 @@ import {
   ListsArea,
   listIdOfSlotKey,
   listSlotKey,
+  notificationCards,
   OverviewScreen,
   Placeholder,
+  personPhotos,
   resolveBarKeys,
   StageScreen,
   screenAreas,
@@ -113,11 +115,21 @@ function openCardPage(address: string) {
  */
 export function DesktopScreens(props: DesktopScreensProps) {
   const { bridge, playback, covered } = props;
-  const householdCard = useMemo(() => householdCards(bridge), [bridge]);
+  // Made once for a bridge: a new one draws every card afresh.
+  const drawnFromHome = useMemo<CardHostParts>(
+    () => ({
+      householdCard: householdCards(bridge),
+      notificationCard: notificationCards(bridge, function useConnected() {
+        return useSession(bridge).signedIn;
+      }),
+      usePersonPhotos: personPhotos(bridge),
+    }),
+    [bridge],
+  );
   // What the cards an assistant composes can do in this app.
   const cardHostParts = useMemo<CardHostParts>(
-    () => ({ openUrl: openCardPage, householdCard, playback, covered }),
-    [householdCard, playback, covered],
+    () => ({ ...drawnFromHome, openUrl: openCardPage, playback, covered }),
+    [drawnFromHome, playback, covered],
   );
   return (
     <CardHost parts={cardHostParts}>

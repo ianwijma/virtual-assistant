@@ -337,23 +337,6 @@
         "items"
       ]
     },
-    "NotificationCard": {
-      "type": "object",
-      "description": "A notification of the person, shown by its id.",
-      "properties": {
-        "component": {
-          "const": "NotificationCard"
-        },
-        "notification_id": {
-          "type": "string",
-          "description": "The id of the notification."
-        }
-      },
-      "required": [
-        "component",
-        "notification_id"
-      ]
-    },
     "PersonPicker": {
       "type": "object",
       "description": "The people of the household to choose from. The choices are filled in for you.",
@@ -470,9 +453,6 @@
         },
         {
           "$ref": "#/components/MediaPlayer"
-        },
-        {
-          "$ref": "#/components/NotificationCard"
         },
         {
           "$ref": "#/components/PersonPicker"
