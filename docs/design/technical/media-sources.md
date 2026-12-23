@@ -79,7 +79,7 @@ How the package "Media sources" works in the first release (decisions
 | YouTube keys | At most one per install. YouTube is one connected source, with the install owner's key in the vault |
 | What the tool searches | Tracks and albums. The tool finds tracks, and also an album, and returns the album's tracks. Artists and playlists come later |
 | YouTube on a device without a screen | YouTube results are left out there (`with_screen`) |
-| The card | The tool returns the found tracks (`MediaItem`s). It does not build a card. The package "Cards an assistant composes" turns the tracks into the media player card |
+| The card | The tool returns the found tracks or videos in exactly the shape the media player card takes: `source_id`, `item_id`, `title`, `media_kind`, and the artist, the album and the length when known. It does not build a card: the assistant puts the items in a `MediaPlayer` unchanged. A card holds one or more tracks, or one YouTube video |
 | Browsing | The messages with which a device browses a source's albums and artists are built in the first release, beside search (`media.find`) |
 
 ## Not verified

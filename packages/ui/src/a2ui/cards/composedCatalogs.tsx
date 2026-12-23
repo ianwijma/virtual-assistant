@@ -33,6 +33,7 @@ import {
 } from "./BaseInputs";
 import { drawn, type ViewProps } from "./drawing";
 import { householdView, notificationView } from "./household";
+import { MediaPlayerView } from "./MediaPlayer";
 import { AudioPlayerView, ImageView, VideoView } from "./media";
 import {
   basicComponentApis,
@@ -88,6 +89,7 @@ const cardViews: Record<string, AnyView> = {
   PersonPicker: PersonPickerView,
   DevicePicker: DevicePickerView,
   SettingsFields: SettingsFieldsView,
+  MediaPlayer: MediaPlayerView,
 };
 
 function drawAll(
