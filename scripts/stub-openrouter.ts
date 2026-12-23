@@ -72,7 +72,9 @@ type Request = {
   messages?: Message[];
   tools?: { function: { name: string } }[];
 };
-type Reply = { words: string } | { toolName: string; arguments: object };
+type Reply =
+  | { words: string }
+  | { toolName: string; arguments: object; pauseMs?: number };
 
 const textOf = (content: Content | undefined): string =>
   typeof content === "string"
@@ -119,8 +121,10 @@ function choose(request: Request): Reply {
       const search = video
         ? { query: "Big Buck Bunny", find_kind: "video" }
         : { query: "Heem Proof Tone" };
+      // "after a moment": time for the drive to do something first.
+      const pauseMs = /after a moment/i.test(said) ? 4000 : 0;
       return offered(FIND_TOOL)
-        ? { toolName: FIND_TOOL, arguments: search }
+        ? { toolName: FIND_TOOL, arguments: search, pauseMs }
         : { words: "This device was not offered the media search." };
     }
     if (results.length === 1) {
@@ -194,6 +198,7 @@ Bun.serve({
     console.log(
       `[stub-openrouter] ${"words" in reply ? `words: ${reply.words.slice(0, 120)}` : `calls ${reply.toolName}`}`,
     );
+    if ("pauseMs" in reply && reply.pauseMs) await Bun.sleep(reply.pauseMs);
     const events = [
       ...chunks(reply).map((chunk) => JSON.stringify(chunk)),
       "[DONE]",
