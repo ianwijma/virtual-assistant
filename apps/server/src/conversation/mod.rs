@@ -130,8 +130,8 @@ pub struct WatchedTurn {
     pub conversation_id: String,
     /// The conversation holds content from outside the house.
     pub read_outside: bool,
-    /// The request was spoken.
-    pub spoken: bool,
+    /// The id of the voice request, for a spoken turn.
+    pub request_id: Option<String>,
 }
 
 /// What a turn starts with.

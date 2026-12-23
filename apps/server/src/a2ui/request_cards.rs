@@ -20,26 +20,35 @@ pub(super) struct RequestCards {
 }
 
 impl RequestCards {
+    /// Note a card, and drop what has waited too long on any device.
     pub(super) fn add(&self, device: &DeviceId, card: RequestScreen) {
         let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = card.shown_monotonic_ms;
+        waiting.retain(|_, cards| {
+            cards.retain(|old| now.saturating_sub(old.shown_monotonic_ms) <= WAITING_MS);
+            !cards.is_empty()
+        });
         let cards = waiting.entry(device.clone()).or_default();
-        cards.retain(|old| card.shown_monotonic_ms - old.shown_monotonic_ms <= WAITING_MS);
         if cards.len() >= WAITING_LIMIT {
             cards.remove(0);
         }
         cards.push(card);
     }
 
-    /// The cards of the request whose turn started between two times. Those of
-    /// other requests stay.
-    pub(super) fn take(&self, device: &DeviceId, from_ms: u64, to_ms: u64) -> Vec<RequestScreen> {
+    /// The cards of one request. Those of other requests stay.
+    pub(super) fn take(&self, device: &DeviceId, request_id: &str) -> Vec<RequestScreen> {
         let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(cards) = waiting.get_mut(device) else {
             return Vec::new();
         };
-        let own = |card: &RequestScreen| (from_ms..=to_ms).contains(&card.turn_monotonic_ms);
-        let taken = cards.iter().filter(|card| own(card)).copied().collect();
-        cards.retain(|card| !own(card));
+        let (taken, others): (Vec<_>, Vec<_>) = std::mem::take(cards)
+            .into_iter()
+            .partition(|card| card.request_id == request_id);
+        if others.is_empty() {
+            waiting.remove(device);
+        } else {
+            *cards = others;
+        }
         taken
     }
 }

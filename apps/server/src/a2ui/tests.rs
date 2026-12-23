@@ -357,7 +357,7 @@ fn running_turn(turn_id: &str, conversation: &str) -> WatchedTurn {
         person: None,
         conversation_id: conversation.to_string(),
         read_outside: false,
-        spoken: false,
+        request_id: None,
     }
 }
 
@@ -459,22 +459,22 @@ fn a_bound_value_counts_by_its_size_for_every_draw() {
 fn a_timeline_that_is_saved_late_still_has_its_cards() {
     let cards = RequestCards::default();
     let device = DeviceId("device".to_string());
-    for turn_ms in [10, 200] {
+    for (request_id, shown_monotonic_ms) in [("first", 10), ("second", 200)] {
         cards.add(
             &device,
             RequestScreen {
+                request_id: request_id.to_string(),
                 rounds_needed: 1,
-                shown_monotonic_ms: turn_ms + 5,
-                turn_monotonic_ms: turn_ms,
+                shown_monotonic_ms,
             },
         );
     }
     // The later request is saved first.
-    let later = cards.take(&device, 150, 300);
-    let earlier = cards.take(&device, 0, 100);
+    let later = cards.take(&device, "second");
+    let earlier = cards.take(&device, "first");
     assert_eq!(later.len(), 1);
     assert_eq!(earlier.len(), 1);
-    assert_eq!(earlier[0].turn_monotonic_ms, 10);
+    assert_eq!(earlier[0].shown_monotonic_ms, 10);
 }
 
 /// The gateway refuses a card that uses addresses in a marked turn, so what is

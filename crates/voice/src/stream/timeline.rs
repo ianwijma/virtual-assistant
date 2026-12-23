@@ -41,6 +41,8 @@ pub struct TimelineMark {
 pub struct RequestTimeline {
     /// The marks, in the order they happened.
     pub marks: Vec<TimelineMark>,
+    /// The id the answer gave the request, if it gave one.
+    pub request_id: Option<String>,
     first_monotonic_ms: Option<u64>,
 }
 

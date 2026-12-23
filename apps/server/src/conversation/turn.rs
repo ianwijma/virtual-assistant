@@ -513,7 +513,7 @@ impl Conversations {
                 person: from.actor.person.clone(),
                 conversation_id: conversation.to_string(),
                 read_outside: caller.turn_read_outside,
-                spoken: out.skip_final_answer,
+                request_id: out.request_id.clone(),
             });
             Watched {
                 watcher: watcher.clone(),

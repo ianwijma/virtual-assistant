@@ -511,6 +511,8 @@ async fn a_voice_request_with_a_card_has_its_row() {
     let mut timeline = RequestTimeline::new();
     timeline.push(TimelineStep::SpeechStarted, state.clock.monotonic_ms());
     timeline.push(TimelineStep::AssistantAsked, state.clock.monotonic_ms());
+    // Speech fails to start: the request ends here, before its card appears.
+    timeline.push(TimelineStep::Finished, state.clock.monotonic_ms());
 
     let mut spoken = state
         .conversations
@@ -522,10 +524,9 @@ async fn a_voice_request_with_a_card_has_its_row() {
         )
         .await
         .unwrap();
+    timeline.request_id = Some(spoken.request_id.clone());
     while spoken.pieces.next().await.is_some() {}
 
-    tokio::time::sleep(Duration::from_millis(2)).await;
-    timeline.push(TimelineStep::Finished, state.clock.monotonic_ms());
     VoiceTimelines::new(state.database.clone(), state.clock.clone())
         .with_origin(device, setup.granted.person.clone())
         .with_screens(state.cards.clone())

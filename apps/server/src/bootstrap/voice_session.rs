@@ -696,6 +696,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
                 pieces: boxed(futures::stream::iter([GUESTS_REFUSED_SENTENCE.to_string()])),
                 voice,
                 tag_offer: None,
+                request_id: None,
             });
         }
         self.state_sink.end_refusal_answer();
@@ -765,6 +766,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             pieces: boxed(turn.pieces),
             voice,
             tag_offer: Some(offer),
+            request_id: Some(turn.request_id),
         })
     }
 

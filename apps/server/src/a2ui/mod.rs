@@ -49,8 +49,6 @@ struct RunningTurn {
     drafts: BTreeMap<u32, CardDraft>,
     /// How often the card being written was wrong or refused so far.
     mistakes: u32,
-    /// When it started, on the clock that times requests.
-    started_monotonic_ms: u64,
 }
 
 /// The running turns, by their ids.
@@ -234,22 +232,18 @@ impl CardService {
                 "the card was not shown: the device is not connected",
             ));
         }
-        let written = self.turns().get_mut(&turn.turn_id).map(|running| {
-            (
-                std::mem::take(&mut running.mistakes),
-                running.started_monotonic_ms,
-            )
-        });
+        let mistakes = self
+            .turns()
+            .get_mut(&turn.turn_id)
+            .map_or(0, |running| std::mem::take(&mut running.mistakes));
         // Only a spoken request has a timeline to note the card on.
-        if turn.spoken
-            && let Some((mistakes, turn_monotonic_ms)) = written
-        {
+        if let Some(request_id) = turn.request_id {
             self.request_cards.add(
                 &ctx.actor.device,
                 RequestScreen {
+                    request_id,
                     rounds_needed: mistakes.saturating_add(1),
                     shown_monotonic_ms: self.clock.monotonic_ms(),
-                    turn_monotonic_ms,
                 },
             );
         }
@@ -258,21 +252,19 @@ impl CardService {
 }
 
 impl RequestScreens for CardService {
-    fn take(&self, device: &DeviceId, from_ms: u64, to_ms: u64) -> Vec<RequestScreen> {
-        self.request_cards.take(device, from_ms, to_ms)
+    fn take(&self, device: &DeviceId, request_id: &str) -> Vec<RequestScreen> {
+        self.request_cards.take(device, request_id)
     }
 }
 
 impl ToolInputWatcher for CardService {
     fn turn_started(&self, turn: WatchedTurn) {
-        let started_monotonic_ms = self.clock.monotonic_ms();
         self.turns().insert(
             turn.turn_id.clone(),
             RunningTurn {
                 turn,
                 drafts: BTreeMap::new(),
                 mistakes: 0,
-                started_monotonic_ms,
             },
         );
     }
