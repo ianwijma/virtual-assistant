@@ -298,10 +298,13 @@ An assistant may use everything in A2UI's basic catalogue on a composed
 card, links, remote pictures, video and audio included.
 
 Reading: the rule above still holds. Text always shows as plain
-characters, never as markdown. In a conversation turn that has read
-content from an untrusted source, the server refuses a card that loads an
-address or opens a link, so that such content cannot make a device load
-an address. In every other turn they are allowed.
+characters, never as markdown. Once a turn has read content from an
+untrusted source, the server refuses a card with `Image`, `Video`,
+`AudioPlayer` or `openUrl`, in that turn and for the rest of the
+conversation, because the content stays in its history. A new
+conversation starts clean. Finding music in a media source counts as
+content from outside too. The media player card and the email card carry
+no address and stay allowed.
 
 ## Our catalog
 
@@ -436,7 +439,30 @@ first release. Each has a spoken form.
 - An assistant may use all of A2UI's basic catalogue (decision 2046).
   What then protects against untrusted content?
   Reading: the rule under "Untrusted content" still holds. Text always
-  shows as plain characters, never as markdown. In a conversation turn
-  that has read content from an untrusted source, the server refuses a
-  card that loads an address or opens a link, so that such content cannot
-  make a device load an address. In every other turn they are allowed.
+  shows as plain characters, never as markdown. Once a turn has read
+  content from an untrusted source, the server refuses a card with
+  `Image`, `Video`, `AudioPlayer` or `openUrl`, in that turn and for the
+  rest of the conversation, because the content stays in its history. A
+  new conversation starts clean. Finding music in a media source counts
+  as content from outside too. The media player card and the email card
+  carry no address and stay allowed.
+- May the table `notification_feedback_reports` be added? It says which
+  feedback report a notification is about. Its columns are
+  `notification_id` (the key, which refers to the notification) and
+  `report_key` (which refers to the feedback report). A row goes when
+  either of the two goes.
+  Suggested answer: yes. Without it the preview cannot open from its
+  notification after a server restart.
+- After Reply or Ask a question on the email card, how does Chat show
+  that the next words are about that email?
+  Suggested answer: the chat bar's hint says "Reply to" and the sender's
+  name, or "Ask about this email".
+- Music goes on outside Chat (decision 2048). How is it stopped from
+  there?
+  Suggested answer: for now by going back to its card. A small playing
+  row is a design of its own, later.
+- `clipboard_search` does not mark a conversation as holding content from
+  outside, though copied text can come from anywhere. Should it?
+  Suggested answer: yes. It also means that a message an assistant sends
+  later in that conversation needs an approval. It is a change in the
+  clipboard module, so it is made in a small pull request of its own.

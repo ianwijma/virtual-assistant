@@ -99,4 +99,10 @@ Its repository name is hard-coded. Here it is a setting with a default.
 
 ## Open questions
 
-None at the moment.
+- May the table `notification_feedback_reports` be added? It says which
+  feedback report a notification is about. Its columns are
+  `notification_id` (the key, which refers to the notification) and
+  `report_key` (which refers to the feedback report). A row goes when
+  either of the two goes.
+  Suggested answer: yes. Without it the preview cannot open from its
+  notification after a server restart.

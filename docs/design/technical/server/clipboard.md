@@ -149,3 +149,8 @@ Verified from documentation and source code on 30 November 2026:
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
+- `clipboard_search` does not mark a conversation as holding content from
+  outside, though copied text can come from anywhere. Should it?
+  Suggested answer: yes. It also means that a message an assistant sends
+  later in that conversation needs an approval. It is a change in the
+  clipboard module, so it is made in a small pull request of its own.

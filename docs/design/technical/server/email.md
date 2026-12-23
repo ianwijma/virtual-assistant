@@ -327,3 +327,7 @@ requires Modern Authentication (OAuth2) for IMAP.
   through a `mid:` link; when the handler is a browser, the message is
   opened in Gmail by a search on its Message-ID. When nothing can open it,
   one line says so.
+- After Reply or Ask a question on the email card, how does Chat show
+  that the next words are about that email?
+  Suggested answer: the chat bar's hint says "Reply to" and the sender's
+  name, or "Ask about this email".
