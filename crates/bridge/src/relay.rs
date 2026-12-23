@@ -26,7 +26,9 @@ use heem_core::sync::SyncClient;
 use heem_protocol::device_copy::{DeviceEnrolment, DeviceEnrolmentChanged, DeviceEnrolmentRead};
 use heem_protocol::enrolment::EnrolmentState;
 use heem_protocol::ids::{ChangeId, Credential};
-use heem_protocol::notifications::NotificationsReceived;
+use heem_protocol::notifications::{
+    NotificationActed, NotificationAction, NotificationAnswerNotSent, NotificationsReceived,
+};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{
     Capabilities, Connect, ConnectFailed, ForgetSignIn, Hello, PROTOCOL_VERSION, PageLocation,
@@ -80,6 +82,11 @@ pub trait DeviceCopyHost: SendOutsideWasm + SyncOutsideWasm {
     /// The sign-in was forgotten and the stores are emptied: drop what the host
     /// keeps in memory for it.
     async fn sign_in_forgotten(&self) {}
+
+    /// A connection signed in and sync started on it. This is told also when
+    /// the server then sends no events, so the host can reconcile what it keeps
+    /// and retry work the previous connection left unfinished.
+    async fn sign_in_connected(&self) {}
 
     /// The device's sync has handled one message of the server (`sync.events`
     /// or `sync.push_result`): its events are saved and its outbox is settled.
@@ -271,11 +278,17 @@ pub struct RelayCore {
     session_observer: Option<SessionObserver>,
     /// What the hello says this device can do.
     capabilities: Capabilities,
+    /// Adjusts the capabilities each time a hello is sent, from the host's
+    /// current state, such as who is signed in.
+    capabilities_resolver: Option<CapabilitiesResolver>,
     /// How often the outbox is checked while connected.
     outbox_interval: Duration,
     connect_requests: UnboundedSender<Request>,
     connect_inbox: Mutex<Option<UnboundedReceiver<Request>>>,
 }
+
+/// Adjusts the capabilities of a hello from the host's current state.
+type CapabilitiesResolver = Arc<dyn Fn(Capabilities) -> Capabilities + Send + Sync>;
 
 /// What the host does with the text of a message from the server.
 type ServerMessageObserver = Arc<dyn Fn(&str) + Send + Sync>;
@@ -440,6 +453,7 @@ impl RelayCore {
                 text_input: true,
                 ..Capabilities::default()
             },
+            capabilities_resolver: None,
             outbox_interval: OUTBOX_CHECK_INTERVAL,
             connect_requests,
             connect_inbox: Mutex::new(Some(inbox)),
@@ -553,7 +567,18 @@ impl RelayCore {
         self
     }
 
-    /// The capabilities the hello carries, for a registration that says the same.
+    /// Adjusts the capabilities at every hello, so a change since the process
+    /// started, such as a new sign-in, is announced on the next connection.
+    pub fn with_capabilities_resolver(
+        mut self,
+        resolver: impl Fn(Capabilities) -> Capabilities + Send + Sync + 'static,
+    ) -> Self {
+        self.capabilities_resolver = Some(Arc::new(resolver));
+        self
+    }
+
+    /// The capabilities the hello carries, before the resolver adjusts them,
+    /// for a registration that says the same.
     pub fn capabilities(&self) -> &Capabilities {
         &self.capabilities
     }
@@ -790,6 +815,10 @@ impl RelayCore {
         let mut incoming = connection.incoming();
         let key = self.verified_key();
 
+        let capabilities = match &self.capabilities_resolver {
+            Some(resolve) => resolve(self.capabilities.clone()),
+            None => self.capabilities.clone(),
+        };
         let mut hello_generation = 0;
         let hello = {
             let mut state = lock(&self.state);
@@ -808,7 +837,7 @@ impl RelayCore {
                             .get(url)
                             .filter(|(pin, _)| *pin == key)
                             .map(|(_, credential)| credential.clone()),
-                        capabilities: self.capabilities.clone(),
+                        capabilities,
                     },
                 ))
             } else {
@@ -1120,6 +1149,9 @@ impl RelayCore {
                     self.send_push(connection, push, run).await;
                 }
             }
+            if let Some(host) = &self.device_copy {
+                host.sign_in_connected().await;
+            }
         } else if !run.started {
             // Not signed in: nothing of sync is sent or handled.
         } else if let Some(Ok(events)) = envelope.decode::<Events>() {
@@ -1385,21 +1417,45 @@ impl Core for RelayCore {
             }
             return;
         }
-        let (connection, text) = {
+        // An answer to an approval goes out now or not at all: one that waited
+        // for a connection could win over a later, different answer.
+        let approval_answer = envelope
+            .decode::<NotificationActed>()
+            .and_then(Result::ok)
+            .is_some_and(|acted| {
+                matches!(
+                    acted.action,
+                    NotificationAction::Approve | NotificationAction::Refuse
+                )
+            });
+        let asked = envelope.id;
+        let outgoing = {
             let mut state = lock(&self.state);
             match state.ready.clone() {
-                Some(connection) => (connection, self.number(&mut state, envelope)),
+                Some(connection) => Some((connection, self.number(&mut state, envelope))),
                 None => {
                     // With no connection and none under way, answer nothing and drop it.
-                    if state.connecting {
+                    if state.connecting && !approval_answer {
                         state.waiting.push(envelope);
                     }
-                    return;
+                    None
                 }
             }
         };
-        if let Some(text) = text {
-            let _ = connection.send(Frame::Text(text)).await;
+        let nothing_left = match outgoing {
+            // A write can fail after the frame reached the server, so what
+            // came of it is unknown: nothing is said.
+            Some((connection, Some(text))) => {
+                let _ = connection.send(Frame::Text(text)).await;
+                false
+            }
+            _ => true,
+        };
+        if approval_answer && nothing_left {
+            let id = lock(&self.state).wire_ids.next();
+            if let Ok(refusal) = Envelope::reply(id, asked, &NotificationAnswerNotSent {}) {
+                let _ = ui.forward(&refusal);
+            }
         }
     }
 }
@@ -2606,6 +2662,60 @@ mod tests {
         assert_eq!(got[1].kind, ConnectFailed::TYPE);
         assert_eq!(got[1].re, Some(MessageId(6)));
         assert!(lock(&relay.state).waiting.is_empty());
+    }
+
+    #[test]
+    fn an_approval_answer_is_refused_at_once_without_a_connection() {
+        let relay = Arc::new(RelayCore::waiting(Arc::new(DownNetwork)));
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            // While a connection is being made, other messages wait for it.
+            bridge.send(&connect_json(4, "one:1")).await.unwrap();
+            bridge
+                .send(r#"{"type":"notifications.acted","id":5,"body":{"notification_id":"n","action":{"type":"approve"}}}"#)
+                .await
+                .unwrap();
+        });
+
+        let got = got.lock().unwrap();
+        assert_eq!(got[0].kind, NotificationAnswerNotSent::TYPE);
+        assert_eq!(got[0].re, Some(MessageId(5)));
+        assert!(lock(&relay.state).waiting.is_empty());
+    }
+
+    /// A connection whose every write fails, maybe after the frame left.
+    struct BrokenConnection;
+
+    #[async_trait::async_trait]
+    impl Connection for BrokenConnection {
+        async fn send(&self, _frame: Frame) -> Result<(), heem_core::ports::PortError> {
+            Err(heem_core::ports::PortError::unavailable("flush failed"))
+        }
+
+        fn incoming(&self) -> heem_core::ports::Stream<'static, Frame> {
+            futures::stream::empty().boxed()
+        }
+
+        async fn close(&self) {}
+    }
+
+    #[test]
+    fn a_failed_write_does_not_say_that_an_approval_answer_was_not_sent() {
+        let relay = Arc::new(RelayCore::waiting(Arc::new(DownNetwork)));
+        lock(&relay.state).ready = Some(Arc::new(BrokenConnection));
+        let bridge = Bridge::new(relay);
+        let got = collect(&bridge);
+
+        block_on(async {
+            bridge
+                .send(r#"{"type":"notifications.acted","id":5,"body":{"notification_id":"n","action":{"type":"approve"}}}"#)
+                .await
+                .unwrap();
+        });
+
+        assert!(got.lock().unwrap().is_empty());
     }
 
     #[test]

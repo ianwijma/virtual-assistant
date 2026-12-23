@@ -202,7 +202,7 @@ async fn a_personal_notification_without_a_rule_goes_to_the_phone_of_the_person(
 }
 
 #[tokio::test]
-async fn a_household_notification_without_a_rule_goes_to_the_phone_of_an_admin() {
+async fn a_report_without_a_rule_goes_to_the_phone_and_the_desktop_of_an_admin() {
     let mut setup = setup(
         "feedback.report_bug",
         json!({ "title": "The lamp stays on", "words": "I said off twice." }),
@@ -226,9 +226,12 @@ async fn a_household_notification_without_a_rule_goes_to_the_phone_of_an_admin()
         })
         .await;
 
-    let (delivered, _) = phone.expect::<NotificationDelivered>().await;
-    assert_eq!(delivered.notification.title, "Bug report from a member");
-    assert_nothing_delivered(&mut setup.admin).await;
+    // Its preview opens on a desktop, so it does not stay on the phone alone.
+    for admins_device in [&mut phone, &mut setup.admin] {
+        let (delivered, _) = admins_device.expect::<NotificationDelivered>().await;
+        assert_eq!(delivered.notification.title, "Bug report from a member");
+    }
+    assert_nothing_delivered(&mut member).await;
 }
 
 #[tokio::test]

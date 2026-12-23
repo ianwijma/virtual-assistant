@@ -30,6 +30,7 @@ lettre = { workspace = true }
 mail-parser = { workspace = true }
 md-5 = { workspace = true }
 mdns-sd = { workspace = true }
+minisign-verify = { workspace = true }
 rcgen = { workspace = true }
 reqwest = { workspace = true }
 rusqlite = { workspace = true }
@@ -50,6 +51,7 @@ tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
 heem-bridge = { workspace = true, features = ["native-network"] }
+minisign = { workspace = true }
 tokio-tungstenite = { workspace = true }
 zip = { workspace = true }
 

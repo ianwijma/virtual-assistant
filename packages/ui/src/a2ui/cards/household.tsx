@@ -3,12 +3,43 @@
 
 import { EmptyLine } from "../../core/label/Label";
 import { heemContentAttribute } from "../catalog";
-import { type HouseholdCardName, useCardHost } from "./CardHost";
+import {
+  type HouseholdCardName,
+  type NotificationCardName,
+  useCardHost,
+} from "./CardHost";
 import { plainText, useCardAround, type ViewProps } from "./drawing";
 
 /** One line for an id that leads nowhere, whatever the reason. */
 export function CardGoneLine() {
   return <EmptyLine className="p-[0]!">This is no longer there.</EmptyLine>;
+}
+
+export function notificationView(cardName: NotificationCardName) {
+  return function NotificationPartView({
+    props,
+  }: ViewProps<{ notification_id?: unknown }>) {
+    const { notificationCard: Drawn } = useCardHost();
+    const { householdLocked = false } = useCardAround();
+    const notificationId = plainText(props.notification_id);
+    return (
+      <div
+        className="flex w-full min-w-[0] flex-col"
+        {...{ [heemContentAttribute]: "" }}
+      >
+        {Drawn ? (
+          <Drawn
+            key={notificationId}
+            cardName={cardName}
+            notificationId={notificationId}
+            locked={householdLocked}
+          />
+        ) : (
+          <CardGoneLine />
+        )}
+      </div>
+    );
+  };
 }
 
 type HouseholdValues = { timer_id?: unknown; list_id?: unknown };

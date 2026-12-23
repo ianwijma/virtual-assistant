@@ -1,0 +1,89 @@
+import type { RoomLight } from "@heem/ui";
+
+/** How dark the idle screen is. The same four steps as the light of the room on the shelf. */
+export type IdleDarkness = RoomLight;
+
+/** The screen shown at night: the clock alone, or the figure asleep (never fully black). */
+export type NightScreen = "clock" | "figure_asleep";
+
+/** The setting `light_and_dark`: what drives the look, and so the darkening. */
+export type LightAndDark =
+  | "follow_device"
+  | "light"
+  | "dark"
+  | "time_of_day"
+  | "room_light";
+
+/** The hours used when a tablet has none stored. */
+export const defaultNightStartsAt = "21:00";
+export const defaultNightEndsAt = "07:00";
+
+function minutesOfDay(clockTime: string): number | undefined {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(clockTime);
+  if (!match) return undefined;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return undefined;
+  return hours * 60 + minutes;
+}
+
+/**
+ * How dark the screen is by the hours. Inside the night hours it is "dark"
+ * (the clock alone), or "night" when the figure stays asleep. An end that is
+ * not after the start runs past midnight. An unreadable time uses the default hours.
+ */
+export function darknessByHours(
+  now: Date,
+  startsAt: string | undefined,
+  endsAt: string | undefined,
+  nightScreen: NightScreen,
+): IdleDarkness {
+  const starts =
+    minutesOfDay(startsAt ?? defaultNightStartsAt) ??
+    (minutesOfDay(defaultNightStartsAt) as number);
+  const ends =
+    minutesOfDay(endsAt ?? defaultNightEndsAt) ??
+    (minutesOfDay(defaultNightEndsAt) as number);
+  const current = now.getHours() * 60 + now.getMinutes();
+  const inside =
+    ends > starts
+      ? current >= starts && current < ends
+      : current >= starts || current < ends;
+  if (!inside) return "day";
+  return nightScreen === "figure_asleep" ? "night" : "dark";
+}
+
+/**
+ * How dark the screen is for the setting `light_and_dark`. `room_light` uses
+ * `roomLightStep` (the step the caller worked out from the light sensor); the
+ * hours stay the fallback while there is none. A missing setting does the
+ * same: a new tablet follows the light in the room. With `figure_asleep` it never
+ * goes past night.
+ */
+export function darknessFor(
+  lightAndDark: LightAndDark | undefined,
+  now: Date,
+  startsAt: string | undefined,
+  endsAt: string | undefined,
+  nightScreen: NightScreen,
+  roomLightStep?: IdleDarkness,
+): IdleDarkness {
+  switch (lightAndDark) {
+    case undefined: // A new tablet follows the light in the room.
+    case "room_light":
+      if (roomLightStep === undefined) {
+        return darknessByHours(now, startsAt, endsAt, nightScreen);
+      }
+      return roomLightStep === "dark" && nightScreen === "figure_asleep"
+        ? "night"
+        : roomLightStep;
+    case "dark":
+      return nightScreen === "figure_asleep" ? "night" : "dark";
+    case "light":
+    case "follow_device":
+      return "day";
+    default:
+      // time_of_day.
+      return darknessByHours(now, startsAt, endsAt, nightScreen);
+  }
+}

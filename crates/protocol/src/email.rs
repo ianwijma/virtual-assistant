@@ -233,6 +233,8 @@ impl Message for EmailGet {
 pub struct EmailDetails {
     /// The email's opaque id. A reply names it.
     pub email_id: String,
+    /// The sender's name, or their address when they gave none.
+    pub from_display: String,
     /// Who sent it.
     pub from_address: String,
     /// Where a reply goes: its Reply-To, else its From.
@@ -322,6 +324,18 @@ pub struct EmailTurnBusy {
 
 impl Message for EmailTurnBusy {
     const TYPE: &'static str = "email.turn_busy";
+}
+
+/// Server to device: the turn of a Summarise press starts now, so the press no
+/// longer waits. It answers `email.summarise`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailSummaryStarted {
+    /// The email that was named.
+    pub email_reference: EmailReference,
+}
+
+impl Message for EmailSummaryStarted {
+    const TYPE: &'static str = "email.summary_started";
 }
 
 /// The household's model for background work: the summaries of new emails,

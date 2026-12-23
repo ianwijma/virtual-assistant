@@ -906,6 +906,78 @@ pub struct ReportPreviewed {
     pub body: String,
     /// The revision of the report the preview was built from. Sending needs it.
     pub review_revision: i64,
+    /// A bug report or a suggestion.
+    pub report_kind: FeedbackKind,
+    /// The name shown in the issue.
+    pub filed_by_name: String,
+    /// When it was filed.
+    pub filed_at: Timestamp,
+    /// The device type shown in the issue. Absent when its fact is removed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub device_type: Option<String>,
+    /// The person's own words, as they stand in the issue.
+    pub words: String,
+    /// Every fact and log line, the removed ones too.
+    pub report_attachments: Vec<ReportAttachment>,
+    /// Where the report is in its life.
+    pub report_status: FeedbackStatus,
+    /// The address of the issue, once it is sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub issue_url: Option<String>,
+    /// Whether the sender has stored a GitHub token. Without one they cannot send.
+    pub has_github_token: bool,
+    /// A send ended without saying whether the issue was made. It is not sent
+    /// again: the repository has to be looked at.
+    pub is_send_uncertain: bool,
+    /// What one undo of the logs puts back. Absent when no log line is removed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub log_undo: Option<ReportLogUndo>,
+}
+
+/// The last step that removed log lines, which is what an undo takes back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "step", rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
+pub enum ReportLogUndo {
+    /// "Remove all logs": `feedback.restore_logs` takes it back.
+    AllLogs,
+    /// One line: `feedback.restore_attachment` with this position.
+    OneLine {
+        /// The place of the line in the report, from 0.
+        #[ts(type = "number")]
+        position: i64,
+    },
+}
+
+/// What one attachment of a report is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ReportAttachmentKind {
+    /// A fact such as the app version.
+    Fact,
+    /// One line of the recent logs.
+    LogLine,
+}
+
+/// One attached fact or log line of a report.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ReportAttachment {
+    /// The place of the attachment in the report, from 0.
+    #[ts(type = "number")]
+    pub position: i64,
+    /// A fact or a log line.
+    pub attachment_kind: ReportAttachmentKind,
+    /// The name of a fact. Absent for a log line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub label: Option<String>,
+    /// The fact's value, or the log line.
+    pub attachment_text: String,
+    /// Whether it is left out of the issue.
+    pub is_removed: bool,
 }
 
 impl Message for ReportPreviewed {
@@ -971,6 +1043,9 @@ impl Message for GithubTokenSaved {
 pub struct RemoveReportAttachment {
     /// The key of the report.
     pub report_key: String,
+    /// The revision that was looked at. Refused when the report changed since.
+    #[ts(type = "number")]
+    pub review_revision: i64,
     /// The place of the attachment in the report, from 0.
     #[ts(type = "number")]
     pub position: i64,
@@ -985,6 +1060,9 @@ impl Message for RemoveReportAttachment {
 pub struct RestoreReportAttachment {
     /// The key of the report.
     pub report_key: String,
+    /// The revision that was looked at. Refused when the report changed since.
+    #[ts(type = "number")]
+    pub review_revision: i64,
     /// The place of the attachment in the report, from 0.
     #[ts(type = "number")]
     pub position: i64,
@@ -999,6 +1077,9 @@ impl Message for RestoreReportAttachment {
 pub struct RemoveReportLogs {
     /// The key of the report.
     pub report_key: String,
+    /// The revision that was looked at. Refused when the report changed since.
+    #[ts(type = "number")]
+    pub review_revision: i64,
 }
 
 impl Message for RemoveReportLogs {
@@ -1010,6 +1091,9 @@ impl Message for RemoveReportLogs {
 pub struct RestoreReportLogs {
     /// The key of the report.
     pub report_key: String,
+    /// The revision that was looked at. Refused when the report changed since.
+    #[ts(type = "number")]
+    pub review_revision: i64,
 }
 
 impl Message for RestoreReportLogs {
