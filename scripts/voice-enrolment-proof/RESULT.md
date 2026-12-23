@@ -214,3 +214,108 @@ its settings folder, tokens and UI package have not changed since.
 
 **Not run:** the phone, (d), which is issue #625; the compact density; a real
 microphone and real room noise.
+
+# Third run: the phone on the emulator (#625)
+
+23 December 2026, on the Ubuntu DevBox (KVM), emulator `heem-phone` (Android 16,
+API 36). The proof branch with `origin/develop` merged in (the package is fully
+in develop), head `cea53caa`. The owner's clips (`owner-set`), wake phrase
+"hey nova".
+
+```
+HEEM_VOICE_MODELS=... HEEM_VOICE_RECORDINGS=.../owner-set PROOF_WAKE_PHRASE="hey nova" \
+SCENARIO=voice-enrolment VARIANT=after APK=<the debug APK of this branch> \
+  taskset -c 16-23 unshare -rn bash -c 'ip link set lo up; exec scripts/android-voice-proof.sh'
+```
+
+## Point (d): pass
+
+| Clause (`clauses.txt` of the last run) | Result |
+|---|---|
+| (d) the recording held in round 1 of 4 | ok |
+| (d) the recording of 10 takes ends with the page saying the voice is known | ok |
+| (d) enrolment.done: the server holds 10 recordings and a voiceprint | ok |
+| the set-up step shows | ok |
+| the assistant's area shows the card Record your voice | ok |
+| the card's Record opens the page Your voice | ok |
+| the assistant's area shows the new wake word card | ok |
+| the new wake word's recording held in round 1 of 4; only the new wake word is recorded (5 takes) | ok |
+| the server holds the old 10 and the new 5 recordings | ok |
+| the server holds no voice after the delete | ok |
+| screen 4 shows with Open settings | ok |
+| Open settings opens the system settings of the app | ok |
+
+`takes.txt`: all 15 takes `ended by itself: yes, tries: 1`. `db-after-enrolment.txt`:
+10 `voice_recordings` rows (positions 0 to 9, five sentences and five "hey
+nova"), one `recorded_voices` row.
+
+## Leaving during a recording (decision 1965), on the phone
+
+| Way | Shows "Stop recording?" | After it |
+|---|---|---|
+| Android's back | ok | Keep recording goes on recording: ok |
+| The back link "Voice" | ok | Keep recording goes on |
+| The notification card list ("Show all notifications", four cards) | ok | Stop ends the recording: ok. **Stop opens the card list: failed.** **Start records again: failed** |
+
+## Product finding
+
+**After Stop on the sheet that the card list raised, the list does not open, and
+Start on "Your voice" does nothing until the app is started again.** Five runs
+out of five. Steps: page "Your voice", Start; four notifications arrive within
+three seconds; press "Show all notifications"; the sheet "Stop recording?"
+shows; press Stop. The recording ends and the start page shows, without the
+card list (`phone-leave-cards-after-stop`). Start then does nothing
+(`phone-leave-cards-start-pressed-after`), also after leaving the page and
+coming back. A fresh start of the app heals it. A likely place, not proven:
+`App.tsx` keeps `cardListOpen` true, and the settings are only `active` when it
+is false. On the desktop the same Stop did open the list.
+
+The earlier finding 3 shows on the phone too: the area says `Tap or say "Hey
+Heem"` while the assistant wakes on "hey nova".
+
+## Script fixed
+
+| Script | What | Why |
+|---|---|---|
+| `phone-enrolment.sh` | Captions are matched in any case | The phone shows "SENTENCE 1 OF 5" and "WHAT IT TAKES" in capitals: no take was found |
+| `phone-enrolment.sh` | The clip check may fail on clips the phone does not use | It ended the run on the missing `orequest.wav` |
+| `emulator-inject-audio.ts` | `INJECT_FAINT_NOISE`: the quiet between clips is a faint noise | The app opens a microphone again that gives only zeros, and the clip played then was lost |
+| `phone-enrolment.sh` | A recording that did not hold is recorded again after a fresh start of the app and the injector, four rounds at most | The emulator's microphone went dead in the middle (a take never ended) or left a gap (a take ended in the middle of its clip, the page then said "1 recording is very quiet"). Seen in four of the nine runs; the last two runs held in round 1 |
+| `phone-enrolment.sh` | The page is opened from the bar (All, Settings, Voice, Your voice), after as many backs as it takes | Back from the page went to different places, and one back too many leaves the app |
+| `phone-enrolment.sh` | The three ways to leave a recording, with their pictures | Issue #625 asks for them |
+| `phone-enrolment.sh` | The app is started afresh after the card list's Stop | The finding above would hide everything after it |
+| `phone-enrolment.sh` | The injector's process id is kept in a file and a stopped injector is started again | The emulator ended its call once |
+
+The run needs `unshare -rn` (the machine's own Ollama holds port 11434) and was
+pinned to 8 cores with `taskset`: the emulator's software renderer takes many
+cores when the app shows a blurred sheet.
+
+## Pictures
+
+20 of the 33 pictures of the last run are in `result-pictures/phone/`; all 33
+are in the evidence folder (`pictures/after/`), on the DevBox under
+`/workspace/build-cache/ian/visual-evidence/heem-625/phone-after`.
+
+| Place | Picture |
+|---|---|
+| Set-up: device pane, the voice step | `phone-01-device-pane`, `phone-02-setup-step` |
+| Assistant area: the card, the new wake word card | `phone-03-assistant-area-card-first`, `phone-14-assistant-area-card-new-wake-word` |
+| Settings: the Voice group, "Your voice" | `phone-04-settings-voice-group`, `phone-05-your-voice-start` |
+| Screens 5 and 6: sentence, wake word | `phone-06-take-round1-01` to `-10` (01 and 06 are here) |
+| 12 done, 14 recorded | `phone-12-done`, `phone-13-recorded` |
+| 15 new wake word | `phone-15-new-wake-word-page`, `phone-16-new-wake-word-take-round1-01` to `-05` |
+| 17 delete sheet, 18 deleted | `phone-17-delete-sheet`, `phone-18-deleted` |
+| 4 microphone not allowed, Open settings | `phone-20-microphone-not-allowed`, `phone-19-open-settings-opened` |
+| Leaving | `phone-leave-system-back-sheet`, `phone-leave-back-link-sheet`, `phone-leave-cards-sheet`, `phone-leave-cards-after-stop`, `phone-leave-cards-start-pressed-after` |
+
+## Never run on the phone
+
+- **The "before" pictures** (`phone-before`). `origin/develop` now holds the
+  whole package, so the run sheet's command would give the "after" pictures
+  again; a build from before the package is one more cold Android build, on a
+  machine that was at a load of 45 to 90 from another project that afternoon.
+- Recording inside the set-up step (only "Not now"), "Record again", a second
+  assistant, a lost connection, a refused submit or delete.
+- Screen 10 ("1 recording is very quiet") was reached once by the emulator's
+  gap, not on purpose; "Send anyway" was not pressed.
+- A real phone, a real microphone and real room noise; the release build.
