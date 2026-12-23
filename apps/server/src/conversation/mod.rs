@@ -15,12 +15,13 @@ use std::time::Duration;
 
 use heem_core::approvals::{ApprovalOrigin, ApprovalRequest, SettledApproval};
 use heem_core::ports::PortError;
+use heem_core::ports::ai::ChatRole;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
 use heem_core::settings::{CONVERSATION_MEMORY_SECONDS, SettingOwner, resolve};
 use heem_modules::Gateway;
 use heem_protocol::Envelope;
-use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
+use heem_protocol::ids::{AssistantId, CardId, DeviceId, PersonId};
 use heem_protocol::session::Capabilities;
 use heem_protocol::voice::Typed;
 use serde_json::Value;
@@ -96,6 +97,40 @@ pub trait ReminderHook: Send + Sync {
     fn tick(&self, conversation_id: &str, person: Option<&PersonId>) -> Option<&'static str>;
 }
 
+/// Who follows a tool call's arguments while the model writes them. Each call
+/// is quick, and nothing it does fails a turn.
+pub trait ToolInputWatcher: Send + Sync {
+    /// A turn started to ask the model.
+    fn turn_started(&self, turn: WatchedTurn);
+
+    /// The next piece of the arguments of a call. `call_index` counts the
+    /// calls of one reply of the model.
+    fn piece(&self, turn_id: &str, call_index: u32, tool_name: &str, piece: &str);
+
+    /// The turn ended, however it ended.
+    fn turn_ended(&self, turn_id: &str);
+}
+
+/// A running turn, as a watcher knows it.
+#[derive(Clone)]
+pub struct WatchedTurn {
+    /// Made when the turn starts, its own.
+    pub turn_id: String,
+    pub device: DeviceId,
+    pub assistant: AssistantId,
+    /// No person is a guest.
+    pub person: Option<PersonId>,
+    pub conversation_id: String,
+}
+
+/// What a turn starts with.
+pub struct PersonsWords {
+    /// What the history and the model get.
+    pub told_text: String,
+    /// The line the device is shown as the person's own. `None`: no line.
+    pub shown_text: Option<String>,
+}
+
 /// Where the marks of conversation entries are kept. An entry is marked when a
 /// tool result in it came from outside the house, such as an email. The server
 /// wires it to the module that keeps the marks. Without one, nothing is marked
@@ -128,6 +163,17 @@ pub struct TurnOrigin {
 /// Whose conversations are one after another: a person (or the guests) with an assistant.
 type SpeakerKey = (AssistantId, Option<PersonId>);
 
+/// The one turn a person has with an assistant at a time, while it is held.
+pub struct SpeakerTurn(#[allow(dead_code)] tokio::sync::OwnedMutexGuard<()>);
+
+/// A card's answer that is in the history, and whose turn is still to run.
+pub struct SavedAnswer {
+    assistant: AssistantId,
+    conversation: String,
+    /// Whether the card's conversation was the latest when the answer came.
+    was_latest: bool,
+}
+
 /// Runs typed turns and saves the conversations.
 pub struct Conversations {
     assistants: Arc<AssistantStore>,
@@ -139,6 +185,7 @@ pub struct Conversations {
     approval_asker: OnceLock<Arc<dyn ApprovalAsker>>,
     reminder_hook: OnceLock<Arc<dyn ReminderHook>>,
     entry_marks: OnceLock<Arc<dyn EntryMarks>>,
+    tool_input_watcher: OnceLock<Arc<dyn ToolInputWatcher>>,
 }
 
 impl Conversations {
@@ -160,7 +207,14 @@ impl Conversations {
             approval_asker: OnceLock::new(),
             reminder_hook: OnceLock::new(),
             entry_marks: OnceLock::new(),
+            tool_input_watcher: OnceLock::new(),
         }
+    }
+
+    /// Who follows the arguments of tool calls as they arrive. Set once; a
+    /// second call changes nothing.
+    pub fn set_tool_input_watcher(&self, watcher: Arc<dyn ToolInputWatcher>) {
+        let _ = self.tool_input_watcher.set(watcher);
     }
 
     /// Where the marks of entries are kept. Without one, nothing is marked.
@@ -322,10 +376,83 @@ impl Conversations {
     /// The envelopes go to `sink` as they happen. Turns of one conversation run one
     /// after another: a second message waits for the first turn to end.
     pub async fn typed(&self, from: TurnOrigin, typed: Typed, sink: Arc<dyn ReplySink>) {
-        let key = (typed.assistant.clone(), from.actor.person.clone());
+        let words = PersonsWords {
+            told_text: typed.text.clone(),
+            shown_text: Some(typed.text),
+        };
+        let _speaker = self
+            .speaker_turn(&typed.assistant, from.actor.person.as_ref())
+            .await;
+        self.run_turn(&from, &typed.assistant, &words, sink).await;
+    }
+
+    /// Wait until no turn of this person with this assistant runs, and keep it
+    /// that way while the answer is held.
+    pub async fn speaker_turn(
+        &self,
+        assistant: &AssistantId,
+        person: Option<&PersonId>,
+    ) -> SpeakerTurn {
+        let key = (assistant.clone(), person.cloned());
         let lock = self.locks.lock().unwrap().entry(key).or_default().clone();
-        let _one_at_a_time = lock.lock().await;
-        self.run_turn(&from, &typed, sink).await;
+        SpeakerTurn(lock.lock_owned().await)
+    }
+
+    /// Save a card's answer as the person's entry in the card's conversation,
+    /// before it is said to be accepted. `speaker` keeps it after the turn that
+    /// made the card. The device is shown no line.
+    pub fn save_answer(
+        &self,
+        _speaker: &SpeakerTurn,
+        from: &TurnOrigin,
+        assistant: &AssistantId,
+        conversation: &str,
+        card_id: &CardId,
+        told_text: &str,
+    ) -> Result<SavedAnswer, PortError> {
+        let person = from.actor.person.as_ref();
+        let speaker = self.store.speaker(conversation)?;
+        if speaker != Some((assistant.clone(), person.cloned())) {
+            return Err(PortError::not_found("the card's conversation is not found"));
+        }
+        let found = self
+            .assistants
+            .get(assistant)?
+            .ok_or_else(|| PortError::refused("the assistant does not exist"))?;
+        if turn::refusal(from, &found).is_some() {
+            return Err(PortError::refused(
+                "the assistant does not serve this answer",
+            ));
+        }
+        let was_latest = self
+            .store
+            .latest_conversation(assistant, person)?
+            .as_deref()
+            == Some(conversation);
+        self.store.append(
+            conversation,
+            store::NewEntry {
+                tool_call_id: Some(card_id.0.clone()),
+                ..turn::entry(from, ChatRole::User, told_text.to_string())
+            },
+        )?;
+        Ok(SavedAnswer {
+            assistant: assistant.clone(),
+            conversation: conversation.to_string(),
+            was_latest,
+        })
+    }
+
+    /// The turn that follows a saved answer.
+    pub async fn answered(
+        &self,
+        speaker: SpeakerTurn,
+        from: TurnOrigin,
+        saved: SavedAnswer,
+        sink: Arc<dyn ReplySink>,
+    ) {
+        let _speaker = speaker;
+        self.run_answer_turn(&from, saved, sink).await;
     }
 
     /// Run the turn that follows a settled approval, in the conversation the

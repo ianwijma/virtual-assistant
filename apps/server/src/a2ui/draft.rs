@@ -116,7 +116,6 @@ impl CardDraft {
     }
 
     /// How many messages compiled so far.
-    #[cfg(test)]
     pub(super) fn held_messages(&self) -> usize {
         self.held_messages
     }

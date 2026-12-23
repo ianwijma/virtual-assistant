@@ -26,6 +26,7 @@ use super::notifications::{HouseholdCalendar, RegistryDeviceSender, TableDirecto
 use super::speech::models_dir;
 use super::voice::{build_summoner, default_wake_sensitivity};
 use super::voice_session::VoiceWiring;
+use crate::a2ui::CardService;
 use crate::access_log::AccessLog;
 use crate::admin::Admin;
 use crate::admin_logs::AdminLogs;
@@ -33,6 +34,7 @@ use crate::approvals::ApprovalService;
 use crate::assistants::AssistantStore;
 use crate::clipboard::{ClipboardEventLog, ClipboardService, SqliteClipboardStore};
 use crate::connection::Registry;
+use crate::conversation::store::ConversationStore;
 use crate::conversation::{AiProviders, Conversations};
 use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
@@ -118,6 +120,8 @@ pub struct AppState {
     pub figures: &'static FigureCatalog,
     /// The typed conversations.
     pub conversations: Arc<Conversations>,
+    /// The cards an assistant composes.
+    pub cards: Arc<CardService>,
     /// Saves settings and undoes changes.
     pub settings: Arc<SettingsService>,
     /// The admin panel's messages.
@@ -275,6 +279,11 @@ impl AppState {
         {
             gateway.register(tool);
         }
+        let cards = CardService::new(
+            connections.clone(),
+            ConversationStore::new(database.clone(), clock.clone()),
+        );
+        gateway.register(cards.tool());
         for tool in &config.extra_tools {
             gateway.register(tool.clone());
         }
@@ -299,6 +308,7 @@ impl AppState {
             approval_items.clone(),
             Arc::new(ConversationApprovalTurns::new(settled_sender)),
         )?);
+        conversations.set_tool_input_watcher(cards.clone());
         conversations.set_approval_asker(approvals.clone());
         conversations.set_entry_marks(email.entry_marks());
         conversations.set_reminder_hook(Arc::new(ApprovalReminders::new(
@@ -395,6 +405,7 @@ impl AppState {
         ));
         Ok(Self {
             voice,
+            cards,
             admin,
             access_log,
             admin_logs,
