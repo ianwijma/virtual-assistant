@@ -38,6 +38,12 @@
 # $EVIDENCE/drive-clauses.txt. BEFORE_SHOTS=1 with APP_BINARY set to a build of
 # origin/develop only takes the two "before" pictures (the Placeholder).
 #
+# SCENARIO=reset (with DRIVE=1) runs the desktop proof of "Reset and sign out":
+# scripts/reset-drive.ts. Without port 11434 free, run it in its own network
+# namespace and session bus (see that script for what else it needs):
+#   unshare --user --map-current-user --net --keep-caps sh -c \
+#     'ip link set lo up && exec dbus-run-session -- env SCENARIO=reset DRIVE=1 scripts/desktop-screens-proof.sh'
+#
 # SCENARIO=sounds (with DRIVE=1) runs the desktop half of the proof of "Sounds
 # and vibration": scripts/sounds-drive.ts sends notifications from a second
 # device, switches the sounds with their real switches, starts a call, restarts
@@ -213,6 +219,17 @@ if [ -n "${DRIVE:-}" ]; then
   fi
   wait_for 20 "tauri-driver" "! port_free $DRIVER_PORT"
   drive_status=0
+  if [ "${SCENARIO:-}" = reset ]; then
+    # The reset and sign out proof; the server's process id goes to server.pid.
+    echo "$SERVER_PID" >"$OUT/server.pid"
+    DRIVER_URL="http://127.0.0.1:$DRIVER_PORT" APP_BINARY="$APP_BINARY" EVIDENCE="$EVIDENCE" \
+      MAIL_DIR="$OUT/mail" EMAIL="$EMAIL" HTTPS_PORT="$HTTPS_PORT" ADMIN_FILE="$ADMIN_FILE" \
+      REPO="$REPO" DB="$DB" DATA="$DATA" LOG="$LOG" SERVER_PID_FILE="$OUT/server.pid" APP_HOME="$APP_HOME" \
+      bun scripts/reset-drive.ts 2>&1 | tee "$LOG/drive.log" || drive_status=$?
+    cp "$EVIDENCE/drive-clauses.txt" "$EVIDENCE/summary.txt"
+    echo "evidence: $EVIDENCE"
+    exit "$drive_status"
+  fi
   if [ "${SCENARIO:-}" = sounds ]; then
     # The sounds proof: the drive switches the sounds with their real switches,
     # restarts the app and the server, and records the null sink (the server's

@@ -1,0 +1,1010 @@
+/// <reference types="node" />
+// The proof of "Reset and sign out" on the real desktop app (debug build, real
+// core, real heem-server), with no person. Run by
+// scripts/desktop-screens-proof.sh with DRIVE=1 SCENARIO=reset.
+//
+// A restart ends the WebDriver session: the new process is not the driver's
+// child. So its picture is taken from the virtual display, its process id is
+// found in /proc, and the next step opens a fresh session on the same data.
+// A second app is started on a session bus of its own (dbus-run-session) for
+// the data folder's lock. The machine needs ss, ffmpeg and dbus-run-session.
+//
+//   DRIVER_URL, APP_BINARY, EVIDENCE, MAIL_DIR, EMAIL, HTTPS_PORT, ADMIN_FILE,
+//   REPO, DB, DATA, LOG, SERVER_PID_FILE   as for lists-timers-drive.ts
+//   APP_HOME   the XDG_DATA_HOME tauri-driver gives the app
+//
+// The result lines are written to EVIDENCE/drive-clauses.txt.
+import { Database } from "bun:sqlite";
+import { spawn, spawnSync } from "node:child_process";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import net from "node:net";
+import { join } from "node:path";
+
+const env = (name: string): string => {
+  const value = process.env[name];
+  if (value === undefined) throw new Error(`${name} is not set`);
+  return value;
+};
+
+const DRIVER_URL = env("DRIVER_URL");
+const APP_BINARY = realpathSync(env("APP_BINARY"));
+const EVIDENCE = env("EVIDENCE");
+const MAIL_DIR = env("MAIL_DIR");
+const EMAIL = env("EMAIL");
+const HTTPS_PORT = env("HTTPS_PORT");
+const ADMIN_FILE = env("ADMIN_FILE");
+const REPO = env("REPO");
+const DB = env("DB");
+const DATA = env("DATA");
+const LOG = env("LOG");
+const SERVER_PID_FILE = env("SERVER_PID_FILE");
+const APP_HOME = env("APP_HOME");
+const APP_DIR = join(APP_HOME, "app.heem.client");
+const DEVICE_DB = join(APP_DIR, "device.sqlite");
+const FOLDERS = [
+  "figures",
+  "person_photos",
+  "wallpapers",
+  "clipboard_contents",
+];
+const KEPT_TABLES = [
+  "listening_setting",
+  "push_to_talk_shortcuts",
+  "chosen_microphones",
+];
+
+const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function check(condition: unknown, what: string): asserts condition {
+  if (!condition) throw new Error(what);
+}
+
+async function waitFor<T>(
+  what: string,
+  probe: () => T | Promise<T>,
+  seconds = 30,
+): Promise<NonNullable<Exclude<T, false>>> {
+  const end = Date.now() + seconds * 1000;
+  let last = "";
+  while (Date.now() < end) {
+    try {
+      const found = await probe();
+      if (found) return found as NonNullable<Exclude<T, false>>;
+    } catch (error) {
+      last = String(error);
+    }
+    await sleep(300);
+  }
+  throw new Error(`timed out waiting for ${what} ${last}`.trim());
+}
+
+// ---- Processes of the app
+
+/** The app's own processes on this run's data folder (not the web view's). */
+function appPids(): number[] {
+  return readdirSync("/proc")
+    .filter((name) => /^\d+$/.test(name))
+    .filter((pid) => {
+      try {
+        return (
+          readlinkSync(`/proc/${pid}/exe`) === APP_BINARY &&
+          readFileSync(`/proc/${pid}/environ`, "utf8")
+            .split("\0")
+            .includes(`XDG_DATA_HOME=${currentHome}`)
+        );
+      } catch {
+        return false;
+      }
+    })
+    .map(Number);
+}
+
+let currentHome = APP_HOME;
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+async function killApps() {
+  for (const pid of appPids()) process.kill(pid, "SIGTERM");
+  for (let i = 0; i < 50 && appPids().length; i++) await sleep(100);
+  for (const pid of appPids()) process.kill(pid, "SIGKILL");
+  await waitFor("the app to be gone", () => appPids().length === 0, 10);
+}
+
+/** Does this process hold the device database open? */
+function holdsDatabase(pid: number): boolean {
+  return readdirSync(`/proc/${pid}/fd`).some((fd) => {
+    try {
+      return readlinkSync(`/proc/${pid}/fd/${fd}`).startsWith(DEVICE_DB);
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** Has this process a connection to the server? */
+function connected(pid: number): boolean {
+  const result = spawnSync("ss", ["-tnpH", "state", "established"], {
+    encoding: "utf8",
+  });
+  check(result.status === 0, `ss failed: ${result.stderr}`);
+  return result.stdout
+    .split("\n")
+    .some(
+      (line) =>
+        line.includes(`:${HTTPS_PORT} `) && line.includes(`pid=${pid},`),
+    );
+}
+
+/** Start the app with no driver, optionally on a session bus of its own. */
+function startDirect(home: string, ownBus = false) {
+  const log = openSync(join(LOG, "app-direct.log"), "a");
+  const command = ownBus ? "dbus-run-session" : APP_BINARY;
+  const child = spawn(command, ownBus ? ["--", APP_BINARY] : [], {
+    env: { ...process.env, XDG_DATA_HOME: home },
+    stdio: ["ignore", log, log],
+    detached: true,
+  });
+  child.unref();
+  closeSync(log);
+}
+
+// ---- Pictures
+
+/** A picture of the virtual display. */
+function grab(name: string): string {
+  const file = join(EVIDENCE, `${name}.png`);
+  const result = spawnSync("ffmpeg", [
+    ...["-loglevel", "error", "-y", "-f", "x11grab", "-draw_mouse", "0"],
+    ...["-i", env("DISPLAY"), "-frames:v", "1", file],
+  ]);
+  check(result.status === 0, `ffmpeg grab failed: ${result.stderr}`);
+  return file;
+}
+
+/** How alike the app's default window (960x640) is in two pictures, in dB. */
+function likeness(one: string, two: string): number {
+  const result = spawnSync(
+    "ffmpeg",
+    [
+      ...["-hide_banner", "-i", one, "-i", two, "-lavfi"],
+      "[0]crop=960:640:0:0[a];[1]crop=960:640:0:0[b];[a][b]psnr",
+      ...["-f", "null", "-"],
+    ],
+    { encoding: "utf8" },
+  );
+  const average = result.stderr.match(/average:(inf|[\d.]+)/)?.[1];
+  check(average, `no psnr: ${result.stderr.slice(-300)}`);
+  return average === "inf" ? 99 : Number(average);
+}
+
+// A picture is "the first-run screen" when it is this close to the reference.
+const SAME_SCREEN_DB = 30;
+let reference = "";
+
+/** The range of brightness in the app's window: small while it is blank. */
+function contrast(file: string): number {
+  const result = spawnSync(
+    "ffmpeg",
+    [
+      ...["-hide_banner", "-i", file, "-vf"],
+      "crop=960:640:0:0,signalstats,metadata=print",
+      ...["-f", "null", "-"],
+    ],
+    { encoding: "utf8" },
+  );
+  const value = (key: string) =>
+    Number(result.stderr.match(new RegExp(`${key}=([\\d.]+)`))?.[1]);
+  return value("YMAX") - value("YMIN");
+}
+
+/** A picture of the window once it has drawn and stands still. */
+async function painted(name: string): Promise<string> {
+  const earlier = join(EVIDENCE, `${name}.png`);
+  return waitFor(
+    "a painted window that stands still",
+    async () => {
+      grab(`${name}-before`);
+      await sleep(3000);
+      grab(name);
+      const before = join(EVIDENCE, `${name}-before.png`);
+      return contrast(earlier) > 80 && likeness(before, earlier) > 40
+        ? earlier
+        : null;
+    },
+    90,
+  );
+}
+
+/** The restarted app's own window shows first run, by comparison. */
+async function showsFirstRun(name: string): Promise<string> {
+  let score = 0;
+  let file = "";
+  await sleep(3000);
+  await waitFor(
+    "the restarted window to look like first run",
+    () => {
+      file = grab(name);
+      score = likeness(file, reference);
+      return score >= SAME_SCREEN_DB;
+    },
+    30,
+  ).catch((error) => {
+    throw new Error(`${error.message} (psnr ${score} dB, ${file})`);
+  });
+  return `psnr ${score.toFixed(1)} dB against first run`;
+}
+
+// ---- WebDriver
+
+let sessionId = "";
+
+async function wd<T = unknown>(
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const response = await fetch(`${DRIVER_URL}${path}`, {
+    method,
+    headers: { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(60_000),
+  });
+  const text = await response.text();
+  const json = text ? JSON.parse(text) : {};
+  if (!response.ok) {
+    throw new Error(
+      `${method} ${path}: ${response.status} ${json.value?.message ?? text}`.slice(
+        0,
+        400,
+      ),
+    );
+  }
+  return json.value as T;
+}
+
+const session = (path: string) => `/session/${sessionId}${path}`;
+
+async function closeSession() {
+  if (sessionId) await wd("DELETE", session("")).catch(() => {});
+  sessionId = "";
+  await killApps();
+}
+
+/** A fresh app under the driver, on the same data folder. */
+async function openApp() {
+  await closeSession();
+  const value = await wd<{ sessionId: string }>("POST", "/session", {
+    capabilities: {
+      alwaysMatch: {
+        browserName: "wry",
+        "tauri:options": { application: APP_BINARY },
+      },
+    },
+  });
+  sessionId = value.sessionId;
+  await wd("POST", session("/window/rect"), {
+    x: 0,
+    y: 0,
+    width: 1280,
+    height: 800,
+  });
+  await sleep(2000);
+}
+
+/** The one app process. */
+async function appPid(): Promise<number> {
+  const pids = await waitFor("one app process", () => {
+    const found = appPids();
+    return found.length === 1 ? found : null;
+  });
+  return pids[0];
+}
+
+const run = <T>(script: string, ...args: unknown[]) =>
+  wd<T>("POST", session("/execute/sync"), { script, args });
+const bodyText = () => run<string>("return document.body.innerText");
+
+async function first(xpath: string): Promise<string | null> {
+  const found = await wd<Record<string, string>[]>(
+    "POST",
+    session("/elements"),
+    { using: "xpath", value: xpath },
+  );
+  for (const element of found) {
+    const handle = element[ELEMENT];
+    if (
+      await wd<boolean>("GET", session(`/element/${handle}/displayed`)).catch(
+        () => false,
+      )
+    )
+      return handle;
+  }
+  return null;
+}
+
+const element = (xpath: string, seconds = 30) =>
+  waitFor(xpath, () => first(xpath), seconds);
+
+const clickable = (text: string) =>
+  `(//button|//a|//*[@role='button' or @role='tab' or @role='radio'])` +
+  `[normalize-space(.)='${text}' or @aria-label='${text}' or .//*[normalize-space(text())='${text}']]`;
+
+const press = (handle: string) =>
+  wd("POST", session(`/element/${handle}/click`), {});
+const click = async (text: string, seconds = 30) =>
+  press(await element(clickable(text), seconds));
+
+const fieldXpath = (label: string) =>
+  `//input[@aria-label='${label}' or @placeholder='${label}']` +
+  `|//label[normalize-space(.)='${label}']/following::input[1]`;
+
+async function typeInto(label: string, text: string) {
+  const handle = await element(fieldXpath(label));
+  await press(handle);
+  await wd("POST", session(`/element/${handle}/value`), { text });
+}
+
+const waitText = (text: string, seconds = 30) =>
+  waitFor(
+    `the text "${text}"`,
+    async () => (await bodyText()).includes(text),
+    seconds,
+  );
+
+async function screenshot(name: string): Promise<string> {
+  const file = join(EVIDENCE, `${name}.png`);
+  const png = await wd<string>("GET", session("/screenshot"));
+  writeFileSync(file, Buffer.from(png, "base64"));
+  return file;
+}
+
+// ---- The server
+
+const serverRows = (sql: string, ...values: string[]) => {
+  const db = new Database(DB, { readonly: true });
+  try {
+    return db.query(sql).all(...values) as Record<string, unknown>[];
+  } finally {
+    db.close();
+  }
+};
+
+/** The server's one row of this device: null while not revoked. */
+function revokedAt(name: string): number | null {
+  const rows = serverRows(
+    "select revoked_at from devices where device_name = ?",
+    name,
+  );
+  check(rows.length === 1, `${rows.length} device rows named ${name}`);
+  return rows[0].revoked_at as number | null;
+}
+
+const serverUp = () =>
+  new Promise<boolean>((resolve) => {
+    const socket = net.connect(Number(HTTPS_PORT), "127.0.0.1");
+    socket.on("connect", () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.on("error", () => resolve(false));
+  });
+
+async function stopServer() {
+  const pid = Number(readFileSync(SERVER_PID_FILE, "utf8").trim());
+  process.kill(pid, "SIGTERM");
+  for (let i = 0; i < 100 && alive(pid); i++) await sleep(100);
+  if (alive(pid)) process.kill(pid, "SIGKILL");
+  await waitFor("the server to be down", async () => !(await serverUp()), 30);
+}
+
+async function startServer() {
+  if (await serverUp()) return;
+  const log = openSync(join(LOG, "server.log"), "a");
+  const child = spawn(
+    join(REPO, "target/debug/heem-server"),
+    ["--data-dir", DATA, "--https-port", HTTPS_PORT, "--http-port", "8080"],
+    {
+      cwd: REPO,
+      detached: true,
+      stdio: ["ignore", log, log],
+      env: { ...process.env, RUST_LOG: "info" },
+    },
+  );
+  child.unref();
+  closeSync(log);
+  writeFileSync(SERVER_PID_FILE, String(child.pid));
+  await waitFor("the server to be up", serverUp, 60);
+}
+
+/** The admin device approves the waiting household device. */
+async function approve(name: string) {
+  const admin = JSON.parse(readFileSync(ADMIN_FILE, "utf8"));
+  const socket = new WebSocket(`wss://localhost:${HTTPS_PORT}/connection`, {
+    tls: { rejectUnauthorized: false },
+  } as unknown as string[]);
+  const inbox: {
+    type: string;
+    re?: number;
+    body: Record<string, unknown>;
+  }[] = [];
+  socket.onmessage = (event) => inbox.push(JSON.parse(String(event.data)));
+  await waitFor("the admin's socket", () => socket.readyState === 1);
+  let id = 0;
+  const ask = async (type: string, body: unknown, answer: string) => {
+    const sent = ++id;
+    socket.send(JSON.stringify({ type, id: sent, body }));
+    const reply = await waitFor(`the answer to ${type}`, () =>
+      inbox.find((message) => message.re === sent),
+    );
+    check(reply.type === answer, `${type}: got ${reply.type}`);
+    return reply.body;
+  };
+  await ask(
+    "session.hello",
+    {
+      version: { major: 1, minor: 0 },
+      app_version: "proof",
+      credential: admin.credential,
+      capabilities: {},
+    },
+    "session.welcome",
+  );
+  const device = await waitFor("the waiting device", async () => {
+    const list = await ask("devices.list_waiting", {}, "devices.waiting_list");
+    return (list.devices as { device: string; name: string }[]).find(
+      (waiting) => waiting.name === name,
+    )?.device;
+  });
+  await ask("devices.approve", { device }, "devices.done");
+  socket.close();
+}
+
+// ---- The device's data folder
+
+function deviceQuery(sql: string): Record<string, unknown>[] {
+  const db = new Database(DEVICE_DB);
+  try {
+    return db.query(sql).all() as Record<string, unknown>[];
+  } finally {
+    db.close();
+  }
+}
+
+const credential = () => {
+  const [row] = deviceQuery("select credential from kept_sign_in");
+  check(row, "there is no kept sign-in");
+  return String(row.credential);
+};
+const keptRows = () =>
+  JSON.stringify(
+    KEPT_TABLES.map((table) => deviceQuery(`select * from ${table}`)),
+  );
+/** What a kept sign-in consists of, to see that nothing touched it. */
+const signInNow = () =>
+  JSON.stringify([
+    credential(),
+    readFileSync(join(APP_DIR, "server.json"), "utf8"),
+    existsSync(join(APP_DIR, "page_storage_token")) &&
+      readFileSync(join(APP_DIR, "page_storage_token"), "utf8"),
+  ]);
+
+/** A file in each of the four folders, so "cleared" means something. */
+function plantSentinels() {
+  for (const folder of FOLDERS) {
+    mkdirSync(join(APP_DIR, folder), { recursive: true });
+    writeFileSync(join(APP_DIR, folder, "proof-sentinel"), "old");
+  }
+}
+
+/** Nothing of the old sign-in is left; says what is there anew. */
+function checkCleared(old: string): string {
+  const notes: string[] = [];
+  for (const name of [
+    "server.json",
+    "server.json.tmp",
+    "pending_reset.json",
+    "reset_leftovers",
+    "device.sqlite.new",
+  ])
+    check(!existsSync(join(APP_DIR, name)), `${name} is still there`);
+  for (const folder of FOLDERS) {
+    const path = join(APP_DIR, folder);
+    if (!existsSync(path)) continue;
+    check(readdirSync(path).length === 0, `${folder} still holds files`);
+    notes.push(`${folder} is there again, empty`);
+  }
+  check(existsSync(DEVICE_DB), "the restarted app made no device.sqlite");
+  check(
+    deviceQuery("select * from kept_sign_in").length === 0,
+    "kept_sign_in has a row",
+  );
+  // Every byte of the new database, its log included.
+  for (const suffix of ["", "-wal"]) {
+    const file = `${DEVICE_DB}${suffix}`;
+    check(
+      !existsSync(file) || !readFileSync(file).includes(old),
+      `the old credential is in device.sqlite${suffix}`,
+    );
+  }
+  return notes.join(", ") || "nothing made anew";
+}
+
+// ---- Steps in the app
+
+/** From the first-run screen to the main screens, as a new device. */
+async function setUp(kind: "personal" | "household", name: string) {
+  await click("Get started");
+  // The link shows while servers are searched; with no search, the field does.
+  await waitFor("the server pane", async () => {
+    const link = await first(clickable("Type the address"));
+    if (link) await press(link);
+    return first(fieldXpath("Server address"));
+  });
+  await typeInto("Server address", `localhost:${HTTPS_PORT}`);
+  await click("Continue");
+  await waitText("Whose device is this?");
+  // A choice card is a label around a hidden radio button.
+  if (kind === "household")
+    await press(await element("//label[.//span[.='Household']]"));
+  await click("Continue");
+  const mails = () =>
+    readdirSync(MAIL_DIR).filter((file) => file.startsWith("mail-")).length;
+  const before = mails();
+  await typeInto("Email", EMAIL);
+  await click("Continue");
+  const code = await waitFor(
+    "the sign-in mail",
+    () =>
+      mails() > before &&
+      readFileSync(join(MAIL_DIR, `mail-${mails()}.txt`), "utf8").match(
+        /sign-in code: (\d{6})/,
+      )?.[1],
+    60,
+  );
+  await waitText("Enter your code");
+  await run("document.querySelector(\"input[aria-label='Code']\").focus()");
+  await wd("POST", session("/actions"), {
+    actions: [
+      {
+        type: "key",
+        id: "keyboard",
+        actions: code.split("").flatMap((key) => [
+          { type: "keyDown", value: key },
+          { type: "keyUp", value: key },
+        ]),
+      },
+    ],
+  });
+  await sleep(1000);
+  const next = await first(clickable("Continue"));
+  if (next) await press(next).catch(() => {});
+  await typeInto("Device name", name);
+  await click("Continue");
+  if (kind === "household") {
+    await waitText("Waiting for approval");
+    await approve(name);
+  }
+  await waitFor(
+    "the main screens",
+    async () => {
+      const notNow = await first(clickable("Not now"));
+      if (notNow) await press(notNow);
+      return first(clickable("Overview"));
+    },
+    60,
+  );
+  const pid = await appPid();
+  await waitFor("the app's connection", () => connected(pid));
+  check(revokedAt(name) === null, "the new device is already revoked");
+}
+
+async function openDanger() {
+  await run(
+    `window.dispatchEvent(new KeyboardEvent("keydown",
+       { key: ",", ctrlKey: true, bubbles: true }));`,
+  );
+  await click("Dangerous actions");
+  await waitText("These cannot be undone.");
+}
+
+const dangerButton = (title: string) =>
+  `//*[@role='group' and @aria-label='${title}']//button[contains(normalize-space(.),'${title}')]`;
+
+const isDead = (handle: string) =>
+  run<boolean>(
+    `const button = arguments[0];
+     return button.disabled || button.getAttribute("aria-disabled") === "true";`,
+    { [ELEMENT]: handle },
+  );
+
+async function setWord(word: string) {
+  const handle = await element(fieldXpath("Type it here"));
+  await run(
+    `const input = arguments[0];
+     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")
+       .set.call(input, "");
+     input.dispatchEvent(new Event("input", { bubbles: true }));`,
+    { [ELEMENT]: handle },
+  );
+  await press(handle);
+  await wd("POST", session(`/element/${handle}/value`), { text: word });
+}
+
+/** Open the action (unless it is open), type its word and give the button. */
+async function arm(title: string, word: string): Promise<string> {
+  if (!(await first(dangerButton(title)))) await click(title);
+  await setWord(word);
+  const button = await element(dangerButton(title));
+  await waitFor("the button to be live", async () => !(await isDead(button)));
+  return button;
+}
+
+/** Press, and wait for another app process to take this one's place. */
+async function pressAndRestart(button: string): Promise<string> {
+  const before = await appPid();
+  // The app may be gone before the driver has its answer.
+  await press(button).catch(() => {});
+  const after = await waitFor(
+    "the app to restart by itself",
+    () => {
+      const pids = appPids();
+      return pids.length === 1 && pids[0] !== before ? pids[0] : null;
+    },
+    60,
+  );
+  return `process ${before} -> ${after}`;
+}
+
+// ---- Clauses
+
+const clauses: string[] = [];
+let failed = 0;
+async function clause(name: string, body: () => Promise<string>) {
+  let line: string;
+  try {
+    line = `${name}: ok (${await body()})`;
+  } catch (error) {
+    failed += 1;
+    line = `${name}: failed (${String(error).replace(/\s+/g, " ").slice(0, 500)})`;
+    const file = `failed-${String(failed).padStart(2, "0")}`;
+    grab(file);
+    if (sessionId) {
+      await bodyText()
+        .then((text) => writeFileSync(join(EVIDENCE, `${file}.txt`), text))
+        .catch(() => {});
+    }
+  }
+  clauses.push(line);
+  console.log(`[clause] ${line}`);
+  writeFileSync(join(EVIDENCE, "drive-clauses.txt"), `${clauses.join("\n")}\n`);
+  // The next clause starts with a server that runs.
+  await startServer();
+}
+
+const stored = (key: string) =>
+  run<string | null>("return localStorage.getItem(arguments[0])", key);
+const store = (key: string, value: string) =>
+  run("localStorage.setItem(arguments[0], arguments[1])", key, value);
+
+let settingsPicture = "";
+let firstRunPicture = "";
+let failurePicture = "";
+
+async function main() {
+  // The reference: the first-run screen of an app on an empty data folder.
+  currentHome = join(APP_HOME, "..", "reference-home");
+  startDirect(currentHome);
+  await appPid();
+  reference = await painted("00-reference-first-run");
+  await killApps();
+  currentHome = APP_HOME;
+
+  let persists = false;
+  await clause("0. controls for the checks", async () => {
+    await openApp();
+    await setUp("personal", "reset-first");
+    await store("proof.control", "kept");
+    await openApp();
+    persists = (await stored("proof.control")) === "kept";
+    check(persists, "localStorage does not survive a driver restart");
+    await closeSession();
+    startDirect(APP_HOME);
+    const pid = await appPid();
+    await waitFor("the connection", () => connected(pid));
+    check(holdsDatabase(pid), "the open database is not seen in /proc");
+    await sleep(3000);
+    const score = likeness(await painted("00-control-main"), reference);
+    check(score < SAME_SCREEN_DB - 5, `main screens score ${score} dB`);
+    await killApps();
+    return `storage survives a restart; connection and open database are seen; main screens score ${score.toFixed(1)} dB against first run`;
+  });
+
+  let token = "";
+  await clause("1. reset with the server up", async () => {
+    await openApp();
+    await store("proof.before", "old");
+    plantSentinels();
+    const old = credential();
+    await openDanger();
+    settingsPicture = await screenshot("01-settings-section");
+    await click("Reset this app");
+    await setWord("Rest");
+    const dead = await element(dangerButton("Reset this app"));
+    check(await isDead(dead), "the button is live with a wrong word");
+    await screenshot("01-wrong-word");
+    const button = await arm("Reset this app", "Reset");
+    await screenshot("01-right-word");
+    const restarted = await pressAndRestart(button);
+    const seen = await showsFirstRun("01-restarted");
+    firstRunPicture = join(EVIDENCE, "01-restarted.png");
+    check(revokedAt("reset-first") !== null, "the server row is not revoked");
+    const notes = checkCleared(old);
+    token = readFileSync(join(APP_DIR, "page_storage_token"), "utf8");
+    return `wrong word dead, right word live; row revoked; ${restarted}; data cleared; ${notes}; ${seen}`;
+  });
+
+  await clause("2. page storage", async () => {
+    check(persists, "no proof that storage persists under the driver");
+    check(token, "no reset happened");
+    await openApp();
+    const before = await stored("proof.before");
+    check(before === null, `proof.before is still ${before}`);
+    const mark = await stored("heem.reset");
+    check(mark === token, `heem.reset is ${mark}, the token is ${token}`);
+    await store("proof.after", "new");
+    await openApp();
+    check((await stored("proof.after")) === "new", "the new key was cleared");
+    return "old key gone, heem.reset is the token, a later key survives a normal start";
+  });
+
+  await clause("3. set up again as new", async () => {
+    await openApp();
+    await setUp("personal", "reset-second");
+    const rows = serverRows(
+      "select device_name from devices where device_name in ('reset-first','reset-second')",
+    );
+    check(rows.length === 2, `${rows.length} rows`);
+    await screenshot("03-main-again");
+    return "a second device row, not revoked; main screens open, connected";
+  });
+
+  await clause("4. reset with the server stopped", async () => {
+    await openApp();
+    // A device that clause 3 did not leave signed in is set up here.
+    if (await first(clickable("Get started")))
+      await setUp("personal", "reset-offline");
+    await element(clickable("Overview"));
+    const name = serverRows(
+      "select device_name from devices where revoked_at is null and device_name like 'reset-%' order by registered_at desc",
+    )[0].device_name as string;
+    const old = credential();
+    plantSentinels();
+    await openDanger();
+    await stopServer();
+    const restarted = await pressAndRestart(
+      await arm("Reset this app", "Reset"),
+    );
+    const seen = await showsFirstRun("04-restarted");
+    const notes = checkCleared(old);
+    await startServer();
+    await sleep(15_000);
+    check(revokedAt(name) === null, "the server row is revoked");
+    return `${restarted}; data cleared; ${notes}; ${seen}; row of ${name} still not revoked 15 s after the server is back`;
+  });
+
+  await clause("5. server answers with an error (household)", async () => {
+    await openApp();
+    await setUp("household", "reset-household");
+    const old = credential();
+    const signIn = signInNow();
+    const pid = await appPid();
+    await openDanger();
+    await press(await arm("Sign out", "Sign out"));
+    await waitText(
+      "The server did not remove this device. Nothing was cleared.",
+      30,
+    );
+    await screenshot("05-sign-out-refused");
+    await sleep(3000);
+    check((await appPid()) === pid, "the app restarted");
+    check(signInNow() === signIn, "the sign-in or the token changed");
+    check(
+      !existsSync(join(APP_DIR, "pending_reset.json")),
+      "a marker is there",
+    );
+    check(revokedAt("reset-household") === null, "the row is revoked");
+    await click("Keep");
+    plantSentinels();
+    const restarted = await pressAndRestart(
+      await arm("Reset this app", "Reset"),
+    );
+    const seen = await showsFirstRun("05-restarted");
+    const notes = checkCleared(old);
+    check(revokedAt("reset-household") === null, "the row is revoked");
+    return `sign out: the line shows, nothing changed; reset: ${restarted}, cleared; ${notes}; ${seen}, row not revoked`;
+  });
+
+  // 7 before 6: the sign out that follows proves the device is still signed in.
+  let chosen = "";
+  let signOutReady = false;
+  await clause("7. sign out with the server stopped", async () => {
+    await openApp();
+    await setUp("personal", "reset-signout");
+    await closeSession();
+    // With the app stopped: the computer's own choices, by SQL.
+    for (const table of KEPT_TABLES) deviceQuery(`delete from ${table}`);
+    deviceQuery("insert into listening_setting values (1, 0, 5)");
+    deviceQuery(
+      "insert into push_to_talk_shortcuts values ('Control+Shift+F9', 5, 'Ctrl Shift F9')",
+    );
+    deviceQuery(
+      "insert into chosen_microphones values (1, 'proof-mic', 'Proof microphone', 5)",
+    );
+    await openApp();
+    const pid = await appPid();
+    await waitFor("the connection", () => connected(pid));
+    chosen = keptRows();
+    const signIn = signInNow();
+    plantSentinels();
+    await openDanger();
+    await stopServer();
+    await press(await arm("Sign out", "Sign out"));
+    await waitText("Home cannot be reached. Nothing was cleared.", 30);
+    await screenshot("07-sign-out-unreachable");
+    await sleep(3000);
+    check((await appPid()) === pid, "the app restarted");
+    check(signInNow() === signIn, "the sign-in or the token changed");
+    check(keptRows() === chosen, "the choices changed");
+    for (const folder of FOLDERS)
+      check(
+        existsSync(join(APP_DIR, folder, "proof-sentinel")),
+        `${folder} was cleared`,
+      );
+    check(
+      !existsSync(join(APP_DIR, "pending_reset.json")),
+      "a marker is there",
+    );
+    await startServer();
+    await waitFor("the app to connect again", () => connected(pid), 120);
+    await sleep(20_000);
+    check(revokedAt("reset-signout") === null, "the row is revoked");
+    signOutReady = true;
+    return "the line shows, same process, data and sign-in unchanged; server back: the app reconnects and 20 s later the row is not revoked";
+  });
+
+  await clause("6. sign out with the server up", async () => {
+    check(signOutReady, "clause 7 did not leave a signed-in device");
+    const old = credential();
+    const restarted = await pressAndRestart(await arm("Sign out", "Sign out"));
+    const seen = await showsFirstRun("06-restarted");
+    check(revokedAt("reset-signout") !== null, "the row is not revoked");
+    const notes = checkCleared(old);
+    const after = keptRows();
+    check(after === chosen, `choices were ${chosen}, are ${after}`);
+    return `row revoked; ${restarted}; cleared; ${notes}; ${seen}; the three tables keep their rows (put in by SQL with the app stopped)`;
+  });
+
+  await clause("8. the failure page", async () => {
+    await openApp();
+    await setUp("personal", "reset-failure");
+    await closeSession();
+    const old = credential();
+    const signIn = signInNow();
+    const marker = join(APP_DIR, "pending_reset.json");
+    const blocker = join(APP_DIR, "reset_leftovers");
+    writeFileSync(marker, '{"kind":"reset"}');
+    writeFileSync(blocker, "in the way");
+    const files = () =>
+      JSON.stringify(
+        readdirSync(APP_DIR)
+          .filter((name) => name.startsWith("device.sqlite"))
+          .map((name) => [name, statSync(join(APP_DIR, name)).mtimeMs]),
+      );
+    const before = files();
+    await openApp();
+    await waitText("This device could not be cleared");
+    failurePicture = await screenshot("08-failure-page");
+    const pid = await appPid();
+    for (let i = 0; i < 40; i++) {
+      check(!connected(pid), "the app connected to the server");
+      check(!holdsDatabase(pid), "the app opened the store");
+      await sleep(200);
+    }
+    check(files() === before, `the database files changed: ${files()}`);
+    check(signInNow() === signIn, "the sign-in changed");
+    check(existsSync(marker), "the marker is gone");
+    unlinkSync(blocker);
+    const restarted = await pressAndRestart(
+      await element(clickable("Try again")),
+    );
+    const seen = await showsFirstRun("08-restarted");
+    const notes = checkCleared(old);
+    return `page shows; for 8 s no connection and no open database, files unchanged; Try again: ${restarted}, cleared; ${notes}; ${seen}`;
+  });
+
+  await clause("9. the lock", async () => {
+    await closeSession();
+    startDirect(APP_HOME, true);
+    const holder = await appPid();
+    await waitFor("the first app's store", () => holdsDatabase(holder));
+    const started = Date.now();
+    const value = await wd<{ sessionId: string }>("POST", "/session", {
+      capabilities: {
+        alwaysMatch: {
+          browserName: "wry",
+          "tauri:options": { application: APP_BINARY },
+        },
+      },
+    });
+    sessionId = value.sessionId;
+    await waitText("Heem is still running", 30);
+    const seconds = (Date.now() - started) / 1000;
+    check(seconds >= 4, `the page came after only ${seconds} s`);
+    const second = appPids().filter((pid) => pid !== holder);
+    check(second.length === 1, `${second.length} second apps`);
+    check(!holdsDatabase(second[0]), "the second app opened the store");
+    check(holdsDatabase(holder), "the first app lost its store");
+    await screenshot("09-still-running");
+    return `second app (own run, first one on its own session bus) shows the page after ${seconds.toFixed(1)} s and has no database open`;
+  });
+}
+
+/** The three pictures side by side, each with its name. */
+function composite() {
+  const panels = [
+    [settingsPicture, "Settings: Dangerous actions", "iw:ih:0:0"],
+    [firstRunPicture, "First run after the reset", "960:640:0:0"],
+    [failurePicture, "The failure page", "iw:ih:0:0"],
+  ];
+  if (panels.some(([file]) => !file)) return;
+  const filters = panels.map(
+    ([, label, crop], i) =>
+      `[${i}]crop=${crop},scale=960:-2,pad=976:700:8:52:color=0x808080,` +
+      `drawtext=font=Sans:text='${label.replace(":", "\\:")}':x=(w-tw)/2:y=14:fontsize=26:fontcolor=white[p${i}]`,
+  );
+  const result = spawnSync("ffmpeg", [
+    ...["-loglevel", "error", "-y"],
+    ...panels.flatMap(([file]) => ["-i", file]),
+    "-filter_complex",
+    `${filters.join(";")};[p0][p1][p2]hstack=inputs=3`,
+    ...["-frames:v", "1", join(EVIDENCE, "desktop-real-app.png")],
+  ]);
+  if (result.status !== 0) console.error(`composite: ${result.stderr}`);
+}
+
+try {
+  await main();
+  composite();
+} catch (error) {
+  console.error(error);
+  writeFileSync(
+    join(EVIDENCE, "drive-clauses.txt"),
+    `${clauses.join("\n")}\nstopped: ${String(error).slice(0, 300)}\n`,
+  );
+  failed += 1;
+} finally {
+  await closeSession().catch(() => {});
+  currentHome = join(APP_HOME, "..", "reference-home");
+  await killApps().catch(() => {});
+}
+process.exit(failed ? 1 : 0);
