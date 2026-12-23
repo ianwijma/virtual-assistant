@@ -1,6 +1,6 @@
 //! The cards that are out on a device, waiting for a person to press a button.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use heem_core::ports::PortError;
@@ -40,13 +40,22 @@ pub trait OpenCardStore: Send + Sync {
     fn note_answered(&self, card_id: &CardId) -> Result<bool, PortError>;
 }
 
+/// How many cards are kept. An older one is forgotten.
+pub(super) const OPEN_LIMIT: usize = 1000;
+/// How many taken answers are kept. Far more than the cards, so that a card
+/// read back after it left memory is still answered.
+const ANSWERED_LIMIT: usize = 10 * OPEN_LIMIT;
+
 #[derive(Default)]
 struct Cards {
     open: HashMap<CardId, OpenCard>,
+    /// The ids in `open`, oldest first.
+    open_order: VecDeque<CardId>,
     answered: HashSet<CardId>,
+    answered_order: VecDeque<CardId>,
 }
 
-/// Open cards in memory: they are forgotten on restart.
+/// Open cards in memory: the newest ones, forgotten on restart.
 #[derive(Default)]
 pub struct InMemoryOpenCards {
     cards: Mutex<Cards>,
@@ -60,7 +69,17 @@ impl InMemoryOpenCards {
 
 impl OpenCardStore for InMemoryOpenCards {
     fn note_open(&self, card: OpenCard) -> Result<(), PortError> {
-        self.cards().open.insert(card.card_id.clone(), card);
+        let mut cards = self.cards();
+        let card_id = card.card_id.clone();
+        if cards.open.insert(card_id.clone(), card).is_none() {
+            cards.open_order.push_back(card_id);
+        }
+        while cards.open.len() > OPEN_LIMIT {
+            let Some(oldest) = cards.open_order.pop_front() else {
+                break;
+            };
+            cards.open.remove(&oldest);
+        }
         Ok(())
     }
 
@@ -79,7 +98,17 @@ impl OpenCardStore for InMemoryOpenCards {
     }
 
     fn note_answered(&self, card_id: &CardId) -> Result<bool, PortError> {
-        Ok(self.cards().answered.insert(card_id.clone()))
+        let mut cards = self.cards();
+        if !cards.answered.insert(card_id.clone()) {
+            return Ok(false);
+        }
+        cards.answered_order.push_back(card_id.clone());
+        if cards.answered_order.len() > ANSWERED_LIMIT
+            && let Some(oldest) = cards.answered_order.pop_front()
+        {
+            cards.answered.remove(&oldest);
+        }
+        Ok(true)
     }
 }
 

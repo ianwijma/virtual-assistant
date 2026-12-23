@@ -444,13 +444,10 @@ impl Conversations {
         caller.turn_read_outside = read_outside || self.conversation_is_marked(conversation)?;
         let tools = self.gateway.tools_for(&caller).await;
         // Tells the watcher that the turn is over, also when it is cancelled.
-        let watched = self
-            .tool_input_watcher
-            .get()
-            .map(|watcher| Watched {
-                watcher: watcher.clone(),
-                device: from.actor.device.clone(),
-            });
+        let watched = self.tool_input_watcher.get().map(|watcher| Watched {
+            watcher: watcher.clone(),
+            device: from.actor.device.clone(),
+        });
         // Set once a call asked for an approval: the next request has no tools, so
         // the assistant says that it asked, and the turn ends (decision 970).
         let mut tools_off = false;
@@ -540,11 +537,27 @@ impl Conversations {
                         running_call.state = CallState::Finished(outcome);
                     }
                 }
+                // A held call that reads from outside runs beside the other held
+                // calls, so they start as if it had already brought text in.
+                let held_reads = running
+                    .iter()
+                    .filter(|running_call| {
+                        matches!(running_call.state, CallState::Held)
+                            && self
+                                .gateway
+                                .result_comes_from_outside(&running_call.call.name)
+                    })
+                    .count();
                 for running_call in running.iter_mut() {
                     if matches!(running_call.state, CallState::Held) {
+                        let reads = self
+                            .gateway
+                            .result_comes_from_outside(&running_call.call.name);
+                        let mut held_caller = caller.clone();
+                        held_caller.turn_read_outside |= held_reads > usize::from(reads);
                         running_call.state = CallState::Started(start_call(
                             &self.gateway,
-                            &caller,
+                            &held_caller,
                             &running_call.call,
                         ));
                     }

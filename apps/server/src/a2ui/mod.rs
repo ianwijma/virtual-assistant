@@ -54,8 +54,7 @@ impl CardService {
     /// When the catalogue files built into the server cannot be read, which a
     /// test rules out.
     pub fn new(registry: Arc<Registry>, history: ConversationStore) -> Arc<Self> {
-        let catalogues =
-            Arc::new(Catalogues::load().expect("the built in catalogues can be read"));
+        let catalogues = Arc::new(Catalogues::load().expect("the built in catalogues can be read"));
         Arc::new(Self {
             open_cards: Arc::new(ConversationOpenCards::new(history, catalogues.clone())),
             catalogues,
@@ -73,11 +72,7 @@ impl CardService {
 
     /// The text for the model of a person's answer, when the card and the
     /// answer hold. It takes nothing yet: see [`Self::take_answer`].
-    pub fn answer(
-        &self,
-        actor: &Actor,
-        answer: &CardAnswer,
-    ) -> Result<String, CardAnswerOutcome> {
+    pub fn answer(&self, actor: &Actor, answer: &CardAnswer) -> Result<String, CardAnswerOutcome> {
         let card = self
             .open_cards
             .open_card(&answer.card_id, &answer.assistant, actor.person.as_ref())
@@ -99,11 +94,9 @@ impl CardService {
     /// How many messages the cards in the making on a device hold back: what
     /// has compiled while the model is still writing.
     pub fn messages_in_drafts(&self, device: &DeviceId) -> usize {
-        self.drafts()
-            .get(device)
-            .map_or(0, |of_device| {
-                of_device.values().map(CardDraft::held_messages).sum()
-            })
+        self.drafts().get(device).map_or(0, |of_device| {
+            of_device.values().map(CardDraft::held_messages).sum()
+        })
     }
 
     fn drafts(&self) -> MutexGuard<'_, Drafts> {
