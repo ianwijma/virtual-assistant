@@ -164,6 +164,12 @@ the owner.
     Message-ID, through a `mid:` link; when the handler is a browser, the
     message is opened in Gmail by a search on its Message-ID. When nothing can open it, one
     line says so. (from decision 2050) [email]
+11. How does a person tell a real approval in a chat from a card that an
+    assistant composed to look like one? Such a card approves nothing,
+    but it can mislead.
+    Suggested answer: the real one has a line outside and above the card,
+    a shield with "Heem asks for your approval", which no composed card
+    can have. (from the review of the build) [approvals], [a2ui]
 
 ## 1. Now
 
