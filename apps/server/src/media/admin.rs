@@ -216,7 +216,7 @@ impl MediaService {
             summary: summary.clone(),
             remote_user_id,
             connected_by_person_id: actor.person.as_ref().map(|person| person.0.clone()),
-            connected_at: jiff::Timestamp::now().to_string(),
+            connected_at: jiff::Timestamp::now().as_millisecond(),
         };
         // The row first, then the secret. When the secret cannot be kept, the
         // row goes again. What can be left is a row an admin sees and removes,
