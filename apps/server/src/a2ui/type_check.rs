@@ -4,6 +4,7 @@
 //! components from `root`, so that a value bound inside a list's template is
 //! read from each entry of the list.
 
+use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use a2ui_express::schema::{Catalog, SymbolKind};
@@ -169,12 +170,17 @@ impl<'a> Walk<'a> {
             entry,
         };
         let mut children = Vec::new();
-        check_component(self.catalogues, id, component, data, &mut children)?;
+        let room = DRAWN_LIMIT - self.read;
+        let bound = check_component(self.catalogues, id, component, data, room, &mut children)?;
+        self.read = self.read.saturating_add(bound);
+        if self.read > DRAWN_LIMIT {
+            return Err(too_many_drawn());
+        }
         address_check::check_component(component, data, &mut self.checked)?;
         if let Some(name) = component["action"]["event"]["name"].as_str() {
             self.checked.action_names.insert(name.to_string());
         }
-        let mut count = own;
+        let mut count = own.saturating_add(bound);
         for (child, template) in children {
             let below = match template {
                 None => self.draw(&child, entry)?,
@@ -238,8 +244,9 @@ fn check_component(
     id: &str,
     component: &Value,
     data: Data<'_>,
+    room: u64,
     children: &mut Vec<Child>,
-) -> Result<(), String> {
+) -> Result<u64, String> {
     let name = component["component"].as_str().unwrap_or_default();
     let set = catalogues.compiler.catalogs();
     let catalog = match component["@catalogId"].as_str() {
@@ -253,7 +260,12 @@ fn check_component(
     let Some((catalog, declared)) = found else {
         return Err(format!("Component '{name}' is not defined."));
     };
-    let checker = Checker { catalogues, data };
+    let checker = Checker {
+        catalogues,
+        data,
+        room,
+        bound: Cell::new(0),
+    };
     checker
         .check(
             component,
@@ -261,7 +273,25 @@ fn check_component(
             Document::Catalogue(catalog),
             children,
         )
-        .map_err(|mistake| format!("Component '{id}' ({name}): {mistake}"))
+        .map_err(|mistake| format!("Component '{id}' ({name}): {mistake}"))?;
+    Ok(checker.bound.get())
+}
+
+/// A value and the values inside it, counted no further than `limit`.
+fn size(value: &Value, limit: u64) -> u64 {
+    let mut counted = 1;
+    let held: Box<dyn Iterator<Item = &Value>> = match value {
+        Value::Array(list) => Box::new(list.iter()),
+        Value::Object(map) => Box::new(map.values()),
+        _ => return counted,
+    };
+    for entry in held {
+        if counted > limit {
+            break;
+        }
+        counted += size(entry, limit - counted.min(limit));
+    }
+    counted
 }
 
 /// The document a `#/...` reference points into.
@@ -304,6 +334,10 @@ pub(super) fn binding_path(value: &Value) -> Option<&str> {
 struct Checker<'a> {
     catalogues: &'a Catalogues,
     data: Data<'a>,
+    /// How much of the card's count is left for bound values.
+    room: u64,
+    /// The size of the bound values checked so far.
+    bound: Cell<u64>,
 }
 
 impl Checker<'_> {
@@ -518,6 +552,14 @@ impl Checker<'_> {
         let Some(first_value) = first_value else {
             return Ok(());
         };
+        // A short binding can name a long value, again for every draw: its
+        // size is counted before it is checked.
+        let left = self.room.saturating_sub(self.bound.get());
+        self.bound
+            .set(self.bound.get().saturating_add(size(first_value, left)));
+        if self.bound.get() > self.room {
+            return Err(too_many_drawn());
+        }
         if literal.peek().is_none()
             || literal.any(|branch| {
                 self.check(first_value, branch, document, &mut Vec::new())

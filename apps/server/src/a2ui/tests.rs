@@ -392,6 +392,19 @@ fn the_values_of_a_component_count_each_time_it_is_drawn() {
     assert!(mistake.message.contains("too many"), "{}", mistake.message);
 }
 
+#[test]
+fn a_bound_value_counts_by_its_size_for_every_draw() {
+    let catalogues = catalogues();
+    let rows = ["1"; 4000].join(",");
+    let big = ["b"; 5000].join(",");
+    let text = format!(
+        "root = List(_template($/rows, p))\np = ChoicePicker([], $/big)\nb = \"\"\n\
+         $/rows = [{rows}]\n$/big = [{big}]\n"
+    );
+    let mistake = whole(&catalogues, &text).expect_err("refused");
+    assert!(mistake.message.contains("too many"), "{}", mistake.message);
+}
+
 /// The gateway refuses a card that uses addresses in a marked turn, so what is
 /// marked here is what such a turn refuses.
 #[test]
