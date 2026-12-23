@@ -151,7 +151,7 @@ export function AnchoredMenu({
     }
     const measure = () => {
       const row = findRef.current?.() ?? null;
-      if (!row || !row.isConnected) return;
+      if (!row?.isConnected) return;
       const rect = row.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) return;
       setShown((now) =>

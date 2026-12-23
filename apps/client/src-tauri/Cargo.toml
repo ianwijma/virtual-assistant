@@ -50,6 +50,8 @@ heem-voice = { path = "../../../crates/voice", features = ["device-sound"] }
 hound = "3.5.1"
 mdns-sd = { version = "0.22.1", default-features = false }
 tauri-plugin-global-shortcut = "2.4.1"
+# Opens the page a card in Chat points at in the browser. MIT OR Apache-2.0.
+tauri-plugin-opener = "2.7.3"
 tauri-plugin-single-instance = "2.5.5"
 # The media relay's small HTTP server on 127.0.0.1. All four are already in the
 # build through reqwest and rustls; MIT, and subtle BSD-3-Clause.

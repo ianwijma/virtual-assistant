@@ -1034,7 +1034,8 @@ This is "A", the picture on top, on
   by 200, and Heem's own controls are not drawn over it.
 - **The player can hold several items in a row,** such as the tracks of an
   album. Previous and Next move between them. A video can have a next
-  one, like music. The media source gives the player its items.
+  one, like music. A YouTube video is the exception: one card holds one.
+  The media source gives the player its items.
 - **A touch or click on the left half of the picture goes back 10
   seconds, and on the right half forward 10 seconds.** A soft round mark
   with an arrow and "10 s" shows for a moment.
@@ -1052,9 +1053,9 @@ This is "A", the picture on top, on
   the player card in Chat.** It does not open the sheet there.
 - **The playing row is only for a self-hosted source,** since YouTube
   stops when the person leaves Chat.
-- Reading: the row appears when music plays, stays while it is paused so
-  that it can go on, and leaves when the last track has ended or the
-  player is closed.
+- **The row appears when music plays** and stays while it is paused, so
+  that it can go on. It leaves when the last track has ended, and 10
+  minutes after a pause. The card in Chat stays and can play again.
 
 ## The core components
 
@@ -1187,10 +1188,6 @@ dark, built from [components.css](examples/components.css).
   now: the Slow duration with the standard easing, no overshoot,
   shrinking back into its origin; only a fade with reduced motion. Drawn
   on [the sheet page](components/composed/sheet.html).
-- When is the small playing row outside Chat shown (decision 2057)?
-  Reading: the row appears when music plays, stays while it is paused so
-  that it can go on, and leaves when the last track has ended or the
-  player is closed.
 
 ### Work for the components thread
 

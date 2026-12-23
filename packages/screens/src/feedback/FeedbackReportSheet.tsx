@@ -1,5 +1,11 @@
 import type { Bridge, Envelope, ReportPreviewed } from "@heem/bridge";
-import { Button, FeedbackPreview, Sheet, SheetLayer } from "@heem/ui";
+import {
+  Button,
+  FeedbackPreview,
+  Sheet,
+  SheetLayer,
+  useCardHost,
+} from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 
 /** How long an answer is waited for, in milliseconds. */
@@ -87,7 +93,7 @@ export function FeedbackReportSheet({
   const [notice, setNotice] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
-  const [linkCopied, setLinkCopied] = useState(false);
+  const { openUrl } = useCardHost();
   // One change or send at a time, also between two presses of one frame.
   const working = useRef(false);
 
@@ -229,15 +235,12 @@ export function FeedbackReportSheet({
       }
     });
 
-  const copyLink = async () => {
-    if (!report?.issue_url) return;
-    try {
-      await navigator.clipboard.writeText(report.issue_url);
-      setLinkCopied(true);
-    } catch {
-      // The address stays on the sheet to be read.
-    }
-  };
+  // Only an https address the server gave is opened, and only for a press.
+  const issueUrl = report?.issue_url;
+  const openIssue =
+    openUrl && issueUrl?.startsWith("https://")
+      ? () => openUrl(issueUrl)
+      : undefined;
 
   return (
     <SheetLayer open={open} onDismiss={onClose}>
@@ -248,7 +251,6 @@ export function FeedbackReportSheet({
           busy={busy}
           sending={sending}
           notice={notice}
-          linkCopied={linkCopied}
           onRemove={(position) =>
             edit(() =>
               bridge.request("feedback.remove_attachment", {
@@ -265,7 +267,7 @@ export function FeedbackReportSheet({
           }
           onRestoreLogs={restoreLogs}
           onCreate={create}
-          onCopyLink={() => void copyLink()}
+          onOpenIssue={openIssue}
           onClose={onClose}
         />
       ) : (

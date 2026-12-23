@@ -39,14 +39,14 @@ export type FeedbackPreviewProps = {
   sending?: boolean;
   /** What to tell the admin, such as why the issue was not created. */
   notice?: string;
-  linkCopied?: boolean;
   onRemove: (position: number) => void;
   onRestore: (position: number) => void;
   onRemoveLogs: () => void;
   /** Put back every removed log line. */
   onRestoreLogs: () => void;
   onCreate: () => void;
-  onCopyLink: () => void;
+  /** Open the created issue. Left out: there is no button for it. */
+  onOpenIssue?: () => void;
   onClose: () => void;
 };
 
@@ -103,13 +103,12 @@ export function FeedbackPreview({
   busy,
   sending,
   notice,
-  linkCopied,
   onRemove,
   onRestore,
   onRemoveLogs,
   onRestoreLogs,
   onCreate,
-  onCopyLink,
+  onOpenIssue,
   onClose,
 }: FeedbackPreviewProps) {
   const [logsOpen, setLogsOpen] = useState(false);
@@ -207,9 +206,9 @@ export function FeedbackPreview({
                   <span className="[overflow-wrap:anywhere]">{issue_url}</span>
                 ) : null}
               </Line>
-              {issue_url ? (
-                <Button size="large" block onClick={onCopyLink}>
-                  {linkCopied ? "Copied" : "Copy link"}
+              {onOpenIssue ? (
+                <Button size="large" block onClick={onOpenIssue}>
+                  Open issue
                 </Button>
               ) : null}
             </>

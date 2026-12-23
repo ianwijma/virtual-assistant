@@ -3,13 +3,14 @@ import { expect, test } from "vitest";
 import {
   applyVoiceText,
   conversationEntries,
-  linesOf,
+  conversationOf,
 } from "./conversationLines";
 
 test("another assistant starts with an empty conversation", () => {
   const lines = applyVoiceText([], message({ append: "Hello" }));
-  expect(linesOf({ assistantId: "juno", lines }, "juno")).toEqual(lines);
-  expect(linesOf({ assistantId: "juno", lines }, "mira")).toEqual([]);
+  const kept = { assistantId: "juno", lines, cards: [] };
+  expect(conversationOf(kept, "juno").lines).toEqual(lines);
+  expect(conversationOf(kept, "mira").lines).toEqual([]);
 });
 
 function message(overrides: Partial<VoiceText>): VoiceText {

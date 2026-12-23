@@ -1,4 +1,4 @@
-import { EnvelopeSimple, House } from "@heem/assets/icons";
+import { Bug, EnvelopeSimple, House, Lightbulb } from "@heem/assets/icons";
 import type { Notification, Section } from "@heem/bridge";
 import {
   Character,
@@ -48,6 +48,20 @@ export type OverviewScreenProps = {
 
 /** The source name of a new email's notification. */
 const emailSource = "email";
+/** The source name of a report's notification. */
+const feedbackSource = "Feedback";
+
+/**
+ * The icon at the start of a row. The server's heading of a report's
+ * notification says which kind of report it is.
+ */
+function rowIcon(notification: Notification) {
+  if (notification.source_name === emailSource) return EnvelopeSimple;
+  if (notification.source_name === feedbackSource) {
+    return notification.title.startsWith("Suggestion ") ? Lightbulb : Bug;
+  }
+  return kindIcons[notification.kind];
+}
 
 const sectionNames: Record<Section, NotificationSectionName> = {
   needs_attention: "attention",
@@ -121,15 +135,7 @@ export function OverviewScreen({
           ((name) =>
             onMoveTo(notification.notification_id, sectionsByName[name]))
         }
-        leading={
-          <Icon
-            icon={
-              notification.source_name === emailSource
-                ? EnvelopeSimple
-                : kindIcons[notification.kind]
-            }
-          />
-        }
+        leading={<Icon icon={rowIcon(notification)} />}
         title={notification.title}
         description={
           snoozed && notification.snoozed_until !== undefined ? (

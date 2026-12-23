@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::envelope::Message;
-use crate::ids::PersonId;
+use crate::ids::{AssistantId, PersonId};
 use crate::notifications::NotificationId;
 
 /// How much of a new email its notification shows.
@@ -276,6 +276,52 @@ pub struct EmailEmail {
 
 impl Message for EmailEmail {
     const TYPE: &'static str = "email.email";
+}
+
+/// Device to server: have an assistant summarise an email. The answer is a
+/// normal turn with no line for the person. An email that is gone, or not the
+/// person's, gets `email.email` without one, and no turn.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailSummarise {
+    /// The assistant that is asked.
+    pub assistant: AssistantId,
+    /// The email.
+    pub email: EmailReference,
+}
+
+impl Message for EmailSummarise {
+    const TYPE: &'static str = "email.summarise";
+}
+
+/// What a person's words about an email are for: the button they pressed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum EmailWordsPurpose {
+    /// Reply: the words are what to say in reply to the email.
+    Reply,
+    /// Ask a question: the words ask about the email.
+    Question,
+}
+
+/// The email a person's words are about, and what the words are for.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct AboutEmail {
+    /// The email.
+    pub email: EmailReference,
+    /// The button that was pressed.
+    pub purpose: EmailWordsPurpose,
+}
+
+/// Server to device: too many turns wait, so the Summarise press or the words
+/// about this email were not taken.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailTurnBusy {
+    /// The email that was named.
+    pub email_reference: EmailReference,
+}
+
+impl Message for EmailTurnBusy {
+    const TYPE: &'static str = "email.turn_busy";
 }
 
 /// The household's model for background work: the summaries of new emails,
