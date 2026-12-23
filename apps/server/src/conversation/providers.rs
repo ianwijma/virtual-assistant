@@ -1,8 +1,11 @@
 //! The AI providers an assistant can name.
 
 use std::collections::HashMap;
+#[cfg(debug_assertions)]
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 
+use heem_ai::openrouter::OpenRouterProvider;
 use heem_core::ports::ai::AiProvider;
 
 use crate::vault::Vault;
@@ -25,18 +28,43 @@ pub const LISTED_PROVIDERS: [(&str, bool); 2] = [(OPENROUTER, true), (OLLAMA, fa
 #[cfg(debug_assertions)]
 const TEST_OPENROUTER_URL_VARIABLE: &str = "HEEM_TEST_OPENROUTER_URL";
 
-/// OpenRouter with this key.
-fn openrouter(api_key: String) -> heem_ai::openrouter::OpenRouterProvider {
-    use heem_ai::openrouter::OpenRouterProvider;
-
-    // Only this machine: the key and the conversation go to that address.
-    #[cfg(debug_assertions)]
-    if let Ok(address) = std::env::var(TEST_OPENROUTER_URL_VARIABLE)
-        && reqwest::Url::parse(&address).is_ok_and(|url| url.host_str() == Some("127.0.0.1"))
-    {
-        return OpenRouterProvider::with_base_url(api_key, address);
+/// The stand-in's address, when the variable is set. The key and the
+/// conversation go there, so only a loopback address is taken. The server does
+/// not start with another one.
+#[cfg(debug_assertions)]
+pub(crate) fn test_openrouter_address() -> Result<Option<String>, String> {
+    let Some(address) = std::env::var_os(TEST_OPENROUTER_URL_VARIABLE) else {
+        return Ok(None);
+    };
+    let loopback = |address: &str| {
+        reqwest::Url::parse(address).is_ok_and(|url| {
+            url.host_str()
+                .and_then(|host| host.trim_matches(['[', ']']).parse::<IpAddr>().ok())
+                .is_some_and(|ip| ip.is_loopback())
+        })
+    };
+    match address.to_str() {
+        Some(address) if loopback(address) => Ok(Some(address.to_owned())),
+        _ => Err(format!(
+            "{TEST_OPENROUTER_URL_VARIABLE} must be a loopback address, such as \
+             http://127.0.0.1:18434/api/v1/"
+        )),
     }
-    OpenRouterProvider::new(api_key)
+}
+
+/// OpenRouter with this key. `None`: the test setting cannot be used.
+fn openrouter(api_key: String) -> Option<OpenRouterProvider> {
+    #[cfg(debug_assertions)]
+    if let Some(address) = test_openrouter_address().ok()? {
+        // A redirect or a proxy would take the key off this machine.
+        let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
+            .build()
+            .ok()?;
+        return Some(OpenRouterProvider::with_base_url(api_key, address).with_http_client(client));
+    }
+    Some(OpenRouterProvider::new(api_key))
 }
 
 /// The AI providers, by the name an assistant's record gives. A provider that was
@@ -83,7 +111,7 @@ impl AiProviders {
         }
         if name == OPENROUTER {
             let key = self.vault.get(OPENROUTER_VAULT_SECRET_NAME)?;
-            return Some(Arc::new(openrouter(key)));
+            return Some(Arc::new(openrouter(key)?));
         }
         if name == OLLAMA {
             // No message stores another address yet.

@@ -14,10 +14,15 @@
 # --debug --no-bundle; APP_BINARY overrides its path). pactl is used when it is
 # there: the app then plays into a null sink and nothing is heard. Two tools
 # come from the environment, as for scripts/desktop-screens-proof.sh:
-#   TAURI_DRIVER     cargo binstall --root "$DIR" tauri-driver
-#   WEBKIT_WEBDRIVER apt-get download webkit2gtk-driver && dpkg -x webkit2gtk-driver*.deb "$DIR"
+#   TAURI_DRIVER     cargo binstall --root "$DIR" tauri-driver@2.2.0
+#                    ($DIR/bin/tauri-driver)
+#   WEBKIT_WEBDRIVER apt-get download webkit2gtk-driver=2.50.4-0ubuntu0.22.04.1
+#                    dpkg -x webkit2gtk-driver_*.deb "$DIR"
 #                    ($DIR/usr/bin/WebKitWebDriver)
+#                    It must be the version of the system's WebKitGTK.
 # NAVIDROME_STORAGE keeps the Navidrome image between runs (see its script).
+# The server has no setting for its address or for discovery: during a run it
+# listens on every interface and announces itself on the local network.
 # Ports, when taken: HTTPS_PORT, HTTP_PORT, MAIL_PORT, STUB_PORT, DRIVER_PORT,
 # NATIVE_DRIVER_PORT.
 set -euo pipefail
@@ -50,7 +55,7 @@ RUN="$(mktemp -d /tmp/heem-cards.XXXXXX)"
 EVIDENCE="${EVIDENCE:-$REPO/target/composed-cards-proof/${RUN##*.}}"
 LOG="$RUN/logs"
 DATA="$RUN/data"
-MUSIC="$RUN/music-server"
+MUSIC="" # the music server's own folder, once it runs
 ADMIN_FILE="$RUN/admin.json"
 REQUESTS="$EVIDENCE/model-requests.jsonl"
 PIDS=()
@@ -76,7 +81,7 @@ cleanup() {
   sleep 2
   for pid in "${PIDS[@]}"; do kill -9 -- "-$pid" 2>/dev/null; done
   for pid in $(run_processes); do kill -9 "$pid" 2>/dev/null; done
-  if [ -d "$MUSIC" ]; then
+  if [ -n "$MUSIC" ]; then
     "$REPO/scripts/throwaway-navidrome.sh" stop "$MUSIC" || status=1
   fi
   [ -n "$SINK_MODULE" ] && pactl unload-module "$SINK_MODULE"
@@ -109,7 +114,7 @@ wait_for() { # seconds, description, command...
   return 1
 }
 
-mkdir -p "$LOG" "$EVIDENCE" "$DATA" "$MUSIC" "$RUN/tmp" "$RUN/runtime" "$RUN/app-data" "$RUN/app-config" "$RUN/app-cache"
+mkdir -p "$LOG" "$EVIDENCE" "$DATA" "$RUN/tmp" "$RUN/runtime" "$RUN/app-data" "$RUN/app-config" "$RUN/app-cache"
 chmod 700 "$DATA" "$RUN/runtime"
 : >"$REQUESTS"
 # The voice models, when they are on this machine, so none are fetched.
@@ -121,7 +126,9 @@ say "building the server"
 flock /tmp/heem-build.lock cargo build -p heem-server
 
 say "starting the music server"
-"$REPO/scripts/throwaway-navidrome.sh" start "$MUSIC"
+# A failed start cleans up by itself; the last line it prints is its folder.
+"$REPO/scripts/throwaway-navidrome.sh" start >"$RUN/music-server.txt"
+MUSIC="$(tail -n 1 "$RUN/music-server.txt")"
 
 say "starting the mail sink, the stand-in for OpenRouter and the server"
 start mail-sink bun scripts/proof-mail-sink.ts "$MAIL_PORT" "$RUN/mail"
@@ -162,6 +169,6 @@ wait_for 20 "tauri-driver" bash -c "exec 3<>/dev/tcp/127.0.0.1/$DRIVER_PORT"
 status=0
 DRIVER_URL="http://127.0.0.1:$DRIVER_PORT" APP_BINARY="$APP_BINARY" EVIDENCE="$EVIDENCE" \
   MAIL_DIR="$RUN/mail" EMAIL="$EMAIL" DEVICE_NAME="$DEVICE_NAME" HTTPS_PORT="$HTTPS_PORT" \
-  ADMIN_FILE="$ADMIN_FILE" REQUESTS_FILE="$REQUESTS" MUSIC_FOLDER="$MUSIC" \
+  ADMIN_FILE="$ADMIN_FILE" MUSIC_FOLDER="$MUSIC" \
   bun scripts/composed-cards-drive.ts 2>&1 | tee "$LOG/drive.log" || status=$?
 exit "$status"

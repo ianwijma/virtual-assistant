@@ -2,13 +2,14 @@
 # A music server for one drive: Navidrome in a rootless podman container with
 # one track that ffmpeg makes, on 127.0.0.1 only, with a password of its own.
 #
-#   scripts/throwaway-navidrome.sh start <folder>   # an empty folder under /tmp
-#   scripts/throwaway-navidrome.sh stop <folder>    # also after a failed start
+#   scripts/throwaway-navidrome.sh start           # prints its folder, last line
+#   scripts/throwaway-navidrome.sh stop <folder>   # a folder `start` printed
 #
-# `start` leaves <folder>/address, <folder>/account and <folder>/password.
-# `stop` removes the container, the image and everything in <folder>.
+# `start` makes /tmp/heem-navidrome.XXXXXX and leaves address, account and
+# password in it. A failed start removes all of it again.
+# `stop` removes the container, the image and that folder.
 #
-# The image is downloaded into <folder>. NAVIDROME_STORAGE=<folder under /tmp>
+# The image is downloaded into the folder. NAVIDROME_STORAGE=<folder under /tmp>
 # keeps it somewhere else, so later runs do not download it again; `stop` then
 # leaves it there.
 # Needs: podman, ffmpeg, curl, md5sum. Nothing is installed.
@@ -18,33 +19,45 @@ set -euo pipefail
 IMAGE="docker.io/deluan/navidrome@sha256:3df0fca81d2b81d3ccff31ab654dff091f87925aaf88ff1724fc4a6baed2e04f"
 ACCOUNT="drive"
 TRACK_TITLE="Heem Proof Tone"
+PREFIX="/tmp/heem-navidrome."
 
-command="${1:-}"
-[ -n "${2:-}" ] && [ -d "$2" ] || { echo "usage: throwaway-navidrome.sh start|stop <folder>" >&2; exit 2; }
-folder="$(cd "$2" && pwd)"
-storage="${NAVIDROME_STORAGE:-$folder/storage}"
-# Podman ties a storage folder to one run folder, so a kept one has its own.
-runroot="${NAVIDROME_STORAGE:+$NAVIDROME_STORAGE.run}"
-runroot="${runroot:-$folder/run}"
-# The run's own name, so two runs never stop each other's server.
-name="heem-proof-navidrome-$(printf '%s' "$folder" | md5sum | cut -c1-12)"
-engine=(podman --root "$storage" --runroot "$runroot")
+usage() {
+  echo "usage: throwaway-navidrome.sh start | stop <folder>" >&2
+  exit 2
+}
+
+# The names that follow from the folder: the container is this script's own.
+use_folder() {
+  folder="$1"
+  storage="${NAVIDROME_STORAGE:-$folder/storage}"
+  # Podman ties a storage folder to one run folder, so a kept one has its own.
+  runroot="${NAVIDROME_STORAGE:+$NAVIDROME_STORAGE.run}"
+  runroot="${runroot:-$folder/run}"
+  name="heem-proof-navidrome-${folder#"$PREFIX"}"
+  engine=(podman --root "$storage" --runroot "$runroot")
+}
 
 stop() {
-  # Not silenced: a container left running must be seen. `rm` of podman 3 has
-  # no timeout, so `stop` comes first.
+  # A container that cannot be removed keeps its folder, so it can still be
+  # found. `rm` of podman 3 has no timeout, so `stop` comes first.
   if [ -d "$storage" ]; then
-    "${engine[@]}" stop -i -t 2 "$name" >/dev/null
-    "${engine[@]}" rm -f -i "$name" >/dev/null
+    if ! { "${engine[@]}" stop -i -t 2 "$name" && "${engine[@]}" rm -f -i "$name"; } >/dev/null; then
+      echo "the container $name may still run; kept $folder" >&2
+      return 1
+    fi
   fi
   # The image's files belong to sub-users: only `unshare` can remove them.
-  local own=("$folder/run" "$folder/music" "$folder/address" "$folder/account" "$folder/password")
-  [ -n "${NAVIDROME_STORAGE:-}" ] || own+=("$storage")
-  podman unshare rm -rf "${own[@]}"
+  podman unshare rm -rf "$folder"
 }
 
 start() {
   command -v podman >/dev/null || { echo "throwaway-navidrome.sh needs podman" >&2; exit 1; }
+  local made
+  made="$(mktemp -d "${PREFIX}XXXXXX")"
+  use_folder "$made"
+  # Before anything is started.
+  trap stop EXIT
+  trap 'exit 130' INT TERM
   mkdir -p "$folder/music" "$storage"
   ffmpeg -loglevel error -y -f lavfi -i "sine=frequency=440:duration=90" -af volume=0.2 \
     -metadata "title=$TRACK_TITLE" -metadata artist="Proof" -metadata album="Proof" \
@@ -69,7 +82,9 @@ start() {
   token="$(printf '%s%s' "$password" "$salt" | md5sum | cut -d' ' -f1)"
   search="$address/rest/search3?u=$ACCOUNT&t=$token&s=$salt&v=1.16.1&c=heem-proof&f=json&query=Proof"
   wait_for "the track to be scanned" track_is_found
+  trap - EXIT INT TERM
   echo "Navidrome with '$TRACK_TITLE' at $address"
+  echo "$folder"
 }
 
 track_is_found() { curl -fsS "$search" | grep -qF "\"$TRACK_TITLE\""; }
@@ -86,8 +101,17 @@ wait_for() { # description, command...
   return 1
 }
 
-case "$command" in
-  start) start ;;
-  stop) stop ;;
-  *) echo "usage: throwaway-navidrome.sh start|stop <folder>" >&2; exit 2 ;;
+case "${1:-}" in
+  start)
+    [ "$#" -eq 1 ] || usage
+    start
+    ;;
+  stop)
+    # Only a folder `start` made: its name, its owner, no link.
+    [[ "${2:-}" =~ ^/tmp/heem-navidrome\.[A-Za-z0-9]{6}$ ]] &&
+      [ -d "$2" ] && [ ! -L "$2" ] && [ -O "$2" ] || usage
+    use_folder "$2"
+    stop
+    ;;
+  *) usage ;;
 esac

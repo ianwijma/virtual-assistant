@@ -6,15 +6,17 @@
 // The clauses, in order:
 //   1. a person signs in in the real desktop app,
 //   2. the admin connects the music source, and its track streams,
-//   3. a line typed in Chat gets its reply, with a picture,
+//   3. a line typed in Chat brings a card, with a picture,
 //   4. from a second device that says it draws cards: the card is composed,
 //      sent and answered, and the values come back to the model,
 //   5. from that device: a player card is made from what `media.find` found.
 // The cards are not drawn yet, so the app's part stops after 3. The places for
 // the next steps are marked with NEXT.
 //
-// Each clause passes or fails on its own, and a failed one does not stop the
-// run. The result is written to EVIDENCE/drive-clauses.txt.
+// Each clause passes, fails or is pending on its own, and a failed one does not
+// stop the run. It passes only when the thing it names was seen; steps 3 and 5
+// are pending until the cards are built. The result is written to
+// EVIDENCE/drive-clauses.txt.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -32,7 +34,6 @@ const EMAIL = env("EMAIL");
 const DEVICE_NAME = env("DEVICE_NAME");
 const HTTPS_PORT = env("HTTPS_PORT");
 const ADMIN_FILE = env("ADMIN_FILE");
-const REQUESTS_FILE = env("REQUESTS_FILE");
 const MUSIC_FOLDER = env("MUSIC_FOLDER");
 const ASSISTANT = "Heem";
 
@@ -249,21 +250,30 @@ async function connectDevice(capabilities: Body) {
     },
     "session.welcome",
   );
-  return { send, take, ask, line, close: () => socket.close() };
+  /** A message of this type that has arrived already. */
+  const arrived = (type: string) =>
+    inbox.find((message) => message.type === type);
+  return { send, take, arrived, ask, line, close: () => socket.close() };
 }
 
 // ---- Clauses
 
 const clauses: string[] = [];
 let failed = 0;
+/** What a step returns when the thing it names cannot be seen yet. */
+type Pending = { pending: string };
 async function clause(
   name: string,
-  body: () => Promise<string>,
+  body: () => Promise<string | Pending>,
   shot?: string,
 ) {
   let line: string;
   try {
-    line = `${name}: ok (${await body()})`;
+    const seen = await body();
+    line =
+      typeof seen === "string"
+        ? `${name}: ok (${seen})`
+        : `${name}: pending (${seen.pending})`;
   } catch (error) {
     failed += 1;
     line = `${name}: failed (${String(error).replace(/\s+/g, " ").slice(0, 300)})`;
@@ -449,13 +459,15 @@ async function playerCard() {
     const assistant = await assistantId(device);
     device.send("voice.typed", { assistant, text: MUSIC_LINE });
     const words = await device.line();
-    const made = readFileSync(REQUESTS_FILE, "utf8").includes(
-      "root = MediaPlayer(",
-    );
-    if (!made) throw new Error(`no player card was made: ${words}`);
+    // A card is sent before the words.
+    const card = device.arrived("a2ui.card");
+    if (JSON.stringify(card?.body ?? {}).includes("MediaPlayer"))
+      return `card ${String(card?.body.card_id)}`;
     // Until `MediaPlayer` is in the catalogue the server refuses it, and the
-    // stand-in says so. NEXT (PR 9): expect `a2ui.card` here.
-    return `the model was answered: ${words.slice(0, 160)}`;
+    // stand-in says so. NEXT (PR 9): take this branch out.
+    if (words.includes("Component 'MediaPlayer' is not defined"))
+      return { pending: "MediaPlayer is not in the catalogue yet" };
+    throw new Error(`no player card came: ${words}`);
   } finally {
     device.close();
   }
@@ -483,13 +495,13 @@ async function main() {
   );
   await clause("the music source is connected", connectMusic);
   await clause(
-    "a line typed in Chat gets its reply",
+    "the card is drawn in Chat",
     async () => {
       await click("Chat");
       await typeInto(`Message ${ASSISTANT}`, `${CARD_LINE}${ENTER}`);
       // Without `a2ui_catalog` the app is not offered cards.
-      // NEXT (PR 7): expect only "Here is the card.".
-      return waitFor(
+      // NEXT (PR 7): wait for the card itself and pass on seeing it.
+      const reply = await waitFor(
         "the reply",
         async () => {
           const text = await bodyText();
@@ -500,6 +512,7 @@ async function main() {
         },
         60,
       );
+      return { pending: `no card is looked for yet; the reply: ${reply}` };
     },
     "02-chat",
   );
