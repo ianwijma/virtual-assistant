@@ -228,6 +228,11 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         spawn_approval_reminder_ticks(state.clone()),
         spawn_clipboard_expiry(state.clone()),
         speech_reloads,
+        // Models that are in place without a row, from an earlier build or by hand.
+        tokio::spawn({
+            let models = state.models.clone();
+            async move { models.adopt_unrecorded().await }
+        }),
     ];
     complete_owed_approval_follow_ups(&state).await;
     let tasks = vec![

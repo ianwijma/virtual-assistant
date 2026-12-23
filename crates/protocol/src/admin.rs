@@ -12,6 +12,7 @@ use ts_rs::TS;
 
 use crate::audio::AudioFrame;
 use crate::envelope::Message;
+use crate::feedback::FeedbackKind;
 use crate::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use crate::people::Role;
 use crate::rooms::RoomId;
@@ -289,16 +290,6 @@ pub struct ListedProvider {
     pub needs_key: bool,
     /// Where the provider stands.
     pub state: ProviderState,
-}
-
-/// What kind of report a person filed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-pub enum FeedbackKind {
-    /// Something does not work.
-    BugReport,
-    /// Something that could be better.
-    Suggestion,
 }
 
 /// Where a report is in its life.

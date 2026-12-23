@@ -58,6 +58,8 @@ pub struct CatalogueModel {
     pub installed_path: String,
     /// For a voice: the `speech_voice` value (the Piper file stem).
     pub voice_id: Option<String>,
+    /// For a voice: the name people see.
+    pub voice_name: Option<String>,
     pub download_files: Vec<DownloadFile>,
 }
 
@@ -123,6 +125,12 @@ mod tests {
             assert_eq!(
                 model.model_kind == ModelKind::Voice,
                 model.voice_id.is_some(),
+                "{}",
+                model.model_key
+            );
+            assert_eq!(
+                model.voice_id.is_some(),
+                model.voice_name.is_some(),
                 "{}",
                 model.model_key
             );

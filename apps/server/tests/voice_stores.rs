@@ -83,7 +83,15 @@ async fn an_enrolled_voice_is_known_after_a_restart() {
     let kept = server
         .state
         .voice_store
-        .save_enrolment(&person, attempt, Vec::new(), voiceprint.clone())
+        .save_enrolment(
+            &person,
+            attempt,
+            None,
+            Vec::new(),
+            voiceprint.clone(),
+            Timestamp(1),
+            false,
+        )
         .unwrap();
     assert!(kept);
     server.shutdown().await;

@@ -46,6 +46,8 @@ uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
 # Not a member of the root workspace, so the version is given here.
 arboard = { version = "3.7.0", default-features = false, features = ["image-data"] }
 heem-voice = { path = "../../../crates/voice", features = ["device-sound"] }
+# Decodes the app's own sounds. Not a member of the root workspace, so the version is given here.
+hound = "3.5.1"
 mdns-sd = { version = "0.22.1", default-features = false }
 tauri-plugin-global-shortcut = "2.4.1"
 tauri-plugin-single-instance = "2.5.5"
@@ -56,6 +58,8 @@ tauri-plugin-single-instance = "2.5.5"
 arboard = { version = "3.7.0", default-features = false, features = ["image-data", "wayland-data-control"] }
 ashpd = { version = "0.14.3", default-features = false, features = ["global_shortcuts", "tokio"] }
 dbus = "0.9.12"
+# Finds an application's icon by the freedesktop icon theme rules; MIT.
+freedesktop-icons = "0.4.0"
 # The launcher window's startup id, so a Wayland desktop lets it take focus on a key
 # press. Already tauri's dependency (same version); MIT.
 gtk = "0.19.0"

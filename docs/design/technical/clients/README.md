@@ -101,8 +101,8 @@ is stored, is in [settings](../server/settings.md).
   not measure the speed of the device. On a slow device it is switched
   on by hand.
 - **Sounds and vibration:** switched on per device. The sounds of a
-  conversation start off, every other sound starts on, and vibration in
-  a conversation starts off.
+  conversation start off, every other sound starts on, and vibration
+  starts off. See [motion](../../visual/motion.md#sound-and-vibration).
 - **Accent:** also per household and per person. See
   [settings](../server/settings.md).
 

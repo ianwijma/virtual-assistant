@@ -1,5 +1,9 @@
-import type { Notification, NotificationId } from "@heem/bridge";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import type {
+  Notification,
+  NotificationDelivered,
+  NotificationId,
+} from "@heem/bridge";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createCardShelf } from "./cardShelf";
 import type { NotificationFeed } from "./feed";
 import { createNotificationHistory } from "./history";
@@ -19,14 +23,19 @@ export type NotificationCards = {
 /** Feed -> shelf and history -> React state. */
 export function useNotificationCards(
   feed: NotificationFeed,
+  /** Called once for each delivery shown for the first time (never for a change or a resend). */
+  onNewDelivery?: (arrival: NotificationDelivered["arrival"]) => void,
 ): NotificationCards {
+  // The latest handler, without resubscribing the feed when it changes.
+  const newDelivery = useRef(onNewDelivery);
+  newDelivery.current = onNewDelivery;
   const [shelf] = useState(createCardShelf);
   const [history] = useState(createNotificationHistory);
   const [shown] = useState(() => createShownDeliveries());
 
   useEffect(() => {
     const stops = [
-      feed.onDelivered(({ notification, delivery_id }) => {
+      feed.onDelivered(({ notification, delivery_id, arrival }) => {
         // The server sends a delivery again until the device confirms it: a
         // delivery already shown, also before a restart, is no new card,
         // only its latest state.
@@ -37,6 +46,7 @@ export function useNotificationCards(
         }
         history.add(notification);
         shelf.add(notification);
+        newDelivery.current?.(arrival);
       }),
       feed.onChanged(({ notification }) => {
         history.update(notification);

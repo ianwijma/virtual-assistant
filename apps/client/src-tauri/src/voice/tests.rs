@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use futures::StreamExt;
 use heem_bridge::native_network::PinnedNetwork;
-use heem_bridge::relay::{RelayCore, SessionId, connection_url};
+use heem_bridge::relay::{RelayCore, SessionEvent, SessionId, connection_url};
 use heem_core::fakes::{FakeSpeakerMatcher, FakeTextToSpeech, ScriptedAiProvider};
 use heem_core::ports::ai::{AiEvent, StopReason};
 use heem_core::ports::sound::{PlaybackPosition, SoundIn, SoundOut};
@@ -23,6 +23,7 @@ use heem_protocol::Envelope;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::devices::{ApproveDevice, DeviceDone, WaitingDevices};
 use heem_protocol::ids::{AssistantId, DeviceId};
+use heem_protocol::push_to_talk::{PushToTalk, PushToTalkChange};
 use heem_protocol::session::{Capabilities, Welcome};
 use heem_protocol::setup::SetupSaved;
 use heem_protocol::signin::{Granted, WaitingForApproval};
@@ -70,6 +71,8 @@ fn speech_like_noise(seed: u32, samples: usize, amplitude: f32) -> Vec<i16> {
 struct LoudnessStt {
     /// The text of every turn that ended, in order, over all streams.
     heard: Arc<Mutex<Vec<String>>>,
+    /// What a turn of request loudness says.
+    request_words: &'static str,
 }
 
 /// The loudness of what the person says: a request and a stop.
@@ -79,11 +82,11 @@ const STOP_AMPLITUDE: f32 = 12000.0;
 /// The text of a turn by its loudest sample. The bands are far apart so the
 /// echo canceller's change of loudness does not move a turn into another
 /// band. Anything quieter than a request is the echo of the speaker.
-fn words_for_peak(peak: i32) -> &'static str {
+fn words_for_peak(peak: i32, request_words: &'static str) -> &'static str {
     if peak > 9000 {
         "stop"
     } else if peak > 4000 {
-        ANSWER
+        request_words
     } else {
         "echo"
     }
@@ -97,6 +100,23 @@ struct Hearing {
     quiet_frames: usize,
     queued: VecDeque<SttEvent>,
     heard: Arc<Mutex<Vec<String>>>,
+    request_words: &'static str,
+    /// The audio has ended: the turn then ended with it.
+    audio_ended: bool,
+}
+
+impl Hearing {
+    /// A turn of speech ends: its words are noted and given.
+    fn end_turn(&mut self) {
+        let text = words_for_peak(self.peak, self.request_words);
+        self.heard.lock().unwrap().push(text.to_string());
+        self.queued.push_back(SttEvent::EndOfTurn {
+            text: text.to_string(),
+        });
+        self.peak = 0;
+        self.loud_frames = 0;
+        self.quiet_frames = 0;
+    }
 }
 
 #[async_trait::async_trait]
@@ -113,6 +133,8 @@ impl SpeechToText for LoudnessStt {
             quiet_frames: 0,
             queued: VecDeque::new(),
             heard: self.heard.clone(),
+            request_words: self.request_words,
+            audio_ended: false,
         };
         Ok(boxed(futures::stream::unfold(
             hearing,
@@ -121,7 +143,18 @@ impl SpeechToText for LoudnessStt {
                     if let Some(event) = hearing.queued.pop_front() {
                         return Some((event, hearing));
                     }
-                    let frame = hearing.audio.next().await?;
+                    if hearing.audio_ended {
+                        return None;
+                    }
+                    let Some(frame) = hearing.audio.next().await else {
+                        // As the real recognisers do: the end of the audio
+                        // ends the turn that is on.
+                        hearing.audio_ended = true;
+                        if hearing.loud_frames >= 3 {
+                            hearing.end_turn();
+                        }
+                        continue;
+                    };
                     let loud = frame.samples.iter().any(|s| s.unsigned_abs() > 500);
                     if loud {
                         hearing.loud_frames += 1;
@@ -134,14 +167,7 @@ impl SpeechToText for LoudnessStt {
                     } else if hearing.loud_frames >= 3 {
                         hearing.quiet_frames += 1;
                         if hearing.quiet_frames == 4 {
-                            let text = words_for_peak(hearing.peak);
-                            hearing.heard.lock().unwrap().push(text.to_string());
-                            hearing.queued.push_back(SttEvent::EndOfTurn {
-                                text: text.to_string(),
-                            });
-                            hearing.peak = 0;
-                            hearing.loud_frames = 0;
-                            hearing.quiet_frames = 0;
+                            hearing.end_turn();
                         }
                     }
                 }
@@ -211,6 +237,20 @@ pub(crate) struct RoomState {
     played_at_stop: Vec<u64>,
     /// How often the microphone was opened.
     pub(crate) opens: usize,
+    /// Microphone streams that are open now. The speaker runs on the
+    /// microphone's tick while one is; with none, it has a tick of its own.
+    mics_open: usize,
+    /// Whether the speaker's own tick runs.
+    speaker_ticking: bool,
+}
+
+/// Counts a microphone stream as open until it is dropped.
+struct OpenMicrophone(Arc<Mutex<RoomState>>);
+
+impl Drop for OpenMicrophone {
+    fn drop(&mut self) {
+        self.0.lock().unwrap().mics_open -= 1;
+    }
 }
 
 /// The room: a speaker that plays in real time, and a microphone that hears
@@ -259,10 +299,9 @@ impl Room {
     }
 }
 
-/// One 20 ms of the room: the speaker plays, the microphone hears the person
-/// and the echo of what the speaker played 40 ms ago.
-fn room_tick(room: &Mutex<RoomState>) -> AudioFrame {
-    let mut state = room.lock().unwrap();
+/// One 20 ms of the speaker: it plays what is queued. Gives the echo of what
+/// it played 40 ms ago.
+fn speaker_tick(state: &mut RoomState) -> Vec<i16> {
     let take = state.to_play.len().min(FRAME_SAMPLES);
     let mut played: Vec<i16> = state.to_play.drain(..take).collect();
     state.played_since_stop += take as u64;
@@ -273,11 +312,18 @@ fn room_tick(room: &Mutex<RoomState>) -> AudioFrame {
     while state.recent.len() > 3 {
         state.recent.pop_front();
     }
-    let echo = if state.recent.len() == 3 {
+    if state.recent.len() == 3 {
         state.recent[0].clone()
     } else {
         vec![0; FRAME_SAMPLES]
-    };
+    }
+}
+
+/// One 20 ms of the room: the speaker plays, the microphone hears the person
+/// and the echo of what the speaker played 40 ms ago.
+fn room_tick(room: &Mutex<RoomState>) -> AudioFrame {
+    let mut state = room.lock().unwrap();
+    let echo = speaker_tick(&mut state);
     let heard = state.person.len().min(FRAME_SAMPLES);
     let mut person: Vec<i16> = state.person.drain(..heard).collect();
     person.resize(FRAME_SAMPLES, 0);
@@ -292,15 +338,20 @@ fn room_tick(room: &Mutex<RoomState>) -> AudioFrame {
 #[async_trait::async_trait]
 impl SoundIn for Room {
     async fn open(&self) -> Result<Stream<'static, AudioFrame>, PortError> {
-        self.state().opens += 1;
+        {
+            let mut state = self.state();
+            state.opens += 1;
+            state.mics_open += 1;
+        }
+        let open = OpenMicrophone(self.state.clone());
         let mut interval = tokio::time::interval(Duration::from_millis(20));
         interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
         Ok(boxed(futures::stream::unfold(
-            (interval, self.state.clone()),
-            |(mut interval, state)| async move {
+            (interval, self.state.clone(), open),
+            |(mut interval, state, open)| async move {
                 interval.tick().await;
                 let frame = room_tick(&state);
-                Some((frame, (interval, state)))
+                Some((frame, (interval, state, open)))
             },
         )))
     }
@@ -312,6 +363,27 @@ impl SoundOut for Room {
         let mut state = self.state();
         for frame in frames {
             state.to_play.extend(frame.samples);
+        }
+        // A speaker plays on with the microphone closed: it has a tick of its
+        // own while nothing else runs it.
+        if !state.speaker_ticking {
+            state.speaker_ticking = true;
+            let room = self.state.clone();
+            tokio::spawn(async move {
+                let mut interval = tokio::time::interval(Duration::from_millis(20));
+                interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
+                loop {
+                    interval.tick().await;
+                    let mut state = room.lock().unwrap();
+                    if state.to_play.is_empty() {
+                        state.speaker_ticking = false;
+                        return;
+                    }
+                    if state.mics_open == 0 {
+                        speaker_tick(&mut state);
+                    }
+                }
+            });
         }
         Ok(())
     }
@@ -351,9 +423,16 @@ pub(crate) struct RecordingLink {
     played: Mutex<Vec<Report>>,
     /// Binary messages sent to the server.
     pub(crate) binaries: AtomicUsize,
+    /// The push-to-talk changes sent to the server, in order.
+    push_to_talk: Mutex<Vec<PushToTalkChange>>,
 }
 
 impl RecordingLink {
+    /// The push-to-talk changes sent to the server so far.
+    pub(crate) fn push_to_talk_changes(&self) -> Vec<PushToTalkChange> {
+        self.push_to_talk.lock().unwrap().clone()
+    }
+
     /// The reports that said the speech was stopped.
     pub(crate) fn stop_reports(&self) -> Vec<(Played, usize)> {
         self.played
@@ -379,6 +458,13 @@ impl VoiceLink for RecordingLink {
             stops_before: self.room.stops(),
         });
         self.relay.send_message_in(session, &played).await
+    }
+
+    async fn send_push_to_talk(&self, session: SessionId, change: PushToTalkChange) -> bool {
+        self.push_to_talk.lock().unwrap().push(change);
+        self.relay
+            .send_message_in(session, &PushToTalk { change })
+            .await
     }
 }
 
@@ -639,6 +725,15 @@ impl Desk {
     /// The scripted server of most tests: "Hey Jeff", a long answer and a
     /// short one, a recogniser that hears by loudness.
     pub(crate) fn standard_script(hold_after_first: Option<Duration>) -> Script {
+        Self::standard_script_saying(hold_after_first, ANSWER)
+    }
+
+    /// The standard script, but a turn of request loudness says `request_words`
+    /// (words without the wake phrase, for a held push-to-talk key).
+    pub(crate) fn standard_script_saying(
+        hold_after_first: Option<Duration>,
+        request_words: &'static str,
+    ) -> Script {
         let heard = Arc::new(Mutex::new(Vec::new()));
         let text = |piece: &str| AiEvent::Text(piece.to_string());
         let answer = |pieces: &[&str]| {
@@ -662,6 +757,7 @@ impl Desk {
             engines: VoiceEngines {
                 speech_to_text: Arc::new(LoudnessStt {
                     heard: heard.clone(),
+                    request_words,
                 }),
                 text_to_speech: Arc::new(NoisySpeech {
                     speech: FakeTextToSpeech::new(),
@@ -739,6 +835,7 @@ impl Desk {
             room: room.clone(),
             played: Mutex::new(Vec::new()),
             binaries: AtomicUsize::new(0),
+            push_to_talk: Mutex::new(Vec::new()),
         });
         tokio::spawn(voice.run(link.clone()));
         Self {
@@ -846,6 +943,7 @@ impl Desk {
             room: room.clone(),
             played: Mutex::new(Vec::new()),
             binaries: AtomicUsize::new(0),
+            push_to_talk: Mutex::new(Vec::new()),
         });
         // What the app hands its pages: each report of how much was heard.
         let voice = voice.with_heard_watcher({
@@ -969,6 +1067,9 @@ pub(crate) async fn wait_for(limit: Duration, done: impl Fn() -> bool) -> bool {
 }
 
 const ANSWER: &str = "Hey Jeff, what time is it";
+
+/// The same request said with a held push-to-talk key: no wake phrase.
+pub(crate) const HELD_WORDS: &str = "what time is it";
 
 /// Samples in one second of sound.
 pub(crate) const ONE_SECOND: u64 = 16_000;
@@ -1228,6 +1329,16 @@ pub(crate) struct RealModels {
 /// The Piper voice of the models folder that the joined voice path speaks
 /// with. The server's own default voice (`amy`) is not in the models folder.
 pub(crate) const JOINED_PIPER_VOICE: &str = "en_US-ljspeech-medium";
+
+impl Script {
+    /// The same script on another wake phrase.
+    pub(crate) fn with_wake_phrase(self, wake_phrase: &str) -> Self {
+        Self {
+            wake_phrase: wake_phrase.to_string(),
+            ..self
+        }
+    }
+}
 
 impl RealModels {
     pub(crate) fn load() -> Self {
@@ -1512,4 +1623,107 @@ async fn recorded_speech_wakes_it_the_echo_does_not_and_stop_interrupts() {
         desk.states()
     );
     desk.server.shutdown().await;
+}
+
+/// What a push-to-talk wire test saw go out.
+#[derive(Clone, Debug, PartialEq)]
+enum Sent {
+    Frame,
+    PushToTalk(PushToTalkChange),
+}
+
+/// A link that only writes down what it is given, with the connection.
+#[derive(Default)]
+struct WireLink {
+    sent: Mutex<Vec<(SessionId, Sent)>>,
+}
+
+#[async_trait::async_trait]
+impl VoiceLink for WireLink {
+    async fn send_binary(&self, session: SessionId, _bytes: Vec<u8>) -> bool {
+        self.sent.lock().unwrap().push((session, Sent::Frame));
+        true
+    }
+
+    async fn send_played(&self, _session: SessionId, _played: Played) -> bool {
+        true
+    }
+
+    async fn send_push_to_talk(&self, session: SessionId, change: PushToTalkChange) -> bool {
+        self.sent
+            .lock()
+            .unwrap()
+            .push((session, Sent::PushToTalk(change)));
+        true
+    }
+}
+
+/// A microphone that gives the frames the test puts in.
+struct ScriptedMicrophone {
+    frames: Mutex<Option<futures::channel::mpsc::UnboundedReceiver<AudioFrame>>>,
+}
+
+#[async_trait::async_trait]
+impl SoundIn for ScriptedMicrophone {
+    async fn open(&self) -> Result<Stream<'static, AudioFrame>, PortError> {
+        let frames = self.frames.lock().unwrap().take().expect("opened once");
+        Ok(boxed(frames))
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn push_to_talk_goes_out_in_order_with_the_frames_and_again_after_a_new_sign_in() {
+    let (frame_sender, frames) = futures::channel::mpsc::unbounded();
+    let (inbox, switch, voice) = desktop_voice(
+        Arc::new(ScriptedMicrophone {
+            frames: Mutex::new(Some(frames)),
+        }),
+        Arc::new(Room::default()),
+        EchoCancelling::Off,
+    );
+    let link = Arc::new(WireLink::default());
+    tokio::spawn(voice.run(link.clone()));
+    let sent = || link.sent.lock().unwrap().clone();
+    let first = SessionId(1);
+
+    // Held with the frames ready at the release: all of them go out first.
+    inbox.on_session_event(SessionEvent::SignedIn(first));
+    switch.push_to_talk(PushToTalkChange::Pressed);
+    switch.set(true);
+    for _ in 0..5 {
+        frame_sender
+            .unbounded_send(AudioFrame {
+                samples: vec![1000; FRAME_SAMPLES],
+            })
+            .unwrap();
+    }
+    switch.push_to_talk(PushToTalkChange::Released);
+    assert!(
+        wait_for(Duration::from_secs(5), || sent().len() >= 7).await,
+        "everything goes out: {:?}",
+        sent()
+    );
+    let mut expected = vec![(first, Sent::PushToTalk(PushToTalkChange::Pressed))];
+    expected.extend(std::iter::repeat_n((first, Sent::Frame), 5));
+    expected.push((first, Sent::PushToTalk(PushToTalkChange::Released)));
+    assert_eq!(sent(), expected, "pressed, the frames, released");
+
+    // Held while the connection is signed in again: pressed is sent again.
+    let second = SessionId(2);
+    switch.push_to_talk(PushToTalkChange::Pressed);
+    assert!(
+        wait_for(Duration::from_secs(5), || sent().len() >= 8).await,
+        "pressed on the first connection: {:?}",
+        sent()
+    );
+    inbox.on_session_event(SessionEvent::SignedIn(second));
+    assert!(
+        wait_for(Duration::from_secs(5), || sent().len() >= 9).await,
+        "pressed again: {:?}",
+        sent()
+    );
+    assert_eq!(
+        sent()[8],
+        (second, Sent::PushToTalk(PushToTalkChange::Pressed))
+    );
 }
