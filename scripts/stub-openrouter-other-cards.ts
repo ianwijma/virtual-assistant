@@ -7,9 +7,14 @@
 /** A card a drive asks for: the tools to call first, then the card to show. */
 type Recording = {
   asks: RegExp;
-  calls: [toolName: string, args: (results: Result[]) => object][];
+  calls: [
+    toolName: string,
+    args: (results: Result[], said: string) => object,
+  ][];
   card?: (results: Result[]) => string;
   words: string;
+  /** Results the server itself put in the turn, before any call of ours. */
+  given?: number;
 };
 
 type Result = Record<string, unknown>;
@@ -19,7 +24,42 @@ const answerButton = (
 ) => `ok = Button(okText, Event("${name}", {}))
 okText = Text("Done")`;
 
+/** An email card by the id that the search found. */
+const emailCard = (asks: RegExp, from: string): Recording => ({
+  asks,
+  calls: [["email_search", () => ({ from })]],
+  card: ([found]) => {
+    const [email] = found.emails as Result[];
+    return `root = EmailCard(${JSON.stringify(email.email_id)})\n`;
+  },
+  words: "Here is the email.",
+});
+
 const recordings: Recording[] = [
+  // What the server tells the model for Summarise and for Reply on an email.
+  {
+    asks: /^The person asks for a summary of the email /,
+    calls: [],
+    words: "In short: the bank email asks for a code.",
+  },
+  {
+    asks: /^About the email \S+: /,
+    // The server opens the email for the model.
+    given: 1,
+    calls: [
+      [
+        "email_reply",
+        (_, said) => {
+          const [, emailId, text] =
+            said.match(/^About the email (\S+): (.*)$/s) ?? [];
+          return { email_id: emailId, text };
+        },
+      ],
+    ],
+    words: "I asked before sending it.",
+  },
+  emailCard(/show my bank email/i, "northwind-bank"),
+  emailCard(/show my plain email/i, "bob"),
   {
     asks: /tea timer/i,
     calls: [
@@ -71,15 +111,16 @@ export type OtherReply =
 /** The reply for what was said, or nothing: it is not one of these. */
 export function otherCard(
   said: string,
-  results: string[],
+  inTurn: string[],
 ): OtherReply | undefined {
   const recording = recordings.find((one) => one.asks.test(said));
   if (!recording) return undefined;
+  const results = inTurn.slice(recording.given ?? 0);
   const parsed = results.map((result) => JSON.parse(result) as Result);
   const next = recording.calls[results.length];
   if (next) {
     const [toolName, args] = next;
-    return { toolName, arguments: args(parsed) };
+    return { toolName, arguments: args(parsed, said) };
   }
   if (!recording.card) return { words: recording.words };
   if (results.at(-1)?.includes('"shown":true'))

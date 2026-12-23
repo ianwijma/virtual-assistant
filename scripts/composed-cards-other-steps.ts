@@ -3,12 +3,8 @@
 // checklist by their real ids, an approval asked from Chat, the pickers, and
 // the admin's preview of a member's feedback report, sent to a stand-in for
 // GitHub.
-//
-// The email card is not walked: it needs a mail server with IMAP and TLS that
-// the real server trusts, and the project's fake mail server runs only inside
-// the server's tests.
 import { Database } from "bun:sqlite";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { drawnCards, reply, say } from "./composed-cards-chat-steps";
 import {
@@ -29,6 +25,8 @@ import {
 } from "./composed-cards-drive-tools";
 
 const MEMBER_EMAIL = "member@example.org";
+/** A line that may leave the house; it is this run's own, as the folder's name is. */
+const KEPT_LINE = `first line to keep ${env("HEEM_PROOF_RUN").split(".").at(-1)}`;
 /** A line of the member's app log that must not leave the house. */
 const PRIVATE_LINE = "private-7f3a9c the alarm code is 4711";
 
@@ -303,6 +301,18 @@ async function memberFilesReport() {
     socket.onerror = () => reject(new Error("no connection to the server"));
   });
   socket.onmessage = (event) => inbox.push(JSON.parse(String(event.data)));
+  // Closed also when a request fails: an open socket holds up the drive's end.
+  try {
+    await memberSignsInAndFiles(socket, inbox);
+  } finally {
+    socket.close();
+  }
+}
+
+async function memberSignsInAndFiles(
+  socket: WebSocket,
+  inbox: { type: string; re?: number; body: Record<string, unknown> }[],
+) {
   let next = 1;
   const ask = async (type: string, body: object, answer: string) => {
     const id = next++;
@@ -354,11 +364,10 @@ async function memberFilesReport() {
       app_version: "proof",
       platform: "linux",
       device_type: "Desktop",
-      app_log_lines: ["first line to keep", PRIVATE_LINE, "last line to keep"],
+      app_log_lines: [KEPT_LINE, PRIVATE_LINE, "last line to keep"],
     },
     "feedback.filed",
   );
-  socket.close();
 }
 
 /**
@@ -529,28 +538,23 @@ async function feedbackStep() {
       await click("Report"); // back from the logs
       await click("Create issue");
       const file = env("ISSUES_FILE");
-      const posted = await waitFor("the issue to arrive", async () =>
-        existsSync(file)
-          ? readFileSync(file, "utf8")
-              .split("\n")
-              .filter(Boolean)
-              .map(
-                (line) =>
-                  JSON.parse(line) as {
-                    method: string;
-                    pathname: string;
-                    text: string;
-                  },
-              )
-              .find((one) => one.method === "POST")
-          : null,
+      // This run's own report: it holds the line kept here.
+      const posted = await waitFor("this run's issue to arrive", async () =>
+        readFileSync(file, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map(
+            (line) =>
+              JSON.parse(line) as {
+                method: string;
+                pathname: string;
+                text: string;
+              },
+          )
+          .find((one) => one.method === "POST" && one.text.includes(KEPT_LINE)),
       );
       if (posted.text.includes("7f3a9c") || posted.text.includes("4711"))
         throw new Error("the removed line is in the body that arrived");
-      if (!posted.text.includes("first line to keep"))
-        throw new Error(
-          `the other lines are not there: ${posted.text.slice(0, 200)}`,
-        );
       return `opened by ${byTouch ? "a touch on the row" : "its Review button (a touch on the row did nothing)"}; POST ${posted.pathname} on the stand-in,${posted.text.length} characters: the kept lines are in it, the removed one is not`;
     },
     "all-feedback-sent",
@@ -558,6 +562,8 @@ async function feedbackStep() {
 }
 
 export async function otherCards() {
+  // Nothing an earlier run left in the folder counts.
+  writeFileSync(env("ISSUES_FILE"), "");
   const routed = await routeToDesktop();
   await householdSteps();
   await approvalStep();

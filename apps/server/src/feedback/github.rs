@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use heem_core::ports::PortError;
-use reqwest::{Client, RequestBuilder, StatusCode, redirect};
+use reqwest::{Client, ClientBuilder, RequestBuilder, StatusCode, redirect};
 use serde_json::{Value, json};
 
 use super::store::SentIssue;
@@ -52,6 +52,9 @@ pub struct GitHubIssue {
 pub struct GitHubIssues {
     client: Client,
     base_url: String,
+    /// Sent instead of the admin's token: a stand-in never gets the real one.
+    #[cfg(debug_assertions)]
+    token_in_place: Option<&'static str>,
 }
 
 impl Default for GitHubIssues {
@@ -64,22 +67,45 @@ impl GitHubIssues {
     /// A client for the API at `base_url`, without a trailing slash.
     pub fn new(base_url: &str) -> Self {
         Self {
-            // A redirect is not followed: it would turn the post into a read.
-            client: Client::builder()
-                .connect_timeout(CONNECT_WAIT)
-                .timeout(ANSWER_WAIT)
-                .redirect(redirect::Policy::none())
-                .build()
-                .unwrap_or_default(),
+            client: Self::client().build().unwrap_or_default(),
             base_url: base_url.to_string(),
+            #[cfg(debug_assertions)]
+            token_in_place: None,
         }
+    }
+
+    /// For the drives of `scripts/`: a stand-in on this machine, reached
+    /// without a proxy, which gets `token` in place of the admin's.
+    ///
+    /// Panics when the client cannot be built: falling back to the real GitHub
+    /// would be worse.
+    #[cfg(debug_assertions)]
+    pub(crate) fn stand_in(base_url: &str, token: &'static str) -> Self {
+        Self {
+            client: Self::client()
+                .no_proxy()
+                .build()
+                .expect("the HTTP client of the GitHub stand-in cannot be built"),
+            base_url: base_url.to_string(),
+            token_in_place: Some(token),
+        }
+    }
+
+    fn client() -> ClientBuilder {
+        // A redirect is not followed: it would turn the post into a read.
+        Client::builder()
+            .connect_timeout(CONNECT_WAIT)
+            .timeout(ANSWER_WAIT)
+            .redirect(redirect::Policy::none())
     }
 
     fn issues_url(&self, repository: &str) -> String {
         format!("{}/repos/{repository}/issues", self.base_url)
     }
 
-    fn headers(request: RequestBuilder, token: &str) -> RequestBuilder {
+    fn headers(&self, request: RequestBuilder, token: &str) -> RequestBuilder {
+        #[cfg(debug_assertions)]
+        let token = self.token_in_place.unwrap_or(token);
         request
             .header("Authorization", format!("Bearer {token}"))
             .header("Accept", "application/vnd.github+json")
@@ -109,7 +135,7 @@ impl GitHubIssues {
         number: u64,
     ) -> Result<GitHubIssue, PortError> {
         let url = format!("{}/{number}", self.issues_url(repository));
-        let value = Self::send(Self::headers(self.client.get(url), token)).await?;
+        let value = Self::send(self.headers(self.client.get(url), token)).await?;
         Ok(GitHubIssue {
             title: value["title"].as_str().unwrap_or_default().to_string(),
             body: value["body"].as_str().unwrap_or_default().to_string(),
@@ -125,8 +151,9 @@ impl GitHubIssues {
         number: u64,
     ) -> Result<(), PortError> {
         let url = format!("{}/{number}", self.issues_url(repository));
-        let request =
-            Self::headers(self.client.patch(url), token).json(&json!({ "state": "closed" }));
+        let request = self
+            .headers(self.client.patch(url), token)
+            .json(&json!({ "state": "closed" }));
         Self::send(request).await.map(|_| ())
     }
 }
@@ -140,7 +167,8 @@ impl IssueTracker for GitHubIssues {
         title: &str,
         body: &str,
     ) -> Result<SentIssue, CreateIssueError> {
-        let request = Self::headers(self.client.post(self.issues_url(repository)), token)
+        let request = self
+            .headers(self.client.post(self.issues_url(repository)), token)
             .json(&json!({ "title": title, "body": body }));
         let response = request.send().await.map_err(|error| {
             let certain = error.is_connect() || error.is_builder();

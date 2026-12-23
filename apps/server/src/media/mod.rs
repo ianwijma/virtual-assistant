@@ -114,6 +114,18 @@ impl MediaService {
         self
     }
 
+    /// YouTube's client with this key. A stand-in for its search never gets
+    /// the real key.
+    fn youtube_client(&self, api_key: &str) -> youtube::YouTubeClient {
+        #[cfg(debug_assertions)]
+        let api_key = match crate::conversation::providers::test_address(TEST_YOUTUBE_URL_VARIABLE)
+        {
+            Ok(Some(_)) => crate::conversation::providers::STAND_IN_SECRET,
+            _ => api_key,
+        };
+        youtube::YouTubeClient::new(self.http.clone(), &self.youtube_base_url, api_key)
+    }
+
     /// Handle a media message of a device. `false` means it is not one.
     /// `with_screen` is whether the device has a screen: YouTube is only
     /// searched and played for a device that has.
@@ -167,11 +179,7 @@ impl MediaService {
                 secret,
                 record.remote_user_id.clone().unwrap_or_default(),
             )),
-            MediaSourceKind::YouTube => SourceClient::YouTube(youtube::YouTubeClient::new(
-                http,
-                &self.youtube_base_url,
-                secret,
-            )),
+            MediaSourceKind::YouTube => SourceClient::YouTube(self.youtube_client(&secret)),
         })
     }
 

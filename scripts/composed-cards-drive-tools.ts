@@ -306,6 +306,7 @@ export async function startServer() {
         TMPDIR: env("SERVER_TMPDIR"),
         RUST_LOG: "info",
         HEEM_TEST_OPENROUTER_URL: env("STUB_URL"),
+        SSL_CERT_FILE: join(env("MAIL_SERVER_FOLDER"), "ca.pem"),
       },
     },
   );

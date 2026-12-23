@@ -28,6 +28,10 @@ pub const LISTED_PROVIDERS: [(&str, bool); 2] = [(OPENROUTER, true), (OLLAMA, fa
 #[cfg(debug_assertions)]
 const TEST_OPENROUTER_URL_VARIABLE: &str = "HEEM_TEST_OPENROUTER_URL";
 
+/// What a stand-in gets in place of a real key or token: none ever reaches it.
+#[cfg(debug_assertions)]
+pub(crate) const STAND_IN_SECRET: &str = "not-a-real-secret";
+
 /// Every test setting that names an address. The server does not start when one
 /// cannot be used.
 #[cfg(debug_assertions)]
@@ -64,13 +68,14 @@ pub(crate) fn test_address(variable: &str) -> Result<Option<String>, String> {
 fn openrouter(api_key: String) -> Option<OpenRouterProvider> {
     #[cfg(debug_assertions)]
     if let Some(address) = test_address(TEST_OPENROUTER_URL_VARIABLE).ok()? {
-        // A redirect or a proxy would take the key off this machine.
+        // A redirect or a proxy would take the conversation off this machine.
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .build()
             .ok()?;
-        return Some(OpenRouterProvider::with_base_url(api_key, address).with_http_client(client));
+        let stand_in = OpenRouterProvider::with_base_url(STAND_IN_SECRET.to_owned(), address);
+        return Some(stand_in.with_http_client(client));
     }
     Some(OpenRouterProvider::new(api_key))
 }

@@ -8,7 +8,9 @@
 //   2. the admin connects the music source, and its track streams,
 //   3. the cards in Chat (scripts/composed-cards-chat-steps.ts),
 //   4. the media player (scripts/composed-cards-media-steps.ts),
-//   5. the app's window has stayed where it was.
+//   5. the other cards (scripts/composed-cards-other-steps.ts),
+//   6. the email card (scripts/composed-cards-email-steps.ts),
+//   7. the app's window has stayed where it was.
 //
 // Each clause passes or fails on its own, and a failed one does not stop the
 // run. It passes only when the thing it names was seen. The result is written
@@ -40,6 +42,7 @@ import {
   withDevice,
   writeClauses,
 } from "./composed-cards-drive-tools";
+import { emailCards } from "./composed-cards-email-steps";
 import { mediaInTheApp } from "./composed-cards-media-steps";
 import { otherCards } from "./composed-cards-other-steps";
 
@@ -166,9 +169,11 @@ async function walk() {
   );
   // STEPS=player walks only the player's own checks, for a quick answer.
   const only = process.env.STEPS;
-  // STEPS=cards walks only the other cards.
+  // STEPS=cards walks only the other cards, STEPS=email only the email card.
   if (only === "cards") {
     await otherCards();
+  } else if (only === "email") {
+    await emailCards();
   } else if (only) {
     await click("Chat");
     await mediaInTheApp(only);
@@ -176,6 +181,7 @@ async function walk() {
     await cardsInChat(click);
     await mediaInTheApp();
     await otherCards();
+    await emailCards();
   }
   await clause(
     "after the whole run the app's window is not scrolled",

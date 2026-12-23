@@ -2,8 +2,11 @@
 # The composed cards drive, on a real heem-server and the real desktop app
 # (debug build, real core, no HEEM_CLIENT_FAKE) under Xvfb, with no person:
 # an empty database, a stand-in for OpenRouter (scripts/stub-openrouter.ts),
-# a throwaway Navidrome with one track (scripts/throwaway-navidrome.sh), and
-# scripts/composed-cards-drive.ts, which says which clauses it walks.
+# a throwaway Navidrome with one track (scripts/throwaway-navidrome.sh), a
+# throwaway mail server with TLS (scripts/throwaway-mail-server.sh), and
+# scripts/composed-cards-drive.ts, which says which clauses it walks. The
+# server trusts the mail server's authority through SSL_CERT_FILE, for that one
+# process; its check of certificates stays as it is.
 #
 # Evidence (pictures, logs, the model requests) goes to $EVIDENCE, default
 # target/composed-cards-proof/<run>/. Everything else this run made is removed
@@ -20,7 +23,8 @@
 #                    dpkg -x webkit2gtk-driver_*.deb "$DIR"
 #                    ($DIR/usr/bin/WebKitWebDriver)
 #                    It must be the version of the system's WebKitGTK.
-# NAVIDROME_STORAGE keeps the Navidrome image between runs (see its script).
+# NAVIDROME_STORAGE and MAILSERVER_STORAGE keep the two images between runs
+# (see their scripts).
 # The server has no setting for its address or for discovery: during a run it
 # listens on every interface and announces itself on the local network.
 # Ports, when taken: HTTPS_PORT, HTTP_PORT, MAIL_PORT, STUB_PORT, DRIVER_PORT,
@@ -56,6 +60,7 @@ EVIDENCE="${EVIDENCE:-$REPO/target/composed-cards-proof/${RUN##*.}}"
 LOG="$RUN/logs"
 DATA="$RUN/data"
 MUSIC="" # the music server's own folder, once it runs
+MAIL_SERVER="" # the mail server's, likewise
 ADMIN_FILE="$RUN/admin.json"
 REQUESTS="$EVIDENCE/model-requests.jsonl"
 PIDS=()
@@ -83,6 +88,9 @@ cleanup() {
   for pid in $(run_processes); do kill -9 "$pid" 2>/dev/null; done
   if [ -n "$MUSIC" ]; then
     "$REPO/scripts/throwaway-navidrome.sh" stop "$MUSIC" || status=1
+  fi
+  if [ -n "$MAIL_SERVER" ]; then
+    "$REPO/scripts/throwaway-mail-server.sh" stop "$MAIL_SERVER" || status=1
   fi
   [ -n "$SINK_MODULE" ] && pactl unload-module "$SINK_MODULE"
   cp "$LOG"/*.log "$EVIDENCE/" 2>/dev/null
@@ -130,6 +138,10 @@ say "starting the music server"
 "$REPO/scripts/throwaway-navidrome.sh" start >"$RUN/music-server.txt"
 MUSIC="$(tail -n 1 "$RUN/music-server.txt")"
 
+say "starting the mail server"
+"$REPO/scripts/throwaway-mail-server.sh" start >"$RUN/mail-server.txt"
+MAIL_SERVER="$(tail -n 1 "$RUN/mail-server.txt")"
+
 say "starting the mail sink, the stand-in for OpenRouter and the server"
 start mail-sink bun scripts/proof-mail-sink.ts "$MAIL_PORT" "$RUN/mail"
 start stub-openrouter env STUB_PORT="$STUB_PORT" STUB_REQUESTS_FILE="$REQUESTS" \
@@ -139,6 +151,7 @@ start server env TMPDIR="$RUN/tmp" RUST_LOG=info \
   HEEM_TEST_OPENROUTER_URL="http://127.0.0.1:$STUB_PORT/api/v1/" \
   HEEM_TEST_YOUTUBE_URL="http://127.0.0.1:$STUB_PORT/youtube/v3" \
   HEEM_TEST_GITHUB_URL="http://127.0.0.1:$STUB_PORT" \
+  SSL_CERT_FILE="$MAIL_SERVER/ca.pem" \
   target/debug/heem-server --data-dir "$DATA" --https-port "$HTTPS_PORT" --http-port "$HTTP_PORT"
 SERVER_PID="${PIDS[-1]}" # the drive stops it and starts its own
 wait_for 60 "the server" grep -q "HTTPS on" "$LOG/server.log"
@@ -174,7 +187,7 @@ wait_for 20 "tauri-driver" bash -c "exec 3<>/dev/tcp/127.0.0.1/$DRIVER_PORT"
 status=0
 DRIVER_URL="http://127.0.0.1:$DRIVER_PORT" APP_BINARY="$APP_BINARY" EVIDENCE="$EVIDENCE" \
   MAIL_DIR="$RUN/mail" EMAIL="$EMAIL" DEVICE_NAME="$DEVICE_NAME" HTTPS_PORT="$HTTPS_PORT" \
-  ADMIN_FILE="$ADMIN_FILE" MUSIC_FOLDER="$MUSIC" \
+  ADMIN_FILE="$ADMIN_FILE" MUSIC_FOLDER="$MUSIC" MAIL_SERVER_FOLDER="$MAIL_SERVER" \
   REQUESTS_FILE="$REQUESTS" OPENED_FILE="$RUN/opened.txt" \
   HEEM_PROOF_RUN="$RUN" SERVER_PID="$SERVER_PID" SERVER_BINARY="$REPO/target/debug/heem-server" \
   SERVER_DATA="$DATA" SERVER_LOG="$LOG/server.log" SERVER_TMPDIR="$RUN/tmp" \

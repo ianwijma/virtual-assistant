@@ -238,7 +238,10 @@ impl AppState {
         let github = match crate::conversation::providers::test_address(
             crate::feedback::TEST_GITHUB_URL_VARIABLE,
         ) {
-            Ok(Some(address)) => GitHubIssues::new(address.trim_end_matches('/')),
+            Ok(Some(address)) => GitHubIssues::stand_in(
+                address.trim_end_matches('/'),
+                crate::conversation::providers::STAND_IN_SECRET,
+            ),
             _ => github,
         };
         let feedback = Arc::new(FeedbackService::new(

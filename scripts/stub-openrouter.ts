@@ -178,7 +178,16 @@ Bun.serve({
   hostname: "127.0.0.1",
   port,
   async fetch(request) {
-    const { pathname } = new URL(request.url);
+    const { pathname, searchParams } = new URL(request.url);
+    // A debug server gives a stand-in a dummy, never the key it was set up
+    // with. Anything else is refused, so a run fails when that changes.
+    const key = pathname.startsWith("/youtube/")
+      ? searchParams.get("key")
+      : request.headers.get("authorization")?.replace(/^Bearer /, "");
+    if (key !== "not-a-real-secret") {
+      console.log(`[stub-openrouter] refused a real-looking key: ${pathname}`);
+      return new Response("{}", { status: 401 });
+    }
     // The stand-in for GitHub: it keeps each issue it is sent. The server is
     // pointed here with HEEM_TEST_GITHUB_URL (debug builds only).
     if (pathname.startsWith("/repos/")) {
