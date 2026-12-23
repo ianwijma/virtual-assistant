@@ -26,7 +26,9 @@ use heem_core::sync::SyncClient;
 use heem_protocol::device_copy::{DeviceEnrolment, DeviceEnrolmentChanged, DeviceEnrolmentRead};
 use heem_protocol::enrolment::EnrolmentState;
 use heem_protocol::ids::{ChangeId, Credential};
-use heem_protocol::notifications::NotificationsReceived;
+use heem_protocol::notifications::{
+    NotificationActed, NotificationAction, NotificationAnswerNotSent, NotificationsReceived,
+};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{
     Capabilities, Connect, ConnectFailed, ForgetSignIn, Hello, PROTOCOL_VERSION, PageLocation,
@@ -1385,21 +1387,40 @@ impl Core for RelayCore {
             }
             return;
         }
-        let (connection, text) = {
+        // An answer to an approval goes out now or not at all: one that waited
+        // for a connection could win over a later, different answer.
+        let approval_answer = envelope
+            .decode::<NotificationActed>()
+            .and_then(Result::ok)
+            .is_some_and(|acted| {
+                matches!(
+                    acted.action,
+                    NotificationAction::Approve | NotificationAction::Refuse
+                )
+            });
+        let asked = envelope.id;
+        let outgoing = {
             let mut state = lock(&self.state);
             match state.ready.clone() {
-                Some(connection) => (connection, self.number(&mut state, envelope)),
+                Some(connection) => Some((connection, self.number(&mut state, envelope))),
                 None => {
                     // With no connection and none under way, answer nothing and drop it.
-                    if state.connecting {
+                    if state.connecting && !approval_answer {
                         state.waiting.push(envelope);
                     }
-                    return;
+                    None
                 }
             }
         };
-        if let Some(text) = text {
-            let _ = connection.send(Frame::Text(text)).await;
+        let sent = match outgoing {
+            Some((connection, Some(text))) => connection.send(Frame::Text(text)).await.is_ok(),
+            _ => false,
+        };
+        if approval_answer && !sent {
+            let id = lock(&self.state).wire_ids.next();
+            if let Ok(refusal) = Envelope::reply(id, asked, &NotificationAnswerNotSent {}) {
+                let _ = ui.forward(&refusal);
+            }
         }
     }
 }
@@ -2605,6 +2626,27 @@ mod tests {
         assert_eq!(got[0].re, Some(MessageId(4)));
         assert_eq!(got[1].kind, ConnectFailed::TYPE);
         assert_eq!(got[1].re, Some(MessageId(6)));
+        assert!(lock(&relay.state).waiting.is_empty());
+    }
+
+    #[test]
+    fn an_approval_answer_is_refused_at_once_without_a_connection() {
+        let relay = Arc::new(RelayCore::waiting(Arc::new(DownNetwork)));
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            // While a connection is being made, other messages wait for it.
+            bridge.send(&connect_json(4, "one:1")).await.unwrap();
+            bridge
+                .send(r#"{"type":"notifications.acted","id":5,"body":{"notification_id":"n","action":{"type":"approve"}}}"#)
+                .await
+                .unwrap();
+        });
+
+        let got = got.lock().unwrap();
+        assert_eq!(got[0].kind, NotificationAnswerNotSent::TYPE);
+        assert_eq!(got[0].re, Some(MessageId(5)));
         assert!(lock(&relay.state).waiting.is_empty());
     }
 

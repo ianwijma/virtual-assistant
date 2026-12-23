@@ -17,6 +17,7 @@ import {
 import {
   ActionPanel,
   AllAreasSheet,
+  ApprovalButtons,
   ApprovalView,
   Field,
   Icon,
@@ -514,11 +515,11 @@ export function LauncherView({
       setPanelOpen(false);
       setReplyText("");
     };
-    // An approval with label and value rows is answered with Approve or Deny.
+    // An approval is answered with Approve or Deny, never with words.
     const canReply =
       notification.needs_answer &&
       notification.answer_text === undefined &&
-      notification.approval_view === undefined;
+      notification.kind !== "approval";
     return [
       ...(reading
         ? []
@@ -868,6 +869,17 @@ export function LauncherView({
               <p className="type-body mt-3 whitespace-pre-wrap text-text-2">
                 Your answer: {reading.answer_text}
               </p>
+            ) : reading.kind === "approval" ? (
+              // Its call is read back above: only Approve or Deny answers it.
+              <div className="mt-3">
+                <ApprovalButtons
+                  sent={approval.sent}
+                  waiting={approval.waiting}
+                  note={approval.note}
+                  onApprove={() => approval.answer("approve")}
+                  onDeny={() => approval.answer("refuse")}
+                />
+              </div>
             ) : reading.needs_answer ? (
               <div data-reply className="mt-3">
                 <Field
