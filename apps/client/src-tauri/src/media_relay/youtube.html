@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Video</title>
+<style>html, body, iframe { margin: 0; border: 0; width: 100%; height: 100%; display: block; background: #000; }</style>
+<body>
+<iframe id="player" allow="autoplay; encrypted-media; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+<script>
+(() => {
+  // The relay fills in both, as JSON strings.
+  const videoId = __VIDEO_ID__;
+  const appOrigin = __APP_ORIGIN__;
+
+  // This page's path holds the relay's key, and YouTube's script runs here:
+  // take the path away before that script is loaded.
+  history.replaceState(null, "", "/");
+
+  document.getElementById("player").src =
+    `https://www.youtube-nocookie.com/embed/${videoId}` +
+    `?autoplay=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+
+  // Only the app's own page is given a message.
+  const tell = (message) => parent.postMessage(message, appOrigin);
+  // YouTube's numbers: -1 unstarted, 0 ended, 1 playing, 2 paused,
+  // 3 buffering, 5 cued.
+  const playerStates = { 0: "ended", 1: "playing", 2: "paused" };
+
+  window.onYouTubeIframeAPIReady = () => {
+    new YT.Player("player", {
+      events: {
+        onStateChange: (event) =>
+          tell({ message_kind: "youtube_state", player_state: playerStates[event.data] ?? "waiting" }),
+        onError: (event) => tell({ message_kind: "youtube_error", error_code: event.data }),
+      },
+    });
+  };
+  const api = document.createElement("script");
+  api.src = "https://www.youtube.com/iframe_api";
+  document.body.append(api);
+})();
+</script>
+</body>
+</html>

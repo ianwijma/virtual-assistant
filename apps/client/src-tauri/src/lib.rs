@@ -38,6 +38,9 @@ mod launcher;
 mod linux;
 #[cfg(desktop)]
 mod listening;
+// The page's way to the server's media and to YouTube's player.
+#[cfg(desktop)]
+mod media_relay;
 #[cfg(desktop)]
 mod microphone;
 mod sounds;
@@ -217,6 +220,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         windows::attach(app.handle());
         // What is copied is kept in the history while a person is signed in.
         clipboard_watch::start(store.clone(), copy.connection());
+        app.manage(media_relay::MediaRelay::new(copy.connection()));
     }
     // Kotlin reads this device's alert settings from the same store.
     #[cfg(target_os = "android")]
@@ -761,6 +765,7 @@ pub fn run() {
         launcher::launcher_hide,
         launcher::launcher_hand_over,
         launcher::launcher_set_size,
+        media_relay::media_relay_address,
         windows::window_capabilities
     ]);
     // The phone opens the admin panel's one-time link in its browser.
