@@ -467,6 +467,7 @@ impl NotificationService {
             approval_view: None,
             list_ref: None,
             feedback_report_key: None,
+            also_to_desktops: false,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
