@@ -34,6 +34,10 @@ release.
   [components](../../visual/components.md#feedback-preview). The
   [admin panel](../clients/web-admin.md) can use the same card later, in
   its own package.
+- **The table `notification_feedback_reports` says which report a
+  notification is about,** with exactly the columns `notification_id` and
+  `report_key`. A row is deleted when either the notification or the
+  report is.
 - **The admin can remove attached facts, single log lines or all logs**
   before the issue is created, in case they hold sensitive information.
   The issue is created from what is left. The person's own words cannot be
