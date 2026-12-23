@@ -1,11 +1,20 @@
 // @vitest-environment jsdom
 
 import type { Bridge } from "@heem/bridge";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { TabletSettings } from "./TabletSettings";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 // jsdom has no matchMedia or ResizeObserver; the components ask for them.
 beforeAll(() => {
@@ -33,8 +42,15 @@ function setting(key: string, value: unknown) {
 }
 
 /** A bridge whose settings read says the tablet goes dark by the hours. */
-function fakeBridge() {
+function fakeBridge(validForSeconds = 300) {
   const request = vi.fn(async (type: string, _body?: unknown) => {
+    if (type === "admin_confirmation.request_code")
+      return { type: "admin_confirmation.code_requested", body: {} };
+    if (type === "admin_confirmation.check_code")
+      return {
+        type: "admin_confirmation.accepted",
+        body: { valid_for_seconds: validForSeconds },
+      };
     if (type === "device_copy.settings_read")
       return {
         body: {
@@ -55,9 +71,88 @@ function fakeBridge() {
   return { bridge, request };
 }
 
+/** The settings with what a reset needs; `begin` never ends. */
+function settings(bridge: Bridge, signedIn = true) {
+  const reset = {
+    bridge,
+    deviceId: "d1",
+    signedIn,
+    begin: () => new Promise<void>(() => {}),
+    restart: async () => {},
+  };
+  return <TabletSettings bridge={bridge} reset={reset} onClose={() => {}} />;
+}
+
+const row = () => screen.queryByRole("button", { name: "For an admin" });
+const action = (name: RegExp) => screen.queryByRole("button", { name });
+
+/** Goes through the sheet with a code the fake server accepts. */
+async function confirmAsAdmin() {
+  fireEvent.click(await screen.findByRole("button", { name: "For an admin" }));
+  fireEvent.change(screen.getByLabelText("Admin's email address"), {
+    target: { value: "admin@example.com" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send code" }));
+  fireEvent.change(await screen.findByLabelText("An admin's sign-in code"), {
+    target: { value: "123456" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+}
+
+test("without a code there is only the row, and the actions end with the confirmation", async () => {
+  const { bridge } = fakeBridge(0.2);
+  render(settings(bridge));
+  await screen.findByRole("button", { name: "For an admin" });
+  expect(action(/Reset this app/)).toBeNull();
+  expect(action(/Sign out/)).toBeNull();
+
+  await confirmAsAdmin();
+  await screen.findByRole("button", { name: /Reset this app/ });
+  expect(action(/Sign out.*Removes this tablet/)).not.toBeNull();
+  expect(row()).toBeNull();
+
+  await screen.findByRole("button", { name: "For an admin" });
+  expect(action(/Reset this app/)).toBeNull();
+});
+
+test("out of reach for 3 seconds offers the reset only", async () => {
+  vi.useFakeTimers();
+  const { bridge } = fakeBridge();
+  render(settings(bridge, false));
+  // The settings are read first; the wait starts when they show.
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  await act(() => vi.advanceTimersByTimeAsync(2_900));
+  expect(row()).not.toBeNull();
+  expect(action(/Reset this app/)).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(200));
+  expect(row()).toBeNull();
+  expect(action(/Reset this app/)).not.toBeNull();
+  expect(action(/Sign out/)).toBeNull();
+});
+
+test("the section stays while an action works, without a connection too", async () => {
+  const { bridge } = fakeBridge();
+  const view = render(settings(bridge));
+  await confirmAsAdmin();
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Reset this app/ }),
+  );
+  fireEvent.change(screen.getByPlaceholderText("Type it here"), {
+    target: { value: "Reset" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Reset this app" }));
+
+  vi.useFakeTimers();
+  view.rerender(settings(bridge, false));
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+  expect(screen.queryByText(/Resetting this app/)).not.toBeNull();
+  expect(screen.queryByText("Sign out")).not.toBeNull();
+  expect(row()).toBeNull();
+});
+
 test("picking the dark and light hours saves them with the night screen", async () => {
   const { bridge, request } = fakeBridge();
-  render(<TabletSettings bridge={bridge} onClose={() => {}} />);
+  render(settings(bridge));
 
   const pick = async (field: string, option: string) => {
     fireEvent.click(await screen.findByRole("combobox", { name: field }));

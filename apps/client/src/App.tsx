@@ -293,6 +293,14 @@ export function App(props: { walk?: boolean }) {
   useEffect(() => {
     void deviceOwner.then((owner) => setOwnDeviceId(owner.device));
   }, []);
+  // What "Reset this app" and "Sign out" need, in every kind of settings.
+  const dangerous = {
+    bridge: notificationHub.bridge,
+    deviceId: ownDeviceId,
+    signedIn,
+    begin: resetApi.begin,
+    restart: resetApi.restart,
+  };
   // The kiosk is asked for only once the stored identity says no person.
   const form = deviceForm();
   const awaitingIdentity =
@@ -379,6 +387,7 @@ export function App(props: { walk?: boolean }) {
               bridge={notificationHub.bridge}
               playback={playback}
               onCard={onCard}
+              reset={dangerous}
             />
           ) : (
             <DesktopScreens
@@ -434,13 +443,7 @@ export function App(props: { walk?: boolean }) {
               connected: signedIn,
               onOpenSystemSettings: phone ? openAppSettings : undefined,
             }}
-            dangerous={{
-              bridge: notificationHub.bridge,
-              deviceId: ownDeviceId,
-              signedIn,
-              begin: resetApi.begin,
-              restart: resetApi.restart,
-            }}
+            dangerous={dangerous}
             hideDesktopOnly={phone}
             showOpeningScreen={phone}
             showVibration={phone && deviceForm() === "phone"}

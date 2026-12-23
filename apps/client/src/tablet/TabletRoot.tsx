@@ -1,5 +1,5 @@
 import type { Bridge, ComposedCard } from "@heem/bridge";
-import { IdleScreen } from "@heem/screens";
+import { IdleScreen, type ResetDependencies } from "@heem/screens";
 import type { MediaPlayback } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AssistantFigure } from "../screens/AssistantFigure";
@@ -50,9 +50,12 @@ export function TabletRoot({
   bridge,
   playback,
   onCard,
+  reset,
   adminCodeCheck = adminCodeCheckForBuild,
 }: {
   bridge: Bridge;
+  /** What "Reset this app" and "Sign out" in the settings need. */
+  reset: ResetDependencies;
   /** The one playback of the app, kept above every page. */
   playback: MediaPlayback;
   /** Called for each card that arrives. */
@@ -260,6 +263,7 @@ export function TabletRoot({
         >
           <TabletSettings
             bridge={bridge}
+            reset={reset}
             onClose={() => setSettingsOpen(false)}
           />
         </div>

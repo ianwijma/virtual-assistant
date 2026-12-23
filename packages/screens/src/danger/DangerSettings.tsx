@@ -16,6 +16,11 @@ export type DangerSettingsProps = ResetDependencies & {
   signOutSummary?: string;
   /** False while the section is out of sight: what is at rest then closes. */
   shown?: boolean;
+  /**
+   * Called when an action starts to work, and when it stops without the app
+   * restarting. A parent keeps the section on screen in between.
+   */
+  onWorkingChange?: (working: boolean) => void;
 };
 
 const icons = { reset: ArrowCounterClockwise, sign_out: SignOut };
@@ -25,6 +30,7 @@ export function DangerSettings({
   actions = ["reset", "sign_out"],
   signOutSummary,
   shown = true,
+  onWorkingChange,
   ...dependencies
 }: DangerSettingsProps) {
   const [openId, setOpenId] = useState<string | null>(null);
@@ -37,6 +43,9 @@ export function DangerSettings({
   const running = useRef(false);
   // What is cleared at the next start, once only the restart failed.
   const restartDue = useRef<ResetKind>(undefined);
+  // The actions stay as they were while one works, whatever the parent offers.
+  const offered = useRef(actions);
+  if (!working) offered.current = actions;
 
   useEffect(() => {
     if (shown || working) return;
@@ -48,6 +57,7 @@ export function DangerSettings({
     if (running.current) return;
     running.current = true;
     setWorking(kind);
+    onWorkingChange?.(true);
     setFailed(undefined);
     let failure: ResetFailure | undefined;
     if (restartDue.current === kind) {
@@ -64,6 +74,7 @@ export function DangerSettings({
     if (failure === "could_not_restart") restartDue.current = kind;
     running.current = false;
     setWorking(undefined);
+    onWorkingChange?.(false);
     setFailed({ kind, failure });
   };
 
@@ -77,7 +88,7 @@ export function DangerSettings({
         setFailed(undefined);
       }}
       onConfirm={(id) => void run(id as ResetKind)}
-      actions={actions.map((kind) => {
+      actions={offered.current.map((kind) => {
         const words = actionWords[kind];
         return {
           ...words,

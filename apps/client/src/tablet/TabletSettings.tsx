@@ -1,4 +1,5 @@
 import type { Bridge, DeviceSettings } from "@heem/bridge";
+import type { ResetDependencies } from "@heem/screens";
 import {
   Button,
   PageHead,
@@ -13,6 +14,7 @@ import {
   type SavedSetting,
   saveDeviceSetting,
 } from "../screens/usePinnedAreas";
+import { TabletAdminSection } from "./TabletAdminSection";
 
 /** How long a slider rests before its value is saved. */
 const SAVE_AFTER_MS = 400;
@@ -121,15 +123,19 @@ function comfortOf(reply: DeviceSettings): Comfort {
 
 /**
  * The tablet's own settings: the comfort settings anyone at the tablet may
- * change, and nothing else. They are read from the device copy and saved to
- * it, as every device setting is. The night hours show when the tablet goes
- * dark by time (set in the admin panel) and are saved with the night screen.
+ * change, and at the end what is for an admin. The comfort settings are read
+ * from the device copy and saved to it, as every device setting is. The night
+ * hours show when the tablet goes dark by time (set in the admin panel) and
+ * are saved with the night screen.
  */
 export function TabletSettings({
   bridge,
+  reset,
   onClose,
 }: {
   bridge: Bridge;
+  /** What "Reset this app" and "Sign out" need. */
+  reset: ResetDependencies;
   onClose: () => void;
 }) {
   const [comfort, setComfort] = useState<Comfort | undefined>();
@@ -302,6 +308,7 @@ export function TabletSettings({
           </SettingsField>
         </>
       ) : null}
+      <TabletAdminSection reset={reset} />
       <div>
         <Button onClick={onClose}>Back</Button>
       </div>
