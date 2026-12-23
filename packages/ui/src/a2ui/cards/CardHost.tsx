@@ -1,0 +1,62 @@
+import {
+  type ComponentType,
+  createContext,
+  type ReactNode,
+  useContext,
+} from "react";
+
+/** The cards that point at a timer or a list of the household. */
+export type HouseholdCardName =
+  | "TimerCard"
+  | "AlarmCard"
+  | "ReminderCard"
+  | "Checklist"
+  | "Note";
+
+export type HouseholdCardProps = {
+  cardName: HouseholdCardName;
+  /** The id of the timer or the list it points at. */
+  entryId: string;
+  /** The composed card takes no touch: what this one opened closes. */
+  locked: boolean;
+};
+
+/**
+ * What an app gives the cards an assistant composes: the data they show and
+ * what they can do outside themselves. A card reaches nothing of the app but
+ * this. What an app leaves out does nothing.
+ */
+export type CardHostParts = {
+  /**
+   * Opens a page in the browser. It is called only for a press, and only with
+   * an `http` or `https` address.
+   */
+  openUrl?: (address: string) => void;
+  /**
+   * Draws the real timer, alarm, reminder, checklist or note a card points
+   * at. Left out, such a card says that it is no longer there.
+   */
+  householdCard?: ComponentType<HouseholdCardProps>;
+};
+
+const CardHostContext = createContext<CardHostParts>({});
+
+/** Put around the screens that show cards. */
+export function CardHost({
+  parts,
+  children,
+}: {
+  parts: CardHostParts;
+  children: ReactNode;
+}) {
+  return (
+    <CardHostContext.Provider value={parts}>
+      {children}
+    </CardHostContext.Provider>
+  );
+}
+
+/** What the app around this card offers. */
+export function useCardHost(): CardHostParts {
+  return useContext(CardHostContext);
+}

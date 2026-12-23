@@ -44,6 +44,7 @@ mod media_relay;
 #[cfg(desktop)]
 mod microphone;
 mod sounds;
+mod stated_capabilities;
 mod storage;
 mod stored_server;
 // A desktop runs the timers runner with rings; a phone only keeps the copy.
@@ -67,6 +68,8 @@ use heem_bridge::native_network::PinnedNetwork;
 use heem_bridge::relay::{RelayCore, SessionEvent, connection_url};
 #[cfg(debug_assertions)]
 use heem_core::fakes::reference_conversation;
+#[cfg(desktop)]
+use heem_core::layouts::A2UI_CATALOG;
 use heem_core::ports::PortError;
 use heem_core::ports::network::{Connection, Network};
 #[cfg(desktop)]
@@ -200,6 +203,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     #[cfg(all(not(desktop), not(target_os = "android")))]
     let taps = VoiceTaps::default();
     let (core, store, copy) = relay_core_with_copy(&app.path().app_data_dir()?, taps)?;
+    // Pairing states the same capabilities as connecting.
+    app.manage(stated_capabilities::StatedCapabilities::of(&core));
     let timers_notice = copy.timers_notice();
     // A desktop rings its own timers from its copy, also without the server.
     // A phone does not ring: the server rings its timers. It still keeps the
@@ -444,6 +449,8 @@ fn desktop_voice_taps(
                     window_control: windows::window_control_available(),
                     // The desktop opens its own settings when asked.
                     open_settings: true,
+                    // Chat draws the cards an assistant composes.
+                    a2ui_catalog: Some(A2UI_CATALOG),
                     ..Capabilities::default()
                 }),
                 ..VoiceTaps::default()
@@ -505,6 +512,8 @@ fn voice_taps(
             window_control: windows::window_control_available(),
             // The desktop opens its own settings when asked.
             open_settings: true,
+            // Chat draws the cards an assistant composes.
+            a2ui_catalog: Some(A2UI_CATALOG),
             ..Capabilities::default()
         }),
     };
@@ -767,11 +776,19 @@ pub fn run() {
         launcher::launcher_set_size,
         media_relay::media_relay_address,
         media_relay::media_relay_youtube_address,
-        windows::window_capabilities
+        stated_capabilities::device_capabilities
     ]);
     // The phone opens the admin panel's one-time link in its browser.
     #[cfg(target_os = "android")]
     let builder = builder.plugin(tauri_plugin_opener::init());
+    // The desktop opens the page a card in Chat points at. Only our own code
+    // asks for it: the plugin does not act on links by itself.
+    #[cfg(desktop)]
+    let builder = builder.plugin(
+        tauri_plugin_opener::Builder::new()
+            .open_js_links_on_click(false)
+            .build(),
+    );
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![
         heem_bridge::tauri::bridge_send,
@@ -785,7 +802,8 @@ pub fn run() {
         closed_cards::card_close,
         closed_cards::closed_wake_word_phrases,
         closed_cards::wake_word_card_close,
-        app_settings::open_app_settings
+        app_settings::open_app_settings,
+        stated_capabilities::device_capabilities
     ]);
     builder
         .run(tauri::generate_context!())
