@@ -12,6 +12,8 @@ pub trait Directory: SendOutsideWasm + SyncOutsideWasm {
     fn is_household_device(&self, device: &DeviceId) -> bool;
     /// The phone of a person.
     fn phone_of(&self, person: &PersonId) -> Option<DeviceId>;
+    /// The desktops of a person. Never a household device.
+    fn desktops_of(&self, person: &PersonId) -> Vec<DeviceId>;
     /// The admins of the household.
     fn admins(&self) -> Vec<PersonId>;
     /// Every device that belongs to a person.
@@ -35,6 +37,7 @@ struct DeviceEntry {
     name: String,
     owner: Option<PersonId>,
     is_phone: bool,
+    is_desktop: bool,
 }
 
 /// A [`Directory`] held in memory, built up by hand. For tests and the browser mock.
@@ -73,6 +76,19 @@ impl MemoryDirectory {
             name: name.to_owned(),
             owner,
             is_phone,
+            is_desktop: false,
+        });
+        self
+    }
+
+    /// Add a person's desktop.
+    pub fn add_desktop(mut self, id: DeviceId, name: &str, owner: PersonId) -> Self {
+        self.devices.push(DeviceEntry {
+            id,
+            name: name.to_owned(),
+            owner: Some(owner),
+            is_phone: false,
+            is_desktop: true,
         });
         self
     }
@@ -97,6 +113,14 @@ impl Directory for MemoryDirectory {
             .iter()
             .find(|entry| entry.is_phone && entry.owner.as_ref() == Some(person))
             .map(|entry| entry.id.clone())
+    }
+
+    fn desktops_of(&self, person: &PersonId) -> Vec<DeviceId> {
+        self.devices
+            .iter()
+            .filter(|entry| entry.is_desktop && entry.owner.as_ref() == Some(person))
+            .map(|entry| entry.id.clone())
+            .collect()
     }
 
     fn admins(&self) -> Vec<PersonId> {

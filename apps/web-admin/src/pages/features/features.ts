@@ -57,6 +57,8 @@ export type FeedbackReport = {
   /** Facts attached to the report that the admin may remove, the app version, platform and device among them. */
   attachedFacts: { factKey: string; label: string; value: string }[];
   logLines: { lineKey: string; text: string }[];
+  /** The server's revision of the report as it was read for this page. */
+  shownRevision?: number;
 };
 
 export type FeedbackReports = {

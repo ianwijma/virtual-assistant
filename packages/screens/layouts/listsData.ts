@@ -1,4 +1,5 @@
 import type { DevicePerson, HouseholdList } from "@heem/bridge";
+import { accentClassOf } from "@heem/ui";
 
 /** One list or note of a group (`/lists/household` and `/lists/private`). */
 export type ListRowData = {
@@ -29,20 +30,6 @@ export type ListsData = {
   /** One line, "No lists yet.", while there are no lists; none otherwise. */
   empty_line: { text: string }[];
 };
-
-/** The accent class of a person, from the accent setting the device holds. */
-function accentClassOf(accent: unknown): string {
-  const name =
-    typeof accent === "string"
-      ? accent
-      : accent && typeof accent === "object"
-        ? ((accent as Record<string, unknown>).accent_name ??
-          (accent as Record<string, unknown>).name)
-        : undefined;
-  return typeof name === "string" && /^[a-z-]+$/.test(name)
-    ? `accent-${name}`
-    : "";
-}
 
 /** The people of the household for the avatars. `photos` holds data addresses by person. */
 export function peopleData(

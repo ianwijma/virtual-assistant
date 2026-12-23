@@ -909,7 +909,7 @@ export type NotificationOwner = { "type": "person",
  */
 person: PersonId, } | { "type": "household" };
 
-export type NotificationKind = "notification" | "reminder" | "approval" | "question" | "timer" | "refused_change" | "voice_match_report";
+export type NotificationKind = "notification" | "reminder" | "approval" | "question" | "timer" | "refused_change" | "voice_match_report" | "update_notice";
 
 export type Section = "needs_attention" | "being_worked_on" | "settled";
 
@@ -1077,7 +1077,7 @@ export type NotificationAction = { "type": "open" } | { "type": "open_on_source"
 /**
  * The reply.
  */
-text: string, } | { "type": "approve" } | { "type": "refuse" } | { "type": "snooze", 
+text: string, } | { "type": "approve" } | { "type": "refuse" } | { "type": "accept" } | { "type": "skip_version" } | { "type": "snooze", 
 /**
  * Until when. Without it: until tomorrow morning.
  */
@@ -1174,6 +1174,8 @@ notification_id: NotificationId,
  * What was done.
  */
 action: NotificationAction, };
+
+export type NotificationAnswerNotSent = Record<symbol, never>;
 
 export type SourceActionRequested = { 
 /**
@@ -1824,6 +1826,36 @@ filed_at: Timestamp,
  */
 status: FeedbackStatus, };
 
+export type ReportAttachmentKind = "fact" | "log_line";
+
+export type ReportAttachment = { 
+/**
+ * The place of the attachment in the report, from 0.
+ */
+position: number, 
+/**
+ * A fact or a log line.
+ */
+attachment_kind: ReportAttachmentKind, 
+/**
+ * The name of a fact. Absent for a log line.
+ */
+label?: string, 
+/**
+ * The fact's value, or the log line.
+ */
+attachment_text: string, 
+/**
+ * Whether it is left out of the issue.
+ */
+is_removed: boolean, };
+
+export type ReportLogUndo = { "step": "all_logs" } | { "step": "one_line", 
+/**
+ * The place of the line in the report, from 0.
+ */
+position: number, };
+
 export type AdminRefusedReason = "not_found" | "last_admin" | "last_assistant" | "not_to_yourself" | "invalid_value" | "already_sent" | "report_changed" | "no_git_hub_token" | "service_failed" | "link_not_valid";
 
 export type AdminRefused = { 
@@ -2202,7 +2234,52 @@ body: string,
 /**
  * The revision of the report the preview was built from. Sending needs it.
  */
-review_revision: bigint, };
+review_revision: bigint, 
+/**
+ * A bug report or a suggestion.
+ */
+report_kind: FeedbackKind, 
+/**
+ * The name shown in the issue.
+ */
+filed_by_name: string, 
+/**
+ * When it was filed.
+ */
+filed_at: Timestamp, 
+/**
+ * The device type shown in the issue. Absent when its fact is removed.
+ */
+device_type?: string, 
+/**
+ * The person's own words, as they stand in the issue.
+ */
+words: string, 
+/**
+ * Every fact and log line, the removed ones too.
+ */
+report_attachments: Array<ReportAttachment>, 
+/**
+ * Where the report is in its life.
+ */
+report_status: FeedbackStatus, 
+/**
+ * The address of the issue, once it is sent.
+ */
+issue_url?: string, 
+/**
+ * Whether the sender has stored a GitHub token. Without one they cannot send.
+ */
+has_github_token: boolean, 
+/**
+ * A send ended without saying whether the issue was made. It is not sent
+ * again: the repository has to be looked at.
+ */
+is_send_uncertain: boolean, 
+/**
+ * What one undo of the logs puts back. Absent when no log line is removed.
+ */
+log_undo?: ReportLogUndo, };
 
 export type SendReport = { 
 /**
@@ -2238,6 +2315,10 @@ export type RemoveReportAttachment = {
  */
 report_key: string, 
 /**
+ * The revision that was looked at. Refused when the report changed since.
+ */
+review_revision: number, 
+/**
  * The place of the attachment in the report, from 0.
  */
 position: number, };
@@ -2248,6 +2329,10 @@ export type RestoreReportAttachment = {
  */
 report_key: string, 
 /**
+ * The revision that was looked at. Refused when the report changed since.
+ */
+review_revision: number, 
+/**
  * The place of the attachment in the report, from 0.
  */
 position: number, };
@@ -2256,13 +2341,21 @@ export type RemoveReportLogs = {
 /**
  * The key of the report.
  */
-report_key: string, };
+report_key: string, 
+/**
+ * The revision that was looked at. Refused when the report changed since.
+ */
+review_revision: number, };
 
 export type RestoreReportLogs = { 
 /**
  * The key of the report.
  */
-report_key: string, };
+report_key: string, 
+/**
+ * The revision that was looked at. Refused when the report changed since.
+ */
+review_revision: number, };
 
 export type ReportEdited = Record<string, never>;
 
@@ -3543,6 +3636,10 @@ export type EmailDetails = {
  */
 email_id: string, 
 /**
+ * The sender's name, or their address when they gave none.
+ */
+from_display: string, 
+/**
  * Who sent it.
  */
 from_address: string, 
@@ -3619,6 +3716,12 @@ email: EmailReference,
 purpose: EmailWordsPurpose, };
 
 export type EmailTurnBusy = { 
+/**
+ * The email that was named.
+ */
+email_reference: EmailReference, };
+
+export type EmailSummaryStarted = { 
 /**
  * The email that was named.
  */
@@ -4500,6 +4603,84 @@ package_hash?: string,
  */
 package_base64?: string, };
 
+export type DeviceWallpaperRead = Record<string, never>;
+
+export type DeviceWallpaperPictureRef = { 
+/**
+ * The picture. Read its bytes with `device_copy.wallpaper_picture_read`.
+ */
+picture_id: PictureId, };
+
+export type DeviceWallpaperGallery = { 
+/**
+ * The gallery.
+ */
+gallery_id: GalleryId, 
+/**
+ * How often the picture changes, in minutes.
+ */
+change_every_minutes: number, 
+/**
+ * The pictures, in the order they are shown.
+ */
+pictures: Array<DeviceWallpaperPictureRef>, };
+
+export type DeviceWallpaper = { 
+/**
+ * The gallery the device shows. Absent when no gallery is assigned.
+ */
+gallery?: DeviceWallpaperGallery, };
+
+export type DeviceWallpaperChanged = Record<string, never>;
+
+export type DeviceWallpaperPictureRead = { 
+/**
+ * The picture.
+ */
+picture_id: PictureId, };
+
+export type DeviceWallpaperPictureBytes = { 
+/**
+ * The picture.
+ */
+picture_id: PictureId, 
+/**
+ * The media type of the picture. Absent when the picture is not available.
+ */
+media_type?: string, 
+/**
+ * The bytes of the picture, in base64. Absent when the picture is not available.
+ */
+picture_base64?: string, };
+
+export type DeviceRoomLightReadingSave = { 
+/**
+ * The light now, in lux.
+ */
+lux: number, };
+
+export type DeviceRoomLightReadingsRead = Record<string, never>;
+
+export type DeviceRoomLightHourlyReading = { 
+/**
+ * The start of the hour, in milliseconds since the epoch.
+ */
+reading_hour_start_ms: number, 
+/**
+ * The lowest reading of the hour, in lux.
+ */
+lowest_lux: number, 
+/**
+ * The highest reading of the hour, in lux.
+ */
+highest_lux: number, };
+
+export type DeviceRoomLightReadings = { 
+/**
+ * One entry per hour with a reading.
+ */
+readings: Array<DeviceRoomLightHourlyReading>, };
+
 export type LogFilter = { 
 /**
  * Only entries at or after this time.
@@ -5083,6 +5264,46 @@ export type VendorToolStateChanged = { state: VendorToolState, };
 
 export type VendorToolRefused = { tool_name: VendorToolName, reason: string, };
 
+export type DatabaseCopy = { 
+/**
+ * The name of the file in the copies folder.
+ */
+file_name: string, 
+/**
+ * When the copy was made.
+ */
+made_at: Timestamp, 
+/**
+ * The version of the server program that made it.
+ */
+version: string, 
+/**
+ * The size of the file, in bytes.
+ */
+size_bytes: bigint, };
+
+export type DatabaseCopiesList = Record<string, never>;
+
+export type DatabaseCopies = { copies: Array<DatabaseCopy>, };
+
+export type DatabaseCopyRemove = { 
+/**
+ * The name of the file in the copies folder.
+ */
+file_name: string, };
+
+export type CopyRemovalGet = Record<string, never>;
+
+export type CopyRemovalSet = { removal_after_days: number | null, };
+
+export type CopyRemoval = { 
+/**
+ * Days after which a copy is removed. `null`: copies are never removed.
+ */
+removal_after_days: number | null, };
+
+export type UpdateRefused = { reason: string, };
+
 export type ModelKind = "speech_to_text" | "speech_gate" | "voice" | "speaker";
 
 export type ModelDownloadStage = { "type": "not_installed" } | { "type": "downloading", 
@@ -5265,6 +5486,7 @@ export type Messages = {
   "notifications.removed": NotificationRemoved,
   "notifications.forwarded": NotificationForwarded,
   "notifications.acted": NotificationActed,
+  "notifications.answer_not_sent": NotificationAnswerNotSent,
   "notifications.source_action": SourceActionRequested,
   "device_control.command": DeviceCommand,
   "device_control.outcome": DeviceCommandOutcome,
@@ -5401,6 +5623,7 @@ export type Messages = {
   "email.email": EmailEmail,
   "email.summarise": EmailSummarise,
   "email.turn_busy": EmailTurnBusy,
+  "email.summary_started": EmailSummaryStarted,
   "background_model.get": BackgroundModelGet,
   "background_model.set": BackgroundModelSet,
   "background_model.clear": BackgroundModelClear,
@@ -5474,6 +5697,14 @@ export type Messages = {
   "device_copy.person_photo": DevicePersonPhoto,
   "device_copy.figure_package_read": DeviceFigurePackageRead,
   "device_copy.figure_package": DeviceFigurePackage,
+  "device_copy.wallpaper_read": DeviceWallpaperRead,
+  "device_copy.wallpaper": DeviceWallpaper,
+  "device_copy.wallpaper_changed": DeviceWallpaperChanged,
+  "device_copy.wallpaper_picture_read": DeviceWallpaperPictureRead,
+  "device_copy.wallpaper_picture": DeviceWallpaperPictureBytes,
+  "device_copy.room_light_reading_save": DeviceRoomLightReadingSave,
+  "device_copy.room_light_readings_read": DeviceRoomLightReadingsRead,
+  "device_copy.room_light_readings": DeviceRoomLightReadings,
   "logs.list_timelines": ListRequestTimelines,
   "logs.timelines": RequestTimelinesListed,
   "logs.list_summoning": ListSummoningDecisions,
@@ -5503,6 +5734,13 @@ export type Messages = {
   "vendor_tools.sign_in_cancel": VendorToolSignInCancel,
   "vendor_tools.state": VendorToolStateChanged,
   "vendor_tools.refused": VendorToolRefused,
+  "update.database_copies.list": DatabaseCopiesList,
+  "update.database_copies": DatabaseCopies,
+  "update.database_copies.remove": DatabaseCopyRemove,
+  "update.copy_removal.get": CopyRemovalGet,
+  "update.copy_removal.set": CopyRemovalSet,
+  "update.copy_removal": CopyRemoval,
+  "update.refused": UpdateRefused,
   "models.list": ModelsList,
   "models.download": ModelsDownload,
   "models.states": ModelsStates,

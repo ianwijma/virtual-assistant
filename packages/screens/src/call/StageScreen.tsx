@@ -4,6 +4,7 @@ import {
   CallCaptionsButton,
   CallControls,
   CallHeader,
+  type ChatTextSize,
   type ConversationEntry,
   RoundButton,
   StageColumn,
@@ -16,9 +17,13 @@ export type StageScreenProps = CallScreenProps & {
   /** The column with the conversation is shown. */
   chatShown: boolean;
   entries: ConversationEntry[];
+  /** The text size of the chat column (the saved chat text size); small when not given. */
+  textSize?: ChatTextSize;
   onSend: (text: string) => void;
   /** The app's side bar: slides in over the dimmed stage. */
   sideBar?: React.ReactNode;
+  /** A chip beside the assistant's name, such as the person the voice matched (the tablet). */
+  speakerChip?: React.ReactNode;
 };
 
 // The column is 30% of the window, 320 to 400, 12 in from the edges.
@@ -43,8 +48,10 @@ export function StageScreen({
   onEnd,
   chatShown,
   entries,
+  textSize,
   onSend,
   sideBar,
+  speakerChip,
 }: StageScreenProps) {
   const [sideBarShown, setSideBarShown] = useState(false);
   const figureRef = useUnfold<HTMLDivElement>();
@@ -70,6 +77,7 @@ export function StageScreen({
             time={time}
             person={person}
           />
+          {speakerChip}
           <div className="absolute top-3 right-3">
             <CallCaptionsButton on={captionsOn} onClick={onToggleCaptions} />
           </div>
@@ -98,7 +106,7 @@ export function StageScreen({
       {chatShown ? (
         <StageColumn
           docked
-          conversation={{ entries }}
+          conversation={{ entries, textSize }}
           chatBar={{ onSend, placeholder: `Message ${assistantName}` }}
         />
       ) : null}

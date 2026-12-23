@@ -1,4 +1,5 @@
 import {
+  ArrowsClockwise,
   Bell,
   Calendar,
   ChatCircle,
@@ -37,6 +38,8 @@ export function kindIcon(kind: NotificationKind): ReactNode {
       return <Icon icon={Warning} />;
     case "voice_match_report":
       return <Icon icon={Waveform} />;
+    case "update_notice":
+      return <Icon icon={ArrowsClockwise} />;
   }
 }
 

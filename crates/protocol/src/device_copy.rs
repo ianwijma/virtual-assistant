@@ -10,7 +10,9 @@ use ts_rs::TS;
 use crate::admin::SettingOwner;
 use crate::enrolment::EnrolmentState;
 use crate::envelope::Message;
-use crate::ids::{AssistantId, DeviceId, ListId, PersonId, TimerId, Timestamp, Version};
+use crate::ids::{
+    AssistantId, DeviceId, GalleryId, ListId, PersonId, PictureId, TimerId, Timestamp, Version,
+};
 use crate::lists::HouseholdList;
 use crate::notifications::Notification;
 use crate::timers::{HouseholdTimer, TimerKind, Weekday};
@@ -801,6 +803,137 @@ impl Message for DeviceFigurePackage {
     const TYPE: &'static str = "device_copy.figure_package";
 }
 
+/// Page to core: read the wallpaper gallery this device shows.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceWallpaperRead {}
+
+impl Message for DeviceWallpaperRead {
+    const TYPE: &'static str = "device_copy.wallpaper_read";
+}
+
+/// One picture of the wallpaper gallery of this device.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceWallpaperPictureRef {
+    /// The picture. Read its bytes with `device_copy.wallpaper_picture_read`.
+    pub picture_id: PictureId,
+}
+
+/// The wallpaper gallery this device shows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceWallpaperGallery {
+    /// The gallery.
+    pub gallery_id: GalleryId,
+    /// How often the picture changes, in minutes.
+    pub change_every_minutes: u32,
+    /// The pictures, in the order they are shown.
+    pub pictures: Vec<DeviceWallpaperPictureRef>,
+}
+
+/// Core to page: the wallpaper gallery of this device. Answers
+/// `device_copy.wallpaper_read`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceWallpaper {
+    /// The gallery the device shows. Absent when no gallery is assigned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub gallery: Option<DeviceWallpaperGallery>,
+}
+
+impl Message for DeviceWallpaper {
+    const TYPE: &'static str = "device_copy.wallpaper";
+}
+
+/// Core to page: the assigned gallery, or a picture of it, changed. Read it again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceWallpaperChanged {}
+
+impl Message for DeviceWallpaperChanged {
+    const TYPE: &'static str = "device_copy.wallpaper_changed";
+}
+
+/// Page to core: read the bytes of one wallpaper picture.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceWallpaperPictureRead {
+    /// The picture.
+    pub picture_id: PictureId,
+}
+
+impl Message for DeviceWallpaperPictureRead {
+    const TYPE: &'static str = "device_copy.wallpaper_picture_read";
+}
+
+/// Core to page: one wallpaper picture. Answers `device_copy.wallpaper_picture_read`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceWallpaperPictureBytes {
+    /// The picture.
+    pub picture_id: PictureId,
+    /// The media type of the picture. Absent when the picture is not available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub media_type: Option<String>,
+    /// The bytes of the picture, in base64. Absent when the picture is not available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub picture_base64: Option<String>,
+}
+
+impl Message for DeviceWallpaperPictureBytes {
+    const TYPE: &'static str = "device_copy.wallpaper_picture";
+}
+
+// ---------------------------------------------------------------------------
+// Room light.
+// ---------------------------------------------------------------------------
+
+/// Page to core: keep one reading of the room light. The device keeps the
+/// lowest and highest reading of each hour for seven days, and answers with
+/// them as `device_copy.room_light_readings`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceRoomLightReadingSave {
+    /// The light now, in lux.
+    pub lux: f64,
+}
+
+impl Message for DeviceRoomLightReadingSave {
+    const TYPE: &'static str = "device_copy.room_light_reading_save";
+}
+
+/// Page to core: read the hourly room light readings the device kept.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceRoomLightReadingsRead {}
+
+impl Message for DeviceRoomLightReadingsRead {
+    const TYPE: &'static str = "device_copy.room_light_readings_read";
+}
+
+/// The lowest and highest room light of one hour.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceRoomLightHourlyReading {
+    /// The start of the hour, in milliseconds since the epoch.
+    #[ts(type = "number")]
+    pub reading_hour_start_ms: i64,
+    /// The lowest reading of the hour, in lux.
+    pub lowest_lux: f64,
+    /// The highest reading of the hour, in lux.
+    pub highest_lux: f64,
+}
+
+/// Core to page: the hourly room light readings of the last seven days,
+/// oldest first. Answers `device_copy.room_light_reading_save` and
+/// `device_copy.room_light_readings_read`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceRoomLightReadings {
+    /// One entry per hour with a reading.
+    pub readings: Vec<DeviceRoomLightHourlyReading>,
+}
+
+impl Message for DeviceRoomLightReadings {
+    const TYPE: &'static str = "device_copy.room_light_readings";
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1026,6 +1159,44 @@ mod tests {
         let none: DevicePersonPhoto =
             serde_json::from_str(r#"{"person_id":"p1","extra":1}"#).unwrap();
         assert_eq!(none.photo_base64, None);
+    }
+
+    #[test]
+    fn wallpaper_messages_round_trip() {
+        round_trip(DeviceWallpaperRead {});
+        round_trip(DeviceWallpaperChanged {});
+        round_trip(DeviceWallpaper {
+            gallery: Some(DeviceWallpaperGallery {
+                gallery_id: GalleryId("g1".into()),
+                change_every_minutes: 5,
+                pictures: vec![DeviceWallpaperPictureRef {
+                    picture_id: PictureId("pic1".into()),
+                }],
+            }),
+        });
+        let none: DeviceWallpaper = serde_json::from_str(r#"{"extra":1}"#).unwrap();
+        assert_eq!(none.gallery, None);
+        round_trip(DeviceWallpaperPictureRead {
+            picture_id: PictureId("pic1".into()),
+        });
+        round_trip(DeviceWallpaperPictureBytes {
+            picture_id: PictureId("pic1".into()),
+            media_type: Some("image/jpeg".into()),
+            picture_base64: Some("AAEC".into()),
+        });
+    }
+
+    #[test]
+    fn room_light_messages_round_trip() {
+        round_trip(DeviceRoomLightReadingSave { lux: 120.5 });
+        round_trip(DeviceRoomLightReadingsRead {});
+        round_trip(DeviceRoomLightReadings {
+            readings: vec![DeviceRoomLightHourlyReading {
+                reading_hour_start_ms: 1_700_000_000_000,
+                lowest_lux: 3.0,
+                highest_lux: 80.0,
+            }],
+        });
     }
 
     #[test]

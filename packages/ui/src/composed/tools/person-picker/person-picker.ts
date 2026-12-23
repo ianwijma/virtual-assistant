@@ -15,6 +15,8 @@ export type PickerChoice = {
   guest?: boolean;
   /** The person who is signed in: a green dot and "Signed in" under the name. */
   signedIn?: boolean;
+  /** A line under the name, such as a room when two names are the same. */
+  note?: string;
   /** A device that cannot be reached: dimmed, "Offline", and cannot be chosen. */
   offline?: boolean;
   /** A device's icon. With it the choice is a box with this icon, not an avatar. */

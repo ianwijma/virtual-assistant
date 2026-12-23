@@ -87,6 +87,10 @@ pub struct EmailForDevice {
     pub login_code: Option<String>,
     /// Without angle brackets.
     pub message_id_header: Option<String>,
+    /// The sender's name.
+    pub from_display: String,
+    /// The mailbox's level of notification.
+    pub notification_level: EmailNotificationLevel,
 }
 
 impl EmailForDevice {
@@ -493,7 +497,7 @@ impl EmailStore {
                     &format!(
                         "SELECT m.owner_person_id, e.email_id, e.from_address, e.reply_address, \
                          e.to_addresses, e.subject, e.sent_at, e.body_text, e.attachment_count, \
-                         c.login_code, e.message_id_header \
+                         c.login_code, e.message_id_header, e.from_display, m.notification_level \
                          FROM emails e JOIN email_mailboxes m ON m.mailbox_id = e.mailbox_id \
                          LEFT JOIN email_login_codes c ON c.email_id = e.email_id \
                          WHERE e.{column} = ?1 \
@@ -513,6 +517,9 @@ impl EmailStore {
                             attachment_count: row.get(8)?,
                             login_code: row.get(9)?,
                             message_id_header: row.get(10)?,
+                            from_display: row.get(11)?,
+                            notification_level: parse_level(&row.get::<_, String>(12)?)
+                                .ok_or_else(|| bad_text(12))?,
                         })
                     },
                 )
