@@ -1,13 +1,24 @@
 import { Monitor } from "@heem/assets/icons";
-import type { AllAreasLink } from "@heem/ui";
+import type { NotificationDelivered } from "@heem/bridge";
+import { usePlayback } from "@heem/screens";
+import { type AllAreasLink, PlayingRow, useMusicPlayer } from "@heem/ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { openBridge } from "./bridge";
 import { watchAssignedAssistant } from "./chat/conversation";
 import { devNotificationFeed } from "./devFeed";
+import {
+  openAppSettings,
+  tauriEnrolmentRecorder,
+} from "./enrolment/tauriEnrolment";
 import { onLauncherCommand } from "./launcher/launcherHost";
+import { mediaRelay } from "./media/mediaRelay";
 import { createNotificationHub } from "./notificationHub";
-import { NotificationCards, useNotificationCards } from "./notifications";
+import {
+  NotificationCards,
+  openCardList,
+  useNotificationCards,
+} from "./notifications";
 import {
   backStep,
   isPhone,
@@ -20,10 +31,13 @@ import { useSession, watchSession } from "./screens/useSession";
 import {
   bridgeSettingsStore,
   fakeListeningApi,
+  fakeMicrophoneApi,
   previewFromUrl,
+  type SettingsLeaveGate,
   type SettingsStore,
   SettingsView,
   tauriListeningApi,
+  tauriMicrophoneApi,
 } from "./settings";
 import { deviceForm } from "./setup/device-form";
 import { SetupScreen } from "./setup/SetupScreen";
@@ -43,6 +57,16 @@ const inMock = !("__TAURI_INTERNALS__" in window);
 // The Tauri app on an Android phone: it has its own opening screen, back
 // button and admin link.
 const phone = isPhone();
+// The desktop's own notification sound, for a delivery shown for the first
+// time. The phone plays its own in Kotlin; a browser has none.
+const desktopNotificationSound =
+  !phone && !inMock
+    ? (arrival: NotificationDelivered["arrival"]) => {
+        void import("@tauri-apps/api/core")
+          .then(({ invoke }) => invoke("notification_sound", { arrival }))
+          .catch(() => {});
+      }
+    : undefined;
 // One subscription to the notification messages feeds the card shelf and the
 // Overview list, so a notification sent before the screens mount reaches both.
 const notificationHub = createNotificationHub(bridge);
@@ -61,6 +85,10 @@ const listeningApi =
   import.meta.env.DEV && inMock
     ? fakeListeningApi(listeningPreview.status)
     : tauriListeningApi();
+const microphoneApi =
+  import.meta.env.DEV && inMock ? fakeMicrophoneApi() : tauriMicrophoneApi();
+// The recorder of the page "Your voice" in the settings.
+const enrolmentRecorder = tauriEnrolmentRecorder();
 // `?settings=voice/listening` opens the Voice group.
 const settingsGroupAtStart = new URLSearchParams(location.search)
   .get("settings")
@@ -119,8 +147,15 @@ export function App(props: { walk?: boolean }) {
   // main home, not to the set-up.
   const before = useRef<Screen[]>(screen === "settings" ? ["main"] : []);
   const goBack = () => setScreen(before.current.pop() ?? "setup");
-  const { cards, setListOpen } = useNotificationCards(feed);
-  const [cardListOpen, setCardListOpen] = useState(false);
+  const {
+    cards,
+    listOpen: cardListOpen,
+    setListOpen,
+    holdCards,
+    cardsHeld,
+  } = useNotificationCards(feed, desktopNotificationSound);
+  // Goes up when a card of the assistant's area asks for the page "Your voice".
+  const [yourVoiceRequest, setYourVoiceRequest] = useState(0);
   // Screens shown once stay mounted, so their state survives a visit elsewhere.
   // The shared screens mount from the start (hidden): they listen for the
   // session's welcome, which comes before the set-up ends.
@@ -143,6 +178,19 @@ export function App(props: { walk?: boolean }) {
   screenNow.current = screen;
   const openSettingsNow = useRef(openSettings);
   openSettingsNow.current = openSettings;
+  // The settings' leave gate (decision 1965): while the page "Your voice"
+  // records, every way out of the settings asks "Stop recording?" first.
+  // `then` runs at once, or after "Stop"; "Keep recording" drops it and runs
+  // `onDropped`. True when the request waits for that answer.
+  const leaveGate = useRef<SettingsLeaveGate>(null);
+  const leaveSettingsThen = (then: () => void, onDropped?: () => void) => {
+    if (screenNow.current === "settings" && leaveGate.current)
+      return leaveGate.current.requestLeave(then, onDropped);
+    then();
+    return false;
+  };
+  const leaveSettingsThenNow = useRef(leaveSettingsThen);
+  leaveSettingsThenNow.current = leaveSettingsThen;
   const [areaRequest, setAreaRequest] = useState<{ key: string; at: number }>();
   useEffect(() => {
     if (inMock) return;
@@ -153,10 +201,25 @@ export function App(props: { walk?: boolean }) {
         openSettingsNow.current();
         return;
       }
-      setAreaRequest({ key: request.area_key, at: Date.now() });
-      setScreen("main");
+      // An area opened from the launcher leaves the settings: ask first.
+      leaveSettingsThenNow.current(() => {
+        setAreaRequest({ key: request.area_key, at: Date.now() });
+        setScreen("main");
+      });
     });
   }, []);
+
+  // Above every page, so that music goes on in Settings too.
+  const { playback, onCard } = usePlayback(notificationHub.bridge, mediaRelay);
+  const musicPlayer = useMusicPlayer(playback);
+  // The small playing row was touched: back to the player's card in Chat.
+  const openPlayer = (playerId: string) => {
+    leaveSettingsThen(() => {
+      playback.showCard(playerId);
+      setAreaRequest({ key: "chat", at: Date.now() });
+      setScreen("main");
+    });
+  };
 
   // The phone: open the screen the person chose, once, when it is read. A
   // `?area=` at start wins.
@@ -218,7 +281,7 @@ export function App(props: { walk?: boolean }) {
 
   // The phone's All sheet has a tile that opens the admin panel signed in,
   // for a person (a household device has none, and gets no tile).
-  const { personId, identityKnown, unauthenticated } = useSession(
+  const { personId, signedIn, identityKnown, unauthenticated } = useSession(
     notificationHub.bridge,
   );
   // The kiosk is asked for only once the stored identity says no person.
@@ -303,12 +366,25 @@ export function App(props: { walk?: boolean }) {
       {reached.has("main") && (
         <div className={slot("main")}>
           {awaitingIdentity ? null : kiosk ? (
-            <TabletRoot bridge={notificationHub.bridge} />
+            <TabletRoot
+              bridge={notificationHub.bridge}
+              playback={playback}
+              onCard={onCard}
+            />
           ) : (
             <DesktopScreens
               bridge={notificationHub.bridge}
               startArea={areaAtStart}
               onOpenSettings={openSettings}
+              enrolmentApp={phone ? "phone" : "desktop"}
+              playback={playback}
+              onCard={onCard}
+              onOpenPlayer={openPlayer}
+              covered={screen !== "main"}
+              onOpenYourVoice={() => {
+                setYourVoiceRequest((count) => count + 1);
+                openSettings();
+              }}
               areaRequest={areaRequest}
               sheetOpen={phone ? sheetOpen : undefined}
               onSheetOpenChange={phone ? setSheetOpen : undefined}
@@ -322,24 +398,48 @@ export function App(props: { walk?: boolean }) {
         <div className={slot("settings")}>
           <SettingsView
             store={phone ? watchedStore : settingsStore}
+            leaveGate={leaveGate}
             listeningApi={listeningApi}
+            microphoneApi={microphoneApi}
             initialListeningDraft={
               import.meta.env.DEV && inMock ? listeningPreview.draft : undefined
             }
             initialGroupId={settingsGroupAtStart}
             active={screen === "settings" && !cardListOpen}
             onLeave={goBack}
+            playingRow={
+              musicPlayer ? (
+                <PlayingRow
+                  playback={playback}
+                  player={musicPlayer}
+                  onOpen={openPlayer}
+                />
+              ) : undefined
+            }
             hideListening={phone}
+            openYourVoiceRequest={yourVoiceRequest}
+            yourVoice={{
+              bridge: notificationHub.bridge,
+              recorder: enrolmentRecorder,
+              app: phone ? "phone" : "desktop",
+              connected: signedIn,
+              onOpenSystemSettings: phone ? openAppSettings : undefined,
+            }}
             hideDesktopOnly={phone}
             showOpeningScreen={phone}
+            showVibration={phone && deviceForm() === "phone"}
           />
         </div>
       )}
       <NotificationCards
         cards={cards}
+        listOpen={cardListOpen}
+        held={cardsHeld}
         onListOpenChange={(open) => {
-          setListOpen(open);
-          setCardListOpen(open);
+          // Opening the list hides the settings page and stops a recording:
+          // ask first.
+          if (open) openCardList({ setListOpen, holdCards }, leaveSettingsThen);
+          else setListOpen(false);
         }}
       />
     </>

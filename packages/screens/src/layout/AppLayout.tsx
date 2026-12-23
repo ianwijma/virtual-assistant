@@ -52,6 +52,11 @@ export type AppLayoutProps = {
    * Default true. A household tablet has none: an admin sets its four.
    */
   pinsChangeable?: boolean;
+  /**
+   * The small row of what plays: under the page, or just above the tab bar. It
+   * has a place of its own, so the page gets less room and nothing is covered.
+   */
+  playingRow?: ReactNode;
   /** The open area's page. */
   children: ReactNode;
 };
@@ -79,6 +84,7 @@ export function AppLayout({
   links,
   person,
   pinsChangeable = true,
+  playingRow,
   children,
 }: AppLayoutProps) {
   const measured = useWidthClass();
@@ -137,13 +143,24 @@ export function AppLayout({
       dot: dotKeys.includes(area.key) && area.key !== openKey,
     }));
     return (
-      <Backdrop className="relative h-dvh overflow-hidden">
-        <div className="absolute inset-[0px] overflow-y-auto pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[calc(var(--s-16)+var(--s-8)+var(--safe-bottom,0px))] pl-[var(--safe-left,0px)]">
+      <Backdrop className="relative h-dvh overflow-hidden [--bar-safe:var(--safe-bottom,0px)]">
+        <div
+          className={`absolute inset-[0px] overflow-y-auto ${
+            // Every narrow page keeps clear of the system bar by this one
+            // variable, so the row's room is added to it.
+            playingRow
+              ? "[--safe-bottom:calc(var(--bar-safe)+var(--row-h)+var(--s-4))]"
+              : ""
+          } pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[calc(var(--s-16)+var(--s-8)+var(--safe-bottom,0px))] pl-[var(--safe-left,0px)]`}
+        >
           {children}
         </div>
         <div
-          className={`absolute right-[calc(0.5rem+var(--safe-right,0px))] bottom-[calc(0.75rem+var(--safe-bottom,0px))] left-[calc(0.5rem+var(--safe-left,0px))] ${editing ? "z-[6]" : "z-[3]"}`}
+          className={`absolute flex flex-col gap-2 right-[calc(0.5rem+var(--safe-right,0px))] bottom-[calc(0.75rem+var(--safe-bottom,0px))] left-[calc(0.5rem+var(--safe-left,0px))] ${editing ? "z-[6]" : "z-[3]"}`}
         >
+          {/* While the bar is changed it stands over the sheet of all areas,
+              and the row would cover that sheet's tiles. */}
+          {editing ? null : playingRow}
           <TabBar
             areas={tabAreas}
             openKey={openKey}
@@ -240,8 +257,11 @@ export function AppLayout({
           onOpen(areaKey);
         }}
       />
-      <div className="min-w-[0] flex-1 overflow-y-auto rounded-lg bg-bg">
-        {children}
+      <div className="flex min-w-[0] flex-1 flex-col gap-3">
+        <div className="min-h-[0] flex-1 overflow-y-auto rounded-lg bg-bg">
+          {children}
+        </div>
+        {playingRow}
       </div>
     </Backdrop>
   );

@@ -1,5 +1,6 @@
-import type { Bridge } from "@heem/bridge";
+import type { Bridge, ComposedCard } from "@heem/bridge";
 import { IdleScreen } from "@heem/screens";
+import type { MediaPlayback } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AssistantFigure } from "../screens/AssistantFigure";
 import { DesktopScreens } from "../screens/DesktopScreens";
@@ -47,9 +48,15 @@ type TabletMode = "idle" | "areas";
  */
 export function TabletRoot({
   bridge,
+  playback,
+  onCard,
   adminCodeCheck = adminCodeCheckForBuild,
 }: {
   bridge: Bridge;
+  /** The one playback of the app, kept above every page. */
+  playback: MediaPlayback;
+  /** Called for each card that arrives. */
+  onCard: (composed: ComposedCard) => void;
   /** Says whether a code is an admin's; it decides who may leave kiosk mode. */
   adminCodeCheck?: AdminCodeCheck;
 }) {
@@ -65,6 +72,12 @@ export function TabletRoot({
   }, []);
   // The tablet's own settings, over the areas.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The small playing row was touched: back to the player's card in Chat.
+  const [areaRequest, setAreaRequest] = useState<{ key: string; at: number }>();
+  const openPlayer = (playerId: string) => {
+    playback.showCard(playerId);
+    setAreaRequest({ key: "chat", at: Date.now() });
+  };
   useEffect(() => enterKiosk(), []);
   // A swipe down from the top edge asks an admin to confirm leaving kiosk mode.
   const [leaving, setLeaving] = useState(false);
@@ -148,9 +161,11 @@ export function TabletRoot({
   }, [conversationOpen, clearChip]);
 
   const screenShown = mode !== "idle" || conversationOpen;
-  // The settings go with the areas.
+  // The settings go with the areas, and so does the way back to the player.
   useEffect(() => {
-    if (!screenShown) setSettingsOpen(false);
+    if (screenShown) return;
+    setSettingsOpen(false);
+    setAreaRequest(undefined);
   }, [screenShown]);
   // The figure on the idle screen: the one picked by a touch on the dots, and
   // kept as the last used until another is picked. The figure does not change
@@ -203,6 +218,11 @@ export function TabletRoot({
         conversationOpen={conversationOpen}
         assistant={activeAssistant}
         onOpenSettings={() => setSettingsOpen(true)}
+        playback={playback}
+        onCard={onCard}
+        onOpenPlayer={openPlayer}
+        covered={settingsOpen}
+        areaRequest={areaRequest}
         startArea={conversationOpen ? "assistant" : "overview"}
         speakerChip={
           conversationOpen && chip ? (

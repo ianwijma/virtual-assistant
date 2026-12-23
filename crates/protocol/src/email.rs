@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::envelope::Message;
-use crate::ids::PersonId;
+use crate::ids::{AssistantId, PersonId};
 use crate::notifications::NotificationId;
 
 /// How much of a new email its notification shows.
@@ -155,11 +155,37 @@ impl Message for EmailMailboxRemove {
     const TYPE: &'static str = "email.mailbox.remove";
 }
 
-/// Device to server: the login code of the email a notification is about.
+/// Which email a device means: by the notification posted for it, or by its
+/// own id. Its debug form leaves the ids out, so they are never logged.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum EmailReference {
+    /// The email a notification is about.
+    Notification {
+        /// The notification of the new email.
+        notification_id: NotificationId,
+    },
+    /// The email with this id.
+    Email {
+        /// The email's opaque id.
+        email_id: String,
+    },
+}
+
+impl std::fmt::Debug for EmailReference {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Notification { .. } => "EmailReference::Notification",
+            Self::Email { .. } => "EmailReference::Email",
+        })
+    }
+}
+
+/// Device to server: the login code of an email.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct EmailLoginCodeGet {
-    /// The notification of the new email.
-    pub notification_id: NotificationId,
+    /// The email.
+    pub email: EmailReference,
 }
 
 impl Message for EmailLoginCodeGet {
@@ -170,8 +196,8 @@ impl Message for EmailLoginCodeGet {
 /// the person's. Its debug form leaves the code out, so it is never logged.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct EmailLoginCode {
-    /// The notification of the new email.
-    pub notification_id: NotificationId,
+    /// The email that was asked for.
+    pub email: EmailReference,
     /// The login code in the email.
     pub login_code: Option<String>,
 }
@@ -180,7 +206,7 @@ impl std::fmt::Debug for EmailLoginCode {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("EmailLoginCode")
-            .field("notification_id", &self.notification_id)
+            .field("email", &self.email)
             .field("has_login_code", &self.login_code.is_some())
             .finish()
     }
@@ -190,19 +216,20 @@ impl Message for EmailLoginCode {
     const TYPE: &'static str = "email.login_code";
 }
 
-/// Device to server: the email a notification is about.
+/// Device to server: an email.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct EmailGet {
-    /// The notification of the new email.
-    pub notification_id: NotificationId,
+    /// The email.
+    pub email: EmailReference,
 }
 
 impl Message for EmailGet {
     const TYPE: &'static str = "email.get";
 }
 
-/// An email, as a device shows it and starts a reply to it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+/// An email, as a device shows it and starts a reply to it. Its debug form
+/// leaves out its text and ids, so they are never logged.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct EmailDetails {
     /// The email's opaque id. A reply names it.
     pub email_id: String,
@@ -220,19 +247,81 @@ pub struct EmailDetails {
     pub text: String,
     /// How many attachments it has. They are not kept.
     pub attachment_count: u32,
+    /// Its Message-ID header, without angle brackets. None when it has none.
+    pub message_id_header: Option<String>,
+    /// Whether a login code was found in it. The code is asked with
+    /// `email.login_code.get`.
+    pub has_login_code: bool,
+}
+
+impl std::fmt::Debug for EmailDetails {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("EmailDetails")
+            .field("sent_at", &self.sent_at)
+            .field("attachment_count", &self.attachment_count)
+            .field("has_login_code", &self.has_login_code)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Server to device: the email, or none when it is gone or not the person's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct EmailEmail {
-    /// The notification of the new email.
-    pub notification_id: NotificationId,
+    /// The email that was asked for.
+    pub email_reference: EmailReference,
     /// The email.
     pub email: Option<EmailDetails>,
 }
 
 impl Message for EmailEmail {
     const TYPE: &'static str = "email.email";
+}
+
+/// Device to server: have an assistant summarise an email. The answer is a
+/// normal turn with no line for the person. An email that is gone, or not the
+/// person's, gets `email.email` without one, and no turn.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailSummarise {
+    /// The assistant that is asked.
+    pub assistant: AssistantId,
+    /// The email.
+    pub email: EmailReference,
+}
+
+impl Message for EmailSummarise {
+    const TYPE: &'static str = "email.summarise";
+}
+
+/// What a person's words about an email are for: the button they pressed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum EmailWordsPurpose {
+    /// Reply: the words are what to say in reply to the email.
+    Reply,
+    /// Ask a question: the words ask about the email.
+    Question,
+}
+
+/// The email a person's words are about, and what the words are for.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct AboutEmail {
+    /// The email.
+    pub email: EmailReference,
+    /// The button that was pressed.
+    pub purpose: EmailWordsPurpose,
+}
+
+/// Server to device: too many turns wait, so the Summarise press or the words
+/// about this email were not taken.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailTurnBusy {
+    /// The email that was named.
+    pub email_reference: EmailReference,
+}
+
+impl Message for EmailTurnBusy {
+    const TYPE: &'static str = "email.turn_busy";
 }
 
 /// The household's model for background work: the summaries of new emails,

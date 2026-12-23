@@ -1,11 +1,13 @@
-import type { Bridge } from "@heem/bridge";
+import type { Bridge, ComposedCard } from "@heem/bridge";
 import {
   AppLayout,
   AssistantScreen,
   CallScreen,
   ChatScreen,
   callTimeLabel,
+  type EnrolmentApp,
   hasUnseen,
+  householdCards,
   ListsArea,
   listIdOfSlotKey,
   listSlotKey,
@@ -26,13 +28,20 @@ import {
 import {
   type AllAreasLink,
   Avatar,
+  CardHost,
+  type CardHostParts,
   type ChatTextSize,
+  type MediaPlayback,
+  PlayingRow,
   type SideBarPerson,
   type TabArea,
+  useMusicPlayer,
 } from "@heem/ui";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "./AssistantFigure";
+import { EnrolmentCards } from "./EnrolmentCards";
 import {
   acknowledgeAction,
   moveAction,
@@ -80,6 +89,21 @@ export type DesktopScreensProps = {
   onButtonCallChange?: (callOn: boolean) => void;
   /** The size of the text in the Chat area. Left out: medium. */
   chatTextSize?: ChatTextSize;
+  /**
+   * "Record" on a card of the assistant's area: opens the settings page
+   * "Your voice". Left out: the cards are not shown.
+   */
+  onOpenYourVoice?: () => void;
+  /** Which app draws the cards. Left out: the desktop. */
+  enrolmentApp?: EnrolmentApp;
+  /** The one playback of the app, kept above every page. */
+  playback: MediaPlayback;
+  /** Called for each card that arrives. */
+  onCard: (composed: ComposedCard) => void;
+  /** The small playing row was touched: show that player's card in Chat. */
+  onOpenPlayer: (playerId: string) => void;
+  /** Another page, such as Settings, stands in front of these screens. */
+  covered?: boolean;
 };
 
 /** The four of a household tablet with none saved: the assistant, Lists, Timeline and Chat. */
@@ -99,12 +123,34 @@ function accentOf(value: unknown): SideBarPerson["accent"] {
   return accents.find((accent) => accent === value) ?? "tide";
 }
 
+// The address may be private, so a failure is told without it.
+function openCardPage(address: string) {
+  openUrl(address).catch(() =>
+    console.warn("the page a card points at could not be opened"),
+  );
+}
+
 /**
  * The shared screens on the desktop's real bridge: the bar of the four default
  * areas, the Overview, the assistant with its call, the Timeline and the Chat.
  * A call runs with the microphone off.
  */
-export function DesktopScreens({
+export function DesktopScreens(props: DesktopScreensProps) {
+  const { bridge, playback, covered } = props;
+  const householdCard = useMemo(() => householdCards(bridge), [bridge]);
+  // What the cards an assistant composes can do in this app.
+  const cardHostParts = useMemo<CardHostParts>(
+    () => ({ openUrl: openCardPage, householdCard, playback, covered }),
+    [householdCard, playback, covered],
+  );
+  return (
+    <CardHost parts={cardHostParts}>
+      <Screens {...props} />
+    </CardHost>
+  );
+}
+
+function Screens({
   bridge,
   startArea = "overview",
   onOpenSettings,
@@ -120,7 +166,13 @@ export function DesktopScreens({
   assistant,
   onButtonCallChange,
   chatTextSize,
+  onOpenYourVoice,
+  enrolmentApp = "desktop",
+  playback,
+  onCard,
+  onOpenPlayer,
 }: DesktopScreensProps) {
+  const musicPlayer = useMusicPlayer(playback);
   const [openKey, setOpenKey] = useState(startArea);
   useEffect(() => onOpenKeyChange?.(openKey), [openKey, onOpenKeyChange]);
   // The launcher asked for an area.
@@ -177,7 +229,12 @@ export function DesktopScreens({
   const assistantName = assistant?.name ?? session.assistantName ?? "Assistant";
   const notifications = useNotifications(bridge);
   const copyCode = useCopyCode(bridge, session.signedIn);
-  const conversation = useConversation(bridge, assistantId);
+  const conversation = useConversation(
+    bridge,
+    assistantId,
+    session.signedIn,
+    onCard,
+  );
   const timerEntries = useTimerEntries(bridge);
   // The id of the `call.start` the server has not yet accepted or refused.
   const startId = useRef<number | undefined>(undefined);
@@ -378,6 +435,16 @@ export function DesktopScreens({
       dotKeys={hasUnseen(notifications, personId) ? ["overview"] : []}
       person={householdDevice ? undefined : sidePerson}
       pinsChangeable={!householdDevice}
+      playingRow={
+        // An open call or conversation lies over it.
+        musicPlayer && !(live && openKey === "assistant") ? (
+          <PlayingRow
+            playback={playback}
+            player={musicPlayer}
+            onOpen={onOpenPlayer}
+          />
+        ) : undefined
+      }
     >
       {openKey === "overview" ? (
         <OverviewScreen
@@ -411,6 +478,15 @@ export function DesktopScreens({
             assistantId={assistantId}
             avatar={avatar}
             figure={figure}
+            belowFigure={
+              onOpenYourVoice ? (
+                <EnrolmentCards
+                  bridge={bridge}
+                  app={enrolmentApp}
+                  onRecord={onOpenYourVoice}
+                />
+              ) : undefined
+            }
             widthClass={widthClass}
             onStartCall={startCall}
             unreachable={!session.signedIn}

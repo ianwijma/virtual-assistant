@@ -1,4 +1,4 @@
-import type { Bridge, DeviceKind, Granted } from "@heem/bridge";
+import type { Bridge, Capabilities, DeviceKind, Granted } from "@heem/bridge";
 import { invoke } from "@tauri-apps/api/core";
 import { deviceForm } from "./device-form";
 
@@ -38,18 +38,16 @@ export async function sendCode(
 }
 
 /**
- * What the desktop app can do with windows, asked of the app itself so the
- * registration says what the app later announces. Outside the app, or on a
- * device that has no such command, it can do neither.
+ * What this device can do, asked of the app itself: the registration states
+ * exactly what the app states when it connects. Nothing is added here, so the
+ * two cannot drift apart (`register` adds the idle screen of a household
+ * tablet). Outside the app a page has a screen and typing.
  */
-async function windowCapabilities(): Promise<{
-  window_control: boolean;
-  open_settings: boolean;
-}> {
+async function deviceCapabilities(): Promise<Capabilities> {
   try {
-    return await invoke("window_capabilities");
+    return await invoke<Capabilities>("device_capabilities");
   } catch {
-    return { window_control: false, open_settings: false };
+    return { screen: true, text_input: true };
   }
 }
 
@@ -67,7 +65,7 @@ export async function register(
     room?: string;
   },
 ): Promise<Registered> {
-  const windows = await windowCapabilities();
+  const capabilities = await deviceCapabilities();
   const form = deviceForm();
   const onTheWall = entry.kind === "household" && form === "tablet";
   const answer = await bridge.request("signin.register", {
@@ -75,24 +73,11 @@ export async function register(
     form,
     name: entry.deviceName,
     ...(entry.room ? { room: entry.room } : {}),
-    capabilities: {
-      screen: true,
-      character: "live",
-      text_input: true,
-      // Found later, when a person starts talking.
-      microphone: false,
-      speaker: false,
-      wake_word_on_device: false,
-      media: false,
-      notifications_source: false,
-      notifications_actions: false,
-      clipboard: false,
-      ...windows,
-      start_applications: false,
-      // The tablet on the wall shows the idle screen and the glance bars.
-      always_on: onTheWall,
-      idle_screen: onTheWall,
-    },
+    // The tablet on the wall shows the idle screen and the glance bars. The app
+    // states these two itself only once it is signed in as a household device.
+    capabilities: onTheWall
+      ? { ...capabilities, always_on: true, idle_screen: true }
+      : capabilities,
   });
   if (answer.type === "signin.refused") {
     const reason = (answer.body as { reason?: string }).reason ?? "refused";

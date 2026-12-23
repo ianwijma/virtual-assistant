@@ -13,7 +13,8 @@
       "!**/node_modules",
       "!**/storybook-static",
       "!packages/assets/logo",
-      "!packages/tokens/generated/*.css"
+      "!packages/tokens/generated/*.css",
+      "!apps/server/src/a2ui/catalogue"
     ]
   },
   "css": { "parser": { "tailwindDirectives": true } },

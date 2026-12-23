@@ -6,10 +6,17 @@
 //! answers by rules stands in for screenshot walks (`HEEM_CLIENT_WALK`) and
 //! for `HEEM_CLIENT_FAKE=1`.
 
+#[cfg(desktop)]
+mod applications;
+// "Open settings" on the phone: the app's page in the system settings.
+#[cfg(mobile)]
+mod app_settings;
 mod clipboard_contents;
 #[cfg(desktop)]
 mod clipboard_sources;
 mod clipboard_watch;
+// Whether a card in the assistant's area was closed on this device.
+mod closed_cards;
 mod device_clipboard;
 mod device_copy;
 mod device_list_writes;
@@ -17,6 +24,8 @@ mod device_lists;
 mod device_timer_writes;
 #[cfg(desktop)]
 mod discovery;
+// The enrolment recorder's commands and events: the same on both apps.
+mod enrolment;
 #[cfg(debug_assertions)]
 mod fake_core;
 mod figures;
@@ -29,6 +38,13 @@ mod launcher;
 mod linux;
 #[cfg(desktop)]
 mod listening;
+// The page's way to the server's media and to YouTube's player.
+#[cfg(desktop)]
+mod media_relay;
+#[cfg(desktop)]
+mod microphone;
+mod sounds;
+mod stated_capabilities;
 mod storage;
 mod stored_server;
 // A desktop runs the timers runner with rings; a phone only keeps the copy.
@@ -41,6 +57,8 @@ mod windows;
 
 use std::error::Error;
 use std::path::Path;
+#[cfg(desktop)]
+use std::sync::OnceLock;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 #[cfg(debug_assertions)]
@@ -50,6 +68,8 @@ use heem_bridge::native_network::PinnedNetwork;
 use heem_bridge::relay::{RelayCore, SessionEvent, connection_url};
 #[cfg(debug_assertions)]
 use heem_core::fakes::reference_conversation;
+#[cfg(desktop)]
+use heem_core::layouts::A2UI_CATALOG;
 use heem_core::ports::PortError;
 use heem_core::ports::network::{Connection, Network};
 #[cfg(desktop)]
@@ -169,12 +189,22 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     // A desktop has a microphone and a speaker, and streams its voice. With
     // no speaker it runs without voice.
     #[cfg(desktop)]
-    let (taps, voice) = desktop_voice_taps();
+    let microphone = microphone::MicrophoneChoice::default();
+    #[cfg(desktop)]
+    let (taps, voice) = desktop_voice_taps(&microphone);
+    // The app's own sounds hear the server's `voice.state` and the end of a
+    // session through the same taps; they are set up once the store exists.
+    #[cfg(desktop)]
+    let sounds_slot: Arc<OnceLock<Arc<sounds::Sounds>>> = Arc::default();
+    #[cfg(desktop)]
+    let taps = feed_sounds(taps, sounds_slot.clone());
     #[cfg(target_os = "android")]
     let taps = android_voice_taps();
     #[cfg(all(not(desktop), not(target_os = "android")))]
     let taps = VoiceTaps::default();
     let (core, store, copy) = relay_core_with_copy(&app.path().app_data_dir()?, taps)?;
+    // Pairing states the same capabilities as connecting.
+    app.manage(stated_capabilities::StatedCapabilities::of(&core));
     let timers_notice = copy.timers_notice();
     // A desktop rings its own timers from its copy, also without the server.
     // A phone does not ring: the server rings its timers. It still keeps the
@@ -186,19 +216,54 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         timers::start(app.handle(), store.clone(), timers_notice.clone(), true)?;
         // The launcher commands reach the store through the app's state.
         app.manage(store.clone());
+        // The chosen microphone is read from the store before the voice opens it.
+        microphone.set(store.chosen_microphone().ok().flatten());
+        app.manage(microphone.clone());
+        // The installed applications are indexed before the first open.
+        applications::refresh_at_start(store.clone());
         // The server's commands to this device act on the app's windows.
         windows::attach(app.handle());
         // What is copied is kept in the history while a person is signed in.
         clipboard_watch::start(store.clone(), copy.connection());
+        app.manage(media_relay::MediaRelay::new(copy.connection()));
     }
-    #[cfg(not(desktop))]
+    // Kotlin reads this device's alert settings from the same store.
+    #[cfg(target_os = "android")]
+    heem_bridge::android_voice::set_alert_settings_source(move || {
+        let settings = sounds::own_alert_settings(&store);
+        heem_bridge::android_voice::AlertSettings {
+            conversation_sounds: settings.conversation_sounds,
+            other_sounds: settings.other_sounds,
+            vibration: settings.vibration,
+        }
+    });
+    #[cfg(all(not(desktop), not(target_os = "android")))]
     drop(store);
     let core = Arc::new(core);
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
+        // A new microphone choice reopens an open microphone through the switch.
+        microphone.attach(listening.clone());
+        // The own sounds play on the voice's second speaker. Settings are
+        // read from the device store each time a sound is due.
+        let own_sounds = listening.own_sounds();
+        let settings_store = store.clone();
+        match sounds::Sounds::new(
+            move |kind, samples| own_sounds.play(kind, samples),
+            move || sounds::own_alert_settings(&settings_store),
+        ) {
+            Ok(sounds) => {
+                let sounds = Arc::new(sounds);
+                app.manage(sounds.clone());
+                let _ = sounds_slot.set(sounds);
+            }
+            Err(error) => eprintln!("heem: running without own sounds: {error}"),
+        }
         // The microphone starts closed. The listening setting opens it while
         // the computer is unlocked, and the control that holds the switch is
         // kept in the app's state.
+        // The enrolment screens record takes from the same microphone.
+        app.manage(listening.enrolment());
         listening::start_in_app(app.handle(), store.clone(), listening)?;
         // The pages also get each report of how much speech was heard, as a
         // `voice.played`, to time the figure's tags by what the person hears.
@@ -213,6 +278,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
                 heem_bridge::tauri::emit_to_pages(&handle, &text);
             }
         });
+        let voice = voice.with_enrolment(enrolment::emit_events(app.handle().clone()));
         tauri::async_runtime::spawn(voice.run(core.clone()));
     }
     // The phone's microphone frames and playback reports go out on the relay, queued
@@ -222,6 +288,17 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         core.clone(),
         tauri::async_runtime::handle().inner().clone(),
     );
+    // The enrolment screens record takes from the phone's voice service, with
+    // the same commands and events as the desktop.
+    #[cfg(target_os = "android")]
+    {
+        heem_bridge::android_voice::set_enrolment_events(enrolment::emit_events(
+            app.handle().clone(),
+        ));
+        app.manage(enrolment::EnrolmentLink(Arc::new(
+            heem_bridge::android_voice::enrolment_command,
+        )));
+    }
     let bridge = Bridge::new(core.clone());
     let ui = bridge.ui();
     // After a sync changed the timers, the page reads them again.
@@ -350,10 +427,38 @@ fn with_idle_screen_if_household(capabilities: Capabilities, _store: &DeviceStor
     capabilities
 }
 
+/// The voice's taps, which also tell the own sounds (once they exist) about
+/// each `voice.state` and the end of a session.
+#[cfg(desktop)]
+fn feed_sounds(mut taps: VoiceTaps, slot: Arc<OnceLock<Arc<sounds::Sounds>>>) -> VoiceTaps {
+    if let Some(text) = taps.text.take() {
+        let slot = slot.clone();
+        taps.text = Some(Box::new(move |message, stored| {
+            text(message, stored);
+            if let Some(sounds) = slot.get() {
+                sounds.on_server_text(message);
+            }
+        }));
+    }
+    if let Some(session) = taps.session.take() {
+        taps.session = Some(Box::new(move |event| {
+            if matches!(event, SessionEvent::Ended(_))
+                && let Some(sounds) = slot.get()
+            {
+                sounds.session_ended();
+            }
+            session(event);
+        }));
+    }
+    taps
+}
+
 /// The desktop's voice and what the relay hands to it. None when the speaker
 /// cannot be opened: the app then runs without voice.
 #[cfg(desktop)]
-fn desktop_voice_taps() -> (
+fn desktop_voice_taps(
+    microphone: &microphone::MicrophoneChoice,
+) -> (
     VoiceTaps,
     Option<(voice::DesktopVoice, voice::ListeningSwitch)>,
 ) {
@@ -364,26 +469,37 @@ fn desktop_voice_taps() -> (
             // The screen still shows the live character, so the server sends
             // the figure's tags.
             let taps = VoiceTaps {
-                capabilities: Some(Capabilities {
-                    screen: true,
-                    text_input: true,
-                    character: Some(CharacterView::Live),
-                    window_control: windows::window_control_available(),
-                    // The desktop opens its own settings when asked.
-                    open_settings: true,
-                    ..Capabilities::default()
-                }),
+                capabilities: Some(desktop_capabilities()),
                 ..VoiceTaps::default()
             };
             return (taps, None);
         }
     };
+    // The microphone stamps each frame with the enrolment recorder's capture
+    // generation, so no sound of a recording run is streamed to the server.
+    let capture_generation = heem_bridge::enrolment_run::CaptureGeneration::default();
     let (taps, voice, listening) = voice_taps(
-        Arc::new(DeviceSoundIn::new()),
+        Arc::new(
+            DeviceSoundIn::new()
+                .with_capture_generation(capture_generation.clone())
+                .with_chosen_device(microphone.as_source()),
+        ),
         speaker,
         voice::EchoCancelling::On,
     );
-    (taps, Some((voice, listening)))
+    // The app's own sounds have a second speaker, so they never touch the
+    // reply's. Without it they are ignored.
+    let voice = match DeviceSoundOut::new() {
+        Ok(second) => voice.with_own_sounds(Arc::new(second)),
+        Err(error) => {
+            eprintln!("heem: running without own sounds: {error}");
+            voice
+        }
+    };
+    (
+        taps,
+        Some((voice.with_capture_generation(capture_generation), listening)),
+    )
 }
 
 /// The voice on this microphone and speaker, with the taps that feed it from
@@ -404,19 +520,31 @@ fn voice_taps(
         binary: Some(Box::new(move |bytes| inbox.on_server_binary(bytes))),
         session: Some(Box::new(move |event| session_inbox.on_session_event(event))),
         capabilities: Some(Capabilities {
-            screen: true,
-            text_input: true,
-            // The desktop draws the live character from the figure's package.
-            character: Some(CharacterView::Live),
             microphone: true,
             speaker: true,
-            window_control: windows::window_control_available(),
-            // The desktop opens its own settings when asked.
-            open_settings: true,
-            ..Capabilities::default()
+            ..desktop_capabilities()
         }),
     };
     (taps, voice, listening)
+}
+
+/// What every desktop can do, with or without a voice.
+#[cfg(desktop)]
+fn desktop_capabilities() -> Capabilities {
+    Capabilities {
+        screen: true,
+        text_input: true,
+        // The desktop draws the live character from the figure's package.
+        character: Some(CharacterView::Live),
+        window_control: windows::window_control_available(),
+        // The desktop opens its own settings when asked.
+        open_settings: true,
+        // Chat draws the cards an assistant composes.
+        a2ui_catalog: Some(A2UI_CATALOG),
+        // The media player card plays music and videos.
+        media: true,
+        ..Capabilities::default()
+    }
 }
 
 /// The relay core as the app sets it up from its data folder, with the device
@@ -575,7 +703,19 @@ pub fn run() {
     let page = page();
     let fake = use_fake_core();
 
-    let builder = tauri::Builder::default();
+    // The enrolment recorder ends when the page that started it goes away.
+    let builder = tauri::Builder::default()
+        .manage(enrolment::EnrolmentOwner::default())
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                enrolment::page_gone(webview.app_handle(), webview.label());
+            }
+        })
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                enrolment::page_gone(window.app_handle(), window.label());
+            }
+        });
     // Toggles that come before the controller exists are counted here.
     #[cfg(desktop)]
     let builder = builder.manage(listening::MicrophoneToggles::new(
@@ -648,21 +788,56 @@ pub fn run() {
         listening::commands::listening_setting,
         listening::commands::listening_set_always,
         listening::commands::listening_set_push_to_talk_keys,
+        sounds::player::notification_sound,
+        microphone::microphone_inputs,
+        microphone::microphone_chosen,
+        microphone::microphone_choose,
+        enrolment::enrolment_recorder_start,
+        enrolment::enrolment_recorder_pause,
+        enrolment::enrolment_recorder_cancel,
+        enrolment::enrolment_recorder_finish,
+        closed_cards::card_closed,
+        closed_cards::card_close,
+        closed_cards::closed_wake_word_phrases,
+        closed_cards::wake_word_card_close,
+        applications::launch_application,
+        applications::launcher_application_icons,
+        applications::launcher_applications,
         launcher::launcher_action_scores,
         launcher::launcher_action_used,
         launcher::launcher_hide,
         launcher::launcher_hand_over,
         launcher::launcher_set_size,
-        windows::window_capabilities
+        media_relay::media_relay_address,
+        media_relay::media_relay_youtube_address,
+        stated_capabilities::device_capabilities
     ]);
     // The phone opens the admin panel's one-time link in its browser.
     #[cfg(target_os = "android")]
     let builder = builder.plugin(tauri_plugin_opener::init());
+    // The desktop opens the page a card in Chat points at. Only our own code
+    // asks for it: the plugin does not act on links by itself.
+    #[cfg(desktop)]
+    let builder = builder.plugin(
+        tauri_plugin_opener::Builder::new()
+            .open_js_links_on_click(false)
+            .build(),
+    );
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![
         heem_bridge::tauri::bridge_send,
         heem_bridge::tauri::bridge_ready,
-        heem_bridge::tauri::bridge_closed
+        heem_bridge::tauri::bridge_closed,
+        enrolment::enrolment_recorder_start,
+        enrolment::enrolment_recorder_pause,
+        enrolment::enrolment_recorder_cancel,
+        enrolment::enrolment_recorder_finish,
+        closed_cards::card_closed,
+        closed_cards::card_close,
+        closed_cards::closed_wake_word_phrases,
+        closed_cards::wake_word_card_close,
+        app_settings::open_app_settings,
+        stated_capabilities::device_capabilities
     ]);
     builder
         .run(tauri::generate_context!())

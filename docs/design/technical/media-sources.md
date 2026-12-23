@@ -60,7 +60,27 @@ fails with error 153. Some music videos block embedding.
 Finding from the research, not a decision: rust crates looked at were
 opensubsonic 0.7.1, submarine, jellyfin-sdk and plex-api. None is mature
 enough. Plain `reqwest` and `serde` suffice: four or five calls per
-integration, and no new dependency.
+integration. The one new dependency is `md-5`, for the OpenSubsonic login
+(see [The first release](#the-first-release)).
+
+## The first release
+
+How the package "Media sources" works in the first release (decisions
+1880 to 1890).
+
+| Subject | What is built |
+|---|---|
+| Stream address | A device's player fetches a stream with a random play token in the stream address, as an `<audio>` element sends no Bearer header. The token is kept in memory, so it is forgotten on a restart, and is valid for 12 hours |
+| Who may use a source | The whole household. Access per person comes later, in a table of its own |
+| Who may connect | An admin only connects, tests and removes a source |
+| Jellyfin login | The vault keeps only the access token. The password is used once and dropped |
+| OpenSubsonic login | Token and salt (md5), with the new dependency `md-5`. The API-key way comes later |
+| Raw or converted | The stream is sent raw (`format=raw` or `static=true`), with Range requests, so seeking works. Converting comes later |
+| YouTube keys | At most one per install. YouTube is one connected source, with the install owner's key in the vault |
+| What the tool searches | Tracks and albums. The tool finds tracks, and also an album, and returns the album's tracks. Artists and playlists come later |
+| YouTube on a device without a screen | YouTube results are left out there (`with_screen`) |
+| The card | The tool returns the found tracks or videos in exactly the shape the media player card takes: `source_id`, `item_id`, `title`, `media_kind`, and the artist, the album and the length when known. It does not build a card: the assistant puts the items in a `MediaPlayer` unchanged. A card holds one or more tracks, or one YouTube video |
+| Browsing | The messages with which a device browses a source's albums and artists are built in the first release, beside search (`media.find`) |
 
 ## Not verified
 

@@ -5,6 +5,11 @@
 -keepclassmembers class * extends com.sun.jna.** { public *; }
 -keep class uniffi.** { *; }
 
+# Rust calls MainActivity.openAppSettings through JNI by name (app_settings.rs).
+-keepclassmembers class app.heem.client.MainActivity {
+    public void openAppSettings();
+}
+
 # Add project specific ProGuard rules here.
 # You can control the set of applied configuration files using the
 # proguardFiles setting in build.gradle.

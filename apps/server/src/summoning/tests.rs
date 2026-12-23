@@ -563,3 +563,109 @@ fn a_device_can_have_its_own_speaker_wait() {
     summoner.tick();
     assert_eq!(summoner.state(&hall), SummoningState::Refusing);
 }
+
+#[test]
+fn a_press_listens_unless_a_reply_or_a_ring_is_busy_or_a_call_is_on() {
+    let (mut summoner, _clock, log) = setup();
+    let other = AssistantId("other".to_string());
+
+    // Idle takes the given assistant.
+    let kitchen = device("kitchen");
+    assert!(summoner.on_push_to_talk_pressed(&kitchen, heem()));
+    assert_eq!(summoner.state(&kitchen), SummoningState::Listening);
+    assert_eq!(summoner.assistant(&kitchen), Some(&heem()));
+    let entry = log.entries().pop().unwrap();
+    assert_eq!(entry.from_state, SummoningState::Idle);
+    assert_eq!(entry.reason, SummoningReason::PushToTalkPressed);
+    // Listening already: nothing changes and nothing is logged.
+    let logged = log.entries().len();
+    summoner.on_push_to_talk_listening(&kitchen, heem());
+    assert_eq!(log.entries().len(), logged);
+
+    // A follow-up keeps its own assistant.
+    let hall = device("hall");
+    summoner.on_notification_spoken(&hall, heem());
+    assert_eq!(summoner.state(&hall), SummoningState::FollowUp);
+    assert!(summoner.on_push_to_talk_pressed(&hall, other.clone()));
+    assert_eq!(summoner.state(&hall), SummoningState::Listening);
+    assert_eq!(summoner.assistant(&hall), Some(&heem()));
+
+    // A reply that speaks goes on: only the words of the hold make the device listen.
+    let den = device("den");
+    summoner.on_typed(&den, heem(), Speaker::Person(person()));
+    summoner.on_answer_ready(&den, &no_guests());
+    assert_eq!(summoner.state(&den), SummoningState::Speaking);
+    assert!(summoner.on_push_to_talk_pressed(&den, other.clone()));
+    assert_eq!(summoner.state(&den), SummoningState::Speaking);
+    let entry = log.entries().pop().unwrap();
+    assert_eq!(entry.reason, SummoningReason::PushToTalkPressed);
+    assert_eq!(entry.to_state, SummoningState::Speaking);
+    summoner.on_push_to_talk_listening(&den, other.clone());
+    assert_eq!(summoner.state(&den), SummoningState::Listening);
+    assert_eq!(
+        log.entries().pop().unwrap().reason,
+        SummoningReason::PushToTalkListening
+    );
+    // The assistant and the person of the turn stay.
+    assert_eq!(summoner.assistant(&den), Some(&heem()));
+    assert_eq!(summoner.speaker(&den), Some(&Speaker::Person(person())));
+
+    // A call already listens: the press is ignored, and so is the listening.
+    let study = device("study");
+    summoner.on_call_started(&study, heem(), None);
+    assert!(!summoner.on_push_to_talk_pressed(&study, heem()));
+    assert_eq!(
+        log.entries().pop().unwrap().reason,
+        SummoningReason::PushToTalkIgnoredInCall
+    );
+    let logged = log.entries().len();
+    summoner.on_push_to_talk_listening(&study, heem());
+    assert_eq!(log.entries().len(), logged);
+
+    // A ring goes on: what is said reaches the "stop" check only.
+    let porch = device("porch");
+    summoner.on_ring(&porch, RingKind::Timer);
+    assert!(summoner.on_push_to_talk_pressed(&porch, heem()));
+    assert_eq!(summoner.state(&porch), SummoningState::Ringing);
+    let logged = log.entries().len();
+    summoner.on_push_to_talk_listening(&porch, heem());
+    assert_eq!(summoner.state(&porch), SummoningState::Ringing);
+    assert_eq!(log.entries().len(), logged);
+}
+
+#[test]
+fn a_key_let_go_with_nothing_said_ends_idle_and_is_no_false_wake() {
+    let (mut summoner, _clock, log) = setup();
+    let kitchen = device("kitchen");
+    summoner.on_push_to_talk_pressed(&kitchen, heem());
+    summoner.on_push_to_talk_ended(&kitchen, false);
+    assert_eq!(summoner.state(&kitchen), SummoningState::Idle);
+    assert_eq!(
+        log.entries().pop().unwrap().reason,
+        SummoningReason::PushToTalkNothingSaid
+    );
+
+    summoner.on_push_to_talk_pressed(&kitchen, heem());
+    summoner.on_push_to_talk_ended(&kitchen, true);
+    assert_eq!(
+        log.entries().pop().unwrap().reason,
+        SummoningReason::PushToTalkCancelled
+    );
+
+    // A tap over a reply leaves it speaking, and logs nothing at the end.
+    let den = device("den");
+    summoner.on_typed(&den, heem(), Speaker::Person(person()));
+    summoner.on_answer_ready(&den, &no_guests());
+    summoner.on_push_to_talk_pressed(&den, heem());
+    let logged = log.entries().len();
+    summoner.on_push_to_talk_ended(&den, false);
+    assert_eq!(summoner.state(&den), SummoningState::Speaking);
+    assert_eq!(log.entries().len(), logged);
+
+    // The log measures the wake word: no press is a false wake.
+    assert!(
+        !log.entries()
+            .iter()
+            .any(|entry| entry.reason == SummoningReason::FalseWake)
+    );
+}
