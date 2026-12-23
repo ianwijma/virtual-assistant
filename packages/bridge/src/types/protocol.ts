@@ -3618,6 +3618,10 @@ export type EmailDetails = {
  */
 email_id: string, 
 /**
+ * The sender's name, or their address when they gave none.
+ */
+from_display: string, 
+/**
  * Who sent it.
  */
 from_address: string, 

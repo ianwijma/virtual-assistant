@@ -233,6 +233,8 @@ impl Message for EmailGet {
 pub struct EmailDetails {
     /// The email's opaque id. A reply names it.
     pub email_id: String,
+    /// The sender's name, or their address when they gave none.
+    pub from_display: String,
     /// Who sent it.
     pub from_address: String,
     /// Where a reply goes: its Reply-To, else its From.

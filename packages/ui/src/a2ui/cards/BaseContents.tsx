@@ -30,7 +30,10 @@ import {
 
 type ChildReference = string | { id: string; basePath?: string };
 
-function buildChildren(children: unknown, buildChild: BuildChild): ReactNode[] {
+export function buildChildren(
+  children: unknown,
+  buildChild: BuildChild,
+): ReactNode[] {
   const references = Array.isArray(children)
     ? (children as ChildReference[])
     : [];
@@ -167,6 +170,7 @@ export function TabsView({ props, buildChild }: ViewProps<TabsValues>) {
   const [opened, setOpened] = useState(0);
   const row = useRef<HTMLDivElement>(null);
   const tabs = props.tabs ?? [];
+  const { locked, offByPart } = useCardAround();
   const open = opened < tabs.length ? opened : 0;
   const child = tabs[open]?.child;
   const move = (event: KeyboardEvent) => {
@@ -186,6 +190,7 @@ export function TabsView({ props, buildChild }: ViewProps<TabsValues>) {
         ref={row}
         role="tablist"
         onKeyDown={move}
+        inert={offByPart && locked}
         className="flex flex-wrap gap-2"
       >
         {tabs.map((tab, index) => (

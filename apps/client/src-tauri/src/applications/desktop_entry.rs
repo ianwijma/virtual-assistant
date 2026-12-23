@@ -23,6 +23,8 @@ pub struct DesktopEntry {
     pub try_exec: Option<String>,
     pub only_show_in: Vec<String>,
     pub not_show_in: Vec<String>,
+    /// What the application opens, from `MimeType=`.
+    pub mime_types: Vec<String>,
 }
 
 /// Unescape a string value of a desktop entry.
@@ -100,6 +102,7 @@ pub fn parse_desktop_entry(text: &str) -> DesktopEntry {
             "TryExec" => entry.try_exec = Some(unescape(value)),
             "OnlyShowIn" => entry.only_show_in = list_of(value),
             "NotShowIn" => entry.not_show_in = list_of(value),
+            "MimeType" => entry.mime_types = list_of(value),
             _ => {}
         }
     }

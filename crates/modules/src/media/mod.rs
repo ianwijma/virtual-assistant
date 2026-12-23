@@ -6,6 +6,7 @@ use heem_core::ports::PortError;
 use heem_core::ports::media::{MediaFindKind, MediaFound, MediaLibrary, MediaSearch};
 use heem_core::ports::permission::Risk;
 use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
+use heem_protocol::media::MediaSourceKind;
 use heem_protocol::session::Capabilities;
 use serde_json::json;
 
@@ -42,7 +43,9 @@ impl Tool for FindMedia {
             description: "Find music or videos to play in the household's media sources. \
                 Use find_kind \"album\" when the person asks for an album: it returns \
                 that album and all its tracks. Use \"video\" for videos, which need a \
-                screen. Use \"track\" otherwise."
+                screen. Use \"track\" otherwise. Finding plays nothing: on a device with a \
+                screen, show a card with a MediaPlayer that holds the items to play, \
+                unchanged: every track that is asked for, or one video. It starts by itself."
                 .to_string(),
             parameters: json!({
                 "type": "object",
@@ -100,7 +103,7 @@ impl Tool for FindMedia {
                 album: None,
                 items: Vec::new(),
             };
-            return to_json(&nothing);
+            return Ok(for_the_model(&nothing));
         }
 
         let mut found = self
@@ -123,7 +126,7 @@ impl Tool for FindMedia {
         if find_kind != MediaFindKind::Album {
             found.items.truncate(MAX_ITEMS);
         }
-        to_json(&found)
+        Ok(for_the_model(&found))
     }
 
     fn fits_device(&self, capabilities: &Capabilities) -> bool {
@@ -136,8 +139,43 @@ impl Tool for FindMedia {
     }
 }
 
-fn to_json(found: &MediaFound) -> Result<serde_json::Value, PortError> {
-    serde_json::to_value(found).map_err(|error| PortError::other(error.to_string()))
+/// What the model reads. The items have exactly the shape the media player card
+/// takes (`MediaPlayer` in packages/ui/src/a2ui/cards/schemas.ts), so that the
+/// model copies them as they are. What is not known is left out.
+fn for_the_model(found: &MediaFound) -> serde_json::Value {
+    let items: Vec<_> = found
+        .items
+        .iter()
+        .map(|item| {
+            // Only YouTube has videos.
+            let media_kind = match item.source_kind {
+                MediaSourceKind::YouTube => "video",
+                MediaSourceKind::OpenSubsonic | MediaSourceKind::Jellyfin => "audio",
+            };
+            let mut card_item = json!({
+                "source_id": item.source_id,
+                "item_id": item.item_id,
+                "title": item.title,
+                "media_kind": media_kind,
+            });
+            if let Some(artist_name) = &item.artist_name {
+                card_item["artist_name"] = json!(artist_name);
+            }
+            if let Some(album_name) = &item.album_name {
+                card_item["album_name"] = json!(album_name);
+            }
+            if let Some(duration_seconds) = item.duration_seconds {
+                card_item["duration_seconds"] = json!(duration_seconds);
+            }
+            card_item
+        })
+        .collect();
+    json!({
+        "query": found.query,
+        "find_kind": found.find_kind,
+        "album": found.album,
+        "items": items,
+    })
 }
 
 #[cfg(test)]
@@ -148,7 +186,6 @@ mod tests {
     use heem_core::ports::media::MediaItem;
     use heem_core::ports::permission::{Actor, Role};
     use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
-    use heem_protocol::media::MediaSourceKind;
 
     use super::*;
 
@@ -173,7 +210,7 @@ mod tests {
                     item_id: format!("track-{number}"),
                     title: format!("Song {number}"),
                     artist_name: Some("Artist".to_string()),
-                    album_name: None,
+                    album_name: Some("Album".to_string()),
                     duration_seconds: Some(180),
                     cover_url: None,
                 })
@@ -216,7 +253,19 @@ mod tests {
         assert_eq!(requests[0].find_kind, MediaFindKind::Track);
         assert!(!requests[0].with_screen);
         assert_eq!(result["items"].as_array().unwrap().len(), MAX_ITEMS);
-        assert_eq!(result["items"][0]["title"], "Song 0");
+        // Exactly what the media player card takes.
+        assert_eq!(
+            result["items"][0],
+            json!({
+                "source_id": "source-1",
+                "item_id": "track-0",
+                "title": "Song 0",
+                "media_kind": "audio",
+                "artist_name": "Artist",
+                "album_name": "Album",
+                "duration_seconds": 180,
+            })
+        );
     }
 
     #[test]
