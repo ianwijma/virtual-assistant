@@ -35,7 +35,10 @@ written.
 - **Modules belong to assistants, not to devices.** A device gets them
   through the assistants assigned to it.
 - **A module is given whole.** An assistant has all of a module's tools or
-  none of them, for now. Switching single tools off may come later.
+  none of them, for now. Switching single tools off may come later. One
+  exception gives no tool: a person may hand an assistant one email from
+  its card, also when it does not have the email module (decision 2059).
+  See [A2UI](../a2ui.md).
 - **A module is switched on or off per assistant only.** There is no
   household-wide switch. Turning a module on or off for an assistant
   changes the assistant's module list (`assistants.change`). The message

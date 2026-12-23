@@ -77,6 +77,7 @@ async fn open_the_settings_reaches_only_the_device_that_was_spoken_to() {
     );
 
     a.send(&Typed {
+        about_email: None,
         assistant: assistant.id.clone(),
         text: "Open the settings".to_string(),
     })

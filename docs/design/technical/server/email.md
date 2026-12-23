@@ -169,6 +169,11 @@ reader, and it does not mirror a mailbox.
 
 ### The assistant's email tools
 
+These tools belong to the email module. When a person presses Summarise,
+Reply or Ask a question on an email card, the server hands that one email
+to the assistant itself, also to an assistant without the module. Such an
+assistant cannot open another email, and it cannot send a reply.
+
 - **`email_read`** reads one kept email into the turn: the one named by
   its id, or the person's newest when no id is given. The newest is the
   newest by the email's own date, so an old email a search kept does not
