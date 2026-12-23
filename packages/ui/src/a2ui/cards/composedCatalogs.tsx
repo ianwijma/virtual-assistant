@@ -33,7 +33,7 @@ import {
 } from "./BaseInputs";
 import { drawn, type ViewProps } from "./drawing";
 import { AudioPlayerView, ImageView, VideoView } from "./media";
-import { cardComponents, cardsCatalogId } from "./schemas";
+import { basicComponentApis, cardComponents, cardsCatalogId } from "./schemas";
 import { IconView, TextView } from "./textAndIcons";
 import { webAddress } from "./webAddress";
 
@@ -80,7 +80,7 @@ function drawAll(
   });
 }
 
-const basicComponents = drawAll(basicCatalog.components.values(), basicViews);
+const basicComponents = drawAll(basicComponentApis, basicViews);
 const ourComponents = drawAll(cardComponents, cardViews);
 
 /**
