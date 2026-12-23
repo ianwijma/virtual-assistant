@@ -6,6 +6,7 @@
 //   "... card with inputs ..."  a card with inputs and a Save button: first
 //                               with a mistake, and after the server's refusal
 //                               right
+//   "... card with a link ..."  a card with a button that opens a page
 //   "... play the test track ..."  `media.find`, then a media player card made
 //                               from what it found
 //                               (scripts/stub-openrouter-media-card.ts)
@@ -54,6 +55,13 @@ $/form/count = 2
 $/form/size = "small"
 `;
 
+/** A button that opens a page on the device; the drive checks the address. */
+const LINK_CARD = `root = Column([title, link])
+title = Text("A page to read")
+link = Button(linkText, openUrl("https://example.org/heem-proof?from=card"))
+linkText = Text("Open the page")
+`;
+
 type Content = string | { type: string; text?: string }[] | null;
 type Message = { role: string; content?: Content };
 type Request = {
@@ -93,6 +101,11 @@ function choose(request: Request): Reply {
     if (shown) return { words: "Here is the card." };
     if (results.length === 0) return show(WRONG_CARD);
     if (results.length === 1) return show(RIGHT_CARD);
+    return { words: `The card was refused: ${results.at(-1)}` };
+  }
+  if (/card with a link/i.test(said)) {
+    if (shown) return { words: "Here is the link." };
+    if (results.length === 0) return show(LINK_CARD);
     return { words: `The card was refused: ${results.at(-1)}` };
   }
   if (/play the test track/i.test(said)) {

@@ -162,6 +162,7 @@ start tauri-driver env -u HEEM_CLIENT_FAKE -u HEEM_CLIENT_WALK -u WAYLAND_DISPLA
   DISPLAY=":$(cat "$RUN/display")" GDK_BACKEND=x11 TMPDIR="$RUN/tmp" \
   XDG_RUNTIME_DIR="$RUN/runtime" XDG_DATA_HOME="$RUN/app-data" \
   XDG_CONFIG_HOME="$RUN/app-config" XDG_CACHE_HOME="$RUN/app-cache" "${SOUND[@]}" \
+  PATH="$REPO/scripts/proof-opener:$PATH" HEEM_PROOF_OPENED="$RUN/opened.txt" \
   dbus-run-session -- "$TAURI_DRIVER" --native-driver "$WEBKIT_WEBDRIVER" \
   --port "$DRIVER_PORT" --native-port "$NATIVE_DRIVER_PORT"
 wait_for 20 "tauri-driver" bash -c "exec 3<>/dev/tcp/127.0.0.1/$DRIVER_PORT"
@@ -170,5 +171,6 @@ status=0
 DRIVER_URL="http://127.0.0.1:$DRIVER_PORT" APP_BINARY="$APP_BINARY" EVIDENCE="$EVIDENCE" \
   MAIL_DIR="$RUN/mail" EMAIL="$EMAIL" DEVICE_NAME="$DEVICE_NAME" HTTPS_PORT="$HTTPS_PORT" \
   ADMIN_FILE="$ADMIN_FILE" MUSIC_FOLDER="$MUSIC" \
+  REQUESTS_FILE="$REQUESTS" OPENED_FILE="$RUN/opened.txt" \
   bun scripts/composed-cards-drive.ts 2>&1 | tee "$LOG/drive.log" || status=$?
 exit "$status"

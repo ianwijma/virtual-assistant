@@ -1,0 +1,5 @@
+#!/bin/sh
+# A stand-in for the system's opener, first in the PATH of the app under the
+# composed cards drive: it writes what it was asked to open, one argument on a
+# line, and starts nothing.
+printf '%s\n' "$@" >>"${HEEM_PROOF_OPENED:?}"
