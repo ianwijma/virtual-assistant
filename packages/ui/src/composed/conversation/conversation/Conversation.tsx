@@ -18,7 +18,7 @@ import { Button } from "../../../core/button/Button";
 import { Icon } from "../../../core/icon/Icon";
 import { Divider } from "../../../core/label/Label";
 import { cx } from "../../../core/shared/hooks";
-import { stillFollows } from "./follow";
+import { atFoot, stillFollows, watchChanges, watchReader } from "./follow";
 
 /** A small word between two days: Today, Yesterday or the date. */
 export type DayEntry = { kind: "day"; id: string; label: string };
@@ -167,6 +167,14 @@ export function Conversation({
     lastScrollTop.current = node.scrollTop;
   }, []);
 
+  const reader = useRef<ReturnType<typeof watchReader>>(undefined);
+  useEffect(() => {
+    if (!scroller.current) return;
+    const watched = watchReader(scroller.current);
+    reader.current = watched;
+    return watched.stop;
+  }, []);
+
   // Newest at the foot: after a change the thread follows, unless the reader scrolled up.
   useLayoutEffect(() => {
     follow();
@@ -174,13 +182,12 @@ export function Conversation({
   }, [entries, listening, unreachable, follow]);
 
   // A card that grows (a stage card) or a scroller that resizes: keep the foot in view while following.
+  const changes = useRef<ReturnType<typeof watchChanges>>(undefined);
   useEffect(() => {
-    const node = scroller.current;
-    if (!node || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(follow);
-    observer.observe(node);
-    if (node.firstElementChild) observer.observe(node.firstElementChild);
-    return () => observer.disconnect();
+    if (!scroller.current) return;
+    const watched = watchChanges(scroller.current, follow);
+    changes.current = watched;
+    return watched.stop;
   }, [follow]);
 
   return (
@@ -192,16 +199,22 @@ export function Conversation({
         ref={scroller}
         onScroll={(event) => {
           const node = event.currentTarget;
+          const byChange = changes.current?.justChanged() ?? false;
           following.current = stillFollows(
             following.current,
             lastScrollTop.current,
             node,
+            !byChange || (reader.current?.moves() ?? false),
           );
           lastScrollTop.current = node.scrollTop;
+          // A change moved it away from the foot: back to it.
+          if (!atFoot(node)) follow();
           setCut(node.scrollTop > 0);
         }}
         className={cx(
-          "flex min-h-[0] flex-1 flex-col overflow-y-auto [scrollbar-width:thin]",
+          // Relative: an element hidden from sight, such as the input of a
+          // tick, is placed in the thread. Else it makes the window scroll.
+          "relative flex min-h-[0] flex-1 flex-col overflow-y-auto [scrollbar-width:thin]",
           fade &&
             cut &&
             "[mask-image:linear-gradient(to_bottom,transparent_0,#000_var(--s-5))]",

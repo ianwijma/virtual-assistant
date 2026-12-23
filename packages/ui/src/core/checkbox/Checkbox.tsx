@@ -12,9 +12,10 @@ export type CheckboxProps = Omit<
 
 // The line is one touch target. The input is hidden but real, so the line
 // works with keyboard and screen reader; the tick and the words follow it
-// with `peer-*`. The ring goes round the tick, not the line.
+// with `peer-*`. The ring goes round the tick, not the line. Relative: the
+// hidden input stays in its line, also where the line scrolls.
 const line =
-  "group/check flex min-h-control min-w-[0] cursor-pointer select-none items-center gap-3 type-body text-text " +
+  "group/check relative flex min-h-control min-w-[0] cursor-pointer select-none items-center gap-3 type-body text-text " +
   "has-[:disabled]:pointer-events-none has-[:disabled]:text-text-3";
 
 const tick =

@@ -131,8 +131,9 @@ export function ComposedCard({
       aria-label="Card"
       aria-busy={state === "waiting" || undefined}
       tabIndex={-1}
-      // As wide as a card's sheet, and never wider than its place.
-      className="flex w-[calc(var(--s-16)*6)] max-w-full flex-col gap-2 outline-none"
+      // As wide as a card's sheet, and never wider than its place. Relative:
+      // the hidden words of its state stay in it when its place scrolls.
+      className="relative flex w-[calc(var(--s-16)*6)] max-w-full flex-col gap-2 outline-none"
     >
       <Surface inert={locked} className="flex min-w-[0] flex-col p-4 text-text">
         <CardAroundContext.Provider value={around}>
