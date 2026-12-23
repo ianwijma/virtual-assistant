@@ -169,7 +169,7 @@ impl RunningServer {
 /// the database, the certificate authority and the vault are made when missing.
 pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     #[cfg(debug_assertions)]
-    crate::conversation::providers::test_openrouter_address().map_err(StartError::TestSetting)?;
+    crate::conversation::providers::check_test_addresses().map_err(StartError::TestSetting)?;
     crate::files::create_private_dir(&config.data_dir)
         .map_err(|e| StartError::Io(format!("data folder {}", config.data_dir.display()), e))?;
 
