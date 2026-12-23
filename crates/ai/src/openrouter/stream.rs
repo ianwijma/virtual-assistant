@@ -234,6 +234,8 @@ impl State {
             // Arguments without a part of the name mean the name is complete.
             call.name_settled |= has_arguments && !has_name_part && !call.name.is_empty();
             if call.name_settled {
+                // A name part after an arguments-only delta is not expected.
+                // The final `ToolCall` corrects it.
                 self.pending.extend(call.release(piece.index));
             }
         }
