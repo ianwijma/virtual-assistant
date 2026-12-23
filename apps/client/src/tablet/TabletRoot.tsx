@@ -29,6 +29,12 @@ import { useWallpaper } from "./useWallpaper";
 export const AREAS_RETURN_TO_IDLE_MS = 60_000;
 
 /**
+ * The same, while the sheet "For an admin" is open: the admin has to wait for
+ * the mail and read it. As long as the mailed code works.
+ */
+export const ADMIN_SHEET_RETURN_TO_IDLE_MS = 10 * 60_000;
+
+/**
  * How long a conversation stays idle before the idle screen returns, when the
  * server has not sent `voice.closed`. Just over the server's default close
  * after silence (30 s). A workaround: it waits for the "To confirm" question
@@ -137,13 +143,23 @@ export function TabletRoot({
 
   // The areas go back to the idle screen when nobody touches them.
   const returnTimer = useRef<number | undefined>(undefined);
+  const returnAfterMs = useRef(AREAS_RETURN_TO_IDLE_MS);
   const armReturn = useCallback(() => {
     window.clearTimeout(returnTimer.current);
     returnTimer.current = window.setTimeout(
       () => setMode((current) => (current === "areas" ? "idle" : current)),
-      AREAS_RETURN_TO_IDLE_MS,
+      returnAfterMs.current,
     );
   }, []);
+  const onAdminSheetOpenChange = useCallback(
+    (open: boolean) => {
+      returnAfterMs.current = open
+        ? ADMIN_SHEET_RETURN_TO_IDLE_MS
+        : AREAS_RETURN_TO_IDLE_MS;
+      armReturn();
+    },
+    [armReturn],
+  );
   useEffect(() => {
     if (mode === "areas") armReturn();
     else window.clearTimeout(returnTimer.current);
@@ -264,6 +280,7 @@ export function TabletRoot({
           <TabletSettings
             bridge={bridge}
             reset={reset}
+            onAdminSheetOpenChange={onAdminSheetOpenChange}
             onClose={() => setSettingsOpen(false)}
           />
         </div>

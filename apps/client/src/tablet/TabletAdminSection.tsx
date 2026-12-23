@@ -18,10 +18,22 @@ const OUT_OF_REACH_AFTER_MS = 3_000;
  * admin", and after an admin's code the dangerous actions, until that
  * confirmation ends. Out of reach, anyone may reset the tablet.
  */
-export function TabletAdminSection({ reset }: { reset: ResetDependencies }) {
+export function TabletAdminSection({
+  reset,
+  onSheetOpenChange,
+}: {
+  reset: ResetDependencies;
+  /** Told when the sheet opens and closes, also when the settings close. */
+  onSheetOpenChange?: (open: boolean) => void;
+}) {
   const { bridge, signedIn } = reset;
   const check = useMemo(() => bridgeAdminCodeCheck(bridge), [bridge]);
   const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    if (!asking) return;
+    onSheetOpenChange?.(true);
+    return () => onSheetOpenChange?.(false);
+  }, [asking, onSheetOpenChange]);
   const [confirmation, setConfirmation] = useState<{ seconds: number }>();
   const [working, setWorking] = useState(false);
 

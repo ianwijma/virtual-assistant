@@ -131,11 +131,14 @@ function comfortOf(reply: DeviceSettings): Comfort {
 export function TabletSettings({
   bridge,
   reset,
+  onAdminSheetOpenChange,
   onClose,
 }: {
   bridge: Bridge;
   /** What "Reset this app" and "Sign out" need. */
   reset: ResetDependencies;
+  /** Told when the sheet "For an admin" opens and closes. */
+  onAdminSheetOpenChange?: (open: boolean) => void;
   onClose: () => void;
 }) {
   const [comfort, setComfort] = useState<Comfort | undefined>();
@@ -308,7 +311,10 @@ export function TabletSettings({
           </SettingsField>
         </>
       ) : null}
-      <TabletAdminSection reset={reset} />
+      <TabletAdminSection
+        reset={reset}
+        onSheetOpenChange={onAdminSheetOpenChange}
+      />
       <div>
         <Button onClick={onClose}>Back</Button>
       </div>
