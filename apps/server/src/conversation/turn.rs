@@ -312,7 +312,7 @@ impl Conversations {
         let mut messages = vec![chat(ChatRole::System, &system)];
         messages.extend(remembered);
         messages.push(chat(ChatRole::User, &typed.text));
-        self.run_steps(from, &assistant, &conversation, messages, out)
+        self.run_steps(from, &assistant, &conversation, messages, false, out)
             .await
     }
 
@@ -343,6 +343,8 @@ impl Conversations {
         // The note is not kept in the conversation: only this turn tells the model.
         messages.push(chat(ChatRole::System, &settlement_note(settled)));
 
+        // Whether the approved call brought in text from outside the house.
+        let mut read_outside = false;
         if settled.settlement.runs_tool()
             && let Some(waiting) = &settled.request.waiting_tool_call
         {
@@ -351,10 +353,17 @@ impl Conversations {
                 name: waiting.tool_name.clone(),
                 args: waiting.arguments.clone(),
             };
-            let outcome = self
-                .gateway
-                .call_approved(&caller_for(from, &assistant), &call)
-                .await;
+            let mut caller = caller_for(from, &assistant);
+            caller.turn_read_outside = self.conversation_is_marked(conversation)?;
+            let outcome = self.gateway.call_approved(&caller, &call).await;
+            let mut outside: Vec<(usize, Option<String>)> = Vec::new();
+            if let ToolOutcome::Done(value) = &outcome
+                && self.gateway.result_comes_from_outside(&call.name)
+            {
+                read_outside = true;
+                // Place 1: the result, after the call.
+                outside.push((1, value["email_id"].as_str().map(str::to_string)));
+            }
             let result = outcome.for_model().to_string();
             messages.push(ChatMessage {
                 role: ChatRole::Assistant,
@@ -368,7 +377,7 @@ impl Conversations {
                 tool_calls: Vec::new(),
                 tool_call_id: Some(call.id.clone()),
             });
-            self.store.append_all(
+            self.store.append_marked(
                 conversation,
                 vec![
                     NewEntry {
@@ -380,22 +389,35 @@ impl Conversations {
                         ..entry(from, ChatRole::Tool, result)
                     },
                 ],
+                self.entry_marks.get().map(|marks| marks.as_ref()),
+                &outside,
             )?;
             // The tool may have stored events, such as a new list item.
             out.events_changed();
         }
-        self.run_steps(from, &assistant, conversation, messages, out)
+        self.run_steps(from, &assistant, conversation, messages, read_outside, out)
             .await
+    }
+
+    /// Whether an entry of the conversation is marked: it holds text from
+    /// outside the house.
+    fn conversation_is_marked(&self, conversation: &str) -> Result<bool, PortError> {
+        Ok(match self.entry_marks.get() {
+            Some(marks) => marks.any_marked(conversation, &self.store.entry_numbers(conversation)?),
+            None => false,
+        })
     }
 
     /// The model loop that typed turns and approval turns share. `messages` holds
     /// the system prompt, what is remembered and what this turn adds.
+    /// `read_outside` is set when the turn already read outside text.
     async fn run_steps(
         &self,
         from: &TurnOrigin,
         assistant: &Assistant,
         conversation: &str,
         mut messages: Vec<ChatMessage>,
+        read_outside: bool,
         out: &mut Output,
     ) -> Result<(), PortError> {
         let provider = self
@@ -409,10 +431,7 @@ impl Conversations {
             })?;
         let mut caller = caller_for(from, assistant);
         // A turn starts marked when an entry it loads is marked.
-        caller.turn_read_outside = match self.entry_marks.get() {
-            Some(marks) => marks.any_marked(conversation, &self.store.entry_numbers(conversation)?),
-            None => false,
-        };
+        caller.turn_read_outside = read_outside || self.conversation_is_marked(conversation)?;
         let tools = self.gateway.tools_for(&caller).await;
         // Set once a call asked for an approval: the next request has no tools, so
         // the assistant says that it asked, and the turn ends (decision 970).
@@ -490,11 +509,27 @@ impl Conversations {
                         running_call.state = CallState::Finished(outcome);
                     }
                 }
+                // A held call that reads from outside runs beside the other held
+                // calls, so they start as if it had already brought text in.
+                let held_reads = running
+                    .iter()
+                    .filter(|running_call| {
+                        matches!(running_call.state, CallState::Held)
+                            && self
+                                .gateway
+                                .result_comes_from_outside(&running_call.call.name)
+                    })
+                    .count();
                 for running_call in running.iter_mut() {
                     if matches!(running_call.state, CallState::Held) {
+                        let reads = self
+                            .gateway
+                            .result_comes_from_outside(&running_call.call.name);
+                        let mut held_caller = caller.clone();
+                        held_caller.turn_read_outside |= held_reads > usize::from(reads);
                         running_call.state = CallState::Started(start_call(
                             &self.gateway,
-                            &caller,
+                            &held_caller,
                             &running_call.call,
                         ));
                     }

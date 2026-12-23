@@ -280,7 +280,8 @@ impl ConversationStore {
 
     /// Like [`Self::append_all`], and in the same transaction marks the entries
     /// at `marked` (their place in `entries`, and the email they hold). When a
-    /// mark cannot be written, no entry is saved. Returns the entry numbers.
+    /// mark cannot be written, or there is a mark and nowhere to write it, no
+    /// entry is saved. Returns the entry numbers.
     pub fn append_marked(
         &self,
         conversation: &str,
@@ -288,6 +289,11 @@ impl ConversationStore {
         marks: Option<&dyn EntryMarks>,
         marked: &[(usize, Option<String>)],
     ) -> Result<Vec<i64>, PortError> {
+        if marks.is_none() && !marked.is_empty() {
+            return Err(PortError::other(
+                "text from outside was not saved: there is nowhere to keep its mark",
+            ));
+        }
         let now = self.clock.now().0;
         self.db.with(|connection| {
             let transaction = connection.transaction()?;

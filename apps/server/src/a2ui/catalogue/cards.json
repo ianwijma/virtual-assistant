@@ -1,0 +1,207 @@
+{
+  "protocolVersion": "1.0",
+  "catalogId": "heem.local:cards/1",
+  "components": {
+    "Label": {
+      "type": "object",
+      "description": "A small caption over a group or a control.",
+      "properties": {
+        "component": {
+          "const": "Label"
+        },
+        "text": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The words of the label."
+        }
+      },
+      "required": [
+        "component",
+        "text"
+      ]
+    },
+    "Select": {
+      "type": "object",
+      "description": "A field that opens a list to choose one option from.",
+      "properties": {
+        "component": {
+          "const": "Select"
+        },
+        "label": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "What the select is for."
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "$ref": "common_types.json#/$defs/DynamicString",
+                "description": "The words shown for this choice."
+              },
+              "value": {
+                "type": "string",
+                "description": "What is sent when this choice is the chosen one."
+              }
+            },
+            "required": [
+              "label",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The choices."
+        },
+        "value": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The value of the chosen option. Bind it to the data model."
+        }
+      },
+      "required": [
+        "component",
+        "label",
+        "options",
+        "value"
+      ]
+    },
+    "Toggle": {
+      "type": "object",
+      "description": "A switch that turns one thing on or off.",
+      "properties": {
+        "component": {
+          "const": "Toggle"
+        },
+        "label": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "What the switch turns on or off."
+        },
+        "value": {
+          "$ref": "common_types.json#/$defs/DynamicBoolean",
+          "description": "Whether it is on. Bind it to the data model."
+        }
+      },
+      "required": [
+        "component",
+        "label",
+        "value"
+      ]
+    },
+    "Segmented": {
+      "type": "object",
+      "description": "Two to four short options side by side, one of them chosen.",
+      "properties": {
+        "component": {
+          "const": "Segmented"
+        },
+        "label": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "What the choice is about."
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "$ref": "common_types.json#/$defs/DynamicString",
+                "description": "The words shown for this choice."
+              },
+              "value": {
+                "type": "string",
+                "description": "What is sent when this choice is the chosen one."
+              }
+            },
+            "required": [
+              "label",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The choices."
+        },
+        "value": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The value of the chosen option. Bind it to the data model."
+        }
+      },
+      "required": [
+        "component",
+        "label",
+        "options",
+        "value"
+      ]
+    },
+    "RadioChoices": {
+      "type": "object",
+      "description": "A list of choices, exactly one of them chosen.",
+      "properties": {
+        "component": {
+          "const": "RadioChoices"
+        },
+        "label": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "What the choice is about."
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "$ref": "common_types.json#/$defs/DynamicString",
+                "description": "The words shown for this choice."
+              },
+              "value": {
+                "type": "string",
+                "description": "What is sent when this choice is the chosen one."
+              }
+            },
+            "required": [
+              "label",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The choices."
+        },
+        "value": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The value of the chosen option. Bind it to the data model."
+        }
+      },
+      "required": [
+        "component",
+        "label",
+        "options",
+        "value"
+      ]
+    }
+  },
+  "$defs": {
+    "anyComponent": {
+      "oneOf": [
+        {
+          "$ref": "#/components/Label"
+        },
+        {
+          "$ref": "#/components/Select"
+        },
+        {
+          "$ref": "#/components/Toggle"
+        },
+        {
+          "$ref": "#/components/Segmented"
+        },
+        {
+          "$ref": "#/components/RadioChoices"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "component"
+      }
+    },
+    "anyFunction": {
+      "not": {}
+    }
+  }
+}
