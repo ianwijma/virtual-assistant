@@ -96,6 +96,25 @@ pub trait ReminderHook: Send + Sync {
     fn tick(&self, conversation_id: &str, person: Option<&PersonId>) -> Option<&'static str>;
 }
 
+/// Who follows a tool call's arguments while the model writes them. Each call
+/// is quick, and nothing it does fails a turn.
+pub trait ToolInputWatcher: Send + Sync {
+    /// The next piece of the arguments of a call, in a turn on this device.
+    /// `call_index` counts the calls of one reply of the model.
+    fn piece(&self, device: &DeviceId, call_index: u32, tool_name: &str, piece: &str);
+
+    /// The turn on this device ended, however it ended.
+    fn turn_ended(&self, device: &DeviceId);
+}
+
+/// What a turn starts with.
+pub struct PersonsWords {
+    /// What the history and the model get.
+    pub told_text: String,
+    /// The line the device is shown as the person's own. `None`: no line.
+    pub shown_text: Option<String>,
+}
+
 /// Where the marks of conversation entries are kept. An entry is marked when a
 /// tool result in it came from outside the house, such as an email. The server
 /// wires it to the module that keeps the marks. Without one, nothing is marked
@@ -139,6 +158,7 @@ pub struct Conversations {
     approval_asker: OnceLock<Arc<dyn ApprovalAsker>>,
     reminder_hook: OnceLock<Arc<dyn ReminderHook>>,
     entry_marks: OnceLock<Arc<dyn EntryMarks>>,
+    tool_input_watcher: OnceLock<Arc<dyn ToolInputWatcher>>,
 }
 
 impl Conversations {
@@ -160,7 +180,14 @@ impl Conversations {
             approval_asker: OnceLock::new(),
             reminder_hook: OnceLock::new(),
             entry_marks: OnceLock::new(),
+            tool_input_watcher: OnceLock::new(),
         }
+    }
+
+    /// Who follows the arguments of tool calls as they arrive. Set once; a
+    /// second call changes nothing.
+    pub fn set_tool_input_watcher(&self, watcher: Arc<dyn ToolInputWatcher>) {
+        let _ = self.tool_input_watcher.set(watcher);
     }
 
     /// Where the marks of entries are kept. Without one, nothing is marked.
@@ -322,10 +349,40 @@ impl Conversations {
     /// The envelopes go to `sink` as they happen. Turns of one conversation run one
     /// after another: a second message waits for the first turn to end.
     pub async fn typed(&self, from: TurnOrigin, typed: Typed, sink: Arc<dyn ReplySink>) {
-        let key = (typed.assistant.clone(), from.actor.person.clone());
+        let words = PersonsWords {
+            told_text: typed.text.clone(),
+            shown_text: Some(typed.text),
+        };
+        self.one_turn(from, typed.assistant, words, sink).await;
+    }
+
+    /// A turn that starts with a card's answer. The device is shown no line; the
+    /// history and the model get `told_text`.
+    pub async fn answered(
+        &self,
+        from: TurnOrigin,
+        assistant: AssistantId,
+        told_text: String,
+        sink: Arc<dyn ReplySink>,
+    ) {
+        let words = PersonsWords {
+            told_text,
+            shown_text: None,
+        };
+        self.one_turn(from, assistant, words, sink).await;
+    }
+
+    async fn one_turn(
+        &self,
+        from: TurnOrigin,
+        assistant: AssistantId,
+        words: PersonsWords,
+        sink: Arc<dyn ReplySink>,
+    ) {
+        let key = (assistant.clone(), from.actor.person.clone());
         let lock = self.locks.lock().unwrap().entry(key).or_default().clone();
         let _one_at_a_time = lock.lock().await;
-        self.run_turn(&from, &typed, sink).await;
+        self.run_turn(&from, &assistant, &words, sink).await;
     }
 
     /// Run the turn that follows a settled approval, in the conversation the

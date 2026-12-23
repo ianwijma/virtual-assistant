@@ -18,8 +18,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use heem_core::ports::PortError;
+use heem_core::ports::permission::Actor;
 use heem_core::ports::tool::{Tool, ToolContext};
-use heem_protocol::a2ui::ComposedCard;
+use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, ComposedCard};
 use heem_protocol::ids::{CardId, DeviceId};
 use heem_protocol::{Envelope, MessageId};
 
@@ -28,7 +29,10 @@ pub use draft::{CardDraft, CardMistake, CheckedCard};
 pub use open_cards::{InMemoryOpenCards, OpenCard, OpenCardStore};
 
 use crate::connection::Registry;
+use crate::conversation::ToolInputWatcher;
+use crate::conversation::store::ConversationStore;
 use catalogue::Catalogues;
+use open_cards::ConversationOpenCards;
 
 /// How many cards of one device may be in the making at once.
 const DRAFT_LIMIT: usize = 8;
@@ -49,12 +53,13 @@ impl CardService {
     ///
     /// When the catalogue files built into the server cannot be read, which a
     /// test rules out.
-    pub fn new(registry: Arc<Registry>, open_cards: Arc<dyn OpenCardStore>) -> Arc<Self> {
-        let catalogues = Catalogues::load().expect("the built in catalogues can be read");
+    pub fn new(registry: Arc<Registry>, history: ConversationStore) -> Arc<Self> {
+        let catalogues =
+            Arc::new(Catalogues::load().expect("the built in catalogues can be read"));
         Arc::new(Self {
-            catalogues: Arc::new(catalogues),
+            open_cards: Arc::new(ConversationOpenCards::new(history, catalogues.clone())),
+            catalogues,
             drafts: Mutex::default(),
-            open_cards,
             registry,
         })
     }
@@ -66,29 +71,39 @@ impl CardService {
         })
     }
 
-    /// A piece of a tool call's arguments, while the model writes them.
-    pub fn piece(&self, device: &DeviceId, call_index: u32, tool_name: &str, piece: &str) {
-        if tool_name != show_tool::SHOW_TOOL {
-            return;
-        }
-        let mut drafts = self.drafts();
-        let of_device = drafts.entry(device.clone()).or_default();
-        // The next step of a turn counts its calls from the start again.
-        if of_device.get(&call_index).is_some_and(CardDraft::is_closed) {
-            of_device.remove(&call_index);
-        }
-        if of_device.len() >= DRAFT_LIMIT && !of_device.contains_key(&call_index) {
-            return;
-        }
-        of_device
-            .entry(call_index)
-            .or_insert_with(|| CardDraft::new(self.catalogues.clone()))
-            .push(piece);
+    /// The text for the model of a person's answer, when the card and the
+    /// answer hold. It takes nothing yet: see [`Self::take_answer`].
+    pub fn answer(
+        &self,
+        actor: &Actor,
+        answer: &CardAnswer,
+    ) -> Result<String, CardAnswerOutcome> {
+        let card = self
+            .open_cards
+            .open_card(&answer.card_id, &answer.assistant, actor.person.as_ref())
+            .map_err(|error| {
+                tracing::warn!(%error, "a card could not be looked up");
+                CardAnswerOutcome::Busy
+            })?;
+        // Guests have no name to tell them apart: a guest's card is answered on
+        // the device it was sent to.
+        let card = card.filter(|card| card.person.is_some() || card.device == actor.device);
+        answer_text(answer, actor.person.as_ref(), card.as_ref())
     }
 
-    /// Drop what a device's turn left unfinished.
-    pub fn turn_ended(&self, device: &DeviceId) {
-        self.drafts().remove(device);
+    /// Take the card's one answer. False when it was taken already.
+    pub fn take_answer(&self, card_id: &CardId) -> Result<bool, PortError> {
+        self.open_cards.note_answered(card_id)
+    }
+
+    /// How many messages the cards in the making on a device hold back: what
+    /// has compiled while the model is still writing.
+    pub fn messages_in_drafts(&self, device: &DeviceId) -> usize {
+        self.drafts()
+            .get(device)
+            .map_or(0, |of_device| {
+                of_device.values().map(CardDraft::held_messages).sum()
+            })
     }
 
     fn drafts(&self) -> MutexGuard<'_, Drafts> {
@@ -144,6 +159,31 @@ impl CardService {
         .map_err(|_| PortError::other("the card could not be sent"))?;
         self.registry.send_to_device(&ctx.actor.device, envelope);
         Ok(card_id)
+    }
+}
+
+impl ToolInputWatcher for CardService {
+    fn piece(&self, device: &DeviceId, call_index: u32, tool_name: &str, piece: &str) {
+        if tool_name != show_tool::SHOW_TOOL {
+            return;
+        }
+        let mut drafts = self.drafts();
+        let of_device = drafts.entry(device.clone()).or_default();
+        // The next step of a turn counts its calls from the start again.
+        if of_device.get(&call_index).is_some_and(CardDraft::is_closed) {
+            of_device.remove(&call_index);
+        }
+        if of_device.len() >= DRAFT_LIMIT && !of_device.contains_key(&call_index) {
+            return;
+        }
+        of_device
+            .entry(call_index)
+            .or_insert_with(|| CardDraft::new(self.catalogues.clone()))
+            .push(piece);
+    }
+
+    fn turn_ended(&self, device: &DeviceId) {
+        self.drafts().remove(device);
     }
 }
 

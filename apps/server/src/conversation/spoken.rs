@@ -9,13 +9,13 @@ use heem_core::ports::ai::ChatRole;
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Envelope;
 use heem_protocol::ids::AssistantId;
-use heem_protocol::voice::{Speaker, Typed, VoiceText};
+use heem_protocol::voice::{Speaker, VoiceText};
 use heem_voice::stream::AnswerOutcome;
 use tokio::sync::{mpsc, oneshot};
 
 use super::output::Output;
 use super::turn::entry;
-use super::{Conversations, ReplySink, TurnOrigin};
+use super::{Conversations, PersonsWords, ReplySink, TurnOrigin};
 
 /// A spoken turn that is running. Read the pieces, then call `ending.finish`.
 pub struct SpokenTurn {
@@ -86,9 +86,9 @@ impl Conversations {
                 .or_default()
                 .clone();
             let _one_at_a_time = lock.lock_owned().await;
-            let typed = Typed {
-                assistant,
-                text: request_text,
+            let words = PersonsWords {
+                told_text: request_text.clone(),
+                shown_text: Some(request_text),
             };
             let mut out = Output::new(Arc::new(PiecesSink(piece_sender.clone())));
             out.skip_final_answer = true;
@@ -96,7 +96,8 @@ impl Conversations {
             let outcome = {
                 let turn = AssertUnwindSafe(conversations.converse(
                     &from,
-                    &typed,
+                    &assistant,
+                    &words,
                     &tag_section,
                     &mut out,
                     &mut conversation,

@@ -30,6 +30,16 @@ pub struct NewEntry {
     pub was_typed: bool,
 }
 
+/// A composed card as the history holds it.
+pub struct CardInHistory {
+    /// The arguments of the call that showed the card.
+    pub tool_args: serde_json::Value,
+    /// The device the card was sent to.
+    pub device: DeviceId,
+    /// Whether an entry with the card's answer is saved.
+    pub answered: bool,
+}
+
 /// The saved conversations.
 pub struct ConversationStore {
     db: Database,
@@ -245,6 +255,74 @@ impl ConversationStore {
                     },
                 )
                 .optional()
+        })
+    }
+
+    /// The card with this id in the conversations of one person with one
+    /// assistant: the result of the call `tool_name` names it, and an answer is
+    /// an entry of the person that starts with `answer_opening`.
+    pub fn card_in_history(
+        &self,
+        assistant: &AssistantId,
+        person: &PersonId,
+        card_id: &str,
+        tool_name: &str,
+        answer_opening: &str,
+    ) -> Result<Option<CardInHistory>, PortError> {
+        self.db.with(|connection| {
+            let result: Option<(String, i64, Option<String>, String)> = connection
+                .query_row(
+                    "SELECT entries.conversation_id, entries.entry_number,
+                            entries.tool_call_id, entries.device_id
+                     FROM conversation_entries AS entries
+                     JOIN conversations
+                       ON conversations.conversation_id = entries.conversation_id
+                     WHERE conversations.assistant_id = ?1 AND conversations.person_id = ?2
+                       AND entries.role = 'tool'
+                       AND CASE WHEN json_valid(entries.entry_text)
+                                THEN json_extract(entries.entry_text, '$.card_id') END = ?3
+                     LIMIT 1",
+                    params![assistant.0, person.0, card_id],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                )
+                .optional()?;
+            let Some((conversation, number, call_id, device)) = result else {
+                return Ok(None);
+            };
+            let calls: Option<String> = connection
+                .query_row(
+                    "SELECT tool_calls_json FROM conversation_entries
+                     WHERE conversation_id = ?1 AND entry_number < ?2
+                       AND tool_calls_json IS NOT NULL
+                     ORDER BY entry_number DESC LIMIT 1",
+                    params![conversation, number],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            let call = calls
+                .as_deref()
+                .map(calls_from_json)
+                .unwrap_or_default()
+                .into_iter()
+                .find(|call| Some(&call.id) == call_id.as_ref() && call.name == tool_name);
+            let Some(call) = call else {
+                return Ok(None);
+            };
+            let answered: bool = connection.query_row(
+                "SELECT EXISTS (
+                     SELECT 1 FROM conversation_entries AS entries
+                     JOIN conversations
+                       ON conversations.conversation_id = entries.conversation_id
+                     WHERE conversations.assistant_id = ?1 AND conversations.person_id = ?2
+                       AND entries.role = 'user' AND instr(entries.entry_text, ?3) = 1)",
+                params![assistant.0, person.0, answer_opening],
+                |row| row.get(0),
+            )?;
+            Ok(Some(CardInHistory {
+                tool_args: call.args,
+                device: DeviceId(device),
+                answered,
+            }))
         })
     }
 

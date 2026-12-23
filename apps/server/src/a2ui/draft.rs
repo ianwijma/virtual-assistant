@@ -116,7 +116,6 @@ impl CardDraft {
     }
 
     /// How many messages wait for the card to check out.
-    #[cfg(test)]
     pub(super) fn held_messages(&self) -> usize {
         self.held_messages.len()
     }
