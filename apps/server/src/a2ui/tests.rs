@@ -4,13 +4,16 @@ use std::time::Duration;
 use heem_core::ports::ai::ChatRole;
 use heem_core::ports::permission::Actor;
 use heem_core::ports::tool::ToolContext;
-use heem_protocol::ids::{AssistantId, CardId, DeviceId};
+use heem_protocol::ids::{AssistantId, CardId, DeviceId, PersonId};
+use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
-use serde_json::Value;
+use heem_protocol::signin::DeviceKind;
+use serde_json::{Value, json};
 
 use super::CardService;
 use super::catalogue::{BASIC_CATALOGUE, CARDS_CATALOGUE, Catalogues, example_text};
 use super::draft::{CardDraft, CardMistake, CheckedCard};
+use super::fill::Choosable;
 use super::open_cards::ShownCard;
 use super::request_cards::RequestCards;
 use super::type_check::KNOWN_KEYWORDS;
@@ -18,7 +21,8 @@ use crate::connection::Registry;
 use crate::conversation::store::{ConversationStore, NewEntry};
 use crate::conversation::{ToolInputWatcher, WatchedTurn};
 use crate::db::Database;
-use crate::identity::SystemClock;
+use crate::identity::{Identity, NewDevice, SystemClock};
+use crate::settings::SqliteSettingStore;
 use crate::voice::RequestScreen;
 
 fn catalogues() -> Arc<Catalogues> {
@@ -475,6 +479,73 @@ fn a_timeline_that_is_saved_late_still_has_its_cards() {
     assert_eq!(later.len(), 1);
     assert_eq!(earlier.len(), 1);
     assert_eq!(earlier[0].shown_monotonic_ms, 10);
+}
+
+#[test]
+fn a_model_writes_no_approval_prompt_and_no_choices() {
+    let catalogues = catalogues();
+    let picker = "root = PersonPicker(\"Who?\", $/who, false, true)\n$/who = []\n";
+    assert!(whole(&catalogues, picker).is_ok());
+    for text in [
+        "root = ApprovalPrompt(\"n\")\n",
+        "root = DevicePicker(\"Where?\", $/to, false, [{id: \"a\", name: \"b\"}])\n$/to = []\n",
+    ] {
+        assert!(whole(&catalogues, text).is_err(), "{text}");
+    }
+}
+
+#[test]
+fn a_picker_gets_the_choices_its_person_may_see() {
+    let database = Database::open_in_memory().unwrap();
+    let identity = Identity::new(database.clone(), Arc::new(SystemClock::new()));
+    let person = |email: &str, name: &str| {
+        let person = identity.invite_person(email, Role::Member).unwrap();
+        identity.set_person_name(&person.id, name).unwrap();
+        person.id
+    };
+    let ada = person("ada@example.org", "Ada");
+    let bo = person("bo@example.org", "Bo");
+    for (id, name, owner) in [("phone", "Phone", &ada), ("other", "Bo's phone", &bo)] {
+        identity
+            .register_device(NewDevice {
+                id: DeviceId(id.to_string()),
+                kind: DeviceKind::Personal,
+                person: Some(owner.clone()),
+                name: name.to_string(),
+                room: None,
+                capabilities: Capabilities::default(),
+            })
+            .unwrap();
+    }
+    let choosable = Choosable {
+        identity,
+        settings: SqliteSettingStore::new(database),
+    };
+    let names = |person: Option<&PersonId>| {
+        let mut messages = [json!({ "createSurface": { "components": [
+            { "component": "PersonPicker", "allow_guest": true },
+            { "component": "DevicePicker" },
+        ] } })];
+        let actor = Actor {
+            device: DeviceId("phone".to_string()),
+            person: person.cloned(),
+            role: None,
+        };
+        choosable.fill(&mut messages, &actor).unwrap();
+        [0, 1].map(|at| {
+            messages[0]["createSurface"]["components"][at]["choices"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|choice| choice["id"].as_str().unwrap().to_string())
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(
+        names(Some(&ada)),
+        [vec!["Ada", "Bo", "Guest"], vec!["Phone"]]
+    );
+    assert_eq!(names(None), [vec!["Guest"], Vec::new()]);
 }
 
 /// The gateway refuses a card that uses addresses in a marked turn, so what is
