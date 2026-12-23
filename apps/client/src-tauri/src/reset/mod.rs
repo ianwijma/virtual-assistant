@@ -20,7 +20,8 @@ use tauri::Manager;
 
 use crate::stored_server;
 
-pub use wipe::finish_pending;
+use lock::DataFolderLock;
+use wipe::finish_pending;
 
 /// The page the app shows, and does nothing else, when a wipe did not finish.
 const FAILED_PAGE: &str = "start-failed.html";
@@ -157,11 +158,22 @@ fn write_marker(data_dir: &Path, kind: ResetKind) -> io::Result<()> {
     std::fs::create_dir_all(data_dir)?;
     let text = serde_json::to_string(&PendingReset { kind })?;
     stored_server::write_private(&marker_path(data_dir), &text)?;
-    sync_folder(data_dir)
+    // The marker has its name now, so the next start wipes: that is a success,
+    // also when the folder cannot be synced.
+    if let Err(error) = sync_folder(data_dir) {
+        eprintln!("heem: could not sync the folder of the reset marker: {error}");
+    }
+    Ok(())
 }
 
-/// Keep what is to be cleared, unless that may not be asked now.
-fn begin(data_dir: &Path, removal: &ServerRemoval, kind: ResetKind) -> Result<(), String> {
+/// Keep what is to be cleared, unless that may not be asked now. Only the
+/// process that holds the data folder may: the lock is asked for as proof.
+fn begin(
+    _held: &DataFolderLock,
+    data_dir: &Path,
+    removal: &ServerRemoval,
+    kind: ResetKind,
+) -> Result<(), String> {
     let removed = removal.lock();
     match read_marker(data_dir).map_err(|error| error.to_string())? {
         // Asked again, such as after a restart that failed.
@@ -199,13 +211,31 @@ pub fn reset_begin(
     removal: tauri::State<'_, ServerRemoval>,
     kind: ResetKind,
 ) -> Result<(), String> {
-    begin(&data_dir_for(&window)?, &removal, kind)
+    let data_dir = data_dir_for(&window)?;
+    match window.try_state::<DataFolderLock>() {
+        Some(held) => begin(&held, &data_dir, &removal, kind),
+        None => simulated(&window, kind),
+    }
+}
+
+/// The fake core takes no lock, and the data folder may be a developer's own:
+/// a reset only seems to work there, and nothing is written. A fake server
+/// never removes a device, so a sign-out is refused.
+fn simulated(window: &tauri::WebviewWindow, kind: ResetKind) -> Result<(), String> {
+    if window.try_state::<StartFailed>().is_some() || kind == ResetKind::SignOut {
+        return Err("This process may not clear the device.".to_owned());
+    }
+    Ok(())
 }
 
 /// Restart the app, which then clears the device.
 #[tauri::command]
 pub fn reset_restart(window: tauri::WebviewWindow) -> Result<(), String> {
-    let marker = read_marker(&data_dir_for(&window)?).map_err(|error| error.to_string())?;
+    let data_dir = data_dir_for(&window)?;
+    if window.try_state::<DataFolderLock>().is_none() {
+        return simulated(&window, ResetKind::Reset);
+    }
+    let marker = read_marker(&data_dir).map_err(|error| error.to_string())?;
     if !matches!(marker, Marker::Pending(_)) {
         return Err("No reset was begun.".to_owned());
     }
@@ -246,16 +276,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path();
         let removal = ServerRemoval::default();
+        let held = lock::lock_data_folder(dir, Duration::ZERO).unwrap();
+        let ask = |kind| begin(&held, dir, &removal, kind);
         std::fs::write(marker_path(dir), "not a marker").unwrap();
 
-        assert!(begin(dir, &removal, ResetKind::SignOut).is_err());
+        assert!(ask(ResetKind::SignOut).is_err());
         removal.set(true);
-        begin(dir, &removal, ResetKind::SignOut).unwrap();
+        ask(ResetKind::SignOut).unwrap();
 
         // The same again is fine; the other kind may not take its place.
         removal.set(false);
-        begin(dir, &removal, ResetKind::SignOut).unwrap();
-        assert!(begin(dir, &removal, ResetKind::Reset).is_err());
+        ask(ResetKind::SignOut).unwrap();
+        assert!(ask(ResetKind::Reset).is_err());
         assert!(matches!(
             read_marker(dir),
             Ok(Marker::Pending(ResetKind::SignOut))
