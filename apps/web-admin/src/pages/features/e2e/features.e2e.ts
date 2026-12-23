@@ -579,6 +579,29 @@ test("the features pages show and save on a real server", async ({
     await expect(page.getByText("eggs")).toBeVisible();
     await expect(page.getByText("oat milk")).toBeVisible();
     await shot(page, "lists");
+
+    // Clipboard: the limit is read, shortened with a warning, saved with the
+    // save bar, and still there after a reload.
+    await openPage(page, "Clipboard");
+    const history = page.getByRole("combobox", { name: "Keep history" });
+    await expect(history).toContainText("Forever");
+    await expect(page.getByText("Items", { exact: true })).toBeVisible();
+    await shot(page, "clipboard");
+    const warning = page.getByText(/removes everything older than one month/);
+    const chooseMonth = async () => {
+      await history.click();
+      await page.getByRole("option", { name: "One month" }).click();
+      await expect(warning).toBeVisible();
+    };
+    await phoneShot(page, "clipboard", "Keep history", chooseMonth);
+    await chooseMonth();
+    await shot(page, "clipboard-warning");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
+    await expect(warning).toHaveCount(0);
+    await page.reload();
+    await expect(history).toContainText("One month");
+    await expect(warning).toHaveCount(0);
   } finally {
     await server.stop();
   }

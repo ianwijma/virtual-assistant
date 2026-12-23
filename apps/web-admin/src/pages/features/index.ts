@@ -35,6 +35,7 @@ const SHOWN_FEATURE_PAGES = [
   "backups",
   "timers",
   "lists",
+  "clipboard",
 ];
 
 export type FeaturePageEntry = {
@@ -101,7 +102,7 @@ export const FEATURE_PAGES: FeaturePageEntry[] = [
   {
     name: "clipboard",
     title: "Clipboard",
-    summary: "Household clipboard defaults.",
+    summary: "How long the clipboard history is kept.",
     icon: Clipboard,
     Page: ClipboardPage,
   },

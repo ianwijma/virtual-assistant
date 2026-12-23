@@ -1,5 +1,6 @@
 import type {
   Bridge,
+  ClipboardRetention,
   CopyRemoval,
   DatabaseCopies,
   DevicesListed,
@@ -23,6 +24,7 @@ import { refusalLine } from "../member/memberCalls";
 import { keptCredential } from "../people/api";
 import {
   type BackupCopies,
+  type ClipboardHistory,
   type FeaturesInterface,
   type FeedbackReport,
   type FeedbackReports,
@@ -40,7 +42,7 @@ import {
 import { PartialSaveError } from "./useDraft";
 
 // The real-server features interface for routing, feedback, wallpapers, backups,
-// timers and lists. Email and clipboard load empty and cannot be saved.
+// timers, lists and the clipboard. Email loads empty and cannot be saved.
 
 /** The answer's body, or a rejection with one line when it is another reply. */
 async function ask(
@@ -1156,6 +1158,33 @@ function createBackups(bridge: Bridge) {
   };
 }
 
+// Clipboard.
+
+function createClipboard(bridge: Bridge) {
+  async function send(
+    type: "clipboard.retention_read" | "clipboard.retention_write",
+    body: Parameters<Bridge["request"]>[1],
+  ): Promise<ClipboardHistory> {
+    const retention = (await ask(
+      bridge,
+      type,
+      body,
+      "clipboard.retention",
+    )) as ClipboardRetention;
+    return {
+      historyLimit: retention.history_limit,
+      keptItemCount: Number(retention.kept_item_count),
+      keptTextBytes: Number(retention.kept_text_bytes),
+    };
+  }
+
+  return {
+    loadClipboard: () => send("clipboard.retention_read", {}),
+    saveClipboard: ({ historyLimit }: ClipboardHistory) =>
+      send("clipboard.retention_write", { history_limit: historyLimit }),
+  };
+}
+
 const NO_WRITE = "The server has no message to change this yet.";
 
 /** A lost change: the server may have stored it before the connection went. */
@@ -1182,8 +1211,8 @@ function changing<Args extends unknown[], T>(
 
 /**
  * The features of the real server: routing, feedback, wallpapers, backups,
- * timers and lists. The other pages load empty and cannot be saved. Timers and
- * lists are read-only: the server has no admin write message for them.
+ * timers, lists and the clipboard. Email loads empty and cannot be saved. Timers
+ * and lists are read-only: the server has no admin write message for them.
  */
 export function createServerFeaturesInterface(
   connection: Bridge,
@@ -1212,28 +1241,18 @@ export function createServerFeaturesInterface(
     saveBackups: changing(backups.saveBackups),
     removeBackupCopy: changing(backups.removeBackupCopy),
     ...household,
+    ...createClipboard(bridge),
     async saveTimers() {
       throw new Error(NO_WRITE);
     },
     async saveLists() {
       throw new Error(NO_WRITE);
     },
-    // Email and clipboard are not wired yet: they load empty and cannot be
-    // saved.
+    // Email is not wired yet: it loads empty and cannot be saved.
     async loadEmail() {
       return { accountAddress: "", keepNewEmailsDays: 0 };
     },
     async saveEmail() {
-      throw new Error(NO_WRITE);
-    },
-    async loadClipboard() {
-      return {
-        historyLimit: "forever",
-        syncPasswordManagerCopies: false,
-        sizeLimitMegabytes: 0,
-      };
-    },
-    async saveClipboard() {
       throw new Error(NO_WRITE);
     },
   };

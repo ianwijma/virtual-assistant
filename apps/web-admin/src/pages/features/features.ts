@@ -6,6 +6,8 @@
 // Every list record carries a field that ends in "Key". `countChanges` matches
 // records by it.
 
+import type { ClipboardHistoryLimit } from "@heem/bridge";
+
 // Routing, per person.
 
 /** How a notification arrives. */
@@ -183,12 +185,12 @@ export type EmailSettings = {
 
 // Clipboard.
 
-export type ClipboardHistoryLimit = "forever" | "one-month" | "one-year";
-
-export type ClipboardDefaults = {
+export type ClipboardHistory = {
+  /** How long everyone's history is kept. */
   historyLimit: ClipboardHistoryLimit;
-  syncPasswordManagerCopies: boolean;
-  sizeLimitMegabytes: number;
+  /** What is kept now, for every person. Read-only. */
+  keptItemCount: number;
+  keptTextBytes: number;
 };
 
 export interface FeaturesInterface {
@@ -227,8 +229,9 @@ export interface FeaturesInterface {
   saveLists(lists: HouseholdLists): Promise<HouseholdLists>;
   loadEmail(): Promise<EmailSettings>;
   saveEmail(email: EmailSettings): Promise<EmailSettings>;
-  loadClipboard(): Promise<ClipboardDefaults>;
-  saveClipboard(clipboard: ClipboardDefaults): Promise<ClipboardDefaults>;
+  loadClipboard(): Promise<ClipboardHistory>;
+  /** Stores the limit. Gives back the counts after it. */
+  saveClipboard(clipboard: ClipboardHistory): Promise<ClipboardHistory>;
 }
 
 /** A small gradient picture as a data address, so no binary file is needed. */
@@ -492,10 +495,10 @@ const SEED_EMAIL: EmailSettings = {
   keepNewEmailsDays: 7,
 };
 
-const SEED_CLIPBOARD: ClipboardDefaults = {
+const SEED_CLIPBOARD: ClipboardHistory = {
   historyLimit: "forever",
-  syncPasswordManagerCopies: false,
-  sizeLimitMegabytes: 50,
+  keptItemCount: 4213,
+  keptTextBytes: 18_200_000,
 };
 
 /** One stored value: load gives a copy, save stores a copy and gives it back. */

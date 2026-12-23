@@ -189,6 +189,46 @@ describe("the server features interface", () => {
     });
   });
 
+  it("clipboard: reads and writes the limit, and a refusal rejects", async () => {
+    const retention = {
+      type: "clipboard.retention",
+      body: {
+        history_limit: "one_year",
+        kept_item_count: 3,
+        kept_text_bytes: 42,
+      },
+    };
+    const { bridge, sent } = fakeBridge({
+      "clipboard.retention_read": retention,
+      "clipboard.retention_write": retention,
+    });
+    const features = createServerFeaturesInterface(bridge);
+    const loaded = await features.loadClipboard();
+    expect(loaded).toEqual({
+      historyLimit: "one_year",
+      keptItemCount: 3,
+      keptTextBytes: 42,
+    });
+    await features.saveClipboard({ ...loaded, historyLimit: "one_month" });
+    expect(sent).toEqual([
+      { type: "clipboard.retention_read", body: {} },
+      {
+        type: "clipboard.retention_write",
+        body: { history_limit: "one_month" },
+      },
+    ]);
+
+    const refusing = fakeBridge({
+      "clipboard.retention_write": {
+        type: "admin.refused",
+        body: { reason: "service_failed", detail: "it failed" },
+      },
+    });
+    await expect(
+      createServerFeaturesInterface(refusing.bridge).saveClipboard(loaded),
+    ).rejects.toThrow();
+  });
+
   it("routing: a denied key is an error line", async () => {
     const { bridge } = fakeBridge({
       "people.list": PEOPLE,
