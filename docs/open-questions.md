@@ -173,74 +173,16 @@ the owner.
 
 ### Reset and sign out on the clients
 
-12. How does Sign out differ from Reset on the desktop and the phone?
-    Options: (a) Sign out removes the device at the server and clears
-    everything of the person and the household, but keeps this computer's
-    own choices: listening mode, push-to-talk keys and microphone. It
-    needs home. Reset clears those too and also works without home;
-    (b) both clear the same, and only Reset works without home; (c) Reset
-    only, with no Sign out on the clients.
-    Suggested answer: (a), because it matches the admin panel's sign-out
-    (decision 1086) and the rule for dangerous actions, and gives each
-    action a reason to exist. The phone has none of those three choices,
-    so there the only difference is working without home.
-    (from 2. Next) [settings]
-13. What does Reset do when the server answers with an error, instead of
-    being out of reach? Options: (a) clear anyway, as when home is out of
-    reach; (b) stop, show the error and offer "Clear anyway".
-    Suggested answer: (a), because the person has typed the word, and a
-    device that cannot be reset is worse than a record an admin can
-    remove.
-    (from 2. Next) [settings]
-14. Where does the dangerous section go in the settings of the desktop
-    and the phone, and what does it say? Options: (a) a last group
-    "Dangerous actions" after About, with both rows; (b) at the foot of
-    the About page. Suggested words for both:
-    "Reset this app": "Erases its settings and sets it up again." Opened:
-    "This app forgets who you are, its settings and everything it keeps
-    on this device. Changes still waiting to be sent are lost. It
-    restarts and asks to be set up again. If home cannot be reached, an
-    admin removes the device from the list." Word: Reset.
-    "Sign out": "Removes you from this device." Opened: "This device is
-    removed from your household and forgets everything of yours. Changes
-    still waiting to be sent are lost. It restarts and asks you to sign
-    in again." Word: Sign out.
-    Suggested answer: (a) with these words, because the design asks for a
-    section of its own at the end of the settings.
-    (from 2. Next) [settings]
-15. How does the household tablet know that an admin is there? Options:
-    (a) a quiet row "For an admin" at the end of its settings asks for an
-    admin's emailed code, as for leaving kiosk mode. Only then does the
-    dangerous section show. The same confirmation lets the server accept
-    this tablet's own removal, for 5 minutes, on that connection and for
-    itself only. It is built with issue #531; (b) no code: the section
-    shows to everyone and the typed word is the only guard, against
-    decision 1626; (c) no section on the tablet, and an admin resets it
-    from the admin panel, which changes decision 1626.
-    Suggested answer: (a), because it is the only way to recognise an
-    admin at a tablet that the design records. It adds server work to a
-    package described as front-end only.
-    (from 2. Next) [household tablet]
-16. Can the tablet be reset while home cannot be reached? No code can be
-    checked then. Options: (a) no, and the row says that home cannot be
-    reached; (b) yes, by anyone who types the word; (c) yes, if an admin
-    confirmed earlier in the same run.
-    Suggested answer: (a), because otherwise anyone could clear the
-    tablet by switching off the Wi-Fi. It narrows "if home cannot be
-    reached, the record stays" for the tablet: there nothing is cleared.
-    (from 2. Next) [household tablet]
-17. Is the marker for an unfinished reset a file rather than a database
-    table? Options: (a) a file, `pending_reset.json`, next to
-    `server.json`; (b) a table in the device store.
-    Suggested answer: (a), because a marker inside the database is lost
-    at the moment the database is deleted, which is when it is needed.
-    (from 2. Next) [settings]
-18. Does the household tablet get Sign out as well as Reset? Options:
-    (a) Reset only; (b) both.
-    Suggested answer: (a), because nobody is signed in on a household
-    tablet, and decision 1626 names only the reset. The package says "the
-    same section", so this needs a yes.
-    (from 2. Next) [household tablet]
+12. When does the household tablet show the dangerous section?
+    Reading: while home cannot be reached, the tablet shows the section
+    to everyone, with Reset only, because Sign out needs home. While home
+    can be reached, it shows only after an admin's code.
+    [household tablet]
+13. How does Sign out on the household tablet differ from Reset?
+    Reading: Sign out on the tablet needs the admin's code as Reset does,
+    and removes and clears the tablet in the same way. The three kept
+    choices do not exist there, so the difference is that Sign out needs
+    home. [household tablet]
 
 ## 1. Now
 

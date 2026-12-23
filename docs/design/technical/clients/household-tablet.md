@@ -231,11 +231,31 @@ Mute, Chat, End and the field to type. See
   only, except the lists on the glance bars, which a recognised
   household member may also change, by voice or in the tablet's
   settings. Beyond that, the tablet's own settings hold the comfort
-  settings and nothing
-  else, and the tablet has no sign-in of its own. A voice match is a
-  convenience, not security.
+  settings, the row "For an admin" and the dangerous section (see
+  [reset and sign out](#reset-and-sign-out)), and nothing else. The
+  tablet has no sign-in of its own. A voice match is a convenience, not
+  security.
 - **When home cannot be reached,** a bar across the top says so. See
   [the clients](README.md).
+
+## Reset and sign out
+
+The tablet has both Reset and Sign out, in a dangerous section of its
+settings. See [settings](../server/settings.md#reset).
+
+- **While home can be reached,** a row "For an admin" at the end of the
+  settings asks for an admin's emailed code, as for leaving kiosk mode.
+  Then the dangerous section shows.
+- **The server accepts this tablet's own removal** after that code, for 5
+  minutes, on that connection, and for itself only. The code check is the
+  one of issue #531.
+- **While home cannot be reached,** no code can be checked. The section
+  shows to everyone, with Reset only, as Sign out needs home. Anyone can
+  reset the tablet after typing the word.
+- **Sign out** needs the admin's code as Reset does, and removes and
+  clears the tablet in the same way. The choices that Sign out keeps on a
+  computer do not exist on a tablet, so the difference is that Sign out
+  needs home.
 
 ## Without the server
 
@@ -249,27 +269,14 @@ reconnect, and the server does not ring it again. See
 
 ## Open questions
 
-- How does the household tablet know that an admin is there? Options: (a)
-  a quiet row "For an admin" at the end of its settings asks for an
-  admin's emailed code, as for leaving kiosk mode. Only then does the
-  dangerous section show. The same confirmation lets the server accept
-  this tablet's own removal, for 5 minutes, on that connection and for
-  itself only. It is built with issue #531; (b) no code: the section
-  shows to everyone and the typed word is the only guard, against
-  decision 1626; (c) no section on the tablet, and an admin resets it
-  from the admin panel, which changes decision 1626.
-  Suggested answer: (a), because it is the only way to recognise an admin
-  at a tablet that the design records. It adds server work to a package
-  described as front-end only.
-- Can the tablet be reset while home cannot be reached? No code can be
-  checked then. Options: (a) no, and the row says that home cannot be
-  reached; (b) yes, by anyone who types the word; (c) yes, if an admin
-  confirmed earlier in the same run.
-  Suggested answer: (a), because otherwise anyone could clear the tablet
-  by switching off the Wi-Fi. It narrows "if home cannot be reached, the
-  record stays" for the tablet: there nothing is cleared.
-- Does the household tablet get Sign out as well as Reset? Options: (a)
-  Reset only; (b) both.
-  Suggested answer: (a), because nobody is signed in on a household
-  tablet, and decision 1626 names only the reset. The package says "the
-  same section", so this needs a yes.
+None at the moment.
+
+## To confirm
+
+- Reading: while home cannot be reached, the tablet shows the dangerous
+  section to everyone, with Reset only, because Sign out needs home.
+  While home can be reached, it shows only after an admin's code.
+- Reading: Sign out on the tablet needs the admin's code as Reset does,
+  and removes and clears the tablet in the same way. The three kept
+  choices do not exist there, so the difference is that Sign out needs
+  home.
