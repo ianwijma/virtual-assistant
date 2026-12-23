@@ -1,0 +1,92 @@
+// @vitest-environment jsdom
+
+import type { Bridge } from "@heem/bridge";
+import { ReducedMotionProvider } from "@heem/ui";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { beforeAll, expect, test } from "vitest";
+import { LauncherView } from "./LauncherView";
+
+beforeAll(() => {
+  // React's `act` asks for this outside a testing library.
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  // jsdom has none of these; the components ask for them.
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }) as unknown as MediaQueryList;
+  window.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  Element.prototype.scrollIntoView = () => {};
+});
+
+// An email approval: its tool reads the call back, so it has no rows.
+const approval = {
+  notification_id: "a1",
+  owner: { type: "person", person: "p1" },
+  kind: "approval",
+  source_name: "assistant",
+  title: "Send this reply to Sam?",
+  body: "",
+  arrived_at: Date.now(),
+  section: "needs_attention",
+  needs_answer: true,
+  seen_by: [],
+  waiting_for_source: false,
+};
+
+test("an approval that is read back has Approve and Deny, no reply field", async () => {
+  const bridge = {
+    send: () => 1,
+    request: async () => ({ type: "none", id: 1, body: {} }),
+    on: (type: string, listener: (body: unknown) => void) => {
+      if (type === "notifications.delivered") {
+        listener({ notification: approval });
+      }
+      return () => {};
+    },
+    subscribe: () => () => {},
+  } as unknown as Bridge;
+  const page = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(page);
+  await act(async () =>
+    root.render(
+      <ReducedMotionProvider reduced>
+        <LauncherView
+          bridge={bridge}
+          usage={{ scores: async () => new Map(), used: async () => {} }}
+          active
+          assistantName="Juno"
+          personName="Ada"
+          onOpenArea={() => {}}
+          onOpenSettings={() => {}}
+          onClose={() => {}}
+        />
+      </ReducedMotionProvider>,
+    ),
+  );
+  // The innermost element with these words: a click on it reaches its row.
+  const press = async (words: string) => {
+    const found = [...page.querySelectorAll<HTMLElement>("*")].find(
+      (element) =>
+        element.children.length === 0 && element.textContent === words,
+    );
+    expect(found).toBeTruthy();
+    await act(async () => found?.click());
+  };
+  await press("Notifications");
+  await press(approval.title);
+  const buttons = [...page.querySelectorAll("button")].map(
+    (button) => button.textContent,
+  );
+  expect(buttons).toContain("Approve");
+  expect(buttons).toContain("Deny");
+  expect(page.querySelector("[data-reply]")).toBeNull();
+  await act(async () => root.unmount());
+});

@@ -1,14 +1,25 @@
+import { EnvelopeSimple, X } from "@heem/assets/icons";
 import {
+  Button,
   ChatBar,
   Conversation,
   type ConversationEntry,
   FoldedCall,
   type FoldedCallProps,
+  Icon,
+  List,
   ListColumn,
   type ListColumnGroup,
+  Row,
   TopBar,
 } from "@heem/ui";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { type AssistantChoice, AssistantNameMenu } from "../assistant";
 import type { WidthClass } from "../layout/width";
 import { conversationWhen, groupConversationsByDay } from "./conversationDays";
@@ -43,6 +54,15 @@ export type ChatScreenProps = {
   onCall?: () => void;
   /** Present while a call is on: the call folded into the chat. */
   foldedCall?: FoldedCallProps;
+  /** The email the next words are about: a row just above the chat bar. */
+  about?: { from: string; subject: string };
+  /** The cross of that row. */
+  onDropAbout?: () => void;
+  /** The words in the chat bar, when the app keeps them. */
+  draft?: string;
+  onDraftChange?: (draft: string) => void;
+  /** A short notice above the chat bar. */
+  notice?: ReactNode;
 };
 
 const foldMilliseconds = 240;
@@ -98,9 +118,20 @@ export function ChatScreen({
   onSend,
   onCall,
   foldedCall,
+  about,
+  onDropAbout,
+  draft,
+  onDraftChange,
+  notice,
 }: ChatScreenProps) {
   // Narrow only: the list of conversations in place of the thread.
   const [listShown, setListShown] = useState(false);
+  // Reply and Ask a question put the cursor in the bar.
+  const bar = useRef<HTMLDivElement>(null);
+  // Each press gives a new `about`, also for the email already named.
+  useEffect(() => {
+    if (about) bar.current?.querySelector("textarea")?.focus();
+  }, [about]);
   const narrow = widthClass === "narrow";
   const several = assistants.length > 1;
   const now = Date.now();
@@ -153,12 +184,38 @@ export function ChatScreen({
         listening={listening}
         className="min-h-[0] flex-1"
       />
-      <ChatBar
-        onSend={onSend}
-        onCall={onCall}
-        unreachable={unreachable}
-        placeholder={`Message ${assistantName}`}
-      />
+      {notice}
+      {about ? (
+        <List kind="float" className="flex-none">
+          <Row
+            float
+            leading={<Icon icon={EnvelopeSimple} />}
+            title={about.from}
+            description={about.subject}
+            end={
+              <Button
+                kind="quiet"
+                size="small"
+                iconOnly
+                aria-label="Drop this email"
+                onClick={onDropAbout}
+              >
+                <Icon icon={X} small />
+              </Button>
+            }
+          />
+        </List>
+      ) : null}
+      <div ref={bar} className="flex-none">
+        <ChatBar
+          value={draft}
+          onValueChange={onDraftChange}
+          onSend={onSend}
+          onCall={onCall}
+          unreachable={unreachable}
+          placeholder={`Message ${assistantName}`}
+        />
+      </div>
     </>
   );
 

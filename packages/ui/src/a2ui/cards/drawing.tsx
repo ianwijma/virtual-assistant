@@ -56,17 +56,27 @@ export type ViewProps<Values> = {
   accessibilityRef?: (element: Element | null) => void;
 };
 
-/** The cards that point at a timer or a list of the household. */
+/** The cards that point at something real: a timer, a list, a notification. */
 export const householdNames = new Set([
   "TimerCard",
   "AlarmCard",
   "ReminderCard",
   "Checklist",
   "Note",
+  "NotificationCard",
+  "ApprovalPrompt",
 ]);
 
 // What holds other components: switching it off would switch them off too.
-const holders = new Set(["Row", "Column", "List", "Card", "Tabs", "Modal"]);
+const holders = new Set([
+  "Row",
+  "Column",
+  "List",
+  "Card",
+  "Tabs",
+  "Modal",
+  "SettingsFields",
+]);
 
 /** A part of a card that is switched off by itself. */
 function Part({ children }: { children: ReactNode }) {
@@ -153,10 +163,12 @@ export function useCardInput<Value>(
   { props, context, accessibilityRef }: ViewProps<InputValues<Value>>,
   control: string,
   shown: Value,
+  /** The property the card binds, when it is not `value`. */
+  property = "value",
 ) {
   const { locked, enteredPlaces } = useCardAround();
   const [left, setLeft] = useState(false);
-  const written = writtenProperty(context, "value");
+  const written = writtenProperty(context, property);
   const place =
     typeof written === "object" && written !== null && "@path" in written
       ? DataModel.resolvePath(

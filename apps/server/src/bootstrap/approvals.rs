@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use heem_core::approvals::{
-    ApprovalForm, ApprovalItems, ApprovalKind, ApprovalOrigin, ApprovalRequest, ApprovalTurns,
-    SettledApproval, Settlement, approval_view,
+    Answerer, ApprovalForm, ApprovalItems, ApprovalKind, ApprovalOrigin, ApprovalRequest,
+    ApprovalTurns, SettledApproval, Settlement, approval_view, may_answer,
 };
 use heem_core::approvals::{ReminderOptions, ReminderTracker};
 use heem_core::ports::PortError;
@@ -15,10 +15,12 @@ use heem_protocol::Envelope;
 use heem_protocol::ids::PersonId;
 use heem_protocol::notifications::{NotificationId, NotificationKind, NotificationOwner};
 use heem_protocol::people::Role;
+use heem_protocol::signin::DeviceKind;
 use rusqlite::{OptionalExtension, params};
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::AppState;
+use crate::a2ui::CardService;
 use crate::approvals::ApprovalService;
 use crate::approvals::reminders::{
     APPROVAL_REMINDER_AFTER_ANSWERS_SETTING, APPROVAL_REMINDER_ON_SILENCE_SETTING,
@@ -37,16 +39,73 @@ pub struct NotificationApprovalItems {
     db: Database,
     notifications: Arc<NotificationService>,
     identity: Identity,
+    cards: Arc<CardService>,
 }
 
 impl NotificationApprovalItems {
-    /// Items over the notification service. The identity tells who the admins are.
-    pub fn new(db: Database, notifications: Arc<NotificationService>, identity: Identity) -> Self {
+    /// Items over the notification service. The identity tells who the admins
+    /// are, and the cards show the prompt in the conversation that asked.
+    pub fn new(
+        db: Database,
+        notifications: Arc<NotificationService>,
+        identity: Identity,
+        cards: Arc<CardService>,
+    ) -> Self {
         Self {
             db,
             notifications,
             identity,
+            cards,
         }
+    }
+
+    /// Show the item as a prompt on the device the approval was asked on, when
+    /// that device can draw it and a tap there may answer. A tap carries only
+    /// the device's own person, so no one else gets a prompt.
+    fn show_prompt(&self, request: &ApprovalRequest, id: &NotificationId) -> Result<(), PortError> {
+        // A question takes words, not the yes or no of the prompt.
+        if request.form != ApprovalForm::Approval {
+            return Ok(());
+        }
+        let ApprovalOrigin::Conversation { device, .. } = &request.origin else {
+            return Ok(());
+        };
+        let Some(record) = self.identity.device_record(device)? else {
+            return Ok(());
+        };
+        if !record
+            .capabilities
+            .a2ui_catalog
+            .is_some_and(|version| version >= 2)
+        {
+            return Ok(());
+        }
+        let is_admin = match &record.person {
+            Some(person) => self
+                .identity
+                .person_by_id(person)?
+                .is_some_and(|found| found.role == Role::Admin && !found.removed),
+            None => false,
+        };
+        let answerer = Answerer {
+            person: record.person,
+            is_admin,
+            on_household_device: record.kind == DeviceKind::Household,
+        };
+        if may_answer(
+            request.kind,
+            &request.for_person,
+            &request.origin,
+            &answerer,
+            device,
+        ) {
+            // The card shows the item, which the routing or quiet hours may
+            // not have brought to this device.
+            self.notifications.show_on_device(id, device);
+            self.cards
+                .show_approval(device, &request.asked_by_assistant, id);
+        }
+        Ok(())
     }
 
     /// The approval an item shows, if it shows one.
@@ -119,6 +178,8 @@ impl ApprovalItems for NotificationApprovalItems {
                 .map(|item| item.owner)
                 .collect();
             for admin in admins {
+                // The admin who asked sees the prompt, with their own item.
+                let asked = admin.id == request.for_person;
                 let owner = NotificationOwner::Person { person: admin.id };
                 if served.contains(&owner) {
                     continue;
@@ -131,6 +192,9 @@ impl ApprovalItems for NotificationApprovalItems {
                     view.clone(),
                 );
                 self.link(approval_id, &id)?;
+                if asked {
+                    self.show_prompt(request, &id)?;
+                }
             }
             return Ok(());
         }
@@ -148,7 +212,8 @@ impl ApprovalItems for NotificationApprovalItems {
         let id =
             self.notifications
                 .post_answer_item(owner, kind, &request.prompt_text, device, view);
-        self.link(approval_id, &id)
+        self.link(approval_id, &id)?;
+        self.show_prompt(request, &id)
     }
 
     async fn settle(&self, approval_id: &str, settlement: &Settlement) -> Result<(), PortError> {

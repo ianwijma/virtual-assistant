@@ -10,12 +10,15 @@ use common::client::TestClient;
 use common::{SmtpSink, start_server, start_server_with_tools};
 use futures::StreamExt;
 use heem_ai::openrouter::OpenRouterProvider;
+use heem_core::approvals::ApprovalKind;
+use heem_core::fakes::FakeTool;
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Risk;
 use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
 use heem_core::settings::{CONVERSATION_MEMORY_SECONDS, SettingOwner};
 use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, CardAnswerResult, ComposedCard};
 use heem_protocol::ids::{CardId, DeviceId};
+use heem_protocol::notifications::{NotificationActed, NotificationAction, NotificationId};
 use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::Granted;
@@ -211,8 +214,12 @@ fn use_model(server: &RunningServer, model: &Model) {
 }
 
 async fn setup(replies: Vec<Reply>) -> Setup {
+    setup_with_tools(replies, vec![Arc::new(OutsideTool)]).await
+}
+
+async fn setup_with_tools(replies: Vec<Reply>, tools: Vec<Arc<dyn Tool>>) -> Setup {
     let folder = tempfile::tempdir().unwrap();
-    let server = start_server_with_tools(folder.path(), vec![Arc::new(OutsideTool)]).await;
+    let server = start_server_with_tools(folder.path(), tools).await;
     let sink = SmtpSink::start().await;
     let mut client = TestClient::connect(&server).await;
     client.hello(None).await;
@@ -671,4 +678,51 @@ async fn a_card_is_still_answered_after_a_restart() {
     client.hello(Some(&granted.credential)).await;
     let result: CardAnswerResult = client.ask(&mine).await;
     assert_eq!(result.outcome, CardAnswerOutcome::AlreadyAnswered);
+}
+
+#[tokio::test]
+async fn an_approval_in_a_chat_sends_the_prompt_and_one_answer_settles_it() {
+    let tool = Arc::new(FakeTool::new(
+        ToolSpec {
+            name: "test.water_plants".to_string(),
+            module: "test".to_string(),
+            description: "Water the plants.".to_string(),
+            parameters: json!({ "type": "object", "properties": {} }),
+            risk: Risk::Change,
+            approval: Some(ApprovalKind::Personal),
+            touches_admin_matters: false,
+        },
+        Ok(json!({ "watered": true })),
+    ));
+    let replies = vec![
+        call_reply("call-1", "test__water_plants", &json!({})),
+        words_reply("I have asked."),
+        words_reply("The plants are watered."),
+    ];
+    let mut setup = setup_with_tools(replies, vec![tool.clone()]).await;
+    let (_, seen) = ask_for_a_card(&mut setup, 0).await;
+    let messages = &seen.cards[0].a2ui_messages;
+    let prompt = &messages[0]["createSurface"]["components"][0];
+    assert_eq!(prompt["component"], "ApprovalPrompt");
+    let notification_id = NotificationId(prompt["notification_id"].as_str().unwrap().to_string());
+
+    let approve = NotificationActed {
+        notification_id: notification_id.clone(),
+        action: NotificationAction::Approve,
+    };
+    setup.client.send(&approve).await;
+    turn(&mut setup, 0).await;
+    assert_eq!(tool.calls().len(), 1);
+    let item = setup
+        .server
+        .state
+        .notifications
+        .notification(&notification_id)
+        .unwrap();
+    assert!(format!("{item:?}").contains("Approved"), "{item:?}");
+
+    // The other place, such as the notification itself, answers too late.
+    setup.client.send(&approve).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(tool.calls().len(), 1);
 }

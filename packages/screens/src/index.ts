@@ -1,8 +1,11 @@
 // The shared screens: the Overview, the Timeline, the assistant, the call, the chat, the bar and the layout by width.
 export * from "./assistant";
 export * from "./call";
+export { useApprovalAnswer } from "./cards/approvalAnswers";
 export { householdCards } from "./cards/householdCards";
+export { notificationCards, personPhotos } from "./cards/notificationCards";
 export * from "./chat";
+export * from "./email";
 export * from "./enrolment";
 export { AppLayout, type AppLayoutProps } from "./layout/AppLayout";
 export {
