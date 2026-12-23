@@ -1,9 +1,14 @@
 import { A2uiSurface, type ReactCatalogComponent } from "@a2ui/react";
-import { type Catalog, MessageProcessor } from "@a2ui/web_core";
+import {
+  type Catalog,
+  MessageProcessor,
+  type SurfaceModel,
+} from "@a2ui/web_core";
 import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
 import { Component, type ReactNode, useEffect, useMemo, useRef } from "react";
 import { z } from "zod";
 import { heemCatalog, heemContentAttribute } from "./catalog";
+import { childIdsOf } from "./childIds";
 
 /** One A2UI 1.0 message (createSurface, updateComponents, ...). */
 export type A2uiMessage = Record<string, unknown>;
@@ -11,10 +16,27 @@ export type A2uiMessage = Record<string, unknown>;
 export type A2uiScreenProps = {
   /** The layout: an array of A2UI 1.0 messages that uses our catalog. */
   layout: readonly A2uiMessage[];
-  /** Put at the root of the data model, and put again when it changes. */
-  dataModel: Record<string, unknown>;
-  /** A touch on something that has an action. */
-  onAction?: (name: string, context: Record<string, unknown>) => void;
+  /**
+   * Put at the root of the data model, and put again when it changes. Left
+   * out, the layout keeps the data it brings itself.
+   */
+  dataModel?: Record<string, unknown>;
+  /**
+   * The catalogs the layout may use. Left out: A2UI's basic one and ours. Keep
+   * the same list between draws: a new one makes a fresh surface.
+   */
+  catalogs?: readonly Catalog<ReactCatalogComponent>[];
+  /**
+   * A touch on something that has an action. `surfaceData` is a copy of the
+   * surface's data as it is at that moment.
+   */
+  onAction?: (
+    name: string,
+    context: Record<string, unknown>,
+    surfaceData: Record<string, unknown>,
+  ) => void;
+  /** The surface's data changed, such as by typing. Gets a copy of it. */
+  onDataModelChange?: (surfaceData: Record<string, unknown>) => void;
   /** The layout could not be processed or drawn. */
   onLayoutError?: () => void;
   /** For tests only: skip the static check, so the outcome check is reached. */
@@ -150,32 +172,6 @@ function checkComponentsKnown(
   }
 }
 
-/** The ids a component refers to as children: a list, a template, or single ids. */
-function childIdsOf(component: Record<string, unknown>): string[] {
-  const ids: string[] = [];
-  const addId = (value: unknown) => {
-    if (typeof value === "string") ids.push(value);
-  };
-  const { children } = component;
-  if (Array.isArray(children)) children.forEach(addId);
-  else if (children && typeof children === "object") {
-    addId((children as { componentId?: unknown }).componentId);
-  }
-  // The single child ids of the basic catalog: Card and Button `child`,
-  // Modal `trigger` and `content`, and Tabs `tabs[].child`.
-  addId(component.child);
-  if (component.component === "Modal") {
-    addId(component.trigger);
-    addId(component.content);
-  }
-  if (component.component === "Tabs" && Array.isArray(component.tabs)) {
-    for (const tab of component.tabs as { child?: unknown }[]) {
-      addId(tab?.child);
-    }
-  }
-  return ids;
-}
-
 /** Throws when a component names a child that the same surface does not define. */
 function checkChildrenDefined(table: ReadonlyMap<string, SurfaceDefinitions>) {
   for (const { components } of table.values()) {
@@ -209,6 +205,21 @@ function dataMessage(surfaceId: string, value: Record<string, unknown>) {
     updateDataModel: { surfaceId, path: "/", value },
   };
 }
+
+/** A copy of all the data of a surface. */
+function dataOf(surface: SurfaceModel): Record<string, unknown> {
+  const data: unknown = surface.dataModel.get("/");
+  return data && typeof data === "object" && !Array.isArray(data)
+    ? structuredClone(data as Record<string, unknown>)
+    : {};
+}
+
+// The basic catalog is made of web components, which the React renderer also
+// draws.
+const defaultCatalogs = [
+  basicCatalog,
+  heemCatalog,
+] as unknown as readonly Catalog<ReactCatalogComponent>[];
 
 const surfaceKeys = new WeakMap<object, number>();
 let nextSurfaceKey = 0;
@@ -247,12 +258,16 @@ class DrawGuard extends Component<
 export function A2uiScreen({
   layout,
   dataModel,
+  catalogs = defaultCatalogs,
   onAction,
+  onDataModelChange,
   onLayoutError,
   skipStaticCheck,
 }: A2uiScreenProps) {
   const actionRef = useRef(onAction);
   actionRef.current = onAction;
+  const dataChangeRef = useRef(onDataModelChange);
+  dataChangeRef.current = onDataModelChange;
   const dataRef = useRef(dataModel);
   dataRef.current = dataModel;
   const errorRef = useRef(onLayoutError);
@@ -266,25 +281,26 @@ export function A2uiScreen({
       if (!skipStaticCheck) {
         const table = buildSurfaceTable(layout);
         checkRootDefined(table, surfaceId);
-        checkComponentsKnown(table, [basicCatalog, heemCatalog]);
+        checkComponentsKnown(table, catalogs);
         checkChildrenDefined(table);
       }
-      // The basic catalog is made of web components, which the React renderer also draws.
-      const processor = new MessageProcessor<ReactCatalogComponent>(
-        [
-          basicCatalog,
-          heemCatalog,
-        ] as unknown as Catalog<ReactCatalogComponent>[],
-        // A view may add values it knows (the touched line) as extensions.
-        (action) =>
-          actionRef.current?.(action.name, {
-            ...action.context,
-            ...action.metadata?.extensions,
-          }),
-      );
+      const processor: MessageProcessor<ReactCatalogComponent> =
+        new MessageProcessor<ReactCatalogComponent>(
+          [...catalogs],
+          // A view may add values it knows (the touched line) as extensions.
+          (action) => {
+            const touched = processor.model.getSurface(action.surfaceId);
+            if (!touched) return;
+            actionRef.current?.(
+              action.name,
+              { ...action.context, ...action.metadata?.extensions },
+              dataOf(touched),
+            );
+          },
+        );
       processor.processMessages([
         ...layout,
-        dataMessage(surfaceId, dataRef.current),
+        ...(dataRef.current ? [dataMessage(surfaceId, dataRef.current)] : []),
       ] as never);
       const surface = processor.model.getSurface(surfaceId);
       if (!surface) throw new Error("the layout made no surface");
@@ -297,11 +313,21 @@ export function A2uiScreen({
       console.warn("A2UI layout was not accepted", error);
       return undefined;
     }
-  }, [layout, skipStaticCheck]);
+  }, [layout, catalogs, skipStaticCheck]);
 
   useEffect(() => {
     if (!built) errorRef.current?.();
   }, [built]);
+
+  const listensToData = onDataModelChange !== undefined;
+  useEffect(() => {
+    if (!built || !listensToData) return;
+    const { surface } = built;
+    const listening = surface.dataModel.subscribe("/", () =>
+      dataChangeRef.current?.(dataOf(surface)),
+    );
+    return () => listening.unsubscribe();
+  }, [built, listensToData]);
 
   // The outcome check: a surface that drew no text and no content element failed.
   const container = useRef<HTMLDivElement>(null);
@@ -322,7 +348,7 @@ export function A2uiScreen({
     if (!built || applied.current === dataModel) return;
     applied.current = dataModel;
     const surfaceId = surfaceIdOf(layout);
-    if (surfaceId) {
+    if (surfaceId && dataModel) {
       built.processor.processMessages([
         dataMessage(surfaceId, dataModel),
       ] as never);

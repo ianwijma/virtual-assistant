@@ -3,7 +3,7 @@
 mod approvals;
 mod device_control;
 mod lone_wake;
-mod notifications;
+pub(crate) mod notifications;
 mod routes;
 mod speech;
 mod state;
@@ -96,6 +96,8 @@ pub enum StartError {
     Tls(TlsError),
     /// The vault could not be opened.
     Vault(VaultError),
+    /// A setting that only a debug build reads cannot be used.
+    TestSetting(String),
 }
 
 impl fmt::Display for StartError {
@@ -105,6 +107,7 @@ impl fmt::Display for StartError {
             Self::Database(reason) => write!(f, "database: {reason}"),
             Self::Tls(error) => write!(f, "{error}"),
             Self::Vault(error) => write!(f, "{error}"),
+            Self::TestSetting(reason) => write!(f, "{reason}"),
         }
     }
 }
@@ -176,6 +179,8 @@ impl RunningServer {
 /// Start the server. From an empty data folder it sets itself up: the folder,
 /// the database, the certificate authority and the vault are made when missing.
 pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
+    #[cfg(debug_assertions)]
+    crate::conversation::providers::test_openrouter_address().map_err(StartError::TestSetting)?;
     crate::files::create_private_dir(&config.data_dir)
         .map_err(|e| StartError::Io(format!("data folder {}", config.data_dir.display()), e))?;
 
@@ -214,6 +219,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         state.voice.clone(),
         models,
         state.settings.household_settings_written(),
+        state.models.installed_notice(),
     );
 
     let https_handle = Handle::new();
@@ -238,6 +244,11 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         spawn_approval_reminder_ticks(state.clone()),
         spawn_clipboard_expiry(state.clone()),
         speech_reloads,
+        // Models that are in place without a row, from an earlier build or by hand.
+        tokio::spawn({
+            let models = state.models.clone();
+            async move { models.adopt_unrecorded().await }
+        }),
     ];
     complete_owed_approval_follow_ups(&state).await;
     let tasks = vec![

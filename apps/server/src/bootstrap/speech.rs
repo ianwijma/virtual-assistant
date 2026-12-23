@@ -16,6 +16,7 @@ use heem_core::settings::{
     TEXT_TO_SPEECH_PROVIDER,
 };
 use heem_protocol::admin::ListedVoice;
+use heem_voice::catalogue::catalogue_models;
 use heem_voice::speaker::LocalSpeakerMatcher;
 use heem_voice::stream::{LoudnessGate, SpeechGate};
 use heem_voice::stt::LocalSpeechToText;
@@ -48,6 +49,15 @@ pub fn installed_voices(models_dir: &Path) -> Vec<ListedVoice> {
         favourite: false,
     };
     let mut voices = Vec::new();
+    let catalogue = catalogue_models();
+    // The name people see: the catalogue's, or the id for a voice it lacks.
+    let name_of = |voice_id: &str| {
+        catalogue
+            .iter()
+            .find(|model| model.voice_id.as_deref() == Some(voice_id))
+            .and_then(|model| model.voice_name.clone())
+            .unwrap_or_else(|| voice_id.to_string())
+    };
     if let Ok(entries) = std::fs::read_dir(models_dir.join("piper")) {
         for entry in entries.flatten() {
             let path = entry.path();
@@ -58,7 +68,7 @@ pub fn installed_voices(models_dir: &Path) -> Vec<ListedVoice> {
                 continue;
             };
             let language = stem.split(['_', '-']).next().unwrap_or("").to_lowercase();
-            voices.push(local_voice(stem.to_string(), stem.to_string(), language));
+            voices.push(local_voice(stem.to_string(), name_of(stem), language));
         }
     }
     if models_dir
@@ -331,14 +341,33 @@ pub fn voice_loader(models_dir: PathBuf) -> VoiceLoader {
 /// notices that come during a build coalesce into one.
 ///
 /// The engines also go to the voice loop slot.
+///
+/// A second notice, `models_installed` (the model download's), builds the
+/// engines again whatever the settings are, because models that were missing
+/// are in place now.
 pub fn spawn_speech_engine_reloads_with_voice(
     database: Database,
     admin: Arc<Admin>,
     voice: Arc<VoiceWiring>,
     models_dir: PathBuf,
     written: watch::Receiver<u64>,
+    models_installed: watch::Receiver<u64>,
 ) -> JoinHandle<()> {
-    spawn_reloads(database, admin, Some(voice), models_dir, written)
+    spawn_reloads(
+        database,
+        admin,
+        Some(voice),
+        models_dir,
+        written,
+        models_installed,
+    )
+}
+
+/// Waits for the next change of a notice; for ever when its sender is gone.
+async fn changed_or_never(notice: &mut watch::Receiver<u64>) {
+    if notice.changed().await.is_err() {
+        std::future::pending::<()>().await;
+    }
 }
 
 fn spawn_reloads(
@@ -347,6 +376,7 @@ fn spawn_reloads(
     voice: Option<Arc<VoiceWiring>>,
     models_dir: PathBuf,
     mut written: watch::Receiver<u64>,
+    mut models_installed: watch::Receiver<u64>,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
         let settings = SqliteSettingStore::new(database);
@@ -356,13 +386,30 @@ fn spawn_reloads(
         // The slot's change count after this task last filled or cleared it. A slot
         // that changed since was filled by someone else (a test's fakes) and is left alone.
         let mut slot_owned_at: u64 = 0;
+        // How many installation runs this task has seen. Compared with the
+        // notice at each turn, not decided by which notice woke the task: two
+        // notices that come together are both seen.
+        let mut installations_seen: u64 = *models_installed.borrow();
         let mut first = true;
         loop {
-            if !first && written.changed().await.is_err() {
-                return;
+            if !first {
+                tokio::select! {
+                    changed = written.changed() => {
+                        if changed.is_err() {
+                            return;
+                        }
+                    }
+                    () = changed_or_never(&mut models_installed) => {}
+                }
             }
             first = false;
             written.borrow_and_update();
+            let installations = *models_installed.borrow_and_update();
+            if installations != installations_seen {
+                // Models are in place that were not: try the settings again.
+                installations_seen = installations;
+                attempted = None;
+            }
             admin.set_voices(installed_voices(&models_dir));
             let wanted = match wanted(&settings) {
                 Ok(wanted) => wanted,
@@ -467,6 +514,18 @@ mod tests {
         assert_eq!(amy.unwrap().language, "en");
         assert!(ids.windows(2).all(|pair| pair[0] <= pair[1]));
         assert!(installed_voices(&models.path().join("missing")).is_empty());
+    }
+
+    #[test]
+    fn a_catalogue_voice_has_its_short_name_and_keeps_its_id() {
+        let models = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(models.path().join("piper")).unwrap();
+        let file = models.path().join("piper/en_US-ljspeech-medium.onnx");
+        std::fs::write(file, b"").unwrap();
+
+        let voices = installed_voices(models.path());
+        assert_eq!(voices[0].voice_id, "en_US-ljspeech-medium");
+        assert_eq!(voices[0].name, "ljspeech");
     }
 
     /// An engine that answers every `speak` with an error carrying its name.

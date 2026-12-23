@@ -61,6 +61,16 @@ test("no card leaves while the list is open; each gets 8 s after it closes", () 
   expect(shelf.cards()).toHaveLength(0);
 });
 
+test("the list does not open with no cards, and closes with the last one", () => {
+  const { feed, shelf } = wired();
+  shelf.setListOpen(true);
+  expect(shelf.listOpen()).toBe(false);
+  feed.deliver(sampleReminder);
+  shelf.setListOpen(true);
+  feed.remove(sampleReminder.notification_id);
+  expect(shelf.listOpen()).toBe(false);
+});
+
 test("the newest card is first, and dismiss removes one", () => {
   const { feed, shelf } = wired();
   feed.deliver(sampleReminder);

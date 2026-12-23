@@ -215,7 +215,9 @@ impl Tool for CreateList {
             .lists
             .create_list(&ctx.actor, name, kind, owner)
             .await?;
-        let mut result = json!({ "list": list.name, "kind": kind_name(list.kind) });
+        let mut result = json!({
+            "list_id": list.id.0, "list": list.name, "kind": kind_name(list.kind)
+        });
         if private && ctx.actor.person.is_none() {
             result["notice"] = json!(
                 "I made this as a household list that everyone sees, because I do not know who you are."
@@ -255,7 +257,9 @@ impl Tool for ReadList {
             .iter()
             .map(|item| json!({ "text": item.text, "ticked": item.done }))
             .collect();
-        Ok(json!({ "list": list.name, "kind": kind_name(list.kind), "items": items }))
+        Ok(json!({
+            "list_id": list.id.0, "list": list.name, "kind": kind_name(list.kind), "items": items
+        }))
     }
 }
 
@@ -301,7 +305,9 @@ impl Tool for ChangeItem {
                 args["ticked"].as_bool(),
             )
             .await?;
-        Ok(json!({ "list": list.name, "text": changed.text, "ticked": changed.done }))
+        Ok(json!({
+            "list_id": list.id.0, "list": list.name, "text": changed.text, "ticked": changed.done
+        }))
     }
 }
 
@@ -345,7 +351,7 @@ impl Tool for Remember {
             self.lists.add_item(&ctx.actor, &list.id, line).await?;
             lines += 1;
         }
-        let mut result = json!({ "note": list.name, "lines": lines });
+        let mut result = json!({ "list_id": list.id.0, "note": list.name, "lines": lines });
         if ctx.actor.person.is_none() {
             result["notice"] = json!(
                 "I made this as a household list that everyone sees, because I do not know who you are."
