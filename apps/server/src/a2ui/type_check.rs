@@ -1,0 +1,510 @@
+//! A component's values against its schema in the catalogue.
+//!
+//! The compiler checks names and required properties, not types. This walks the
+//! components from `root`, so that a value bound inside a list's template is
+//! read from each entry of the list.
+
+use std::collections::{BTreeSet, HashSet};
+
+use a2ui_express::schema::{Catalog, SymbolKind};
+use serde_json::{Map, Value};
+
+use super::address_check;
+use super::catalogue::Catalogues;
+
+/// How many times components may be read, a template once per entry.
+const VISIT_LIMIT: usize = 5000;
+
+/// Every keyword the checker understands, those that only annotate included. A
+/// test fails when a catalogue file holds another.
+#[cfg(test)]
+pub(super) const KNOWN_KEYWORDS: &[&str] = &[
+    "$ref",
+    "additionalProperties",
+    "allOf",
+    "anyOf",
+    "const",
+    "default",
+    "description",
+    "discriminator",
+    "enum",
+    "format",
+    "if",
+    "items",
+    "maximum",
+    "minItems",
+    "minimum",
+    "not",
+    "oneOf",
+    "properties",
+    "required",
+    "requiresUserActivation",
+    "returnType",
+    "then",
+    "title",
+    "type",
+    "unevaluatedProperties",
+];
+
+/// What the walk learned besides the types.
+#[derive(Default)]
+pub(super) struct CheckedComponents {
+    pub(super) action_names: BTreeSet<String>,
+    pub(super) uses_addresses: bool,
+}
+
+/// The data a component is drawn with.
+#[derive(Clone, Copy)]
+pub(super) struct Data<'a> {
+    /// The whole data model.
+    pub(super) model: &'a Value,
+    /// Where a relative path starts: an entry of a list, or the whole model.
+    pub(super) entry: Option<&'a Value>,
+}
+
+impl<'a> Data<'a> {
+    /// The first value at a binding's path, when there is one.
+    pub(super) fn first_value(&self, path: &str) -> Option<&'a Value> {
+        if path.starts_with('/') {
+            self.model.pointer(path.trim_end_matches('/'))
+        } else if path.is_empty() {
+            self.entry
+        } else {
+            self.entry?.pointer(&format!("/{path}"))
+        }
+    }
+}
+
+/// A component another one names, and the list its template is drawn for.
+type Child = (String, Option<String>);
+
+/// Check every component, and collect the names of the card's actions.
+pub(super) fn check_components(
+    catalogues: &Catalogues,
+    components: &Map<String, Value>,
+    data_model: &Value,
+) -> Result<CheckedComponents, String> {
+    let mut checked = CheckedComponents::default();
+    let mut visited = HashSet::new();
+    let mut reached = HashSet::new();
+    let mut waiting = vec![("root", Some(data_model))];
+    let mut unreached = components.keys();
+    let mut visits = 0;
+    address_check::check_data(data_model, &mut checked)?;
+    loop {
+        let Some((id, entry)) = waiting.pop() else {
+            // What `root` does not lead to is sent too, so it is checked too.
+            match unreached.find(|id| !reached.contains(id.as_str())) {
+                Some(id) => {
+                    waiting.push((id.as_str(), Some(data_model)));
+                    continue;
+                }
+                None => return Ok(checked),
+            }
+        };
+        let Some((id, component)) = components.get_key_value(id) else {
+            continue;
+        };
+        reached.insert(id.as_str());
+        if !visited.insert((id.as_str(), entry.map(std::ptr::from_ref))) {
+            continue;
+        }
+        visits += 1;
+        if visits > VISIT_LIMIT {
+            return Err("The card draws too many components.".to_string());
+        }
+        let data = Data {
+            model: data_model,
+            entry,
+        };
+        let mut children = Vec::new();
+        check_component(catalogues, id, component, data, &mut children)?;
+        address_check::check_component(component, data, &mut checked)?;
+        if let Some(name) = component["action"]["event"]["name"].as_str() {
+            checked.action_names.insert(name.to_string());
+        }
+        for (child, template) in children {
+            let Some((child, _)) = components.get_key_value(&child) else {
+                return Err(format!("Component '{id}' names a child that is not there."));
+            };
+            let child = child.as_str();
+            match template {
+                None => waiting.push((child, entry)),
+                Some(path) => match data.first_value(&path).and_then(Value::as_array) {
+                    Some(entries) if !entries.is_empty() => {
+                        if entries.len() > VISIT_LIMIT {
+                            return Err("The card draws too many components.".to_string());
+                        }
+                        waiting.extend(entries.iter().map(|entry| (child, Some(entry))));
+                    }
+                    // Nothing to draw yet: only the literal values are read.
+                    _ => waiting.push((child, None)),
+                },
+            }
+        }
+    }
+}
+
+fn check_component(
+    catalogues: &Catalogues,
+    id: &str,
+    component: &Value,
+    data: Data<'_>,
+    children: &mut Vec<Child>,
+) -> Result<(), String> {
+    let name = component["component"].as_str().unwrap_or_default();
+    let set = catalogues.compiler.catalogs();
+    let catalog = match component["@catalogId"].as_str() {
+        Some(catalog_id) => set.get(catalog_id),
+        None => set
+            .catalogs()
+            .iter()
+            .find(|catalog| catalog.component(name).is_some()),
+    };
+    let found = catalog.and_then(|catalog| Some((catalog, catalog.component(name)?)));
+    let Some((catalog, declared)) = found else {
+        return Err(format!("Component '{name}' is not defined."));
+    };
+    let checker = Checker { catalogues, data };
+    checker
+        .check(
+            component,
+            declared.schema(),
+            Document::Catalogue(catalog),
+            children,
+        )
+        .map_err(|mistake| format!("Component '{id}' ({name}): {mistake}"))
+}
+
+/// The document a `#/...` reference points into.
+#[derive(Clone, Copy)]
+enum Document<'a> {
+    Catalogue(&'a Catalog),
+    CommonTypes(&'a Catalog),
+}
+
+impl<'a> Document<'a> {
+    fn catalog(self) -> &'a Catalog {
+        match self {
+            Document::Catalogue(catalog) | Document::CommonTypes(catalog) => catalog,
+        }
+    }
+
+    /// The schema a reference names, the document it is in, and its own name.
+    fn resolve<'r>(self, reference: &'r str) -> Option<(&'a Value, Document<'a>, &'r str)> {
+        let (file, pointer) = reference.split_once('#')?;
+        let document = match file {
+            "" => self,
+            file if file.ends_with("common_types.json") => Document::CommonTypes(self.catalog()),
+            _ => return None,
+        };
+        let root = match document {
+            Document::Catalogue(catalog) => catalog.document(),
+            Document::CommonTypes(catalog) => catalog.common_types(),
+        };
+        let name = pointer.rsplit('/').next()?;
+        Some((root.pointer(pointer)?, document, name))
+    }
+}
+
+/// The path of a binding: a map that holds `@path` and nothing else.
+pub(super) fn binding_path(value: &Value) -> Option<&str> {
+    let map = value.as_object()?;
+    (map.len() == 1).then(|| map.get("@path")?.as_str())?
+}
+
+struct Checker<'a> {
+    catalogues: &'a Catalogues,
+    data: Data<'a>,
+}
+
+impl Checker<'_> {
+    fn check(
+        &self,
+        value: &Value,
+        schema: &Value,
+        document: Document<'_>,
+        children: &mut Vec<Child>,
+    ) -> Result<(), String> {
+        let Some(schema) = schema.as_object() else {
+            return Ok(());
+        };
+        if let Some(reference) = schema.get("$ref").and_then(Value::as_str) {
+            self.check_reference(value, reference, document, children)?;
+        }
+        if let Some(kinds) = schema.get("type") {
+            let allowed: Vec<&str> = match kinds {
+                Value::String(kind) => vec![kind],
+                Value::Array(kinds) => kinds.iter().filter_map(Value::as_str).collect(),
+                _ => Vec::new(),
+            };
+            if !allowed.iter().any(|kind| has_type(value, kind)) {
+                return Err(format!(
+                    "a value must be of the type {}",
+                    allowed.join(" or ")
+                ));
+            }
+        }
+        if let Some(expected) = schema.get("const")
+            && expected != value
+        {
+            return Err(format!("a value must be {expected}"));
+        }
+        if let Some(allowed) = schema.get("enum").and_then(Value::as_array)
+            && !allowed.contains(value)
+        {
+            let allowed: Vec<String> = allowed.iter().map(Value::to_string).collect();
+            return Err(format!("a value must be one of {}", allowed.join(", ")));
+        }
+        if let Some(number) = value.as_f64() {
+            if let Some(minimum) = schema.get("minimum").and_then(Value::as_f64)
+                && number < minimum
+            {
+                return Err(format!("a number must be at least {minimum}"));
+            }
+            if let Some(maximum) = schema.get("maximum").and_then(Value::as_f64)
+                && number > maximum
+            {
+                return Err(format!("a number must be at most {maximum}"));
+            }
+        }
+        if let Some(list) = value.as_array() {
+            if let Some(least) = schema.get("minItems").and_then(Value::as_u64)
+                && (list.len() as u64) < least
+            {
+                return Err(format!("a list must hold at least {least}"));
+            }
+            if let Some(entry_schema) = schema.get("items") {
+                for entry in list {
+                    self.check(entry, entry_schema, document, children)?;
+                }
+            }
+        }
+        if let Some(map) = value.as_object() {
+            self.check_map(map, schema, document, children)?;
+        }
+        if let Some(all) = schema.get("allOf").and_then(Value::as_array) {
+            for branch in all {
+                self.check(value, branch, document, children)?;
+            }
+        }
+        // `oneOf` is read as `anyOf`: the branches of a date differ only in a
+        // `format`, which is not checked, so all of them hold.
+        for keyword in ["anyOf", "oneOf"] {
+            if let Some(branches) = schema.get(keyword).and_then(Value::as_array) {
+                self.check_any(value, branches, document, children)?;
+            }
+        }
+        if let Some(refused) = schema.get("not")
+            && self
+                .check(value, refused, document, &mut Vec::new())
+                .is_ok()
+        {
+            return Err("a value is not allowed here".to_string());
+        }
+        if let (Some(condition), Some(then)) = (schema.get("if"), schema.get("then"))
+            && self
+                .check(value, condition, document, &mut Vec::new())
+                .is_ok()
+        {
+            self.check(value, then, document, children)?;
+        }
+        Ok(())
+    }
+
+    fn check_reference(
+        &self,
+        value: &Value,
+        reference: &str,
+        document: Document<'_>,
+        children: &mut Vec<Child>,
+    ) -> Result<(), String> {
+        // A function call is checked against the function it names, which the
+        // common types leave to `catalog.json`.
+        if reference.ends_with("/FunctionCall") {
+            return self.check_call(value, document.catalog(), children);
+        }
+        let Some((schema, target, name)) = document.resolve(reference) else {
+            return Err("the catalogue holds a reference that leads nowhere".to_string());
+        };
+        self.check(value, schema, target, children)?;
+        match (name, value) {
+            ("Child", Value::String(id)) => children.push((id.clone(), None)),
+            ("ChildList", Value::Array(ids)) => children.extend(
+                ids.iter()
+                    .filter_map(Value::as_str)
+                    .map(|id| (id.to_string(), None)),
+            ),
+            ("ChildList", Value::Object(template)) => {
+                if let (Some(id), Some(path)) = (
+                    template.get("componentId").and_then(Value::as_str),
+                    template.get("path").and_then(Value::as_str),
+                ) {
+                    children.push((id.to_string(), Some(path.to_string())));
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn check_call(
+        &self,
+        value: &Value,
+        catalog: &Catalog,
+        children: &mut Vec<Child>,
+    ) -> Result<(), String> {
+        let Some(name) = value["@call"].as_str() else {
+            return Err("a value must be a function call".to_string());
+        };
+        // The one function of the protocol itself, `@index`.
+        if name.starts_with('@') {
+            let schema = &catalog.common_types()["$defs"]["IndexSystemFunction"];
+            return self.check(value, schema, Document::CommonTypes(catalog), children);
+        }
+        let set = self.catalogues.compiler.catalogs();
+        let catalog_id = value.get("catalogId");
+        let resolved = set
+            .resolve(SymbolKind::Function, name, catalog_id)
+            .map_err(|error| error.to_string())?;
+        let function = resolved
+            .catalog
+            .function(name)
+            .ok_or_else(|| format!("function '{name}' is not defined"))?;
+        self.check(
+            value,
+            function.schema(),
+            Document::Catalogue(resolved.catalog),
+            children,
+        )
+        .map_err(|mistake| format!("function '{name}': {mistake}"))
+    }
+
+    /// One branch must hold. A binding passes where one of them takes it, and
+    /// its first value must then hold in one of the others.
+    fn check_any(
+        &self,
+        value: &Value,
+        branches: &[Value],
+        document: Document<'_>,
+        children: &mut Vec<Child>,
+    ) -> Result<(), String> {
+        let mut first_mistake = None;
+        let mut held = false;
+        for branch in branches {
+            let mut found = Vec::new();
+            match self.check(value, branch, document, &mut found) {
+                Ok(()) => {
+                    children.append(&mut found);
+                    held = true;
+                    break;
+                }
+                Err(mistake) => {
+                    first_mistake.get_or_insert(mistake);
+                }
+            }
+        }
+        if !held {
+            return Err(first_mistake.unwrap_or_else(|| "a value fits no form".to_string()));
+        }
+        let first_value = binding_path(value).and_then(|path| self.data.first_value(path));
+        let Some(first_value) = first_value else {
+            return Ok(());
+        };
+        let mut literal = branches
+            .iter()
+            .filter(|branch| {
+                let reference = branch["$ref"].as_str().unwrap_or_default();
+                !reference.ends_with("/DataBinding") && !reference.ends_with("/FunctionCall")
+            })
+            .peekable();
+        if literal.peek().is_none()
+            || literal.any(|branch| {
+                self.check(first_value, branch, document, &mut Vec::new())
+                    .is_ok()
+            })
+        {
+            Ok(())
+        } else {
+            Err("the first value of a binding has the wrong type".to_string())
+        }
+    }
+
+    fn check_map(
+        &self,
+        map: &Map<String, Value>,
+        schema: &Map<String, Value>,
+        document: Document<'_>,
+        children: &mut Vec<Child>,
+    ) -> Result<(), String> {
+        if let Some(required) = schema.get("required").and_then(Value::as_array) {
+            for name in required.iter().filter_map(Value::as_str) {
+                if !map.contains_key(name) {
+                    return Err(format!("'{name}' is missing"));
+                }
+            }
+        }
+        let properties = schema.get("properties").and_then(Value::as_object);
+        for (name, property) in properties.into_iter().flatten() {
+            if let Some(value) = map.get(name) {
+                self.check(value, property, document, children)
+                    .map_err(|mistake| format!("'{name}': {mistake}"))?;
+            }
+        }
+        if let Some(extra) = schema.get("additionalProperties") {
+            for (name, value) in map {
+                if properties.is_some_and(|properties| properties.contains_key(name)) {
+                    continue;
+                }
+                if extra == &Value::Bool(false) {
+                    return Err(format!("'{name}' is not known here"));
+                }
+                self.check(value, extra, document, children)?;
+            }
+        }
+        if schema.get("unevaluatedProperties") == Some(&Value::Bool(false)) {
+            let mut known = HashSet::new();
+            declared_properties(schema, document, &mut known);
+            if let Some(name) = map.keys().find(|name| !known.contains(name.as_str())) {
+                return Err(format!("'{name}' is not known here"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The properties a schema and the schemas it is made of declare.
+fn declared_properties<'a>(
+    schema: &'a Map<String, Value>,
+    document: Document<'a>,
+    known: &mut HashSet<&'a str>,
+) {
+    if let Some(properties) = schema.get("properties").and_then(Value::as_object) {
+        known.extend(properties.keys().map(String::as_str));
+    }
+    if let Some(reference) = schema.get("$ref").and_then(Value::as_str)
+        && let Some((target, target_document, _)) = document.resolve(reference)
+        && let Some(target) = target.as_object()
+    {
+        declared_properties(target, target_document, known);
+    }
+    for keyword in ["allOf", "anyOf", "oneOf"] {
+        let branches = schema.get(keyword).and_then(Value::as_array);
+        for branch in branches.into_iter().flatten().filter_map(Value::as_object) {
+            declared_properties(branch, document, known);
+        }
+    }
+}
+
+fn has_type(value: &Value, kind: &str) -> bool {
+    match kind {
+        "object" => value.is_object(),
+        "array" => value.is_array(),
+        "string" => value.is_string(),
+        "boolean" => value.is_boolean(),
+        "null" => value.is_null(),
+        "number" => value.is_number(),
+        "integer" => value.is_i64() || value.is_u64(),
+        _ => false,
+    }
+}

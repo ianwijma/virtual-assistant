@@ -1,0 +1,184 @@
+use std::sync::Arc;
+
+use heem_protocol::ids::CardId;
+use serde_json::Value;
+
+use super::catalogue::{BASIC_CATALOGUE, CARDS_CATALOGUE, Catalogues};
+use super::draft::{CardDraft, CardMistake, CheckedCard};
+use super::type_check::KNOWN_KEYWORDS;
+
+fn catalogues() -> Arc<Catalogues> {
+    Arc::new(Catalogues::load().expect("both catalogue files load"))
+}
+
+fn draft(catalogues: &Arc<Catalogues>) -> CardDraft {
+    CardDraft::with_card_id(catalogues.clone(), CardId("card".to_string()))
+}
+
+fn whole(catalogues: &Arc<Catalogues>, text: &str) -> Result<CheckedCard, CardMistake> {
+    let mut draft = draft(catalogues);
+    draft.push_text(text);
+    draft.finish()
+}
+
+/// The keywords of a schema that are not known, and those of the schemas in it.
+fn unknown_keywords(schema: &Value, found: &mut Vec<String>) {
+    let Some(map) = schema.as_object() else {
+        return;
+    };
+    for (keyword, value) in map {
+        if !KNOWN_KEYWORDS.contains(&keyword.as_str()) {
+            found.push(keyword.clone());
+        }
+        match keyword.as_str() {
+            "properties" => {
+                for property in value.as_object().into_iter().flatten() {
+                    unknown_keywords(property.1, found);
+                }
+            }
+            "allOf" | "anyOf" | "oneOf" => {
+                for branch in value.as_array().into_iter().flatten() {
+                    unknown_keywords(branch, found);
+                }
+            }
+            "items" | "not" | "if" | "then" | "additionalProperties" => {
+                unknown_keywords(value, found);
+            }
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn both_files_load_and_every_keyword_is_known() {
+    let catalogues = catalogues();
+    println!("tool description: {} bytes", catalogues.description.len());
+    assert!(catalogues.description.contains("RadioChoices"));
+    for taught in ["sentinel tags", "</a2ui>", "surface(\""] {
+        assert!(!catalogues.description.contains(taught), "{taught}");
+    }
+    let mut found = Vec::new();
+    for file in [BASIC_CATALOGUE, CARDS_CATALOGUE] {
+        let file: Value = serde_json::from_str(file).unwrap();
+        for part in ["components", "functions", "$defs"] {
+            for schema in file[part].as_object().into_iter().flatten() {
+                unknown_keywords(schema.1, &mut found);
+            }
+        }
+    }
+    assert_eq!(found, Vec::<String>::new());
+}
+
+const CARD: &str = r#"root = Column([title, name, day, loud, list, send])
+title = Text("Caf\u00e9 \ud83c\udf89")
+name = TextField("Name", $/form/name)
+day = DateTimeInput($/form/day, enableDate=true, min="2026-01-01")
+loud = Slider(10, $/form/loud, "Volume")
+list = List(_template($/rooms, row))
+row = Text($name)
+send = Button(sendText, Event("save", {name: $/form/name}))
+sendText = Text("Save")
+$/form/name = "Ada \"A\" \\ here"
+$/form/day = ""
+$/form/loud = 3
+$/rooms = [{name: "Hall"}, {name: "Attic"}]
+"#;
+
+#[test]
+fn one_piece_and_any_cut_give_the_same_card() {
+    let catalogues = catalogues();
+    let whole = whole(&catalogues, CARD).expect("the card checks out");
+    assert_eq!(whole.action_names.iter().collect::<Vec<_>>(), ["save"]);
+    assert!(!whole.uses_addresses);
+    // The arguments with escapes, a surrogate pair among them.
+    let arguments = serde_json::json!({ "other": ["x}"], "screen_text": CARD })
+        .to_string()
+        .replace('é', "\\u00e9")
+        .replace('🎉', "\\ud83c\\udf89");
+    let same = |pieces: &[&str]| {
+        let mut draft = draft(&catalogues);
+        for piece in pieces {
+            draft.push(piece);
+        }
+        assert!(draft.held_messages() > 1, "compiled while it arrived");
+        let card = draft.finish().expect("the card checks out");
+        assert_eq!(card.screen_text, whole.screen_text);
+        assert_eq!(card.a2ui_messages, whole.a2ui_messages);
+    };
+    for (cut, _) in arguments.char_indices() {
+        same(&[&arguments[..cut], &arguments[cut..]]);
+    }
+    let characters: Vec<String> = arguments.chars().map(String::from).collect();
+    same(&characters.iter().map(String::as_str).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_mistake_gives_the_first_mistake_and_no_messages() {
+    let catalogues = catalogues();
+    let mistake = |text: &str| {
+        whole(&catalogues, text)
+            .map(|_| ())
+            .expect_err("refused")
+            .message
+    };
+    // A wrong type, and a wrong first value.
+    let wrong = mistake("root = Text(5)\n");
+    assert!(wrong.contains("root"), "{wrong}");
+    let wrong = mistake("root = TextField(\"Name\", $/name)\n$/name = 4\n");
+    assert!(wrong.contains("first value"), "{wrong}");
+    let wrong = mistake("root = Column([a])\na = Sparkle(\"x\")\n");
+    assert!(wrong.contains("Sparkle"), "{wrong}");
+    let wrong = mistake("root = Column([gone])\n");
+    assert!(wrong.contains("gone"), "{wrong}");
+    // What would end the server or take its memory is refused, not compiled.
+    let deep = format!("root = Text({}\n", "[".repeat(20_000));
+    assert!(mistake(&deep).contains("brackets"));
+    let mut doubling = "a0 = [\"xxxxxxxx\", \"x\"]\n".to_string();
+    for n in 1..40 {
+        doubling.push_str(&format!("a{n} = [a{}, a{}]\n", n - 1, n - 1));
+    }
+    doubling.push_str("root = Text(a39)\n");
+    assert!(mistake(&doubling).contains("too large"));
+    let mut chain = "a0 = \"x\"\n".to_string();
+    for n in 1..400 {
+        chain.push_str(&format!("a{n} = a{}\n", n - 1));
+    }
+    chain.push_str("root = Text(a399)\n");
+    assert!(mistake(&chain).contains("too deep"));
+    assert!(mistake("root = Text(\"x\")\n$/a/9999 = 1\n").contains("index"));
+    assert!(mistake("surface(\"main\")\nroot = Text(\"x\")\n").contains("assignments"));
+    assert!(mistake(&"x".repeat(40_000)).contains("32 KB"));
+}
+
+#[test]
+fn a_script_address_and_open_url_in_a_text_are_refused() {
+    let catalogues = catalogues();
+    for text in [
+        "root = Image(\"javascript:alert(1)\")\n",
+        "root = Image($/at)\n$/at = \"javascript:alert(1)\"\n",
+        "root = List(_template($/all, one))\none = Image($at)\n$/all = [{at: \"file:///x\"}]\n",
+        "root = Text(openUrl(\"https://example.com\"))\n",
+        "root = Text(formatString(\"${openUrl(url:'https://example.com')}\"))\n",
+    ] {
+        assert!(whole(&catalogues, text).is_err(), "{text}");
+    }
+}
+
+/// The gateway refuses a card that uses addresses in a marked turn, so what is
+/// marked here is what such a turn refuses.
+#[test]
+fn each_address_component_and_open_url_count_as_using_addresses() {
+    let catalogues = catalogues();
+    let uses = |text: &str| {
+        whole(&catalogues, text)
+            .expect("the card checks out")
+            .uses_addresses
+    };
+    assert!(uses("root = Image(\"https://example.com/a.png\")\n"));
+    assert!(uses("root = Video(\"https://example.com/a.mp4\")\n"));
+    assert!(uses("root = AudioPlayer($/at)\n"));
+    assert!(uses(
+        "root = Button(t, openUrl(\"https://example.com\"))\nt = Text(\"Open\")\n"
+    ));
+    assert!(!uses("root = Text(\"https://example.com\")\n"));
+}
