@@ -66,13 +66,19 @@ function card(component: string, rest: Record<string, unknown>, data = {}) {
 
 function showApproval(connected = true) {
   const sent: [string, unknown][] = [];
-  const listeners = new Map<string, (body: unknown) => void>();
+  const listeners = new Map<
+    string,
+    (body: unknown, envelope?: { re?: number }) => void
+  >();
   const bridge = {
     send: (type: string, body: unknown) => {
       sent.push([type, body]);
-      return 0;
+      return sent.length;
     },
-    on: (type: string, listener: (body: unknown) => void) => {
+    on: (
+      type: string,
+      listener: (body: unknown, envelope?: { re?: number }) => void,
+    ) => {
       listeners.set(type, listener);
       if (type === "notifications.delivered") {
         listener({ notification: approval });
@@ -102,7 +108,12 @@ function showApproval(connected = true) {
       }),
     );
   const reconnect = () => act(() => listeners.get("session.welcome")?.({}));
-  return { sent, settle, reconnect };
+  /** The core had no connection for the last message. */
+  const refuse = () =>
+    act(() =>
+      listeners.get("notifications.answer_not_sent")?.({}, { re: sent.length }),
+    );
+  return { sent, settle, reconnect, refuse };
 }
 
 test("without a connection nothing is sent", async () => {
@@ -111,6 +122,16 @@ test("without a connection nothing is sent", async () => {
   fireEvent.click(button("Approve"));
   expect(screen.getByText("Not sent. Try again.")).toBeTruthy();
   expect(sent).toEqual([]);
+  expect(button("Deny")).toBeTruthy();
+});
+
+test("an answer the core could not send leaves both buttons", async () => {
+  const { refuse } = showApproval();
+  await screen.findByText(approval.title);
+  fireEvent.click(button("Approve"));
+  refuse();
+  expect(screen.getByText("Not sent. Try again.")).toBeTruthy();
+  expect(button("Approve")).toBeTruthy();
   expect(button("Deny")).toBeTruthy();
 });
 

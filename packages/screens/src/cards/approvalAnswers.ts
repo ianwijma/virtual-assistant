@@ -52,7 +52,8 @@ function storeFor(bridge: Bridge) {
   };
   bridge.on("session.connect_failed", loseResults);
   bridge.on("session.welcome", loseResults);
-  bridge.on("permission.denied", (_, { re }) => {
+  // The answer in this message was not taken.
+  const lose = (re: number | undefined, note: string) => {
     if (re === undefined) return;
     for (const [notificationId, now] of held) {
       if (!now.messages.delete(re)) continue;
@@ -62,10 +63,13 @@ function storeFor(bridge: Bridge) {
         notificationId,
         now.messages.size > 0
           ? { ...now, waiting: false, note: noReply }
-          : { messages: now.messages, note: notTaken },
+          : { messages: now.messages, note },
       );
     }
-  });
+  };
+  bridge.on("permission.denied", (_, { re }) => lose(re, notTaken));
+  // The core had no connection, and keeps no answer for later.
+  bridge.on("notifications.answer_not_sent", (_, { re }) => lose(re, notSent));
   return {
     get,
     subscribe: (reader: () => void) => {
