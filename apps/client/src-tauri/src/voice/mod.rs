@@ -37,6 +37,9 @@ mod far_end;
 #[cfg(test)]
 mod joined_tests;
 mod outbox;
+mod own_sounds;
+#[cfg(test)]
+mod own_sounds_tests;
 mod playback;
 #[cfg(test)]
 mod reopen_tests;
@@ -50,6 +53,8 @@ use heem_bridge::enrolment_run::{
     MicrophoneWanted,
 };
 use outbox::{SharedOutbox, send_outgoing};
+pub use own_sounds::OwnSoundKind;
+use own_sounds::{OwnSpeaker, mixed};
 use playback::{Command, PlaybackMachine};
 
 /// Bytes in one frame on the wire.
@@ -117,6 +122,27 @@ enum Incoming {
     Reopen,
     /// The push-to-talk key went down or up, or the hold ended otherwise.
     PushToTalk(PushToTalkChange),
+    /// One of the app's own sounds, as 16 kHz mono samples.
+    OwnSound(OwnSoundKind, Vec<i16>),
+}
+
+/// Plays the app's own sounds on the second speaker. They are not speech:
+/// the reply's reports and stops never see them.
+#[derive(Clone)]
+pub struct OwnSoundSender {
+    incoming: UnboundedSender<Incoming>,
+}
+
+impl OwnSoundSender {
+    /// Play a sound now, after any own sound that still plays. The voice
+    /// drops a notification while an earlier one is still heard. Ignored when
+    /// the voice runs without own sounds.
+    #[allow(dead_code, reason = "wired in by sounds and vibration part 4")]
+    pub fn play(&self, kind: OwnSoundKind, samples: Vec<i16>) {
+        let _ = self
+            .incoming
+            .unbounded_send(Incoming::OwnSound(kind, samples));
+    }
 }
 
 /// Switches the microphone on and off, and tells the server when a hold
@@ -138,6 +164,14 @@ impl ListeningSwitch {
     /// cancelled at a lock and refused until unlocked.
     pub fn set_unlocked(&self, unlocked: bool) {
         let _ = self.incoming.unbounded_send(Incoming::Unlocked(unlocked));
+    }
+
+    /// Where the app's own sounds are played, for the same voice.
+    #[allow(dead_code, reason = "wired in by sounds and vibration part 4")]
+    pub fn own_sounds(&self) -> OwnSoundSender {
+        OwnSoundSender {
+            incoming: self.incoming.clone(),
+        }
     }
 
     /// The control the enrolment screens use, for the same voice.
@@ -205,6 +239,7 @@ pub struct DesktopVoice {
     echo: EchoCancelling,
     incoming: UnboundedReceiver<Incoming>,
     heard_watcher: Option<HeardWatcher>,
+    own_sounds: Option<Arc<dyn SoundOut>>,
     enrolment: Option<EnrolmentEvents>,
     /// The number the microphone stamps its frames with; the enrolment
     /// recorder raises it at each run start and end.
@@ -230,6 +265,7 @@ pub fn desktop_voice(
             echo,
             incoming,
             heard_watcher: None,
+            own_sounds: None,
             enrolment: None,
             capture_generation: CaptureGeneration::default(),
         },
@@ -270,6 +306,16 @@ impl DesktopVoice {
         }
     }
 
+    /// Play the app's own sounds on `speaker`, a second speaker apart from the
+    /// reply's. Without it they are ignored.
+    #[allow(dead_code, reason = "wired in by sounds and vibration part 4")]
+    pub fn with_own_sounds(self, speaker: Arc<dyn SoundOut>) -> Self {
+        Self {
+            own_sounds: Some(speaker),
+            ..self
+        }
+    }
+
     /// Let the enrolment screens record takes from the microphone: `events`
     /// hears the levels, the takes and the failures.
     pub fn with_enrolment(self, events: EnrolmentEvents) -> Self {
@@ -301,17 +347,24 @@ impl DesktopVoice {
             echo,
             incoming,
             heard_watcher,
+            own_sounds,
             enrolment,
             capture_generation,
         } = self;
         let outbox = Arc::new(SharedOutbox::default());
+        let speech = Speech {
+            machine: PlaybackMachine::new(),
+            far_end: FarEnd::default(),
+            sound_out,
+            outbox: outbox.clone(),
+            heard_watcher,
+            own: own_sounds.map(OwnSpeaker::new),
+        };
         let voice = std::pin::pin!(voice_loop(
             sound_in,
-            sound_out,
             echo,
             incoming,
-            outbox.clone(),
-            heard_watcher,
+            speech,
             enrolment
                 .map(|events| EnrolmentRun::with_capture_generation(events, capture_generation)),
         ));
@@ -342,6 +395,7 @@ async fn fresh_capture(
     echo: EchoCancelling,
     microphone: &mut Option<Stream<'static, AudioFrame>>,
     canceller: &mut Option<EchoCanceller>,
+    speech: &mut Speech,
     open: bool,
 ) -> Result<(), PortError> {
     // The old stream goes first, so it lets go of the device.
@@ -351,12 +405,15 @@ async fn fresh_capture(
         let (stream, new) = open_microphone(sound_in, echo).await?;
         *microphone = Some(stream);
         *canceller = new;
+        // The new capture starts from the speakers' position now.
+        speech.catch_up();
     }
     Ok(())
 }
 
 /// A run ended (`change` is Some): a fresh capture, open again only for
 /// listening.
+#[allow(clippy::too_many_arguments)] // the capture's parts, the speech and the recovery
 async fn after_run(
     change: Option<MicrophoneWanted>,
     listening_on: bool,
@@ -364,13 +421,16 @@ async fn after_run(
     echo: EchoCancelling,
     microphone: &mut Option<Stream<'static, AudioFrame>>,
     canceller: &mut Option<EchoCanceller>,
+    speech: &mut Speech,
     recovery: &mut Recovery,
 ) {
     if change.is_none() {
         return;
     }
     recovery.attempt();
-    if let Err(error) = fresh_capture(sound_in, echo, microphone, canceller, listening_on).await {
+    if let Err(error) =
+        fresh_capture(sound_in, echo, microphone, canceller, speech, listening_on).await
+    {
         recovery.open_failed(&error, listening_on);
     }
 }
@@ -400,9 +460,21 @@ struct Speech {
     sound_out: Arc<dyn SoundOut>,
     outbox: Arc<SharedOutbox>,
     heard_watcher: Option<HeardWatcher>,
+    /// The second speaker. Nothing above sees it.
+    own: Option<OwnSpeaker>,
 }
 
 impl Speech {
+    /// A capture opens: what the speakers played while no microphone listened
+    /// is not given to the echo canceller. What is queued and not heard yet is.
+    fn catch_up(&mut self) {
+        self.far_end
+            .catch_up(self.sound_out.position().samples_played);
+        if let Some(own) = self.own.as_mut() {
+            own.catch_up();
+        }
+    }
+
     /// Queue a report for the server, and show it to the watcher.
     fn report(&self, played: Played, must_keep: bool) {
         if let Some(watcher) = &self.heard_watcher {
@@ -553,7 +625,12 @@ fn queue_frame(
     frame: AudioFrame,
 ) {
     let heard = speech.sound_out.position().samples_played;
-    let far_end = speech.far_end.frame(heard);
+    let mut far_end = speech.far_end.frame(heard);
+    // The own sounds on the second speaker are part of what the microphone
+    // hears, so the canceller gets them too.
+    if let Some(own) = speech.own.as_mut() {
+        far_end = mixed(far_end, &own.far_end_frame());
+    }
     let cleaned = match canceller.as_mut() {
         Some(canceller) => {
             canceller.push_played(&far_end);
@@ -614,11 +691,9 @@ fn drop_captured_sound(enrolment: &Option<EnrolmentRun>) {
 
 async fn voice_loop(
     sound_in: Arc<dyn SoundIn>,
-    sound_out: Arc<dyn SoundOut>,
     echo: EchoCancelling,
     incoming: UnboundedReceiver<Incoming>,
-    outbox: Arc<SharedOutbox>,
-    heard_watcher: Option<HeardWatcher>,
+    mut speech: Speech,
     mut enrolment: Option<EnrolmentRun>,
 ) {
     let mut microphone: Option<Stream<'static, AudioFrame>> = None;
@@ -635,13 +710,6 @@ async fn voice_loop(
     let mut push_to_talk_held = false;
     let mut incoming = incoming.fuse();
     let mut tick = Delay::new(TICK);
-    let mut speech = Speech {
-        machine: PlaybackMachine::new(),
-        far_end: FarEnd::default(),
-        sound_out,
-        outbox,
-        heard_watcher,
-    };
     loop {
         let wake = futures::select! {
             frame = next_frame(&mut microphone).fuse() => Wake::Frame(frame),
@@ -670,8 +738,15 @@ async fn voice_loop(
                 // A lost microphone is opened again after its wait.
                 if listening_on && microphone.is_none() && recovery.due() {
                     recovery.attempt();
-                    if let Err(error) =
-                        fresh_capture(&*sound_in, echo, &mut microphone, &mut canceller, true).await
+                    if let Err(error) = fresh_capture(
+                        &*sound_in,
+                        echo,
+                        &mut microphone,
+                        &mut canceller,
+                        &mut speech,
+                        true,
+                    )
+                    .await
                     {
                         recovery.open_failed(&error, listening_on);
                     }
@@ -690,9 +765,18 @@ async fn voice_loop(
                 if microphone.is_some() {
                     continue;
                 }
+                // fresh_capture starts the capture from the speakers' position
+                // now, not from what was played while it was closed.
                 recovery.attempt();
-                if let Err(error) =
-                    fresh_capture(&*sound_in, echo, &mut microphone, &mut canceller, true).await
+                if let Err(error) = fresh_capture(
+                    &*sound_in,
+                    echo,
+                    &mut microphone,
+                    &mut canceller,
+                    &mut speech,
+                    true,
+                )
+                .await
                 {
                     recovery.open_failed(&error, listening_on);
                 }
@@ -721,6 +805,7 @@ async fn voice_loop(
                         echo,
                         &mut microphone,
                         &mut canceller,
+                        &mut speech,
                         &mut recovery,
                     )
                     .await;
@@ -744,9 +829,15 @@ async fn voice_loop(
                         // The run starts on a fresh capture, on the microphone
                         // chosen now.
                         recovery.attempt();
-                        if let Err(error) =
-                            fresh_capture(&*sound_in, echo, &mut microphone, &mut canceller, true)
-                                .await
+                        if let Err(error) = fresh_capture(
+                            &*sound_in,
+                            echo,
+                            &mut microphone,
+                            &mut canceller,
+                            &mut speech,
+                            true,
+                        )
+                        .await
                         {
                             eprintln!("heem: could not open the microphone: {error}");
                             let change = run.fail(FailedReason::of_error(&error));
@@ -757,6 +848,7 @@ async fn voice_loop(
                                 echo,
                                 &mut microphone,
                                 &mut canceller,
+                                &mut speech,
                                 &mut recovery,
                             )
                             .await;
@@ -773,10 +865,18 @@ async fn voice_loop(
                             echo,
                             &mut microphone,
                             &mut canceller,
+                            &mut speech,
                             &mut recovery,
                         )
                         .await;
                     }
+                }
+            }
+            Wake::Event(Some(Incoming::OwnSound(kind, samples))) => {
+                if let Some(own) = speech.own.as_mut() {
+                    let capture_open = microphone.is_some();
+                    own.play_while(capture_open, kind, samples, Instant::now())
+                        .await;
                 }
             }
             // The chosen microphone changed: open it again on the new choice.
@@ -792,8 +892,15 @@ async fn voice_loop(
                 }
                 recovery.reset();
                 recovery.attempt();
-                if let Err(error) =
-                    fresh_capture(&*sound_in, echo, &mut microphone, &mut canceller, true).await
+                if let Err(error) = fresh_capture(
+                    &*sound_in,
+                    echo,
+                    &mut microphone,
+                    &mut canceller,
+                    &mut speech,
+                    true,
+                )
+                .await
                 {
                     recovery.open_failed(&error, listening_on);
                 }

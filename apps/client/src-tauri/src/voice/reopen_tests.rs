@@ -12,7 +12,9 @@ use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::ids::Timestamp;
 
-use super::{EchoCancelling, Incoming, SharedOutbox, voice_loop};
+use super::far_end::FarEnd;
+use super::playback::PlaybackMachine;
+use super::{EchoCancelling, Incoming, SharedOutbox, Speech, voice_loop};
 
 /// What a stream of the counting microphone does.
 #[derive(Clone, Copy)]
@@ -62,11 +64,16 @@ async fn opens_after(behaviour: Behaviour, messages: Vec<Incoming>, wait: Durati
             opens: opens.clone(),
             behaviour,
         }),
-        Arc::new(FakeSoundOut::new(Arc::new(FakeClock::new(Timestamp(0))))),
         EchoCancelling::Off,
         incoming,
-        Arc::new(SharedOutbox::default()),
-        None,
+        Speech {
+            machine: PlaybackMachine::new(),
+            far_end: FarEnd::default(),
+            sound_out: Arc::new(FakeSoundOut::new(Arc::new(FakeClock::new(Timestamp(0))))),
+            outbox: Arc::new(SharedOutbox::default()),
+            heard_watcher: None,
+            own: None,
+        },
         None,
     );
     let _ = tokio::time::timeout(wait, voice).await;

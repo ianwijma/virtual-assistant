@@ -40,6 +40,7 @@ mod linux;
 mod listening;
 #[cfg(desktop)]
 mod microphone;
+mod sounds;
 mod storage;
 mod stored_server;
 // A desktop runs the timers runner with rings; a phone only keeps the copy.
