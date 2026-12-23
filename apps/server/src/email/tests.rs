@@ -7,8 +7,8 @@ use heem_core::fakes::FakeClock;
 use heem_core::notifications::{FixedOffsetCalendar, MemoryDirectory};
 use heem_core::ports::permission::{Actor, Role};
 use heem_protocol::email::{
-    EmailLoginCodeGet, EmailMailboxSet, EmailMailboxesList, EmailNotificationLevel, ImapSecurity,
-    MailboxOwner, SmtpSecurity,
+    EmailGet, EmailLoginCodeGet, EmailMailboxSet, EmailMailboxesList, EmailNotificationLevel,
+    EmailReference, ImapSecurity, MailboxOwner, SmtpSecurity,
 };
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{Notification, NotificationOwner};
@@ -457,7 +457,9 @@ async fn only_the_owner_gets_the_login_code_of_an_email() {
     );
     let notification_id = notification.notification_id;
 
-    let ask = EmailLoginCodeGet { notification_id };
+    let ask = EmailLoginCodeGet {
+        email: EmailReference::Notification { notification_id },
+    };
     let own = world.send(&actor("bob", Role::Member), ask.clone()).await;
     assert_eq!(own.kind, "email.login_code");
     assert_eq!(own.body["login_code"], "482913");
@@ -491,10 +493,80 @@ async fn only_the_owner_gets_the_login_code_of_an_email() {
     let own = world
         .send(
             &actor("bob", Role::Member),
-            EmailLoginCodeGet { notification_id },
+            EmailLoginCodeGet {
+                email: EmailReference::Notification { notification_id },
+            },
         )
         .await;
     assert_eq!(own.body["login_code"], "482913");
+}
+
+/// One email with a login code in Bob's mailbox, and its id.
+async fn bobs_email_with_a_code() -> (World, String) {
+    let mut world = world();
+    let imap = FakeImap::start().await;
+    let mailbox_id = world.watch(&imap, EmailNotificationLevel::Title).await;
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    imap.add(
+        "Shop <shop@example.com>",
+        "Sign in",
+        "Your verification code is 482913.",
+    );
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    let email_id = world
+        .database
+        .with(|connection| connection.query_row("SELECT email_id FROM emails", [], |r| r.get(0)))
+        .unwrap();
+    (world, email_id)
+}
+
+#[tokio::test]
+async fn the_owner_gets_the_login_code_by_the_emails_id() {
+    let (mut world, email_id) = bobs_email_with_a_code().await;
+    let email = EmailReference::Email { email_id };
+    let bob = actor("bob", Role::Member);
+
+    let got = world
+        .send(
+            &bob,
+            EmailGet {
+                email: email.clone(),
+            },
+        )
+        .await;
+    assert_eq!(got.body["email"]["has_login_code"], true);
+    assert_eq!(got.body["email"]["message_id_header"], "1@example.com");
+    let code = world.send(&bob, EmailLoginCodeGet { email }).await;
+    assert_eq!(code.body["login_code"], "482913");
+}
+
+#[tokio::test]
+async fn another_persons_email_id_gives_no_email_and_no_code() {
+    let (mut world, email_id) = bobs_email_with_a_code().await;
+    let household_device = Actor {
+        device: DeviceId("d1".into()),
+        person: None,
+        role: None,
+    };
+    for asker in [actor("ann", Role::Admin), household_device] {
+        // An id of someone else's email is answered as one that does not exist.
+        for asked in [email_id.as_str(), "no-such-email"] {
+            let email = EmailReference::Email {
+                email_id: asked.into(),
+            };
+            let got = world
+                .send(
+                    &asker,
+                    EmailGet {
+                        email: email.clone(),
+                    },
+                )
+                .await;
+            assert_eq!(got.body["email"], serde_json::Value::Null);
+            let code = world.send(&asker, EmailLoginCodeGet { email }).await;
+            assert_eq!(code.body["login_code"], serde_json::Value::Null);
+        }
+    }
 }
 
 #[tokio::test]

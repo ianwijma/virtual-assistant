@@ -155,11 +155,37 @@ impl Message for EmailMailboxRemove {
     const TYPE: &'static str = "email.mailbox.remove";
 }
 
-/// Device to server: the login code of the email a notification is about.
+/// Which email a device means: by the notification posted for it, or by its
+/// own id. Its debug form leaves the ids out, so they are never logged.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum EmailReference {
+    /// The email a notification is about.
+    Notification {
+        /// The notification of the new email.
+        notification_id: NotificationId,
+    },
+    /// The email with this id.
+    Email {
+        /// The email's opaque id.
+        email_id: String,
+    },
+}
+
+impl std::fmt::Debug for EmailReference {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Notification { .. } => "EmailReference::Notification",
+            Self::Email { .. } => "EmailReference::Email",
+        })
+    }
+}
+
+/// Device to server: the login code of an email.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct EmailLoginCodeGet {
-    /// The notification of the new email.
-    pub notification_id: NotificationId,
+    /// The email.
+    pub email: EmailReference,
 }
 
 impl Message for EmailLoginCodeGet {
@@ -170,8 +196,8 @@ impl Message for EmailLoginCodeGet {
 /// the person's. Its debug form leaves the code out, so it is never logged.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct EmailLoginCode {
-    /// The notification of the new email.
-    pub notification_id: NotificationId,
+    /// The email that was asked for.
+    pub email: EmailReference,
     /// The login code in the email.
     pub login_code: Option<String>,
 }
@@ -180,7 +206,7 @@ impl std::fmt::Debug for EmailLoginCode {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("EmailLoginCode")
-            .field("notification_id", &self.notification_id)
+            .field("email", &self.email)
             .field("has_login_code", &self.login_code.is_some())
             .finish()
     }
@@ -190,11 +216,11 @@ impl Message for EmailLoginCode {
     const TYPE: &'static str = "email.login_code";
 }
 
-/// Device to server: the email a notification is about.
+/// Device to server: an email.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct EmailGet {
-    /// The notification of the new email.
-    pub notification_id: NotificationId,
+    /// The email.
+    pub email: EmailReference,
 }
 
 impl Message for EmailGet {
@@ -220,13 +246,18 @@ pub struct EmailDetails {
     pub text: String,
     /// How many attachments it has. They are not kept.
     pub attachment_count: u32,
+    /// Its Message-ID header, without angle brackets. None when it has none.
+    pub message_id_header: Option<String>,
+    /// Whether a login code was found in it. The code is asked with
+    /// `email.login_code.get`.
+    pub has_login_code: bool,
 }
 
 /// Server to device: the email, or none when it is gone or not the person's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct EmailEmail {
-    /// The notification of the new email.
-    pub notification_id: NotificationId,
+    /// The email that was asked for.
+    pub email_reference: EmailReference,
     /// The email.
     pub email: Option<EmailDetails>,
 }

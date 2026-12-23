@@ -1,9 +1,9 @@
 //! Finding the login code in the text of an email.
 
+use heem_protocol::email::EmailReference;
 use heem_protocol::ids::PersonId;
-use heem_protocol::notifications::NotificationId;
 
-use super::store::EmailOfNotification;
+use super::store::EmailForDevice;
 use super::{CodeCheck, EmailService};
 
 /// Phrases that say the number after them is a login code.
@@ -262,32 +262,26 @@ fn looks_like_code(word: &str) -> bool {
 }
 
 impl EmailService {
-    /// The email a notification was posted for, when this person may open it:
-    /// the owner of its mailbox, or anyone of the household for a household's.
-    pub(super) fn email_of_notification(
+    /// The email a device named, when this person may open it: the owner of
+    /// its mailbox, or anyone of the household for a household's.
+    pub(super) fn email_for_person(
         &self,
         person: &PersonId,
-        notification_id: &NotificationId,
-    ) -> Option<EmailOfNotification> {
-        match self.store.email_of_notification(&notification_id.0) {
+        reference: &EmailReference,
+    ) -> Option<EmailForDevice> {
+        match self.store.email_for_device(reference) {
             Ok(found) => found.filter(|email| email.is_for(person)),
             Err(error) => {
-                tracing::warn!("cannot read the email of a notification: {error:?}");
+                tracing::warn!("cannot read an email: {error:?}");
                 None
             }
         }
     }
 
-    /// The login code in the email a notification was posted for, as found
-    /// when the email arrived. Only the person who may open the email gets it.
-    /// A lookup only: no AI is asked.
-    pub fn login_code(
-        &self,
-        person: &PersonId,
-        notification_id: &NotificationId,
-    ) -> Option<String> {
-        self.email_of_notification(person, notification_id)?
-            .login_code
+    /// The login code in an email, as found when the email arrived. Only the
+    /// person who may open the email gets it. A lookup only: no AI is asked.
+    pub fn login_code(&self, person: &PersonId, reference: &EmailReference) -> Option<String> {
+        self.email_for_person(person, reference)?.login_code
     }
 
     /// The login code in an email's subject and text: the pattern first, then

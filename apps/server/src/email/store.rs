@@ -3,7 +3,8 @@
 
 use heem_core::ports::PortError;
 use heem_protocol::email::{
-    EmailNotificationLevel, ImapSecurity, MailboxOwner, MailboxSettings, SmtpSecurity,
+    EmailNotificationLevel, EmailReference, ImapSecurity, MailboxOwner, MailboxSettings,
+    SmtpSecurity,
 };
 use heem_protocol::ids::{PersonId, Timestamp};
 use rusqlite::types::Type;
@@ -70,8 +71,8 @@ pub struct UnnotifiedEmail {
     pub saved_login_code: Option<String>,
 }
 
-/// The email a notification was posted for, with whose mailbox it came to.
-pub struct EmailOfNotification {
+/// An email as a device asked for it, with whose mailbox it came to.
+pub struct EmailForDevice {
     /// None: the household's mailbox.
     pub owner: Option<PersonId>,
     pub email_id: String,
@@ -84,9 +85,11 @@ pub struct EmailOfNotification {
     pub attachment_count: u32,
     /// The login code found when the email arrived. Never logged.
     pub login_code: Option<String>,
+    /// Without angle brackets.
+    pub message_id_header: Option<String>,
 }
 
-impl EmailOfNotification {
+impl EmailForDevice {
     /// Whether this person may open the email: the owner of its mailbox, or
     /// anyone of the household when the mailbox is the household's.
     pub fn is_for(&self, person: &PersonId) -> bool {
@@ -470,23 +473,32 @@ impl EmailStore {
         Ok(())
     }
 
-    /// The email a notification was posted for, with whose mailbox it came to.
-    pub fn email_of_notification(
+    /// The email a device named, with whose mailbox it came to. Whether the
+    /// person may open it is for the caller to check, with `is_for`.
+    pub fn email_for_device(
         &self,
-        notification_id: &str,
-    ) -> Result<Option<EmailOfNotification>, PortError> {
+        reference: &EmailReference,
+    ) -> Result<Option<EmailForDevice>, PortError> {
+        let (column, id) = match reference {
+            EmailReference::Notification { notification_id } => {
+                ("notification_id", &notification_id.0)
+            }
+            EmailReference::Email { email_id } => ("email_id", email_id),
+        };
         self.db.with(|connection| {
             connection
                 .query_row(
-                    "SELECT m.owner_person_id, e.email_id, e.from_address, e.reply_address, \
-                     e.to_addresses, e.subject, e.sent_at, e.body_text, e.attachment_count, \
-                     c.login_code \
-                     FROM emails e JOIN email_mailboxes m ON m.mailbox_id = e.mailbox_id \
-                     LEFT JOIN email_login_codes c ON c.email_id = e.email_id \
-                     WHERE e.notification_id = ?1",
-                    [notification_id],
+                    &format!(
+                        "SELECT m.owner_person_id, e.email_id, e.from_address, e.reply_address, \
+                         e.to_addresses, e.subject, e.sent_at, e.body_text, e.attachment_count, \
+                         c.login_code, e.message_id_header \
+                         FROM emails e JOIN email_mailboxes m ON m.mailbox_id = e.mailbox_id \
+                         LEFT JOIN email_login_codes c ON c.email_id = e.email_id \
+                         WHERE e.{column} = ?1"
+                    ),
+                    [id],
                     |row| {
-                        Ok(EmailOfNotification {
+                        Ok(EmailForDevice {
                             owner: row.get::<_, Option<String>>(0)?.map(PersonId),
                             email_id: row.get(1)?,
                             from_address: row.get(2)?,
@@ -497,6 +509,7 @@ impl EmailStore {
                             body_text: row.get(7)?,
                             attachment_count: row.get(8)?,
                             login_code: row.get(9)?,
+                            message_id_header: row.get(10)?,
                         })
                     },
                 )

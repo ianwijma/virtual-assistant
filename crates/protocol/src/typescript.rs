@@ -430,6 +430,7 @@ pub fn protocol_ts() -> String {
     o.message::<email::EmailMailboxes>();
     o.message::<email::EmailMailboxSet>();
     o.message::<email::EmailMailboxRemove>();
+    o.plain::<email::EmailReference>();
     o.message::<email::EmailLoginCodeGet>();
     o.message::<email::EmailLoginCode>();
     o.plain::<email::EmailDetails>();
