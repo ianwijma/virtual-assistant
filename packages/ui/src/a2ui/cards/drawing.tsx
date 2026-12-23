@@ -2,7 +2,7 @@
 // schema, and what it knows of the card around it.
 
 import { createComponentImplementation } from "@a2ui/react";
-import type { ComponentContext } from "@a2ui/web_core";
+import { type ComponentContext, DataModel } from "@a2ui/web_core";
 import type { ComponentApi } from "@a2ui/web_core/v1_0";
 import {
   type ComponentType,
@@ -10,6 +10,8 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
+  useRef,
   useState,
 } from "react";
 import { FieldMessage } from "../../core/field/Field";
@@ -101,16 +103,43 @@ export type InputValues<Value> = {
  * What the inputs share. An input whose value is not bound to the card's data
  * has nowhere to keep what is entered, so it is off instead of losing it.
  * What a check of the card says shows once the person has left the input.
+ *
+ * `shown` is the value as the input shows it. What a person sees is what is
+ * sent: when the card's data holds something else, the shown value is put there.
  */
 export function useCardInput<Value>(
   { props, context, accessibilityRef }: ViewProps<InputValues<Value>>,
   control: string,
+  shown: Value,
 ) {
   const { locked } = useCardAround();
   const [left, setLeft] = useState(false);
   const written = writtenProperty(context, "value");
-  const bound =
-    typeof written === "object" && written !== null && "@path" in written;
+  const path =
+    typeof written === "object" && written !== null && "@path" in written
+      ? String(written["@path"])
+      : undefined;
+  const bound = path !== undefined;
+  const { setValue } = props;
+  // Read from the data itself: the renderer gives a value that is not there as
+  // an empty one, and a missing value must be put there too.
+  const { surface } = context.dataContext;
+  const value: unknown = bound
+    ? surface?.dataModel.get(
+        DataModel.resolvePath(path, context.dataContext.path),
+      )
+    : undefined;
+  // Two inputs may be bound to one place and show it differently. Each puts a
+  // value right once, so they never keep changing it back and forth.
+  const putRight = useRef(new Set<string>());
+  const kept = JSON.stringify(value) ?? "";
+  const visible = JSON.stringify(shown);
+  useEffect(() => {
+    if (locked || !bound || kept === visible) return;
+    if (putRight.current.has(kept)) return;
+    putRight.current.add(kept);
+    setValue?.(JSON.parse(visible) as Value);
+  }, [locked, bound, kept, visible, setValue]);
   const named = props["@accessibility"] !== undefined;
   const ref = useCallback(
     (element: HTMLElement | null) => {
@@ -120,7 +149,10 @@ export function useCardInput<Value>(
   );
   return {
     disabled: locked || !bound,
-    setValue: (value: Value) => props.setValue?.(value),
+    setValue: (next: Value) => {
+      putRight.current.clear();
+      setValue?.(next);
+    },
     message:
       left && props.isValid === false
         ? props.validationErrors?.join(" ") || undefined

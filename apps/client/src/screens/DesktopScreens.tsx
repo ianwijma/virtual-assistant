@@ -170,7 +170,7 @@ function Screens({
   const assistantName = session.assistantName ?? "Assistant";
   const notifications = useNotifications(bridge);
   const copyCode = useCopyCode(bridge, session.signedIn);
-  const conversation = useConversation(bridge, assistantId);
+  const conversation = useConversation(bridge, assistantId, session.signedIn);
   const timerEntries = useTimerEntries(bridge);
   // The id of the `call.start` the server has not yet accepted or refused.
   const startId = useRef<number | undefined>(undefined);

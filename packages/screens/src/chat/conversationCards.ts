@@ -51,6 +51,14 @@ export function answerSent(
   return change(cards, cardId, { state: "waiting" });
 }
 
+/** The answer did not go, or nothing came of it: the card can be used again. */
+export function answerNotSent(
+  cards: ConversationCard[],
+  cardId: string,
+): ConversationCard[] {
+  return change(cards, cardId, { state: "open", refusal: notSent });
+}
+
 /**
  * What came of an answer. A card that is answered, or that the server does not
  * know, stays switched off. Any other card can be used again.

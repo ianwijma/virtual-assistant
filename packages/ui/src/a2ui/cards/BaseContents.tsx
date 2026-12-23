@@ -81,7 +81,7 @@ export function RowView({
         "flex w-full min-w-[0] gap-3",
         wraps && "flex-wrap",
         justified[props.justify ?? ""],
-        aligned[props.align ?? "center"],
+        aligned[props.align ?? "stretch"],
       )}
     >
       {buildChildren(props.children, buildChild)}

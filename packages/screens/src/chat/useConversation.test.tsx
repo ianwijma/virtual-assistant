@@ -10,7 +10,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, beforeAll, expect, test } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { ChatScreen } from "./ChatScreen";
 import { useConversation } from "./useConversation";
 
@@ -88,8 +88,16 @@ const composed = {
   ],
 };
 
-function Chat({ bridge, open }: { bridge: Bridge; open: boolean }) {
-  const { entries, sendTyped } = useConversation(bridge, "juno");
+function Chat({
+  bridge,
+  open,
+  connected,
+}: {
+  bridge: Bridge;
+  open: boolean;
+  connected?: boolean;
+}) {
+  const { entries, sendTyped } = useConversation(bridge, "juno", connected);
   return (
     <ReducedMotionProvider reduced>
       {open ? (
@@ -162,6 +170,35 @@ test("a card is answered once: no line for the person, and it is switched off", 
     "Who?",
     "Thanks",
   ]);
+});
+
+test("an answer that cannot go, or gets no result, says so; a late result counts", async () => {
+  const { bridge, sent, bring } = fakeBridge();
+  const view = render(<Chat bridge={bridge} open connected={false} />);
+  bring("a2ui.card", { ...composed, card_id: "other", assistant: "mira" });
+  bring("a2ui.card", composed);
+  // Only this assistant's card is here.
+  expect(await screen.findAllByLabelText("Name")).toHaveLength(1);
+  const press = () =>
+    act(async () => screen.getByRole("button", { name: "Save" }).click());
+  await press();
+  expect(sent).toHaveLength(0);
+  expect(screen.getByRole("alert").textContent).toBe("Not sent. Try again.");
+
+  view.rerender(<Chat bridge={bridge} open connected />);
+  vi.useFakeTimers();
+  try {
+    await press();
+    expect(sent).toHaveLength(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+    act(() => vi.advanceTimersByTime(30_000));
+    expect(screen.getByRole("alert").textContent).toBe("Not sent. Try again.");
+  } finally {
+    vi.useRealTimers();
+  }
+  bring("a2ui.answer_result", { card_id: "card-1", outcome: "accepted" });
+  expect((await nameField()).disabled).toBe(true);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("a lost connection opens a waiting card again", async () => {

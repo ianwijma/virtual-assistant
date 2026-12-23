@@ -14,6 +14,7 @@ import {
 } from "react";
 import {
   addCard,
+  answerNotSent,
   answerSent,
   answerSettled,
   answersLost,
@@ -27,11 +28,27 @@ import {
 } from "./conversationLines";
 
 /**
+ * How long an answer may go without a result before its card can be used
+ * again. The server first finishes the turn that is running, so it is not short.
+ */
+const answerWaitMs = 30_000;
+
+type AnswerUnderWay = {
+  cardId: string;
+  timer: ReturnType<typeof setTimeout>;
+};
+
+/**
  * The live conversation with one assistant: the lines of `voice.text`, the
  * cards it composed, what the device is doing and whether it is muted. Memory
  * only: it is sent and forgotten, the kept history comes later from sync.
+ * `connected`: a signed-in session is open. Without one an answer cannot go.
  */
-export function useConversation(bridge: Bridge, assistantId: string) {
+export function useConversation(
+  bridge: Bridge,
+  assistantId: string,
+  connected = true,
+) {
   const [kept, setKept] = useState<AssistantConversation>({
     assistantId,
     lines: [],
@@ -51,7 +68,16 @@ export function useConversation(bridge: Bridge, assistantId: string) {
   // In memory only: it is private.
   const enteredValues = useRef(new Map<string, CardValues>());
   // The cards whose answer is on its way, by the id of the message.
-  const answersUnderWay = useRef(new Map<number, string>());
+  const answersUnderWay = useRef(new Map<number, AnswerUnderWay>());
+  /** Stops waiting for the answers of one card, or of all. */
+  const stopWaiting = useCallback((cardId?: string) => {
+    for (const [message, answer] of answersUnderWay.current) {
+      if (cardId !== undefined && answer.cardId !== cardId) continue;
+      clearTimeout(answer.timer);
+      answersUnderWay.current.delete(message);
+    }
+  }, []);
+  useEffect(() => () => stopWaiting(), [stopWaiting]);
 
   const changeCards = useCallback(
     (change: (current: ConversationCard[]) => ConversationCard[]) =>
@@ -64,7 +90,7 @@ export function useConversation(bridge: Bridge, assistantId: string) {
 
   useEffect(() => {
     const loseAnswers = () => {
-      answersUnderWay.current.clear();
+      stopWaiting();
       changeCards(answersLost);
     };
     const stops = [
@@ -75,19 +101,20 @@ export function useConversation(bridge: Bridge, assistantId: string) {
           return { ...own, lines: applyVoiceText(own.lines, message, number) };
         });
       }),
-      bridge.on("a2ui.card", (composed) =>
+      bridge.on("a2ui.card", (composed) => {
+        // Another assistant's card does not belong in this conversation.
+        if (composed.assistant !== assistantId) return;
         setKept((current) => {
           const own = conversationOf(current, assistantId);
           return {
             ...own,
             cards: addCard(own.cards, composed, own.lines.length),
           };
-        }),
-      ),
+        });
+      }),
+      // Also counts when the card is no longer waiting for it.
       bridge.on("a2ui.answer_result", ({ card_id, outcome }) => {
-        for (const [message, card] of answersUnderWay.current) {
-          if (card === card_id) answersUnderWay.current.delete(message);
-        }
+        stopWaiting(card_id);
         changeCards((current) => answerSettled(current, card_id, outcome));
       }),
       // The server took no message of this kind from this device.
@@ -109,7 +136,7 @@ export function useConversation(bridge: Bridge, assistantId: string) {
     return () => {
       for (const stop of stops) stop();
     };
-  }, [bridge, assistantId, changeCards]);
+  }, [bridge, assistantId, changeCards, stopWaiting]);
 
   const entries: ConversationEntry[] = useMemo(
     () =>
@@ -123,7 +150,12 @@ export function useConversation(bridge: Bridge, assistantId: string) {
           onValuesChange: (values) => enteredValues.current.set(cardId, values),
           onAnswer: (actionName, actionValues, values) => {
             // A second press before the first is drawn sends nothing.
-            if ([...answersUnderWay.current.values()].includes(cardId)) return;
+            const underWay = [...answersUnderWay.current.values()];
+            if (underWay.some((answer) => answer.cardId === cardId)) return;
+            if (!connected) {
+              changeCards((current) => answerNotSent(current, cardId));
+              return;
+            }
             changeCards((current) => answerSent(current, cardId));
             const message = bridge.send("a2ui.answer", {
               card_id: cardId,
@@ -132,11 +164,15 @@ export function useConversation(bridge: Bridge, assistantId: string) {
               action_values: actionValues,
               entered_values: values,
             });
-            answersUnderWay.current.set(message, cardId);
+            const timer = setTimeout(() => {
+              stopWaiting(cardId);
+              changeCards((current) => answerNotSent(current, cardId));
+            }, answerWaitMs);
+            answersUnderWay.current.set(message, { cardId, timer });
           },
         });
       }),
-    [bridge, lines, cards, changeCards],
+    [bridge, lines, cards, changeCards, stopWaiting, connected],
   );
 
   const sendTyped = useCallback(

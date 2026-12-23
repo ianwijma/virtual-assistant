@@ -12,6 +12,7 @@ import { Segmented } from "../../core/segmented/Segmented";
 import { Select } from "../../core/select/Select";
 import { cx } from "../../core/shared/hooks";
 import { Slider } from "../../core/slider/Slider";
+import { normaliseValue } from "../../core/slider/slider";
 import { Toggle } from "../../core/toggle/Toggle";
 import { ModalTriggerContext } from "./BaseContents";
 import {
@@ -51,15 +52,19 @@ type TextFieldValues = InputValues<string> & {
 
 export function TextFieldView(view: ViewProps<TextFieldValues>) {
   const { props } = view;
-  const input = useCardInput(view, "input, textarea");
+  const long = props.variant === "longText";
+  const text = plainText(props.value);
+  // A field of one line shows no line breaks.
+  const shown = long ? text : text.replace(/[\r\n]/g, "");
+  const input = useCardInput(view, "input, textarea", shown);
   return (
     <div {...input.frame}>
       <Field
         label={plainText(props.label)}
         placeholder={plainText(props.placeholder) || undefined}
-        value={plainText(props.value)}
+        value={shown}
         onValueChange={input.setValue}
-        multiline={props.variant === "longText"}
+        multiline={long}
         type={props.variant === "obscured" ? "password" : "text"}
         // Not a number input: that one drops what it cannot read as a number.
         inputMode={props.variant === "number" ? "decimal" : undefined}
@@ -74,14 +79,27 @@ export function TextFieldView(view: ViewProps<TextFieldValues>) {
 
 // --------------------------------------------------------------- date and time
 
+/** A day a date field can show, such as 2027-01-16. Else nothing. */
+function realDay(text: string): string {
+  const day = text.slice(0, 10);
+  const moment = new Date(`${day}T00:00:00Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+    !Number.isNaN(moment.getTime()) &&
+    moment.toISOString().startsWith(day)
+    ? day
+    : "";
+}
+
+/** A time a time field can show, such as 09:30. Else nothing. */
+function realTime(text: string): string {
+  const time = text.slice(0, 5);
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : "";
+}
+
 /** The day and the time of an ISO value. Either may be missing. */
 function readMoment(value: unknown): { day: string; time: string } {
-  const text = plainText(value);
-  const [first = "", second = ""] = text.split("T");
-  if (second) return { day: first.slice(0, 10), time: second.slice(0, 5) };
-  return first.includes(":")
-    ? { day: "", time: first.slice(0, 5) }
-    : { day: first.slice(0, 10), time: "" };
+  const [first = "", second = ""] = plainText(value).split("T");
+  return { day: realDay(first), time: realTime(second || first) };
 }
 
 /** Only what was chosen: a missing day or time is never made up. */
@@ -98,13 +116,19 @@ type DateTimeValues = InputValues<string> & {
 
 export function DateTimeInputView(view: ViewProps<DateTimeValues>) {
   const { props } = view;
-  const input = useCardInput(view, "[role=group], input");
   const id = useId();
   const label = plainText(props.label);
   const withTime = props.enableTime === true;
   const withDay = props.enableDate === true || !withTime;
   const both = withDay && withTime;
-  const { day, time } = readMoment(props.value);
+  const read = readMoment(props.value);
+  const day = withDay ? read.day : "";
+  const time = withTime ? read.time : "";
+  const input = useCardInput(
+    view,
+    "[role=group], input",
+    writeMoment(day, time),
+  );
   const min = readMoment(props.min);
   const max = readMoment(props.max);
   const shared = {
@@ -205,12 +229,13 @@ function TickRow({
 
 export function CheckBoxView(view: ViewProps<InputValues<boolean>>) {
   const { props } = view;
-  const input = useCardInput(view, "input");
+  const checked = props.value === true;
+  const input = useCardInput(view, "input", checked);
   const id = useId();
   return (
     <div {...input.frame}>
       <TickRow
-        checked={props.value === true}
+        checked={checked}
         disabled={input.disabled}
         onChange={input.setValue}
         describedBy={input.message ? id : undefined}
@@ -224,7 +249,8 @@ export function CheckBoxView(view: ViewProps<InputValues<boolean>>) {
 
 export function ToggleView(view: ViewProps<InputValues<boolean>>) {
   const { props } = view;
-  const input = useCardInput(view, "button");
+  const checked = props.value === true;
+  const input = useCardInput(view, "button", checked);
   const id = useId();
   return (
     <div {...input.frame}>
@@ -240,7 +266,7 @@ export function ToggleView(view: ViewProps<InputValues<boolean>>) {
         </label>
         <Toggle
           id={id}
-          checked={props.value === true}
+          checked={checked}
           onCheckedChange={input.setValue}
           disabled={input.disabled}
         />
@@ -253,17 +279,29 @@ export function ToggleView(view: ViewProps<InputValues<boolean>>) {
 
 type OneOfValues = InputValues<string> & { options?: unknown };
 
+/**
+ * The options and the chosen one. Nothing is chosen while the card's data has
+ * no value, or one that is not among the options: no choice is made up.
+ */
+function readOneOf(props: OneOfValues) {
+  const options = readOptions(props.options);
+  const value = plainText(props.value);
+  return {
+    options,
+    chosen: options.some((option) => option.value === value) ? value : "",
+  };
+}
+
 export function SelectView(view: ViewProps<OneOfValues>) {
   const { props } = view;
-  const input = useCardInput(view, "button");
+  const { options, chosen } = readOneOf(props);
+  const input = useCardInput(view, "button", chosen);
   return (
     <div {...input.frame}>
       <Select
         label={plainText(props.label)}
-        options={readOptions(props.options)}
-        // Empty while nothing is chosen, so the select never shows a choice
-        // that is not in the card's data.
-        value={plainText(props.value)}
+        options={options}
+        value={chosen}
         onValueChange={input.setValue}
         placeholder="Choose one"
         disabled={input.disabled}
@@ -274,7 +312,8 @@ export function SelectView(view: ViewProps<OneOfValues>) {
 
 export function SegmentedView(view: ViewProps<OneOfValues>) {
   const { props } = view;
-  const input = useCardInput(view, "[role=radiogroup]");
+  const { options, chosen } = readOneOf(props);
+  const input = useCardInput(view, "[role=radiogroup]", chosen);
   const id = useId();
   return (
     <div {...input.frame}>
@@ -282,8 +321,8 @@ export function SegmentedView(view: ViewProps<OneOfValues>) {
       <Segmented
         block
         aria-labelledby={id}
-        options={readOptions(props.options)}
-        value={plainText(props.value)}
+        options={options}
+        value={chosen}
         onValueChange={input.setValue}
         disabled={input.disabled}
       />
@@ -320,15 +359,16 @@ function RadioRows({
 
 export function RadioChoicesView(view: ViewProps<OneOfValues>) {
   const { props } = view;
-  const input = useCardInput(view, "[role=radiogroup]");
+  const { options, chosen } = readOneOf(props);
+  const input = useCardInput(view, "[role=radiogroup]", chosen);
   const id = useId();
   return (
     <div {...input.frame}>
       <GroupLabel id={id}>{plainText(props.label)}</GroupLabel>
       <RadioRows
         labelId={id}
-        options={readOptions(props.options)}
-        value={plainText(props.value)}
+        options={options}
+        value={chosen}
         onChange={input.setValue}
         disabled={input.disabled}
       />
@@ -346,13 +386,17 @@ type ChoicePickerValues = InputValues<string[]> & {
 /** One or several of a list, as rows or as chips. */
 export function ChoicePickerView(view: ViewProps<ChoicePickerValues>) {
   const { props } = view;
-  const input = useCardInput(view, "[role=radiogroup], [role=group]");
   const id = useId();
   const [filter, setFilter] = useState("");
   const several = props.variant === "multipleSelection";
-  const chosen = Array.isArray(props.value) ? props.value : [];
+  const options = readOptions(props.options);
+  // Only what is among the options, and one at most where only one may be.
+  const chosen = (Array.isArray(props.value) ? props.value : [])
+    .filter((value) => options.some((option) => option.value === value))
+    .slice(0, several ? undefined : 1);
+  const input = useCardInput(view, "[role=radiogroup], [role=group]", chosen);
   const label = plainText(props.label);
-  const shown = readOptions(props.options).filter((option) =>
+  const shown = options.filter((option) =>
     option.label.toLowerCase().includes(filter.trim().toLowerCase()),
   );
   const change = (value: string, on: boolean) => {
@@ -438,7 +482,6 @@ type SliderValues = InputValues<number> & {
 
 export function SliderView(view: ViewProps<SliderValues>) {
   const { props } = view;
-  const input = useCardInput(view, "input");
   const id = useId();
   const min = props.min ?? 0;
   const max = props.max ?? 100;
@@ -446,6 +489,18 @@ export function SliderView(view: ViewProps<SliderValues>) {
   // `steps` is a number of parts. Without it: whole numbers, or a hundred
   // parts when the range is too short for them.
   const step = props.steps ? range / props.steps : range > 1 ? 1 : range / 100;
+  // One number for the bar, the words and the card's data: on a step, and no
+  // longer than it reads well, so a third is 3.33.
+  const onStep = (value: number) => {
+    const digits = step > 0 ? Math.ceil(-Math.log10(step)) + 2 : 2;
+    return Number(
+      normaliseValue(value, min, max, step).toFixed(
+        Math.min(12, Math.max(2, digits)),
+      ),
+    );
+  };
+  const shown = onStep(typeof props.value === "number" ? props.value : min);
+  const input = useCardInput(view, "input", shown);
   return (
     <div {...input.frame}>
       <Label kind="field" htmlFor={id}>
@@ -456,9 +511,9 @@ export function SliderView(view: ViewProps<SliderValues>) {
         min={min}
         max={max}
         step={step}
-        value={typeof props.value === "number" ? props.value : min}
-        onValueChange={input.setValue}
-        format={(value) => String(Number(value.toFixed(2)))}
+        value={shown}
+        onValueChange={(value) => input.setValue(onStep(value))}
+        format={() => String(shown)}
         disabled={input.disabled}
       />
       <InputMessage id={`${id}-message`} message={input.message} />
@@ -530,11 +585,12 @@ export function ButtonView({
       waiting={waiting}
       disabled={(locked && !waiting) || refused}
       onClick={press}
-      // Long words wrap inside the button instead of leaving the card.
+      // Long words wrap inside the button instead of leaving the card. Its
+      // height is its own, also in a row that stretches what it holds.
       className={
         iconOnly
           ? undefined
-          : "h-auto! min-h-control max-w-full py-1 whitespace-normal!"
+          : "h-fit! min-h-control max-w-full py-1 whitespace-normal!"
       }
     >
       <InsideButtonContext.Provider value={true}>

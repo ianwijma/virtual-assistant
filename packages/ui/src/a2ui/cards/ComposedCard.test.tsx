@@ -153,6 +153,54 @@ test("a card keeps its first data, and an answer brings what was entered as type
   );
 });
 
+test("what the inputs show is what is sent, also when nobody touched them", async () => {
+  const onAnswer = vi.fn();
+  const input = (component: string, path: string, more = {}) => ({
+    component,
+    label: path,
+    value: { "@path": `/${path}` },
+    ...more,
+  });
+  const options = [{ label: "Hall", value: "hall" }];
+  show(
+    card(
+      {
+        root: {
+          component: "Column",
+          children: ["a", "b", "c", "d", "e", "f", "send"],
+        },
+        a: input("Slider", "offStep", { max: 100, steps: 10 }),
+        b: input("Slider", "missing", { min: 5, max: 20 }),
+        c: input("Toggle", "off"),
+        d: input("Select", "gone", { options }),
+        e: input("Segmented", "empty", { options }),
+        f: input("DateTimeInput", "day", { enableDate: true }),
+        send: {
+          component: "Button",
+          child: "words",
+          action: { event: { name: "save" } },
+        },
+        words: { component: "Text", text: "Save" },
+      },
+      { offStep: 25, gone: "attic", empty: "", day: "next Friday" },
+    ),
+    { onAnswer },
+  );
+  const slider = await screen.findByLabelText<HTMLInputElement>("offStep");
+  expect(slider.value).toBe("30");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(onAnswer.mock.calls[0]?.[2]).toEqual({
+      offStep: 30,
+      missing: 5,
+      off: false,
+      gone: "",
+      empty: "",
+      day: "",
+    }),
+  );
+});
+
 test("an answered card stays in sight, switched off, with what was entered", async () => {
   const { change, view } = show(form, {
     readEnteredValues: () => ({ form: { name: "Ada", quiet: true } }),
