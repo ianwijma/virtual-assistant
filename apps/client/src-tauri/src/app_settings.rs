@@ -5,22 +5,28 @@
 
 use tauri::WebviewWindow;
 
+/// Calls a `MainActivity` method without arguments or result, by name.
+#[cfg(target_os = "android")]
+pub(crate) fn call_activity(window: &WebviewWindow, method: &'static str) -> Result<(), String> {
+    window
+        .with_webview(move |webview| {
+            webview.jni_handle().exec(move |env, activity, _webview| {
+                let called = env.call_method(activity, method, "()V", &[]);
+                if called.is_err() {
+                    // A Java exception stays pending until it is cleared.
+                    let _ = env.exception_clear();
+                }
+            });
+        })
+        .map_err(|error| error.to_string())
+}
+
 /// Opens this app's page in the Android settings.
 #[tauri::command]
 pub fn open_app_settings(window: WebviewWindow) -> Result<(), String> {
     #[cfg(target_os = "android")]
     {
-        window
-            .with_webview(|webview| {
-                webview.jni_handle().exec(|env, activity, _webview| {
-                    let called = env.call_method(activity, "openAppSettings", "()V", &[]);
-                    if called.is_err() {
-                        // A Java exception stays pending until it is cleared.
-                        let _ = env.exception_clear();
-                    }
-                });
-            })
-            .map_err(|error| error.to_string())
+        call_activity(&window, "openAppSettings")
     }
     #[cfg(not(target_os = "android"))]
     {

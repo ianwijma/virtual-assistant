@@ -15,6 +15,7 @@ import app.heem.client.kiosk.Kiosk
 import app.heem.client.kiosk.KioskChannel
 import app.heem.client.light.HeemLight
 import app.heem.client.light.RoomLight
+import app.heem.client.voice.VoiceNotifications
 import app.heem.client.voice.VoiceService
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -98,6 +99,19 @@ class MainActivity : TauriActivity() {
     startActivity(
       Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
     )
+  }
+
+  // Ends the process and starts the app again, which then wipes what a reset
+  // or sign out asks for. Rust calls it by name (reset/mod.rs), so keep the
+  // name. Only Rust may ask: the page has no way to.
+  fun restartApp() {
+    runOnUiThread {
+      stopService(Intent(this, VoiceService::class.java))
+      VoiceNotifications.clearForReset(this)
+      Kiosk.unpin(this)
+      startActivity(Intent.makeRestartActivityTask(componentName))
+      Runtime.getRuntime().exit(0)
+    }
   }
 
   private companion object {

@@ -63,6 +63,14 @@ object VoiceNotifications {
   // are called by the service, state changes on the relay's read task.
   private val conversation = ConversationTracker()
 
+  // For a reset or sign out: takes down every notification of the app and
+  // forgets which deliveries were shown. Written before it returns, as the
+  // process ends right after.
+  fun clearForReset(context: Context) {
+    NotificationManagerCompat.from(context).cancelAll()
+    context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit()
+  }
+
   // Main thread. A service ended that served run `run`, but its recorder was
   // never made for it: when the run still wants the microphone, capture for
   // it again instead of failing it.

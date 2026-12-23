@@ -88,6 +88,20 @@ object Kiosk {
     activity.stopLockTask()
   }
 
+  // Ends screen pinning before the app restarts itself for a reset or sign
+  // out: Android may refuse to start a cleared task while pinned. A device
+  // owner's lock task mode stays. Must run on the UI thread.
+  fun unpin(activity: Activity) {
+    val manager = activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+    if (manager.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_PINNED) return
+    holdPending = false
+    try {
+      activity.stopLockTask()
+    } catch (error: RuntimeException) {
+      Log.w(TAG, "Cannot end screen pinning", error)
+    }
+  }
+
   // The origin Tauri serves the app from on Android: http://tauri.localhost
   // (or https with `useHttpsScheme`).
   private fun isOwnOrigin(url: String?): Boolean {

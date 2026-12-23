@@ -105,6 +105,11 @@ pub fn reset_restart(window: tauri::WebviewWindow) -> Result<(), String> {
         window.app_handle().request_restart();
         Ok(())
     }
-    #[cfg(not(desktop))]
+    // Tauri's restart does not suit an Android app, so the activity does it.
+    #[cfg(target_os = "android")]
+    {
+        crate::app_settings::call_activity(&window, "restartApp")
+    }
+    #[cfg(not(any(desktop, target_os = "android")))]
     Err("This device cannot restart the app yet. Close it and open it again.".to_owned())
 }
