@@ -5,6 +5,7 @@ export { useApprovalAnswer } from "./cards/approvalAnswers";
 export { householdCards } from "./cards/householdCards";
 export { notificationCards, personPhotos } from "./cards/notificationCards";
 export * from "./chat";
+export * from "./email";
 export * from "./enrolment";
 export { AppLayout, type AppLayoutProps } from "./layout/AppLayout";
 export {

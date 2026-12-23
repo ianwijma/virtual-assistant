@@ -3545,6 +3545,10 @@ export type EmailDetails = {
  */
 email_id: string, 
 /**
+ * The sender's name, or their address when they gave none.
+ */
+from_display: string, 
+/**
  * Who sent it.
  */
 from_address: string, 
@@ -3621,6 +3625,12 @@ email: EmailReference,
 purpose: EmailWordsPurpose, };
 
 export type EmailTurnBusy = { 
+/**
+ * The email that was named.
+ */
+email_reference: EmailReference, };
+
+export type EmailSummaryStarted = { 
 /**
  * The email that was named.
  */
@@ -5404,6 +5414,7 @@ export type Messages = {
   "email.email": EmailEmail,
   "email.summarise": EmailSummarise,
   "email.turn_busy": EmailTurnBusy,
+  "email.summary_started": EmailSummaryStarted,
   "background_model.get": BackgroundModelGet,
   "background_model.set": BackgroundModelSet,
   "background_model.clear": BackgroundModelClear,

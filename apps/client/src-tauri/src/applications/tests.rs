@@ -13,6 +13,7 @@ fn arguments(exec: &str) -> Result<Vec<String>, String> {
             name: "Calc",
             icon: Some("calc-icon"),
             desktop_file_path: "/a/calc.desktop",
+            link: None,
         },
     )
 }
@@ -92,11 +93,11 @@ fn a_missing_working_folder_is_a_start_error() {
         "[Desktop Entry]\nType=Application\nName=A\nExec=/bin/true\nPath=/nonexistent/heem-folder\n",
     );
     let error =
-        super::launch::command_of(&entry, "/a.desktop", &Environment::default()).unwrap_err();
+        super::launch::command_of(&entry, "/a.desktop", &Environment::default(), None).unwrap_err();
     assert!(error.contains("does not exist"), "{error}");
     let fine = parse_desktop_entry("[Desktop Entry]\nExec=/bin/true\nPath=/tmp\n");
     let (_, folder) =
-        super::launch::command_of(&fine, "/a.desktop", &Environment::default()).unwrap();
+        super::launch::command_of(&fine, "/a.desktop", &Environment::default(), None).unwrap();
     assert_eq!(folder.as_deref(), Some(std::path::Path::new("/tmp")));
 }
 

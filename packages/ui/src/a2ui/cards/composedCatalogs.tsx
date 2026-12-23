@@ -32,6 +32,7 @@ import {
   ToggleView,
 } from "./BaseInputs";
 import { drawn, type ViewProps } from "./drawing";
+import { EmailCardView } from "./email";
 import { householdView, notificationView } from "./household";
 import { MediaPlayerView } from "./MediaPlayer";
 import { AudioPlayerView, ImageView, VideoView } from "./media";
@@ -90,6 +91,7 @@ const cardViews: Record<string, AnyView> = {
   DevicePicker: DevicePickerView,
   SettingsFields: SettingsFieldsView,
   MediaPlayer: MediaPlayerView,
+  EmailCard: EmailCardView,
 };
 
 function drawAll(

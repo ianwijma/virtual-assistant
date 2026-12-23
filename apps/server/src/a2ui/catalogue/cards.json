@@ -337,6 +337,23 @@
         "items"
       ]
     },
+    "EmailCard": {
+      "type": "object",
+      "description": "One of the person's kept emails, with its text and actions such as Reply. It takes only the id: never write the email's words yourself.",
+      "properties": {
+        "component": {
+          "const": "EmailCard"
+        },
+        "email_id": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The id of the email, as email_read or email_search gave it."
+        }
+      },
+      "required": [
+        "component",
+        "email_id"
+      ]
+    },
     "PersonPicker": {
       "type": "object",
       "description": "The people of the household to choose from. The choices are filled in for you.",
@@ -453,6 +470,9 @@
         },
         {
           "$ref": "#/components/MediaPlayer"
+        },
+        {
+          "$ref": "#/components/EmailCard"
         },
         {
           "$ref": "#/components/PersonPicker"

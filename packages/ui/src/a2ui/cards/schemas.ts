@@ -169,6 +169,15 @@ export const cardComponents: ComponentApi[] = [
     "Plays music or a video, and starts by itself. Give it the items that media.find returned, unchanged and in their order. Of videos, give only the one that fits best: a card plays one video.",
     { items: playerItems() },
   ),
+  component(
+    "EmailCard",
+    "One of the person's kept emails, with its text and actions such as Reply. It takes only the id: never write the email's words yourself.",
+    {
+      email_id: text(
+        "The id of the email, as email_read or email_search gave it.",
+      ),
+    },
+  ),
 ];
 
 function onOrOff(description: string) {
