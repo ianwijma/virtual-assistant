@@ -33,7 +33,10 @@ reader, and it does not mirror a mailbox.
   - ask an assistant questions about it;
   - reply to it. On the email card, Reply, Summarise and Ask a
     question open Chat with the assistant last used there. Summarise is
-    sent at once; the other two wait for the person's words.
+    sent at once; the other two wait for the person's words. After Reply
+    or Ask a question, a small row with the mail icon, the sender and the
+    subject stands just above the chat bar, with a cross to drop it. The
+    bar's own hint does not change.
     A reply goes through the tool `email_reply` with its approval. The
     reply is typed, dictated, or drafted by an
     assistant. The final text is always shown or read back to the person,

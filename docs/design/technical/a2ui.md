@@ -298,10 +298,14 @@ An assistant may use everything in A2UI's basic catalogue on a composed
 card, links, remote pictures, video and audio included.
 
 Reading: the rule above still holds. Text always shows as plain
-characters, never as markdown. In a conversation turn that has read
-content from an untrusted source, the server refuses a card that loads an
-address or opens a link, so that such content cannot make a device load
-an address. In every other turn they are allowed.
+characters, never as markdown. The server refuses a card with `Image`,
+`Video`, `AudioPlayer` or `openUrl` as long as content from outside is in
+the history the model is given, which is normally the rest of the
+conversation. A new conversation starts clean. Finding music in a media
+source counts as content from outside too. The media player card and the
+email card stay allowed: an assistant gives them only an id, never an
+address. For a YouTube item, Heem itself makes the address of YouTube's
+player from the video's id.
 
 ## Our catalog
 
@@ -328,9 +332,13 @@ first release. Each has a spoken form.
   with the assistant last used there. Summarise is sent at once; the
   other two wait for the person's words. A reply goes through the tool
   `email_reply` with its approval. See [email](server/email.md).
+- **After Reply or Ask a question, a small row with the mail icon, the
+  sender and the subject stands just above the chat bar,** with a cross
+  to drop it. The chat bar's own hint does not change.
 - **The feedback preview opens from the report's own notification** on
   the desktop, for an admin. The admin panel can use the same card later,
-  in its own package.
+  in its own package. The table `notification_feedback_reports` says which
+  report a notification is about, see [feedback](server/feedback.md).
 - **A card has a compact and an opened form.** The description of a
   card holds both. The compact form is a row with an icon, two lines of
   text and at most two buttons; the rest is in the opened form. On a
@@ -353,6 +361,12 @@ first release. Each has a spoken form.
 - **The media player always starts by itself** when its card appears.
 - **Music from a self-hosted source goes on when the person leaves
   Chat,** while the app runs. YouTube always stops.
+- **Outside Chat a small playing row stands for the player** of a
+  self-hosted source. It is built in the package Cards an assistant
+  composes. See [media player](../visual/components.md#media-player).
+- Reading: the row appears when music plays, stays while it is paused so
+  that it can go on, and leaves when the last track has ended or the
+  player is closed.
 - **The media player's music comes from self-hosted media servers and
   YouTube** (decisions 1207, 1208 and 1522 to 1526). The player's front
   end is built in the package Cards an assistant composes. The backend
@@ -436,7 +450,15 @@ first release. Each has a spoken form.
 - An assistant may use all of A2UI's basic catalogue (decision 2046).
   What then protects against untrusted content?
   Reading: the rule under "Untrusted content" still holds. Text always
-  shows as plain characters, never as markdown. In a conversation turn
-  that has read content from an untrusted source, the server refuses a
-  card that loads an address or opens a link, so that such content cannot
-  make a device load an address. In every other turn they are allowed.
+  shows as plain characters, never as markdown. The server refuses a card
+  with `Image`, `Video`, `AudioPlayer` or `openUrl` as long as content
+  from outside is in the history the model is given, which is normally
+  the rest of the conversation. A new conversation starts clean. Finding
+  music in a media source counts as content from outside too. The media
+  player card and the email card stay allowed: an assistant gives them
+  only an id, never an address. For a YouTube item, Heem itself makes the
+  address of YouTube's player from the video's id.
+- When is the small playing row outside Chat shown (decision 2057)?
+  Reading: the row appears when music plays, stays while it is paused so
+  that it can go on, and leaves when the last track has ended or the
+  player is closed.

@@ -148,11 +148,15 @@ the owner.
 9. An assistant may use all of A2UI's basic catalogue (decision 2046).
    What then protects against untrusted content?
    Reading: the rule under "Untrusted content" still holds. Text always
-   shows as plain characters, never as markdown. In a conversation turn
-   that has read content from an untrusted source, the server refuses a
-   card that loads an address or opens a link, so that such content
-   cannot make a device load an address. In every other turn they are
-   allowed. (from decision 2046) [a2ui]
+   shows as plain characters, never as markdown. The server refuses a
+   card with `Image`, `Video`, `AudioPlayer` or `openUrl` as long as
+   content from outside is in the history the model is given, which is
+   normally the rest of the conversation. A new conversation starts
+   clean. Finding music in a media source counts as content from outside
+   too. The media player card and the email card stay allowed: an
+   assistant gives them only an id, never an address. For a YouTube item,
+   Heem itself makes the address of YouTube's player from the video's id.
+   (from decision 2046) [a2ui]
 10. How does "Open in mail" on the desktop use the default mail opener
     (decision 2050)?
     Reading: the desktop looks up the system's default handler for mail.
@@ -160,6 +164,10 @@ the owner.
     Message-ID, through a `mid:` link; when the handler is a browser, the
     message is opened in Gmail by a search on its Message-ID. When nothing can open it, one
     line says so. (from decision 2050) [email]
+11. When is the small playing row outside Chat shown (decision 2057)?
+    Reading: the row appears when music plays, stays while it is paused
+    so that it can go on, and leaves when the last track has ended or the
+    player is closed. (from decision 2057) [components], [a2ui]
 
 ## 1. Now
 
