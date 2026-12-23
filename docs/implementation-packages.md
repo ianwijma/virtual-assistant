@@ -2176,7 +2176,7 @@ Owns: `packages/screens/src/sounds`, `apps/client/src-tauri/src/sounds`, the vib
 
 Needs: Notifications wired in the server, Desktop voice, Android voice service, Settings tables, Shared screens in the desktop app, Shared screens on the phone.
 
-Done when: On the desktop app with a test server, a notification plays the notification sound, and not once it is switched off; the listening tone plays only once switched on; and on the phone on the emulator, vibration is called when switched on and not otherwise. The phone part may be proven after the merge (decision 2007, issue 632).
+Done when: On the desktop app with a test server, a notification plays the notification sound, and not once it is switched off; the listening tone plays only once switched on; and on the phone on the emulator, vibration is called when switched on and not otherwise. The phone part was proven on the emulator on 23 December 2026 (issue 632).
 
 Design: [motion](design/visual/motion.md), [notifications-and-routing](design/technical/server/notifications-and-routing.md).
 
