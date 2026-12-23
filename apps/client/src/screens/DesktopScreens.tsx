@@ -5,6 +5,7 @@ import {
   CallScreen,
   ChatScreen,
   callTimeLabel,
+  type EnrolmentApp,
   hasUnseen,
   ListsArea,
   listIdOfSlotKey,
@@ -32,6 +33,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "./AssistantFigure";
+import { EnrolmentCards } from "./EnrolmentCards";
 import {
   acknowledgeAction,
   moveAction,
@@ -59,6 +61,13 @@ export type DesktopScreensProps = {
   onOpenKeyChange?: (key: string) => void;
   /** Tiles after the areas in the all-areas sheet (narrow only). */
   links?: AllAreasLink[];
+  /**
+   * "Record" on a card of the assistant's area: opens the settings page
+   * "Your voice". Left out: the cards are not shown.
+   */
+  onOpenYourVoice?: () => void;
+  /** Which app draws the cards. Left out: the desktop. */
+  enrolmentApp?: EnrolmentApp;
 };
 
 const accents = [
@@ -89,6 +98,8 @@ export function DesktopScreens({
   onSheetOpenChange,
   onOpenKeyChange,
   links,
+  onOpenYourVoice,
+  enrolmentApp = "desktop",
 }: DesktopScreensProps) {
   const [openKey, setOpenKey] = useState(startArea);
   useEffect(() => onOpenKeyChange?.(openKey), [openKey, onOpenKeyChange]);
@@ -333,6 +344,15 @@ export function DesktopScreens({
             assistantId={assistantId}
             avatar={avatar}
             figure={figure}
+            belowFigure={
+              onOpenYourVoice ? (
+                <EnrolmentCards
+                  bridge={bridge}
+                  app={enrolmentApp}
+                  onRecord={onOpenYourVoice}
+                />
+              ) : undefined
+            }
             widthClass={widthClass}
             onStartCall={startCall}
             unreachable={!session.signedIn}

@@ -5,6 +5,9 @@
 //! hands each message from the UI to the [`Core`], and each message for
 //! the UI to the one listener.
 
+pub mod enrolment_run;
+pub mod enrolment_take;
+
 #[cfg(all(feature = "tauri", not(target_arch = "wasm32")))]
 pub mod tauri;
 
@@ -176,6 +179,20 @@ impl Ui {
         let text = envelope.to_json().map_err(BridgeError::Serialise)?;
         self.shared.push_text(text);
         Ok(())
+    }
+
+    /// Queue an envelope for the UI without handing it over yet. A caller
+    /// fixes the order under its own lock and calls [`Ui::flush`] after
+    /// releasing it, so the listener never runs under that lock.
+    pub(crate) fn enqueue(&self, envelope: &Envelope) {
+        if let Ok(text) = envelope.to_json() {
+            lock(&self.shared.state).queue.push_back(text);
+        }
+    }
+
+    /// Hand what is queued to the listener, in order.
+    pub(crate) fn flush(&self) {
+        self.shared.drain();
     }
 }
 

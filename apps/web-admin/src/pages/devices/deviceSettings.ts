@@ -116,7 +116,7 @@ const HOUSEHOLD_GROUPS: SettingGroup[] = [
         key: "conversation_sounds",
         title: "Conversation sounds",
         control: "switch",
-        fallback: true,
+        fallback: false,
       },
       {
         key: "other_sounds",
@@ -170,7 +170,7 @@ const VIBRATION: SettingLine = {
     { value: "off_in_conversation", label: "Off in a conversation" },
     { value: "off", label: "Off" },
   ],
-  fallback: "on",
+  fallback: "off",
 };
 
 /**

@@ -2371,6 +2371,7 @@ dependencies = [
  "cmake",
  "cpal",
  "futures",
+ "futures-timer",
  "heem-core",
  "heem-echo",
  "heem-protocol",
