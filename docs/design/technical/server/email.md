@@ -312,3 +312,15 @@ requires Modern Authentication (OAuth2) for IMAP.
 - The household model for background work has no control on an admin
   page yet. The server keeps it and has the admin messages to set, clear
   and read it. This is design work for a design thread the owner starts.
+- On the email card, what do Reply, Summarise and Ask a question do, and
+  with which assistant on the Overview? No message sends a typed reply;
+  only the assistant's tool `email_reply` sends one.
+  Suggested answer: all three open Chat with the assistant last used
+  there. Summarise is sent at once; the other two wait for the person's
+  words. The reply goes through `email_reply` with its approval, so it is
+  sent only after the person says so.
+- For "Open in mail" on the desktop, how is the person's mail application
+  known?
+  Suggested answer: Gmail addresses get the Gmail search link, all others
+  a `mid:` link. When it cannot open, the card says so in one line. "Open
+  the inbox elsewhere" has no portable way on Linux.

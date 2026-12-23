@@ -387,7 +387,70 @@ first release. Each has a spoken form.
   with no line number on a checking mistake? This is tried with a real
   model when the cards are built.
 - Does `@a2ui/react` draw a surface whose components come from two
-  catalogues, the basic one and ours? The crate marks each component
-  with its catalogue. This is tried when the renderer is built.
+  catalogues, the basic one and ours?
+  Suggested answer: yes. The merged renderer is given both catalogues,
+  and the test of the timers layout in
+  `packages/screens/layouts/layouts.test.tsx` draws one surface with
+  components from both.
 - What does the renderer cost in time against plain React? This is
   measured when it is built.
+- Is a screen an assistant composed recorded in the request timeline of
+  the admin panel now?
+  Suggested answer: yes, as the last pull request of the package. The
+  design states it, though the package's "Done when" does not need it.
+  It gets a table of its own, `request_timeline_screens`, with the
+  columns `request_timeline_id`, `screen_number`, `rounds_needed` and
+  `shown_at_ms`, and no text of the screen. Only voice requests have a
+  timeline.
+- On the email card, what do Reply, Summarise and Ask a question do, and
+  with which assistant on the Overview? No message sends a typed reply;
+  only the assistant's tool `email_reply` sends one.
+  Suggested answer: all three open Chat with the assistant last used
+  there. Summarise is sent at once; the other two wait for the person's
+  words. The reply goes through `email_reply` with its approval, so it is
+  sent only after the person says so.
+- Who puts the approval prompt in Chat? The model cannot: after asking
+  for an approval it gets no more tools and never sees the approval's id.
+  Suggested answer: the server sends the approval card itself. An
+  approval is a card on the stage on a device in a conversation.
+- Can a composed card be answered more than once?
+  Suggested answer: no. After one answer the card stays visible with its
+  controls off. To ask again, the assistant shows a new card, which fits
+  decision 1664.
+- Where is the feedback preview mounted? The design puts the review in
+  the admin panel, and no tool gives a model a report id.
+  Suggested answer: build the component and its story, and use it for an
+  admin's own report notification on the desktop. The admin panel page
+  takes it in its own package.
+- What does Chat show as the person's line after they answer a composed
+  card?
+  Suggested answer: the words of the button, such as "Save". The entered
+  values stay readable in the card.
+- Which of A2UI's basic components may the model use on a composed card?
+  Suggested answer: only `Text`, `Row`, `Column`, `List`, `Divider`,
+  `Icon`, `Card`, `Button`, `TextField`, `CheckBox`, `ChoicePicker`,
+  `Slider` and `DateTimeInput`, with no functions that act. The inputs
+  and the button are drawn with our core components, and text is plain.
+  Untrusted text could otherwise bring links and remote pictures.
+- Are the timer, alarm, reminder, checklist and note cards offered to the
+  model in the first build of composed cards? They take plain values, so
+  a composed timer would stand still and its buttons would act on
+  nothing.
+  Suggested answer: not yet. They need an id property first, which is a
+  small change of its own.
+- Does music from the media player go on when the person leaves Chat?
+  Suggested answer: yes for self-hosted sources, while the app runs.
+  YouTube always stops.
+- Does the media player card play by itself?
+  Suggested answer: only when the model sets `play_now`, because the
+  person asked to play.
+- For "Open in mail" on the desktop, how is the person's mail application
+  known?
+  Suggested answer: Gmail addresses get the Gmail search link, all others
+  a `mid:` link. When it cannot open, the card says so in one line. "Open
+  the inbox elsewhere" has no portable way on Linux.
+- Are these built with the composed cards or later: a card shown large
+  for 10 seconds with a household setting, the advanced line "Screen
+  composed. Tools: ...", and new data for a card already shown?
+  Suggested answer: later, each as its own piece of work. The package's
+  text names none of them.

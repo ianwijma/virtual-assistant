@@ -143,6 +143,80 @@ the owner.
    word until End. The call still answers at each pause.
    (from the review of #613) [summoning]
 
+### Cards an assistant composes
+
+9. Is a screen an assistant composed recorded in the request timeline of
+   the admin panel now?
+   Suggested answer: yes, as the last pull request of the package. The
+   design states it, though the package's "Done when" does not need it.
+   It gets a table of its own, `request_timeline_screens`, with the
+   columns `request_timeline_id`, `screen_number`, `rounds_needed` and
+   `shown_at_ms`, and no text of the screen. Only voice requests have a
+   timeline. (from 2. Next) [a2ui]
+10. On the email card, what do Reply, Summarise and Ask a question do,
+    and with which assistant on the Overview? No message sends a typed
+    reply; only the assistant's tool `email_reply` sends one.
+    Suggested answer: all three open Chat with the assistant last used
+    there. Summarise is sent at once; the other two wait for the person's
+    words. The reply goes through `email_reply` with its approval, so it
+    is sent only after the person says so. (from 2. Next) [a2ui], [email]
+11. Who puts the approval prompt in Chat? The model cannot: after asking
+    for an approval it gets no more tools and never sees the approval's
+    id.
+    Suggested answer: the server sends the approval card itself. An
+    approval is a card on the stage on a device in a conversation.
+    (from 2. Next) [a2ui]
+12. Can a composed card be answered more than once?
+    Suggested answer: no. After one answer the card stays visible with
+    its controls off. To ask again, the assistant shows a new card, which
+    fits decision 1664. (from 2. Next) [a2ui]
+13. Where is the feedback preview mounted? The design puts the review in
+    the admin panel, and no tool gives a model a report id.
+    Suggested answer: build the component and its story, and use it for
+    an admin's own report notification on the desktop. The admin panel
+    page takes it in its own package. (from 2. Next) [a2ui]
+14. What does Chat show as the person's line after they answer a composed
+    card?
+    Suggested answer: the words of the button, such as "Save". The
+    entered values stay readable in the card. (from 2. Next) [a2ui]
+15. Which of A2UI's basic components may the model use on a composed
+    card?
+    Suggested answer: only `Text`, `Row`, `Column`, `List`, `Divider`,
+    `Icon`, `Card`, `Button`, `TextField`, `CheckBox`, `ChoicePicker`,
+    `Slider` and `DateTimeInput`, with no functions that act. The inputs
+    and the button are drawn with our core components, and text is plain.
+    Untrusted text could otherwise bring links and remote pictures.
+    (from 2. Next) [a2ui]
+16. Are the timer, alarm, reminder, checklist and note cards offered to
+    the model in the first build of composed cards? They take plain
+    values, so a composed timer would stand still and its buttons would
+    act on nothing.
+    Suggested answer: not yet. They need an id property first, which is a
+    small change of its own. (from 2. Next) [a2ui]
+17. Does music from the media player go on when the person leaves Chat?
+    Suggested answer: yes for self-hosted sources, while the app runs.
+    YouTube always stops. (from 2. Next) [a2ui]
+18. Does the media player card play by itself?
+    Suggested answer: only when the model sets `play_now`, because the
+    person asked to play. (from 2. Next) [a2ui]
+19. For "Open in mail" on the desktop, how is the person's mail
+    application known?
+    Suggested answer: Gmail addresses get the Gmail search link, all
+    others a `mid:` link. When it cannot open, the card says so in one
+    line. "Open the inbox elsewhere" has no portable way on Linux.
+    (from 2. Next) [a2ui], [email]
+20. Are these built with the composed cards or later: a card shown large
+    for 10 seconds with a household setting, the advanced line "Screen
+    composed. Tools: ...", and new data for a card already shown?
+    Suggested answer: later, each as its own piece of work. The package's
+    text names none of them. (from 3. Later) [a2ui]
+21. Does `@a2ui/react` draw a surface whose components come from two
+    catalogues, the basic one and ours?
+    Suggested answer: yes. The merged renderer is given both catalogues,
+    and the test of the timers layout in
+    `packages/screens/layouts/layouts.test.tsx` draws one surface with
+    components from both. (from 5. To research) [a2ui]
+
 ## 1. Now
 
 ## 2. Next
@@ -388,13 +462,10 @@ product, not a complete study.
 36. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? This is tried with a real
     model when the cards are built. [a2ui]
-37. Does `@a2ui/react` draw a surface whose components come from two
-    catalogues, the basic one and ours? The crate marks each component
-    with its catalogue. This is tried when the renderer is built. [a2ui]
-38. Do passkeys work with the server's own certificate? They need a secure
+37. Do passkeys work with the server's own certificate? They need a secure
     page and a domain name in the browser. The owner does not want this
     worked out now. [repository]
-39. What does the renderer cost in time against plain React? This is
+38. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -410,7 +481,7 @@ detail.
 
 ### The glass
 
-40. Can the launcher find out how bright the windows behind it are? This
+39. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -424,7 +495,7 @@ detail.
 
 ### Motion and sound
 
-41. How does a sheet close: which duration and which easing? The approved
+40. How does a sheet close: which duration and which easing? The approved
     sheet page says it shrinks back into what opened it, and with reduced
     motion only fades, but gives no duration or easing for closing. The
     motion page lists Slow (420 ms) for a sheet and says sheets end with
@@ -436,7 +507,7 @@ detail.
 
 ### Tokens and components
 
-42. Should a bar over text be more solid where glass cannot be blurred?
+41. Should a bar over text be more solid where glass cannot be blurred?
     Drawn: the usual flat glass, through which the settings under the bar
     show faintly. Note: the tab bar page says without blur the bar is
     "flat, almost solid glass", but its style sets a solid ground. Built
