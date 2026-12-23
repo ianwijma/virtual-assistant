@@ -36,6 +36,7 @@ import {
   useCall,
   useConversation,
   useEmailWords,
+  useFeedbackReview,
   useListsCopy,
   useNotifications,
   useWidthClass,
@@ -249,6 +250,8 @@ export function DesktopScreens({
   const assistantName = assistant?.name ?? session.assistantName ?? "Assistant";
   const notifications = useNotifications(bridge);
   const copyCode = useCopyCode(bridge, session.signedIn);
+  // Reports are reviewed on the desktop only (decision 2044).
+  const review = useFeedbackReview(bridge, enrolmentApp === "desktop");
   const conversation = useConversation(
     bridge,
     assistantId,
@@ -583,6 +586,8 @@ export function DesktopScreens({
           onSettle={(id) => sendActed(bridge, id, settleAction)}
           onMoveTo={(id, section) => sendActed(bridge, id, moveAction(section))}
           rowButtons={(notification) => {
+            const reviewButton = review.reviewButton(notification);
+            if (reviewButton) return reviewButton;
             const code = copyCode.rowButtons(notification);
             if (!hasEmailButtons(notification, personId)) return code;
             return (
@@ -605,6 +610,7 @@ export function DesktopScreens({
             </>
           }
           onOpen={(notification) => {
+            review.openReport(notification);
             // A new email opens its sheet.
             if (opensEmail(notification, personId)) {
               openEmail(notificationEmail(notification.notification_id));
@@ -688,6 +694,7 @@ export function DesktopScreens({
     <CardHost parts={cardHostParts}>
       {layout}
       {emailSheet}
+      {review.sheet}
     </CardHost>
   );
 }
