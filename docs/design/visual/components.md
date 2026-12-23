@@ -1188,10 +1188,6 @@ dark, built from [components.css](examples/components.css).
   now: the Slow duration with the standard easing, no overshoot,
   shrinking back into its origin; only a fade with reduced motion. Drawn
   on [the sheet page](components/composed/sheet.html).
-- When is the small playing row outside Chat shown (decision 2057)?
-  Reading: the row appears when music plays, stays while it is paused so
-  that it can go on, and leaves when the last track has ended or the
-  player is closed.
 
 ### Work for the components thread
 
