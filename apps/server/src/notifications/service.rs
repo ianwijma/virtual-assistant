@@ -360,6 +360,7 @@ impl NotificationService {
             approval_view: None,
             list_ref: None,
             feedback_report_key: None,
+            also_to_desktops: false,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -401,7 +402,8 @@ impl NotificationService {
 
     /// Post the notification of a feedback report that waits for review. It
     /// reaches every admin, and names the report to them. The name is stored in
-    /// the same transaction as the notification.
+    /// the same transaction as the notification. A report is reviewed on a
+    /// desktop, so with no rule it reaches the admins' desktops as well.
     pub fn post_feedback_report(
         &self,
         title: &str,
@@ -433,6 +435,7 @@ impl NotificationService {
             has_login_code: false,
             approval_view: None,
             list_ref: None,
+            also_to_desktops: feedback_report_key.is_some(),
             feedback_report_key,
         };
         let _order = self.send_order.lock().unwrap();
@@ -475,6 +478,7 @@ impl NotificationService {
             approval_view: None,
             list_ref: None,
             feedback_report_key: None,
+            also_to_desktops: false,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -521,6 +525,7 @@ impl NotificationService {
             approval_view: None,
             list_ref: None,
             feedback_report_key: None,
+            also_to_desktops: false,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -568,6 +573,7 @@ impl NotificationService {
             approval_view,
             list_ref: None,
             feedback_report_key: None,
+            also_to_desktops: false,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -747,6 +753,7 @@ impl NotificationService {
             approval_view: None,
             list_ref: request.list_ref.clone(),
             feedback_report_key: None,
+            also_to_desktops: false,
         }
     }
 }
