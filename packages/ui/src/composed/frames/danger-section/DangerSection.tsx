@@ -155,7 +155,8 @@ function OpenSection({
           }
         />
       </div>
-      <div className="flex justify-end gap-2 @max-[420px]:flex-wrap @max-[420px]:[&>*]:flex-1">
+      {/* A long action name takes a line of its own on a phone. */}
+      <div className="flex justify-end gap-2 @max-[420px]:flex-wrap @max-[420px]:[&>*]:grow @max-[420px]:[&>*]:basis-auto">
         <Button disabled={working} onClick={onKeep}>
           Keep
         </Button>
