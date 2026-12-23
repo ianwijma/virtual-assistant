@@ -63,6 +63,7 @@ export function pinnedAreasToKeys(value: unknown): string[] | undefined {
 export function resolveBarKeys(
   keys: readonly string[],
   listIds: ReadonlySet<string>,
+  defaults: readonly string[] = defaultBarKeys,
 ): string[] {
   const valid = (key: string) => {
     const listId = listIdOfSlotKey(key);
@@ -73,7 +74,7 @@ export function resolveBarKeys(
   const used = new Set(keys.filter(valid));
   return keys.map((key, at) => {
     if (valid(key)) return key;
-    const fallback = [defaultBarKeys[at], ...defaultBarKeys].find(
+    const fallback = [defaults[at], ...defaults].find(
       (candidate) => candidate !== undefined && !used.has(candidate),
     );
     if (fallback === undefined) return key;

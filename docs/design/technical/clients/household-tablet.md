@@ -13,14 +13,32 @@ Android tablet on Android 13 or later, set up once and left running. An
 older tablet is not a device the app is built for. Amazon Fire tablets
 are not supported. It is a voice device for everyone in the household,
 with a screen. It is the same app as the [phone app](mobile.md), chosen
-as a household device at set-up. It announces itself to the server or
-uses an admin's invite, and waits for an admin's approval. See
-[pairing](../server/pairing.md).
+as a household device at set-up. A phone may not be paired as a household
+device: the set-up offers Household only on a tablet. It announces itself
+to the server or uses an admin's invite, and waits for an admin's
+approval. See [pairing](../server/pairing.md).
 
 - **Android:** the app can keep listening for the wake word with the
   screen off. The voice service is its own piece in Kotlin over the Rust
   core, apart from the screens, and so is kiosk mode. See
   [phone and tablet app](mobile.md).
+- **Kiosk mode on Android** is Android lock task mode, with the app as the
+  device owner, set once at set-up (for a test, `adb shell dpm
+  set-device-owner`). A tablet whose app is not the device owner falls
+  back to screen pinning, which Android asks the person to confirm.
+- **Leaving kiosk mode is made easy, in two ways.** On the tablet, a swipe
+  down from the top edge shows a small sheet "Leave kiosk mode" with an
+  admin's sign-in code in six boxes, as at sign-in, with Leave and Cancel.
+  The tablet has no sign-in of its own, so an admin confirms with their
+  code. The sheet asks for an admin's email address, the server mails
+  that admin a six-digit code, as at sign-in, and the tablet sends the
+  code in a new message. The server answers whether it is a valid code of
+  an admin of this household. Five wrong codes block it for a while, as
+  for a pairing code. The message and its handling are work for the
+  pairing and server area. In the admin panel, the device page of the tablet has a
+  "Kiosk mode" switch: switched off, the server tells the tablet and it
+  leaves kiosk mode. The switch and the server message are work for the
+  admin area (the admin panel and the server).
 - **iPad:** the app listens while it is open in the foreground, so it runs
   as a kiosk.
 - **A browser** is not a fallback in the first release. See
@@ -63,7 +81,9 @@ device uses the roomy density.
   [glance bars](../server/glance-bars.md). They show from the device's
   saved copy while home cannot be reached.
 - **A touch anywhere on the idle screen shows the areas:** the side bar
-  slides in. Nothing is added to the idle screen for it.
+  slides in. Nothing is added to the idle screen for it. The idle screen
+  comes back after 60 seconds without a touch, when no conversation is
+  open.
 - **Several assistants.** A tablet shows one figure at a time. Only the
   assistants assigned to it appear. Small dots under the figure show that
   there are others. A touch on the dots changes the figure. The assistant
@@ -117,6 +137,11 @@ A device's settings hold:
   the clock, or one that stops with the figure asleep and never goes fully
   black, such as in a living room.
 - **The hours.**
+- With "Light and dark" set to "By time", the tablet is light outside the
+  hours and at its darkest inside them. With the "Clock" night screen
+  everything is black except a dim clock. With "Figure asleep" the photo
+  is dimmed, the figure sleeps and the shelf fades, never fully black. The
+  change at the start and end of the hours is a smooth fade.
 
 In the admin panel, the device page of a household tablet holds, in
 Display, "Night screen" (Clock / Figure asleep) and, when "Light and dark"
@@ -126,6 +151,10 @@ page starts with dark from 21:00 and light from 07:00. In "Cards and figure" it 
 household) and "Pinned areas". The wallpaper gallery is set by the
 wallpapers package. See
 [the admin panel](../../visual/admin-panel.md).
+
+A person at the tablet may set the night hours too: the tablet's settings
+show "Dark from" and "Light from" under the night screen when "Light and
+dark" is "By time", as the admin panel does.
 
 This is the light and dark setting of the device, with the same options as
 any device. See [the clients](README.md).
@@ -144,7 +173,12 @@ Mute, Chat, End and the field to type. See
 - **The conversation closes** when the person ends it with End, by a
   spoken end, or, for a wake-word or typed conversation, by a long
   silence or after an answer with no `[[listen]]` in "the assistant
-  decides" mode. The idle screen then returns. A call started with a
+  decides" mode. The idle screen then returns. The server sends
+  `voice.closed` whenever a conversation closes, also by silence, and the
+  tablet goes back to the idle screen on it. Until the server does so
+  (work for the summoning area), the tablet goes back to the idle screen
+  35 seconds after the voice goes idle (the household's 30-second close
+  plus a margin), and that wait is removed then. A call started with a
   button closes only with End. See
   [summoning](../voice/summoning.md#how-a-conversation-closes).
 - **No countdown is shown,** and the character does not wind down.
