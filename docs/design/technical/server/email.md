@@ -257,7 +257,8 @@ reader, and it does not mirror a mailbox.
   asked to open that exact message by its Message-ID, through a `mid:`
   link. When the handler is a browser, the message is opened in Gmail by
   a search on its Message-ID. When nothing can open it, one line says so.
-  This is assumed until tested on devices.
+  On the phone and tablet, a mail application that cannot open an exact
+  message opens at its inbox. This is assumed until tested on devices.
 - **A device that keeps to the least level** shows only "New email". The
   row has no buttons and opens no sheet.
 - **An account is connected through IMAP in the first release.** The
