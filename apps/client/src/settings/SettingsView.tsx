@@ -14,6 +14,7 @@ import {
   SaveDock,
   Search,
   Segmented,
+  Select,
   Setting,
   SettingsField,
   SettingsGroup,
@@ -112,6 +113,8 @@ export type SettingsViewProps = {
   openYourVoiceRequest?: number;
   /** Show the "Opens on" row. The phone only; the desktop leaves it out. */
   showOpeningScreen?: boolean;
+  /** Show the "Vibration" row. A phone only: not a tablet, not the desktop. */
+  showVibration?: boolean;
   /** Leave out settings for a desktop only (the phone has no launcher). */
   hideDesktopOnly?: boolean;
 };
@@ -176,6 +179,7 @@ export function SettingsView({
   initialGroupId,
   hideListening = false,
   showOpeningScreen = false,
+  showVibration = false,
   hideDesktopOnly = false,
   microphoneApi,
   yourVoice,
@@ -326,6 +330,7 @@ export function SettingsView({
       settingDefinitions.filter(
         (definition) =>
           (showOpeningScreen || definition.setting_key !== "opening_screen") &&
+          (showVibration || definition.setting_key !== "vibration") &&
           !(
             hideDesktopOnly && definition.setting_key === "see_through_launcher"
           ) &&
@@ -333,7 +338,7 @@ export function SettingsView({
             matches(definition.label, search) ||
             matches(definition.description, search)),
       ),
-    [search, showOpeningScreen, hideDesktopOnly],
+    [search, showOpeningScreen, showVibration, hideDesktopOnly],
   );
   // The Microphone row is local to the desktop, so it is not in the
   // catalogue; the same search filters it.
@@ -376,15 +381,26 @@ export function SettingsView({
           changed={changed}
           className="px-pad py-3"
         >
-          <Segmented
-            aria-label={definition.label}
-            block
-            options={definition.choices}
-            value={String(value)}
-            onValueChange={(next) =>
-              settings.change(definition.setting_key, next)
-            }
-          />
+          {definition.menu ? (
+            <Select
+              aria-label={definition.label}
+              options={definition.choices}
+              value={String(value)}
+              onValueChange={(next) =>
+                settings.change(definition.setting_key, next)
+              }
+            />
+          ) : (
+            <Segmented
+              aria-label={definition.label}
+              block
+              options={definition.choices}
+              value={String(value)}
+              onValueChange={(next) =>
+                settings.change(definition.setting_key, next)
+              }
+            />
+          )}
         </SettingsField>
       );
     }
