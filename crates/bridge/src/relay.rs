@@ -24,8 +24,9 @@ use heem_core::ports::storage::{KeptSignIn, LastPageStore, SignInStore};
 use heem_core::ports::{SendOutsideWasm, SyncOutsideWasm};
 use heem_core::sync::SyncClient;
 use heem_protocol::device_copy::{DeviceEnrolment, DeviceEnrolmentChanged, DeviceEnrolmentRead};
+use heem_protocol::devices::{DeviceDone, RevokeDevice};
 use heem_protocol::enrolment::EnrolmentState;
-use heem_protocol::ids::{ChangeId, Credential};
+use heem_protocol::ids::{ChangeId, Credential, DeviceId};
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationAnswerNotSent, NotificationsReceived,
 };
@@ -197,6 +198,11 @@ struct State {
     /// The last `enrolment.state` the server sent. Kept in memory only; the
     /// server sends it again on connect. Forgotten with the sign-in.
     enrolment: Option<EnrolmentState>,
+    /// The device the open connection is signed in as.
+    own_device: Option<DeviceId>,
+    /// The wire id of a `devices.revoke` for that device that waits for its
+    /// answer. Both are forgotten when the connection ends.
+    own_revoke: Option<MessageId>,
 }
 
 /// The kept voice state is changed and read only under the `state` lock, and
@@ -204,6 +210,12 @@ struct State {
 /// reading and their notices keep one order. The lock is short and never
 /// held across an await or the listener; the caller calls `Ui::flush` after.
 impl State {
+    /// The connection ended or was replaced: its answers will not come.
+    fn forget_own_device(&mut self) {
+        self.own_device = None;
+        self.own_revoke = None;
+    }
+
     /// Keep a newer voice state, queue its frame and the notice.
     fn keep_enrolment(&mut self, enrolment: EnrolmentState, frame: &Envelope, ui: &Ui) {
         self.enrolment = Some(enrolment);
@@ -238,12 +250,15 @@ fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
     state.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// True when the server signed this device in: a welcome that names the
-/// device, or the sign-in grant.
-fn is_sign_in(envelope: &Envelope) -> bool {
+/// The device the server signed in: of a welcome that names it, or of the
+/// sign-in grant. None for any other message.
+fn signed_in_device(envelope: &Envelope) -> Option<DeviceId> {
     match envelope.decode::<Welcome>() {
-        Some(Ok(welcome)) => welcome.device.is_some(),
-        _ => matches!(envelope.decode::<Granted>(), Some(Ok(_))),
+        Some(Ok(welcome)) => welcome.device,
+        _ => match envelope.decode::<Granted>() {
+            Some(Ok(granted)) => Some(granted.device),
+            _ => None,
+        },
     }
 }
 
@@ -276,6 +291,8 @@ pub struct RelayCore {
     binary_observer: Option<BinaryObserver>,
     /// Told when a connection that was opened has ended.
     session_observer: Option<SessionObserver>,
+    /// Told whether the server has removed this device.
+    removal_observer: Option<RemovalObserver>,
     /// What the hello says this device can do.
     capabilities: Capabilities,
     /// Adjusts the capabilities each time a hello is sent, from the host's
@@ -298,6 +315,9 @@ type BinaryObserver = Arc<dyn Fn(Vec<u8>) + Send + Sync>;
 
 /// What the host does when a connection ends.
 type SessionObserver = Arc<dyn Fn(SessionEvent) + Send + Sync>;
+
+/// What the host does when the server removed this device, or signed it in.
+type RemovalObserver = Arc<dyn Fn(bool) + Send + Sync>;
 
 /// The number the relay gives each connection it opens. It is new on every
 /// connection, so a host can tell an old connection's items from a new one's.
@@ -448,6 +468,7 @@ impl RelayCore {
             server_message_observer: None,
             binary_observer: None,
             session_observer: None,
+            removal_observer: None,
             capabilities: Capabilities {
                 screen: true,
                 text_input: true,
@@ -526,6 +547,23 @@ impl RelayCore {
     ) -> Self {
         self.session_observer = Some(Arc::new(observer));
         self
+    }
+
+    /// Call `observer` with true when the server answers `devices.done` to a
+    /// `devices.revoke` of this very device, on the connection that sent it,
+    /// and with false at each sign-in. It must not block.
+    pub fn with_removal_observer(
+        mut self,
+        observer: impl Fn(bool) + Send + Sync + 'static,
+    ) -> Self {
+        self.removal_observer = Some(Arc::new(observer));
+        self
+    }
+
+    fn tell_removed(&self, removed: bool) {
+        if let Some(observer) = &self.removal_observer {
+            observer(removed);
+        }
     }
 
     /// Tell the host what happened to a connection.
@@ -691,6 +729,7 @@ impl RelayCore {
             state.ready = None;
             state.session = None;
             state.signed_in = false;
+            state.forget_own_device();
             state.connecting = false;
             state.waiting.clear();
             state.ui_ids.clear();
@@ -977,8 +1016,8 @@ impl RelayCore {
                     }
                     ui.flush();
                 }
-                if is_sign_in(&envelope) {
-                    let signed_in = {
+                if let Some(device) = signed_in_device(&envelope) {
+                    let (open, first) = {
                         let mut state = lock(&self.state);
                         // Only while this connection is the open one.
                         let open = state.attempt == attempt
@@ -991,10 +1030,15 @@ impl RelayCore {
                             state.signed_in = true;
                             state.retry_url = Some(url.to_owned());
                             state.was_signed_in = true;
+                            state.own_device = Some(device);
+                            state.own_revoke = None;
                         }
-                        first
+                        (open, first)
                     };
-                    if signed_in {
+                    if open {
+                        self.tell_removed(false);
+                    }
+                    if first {
                         self.tell_host(SessionEvent::SignedIn(session_id));
                     }
                 }
@@ -1028,14 +1072,30 @@ impl RelayCore {
                 // Sync needs the server's `re` (the wire id of the relay's own push).
                 let wire_re = envelope.re;
                 if let Some(wire) = wire_re {
-                    // `signin.waiting` is not the last answer to a `signin.register`:
-                    // the grant or refusal follows, so the mapping stays for it.
-                    let mut state = lock(&self.state);
-                    envelope.re = if envelope.is::<WaitingForApproval>() {
-                        state.ui_ids.get(&wire).copied()
-                    } else {
-                        state.ui_ids.remove(&wire)
+                    let removed = {
+                        // `signin.waiting` is not the last answer to a `signin.register`:
+                        // the grant or refusal follows, so the mapping stays for it.
+                        let mut state = lock(&self.state);
+                        envelope.re = if envelope.is::<WaitingForApproval>() {
+                            state.ui_ids.get(&wire).copied()
+                        } else {
+                            state.ui_ids.remove(&wire)
+                        };
+                        let own = state.attempt == attempt
+                            && state
+                                .ready
+                                .as_ref()
+                                .is_some_and(|ready| Arc::ptr_eq(ready, &connection))
+                            && state.own_revoke == Some(wire);
+                        if own {
+                            state.own_revoke = None;
+                        }
+                        own && envelope.is::<DeviceDone>()
                     };
+                    // Before the UI hears the answer and acts on it.
+                    if removed {
+                        self.tell_removed(true);
+                    }
                 }
                 if let Some(Ok(enrolment)) = envelope.decode::<EnrolmentState>() {
                     // Checked, kept and queued under the lock a sign-out and a
@@ -1080,6 +1140,7 @@ impl RelayCore {
                 state.ready = None;
                 state.session = None;
                 state.signed_in = false;
+                state.forget_own_device();
                 state.ui_ids.clear();
             }
             // The host hears of the end first: closing may take long.
@@ -1092,6 +1153,7 @@ impl RelayCore {
             let mut state = lock(&self.state);
             if state.attempt == attempt {
                 state.signed_in = false;
+                state.forget_own_device();
                 if state
                     .ready
                     .as_ref()
@@ -1138,7 +1200,7 @@ impl RelayCore {
             run.stopped = true;
             return;
         }
-        if is_sign_in(envelope) {
+        if signed_in_device(envelope).is_some() {
             if run.started {
                 return;
             }
@@ -1275,6 +1337,11 @@ impl RelayCore {
         if envelope.kind != NotificationsReceived::TYPE {
             state.ui_ids.insert(wire, envelope.id);
         }
+        if let Some(Ok(revoke)) = envelope.decode::<RevokeDevice>()
+            && state.own_device.as_ref() == Some(&revoke.device)
+        {
+            state.own_revoke = Some(wire);
+        }
         envelope.id = wire;
         // A UI reply to a server message keeps its `re`: it is a server id.
         envelope.to_json().ok()
@@ -1398,6 +1465,7 @@ impl Core for RelayCore {
                     state.ready = None;
                     state.session = None;
                     state.signed_in = false;
+                    state.forget_own_device();
                     state.retry_url = None;
                     state.connecting = true;
                     state.attempt += 1;
@@ -1468,7 +1536,6 @@ mod tests {
     use heem_core::fakes::FakeNetwork;
     use heem_protocol::Message;
     use heem_protocol::health::{Ping, Pong};
-    use heem_protocol::ids::DeviceId;
 
     use super::*;
     use crate::Bridge;
@@ -2152,6 +2219,43 @@ mod tests {
             seen.get() > count
         })
         .await;
+    }
+
+    #[test]
+    fn the_removal_observer_hears_the_own_devices_revoke_only() {
+        let network = Arc::new(FakeNetwork::new());
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&heard);
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection")
+                .with_removal_observer(move |removed| sink.lock().unwrap().push(removed)),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                text(server.recv().await);
+                server.send(Frame::Text(granted_json())).unwrap();
+                wait_until(|| !heard.lock().unwrap().is_empty()).await;
+                for (answered, device) in ["device-2", "device-1"].into_iter().enumerate() {
+                    let revoke = RevokeDevice {
+                        device: DeviceId(device.into()),
+                    };
+                    let asked = Envelope::new(MessageId(7), &revoke).unwrap();
+                    bridge.send(&asked.to_json().unwrap()).await.unwrap();
+                    let wire = text(server.recv().await).id;
+                    let done = Envelope::reply(MessageId(2), wire, &DeviceDone {}).unwrap();
+                    server.send(Frame::Text(done.to_json().unwrap())).unwrap();
+                    wait_until(|| count_of(&got, DeviceDone::TYPE) > answered).await;
+                }
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+
+        // The sign-in, then the own device's removal.
+        assert_eq!(*heard.lock().unwrap(), [false, true]);
     }
 
     #[test]

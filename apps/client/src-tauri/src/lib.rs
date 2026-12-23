@@ -117,8 +117,8 @@ fn build_main_window(manager: &impl Manager<tauri::Wry>, page: &str) -> tauri::R
         .inner_size(960.0, 640.0)
         .decorations(true);
     // After a wipe, the page storage is cleared too.
-    let window = match manager.try_state::<reset::Wiped>() {
-        Some(wiped) => window.initialization_script(wiped.page_storage_script()),
+    let window = match manager.try_state::<reset::PageStorageToken>() {
+        Some(token) => window.initialization_script(token.page_storage_script()),
         None => window,
     };
     window.build()?;
@@ -196,10 +196,6 @@ fn device_sync(data_dir: &Path) -> Result<(Arc<DeviceStore>, SyncClient), Box<dy
 /// `session.connect`. It keeps the address and pin in `server.json` after
 /// the first successful connection.
 fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
-    // A reset or sign out left to do happens before the device store is opened.
-    if let Some(wiped) = reset::finish_pending(&app.path().app_data_dir()?) {
-        app.manage(wiped);
-    }
     // A desktop has a microphone and a speaker, and streams its voice. With
     // no speaker it runs without voice.
     #[cfg(desktop)]
@@ -253,7 +249,9 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     });
     #[cfg(all(not(desktop), not(target_os = "android")))]
     drop(store);
-    let core = Arc::new(core);
+    // A sign-out clears the device only after the server has removed it.
+    let removal = app.state::<reset::ServerRemoval>().inner().clone();
+    let core = Arc::new(core.with_removal_observer(move |removed| removal.set(removed)));
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
         // A new microphone choice reopens an open microphone through the switch.
@@ -720,6 +718,7 @@ pub fn run() {
     // The enrolment recorder ends when the page that started it goes away.
     let builder = tauri::Builder::default()
         .manage(enrolment::EnrolmentOwner::default())
+        .manage(reset::ServerRemoval::default())
         .on_page_load(|webview, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
                 enrolment::page_gone(webview.app_handle(), webview.label());
@@ -750,6 +749,20 @@ pub fn run() {
     let builder = builder
         .plugin(heem_bridge::tauri::plugin())
         .setup(move |app| {
+            // A reset or sign out left to do happens before anything opens the
+            // device store.
+            match reset::finish_pending(&app.path().app_data_dir()?) {
+                Ok(Some(token)) => {
+                    app.manage(token);
+                }
+                Ok(None) => {}
+                // Old data is still there: say so, and start nothing else.
+                Err(error) => {
+                    eprintln!("heem: could not finish the reset: {error}");
+                    build_main_window(app, reset::FAILED_PAGE)?;
+                    return Ok(());
+                }
+            }
             #[cfg(debug_assertions)]
             let bridge = if fake {
                 fake_bridge()
