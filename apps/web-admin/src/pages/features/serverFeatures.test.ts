@@ -226,7 +226,7 @@ describe("the server features interface", () => {
     await features.saveFeedback(draft);
     expect(
       sent.find((one) => one.type === "feedback.remove_attachment")?.body,
-    ).toEqual({ report_key: "r1", position: 0 });
+    ).toEqual({ report_key: "r1", review_revision: 0, position: 0 });
   });
 
   it("timers and lists: shows the server's, read-only, without private lists", async () => {

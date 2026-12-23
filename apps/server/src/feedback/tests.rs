@@ -370,8 +370,12 @@ fn send_creates_issue_equal_to_preview() {
     let key = file_through_tool(&feedback, &sam, "Crash");
 
     let (fact, log) = first_positions(&feedback, &key);
-    feedback.remove_attachment(&key, fact, &admin()).unwrap();
-    feedback.remove_attachment(&key, log, &admin()).unwrap();
+    feedback
+        .remove_attachment(&key, revision_of(&feedback, &key), fact, &admin())
+        .unwrap();
+    feedback
+        .remove_attachment(&key, revision_of(&feedback, &key), log, &admin())
+        .unwrap();
     let preview = feedback.preview(&key, &admin()).unwrap();
     assert_eq!(preview.repository, "ianwijma/virtual-assistant-feedback");
     assert!(!preview.body.contains("App version"));
@@ -446,8 +450,61 @@ fn send_creates_issue_equal_to_preview() {
     assert_eq!(tracker.created.lock().unwrap().len(), 1);
     // A sent report can no longer be edited.
     let (fact, _) = first_positions(&feedback, &key);
-    assert!(feedback.remove_attachment(&key, fact, &admin()).is_err());
-    assert!(feedback.undo_removal(&key, fact, &admin()).is_err());
+    let sent_revision = revision_of(&feedback, &key);
+    assert!(
+        feedback
+            .remove_attachment(&key, sent_revision, fact, &admin())
+            .is_err()
+    );
+    assert!(
+        feedback
+            .undo_removal(&key, sent_revision, fact, &admin())
+            .is_err()
+    );
+}
+
+fn revision_of(feedback: &FeedbackService, key: &str) -> i64 {
+    feedback
+        .report(key, &admin())
+        .unwrap()
+        .unwrap()
+        .review_revision
+}
+
+#[test]
+fn a_change_from_an_older_preview_changes_nothing() {
+    let vault_dir = tempfile::tempdir().unwrap();
+    let db = Database::open_in_memory().unwrap();
+    let sam = sam(&db);
+    let feedback = Arc::new(service(
+        db,
+        Arc::new(NoNotifier),
+        Arc::new(RecordingTracker::default()),
+        &vault_dir,
+    ));
+    let key = file_through_tool(&feedback, &sam, "Crash");
+    let (_, log) = first_positions(&feedback, &key);
+
+    // One admin removes a line, then another removes all of them.
+    feedback
+        .remove_attachment(&key, revision_of(&feedback, &key), log, &admin())
+        .unwrap();
+    let shown_to_the_first = revision_of(&feedback, &key);
+    feedback
+        .remove_all_logs(&key, shown_to_the_first, &admin())
+        .unwrap();
+
+    // The first one's Undo is late: nothing comes back.
+    assert!(matches!(
+        feedback.undo_removal(&key, shown_to_the_first, log, &admin()),
+        Err(FeedbackError::ReportChanged)
+    ));
+    assert!(matches!(
+        feedback.undo_remove_all_logs(&key, shown_to_the_first, &admin()),
+        Err(FeedbackError::ReportChanged)
+    ));
+    let body = feedback.preview(&key, &admin()).unwrap().body;
+    assert!(!body.contains("line one") && !body.contains("line two"));
 }
 
 #[test]
@@ -463,10 +520,12 @@ fn only_an_admin_may_undo_or_preview() {
     ));
     let key = file_through_tool(&feedback, &sam, "Crash");
     let (fact, _) = first_positions(&feedback, &key);
-    feedback.remove_attachment(&key, fact, &admin()).unwrap();
+    feedback
+        .remove_attachment(&key, revision_of(&feedback, &key), fact, &admin())
+        .unwrap();
 
     assert!(matches!(
-        feedback.undo_removal(&key, fact, &sam),
+        feedback.undo_removal(&key, revision_of(&feedback, &key), fact, &sam),
         Err(FeedbackError::NotAnAdmin)
     ));
     assert!(matches!(
@@ -490,12 +549,16 @@ fn remove_all_logs_is_undone_in_one_step() {
     let before = feedback.preview(&key, &admin()).unwrap();
     assert!(before.body.contains("line one"));
 
-    feedback.remove_all_logs(&key, &admin()).unwrap();
+    feedback
+        .remove_all_logs(&key, before.review_revision, &admin())
+        .unwrap();
     let removed = feedback.preview(&key, &admin()).unwrap();
     assert!(!removed.body.contains("line one"));
     assert!(removed.review_revision > before.review_revision);
 
-    feedback.undo_remove_all_logs(&key, &admin()).unwrap();
+    feedback
+        .undo_remove_all_logs(&key, removed.review_revision, &admin())
+        .unwrap();
     let restored = feedback.preview(&key, &admin()).unwrap();
     assert!(restored.body.contains("line one") && restored.body.contains("line two"));
     assert!(restored.review_revision > removed.review_revision);
@@ -515,12 +578,18 @@ fn undo_remove_all_logs_keeps_a_line_removed_earlier() {
     let key = file_through_tool(&feedback, &sam, "Crash");
     let (_, log) = first_positions(&feedback, &key);
     // "line one" is removed on its own first, as it may hold a secret.
-    feedback.remove_attachment(&key, log, &admin()).unwrap();
-    feedback.remove_all_logs(&key, &admin()).unwrap();
+    feedback
+        .remove_attachment(&key, revision_of(&feedback, &key), log, &admin())
+        .unwrap();
+    feedback
+        .remove_all_logs(&key, revision_of(&feedback, &key), &admin())
+        .unwrap();
     // The last step is the one an undo takes back.
     let last_step = || feedback.review(&key, &admin()).unwrap().log_undo;
     assert_eq!(last_step(), Some(LogRemoval::AllLogs));
-    feedback.undo_remove_all_logs(&key, &admin()).unwrap();
+    feedback
+        .undo_remove_all_logs(&key, revision_of(&feedback, &key), &admin())
+        .unwrap();
 
     let body = feedback.preview(&key, &admin()).unwrap().body;
     assert!(!body.contains("line one"));
@@ -554,6 +623,11 @@ fn a_send_with_a_lost_answer_is_not_sent_again() {
     assert!(feedback.review(&key, &admin()).unwrap().is_send_uncertain);
     assert!(matches!(send(), Err(FeedbackError::AlreadySent)));
     assert!(tracker.created.lock().unwrap().is_empty());
+    // A report held by a send takes no change, and says so.
+    assert!(matches!(
+        feedback.remove_all_logs(&key, preview.review_revision, &admin()),
+        Err(FeedbackError::AlreadySent)
+    ));
 }
 
 #[tokio::test]

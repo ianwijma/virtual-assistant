@@ -164,14 +164,23 @@ impl Admin {
             }
             "feedback.remove_attachment" => {
                 if let Some(message) = self.decode::<RemoveReportAttachment>(envelope) {
-                    let done =
-                        service.remove_attachment(&message.report_key, message.position, actor);
+                    let done = service.remove_attachment(
+                        &message.report_key,
+                        message.review_revision,
+                        message.position,
+                        actor,
+                    );
                     self.edited(actor, re, done);
                 }
             }
             "feedback.restore_attachment" => {
                 if let Some(message) = self.decode::<RestoreReportAttachment>(envelope) {
-                    let done = service.undo_removal(&message.report_key, message.position, actor);
+                    let done = service.undo_removal(
+                        &message.report_key,
+                        message.review_revision,
+                        message.position,
+                        actor,
+                    );
                     self.edited(actor, re, done);
                 }
             }
@@ -180,7 +189,11 @@ impl Admin {
                     self.edited(
                         actor,
                         re,
-                        service.remove_all_logs(&message.report_key, actor),
+                        service.remove_all_logs(
+                            &message.report_key,
+                            message.review_revision,
+                            actor,
+                        ),
                     );
                 }
             }
@@ -189,7 +202,11 @@ impl Admin {
                     self.edited(
                         actor,
                         re,
-                        service.undo_remove_all_logs(&message.report_key, actor),
+                        service.undo_remove_all_logs(
+                            &message.report_key,
+                            message.review_revision,
+                            actor,
+                        ),
                     );
                 }
             }
@@ -263,6 +280,7 @@ mod tests {
 
         let remove = RemoveReportAttachment {
             report_key: report_key.clone(),
+            review_revision: 0,
             position: 2,
         };
         harness.send(&harness.as_admin, remove).await;

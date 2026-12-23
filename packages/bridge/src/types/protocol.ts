@@ -2313,6 +2313,10 @@ export type RemoveReportAttachment = {
  */
 report_key: string, 
 /**
+ * The revision that was looked at. Refused when the report changed since.
+ */
+review_revision: number, 
+/**
  * The place of the attachment in the report, from 0.
  */
 position: number, };
@@ -2323,6 +2327,10 @@ export type RestoreReportAttachment = {
  */
 report_key: string, 
 /**
+ * The revision that was looked at. Refused when the report changed since.
+ */
+review_revision: number, 
+/**
  * The place of the attachment in the report, from 0.
  */
 position: number, };
@@ -2331,13 +2339,21 @@ export type RemoveReportLogs = {
 /**
  * The key of the report.
  */
-report_key: string, };
+report_key: string, 
+/**
+ * The revision that was looked at. Refused when the report changed since.
+ */
+review_revision: number, };
 
 export type RestoreReportLogs = { 
 /**
  * The key of the report.
  */
-report_key: string, };
+report_key: string, 
+/**
+ * The revision that was looked at. Refused when the report changed since.
+ */
+review_revision: number, };
 
 export type ReportEdited = Record<string, never>;
 

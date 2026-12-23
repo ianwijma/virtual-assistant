@@ -147,10 +147,15 @@ export function FeedbackReportSheet({
     } else {
       // What is listed afterwards is what the server holds.
       await load();
+      const { reason } = refusal(answer);
       setNotice(
         answer === "lost"
           ? "No answer from home. Check what is listed before you create the issue."
-          : "That was not done. What is listed is still in the report.",
+          : reason === "report_changed"
+            ? "Someone else changed this report, so nothing was done. This is how it is now."
+            : reason === "already_sent"
+              ? "This report is being sent or was sent, so nothing was changed."
+              : "That was not done. What is listed is still in the report.",
       );
     }
     return false;
@@ -161,11 +166,15 @@ export function FeedbackReportSheet({
       if (await change(request)) await load();
     });
 
+  // Every change names the revision on the sheet: a report that someone else
+  // changed since takes none.
+  const shown = () => ({
+    report_key: reportKey,
+    review_revision: Number(report?.review_revision),
+  });
+
   const restore = (position: number) => () =>
-    bridge.request("feedback.restore_attachment", {
-      report_key: reportKey,
-      position: position as never,
-    });
+    bridge.request("feedback.restore_attachment", { ...shown(), position });
 
   // One Undo takes back one step, as the server names it: "Remove all logs",
   // or one line. A line removed before "Remove all logs" stays removed.
@@ -175,8 +184,7 @@ export function FeedbackReportSheet({
     (() =>
       edit(
         step.step === "all_logs"
-          ? () =>
-              bridge.request("feedback.restore_logs", { report_key: reportKey })
+          ? () => bridge.request("feedback.restore_logs", shown())
           : restore(Number(step.position)),
       ));
 
@@ -260,16 +268,14 @@ export function FeedbackReportSheet({
           onRemove={(position) =>
             edit(() =>
               bridge.request("feedback.remove_attachment", {
-                report_key: reportKey,
-                position: position as never,
+                ...shown(),
+                position,
               }),
             )
           }
           onRestore={(position) => edit(restore(position))}
           onRemoveLogs={() =>
-            edit(() =>
-              bridge.request("feedback.remove_logs", { report_key: reportKey }),
-            )
+            edit(() => bridge.request("feedback.remove_logs", shown()))
           }
           onUndoLogs={undoLogs}
           onCreate={create}

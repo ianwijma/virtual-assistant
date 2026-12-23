@@ -13,7 +13,7 @@ use heem_modules::feedback::{FeedbackFiler, FiledReport, ReportKey, ReportKind};
 use super::github::{CreateIssueError, IssueTracker};
 use super::preview::{DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview};
 use super::store::{
-    AttachmentContent, LogRemoval, NewReport, ReportStatus, ReportSummary, SentIssue,
+    AttachmentContent, LogRemoval, NewReport, ReportEdit, ReportStatus, ReportSummary, SentIssue,
     SqliteFeedbackStore, StoredReport,
 };
 use super::{DEFAULT_FEEDBACK_REPOSITORY, github_token_secret_name};
@@ -211,49 +211,68 @@ impl FeedbackService {
         Ok(self.store.report(report_key)?)
     }
 
-    /// Leave one attachment out of the issue.
+    /// Leave one attachment out of the issue. Like every change below, refused
+    /// when the report is no longer at the revision the admin looked at.
     pub fn remove_attachment(
         &self,
         report_key: &str,
+        review_revision: i64,
         position: i64,
         admin: &Actor,
     ) -> Result<(), FeedbackError> {
         let person = admin_person(admin)?;
-        let found =
-            self.store
-                .remove_attachment(report_key, position, &person, self.clock.now().0)?;
-        found.then_some(()).ok_or(FeedbackError::NotFound)
+        edited(self.store.remove_attachment(
+            report_key,
+            review_revision,
+            position,
+            &person,
+            self.clock.now().0,
+        )?)
     }
 
     /// Leave every log line out of the issue.
-    pub fn remove_all_logs(&self, report_key: &str, admin: &Actor) -> Result<(), FeedbackError> {
+    pub fn remove_all_logs(
+        &self,
+        report_key: &str,
+        review_revision: i64,
+        admin: &Actor,
+    ) -> Result<(), FeedbackError> {
         let person = admin_person(admin)?;
-        self.store
-            .remove_all_logs(report_key, &person, self.clock.now().0)?;
-        Ok(())
+        edited(self.store.remove_all_logs(
+            report_key,
+            review_revision,
+            &person,
+            self.clock.now().0,
+        )?)
     }
 
     /// Put a removed attachment back.
     pub fn undo_removal(
         &self,
         report_key: &str,
+        review_revision: i64,
         position: i64,
         admin: &Actor,
     ) -> Result<(), FeedbackError> {
         admin_person(admin)?;
-        let found = self.store.undo_removal(report_key, position)?;
-        found.then_some(()).ok_or(FeedbackError::NotFound)
+        edited(
+            self.store
+                .undo_removal(report_key, review_revision, position)?,
+        )
     }
 
     /// Put back every log line that was removed.
     pub fn undo_remove_all_logs(
         &self,
         report_key: &str,
+        review_revision: i64,
         admin: &Actor,
     ) -> Result<(), FeedbackError> {
         admin_person(admin)?;
-        self.store.undo_remove_all_logs(report_key)?;
-        Ok(())
+        edited(
+            self.store
+                .undo_remove_all_logs(report_key, review_revision)?,
+        )
     }
 
     /// The issue as it will be created, from what is not removed. Admins only.
@@ -394,6 +413,16 @@ impl FeedbackService {
         Ok(value
             .and_then(|value| value.as_str().map(str::to_string))
             .unwrap_or_else(|| DEFAULT_FEEDBACK_REPOSITORY.to_string()))
+    }
+}
+
+/// The error of a change that was not made.
+fn edited(edit: ReportEdit) -> Result<(), FeedbackError> {
+    match edit {
+        ReportEdit::Done => Ok(()),
+        ReportEdit::NotFound => Err(FeedbackError::NotFound),
+        ReportEdit::NotWaiting => Err(FeedbackError::AlreadySent),
+        ReportEdit::ReportChanged => Err(FeedbackError::ReportChanged),
     }
 }
 

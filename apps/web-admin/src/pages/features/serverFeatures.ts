@@ -413,6 +413,9 @@ function dayOf(timestamp: number): string {
 }
 
 function createFeedback(bridge: Bridge) {
+  // The revision each report was last read at. Every change names it.
+  const revisions = new Map<string, number>();
+
   async function load(): Promise<FeedbackReports> {
     const listed = (await ask(
       bridge,
@@ -429,6 +432,7 @@ function createFeedback(bridge: Bridge) {
           { report_key: one.report_key },
           "feedback.previewed",
         )) as ReportPreviewed;
+        revisions.set(one.report_key, Number(preview.review_revision));
         // The panel lists only what is still in the issue.
         const kept = preview.report_attachments.filter(
           (attachment) => !attachment.is_removed,
@@ -514,31 +518,34 @@ function createFeedback(bridge: Bridge) {
       const factPositions = gone(report.attachedFacts, draft.attachedFacts);
       const linePositions = gone(report.logLines, draft.logLines);
       const done = (key: string) => acked.add(`${report.reportKey}/${key}`);
-      for (const position of factPositions) {
+      let revision = revisions.get(report.reportKey) ?? 0;
+      // Each change the server makes moves the report one revision on.
+      const change = async (
+        type: "feedback.remove_attachment" | "feedback.remove_logs",
+        position?: number,
+      ) => {
         await ask(
           bridge,
-          "feedback.remove_attachment",
-          { report_key: report.reportKey, position },
+          type,
+          {
+            report_key: report.reportKey,
+            review_revision: revision,
+            ...(position === undefined ? {} : { position }),
+          },
           "feedback.edited",
         );
+        revision += 1;
+      };
+      for (const position of factPositions) {
+        await change("feedback.remove_attachment", position);
         done(`fact-${position}`);
       }
       if (draft.logLines.length === 0 && linePositions.length > 0) {
-        await ask(
-          bridge,
-          "feedback.remove_logs",
-          { report_key: report.reportKey },
-          "feedback.edited",
-        );
+        await change("feedback.remove_logs");
         for (const position of linePositions) done(`line-${position}`);
       } else {
         for (const position of linePositions) {
-          await ask(
-            bridge,
-            "feedback.remove_attachment",
-            { report_key: report.reportKey, position },
-            "feedback.edited",
-          );
+          await change("feedback.remove_attachment", position);
           done(`line-${position}`);
         }
       }

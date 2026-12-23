@@ -111,6 +111,19 @@ pub struct ReportSummary {
     pub status: ReportStatus,
 }
 
+/// What came of a change to a report.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReportEdit {
+    /// The change is made.
+    Done,
+    /// There is no such report or attachment.
+    NotFound,
+    /// The report is being sent, or is sent.
+    NotWaiting,
+    /// The report is not at the revision that was looked at.
+    ReportChanged,
+}
+
 /// The last step that took log lines out of a report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LogRemoval {
@@ -292,28 +305,22 @@ impl SqliteFeedbackStore {
         })
     }
 
-    /// Mark one attachment removed. Returns whether it exists.
+    /// Mark one attachment removed.
     pub fn remove_attachment(
         &self,
         report_key: &str,
+        review_revision: i64,
         position: i64,
         removed_by_person_key: &str,
         removed_at: i64,
-    ) -> Result<bool, PortError> {
-        self.db.with(|connection| {
-            let transaction = connection.transaction()?;
+    ) -> Result<ReportEdit, PortError> {
+        self.edit(report_key, review_revision, |transaction| {
             let changed = transaction.execute(
                 "UPDATE feedback_attachments SET removed_by_person_key = ?3, removed_at = ?4, \
                  removed_with_all_logs = 0 \
-                 WHERE report_key = ?1 AND attachment_position = ?2 \
-                 AND EXISTS (SELECT 1 FROM feedback_reports WHERE report_key = ?1 \
-                             AND report_status = 'waiting_for_review')",
+                 WHERE report_key = ?1 AND attachment_position = ?2",
                 params![report_key, position, removed_by_person_key, removed_at],
             )?;
-            if changed > 0 {
-                bump_revision(&transaction, report_key)?;
-            }
-            transaction.commit()?;
             Ok(changed > 0)
         })
     }
@@ -322,59 +329,91 @@ impl SqliteFeedbackStore {
     pub fn remove_all_logs(
         &self,
         report_key: &str,
+        review_revision: i64,
         removed_by_person_key: &str,
         removed_at: i64,
-    ) -> Result<(), PortError> {
-        self.db.with(|connection| {
-            let transaction = connection.transaction()?;
+    ) -> Result<ReportEdit, PortError> {
+        self.edit(report_key, review_revision, |transaction| {
             transaction.execute(
                 "UPDATE feedback_attachments SET removed_by_person_key = ?2, removed_at = ?3, \
                  removed_with_all_logs = 1 \
-                 WHERE report_key = ?1 AND attachment_kind = 'log_line' AND removed_at IS NULL \
-                 AND EXISTS (SELECT 1 FROM feedback_reports WHERE report_key = ?1 \
-                             AND report_status = 'waiting_for_review')",
+                 WHERE report_key = ?1 AND attachment_kind = 'log_line' AND removed_at IS NULL",
                 params![report_key, removed_by_person_key, removed_at],
             )?;
-            bump_revision(&transaction, report_key)?;
-            transaction.commit()
+            Ok(true)
         })
     }
 
-    /// Put a removed attachment back. Returns whether it exists.
-    pub fn undo_removal(&self, report_key: &str, position: i64) -> Result<bool, PortError> {
-        self.db.with(|connection| {
-            let transaction = connection.transaction()?;
+    /// Put a removed attachment back.
+    pub fn undo_removal(
+        &self,
+        report_key: &str,
+        review_revision: i64,
+        position: i64,
+    ) -> Result<ReportEdit, PortError> {
+        self.edit(report_key, review_revision, |transaction| {
             let changed = transaction.execute(
                 "UPDATE feedback_attachments SET removed_by_person_key = NULL, removed_at = NULL, \
                  removed_with_all_logs = 0 \
-                 WHERE report_key = ?1 AND attachment_position = ?2 \
-                 AND EXISTS (SELECT 1 FROM feedback_reports WHERE report_key = ?1 \
-                             AND report_status = 'waiting_for_review')",
+                 WHERE report_key = ?1 AND attachment_position = ?2",
                 params![report_key, position],
             )?;
-            if changed > 0 {
-                bump_revision(&transaction, report_key)?;
-            }
-            transaction.commit()?;
             Ok(changed > 0)
         })
     }
 
     /// Put back the log lines "remove all logs" removed. A line removed on its own
     /// before stays removed.
-    pub fn undo_remove_all_logs(&self, report_key: &str) -> Result<(), PortError> {
-        self.db.with(|connection| {
-            let transaction = connection.transaction()?;
+    pub fn undo_remove_all_logs(
+        &self,
+        report_key: &str,
+        review_revision: i64,
+    ) -> Result<ReportEdit, PortError> {
+        self.edit(report_key, review_revision, |transaction| {
             transaction.execute(
                 "UPDATE feedback_attachments SET removed_by_person_key = NULL, removed_at = NULL, \
                  removed_with_all_logs = 0 \
-                 WHERE report_key = ?1 AND removed_with_all_logs = 1 \
-                 AND EXISTS (SELECT 1 FROM feedback_reports WHERE report_key = ?1 \
-                             AND report_status = 'waiting_for_review')",
+                 WHERE report_key = ?1 AND removed_with_all_logs = 1",
                 params![report_key],
             )?;
+            Ok(true)
+        })
+    }
+
+    /// Make one change to a report that waits for review and is still at the
+    /// revision the admin looked at, checked in the change's own transaction.
+    /// `change` answers whether there was something to change.
+    fn edit(
+        &self,
+        report_key: &str,
+        review_revision: i64,
+        change: impl FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<bool>,
+    ) -> Result<ReportEdit, PortError> {
+        self.db.with(|connection| {
+            let transaction = connection.transaction()?;
+            let found = transaction
+                .query_row(
+                    "SELECT report_status, review_revision FROM feedback_reports \
+                     WHERE report_key = ?1",
+                    params![report_key],
+                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
+                )
+                .optional()?;
+            let Some((status, revision)) = found else {
+                return Ok(ReportEdit::NotFound);
+            };
+            if ReportStatus::from_column(&status) != ReportStatus::WaitingForReview {
+                return Ok(ReportEdit::NotWaiting);
+            }
+            if revision != review_revision {
+                return Ok(ReportEdit::ReportChanged);
+            }
+            if !change(&transaction)? {
+                return Ok(ReportEdit::NotFound);
+            }
             bump_revision(&transaction, report_key)?;
-            transaction.commit()
+            transaction.commit()?;
+            Ok(ReportEdit::Done)
         })
     }
 

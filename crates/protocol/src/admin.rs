@@ -1043,6 +1043,9 @@ impl Message for GithubTokenSaved {
 pub struct RemoveReportAttachment {
     /// The key of the report.
     pub report_key: String,
+    /// The revision that was looked at. Refused when the report changed since.
+    #[ts(type = "number")]
+    pub review_revision: i64,
     /// The place of the attachment in the report, from 0.
     #[ts(type = "number")]
     pub position: i64,
@@ -1057,6 +1060,9 @@ impl Message for RemoveReportAttachment {
 pub struct RestoreReportAttachment {
     /// The key of the report.
     pub report_key: String,
+    /// The revision that was looked at. Refused when the report changed since.
+    #[ts(type = "number")]
+    pub review_revision: i64,
     /// The place of the attachment in the report, from 0.
     #[ts(type = "number")]
     pub position: i64,
@@ -1071,6 +1077,9 @@ impl Message for RestoreReportAttachment {
 pub struct RemoveReportLogs {
     /// The key of the report.
     pub report_key: String,
+    /// The revision that was looked at. Refused when the report changed since.
+    #[ts(type = "number")]
+    pub review_revision: i64,
 }
 
 impl Message for RemoveReportLogs {
@@ -1082,6 +1091,9 @@ impl Message for RemoveReportLogs {
 pub struct RestoreReportLogs {
     /// The key of the report.
     pub report_key: String,
+    /// The revision that was looked at. Refused when the report changed since.
+    #[ts(type = "number")]
+    pub review_revision: i64,
 }
 
 impl Message for RestoreReportLogs {
