@@ -246,3 +246,30 @@ timer set on the tablet runs on it and is sent when home is back.
 A timer the tablet rang by itself while offline is reported on
 reconnect, and the server does not ring it again. See
 [timers](../server/timers.md).
+
+## Open questions
+
+- How does the household tablet know that an admin is there? Options: (a)
+  a quiet row "For an admin" at the end of its settings asks for an
+  admin's emailed code, as for leaving kiosk mode. Only then does the
+  dangerous section show. The same confirmation lets the server accept
+  this tablet's own removal, for 5 minutes, on that connection and for
+  itself only. It is built with issue #531; (b) no code: the section
+  shows to everyone and the typed word is the only guard, against
+  decision 1626; (c) no section on the tablet, and an admin resets it
+  from the admin panel, which changes decision 1626.
+  Suggested answer: (a), because it is the only way to recognise an admin
+  at a tablet that the design records. It adds server work to a package
+  described as front-end only.
+- Can the tablet be reset while home cannot be reached? No code can be
+  checked then. Options: (a) no, and the row says that home cannot be
+  reached; (b) yes, by anyone who types the word; (c) yes, if an admin
+  confirmed earlier in the same run.
+  Suggested answer: (a), because otherwise anyone could clear the tablet
+  by switching off the Wi-Fi. It narrows "if home cannot be reached, the
+  record stays" for the tablet: there nothing is cleared.
+- Does the household tablet get Sign out as well as Reset? Options: (a)
+  Reset only; (b) both.
+  Suggested answer: (a), because nobody is signed in on a household
+  tablet, and decision 1626 names only the reset. The package says "the
+  same section", so this needs a yes.

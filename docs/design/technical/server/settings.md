@@ -422,4 +422,39 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- How does Sign out differ from Reset on the desktop and the phone?
+  Options: (a) Sign out removes the device at the server and clears
+  everything of the person and the household, but keeps this computer's
+  own choices: listening mode, push-to-talk keys and microphone. It needs
+  home. Reset clears those too and also works without home; (b) both
+  clear the same, and only Reset works without home; (c) Reset only, with
+  no Sign out on the clients.
+  Suggested answer: (a), because it matches the admin panel's sign-out
+  (decision 1086) and the rule for dangerous actions, and gives each
+  action a reason to exist. The phone has none of those three choices, so
+  there the only difference is working without home.
+- What does Reset do when the server answers with an error, instead of
+  being out of reach? Options: (a) clear anyway, as when home is out of
+  reach; (b) stop, show the error and offer "Clear anyway".
+  Suggested answer: (a), because the person has typed the word, and a
+  device that cannot be reset is worse than a record an admin can remove.
+- Where does the dangerous section go in the settings of the desktop and
+  the phone, and what does it say? Options: (a) a last group "Dangerous
+  actions" after About, with both rows; (b) at the foot of the About
+  page. Suggested words for both:
+  "Reset this app": "Erases its settings and sets it up again." Opened:
+  "This app forgets who you are, its settings and everything it keeps on
+  this device. Changes still waiting to be sent are lost. It restarts and
+  asks to be set up again. If home cannot be reached, an admin removes
+  the device from the list." Word: Reset.
+  "Sign out": "Removes you from this device." Opened: "This device is
+  removed from your household and forgets everything of yours. Changes
+  still waiting to be sent are lost. It restarts and asks you to sign in
+  again." Word: Sign out.
+  Suggested answer: (a) with these words, because the design asks for a
+  section of its own at the end of the settings.
+- Is the marker for an unfinished reset a file rather than a database
+  table? Options: (a) a file, `pending_reset.json`, next to
+  `server.json`; (b) a table in the device store.
+  Suggested answer: (a), because a marker inside the database is lost at
+  the moment the database is deleted, which is when it is needed.
