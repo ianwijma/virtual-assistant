@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use heem_core::ports::PortError;
-use reqwest::{Client, ClientBuilder, RequestBuilder, StatusCode, redirect};
+use reqwest::{Client, RequestBuilder, StatusCode, redirect};
 use serde_json::{Value, json};
 
 use super::store::SentIssue;
@@ -67,7 +67,13 @@ impl GitHubIssues {
     /// A client for the API at `base_url`, without a trailing slash.
     pub fn new(base_url: &str) -> Self {
         Self {
-            client: Self::client().build().unwrap_or_default(),
+            // A redirect is not followed: it would turn the post into a read.
+            client: Client::builder()
+                .connect_timeout(CONNECT_WAIT)
+                .timeout(ANSWER_WAIT)
+                .redirect(redirect::Policy::none())
+                .build()
+                .unwrap_or_default(),
             base_url: base_url.to_string(),
             #[cfg(debug_assertions)]
             token_in_place: None,
@@ -82,7 +88,10 @@ impl GitHubIssues {
     #[cfg(debug_assertions)]
     pub(crate) fn stand_in(base_url: &str, token: &'static str) -> Self {
         Self {
-            client: Self::client()
+            client: Client::builder()
+                .connect_timeout(CONNECT_WAIT)
+                .timeout(ANSWER_WAIT)
+                .redirect(redirect::Policy::none())
                 .no_proxy()
                 .build()
                 .expect("the HTTP client of the GitHub stand-in cannot be built"),
@@ -91,21 +100,11 @@ impl GitHubIssues {
         }
     }
 
-    fn client() -> ClientBuilder {
-        // A redirect is not followed: it would turn the post into a read.
-        Client::builder()
-            .connect_timeout(CONNECT_WAIT)
-            .timeout(ANSWER_WAIT)
-            .redirect(redirect::Policy::none())
-    }
-
     fn issues_url(&self, repository: &str) -> String {
         format!("{}/repos/{repository}/issues", self.base_url)
     }
 
-    fn headers(&self, request: RequestBuilder, token: &str) -> RequestBuilder {
-        #[cfg(debug_assertions)]
-        let token = self.token_in_place.unwrap_or(token);
+    fn headers(request: RequestBuilder, token: &str) -> RequestBuilder {
         request
             .header("Authorization", format!("Bearer {token}"))
             .header("Accept", "application/vnd.github+json")
@@ -134,8 +133,10 @@ impl GitHubIssues {
         token: &str,
         number: u64,
     ) -> Result<GitHubIssue, PortError> {
+        #[cfg(debug_assertions)]
+        let token = self.token_in_place.unwrap_or(token);
         let url = format!("{}/{number}", self.issues_url(repository));
-        let value = Self::send(self.headers(self.client.get(url), token)).await?;
+        let value = Self::send(Self::headers(self.client.get(url), token)).await?;
         Ok(GitHubIssue {
             title: value["title"].as_str().unwrap_or_default().to_string(),
             body: value["body"].as_str().unwrap_or_default().to_string(),
@@ -150,10 +151,11 @@ impl GitHubIssues {
         token: &str,
         number: u64,
     ) -> Result<(), PortError> {
+        #[cfg(debug_assertions)]
+        let token = self.token_in_place.unwrap_or(token);
         let url = format!("{}/{number}", self.issues_url(repository));
-        let request = self
-            .headers(self.client.patch(url), token)
-            .json(&json!({ "state": "closed" }));
+        let request =
+            Self::headers(self.client.patch(url), token).json(&json!({ "state": "closed" }));
         Self::send(request).await.map(|_| ())
     }
 }
@@ -167,8 +169,9 @@ impl IssueTracker for GitHubIssues {
         title: &str,
         body: &str,
     ) -> Result<SentIssue, CreateIssueError> {
-        let request = self
-            .headers(self.client.post(self.issues_url(repository)), token)
+        #[cfg(debug_assertions)]
+        let token = self.token_in_place.unwrap_or(token);
+        let request = Self::headers(self.client.post(self.issues_url(repository)), token)
             .json(&json!({ "title": title, "body": body }));
         let response = request.send().await.map_err(|error| {
             let certain = error.is_connect() || error.is_builder();

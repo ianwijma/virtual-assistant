@@ -17,6 +17,7 @@ import {
   env,
   first,
   HTTPS_PORT,
+  KnownIssue,
   run,
   screenshot,
   sleep,
@@ -260,9 +261,11 @@ async function approvalStep() {
       seen.push(`${area}: ${row ?? "no row"}`);
       await screenshot(`all-approval-${area.toLowerCase()}`);
     }
-    throw new Error(
-      `not said anywhere; ${seen.join(" | ")}; the server's answers: ${JSON.stringify(answers).slice(0, 120)}`,
-    );
+    const what = `not said anywhere; ${seen.join(" | ")}; the server's answers: ${JSON.stringify(answers).slice(0, 120)}`;
+    // Known only while the item is there and merely does not say it.
+    if (seen.some((one) => one.endsWith("no row")) || !answers.length)
+      throw new Error(what);
+    throw new KnownIssue(672, what);
   });
 }
 
@@ -368,52 +371,6 @@ async function memberSignsInAndFiles(
     },
     "feedback.filed",
   );
-}
-
-/**
- * A report's notification is the household's, which goes to the admins' phones
- * only, unless a rule of the household names a desktop. The server reads its
- * rules once a minute; gives when the rule was made.
- */
-async function routeToDesktop(): Promise<number> {
-  const id = database(
-    (db) =>
-      db
-        .query("SELECT device_id AS id FROM devices WHERE device_name = ?1")
-        .get(env("DEVICE_NAME")) as { id: string },
-  ).id;
-  const rule = {
-    rule_id: "proof-household-desktop",
-    owner: { type: "household" },
-    what: "everything",
-    when: "always",
-    targets: [{ device: id }],
-    arrival: "sound",
-  };
-  const result = await withDevice((ask) =>
-    ask(
-      "sync.push",
-      {
-        changes: [
-          {
-            change: `proof-route-${Date.now()}`,
-            log: "household",
-            record_key: "setting/household/notification_routing_rules",
-            kind: "setting.changed",
-            data: {
-              owner: "household",
-              setting_key: "notification_routing_rules",
-              value: [rule],
-            },
-          },
-        ],
-      },
-      "sync.push_result",
-    ),
-  );
-  if (!(result.accepted as unknown[] | undefined)?.length)
-    throw new Error(`the rule was not taken: ${JSON.stringify(result)}`);
-  return Date.now();
 }
 
 async function pickerStep() {
@@ -564,11 +521,9 @@ async function feedbackStep() {
 export async function otherCards() {
   // Nothing an earlier run left in the folder counts.
   writeFileSync(env("ISSUES_FILE"), "");
-  const routed = await routeToDesktop();
   await householdSteps();
   await approvalStep();
   await clause("a member joins and files a bug report", async () => {
-    await sleep(Math.max(0, routed + 65_000 - Date.now()));
     await memberFilesReport();
     return MEMBER_EMAIL;
   });

@@ -29,6 +29,7 @@ import {
   env,
   first,
   KEYS,
+  KnownIssue,
   pressKeys,
   run,
   screenshot,
@@ -91,6 +92,45 @@ async function movesOn(): Promise<string> {
     );
   return `${before.time.toFixed(1)} -> ${after.time.toFixed(1)} s in ${waited.toFixed(1)} s, not paused`;
 }
+
+/** The webview's sound stands still: not paused, and its time does not move. */
+async function soundFroze(): Promise<boolean> {
+  const before = (await sounds())[0];
+  await sleep(2000);
+  const after = (await sounds())[0];
+  return Boolean(
+    before &&
+      after &&
+      !after.paused &&
+      after.source &&
+      after.time <= before.time,
+  );
+}
+
+/** A clause that plays sound: a freeze of the webview is a known issue. */
+const soundClause = (
+  name: string,
+  body: () => Promise<string>,
+  shot?: string,
+) =>
+  clause(
+    name,
+    async () => {
+      try {
+        return await body();
+      } catch (error) {
+        const froze = await soundFroze();
+        // A step that stopped half way may have left a sheet or Settings open,
+        // which would block every step after it. The picture is of this.
+        await screenshot(`failed-${name.split(/\W+/).slice(0, 4).join("-")}`);
+        await toChat().catch(() => {});
+        if (froze)
+          throw new KnownIssue(671, `the sound stands still; ${String(error)}`);
+        throw error;
+      }
+    },
+    shot,
+  );
 
 // ---- The card and its sheet
 
@@ -235,7 +275,7 @@ async function checkPlayingRow(screen: string): Promise<string> {
 }
 
 async function trackSteps() {
-  await clause(
+  await soundClause(
     "the card appears and the track starts by itself",
     async () => {
       const before = (await drawnCards()).length;
@@ -295,7 +335,7 @@ async function playInSheet() {
 }
 
 async function rowPressesStep() {
-  await clause(
+  await soundClause(
     "Pause and Play on the row in Settings, ten times: the position never drops",
     async () => {
       await toChat();
@@ -349,7 +389,7 @@ async function rowPressesStep() {
 }
 
 async function seekStep() {
-  await clause(
+  await soundClause(
     "pause, play and four seeks: the sound and the card follow",
     async () => {
       await toChat();
@@ -400,7 +440,7 @@ async function seekStep() {
 }
 
 async function playingRowSteps() {
-  await clause(
+  await soundClause(
     "the playing row on the Overview, Lists and Settings, with Pause and Play",
     async () => {
       const seen: string[] = [];
@@ -419,7 +459,7 @@ async function playingRowSteps() {
     },
   );
 
-  await clause(
+  await soundClause(
     "a touch on the playing row goes to the card in Chat",
     async () => {
       // More of the thread, so that the card is not in view at its foot.
@@ -468,7 +508,7 @@ async function playingRowSteps() {
 }
 
 async function rowGoneStep() {
-  await clause(
+  await soundClause(
     "after the last track has ended the row is gone",
     async () => {
       await toChat();

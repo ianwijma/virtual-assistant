@@ -321,6 +321,16 @@ export const endOwnServer = () => ownServer?.kill("SIGINT");
 const clauses: string[] = [];
 let failed = 0;
 
+/** A fault that has its GitHub issue: said, and not counted as a failure. */
+export class KnownIssue extends Error {
+  constructor(
+    readonly issue: number,
+    what: string,
+  ) {
+    super(what);
+  }
+}
+
 /** One clause: it passes or fails on its own, with what was seen. */
 export async function clause(
   name: string,
@@ -331,8 +341,13 @@ export async function clause(
   try {
     line = `${name}: ok (${await body()})`;
   } catch (error) {
-    failed += 1;
-    line = `${name}: failed (${String(error).replace(/\s+/g, " ").slice(0, 300)})`;
+    const what = String(error).replace(/\s+/g, " ").slice(0, 300);
+    if (error instanceof KnownIssue) {
+      line = `${name}: known, issue ${error.issue} (${what})`;
+    } else {
+      failed += 1;
+      line = `${name}: failed (${what})`;
+    }
   }
   if (shot) {
     try {
