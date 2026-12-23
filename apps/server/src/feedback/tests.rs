@@ -103,7 +103,7 @@ impl ReportAttachments for FakeAttachments {
 struct NoNotifier;
 
 impl ReportNotifier for NoNotifier {
-    fn report_filed(&self, _title: &str, _body: &str) {}
+    fn report_filed(&self, _title: &str, _body: &str, _report_key: &str) {}
 }
 
 #[derive(Default)]
