@@ -110,7 +110,11 @@ added to its address. The owner has approved them.
   windows are built apart from the package "Sounds and vibration"
   (decision 2005, issue 620).
 - **On the phone Android plays our sound with the notification,** so the
-  phone's volume and Do Not Disturb keep working.
+  phone's volume and Do Not Disturb keep working. Every new notification
+  that is not silent plays it, also while an earlier one is still in the
+  shade. For this the app is to make a group of its own, so that Android
+  16 does not mute the later one (decision 2008). That is not built yet:
+  see [issue 633](https://github.com/ianwijma/virtual-assistant/issues/633).
 - **The phone can vibrate as part of the feel.** This is off unless
   switched on. It vibrates when a notification arrives that is not
   silent, and when an assistant starts to listen.
