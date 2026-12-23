@@ -63,7 +63,8 @@ const STEPS: [Step; 5] = [
 
 /// Wipe what the marker asks for. Call before anything opens the device store.
 /// Gives the token of the last wipe, if there ever was one. On an error the
-/// marker stays and the device store must not be opened.
+/// marker stays and the device store must not be opened. A marker that cannot
+/// be read is such an error.
 pub fn finish_pending(data_dir: &Path) -> io::Result<Option<PageStorageToken>> {
     run_steps(data_dir, STEPS.len())?;
     delete_leftovers(data_dir);
@@ -72,11 +73,11 @@ pub fn finish_pending(data_dir: &Path) -> io::Result<Option<PageStorageToken>> {
 
 /// The first `count` steps of a pending wipe; all of them but in a test.
 fn run_steps(data_dir: &Path, count: usize) -> io::Result<()> {
-    let kind = match read_marker(data_dir) {
+    let kind = match read_marker(data_dir)? {
         Marker::Missing => return Ok(()),
         Marker::Damaged(reason) => {
             // It does not say what to clear, so it clears nothing.
-            eprintln!("heem: the reset marker cannot be read: {reason}");
+            eprintln!("heem: the reset marker does not parse: {reason}");
             if let Err(error) = std::fs::remove_file(marker_path(data_dir)) {
                 eprintln!("heem: could not remove the reset marker: {error}");
             }
@@ -99,7 +100,7 @@ fn make_leftovers_folder(attempt: &Attempt) -> io::Result<()> {
 }
 
 /// For a sign-out, while the old database is still there: a new one with the
-/// kept tables. A copy that fails costs the choices, not the sign-out.
+/// kept tables. A copy that fails stops the sign-out: nothing is moved.
 fn build_new_database(attempt: &Attempt) -> io::Result<()> {
     let old = attempt.data_dir.join(DATABASE);
     if attempt.kind != ResetKind::SignOut || !old.try_exists()? {
@@ -108,9 +109,11 @@ fn build_new_database(attempt: &Attempt) -> io::Result<()> {
     // One found here may be half made.
     remove_new_database(attempt.data_dir)?;
     if let Err(error) = copy_kept_tables(&old, &attempt.data_dir.join(NEW_DATABASE)) {
-        eprintln!("heem: could not keep this computer's choices: {error}");
         // Left behind, it would count as complete once the old one is gone.
         remove_new_database(attempt.data_dir)?;
+        return Err(io::Error::other(format!(
+            "could not keep this computer's choices: {error}"
+        )));
     }
     Ok(())
 }
@@ -292,6 +295,8 @@ mod tests {
     #[test]
     fn a_wipe_cut_off_after_any_step_finishes_at_the_next_start() {
         for kind in [ResetKind::Reset, ResetKind::SignOut] {
+            // At 0 only the marker is written: a crash right after a reset
+            // wrote it, before the server was asked.
             for count in 0..=STEPS.len() {
                 let dir = tempfile::tempdir().unwrap();
                 let dir = dir.path();
@@ -333,19 +338,62 @@ mod tests {
         assert_wiped(dir, ResetKind::SignOut);
     }
 
-    #[test]
-    fn a_damaged_marker_clears_nothing() {
-        let dir = tempfile::tempdir().unwrap();
-        let dir = dir.path();
-        filled(dir);
-        std::fs::write(marker_path(dir), "{\"kind\":").unwrap();
-
-        assert!(finish_pending(dir).unwrap().is_none());
-
-        assert!(!marker_path(dir).exists());
+    fn assert_untouched(dir: &Path) {
         assert_eq!(rows(dir, "kept_sign_in"), 1);
         for name in OTHER_FILES.iter().chain(&FOLDERS) {
             assert!(dir.join(name).exists(), "{name} is gone");
         }
+    }
+
+    #[test]
+    fn a_damaged_marker_clears_nothing() {
+        let damaged: [&[u8]; 2] = [b"{\"kind\":", b"{\"kind\":\"reset\",\"x\":\"\xff\"}"];
+        for marker in damaged {
+            let dir = tempfile::tempdir().unwrap();
+            let dir = dir.path();
+            filled(dir);
+            std::fs::write(marker_path(dir), marker).unwrap();
+
+            assert!(finish_pending(dir).unwrap().is_none());
+
+            assert!(!marker_path(dir).exists());
+            assert_untouched(dir);
+        }
+    }
+
+    #[test]
+    fn a_marker_that_cannot_be_read_is_an_error_and_moves_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        filled(dir);
+        // A folder cannot be read as a file, also not by root.
+        std::fs::create_dir(marker_path(dir)).unwrap();
+
+        assert!(finish_pending(dir).is_err());
+
+        assert!(marker_path(dir).is_dir());
+        assert_untouched(dir);
+    }
+
+    #[test]
+    fn a_copy_that_fails_keeps_the_source_and_the_marker() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        filled(dir);
+        DeviceStore::open(dir.join(DATABASE))
+            .unwrap()
+            .lock()
+            .unwrap()
+            .execute_batch("DROP TABLE chosen_microphones")
+            .unwrap();
+        write_marker(dir, ResetKind::SignOut).unwrap();
+
+        assert!(finish_pending(dir).is_err());
+
+        assert!(marker_path(dir).exists());
+        for name in NEW_DATABASE_FILES {
+            assert!(!dir.join(name).exists(), "{name} is still there");
+        }
+        assert_untouched(dir);
     }
 }

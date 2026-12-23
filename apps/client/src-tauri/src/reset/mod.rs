@@ -1,12 +1,19 @@
 //! Reset and sign out. The page asks with `reset_begin`, which writes a
 //! marker, and `reset_restart`. At the next start, before anything opens the
 //! device store, `finish_pending` wipes what the marker asks for.
+//!
+//! A reset writes its marker before the server is asked, so a crash after that
+//! finishes the reset. A sign-out writes it after the server's yes; a crash in
+//! between leaves the data here with a credential the server refuses, and a
+//! reset still works from there.
 
+mod lock;
 mod wipe;
 
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
@@ -16,7 +23,50 @@ use crate::stored_server;
 pub use wipe::finish_pending;
 
 /// The page the app shows, and does nothing else, when a wipe did not finish.
-pub const FAILED_PAGE: &str = "reset-failed.html";
+const FAILED_PAGE: &str = "start-failed.html";
+/// The same page, saying that another process still holds the data folder.
+const STILL_RUNNING_PAGE: &str = "start-failed.html?reason=still_running";
+/// How long a start waits for another process to let the data folder go.
+const LOCK_WAIT: Duration = Duration::from_secs(5);
+
+/// In the app's state when this process showed that page and started nothing.
+struct StartFailed;
+
+/// What has to happen before anything opens the device store: this process
+/// takes the data folder, then finishes a wipe left to do. On an error, gives
+/// the page that says so, and nothing else may start.
+pub fn before_the_store(app: &tauri::App, data_dir: &Path) -> Result<(), &'static str> {
+    let failed = |page| {
+        app.manage(StartFailed);
+        Err(page)
+    };
+    match lock::lock_data_folder(data_dir, LOCK_WAIT) {
+        Ok(lock) => {
+            app.manage(lock);
+        }
+        Err(error) => {
+            eprintln!("heem: could not lock the data folder: {error}");
+            return failed(if error.kind() == io::ErrorKind::WouldBlock {
+                STILL_RUNNING_PAGE
+            } else {
+                FAILED_PAGE
+            });
+        }
+    }
+    match finish_pending(data_dir) {
+        Ok(token) => {
+            if let Some(token) = token {
+                app.manage(token);
+            }
+            Ok(())
+        }
+        // Old data is still there.
+        Err(error) => {
+            eprintln!("heem: could not finish the reset: {error}");
+            failed(FAILED_PAGE)
+        }
+    }
+}
 
 /// The two ways a device is cleared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,10 +84,11 @@ struct PendingReset {
     kind: ResetKind,
 }
 
-/// The marker as found.
+/// The marker as found. One that cannot be read is an error, not one of these:
+/// it may still ask for a wipe.
 enum Marker {
     Missing,
-    /// It is there, but cannot be read or does not parse.
+    /// It was read and does not parse.
     Damaged(String),
     Pending(ResetKind),
 }
@@ -77,15 +128,20 @@ fn marker_path(data_dir: &Path) -> PathBuf {
     data_dir.join("pending_reset.json")
 }
 
-fn read_marker(data_dir: &Path) -> Marker {
-    match std::fs::read_to_string(marker_path(data_dir)) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Marker::Missing,
-        Err(error) => Marker::Damaged(error.to_string()),
-        Ok(text) => match serde_json::from_str::<PendingReset>(&text) {
-            Ok(pending) => Marker::Pending(pending.kind),
-            Err(error) => Marker::Damaged(error.to_string()),
-        },
-    }
+fn read_marker(data_dir: &Path) -> io::Result<Marker> {
+    let bytes = match std::fs::read(marker_path(data_dir)) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Marker::Missing),
+        read => read?,
+    };
+    let parsed = String::from_utf8(bytes)
+        .map_err(|error| error.to_string())
+        .and_then(|text| {
+            serde_json::from_str::<PendingReset>(&text).map_err(|error| error.to_string())
+        });
+    Ok(match parsed {
+        Ok(pending) => Marker::Pending(pending.kind),
+        Err(reason) => Marker::Damaged(reason),
+    })
 }
 
 /// Makes renames and deletes in the folder last over a power cut.
@@ -107,7 +163,7 @@ fn write_marker(data_dir: &Path, kind: ResetKind) -> io::Result<()> {
 /// Keep what is to be cleared, unless that may not be asked now.
 fn begin(data_dir: &Path, removal: &ServerRemoval, kind: ResetKind) -> Result<(), String> {
     let removed = removal.lock();
-    match read_marker(data_dir) {
+    match read_marker(data_dir).map_err(|error| error.to_string())? {
         // Asked again, such as after a restart that failed.
         Marker::Pending(pending) if pending == kind => Ok(()),
         Marker::Pending(_) => Err("Another reset is waiting for a restart.".to_owned()),
@@ -118,11 +174,17 @@ fn begin(data_dir: &Path, removal: &ServerRemoval, kind: ResetKind) -> Result<()
     }
 }
 
-/// Only the main window has the settings, so only it may ask.
-fn data_dir_for(window: &tauri::WebviewWindow) -> Result<PathBuf, String> {
+/// Only the main window has the settings and the failure page, so only it may
+/// ask.
+fn main_only(window: &tauri::WebviewWindow) -> Result<(), String> {
     if window.label() != "main" {
         return Err("Only the main window may reset this device.".to_owned());
     }
+    Ok(())
+}
+
+fn data_dir_for(window: &tauri::WebviewWindow) -> Result<PathBuf, String> {
+    main_only(window)?;
     window
         .app_handle()
         .path()
@@ -143,9 +205,24 @@ pub fn reset_begin(
 /// Restart the app, which then clears the device.
 #[tauri::command]
 pub fn reset_restart(window: tauri::WebviewWindow) -> Result<(), String> {
-    if !matches!(read_marker(&data_dir_for(&window)?), Marker::Pending(_)) {
+    let marker = read_marker(&data_dir_for(&window)?).map_err(|error| error.to_string())?;
+    if !matches!(marker, Marker::Pending(_)) {
         return Err("No reset was begun.".to_owned());
     }
+    restart(&window)
+}
+
+/// The failure page's "Try again": restart the app, which tries the start anew.
+#[tauri::command]
+pub fn start_again(window: tauri::WebviewWindow) -> Result<(), String> {
+    main_only(&window)?;
+    if window.try_state::<StartFailed>().is_none() {
+        return Err("Heem did not fail to start.".to_owned());
+    }
+    restart(&window)
+}
+
+fn restart(window: &tauri::WebviewWindow) -> Result<(), String> {
     #[cfg(desktop)]
     {
         // Not `restart()`: on the main thread it skips the exit events, and
@@ -154,7 +231,10 @@ pub fn reset_restart(window: tauri::WebviewWindow) -> Result<(), String> {
         Ok(())
     }
     #[cfg(not(desktop))]
-    Err("This device cannot restart the app yet. Close it and open it again.".to_owned())
+    {
+        let _ = window;
+        Err("This device cannot restart the app yet. Close it and open it again.".to_owned())
+    }
 }
 
 #[cfg(test)]
@@ -178,7 +258,7 @@ mod tests {
         assert!(begin(dir, &removal, ResetKind::Reset).is_err());
         assert!(matches!(
             read_marker(dir),
-            Marker::Pending(ResetKind::SignOut)
+            Ok(Marker::Pending(ResetKind::SignOut))
         ));
     }
 }
