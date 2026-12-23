@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -188,10 +189,34 @@ function seedReport(dataDir: string) {
   }
 }
 
+/**
+ * Makes a copy of the server's database as an update does: the same folder,
+ * file name and kind of copy (apps/server/src/update/copies.rs).
+ */
+function seedCopy(dataDir: string, version: string, madeAt: Date) {
+  const folder = join(dataDir, "database-copies");
+  mkdirSync(folder, { recursive: true });
+  const stamp = madeAt.toISOString().replace(/[-:]|\.\d{3}/g, "");
+  const database = new DatabaseSync(join(dataDir, "heem.db"));
+  try {
+    database
+      .prepare("VACUUM INTO ?")
+      .run(join(folder, `heem-${version}-${stamp}.db`));
+  } finally {
+    database.close();
+  }
+}
+
 async function shot(page: Page, name: string) {
   if (!SHOTS) return;
   await mkdir(SHOTS, { recursive: true });
-  await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
+  // A list of choices that is still closing would be in the picture.
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await page.screenshot({
+    path: join(SHOTS, `${name}.png`),
+    fullPage: true,
+    animations: "disabled",
+  });
 }
 
 /** A screenshot at the width of a phone, then back to the desktop width. */
@@ -285,6 +310,56 @@ test("the features pages show and save on a real server", async ({
     await expect(page.getByText("Wake word")).toHaveCount(0);
     await expect(page.getByText("lamp: off failed")).toHaveCount(0);
     await shot(page, "feedback-trimmed");
+
+    // Backups: two copies of one day, a changed period saved with the save
+    // bar, and one copy removed.
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    yesterday.setHours(8, 0, 0, 0);
+    seedCopy(server.dataDir, "0.0.1-rc.1", yesterday);
+    yesterday.setHours(14, 30);
+    seedCopy(server.dataDir, "0.0.1-rc.2", yesterday);
+    await openPage(page, "Backups");
+    await expect(page.getByText(/08:00, version 0\.0\.1-rc\.1/)).toBeVisible();
+    await expect(page.getByText(/14:30, version 0\.0\.1-rc\.2/)).toBeVisible();
+    await expect(page.getByText("0 MB", { exact: true })).toHaveCount(0);
+    await shot(page, "backups");
+    const period = page.getByRole("combobox", {
+      name: "Remove copies on their own",
+    });
+    await expect(period).toContainText("After 90 days");
+    const choosePeriod = async (label: string) => {
+      await period.click();
+      await page.getByRole("option", { name: label }).click();
+    };
+    await choosePeriod("After 180 days");
+    await expect(page.getByRole("button", { name: "Save" })).toBeVisible();
+    await shot(page, "backups-changed");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
+    await page.reload();
+    await expect(period).toContainText("After 180 days");
+    await phoneShot(page, "backups", "Removing old copies", () =>
+      choosePeriod("Off"),
+    );
+    const removeOlder = page.getByRole("button", {
+      name: /^Remove the copy of .* 08:00/,
+    });
+    await removeOlder.click();
+    await page.getByLabel(/to confirm/).fill("Remove");
+    await expect(removeOlder).toBeEnabled();
+    await shot(page, "backups-confirm");
+    if (SHOTS) {
+      await page.setViewportSize({ width: 375, height: 800 });
+      await removeOlder.scrollIntoViewIfNeeded();
+      await shot(page, "backups-confirm-375");
+      await page.setViewportSize({ width: 1280, height: 800 });
+    }
+    await removeOlder.click();
+    await expect(page.getByText(/08:00, version/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
+    await page.reload();
+    await expect(page.getByText(/14:30, version 0\.0\.1-rc\.2/)).toBeVisible();
+    await expect(page.getByText(/08:00, version/)).toHaveCount(0);
 
     // Timers: the timer and the alarm come from the server.
     await openPage(page, "Timers");

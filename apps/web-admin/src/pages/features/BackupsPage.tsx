@@ -9,6 +9,7 @@ import {
   SettingsGroup,
   SettingsLine,
 } from "@heem/ui";
+import { formatSize } from "../../models/ModelRows";
 import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
 import type { BackupCopies, FeaturesInterface } from "./features";
 import { useDraft } from "./useDraft";
@@ -48,7 +49,7 @@ export function BackupsView({
               <Row
                 key={copy.copyKey}
                 title={`${copy.madeOn}, version ${copy.version}`}
-                end={<RowValue>{`${copy.sizeMegabytes} MB`}</RowValue>}
+                end={<RowValue>{formatSize(copy.sizeBytes)}</RowValue>}
               />
             ))}
           </List>
@@ -80,7 +81,7 @@ export function BackupsView({
             id: `${REMOVE_PREFIX}${copy.copyKey}`,
             icon: <Icon icon={Trash} />,
             title: `Remove the copy of ${copy.madeOn}`,
-            summary: `Removes the ${copy.sizeMegabytes} MB copy made before version ${copy.version}.`,
+            summary: `Removes the ${formatSize(copy.sizeBytes)} copy of version ${copy.version}.`,
             consequence: `The copy of ${copy.madeOn} is removed at once. You cannot go back to it.`,
             word: "Remove",
           }))}
