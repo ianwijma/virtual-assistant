@@ -197,7 +197,7 @@ function App({
 }: {
   bridge: Bridge;
   cards: ReturnType<typeof playerCard>[];
-  /** Another screen is open: Chat is gone and the playing row can show. */
+  /** Another screen is open: Chat is gone. */
   closed?: boolean;
   covered?: boolean;
   onShowCard?: () => void;
@@ -206,7 +206,7 @@ function App({
   const musicPlayer = useMusicPlayer(playback);
   return (
     <ReducedMotionProvider reduced>
-      {musicPlayer && closed ? (
+      {musicPlayer ? (
         <PlayingRow
           playback={playback}
           player={musicPlayer}
@@ -405,6 +405,57 @@ test("the row outside Chat shows from the first sound to the end of the last tra
   audio.position = 200;
   audio.ended = true;
   audio.tell("ended");
+  expect(playingRow()).toBeNull();
+});
+
+test("the row stays in Chat when the player's card is gone from it", async () => {
+  const { show } = await open([playerCard("a", [track("one")])]);
+  audio.starts();
+  // Its own card is there.
+  expect(playingRow()).toBeNull();
+  // The device got another assistant, with a thread of its own.
+  await show({ cards: [] });
+  expect(playingRow()?.textContent).toContain("one");
+  await act(async () => button("Pause").click());
+  expect(audio.paused).toBe(true);
+  await show({});
+  expect(playingRow()).toBeNull();
+});
+
+test("a paused row leaves after 10 minutes by the clock, and playing brings it back", async () => {
+  vi.useFakeTimers();
+  const { show } = await open([playerCard("a", [track("one")])]);
+  audio.starts();
+  audio.at(42);
+  await show({ closed: true });
+  const minutes = (count: number) =>
+    act(() => vi.advanceTimersByTime(count * 60_000));
+  await act(async () => button("Pause").click());
+  minutes(9);
+  // Playing again ends the wait, and the next pause has its own.
+  await act(async () => button("Play").click());
+  audio.tell("playing");
+  minutes(9);
+  await act(async () => button("Pause").click());
+  minutes(9);
+  expect(playingRow()).not.toBeNull();
+  minutes(1);
+  expect(playingRow()).toBeNull();
+
+  await show({});
+  expect(screen.getByText("Paused, 2:38 left")).toBeTruthy();
+  await act(async () => button("Play").click());
+  audio.tell("playing");
+  expect(audio.position).toBe(42);
+  await show({ closed: true });
+  expect(playingRow()).not.toBeNull();
+
+  // The computer slept: the clock went on and the timers did not.
+  await act(async () => button("Pause").click());
+  vi.setSystemTime(Date.now() + 10 * 60_000);
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
   expect(playingRow()).toBeNull();
 });
 

@@ -56,13 +56,13 @@ export type MediaPlayback = {
   stateOf: (playerId: string) => PlayerState | undefined;
   /**
    * The player whose music plays, or is paused so that it can go on. Nothing
-   * before it is first heard, after its last track, for YouTube, and when it
-   * was closed.
+   * before it is first heard, after its last track, for YouTube, when it was
+   * closed, and when it has been paused for a while.
    */
   musicPlayer: () => MediaPlayerCard | undefined;
   /** Closes a player: it stops, and keeps its place. */
   close: (playerId: string) => void;
-  /** Asks the player's card to come into view, once it is drawn. */
+  /** Asks the player's card to come into view, if it is drawn soon. */
   showCard: (playerId: string | undefined) => void;
   /** The player whose card is asked for. The card answers with nothing. */
   cardToShow: () => string | undefined;
@@ -81,6 +81,8 @@ export type MediaPlayback = {
    * to say that it is gone, which stops YouTube.
    */
   onScreen: (playerId: string) => () => void;
+  /** Whether a card with this player is on the screen now. */
+  isDrawn: (playerId: string) => boolean;
   /** Stops YouTube's player and takes its frame away. */
   closeYoutube: (playerId: string) => void;
   /** Something YouTube's own frame said. The card has checked who said it. */

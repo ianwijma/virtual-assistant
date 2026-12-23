@@ -29,6 +29,12 @@ const youtubeWaitMs = 15_000;
 const cutOffSeconds = 5;
 /** After playing this long, a new token may be asked for again. */
 const settledSeconds = 5;
+/** How long Chat may take to draw the card the playing row asks for. */
+const showWaitMs = 1000;
+/** How long the playing row stays after a pause (decision 2059). */
+const pausedRowMs = 10 * 60_000;
+/** How often the clock is looked at: a sleeping computer holds a timer back. */
+const clockCheckMs = 30_000;
 /** `MediaError.MEDIA_ERR_DECODE`. */
 const decodeError = 3;
 
@@ -50,6 +56,8 @@ type Running = {
   streamLost: boolean;
   /** Where it went on after the last new token. Nothing: none was asked. */
   renewedAt?: number;
+  /** When it was paused, by the clock. Nothing: it plays, or is about to. */
+  pausedAt?: number;
   youtubeTimer?: ReturnType<typeof setTimeout>;
 };
 
@@ -69,19 +77,47 @@ export function createPlayback({
   const listeners = new Set<() => void>();
   let running: Running | undefined;
   let cardToShow: string | undefined;
+  let showTimer: ReturnType<typeof setTimeout> | undefined;
   let volume = 1;
   // Counts the loads, so an answer to an earlier one is ignored.
   let loads = 0;
   let audio: HTMLAudioElement | undefined;
 
+  const runs = (playerId: string) => running?.player.playerId === playerId;
+
+  let rowTimer: ReturnType<typeof setTimeout> | undefined;
+  /** How long the row of the paused player still stays. Nothing: it plays. */
+  const rowTimeLeft = () =>
+    running?.pausedAt === undefined
+      ? undefined
+      : running.pausedAt + pausedRowMs - Date.now();
+
+  /** Tells the row when its time after a pause is over. */
+  const watchPause = () => {
+    clearTimeout(rowTimer);
+    document.removeEventListener("visibilitychange", watchPause);
+    const left = rowTimeLeft();
+    if (left === undefined) return;
+    if (left > 0) {
+      rowTimer = setTimeout(watchPause, Math.min(left, clockCheckMs));
+      document.addEventListener("visibilitychange", watchPause);
+      return;
+    }
+    for (const listener of listeners) listener();
+  };
+
   const change = (playerId: string, changed: Partial<PlayerState>) => {
     const state = states.get(playerId);
     if (!state) return;
     states.set(playerId, { ...state, ...changed });
+    // Looking for another place is not playing: the pause goes on.
+    if (running && runs(playerId)) {
+      if (changed.status === "playing") running.pausedAt = undefined;
+      if (changed.status === "paused") running.pausedAt ??= Date.now();
+    }
+    if (changed.status) watchPause();
     for (const listener of listeners) listener();
   };
-
-  const runs = (playerId: string) => running?.player.playerId === playerId;
 
   /** The player whose sound the element has, for the element's events. */
   const sounding = () => (running?.hasSound ? running : undefined);
@@ -384,6 +420,7 @@ export function createPlayback({
     stateOf: (playerId) => states.get(playerId),
     musicPlayer: () => {
       if (!running?.wasHeard) return undefined;
+      if ((rowTimeLeft() ?? 1) <= 0) return undefined;
       const state = states.get(running.player.playerId);
       return state && !state.isYoutube && state.status !== "unplayable"
         ? running.player
@@ -393,10 +430,18 @@ export function createPlayback({
       if (runs(playerId)) letGo();
     },
     showCard: (playerId) => {
+      clearTimeout(showTimer);
       cardToShow = playerId;
+      if (playerId !== undefined) {
+        // A card that is gone does not answer, and is not asked for later.
+        showTimer = setTimeout(() => {
+          cardToShow = undefined;
+        }, showWaitMs);
+      }
       for (const listener of listeners) listener();
     },
     cardToShow: () => cardToShow,
+    isDrawn: (playerId) => onScreen.has(playerId),
     volume: () => volume,
     setVolume: (next) => {
       volume = Math.min(1, Math.max(0, next));
@@ -430,6 +475,7 @@ export function createPlayback({
     },
     onScreen: (playerId) => {
       onScreen.set(playerId, (onScreen.get(playerId) ?? 0) + 1);
+      for (const listener of listeners) listener();
       return () => {
         const left = (onScreen.get(playerId) ?? 1) - 1;
         if (left > 0) {
@@ -438,6 +484,7 @@ export function createPlayback({
         }
         onScreen.delete(playerId);
         closeYoutube(playerId);
+        for (const listener of listeners) listener();
       };
     },
     closeYoutube,
