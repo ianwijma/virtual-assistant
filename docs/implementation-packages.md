@@ -2134,9 +2134,10 @@ Design: [desktop](design/technical/clients/desktop.md), [summoning](design/techn
 
 A building thread (decisions 1622, 1625 and 1626). A front-end package: the server already keeps `accent_name` for the household and a device (decision 1250).
 
-- The household's Accent page in the admin panel, with the accent picker and the preview on all four devices.
-- An Accent page in the settings of the desktop app and the phone app, for that device, with the preview of that device only and "Follow the household".
-- The same Accent page in the settings of the household tablet, for an admin only (decision 1626).
+- The household's page "Appearance" in the admin panel (decision 2103), with the accent picker and the preview on all four devices.
+- An Accent page in the settings of the desktop app and the phone app, for that device, with the preview of that device only and "Follow the household". A device's own accent wins over the signed-in person's (decision 2101).
+- The same Accent page in the settings of the household tablet, for an admin only (decision 1626), saved with an emailed admin code (decision 2100). It waits for the code check on the server (issue #531) and comes in a later pull request.
+- Pairs and "Make your own" for the household and a device (decision 2102), in later pull requests, once the owner has approved how the server stores them.
 - Saved with the save bar, through the settings the server has. Where a write is missing, it is added first in a small backend pull request in the settings module.
 
 Owns: `apps/web-admin/src/pages/household`, `packages/screens/src/accent`.

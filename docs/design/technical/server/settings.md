@@ -22,9 +22,12 @@ A setting is kept at one or more of three scopes:
 - **Guests allowed is an exception.** Guests are refused where either
   the household or the device does not allow them. See
   [identity and sharing](identity-and-sharing.md).
-- **The main action of a notification is the other exception.** A value
+- **The main action of a notification is another exception.** A value
   set for a device wins over the person's on that device. See
   [notifications and routing](notifications-and-routing.md).
+- **The accent is an exception too.** A device's own accent wins over the
+  signed-in person's, and the person's over the household's (decision
+  2101). See [colour](../../visual/colour.md#the-accent).
 - **Most settings have one scope only.** The table below says which.
 - **A person's value applies where that person is the one using the
   device.** On a personal device that is always. On a household device
@@ -115,7 +118,7 @@ stored, at which scope and what it starts as.
 
 | Setting | Scope | Starts as | Notes |
 |---|---|---|---|
-| Accent | Household, device, person | Tide, for a new household | One of the seven built in, or a person's own: a pair of colours, each stored as a light and a dark colour. A warning for a colour that is hard to read does not stop it. See [colour](../../visual/colour.md) |
+| Accent | Household, device, person | Tide, for a new household | One of the seven built in, or an own accent: a pair of colours, each stored as a light and a dark colour. The household and a device may have an own accent too (decision 2102); until its storage is approved and built, the server takes only a built-in name there. A warning for a colour that is hard to read does not stop it. See [colour](../../visual/colour.md) |
 | Light and dark | Device | Phone and desktop: follow the device. Household tablet: the light in the room, or the time of day where it cannot measure light | Follow the device, always light, always dark, by the time of day, or by the light in the room |
 | How dark a tablet gets, and its hours | Device | | Holds which of the two night screens is used and the hours. See [household tablet](../clients/household-tablet.md) |
 | Density | Device | Compact on the desktop and the admin panel, roomy on a phone and a tablet | Changed on the device or in the admin panel. On a household tablet it is changed in the admin panel only, as it is not a comfort setting |
@@ -305,7 +308,8 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | A personal device | The person it belongs to, and an admin. See [identity and sharing](identity-and-sharing.md) |
 | A household device: its comfort settings (`volume`, `brightness`, `chat_text_size`, `night_screen`) | Anyone at the tablet |
 | A household device: the lists on its glance bars (`glance_bar_lists`) | An admin, and any recognised household member, by voice or in the tablet's settings |
-| A household device: everything else | An admin, in the admin panel only. The tablet's own settings hold the comfort settings and the choice of glance bar lists, and nothing else. See [household tablet](../clients/household-tablet.md) |
+| A household device: its accent | An admin, in the tablet's own settings, with an emailed admin code that the server checks (decisions 1626 and 2100) |
+| A household device: everything else | An admin, in the admin panel only. The tablet's own settings hold the comfort settings, the choice of glance bar lists, the accent and the [reset](#reset), and nothing else. See [household tablet](../clients/household-tablet.md) |
 
 - **A tablet's comfort settings are** volume, brightness, the size of
   the chat's text, and how dark it gets: the keys `volume`, `brightness`,
