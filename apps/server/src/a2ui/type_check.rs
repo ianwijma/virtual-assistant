@@ -12,10 +12,24 @@ use serde_json::{Map, Value};
 use super::address_check;
 use super::catalogue::Catalogues;
 
-/// How many components a card may draw, every reuse and every entry of a list
-/// counted. A list of a hundred rows of a dozen components each, far more than
-/// a card in a chat holds, is 1200.
-const DRAWN_LIMIT: u64 = 2000;
+/// How much a card may draw: each component and each value inside its lists and
+/// objects (options, tabs), every reuse and every entry of a list counted. A
+/// list of a hundred rows of a dozen components with a few values each, far
+/// more than a card in a chat holds, stays below it.
+const DRAWN_LIMIT: u64 = 10_000;
+
+/// A component's own count: itself and what its lists and objects hold.
+fn weight(component: &Value) -> u64 {
+    fn held(value: &Value) -> u64 {
+        match value {
+            Value::Array(list) => list.iter().map(|entry| 1 + held(entry)).sum(),
+            Value::Object(map) => map.values().map(|entry| 1 + held(entry)).sum(),
+            _ => 0,
+        }
+    }
+    let properties = component.as_object().into_iter().flatten();
+    1 + properties.map(|(_, value)| held(value)).sum::<u64>()
+}
 
 /// Every keyword the checker understands, those that only annotate included. A
 /// test fails when a catalogue file holds another.
@@ -96,6 +110,7 @@ pub(super) fn check_components(
         checked: CheckedComponents::default(),
         drawn: HashMap::new(),
         drawn_lists: HashMap::new(),
+        read: 0,
         open: HashSet::new(),
     };
     address_check::check_data(data_model, &mut walk.checked)?;
@@ -123,6 +138,8 @@ struct Walk<'a> {
     drawn: HashMap<Drawing<'a>, u64>,
     /// How many a template draws over a whole list.
     drawn_lists: HashMap<Drawing<'a>, u64>,
+    /// What was read so far: the work the server itself does.
+    read: u64,
     /// The components being drawn, to stop at one that holds itself.
     open: HashSet<&'a str>,
 }
@@ -137,8 +154,11 @@ impl<'a> Walk<'a> {
         if let Some(count) = self.drawn.get(&drawing) {
             return Ok(*count);
         }
-        // Every component read is drawn, so this many reads are too many.
-        if self.drawn.len() as u64 >= DRAWN_LIMIT {
+        // Everything read is drawn, so reading this much is too much. Stopped
+        // before the component is checked, which bounds the server's own work.
+        let own = weight(component);
+        self.read = self.read.saturating_add(own);
+        if self.read > DRAWN_LIMIT {
             return Err(too_many_drawn());
         }
         if !self.open.insert(id) {
@@ -154,7 +174,7 @@ impl<'a> Walk<'a> {
         if let Some(name) = component["action"]["event"]["name"].as_str() {
             self.checked.action_names.insert(name.to_string());
         }
-        let mut count = 1u64;
+        let mut count = own;
         for (child, template) in children {
             let below = match template {
                 None => self.draw(&child, entry)?,
@@ -210,7 +230,7 @@ impl<'a> Walk<'a> {
 }
 
 fn too_many_drawn() -> String {
-    format!("The card draws too many components: {DRAWN_LIMIT} at most. Show less.")
+    format!("The card draws too many components and values: {DRAWN_LIMIT} at most. Show less.")
 }
 
 fn check_component(

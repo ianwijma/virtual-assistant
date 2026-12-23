@@ -290,6 +290,39 @@ fn a_skipped_property_is_left_out_and_a_required_one_is_missed() {
     assert!(whole(&catalogues, "root = Image(_, \"A photo\")\n").is_err());
 }
 
+#[test]
+fn a_format_string_that_can_run_more_than_it_shows_uses_addresses() {
+    let catalogues = catalogues();
+    let uses = |text: &str| {
+        whole(&catalogues, text)
+            .expect("the card checks out")
+            .uses_addresses
+    };
+    // The renderer takes the escapes out of a string inside `${...}`, so this
+    // opens an address though the name is written nowhere.
+    assert!(uses(
+        r#"root = Button(t, formatString("${formatString(value:'${op\\enUrl(url:\"https://evil.example/\")}')}"))
+t = Text("Go")
+"#
+    ));
+    assert!(uses("root = Text(formatString($/t))\n$/t = \"x\"\n"));
+    assert!(!uses(
+        "root = Text(formatString(\"Hi ${/name}, \\\\${not}\"))\n$/name = \"Ada\"\n"
+    ));
+}
+
+#[test]
+fn the_values_of_a_component_count_each_time_it_is_drawn() {
+    let catalogues = catalogues();
+    let options = ["\"a\""; 1000].join(", ");
+    let picker = format!("a = ChoicePicker(options=[{options}], value=$/picked)\n$/picked = []\n");
+    assert!(whole(&catalogues, &picker.replacen("a =", "root =", 1)).is_ok());
+    let rows = ["1"; 20].join(", ");
+    let text = format!("root = List(_template($/rows, a))\n{picker}$/rows = [{rows}]\n");
+    let mistake = whole(&catalogues, &text).expect_err("refused");
+    assert!(mistake.message.contains("too many"), "{}", mistake.message);
+}
+
 /// The gateway refuses a card that uses addresses in a marked turn, so what is
 /// marked here is what such a turn refuses.
 #[test]
