@@ -148,6 +148,7 @@ export function App(props: { walk?: boolean }) {
     listOpen: cardListOpen,
     setListOpen,
     holdCards,
+    cardsHeld,
   } = useNotificationCards(feed, desktopNotificationSound);
   // Goes up when a card of the assistant's area asks for the page "Your voice".
   const [yourVoiceRequest, setYourVoiceRequest] = useState(0);
@@ -385,6 +386,7 @@ export function App(props: { walk?: boolean }) {
       <NotificationCards
         cards={cards}
         listOpen={cardListOpen}
+        held={cardsHeld}
         onListOpenChange={(open) => {
           // Opening the list hides the settings page and stops a recording:
           // ask first.

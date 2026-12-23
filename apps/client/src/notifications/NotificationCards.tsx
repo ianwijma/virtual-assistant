@@ -12,6 +12,11 @@ export type NotificationCardsProps = {
   listOpen?: boolean;
   /** Called when the stack asks to open or close. */
   onListOpenChange?: (open: boolean) => void;
+  /**
+   * A question waits for an answer. The cards stay in view, but touches go
+   * through them: in a short window they can lie over its buttons.
+   */
+  held?: boolean;
 };
 
 /**
@@ -25,11 +30,13 @@ export function NotificationCards({
   cards,
   listOpen,
   onListOpenChange,
+  held,
 }: NotificationCardsProps) {
   const now = Date.now();
   return (
     <div
       data-notification-cards=""
+      inert={held}
       className="pointer-events-none fixed top-4 right-4 bottom-4 z-[200] flex flex-col items-end"
     >
       <NotificationStack

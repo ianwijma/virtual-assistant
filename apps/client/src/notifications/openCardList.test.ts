@@ -49,11 +49,15 @@ test("keep recording leaves the list closed and lets the cards go", () => {
   expect(shelf.cards()).toHaveLength(0);
 });
 
-test("an ignored request holds nothing", () => {
+test("an ignored request holds nothing, and leaves a waiting one alone", () => {
   const shelf = createCardShelf();
-  shelf.add(sampleReminder);
   openCardList(shelf, () => false);
-  vi.advanceTimersByTime(CARD_STAY_MS);
-  expect(shelf.cards()).toHaveLength(0);
-  expect(shelf.listOpen()).toBe(false);
+  expect(shelf.cardsHeld()).toBe(false);
+
+  const first = asked();
+  openCardList(first.shelf, () => false);
+  expect(first.shelf.cardsHeld()).toBe(true);
+  first.stop();
+  expect(first.shelf.cardsHeld()).toBe(false);
+  expect(first.shelf.listOpen()).toBe(true);
 });

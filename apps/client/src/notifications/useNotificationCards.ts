@@ -20,6 +20,8 @@ export type NotificationCards = {
   setListOpen(open: boolean): void;
   /** Keep every card while a question before opening the list waits. */
   holdCards(held: boolean): void;
+  /** Whether that question waits. */
+  cardsHeld: boolean;
   /** Remove a card now, such as one that needs an answer. */
   dismiss(id: NotificationId): void;
 };
@@ -78,6 +80,7 @@ export function useNotificationCards(
 
   const cards = useSyncExternalStore(shelf.subscribe, shelf.cards);
   const listOpen = useSyncExternalStore(shelf.subscribe, shelf.listOpen);
+  const cardsHeld = useSyncExternalStore(shelf.subscribe, shelf.cardsHeld);
   const kept = useSyncExternalStore(history.subscribe, history.all);
   return {
     cards,
@@ -85,6 +88,7 @@ export function useNotificationCards(
     listOpen,
     setListOpen: shelf.setListOpen,
     holdCards: shelf.holdCards,
+    cardsHeld,
     dismiss: shelf.dismiss,
   };
 }

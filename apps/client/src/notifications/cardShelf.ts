@@ -28,6 +28,8 @@ export type CardShelf = {
    * gets a fresh CARD_STAY_MS, unless the list is open.
    */
   holdCards(held: boolean): void;
+  /** Whether the cards are held. */
+  cardsHeld(): boolean;
   /** The cards shown, the newest first. A new array on every change. */
   cards(): readonly Notification[];
   subscribe(listener: () => void): () => void;
@@ -113,7 +115,9 @@ export function createCardShelf(): CardShelf {
       if (held === isHeld) return;
       isHeld = held;
       restart();
+      changed();
     },
+    cardsHeld: () => isHeld,
     cards: () => shown,
     subscribe(listener) {
       listeners.add(listener);
