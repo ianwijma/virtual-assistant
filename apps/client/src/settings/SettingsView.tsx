@@ -26,6 +26,7 @@ import {
 } from "@heem/ui";
 import {
   lazy,
+  type ReactNode,
   type Ref,
   Suspense,
   useCallback,
@@ -119,6 +120,8 @@ export type SettingsViewProps = {
   showVibration?: boolean;
   /** Leave out settings for a desktop only (the phone has no launcher). */
   hideDesktopOnly?: boolean;
+  /** The small row of what plays, under the page and in a place of its own. */
+  playingRow?: ReactNode;
 };
 
 /**
@@ -169,6 +172,7 @@ function describeValue(definition: SettingDefinition, value: SettingValue) {
  */
 export function SettingsView({
   store,
+  playingRow,
   leaveGate,
   onUnsavedChanges,
   initialDraft,
@@ -429,146 +433,170 @@ export function SettingsView({
     );
   };
 
+  const playingDock = playingRow ? (
+    <div className="flex-none pt-2 pr-[calc(var(--s-3)+var(--safe-right,0px))] pb-[calc(var(--s-3)+var(--safe-bottom,0px))] pl-[calc(var(--s-3)+var(--safe-left,0px))]">
+      {playingRow}
+    </div>
+  ) : null;
+
   if (settings.loading) return null;
   if (settings.loadError)
     return (
-      <div className="flex h-dvh w-full flex-col">
+      <div className="flex h-dvh w-full flex-col justify-between">
         <Banner kind="error">The settings could not be loaded.</Banner>
+        {playingDock}
       </div>
     );
 
   return (
-    <div className="relative box-border flex h-dvh min-h-[0] w-full flex-col md:flex-row pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[var(--safe-bottom,0px)] pl-[var(--safe-left,0px)]">
-      {/* First column: the groups, with the search. */}
-      <nav
-        aria-label="Settings groups"
-        className={`flex w-full flex-none flex-col gap-3 border-line border-b border-solid p-4 md:w-(--side-w) md:border-r md:border-b-0 ${sideWidth}`}
+    <div className="relative flex h-dvh min-h-[0] w-full flex-col">
+      <div
+        className={`relative box-border flex min-h-[0] w-full flex-1 flex-col md:flex-row pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[var(--safe-bottom,0px)] pl-[var(--safe-left,0px)] ${
+          // The row below is then what keeps clear of the system bar.
+          playingRow ? "[--safe-bottom:0px]" : ""
+        }`}
       >
-        <Search
-          aria-label="Search settings"
-          placeholder="Search settings"
-          value={search}
-          onValueChange={(next) =>
-            next.trim()
-              ? leaveYourVoice(() => setSearch(next))
-              : setSearch(next)
-          }
-        />
-        <List>
-          {visibleGroups.map((group) => (
-            <button
-              key={group.group_id}
-              type="button"
-              aria-current={
-                !search.trim() && group.group_id === chosenGroupId
-                  ? "true"
-                  : undefined
-              }
-              onClick={() =>
-                leaveYourVoice(() => {
-                  setSearch("");
-                  setChosenGroupId(group.group_id);
-                })
-              }
-              className={`type-body flex min-h-row w-full cursor-pointer items-center rounded-md border-0 px-pad text-left text-text ${
-                !search.trim() && group.group_id === chosenGroupId
-                  ? "bg-accent/15"
-                  : "bg-transparent"
-              }`}
-            >
-              {group.label}
-            </button>
-          ))}
-        </List>
-        {visibleGroups.length === 0 ? (
-          <p className="m-[0] type-label text-text-2">
-            <Icon icon={MagnifyingGlass} small /> No setting matches.
-          </p>
-        ) : null}
-      </nav>
-      {voiceShown ? (
-        <>
-          {/* Second column: the Voice group's pages, one chosen. On the phone it is the whole list. */}
-          <div className="flex w-full flex-none flex-col gap-3 p-4 md:w-[270px] md:border-line md:border-r md:border-solid">
-            <span className="type-heading text-text">Voice</span>
-            <List kind="inset">
-              {hideListening ? null : (
-                <Row
-                  title="Listening"
-                  selected={voicePage === "listening"}
-                  onClick={() =>
-                    leaveYourVoice(() => setChosenVoicePage("listening"))
-                  }
-                  end={
-                    <RowValue>
-                      {listening.shown?.alwaysListeningOn ? "On" : "Off"}
-                    </RowValue>
-                  }
-                />
-              )}
-              {yourVoice ? (
-                <Row
-                  title="Your voice"
-                  selected={voicePage === "your_voice"}
-                  onClick={() => setChosenVoicePage("your_voice")}
-                  end={
-                    yourVoiceValue(yourVoiceKind) ? (
-                      <RowValue>{yourVoiceValue(yourVoiceKind)}</RowValue>
-                    ) : undefined
-                  }
-                />
-              ) : null}
-            </List>
-          </div>
-          {/* Third column: the page. */}
-          {!hideListening && voicePage === "listening" ? (
-            <div className="relative flex min-w-[0] flex-1 flex-col">
-              <ListeningPage listening={listening} />
-              <SaveDock className={saveDockClear}>
-                <SaveBar
-                  changeCount={listening.changeCount}
-                  saving={listening.saving}
-                  onSave={() => void listening.save()}
-                  onDiscard={listening.discard}
-                />
-              </SaveDock>
-            </div>
+        {/* First column: the groups, with the search. */}
+        <nav
+          aria-label="Settings groups"
+          className={`flex w-full flex-none flex-col gap-3 border-line border-b border-solid p-4 md:w-(--side-w) md:border-r md:border-b-0 ${sideWidth}`}
+        >
+          <Search
+            aria-label="Search settings"
+            placeholder="Search settings"
+            value={search}
+            onValueChange={(next) =>
+              next.trim()
+                ? leaveYourVoice(() => setSearch(next))
+                : setSearch(next)
+            }
+          />
+          <List>
+            {visibleGroups.map((group) => (
+              <button
+                key={group.group_id}
+                type="button"
+                aria-current={
+                  !search.trim() && group.group_id === chosenGroupId
+                    ? "true"
+                    : undefined
+                }
+                onClick={() =>
+                  leaveYourVoice(() => {
+                    setSearch("");
+                    setChosenGroupId(group.group_id);
+                  })
+                }
+                className={`type-body flex min-h-row w-full cursor-pointer items-center rounded-md border-0 px-pad text-left text-text ${
+                  !search.trim() && group.group_id === chosenGroupId
+                    ? "bg-accent/15"
+                    : "bg-transparent"
+                }`}
+              >
+                {group.label}
+              </button>
+            ))}
+          </List>
+          {visibleGroups.length === 0 ? (
+            <p className="m-[0] type-label text-text-2">
+              <Icon icon={MagnifyingGlass} small /> No setting matches.
+            </p>
           ) : null}
-          {/* The page "Your voice" stays mounted while the group shows, so the
+        </nav>
+        {voiceShown ? (
+          <>
+            {/* Second column: the Voice group's pages, one chosen. On the phone it is the whole list. */}
+            <div className="flex w-full flex-none flex-col gap-3 p-4 md:w-[270px] md:border-line md:border-r md:border-solid">
+              <span className="type-heading text-text">Voice</span>
+              <List kind="inset">
+                {hideListening ? null : (
+                  <Row
+                    title="Listening"
+                    selected={voicePage === "listening"}
+                    onClick={() =>
+                      leaveYourVoice(() => setChosenVoicePage("listening"))
+                    }
+                    end={
+                      <RowValue>
+                        {listening.shown?.alwaysListeningOn ? "On" : "Off"}
+                      </RowValue>
+                    }
+                  />
+                )}
+                {yourVoice ? (
+                  <Row
+                    title="Your voice"
+                    selected={voicePage === "your_voice"}
+                    onClick={() => setChosenVoicePage("your_voice")}
+                    end={
+                      yourVoiceValue(yourVoiceKind) ? (
+                        <RowValue>{yourVoiceValue(yourVoiceKind)}</RowValue>
+                      ) : undefined
+                    }
+                  />
+                ) : null}
+              </List>
+            </div>
+            {/* Third column: the page. */}
+            {!hideListening && voicePage === "listening" ? (
+              <div className="relative flex min-w-[0] flex-1 flex-col">
+                <ListeningPage listening={listening} />
+                <SaveDock className={saveDockClear}>
+                  <SaveBar
+                    changeCount={listening.changeCount}
+                    saving={listening.saving}
+                    onSave={() => void listening.save()}
+                    onDiscard={listening.discard}
+                  />
+                </SaveDock>
+              </div>
+            ) : null}
+            {/* The page "Your voice" stays mounted while the group shows, so the
               list keeps its value. On the phone it opens over the list, with
               the back link "Voice". */}
-          {yourVoice ? (
-            <div
-              className={
-                voicePage !== "your_voice"
-                  ? "hidden"
-                  : yourVoiceOnPhone
-                    ? "absolute inset-[0px] z-10 flex flex-col bg-bg"
-                    : "relative flex min-w-[0] flex-1 flex-col"
-              }
-            >
-              {yourVoiceOnPhone ? (
-                <TopDock className="pt-[calc(0.75rem+var(--safe-top,0px))]! pr-[var(--safe-right,0px)] pl-[var(--safe-left,0px)]">
-                  <div className="mx-3">
-                    <TopBar
-                      title="Your voice"
-                      backLabel="Voice"
-                      onBack={() =>
-                        leaveYourVoice(() => setChosenVoicePage(undefined))
-                      }
-                    />
-                  </div>
-                </TopDock>
-              ) : null}
+            {yourVoice ? (
               <div
                 className={
-                  yourVoiceOnPhone
-                    ? "min-h-[0] flex-1 overflow-y-auto px-3"
-                    : "flex min-h-[0] flex-1 flex-col"
+                  voicePage !== "your_voice"
+                    ? "hidden"
+                    : yourVoiceOnPhone
+                      ? "absolute inset-[0px] z-10 flex flex-col bg-bg"
+                      : "relative flex min-w-[0] flex-1 flex-col"
                 }
               >
                 {yourVoiceOnPhone ? (
-                  <TopRoom extra="var(--safe-top, 0px)">
+                  <TopDock className="pt-[calc(0.75rem+var(--safe-top,0px))]! pr-[var(--safe-right,0px)] pl-[var(--safe-left,0px)]">
+                    <div className="mx-3">
+                      <TopBar
+                        title="Your voice"
+                        backLabel="Voice"
+                        onBack={() =>
+                          leaveYourVoice(() => setChosenVoicePage(undefined))
+                        }
+                      />
+                    </div>
+                  </TopDock>
+                ) : null}
+                <div
+                  className={
+                    yourVoiceOnPhone
+                      ? "min-h-[0] flex-1 overflow-y-auto px-3"
+                      : "flex min-h-[0] flex-1 flex-col"
+                  }
+                >
+                  {yourVoiceOnPhone ? (
+                    <TopRoom extra="var(--safe-top, 0px)">
+                      <YourVoicePage
+                        setup={yourVoice}
+                        kind={yourVoiceKind}
+                        onScreenKind={setYourVoiceKind}
+                        active={yourVoiceActive}
+                        leaveRequest={voiceLeaveRequest}
+                        onLeaveAllowed={onVoiceLeaveAllowed}
+                        onLeaveDropped={onVoiceLeaveDropped}
+                      />
+                    </TopRoom>
+                  ) : (
                     <YourVoicePage
                       setup={yourVoice}
                       kind={yourVoiceKind}
@@ -577,137 +605,132 @@ export function SettingsView({
                       leaveRequest={voiceLeaveRequest}
                       onLeaveAllowed={onVoiceLeaveAllowed}
                       onLeaveDropped={onVoiceLeaveDropped}
+                      microphonePicker={
+                        microphoneApi ? (
+                          <MicrophoneSetting api={microphoneApi} />
+                        ) : undefined
+                      }
                     />
-                  </TopRoom>
-                ) : (
-                  <YourVoicePage
-                    setup={yourVoice}
-                    kind={yourVoiceKind}
-                    onScreenKind={setYourVoiceKind}
-                    active={yourVoiceActive}
-                    leaveRequest={voiceLeaveRequest}
-                    onLeaveAllowed={onVoiceLeaveAllowed}
-                    onLeaveDropped={onVoiceLeaveDropped}
-                    microphonePicker={
-                      microphoneApi ? (
-                        <MicrophoneSetting api={microphoneApi} />
-                      ) : undefined
-                    }
-                  />
-                )}
+                  )}
+                </div>
               </div>
-            </div>
-          ) : null}
-        </>
-      ) : null}
-      {aboutShown ? (
+            ) : null}
+          </>
+        ) : null}
+        {aboutShown ? (
+          <div
+            className={`flex min-h-[0] min-w-[0] flex-1 flex-col gap-4 p-4 ${
+              settings.changeCount > 0 ? saveRoom : ""
+            }`}
+          >
+            {settings.saveError ? (
+              <Banner kind="error">
+                Your changes were not saved. Try again.
+              </Banner>
+            ) : null}
+            <Suspense fallback={null}>
+              <AboutPage className="min-h-[0] flex-1" />
+            </Suspense>
+          </div>
+        ) : null}
+        {/* Second column: the group's settings. */}
         <div
-          className={`flex min-h-[0] min-w-[0] flex-1 flex-col gap-4 p-4 ${
+          className={`${voiceShown || aboutShown ? "hidden" : "flex"} min-h-[0] min-w-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
             settings.changeCount > 0 ? saveRoom : ""
           }`}
         >
+          <PageHead title="Settings" sentence="The settings of this device." />
           {settings.saveError ? (
             <Banner kind="error">
               Your changes were not saved. Try again.
             </Banner>
           ) : null}
-          <Suspense fallback={null}>
-            <AboutPage className="min-h-[0] flex-1" />
-          </Suspense>
-        </div>
-      ) : null}
-      {/* Second column: the group's settings. */}
-      <div
-        className={`${voiceShown || aboutShown ? "hidden" : "flex"} min-h-[0] min-w-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
-          settings.changeCount > 0 ? saveRoom : ""
-        }`}
-      >
-        <PageHead title="Settings" sentence="The settings of this device." />
-        {settings.saveError ? (
-          <Banner kind="error">Your changes were not saved. Try again.</Banner>
-        ) : null}
-        {settings.waiting.length > 0 ? (
-          <Banner kind="warning">
-            Waiting to send:{" "}
-            {settings.waiting
-              .map(
-                (key) =>
-                  settingDefinitions.find((d) => d.setting_key === key)
-                    ?.label ?? key,
-              )
-              .join(", ")}
-            . Sent when the server can be reached.
-          </Banner>
-        ) : null}
-        {settings.notSaved.map((entry) => {
-          const settingKey = entry.change.setting_key;
-          const definition = settingDefinitions.find(
-            (candidate) => candidate.setting_key === settingKey,
-          );
-          if (!definition) return null;
-          if (entry.kind === "denied") {
-            return (
-              <Banner
-                key={settingKey}
-                kind="error"
-                action={
-                  <Button
-                    size="small"
-                    onClick={() => settings.dismissOne(settingKey)}
-                  >
-                    Dismiss
-                  </Button>
-                }
-              >
-                {definition.label} was not changed. You may not change this
-                setting.
-              </Banner>
+          {settings.waiting.length > 0 ? (
+            <Banner kind="warning">
+              Waiting to send:{" "}
+              {settings.waiting
+                .map(
+                  (key) =>
+                    settingDefinitions.find((d) => d.setting_key === key)
+                      ?.label ?? key,
+                )
+                .join(", ")}
+              . Sent when the server can be reached.
+            </Banner>
+          ) : null}
+          {settings.notSaved.map((entry) => {
+            const settingKey = entry.change.setting_key;
+            const definition = settingDefinitions.find(
+              (candidate) => candidate.setting_key === settingKey,
             );
-          }
-          return (
-            <RefusedChange
-              key={settingKey}
-              plain
-              icon={<Icon icon={MagnifyingGlass} small />}
-              recordName={definition.label}
-              // The refusal has no name yet: https://github.com/ianwijma/virtual-assistant/issues/158
-              person="Another device"
-              yours={describeValue(definition, entry.change.value)}
-              stands={
-                entry.current === undefined
-                  ? "No value"
-                  : describeValue(definition, entry.current)
-              }
-              onKeep={() => settings.dismissOne(settingKey)}
-              // Use mine: put the person's value back in the draft, based on the new version.
-              onUseMine={() => {
-                settings.dismissOne(settingKey);
-                settings.change(settingKey, entry.change.value);
-              }}
+            if (!definition) return null;
+            if (entry.kind === "denied") {
+              return (
+                <Banner
+                  key={settingKey}
+                  kind="error"
+                  action={
+                    <Button
+                      size="small"
+                      onClick={() => settings.dismissOne(settingKey)}
+                    >
+                      Dismiss
+                    </Button>
+                  }
+                >
+                  {definition.label} was not changed. You may not change this
+                  setting.
+                </Banner>
+              );
+            }
+            return (
+              <RefusedChange
+                key={settingKey}
+                plain
+                icon={<Icon icon={MagnifyingGlass} small />}
+                recordName={definition.label}
+                // The refusal has no name yet: https://github.com/ianwijma/virtual-assistant/issues/158
+                person="Another device"
+                yours={describeValue(definition, entry.change.value)}
+                stands={
+                  entry.current === undefined
+                    ? "No value"
+                    : describeValue(definition, entry.current)
+                }
+                onKeep={() => settings.dismissOne(settingKey)}
+                // Use mine: put the person's value back in the draft, based on the new version.
+                onUseMine={() => {
+                  settings.dismissOne(settingKey);
+                  settings.change(settingKey, entry.change.value);
+                }}
+              />
+            );
+          })}
+          {shownGroups.map((group) => (
+            <SettingsGroup key={group.group_id} heading={group.label}>
+              {found
+                .filter((definition) => definition.group_id === group.group_id)
+                .map(line)}
+              {group.group_id === "sound" &&
+              microphoneApi &&
+              microphoneFound ? (
+                <MicrophoneSetting api={microphoneApi} />
+              ) : null}
+            </SettingsGroup>
+          ))}
+        </div>
+        {voiceShown ? null : (
+          <SaveDock className={saveDockClear}>
+            <SaveBar
+              changeCount={settings.changeCount}
+              saving={settings.saving}
+              onSave={settings.save}
+              onDiscard={settings.discard}
             />
-          );
-        })}
-        {shownGroups.map((group) => (
-          <SettingsGroup key={group.group_id} heading={group.label}>
-            {found
-              .filter((definition) => definition.group_id === group.group_id)
-              .map(line)}
-            {group.group_id === "sound" && microphoneApi && microphoneFound ? (
-              <MicrophoneSetting api={microphoneApi} />
-            ) : null}
-          </SettingsGroup>
-        ))}
+          </SaveDock>
+        )}
       </div>
-      {voiceShown ? null : (
-        <SaveDock className={saveDockClear}>
-          <SaveBar
-            changeCount={settings.changeCount}
-            saving={settings.saving}
-            onSave={settings.save}
-            onDiscard={settings.discard}
-          />
-        </SaveDock>
-      )}
+      {playingDock}
       <LeaveSheetLayer
         open={asking}
         changes={changedLabels}

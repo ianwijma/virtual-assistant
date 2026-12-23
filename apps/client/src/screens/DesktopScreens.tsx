@@ -1,4 +1,4 @@
-import type { Bridge } from "@heem/bridge";
+import type { Bridge, ComposedCard } from "@heem/bridge";
 import {
   AppLayout,
   AssistantScreen,
@@ -7,6 +7,7 @@ import {
   callTimeLabel,
   type EnrolmentApp,
   hasUnseen,
+  householdCards,
   ListsArea,
   listIdOfSlotKey,
   listSlotKey,
@@ -29,8 +30,11 @@ import {
   Avatar,
   CardHost,
   type CardHostParts,
+  type MediaPlayback,
+  PlayingRow,
   type SideBarPerson,
   type TabArea,
+  useMusicPlayer,
 } from "@heem/ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -71,6 +75,14 @@ export type DesktopScreensProps = {
   onOpenYourVoice?: () => void;
   /** Which app draws the cards. Left out: the desktop. */
   enrolmentApp?: EnrolmentApp;
+  /** The one playback of the app, kept above every page. */
+  playback: MediaPlayback;
+  /** Called for each card that arrives. */
+  onCard: (composed: ComposedCard) => void;
+  /** The small playing row was touched: show that player's card in Chat. */
+  onOpenPlayer: (playerId: string) => void;
+  /** Another page, such as Settings, stands in front of these screens. */
+  covered?: boolean;
 };
 
 const accents = [
@@ -87,15 +99,12 @@ function accentOf(value: unknown): SideBarPerson["accent"] {
   return accents.find((accent) => accent === value) ?? "tide";
 }
 
-// What the cards an assistant composes can do in this app. The address may be
-// private, so a failure is told without it.
-const cardHostParts: CardHostParts = {
-  openUrl: (address) => {
-    openUrl(address).catch(() =>
-      console.warn("the page a card points at could not be opened"),
-    );
-  },
-};
+// The address may be private, so a failure is told without it.
+function openCardPage(address: string) {
+  openUrl(address).catch(() =>
+    console.warn("the page a card points at could not be opened"),
+  );
+}
 
 /**
  * The shared screens on the desktop's real bridge: the bar of the four default
@@ -103,6 +112,13 @@ const cardHostParts: CardHostParts = {
  * A call runs with the microphone off.
  */
 export function DesktopScreens(props: DesktopScreensProps) {
+  const { bridge, playback, covered } = props;
+  const householdCard = useMemo(() => householdCards(bridge), [bridge]);
+  // What the cards an assistant composes can do in this app.
+  const cardHostParts = useMemo<CardHostParts>(
+    () => ({ openUrl: openCardPage, householdCard, playback, covered }),
+    [householdCard, playback, covered],
+  );
   return (
     <CardHost parts={cardHostParts}>
       <Screens {...props} />
@@ -121,7 +137,11 @@ function Screens({
   links,
   onOpenYourVoice,
   enrolmentApp = "desktop",
+  playback,
+  onCard,
+  onOpenPlayer,
 }: DesktopScreensProps) {
+  const musicPlayer = useMusicPlayer(playback);
   const [openKey, setOpenKey] = useState(startArea);
   useEffect(() => onOpenKeyChange?.(openKey), [openKey, onOpenKeyChange]);
   // The launcher asked for an area.
@@ -170,7 +190,12 @@ function Screens({
   const assistantName = session.assistantName ?? "Assistant";
   const notifications = useNotifications(bridge);
   const copyCode = useCopyCode(bridge, session.signedIn);
-  const conversation = useConversation(bridge, assistantId, session.signedIn);
+  const conversation = useConversation(
+    bridge,
+    assistantId,
+    session.signedIn,
+    onCard,
+  );
   const timerEntries = useTimerEntries(bridge);
   // The id of the `call.start` the server has not yet accepted or refused.
   const startId = useRef<number | undefined>(undefined);
@@ -333,6 +358,16 @@ function Screens({
       widthClass={widthClass}
       dotKeys={hasUnseen(notifications, personId) ? ["overview"] : []}
       person={sidePerson}
+      playingRow={
+        // An open call lies over it.
+        musicPlayer && !(call.callOn && openKey === "assistant") ? (
+          <PlayingRow
+            playback={playback}
+            player={musicPlayer}
+            onOpen={onOpenPlayer}
+          />
+        ) : undefined
+      }
     >
       {openKey === "overview" ? (
         <OverviewScreen

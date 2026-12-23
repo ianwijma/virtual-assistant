@@ -12,7 +12,6 @@ import {
   answerSettled,
   answersUnsure,
   type ConversationCard,
-  isRefusal,
 } from "./conversationCards";
 
 /**
@@ -67,7 +66,8 @@ export function useCardAnswers(
   const settle = useCallback(
     (cardId: string, outcome: CardAnswerOutcome, message?: number) => {
       const sent = sentAnswers.current.get(cardId);
-      if (sent && isRefusal(outcome)) {
+      // `busy` says nothing of an earlier send. Any other outcome is final.
+      if (sent && outcome === "busy") {
         if (message === undefined) sent.unsettled.clear();
         else sent.unsettled.delete(message);
         if (sent.unsettled.size > 0) {

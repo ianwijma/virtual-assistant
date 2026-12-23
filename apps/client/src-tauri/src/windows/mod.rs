@@ -49,22 +49,6 @@ fn launcher_command_for(command: &DeviceCommandKind) -> Option<LauncherCommand> 
     }
 }
 
-/// The capabilities this module decides, for the pairing page: it registers
-/// the device with the same answers the app gives the server on connecting.
-#[derive(serde::Serialize)]
-pub struct WindowCapabilities {
-    window_control: bool,
-    open_settings: bool,
-}
-
-#[tauri::command]
-pub fn window_capabilities() -> WindowCapabilities {
-    WindowCapabilities {
-        window_control: window_control_available(),
-        open_settings: true,
-    }
-}
-
 /// The connection that is ready now, and the connection the server signed the
 /// device in on (the device is paired and welcomed there), if any.
 struct Connections {

@@ -242,6 +242,44 @@ test("an answered card stays in sight, switched off, with what was entered", asy
   expect(screen.getByRole("alert").textContent).toBe("Try again.");
 });
 
+test("a timer stays live in an answered card", async () => {
+  const messages = card({
+    root: { component: "Column", children: ["timer", "send"] },
+    timer: {
+      component: "TimerCard",
+      "@catalogId": cardsCatalogId,
+      timer_id: "t1",
+    },
+    send: {
+      component: "Button",
+      child: "sendText",
+      action: { event: { name: "save" } },
+    },
+    sendText: { component: "Text", text: "Send" },
+  });
+  const parts = {
+    householdCard: ({ locked }: { locked: boolean }) => (
+      <button type="button" disabled={locked}>
+        Pause
+      </button>
+    ),
+  };
+  render(
+    <ReducedMotionProvider reduced>
+      <CardHost parts={parts}>
+        <ComposedCard messages={messages} state="answered" />
+      </CardHost>
+    </ReducedMotionProvider>,
+  );
+  const pause = await screen.findByRole<HTMLButtonElement>("button", {
+    name: "Pause",
+  });
+  expect(pause.disabled).toBe(false);
+  expect(pause.closest("[inert]")).toBeNull();
+  const send = screen.getByRole("button", { name: "Send" });
+  expect(send.closest("[inert]")).toBeTruthy();
+});
+
 test("words show as plain characters", async () => {
   const words = "<b>bold</b> **strong** [x](http://y) javascript:alert(1)";
   const { view } = show(card({ root: { component: "Text", text: words } }));

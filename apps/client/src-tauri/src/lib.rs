@@ -44,6 +44,7 @@ mod media_relay;
 #[cfg(desktop)]
 mod microphone;
 mod sounds;
+mod stated_capabilities;
 mod storage;
 mod stored_server;
 // A desktop runs the timers runner with rings; a phone only keeps the copy.
@@ -202,6 +203,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     #[cfg(all(not(desktop), not(target_os = "android")))]
     let taps = VoiceTaps::default();
     let (core, store, copy) = relay_core_with_copy(&app.path().app_data_dir()?, taps)?;
+    // Pairing states the same capabilities as connecting.
+    app.manage(stated_capabilities::StatedCapabilities::of(&core));
     let timers_notice = copy.timers_notice();
     // A desktop rings its own timers from its copy, also without the server.
     // A phone does not ring: the server rings its timers. It still keeps the
@@ -439,17 +442,7 @@ fn desktop_voice_taps(
             // The screen still shows the live character, so the server sends
             // the figure's tags.
             let taps = VoiceTaps {
-                capabilities: Some(Capabilities {
-                    screen: true,
-                    text_input: true,
-                    character: Some(CharacterView::Live),
-                    window_control: windows::window_control_available(),
-                    // The desktop opens its own settings when asked.
-                    open_settings: true,
-                    // Chat draws the cards an assistant composes.
-                    a2ui_catalog: Some(A2UI_CATALOG),
-                    ..Capabilities::default()
-                }),
+                capabilities: Some(desktop_capabilities()),
                 ..VoiceTaps::default()
             };
             return (taps, None);
@@ -500,21 +493,31 @@ fn voice_taps(
         binary: Some(Box::new(move |bytes| inbox.on_server_binary(bytes))),
         session: Some(Box::new(move |event| session_inbox.on_session_event(event))),
         capabilities: Some(Capabilities {
-            screen: true,
-            text_input: true,
-            // The desktop draws the live character from the figure's package.
-            character: Some(CharacterView::Live),
             microphone: true,
             speaker: true,
-            window_control: windows::window_control_available(),
-            // The desktop opens its own settings when asked.
-            open_settings: true,
-            // Chat draws the cards an assistant composes.
-            a2ui_catalog: Some(A2UI_CATALOG),
-            ..Capabilities::default()
+            ..desktop_capabilities()
         }),
     };
     (taps, voice, listening)
+}
+
+/// What every desktop can do, with or without a voice.
+#[cfg(desktop)]
+fn desktop_capabilities() -> Capabilities {
+    Capabilities {
+        screen: true,
+        text_input: true,
+        // The desktop draws the live character from the figure's package.
+        character: Some(CharacterView::Live),
+        window_control: windows::window_control_available(),
+        // The desktop opens its own settings when asked.
+        open_settings: true,
+        // Chat draws the cards an assistant composes.
+        a2ui_catalog: Some(A2UI_CATALOG),
+        // The media player card plays music and videos.
+        media: true,
+        ..Capabilities::default()
+    }
 }
 
 /// The relay core as the app sets it up from its data folder, with the device
@@ -773,7 +776,7 @@ pub fn run() {
         launcher::launcher_set_size,
         media_relay::media_relay_address,
         media_relay::media_relay_youtube_address,
-        windows::window_capabilities
+        stated_capabilities::device_capabilities
     ]);
     // The phone opens the admin panel's one-time link in its browser.
     #[cfg(target_os = "android")]
@@ -799,7 +802,8 @@ pub fn run() {
         closed_cards::card_close,
         closed_cards::closed_wake_word_phrases,
         closed_cards::wake_word_card_close,
-        app_settings::open_app_settings
+        app_settings::open_app_settings,
+        stated_capabilities::device_capabilities
     ]);
     builder
         .run(tauri::generate_context!())

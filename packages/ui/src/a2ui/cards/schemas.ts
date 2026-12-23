@@ -55,7 +55,61 @@ function component(
   };
 }
 
+// Written out, not bound: the app starts the music from the card as it arrives.
+// The tool `media.find` returns its items in exactly this shape
+// (crates/modules/src/media/mod.rs).
+function playerItems() {
+  return z
+    .array(
+      spec(
+        z.object({
+          source_id: z.string().describe("The media source it comes from."),
+          item_id: z.string().describe("The item's id in that source."),
+          title: z.string().describe("The title."),
+          media_kind: z
+            .enum(["audio", "video"])
+            .describe("Whether it is music or a video."),
+          artist_name: z
+            .string()
+            .describe("The artist, or the channel of a video.")
+            .optional(),
+          album_name: z
+            .string()
+            .describe("The album a track is on.")
+            .optional(),
+          duration_seconds: z
+            .number()
+            .describe("How long it plays, in seconds.")
+            .optional(),
+        }),
+        { closure: "additionalProperties" },
+      ),
+    )
+    .min(1)
+    .refine(
+      (items) =>
+        items.length === 1 ||
+        items.every((item) => item.media_kind === "audio"),
+      "A video stands alone.",
+    )
+    .describe(
+      "The tracks, played one after another, or exactly one video and nothing else.",
+    );
+}
+
+// The rule of `playerItems` that Zod cannot write into a file: a list that is
+// not all music holds one item.
+const videoStandsAlone = {
+  if: {
+    not: { items: { properties: { media_kind: { const: "audio" } } } },
+  },
+  // biome-ignore lint/suspicious/noThenProperty: a keyword of JSON Schema
+  then: { maxItems: 1 },
+};
+
 const chosen = "The value of the chosen option. Bind it to the data model.";
+const timerId = "The `id` a timer tool gave. Never make one up.";
+const listId = "The `list_id` a list tool gave. Never make one up.";
 
 /** Our components: the base ones A2UI's basic catalogue lacks. */
 export const cardComponents: ComponentApi[] = [
@@ -85,6 +139,36 @@ export const cardComponents: ComponentApi[] = [
     options: options(),
     value: text(chosen),
   }),
+  // The household's own cards: the model gives the id, the device draws the
+  // real timer or list.
+  component(
+    "TimerCard",
+    "A running or paused timer of the household, counting down, with its buttons.",
+    { timer_id: text(timerId) },
+  ),
+  component(
+    "AlarmCard",
+    "An alarm of the household, with its on and off switch.",
+    { timer_id: text(timerId) },
+  ),
+  component("ReminderCard", "A reminder of the household.", {
+    timer_id: text(timerId),
+  }),
+  component(
+    "Checklist",
+    "A checklist of the household, which the person can tick and change.",
+    { list_id: text(listId) },
+  ),
+  component(
+    "Note",
+    "A note of the household, which the person can read and edit.",
+    { list_id: text(listId) },
+  ),
+  component(
+    "MediaPlayer",
+    "Plays music or a video, and starts by itself. Give it the items that media.find returned, unchanged and in their order. Of videos, give only the one that fits best: a card plays one video.",
+    { items: playerItems() },
+  ),
 ];
 
 function onOrOff(description: string) {
@@ -241,6 +325,8 @@ export function fileText(catalog: { toJson(): unknown }): string {
   for (const schema of Object.values(json.components ?? {})) {
     parts(schema).forEach(requiredFirst);
   }
+  const player = json.components?.MediaPlayer?.properties;
+  if (player) player.items = { ...(player.items ?? {}), ...videoStandsAlone };
   for (const schema of Object.values(json.functions ?? {})) {
     for (const part of parts(schema)) {
       const args = part.properties?.args as ObjectSchema | undefined;
