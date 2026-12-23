@@ -57,7 +57,7 @@ stop_injector() {
 # emulator deliver the clips (see the header of emulator-inject-audio.ts).
 start_injector() {
   rm -f "$PLAY_CLIP"
-  (cd "$REPO" && INJECT_FAINT_NOISE=1 exec bun scripts/emulator-inject-audio.ts "$CLIPS/ew1.wav" "$GRPC_PORT" "$PLAY_CLIP") >>"$LOG/microphone.log" 2>&1 &
+  (cd "$REPO" && INJECT_FAINT_NOISE=16 exec bun scripts/emulator-inject-audio.ts "$CLIPS/ew1.wav" "$GRPC_PORT" "$PLAY_CLIP") >>"$LOG/microphone.log" 2>&1 &
   echo "$!" >"$INJECTOR_PID"
   sleep 3
   injector_alive || { echo "the microphone injector failed: see $LOG/microphone.log" >&2; return 1; }
@@ -74,6 +74,12 @@ ensure_injector() {
 open_your_voice() { # [picture of the Voice list]
   adb shell input keyevent KEYCODE_WAKEUP
   ensure_app
+  # Settings has no bar, and a page inside it takes a back of its own.
+  for _ in 1 2 3; do
+    if has_text All bar; then break; fi
+    adb shell input keyevent 4
+    sleep 3
+  done
   open_all_sheet && tap_tile Settings || return 1
   wait_for 60 "Settings to load" 'has_text "Settings groups" any' || return 1
   tap_text Voice any || return 1
@@ -119,7 +125,7 @@ record_takes() { # picture prefix; prints the number of takes (the notes go to s
     pic "$prefix-$(printf '%02d' "$count")"
     sleep 2 # the take is armed once the caption shows; give it a moment
     ended=no
-    for try in 1 2 3; do
+    for try in 1 2; do
       ensure_injector
       printf '%s' "$CLIPS/$clip" >"$PLAY_CLIP"
       wait_for 60 "the clip $clip to be played" '[ ! -e "$PLAY_CLIP" ]' || true
@@ -133,6 +139,44 @@ record_takes() { # picture prefix; prints the number of takes (the notes go to s
     [ "$ended" = yes ] || break
   done
   echo "$count"
+}
+
+# Records a whole run of takes, on the page that shows Start. The emulator's
+# microphone is moody (see play_clip_until_heard in android-voice-proof.sh):
+# it may go dead in the middle, so a take never ends, or leave a gap, so a take
+# ends in the middle of its clip and the page calls the next one very quiet
+# (screen 10). Such a round is pictured and noted, the app and the injector are
+# started afresh, the page is opened again and the run is recorded again: four
+# rounds at most. Sets `taken` and `round`.
+record_rounds() { # picture prefix, takes expected, how to open the page again
+  local prefix="$1" expected="$2" open_again="$3"
+  for round in 1 2 3 4; do
+    note_take "round $round"
+    ensure_injector
+    press Start
+    taken="$(record_takes "$prefix-round$round" || true)"
+    if [ "$taken" = "$expected" ] && ! mentions "very quiet"; then return 0; fi
+    sleep 2
+    pic "$prefix-round$round-did-not-hold"
+    note_take "round $round did not hold: $taken takes of $expected, the page says very quiet: $(mentions "very quiet" && echo yes || echo no)"
+    if [ "$round" = 4 ]; then return 1; fi
+    stop_injector
+    adb shell am force-stop app.heem.client
+    start_injector || true
+    adb shell am start -n app.heem.client/.MainActivity
+    wait_for 90 "the app to be back" 'has_text All bar' || true
+    sleep 3
+    "$open_again" || note_take "the page did not open again"
+  done
+}
+
+# The new wake word's page, from its card in the assistant's area.
+open_new_wake_word() {
+  ensure_app
+  tap_text Assistant bar || tap_text Heem bar || return 1
+  wait_for 40 "the new wake word card" 'has_text "Heem has a new wake word*" any' || return 1
+  tap_text Record any || return 1
+  wait_for 40 "the page" 'has_text Start any' || return 1
 }
 
 # A way to leave was just taken: the sheet "Stop recording?" must show, with the
@@ -263,25 +307,8 @@ voice_enrolment() {
 
   say "(d) the recording: five sentences and the wake word, clips fed to the microphone"
   : >"$EVIDENCE/takes.txt"
-  ensure_injector
-  press Start
-  # The emulator's injected sound sometimes has a gap: a take then ends in the
-  # middle of its clip and the rest fills the next take, which the page calls
-  # very quiet (screen 10). Such a round is pictured, noted and started again,
-  # twice at most.
-  for round in 1 2 3; do
-    note_take "round $round"
-    taken="$(record_takes "06-take-round$round" || true)"
-    if [ "$taken" = 10 ] && ! mentions "very quiet"; then break; fi
-    sleep 3
-    pic "10-very-quiet-round$round"
-    note_take "round $round did not hold: $taken takes, the page says very quiet: $(mentions "very quiet" && echo yes || echo no)"
-    [ "$round" = 3 ] && break
-    tap_text "Start again" any || break
-    sleep 3
-    if has_text Start any; then press Start; fi
-  done
-  clause "(d) the recording held in round $round of 3" "$([ "$taken" = 10 ] && echo ok || echo failed)"
+  record_rounds 06-take 10 open_your_voice || true
+  clause "(d) the recording held in round $round of 4" "$([ "$taken" = 10 ] && echo ok || echo failed)"
   if wait_for 90 "the page says the voice is known" 'mentions "knows your voice now"'; then
     pic 12-done
     clause "(d) the recording of $taken takes ends with the page saying the voice is known" "$([ "$taken" = 10 ] && echo ok || echo "failed ($taken takes)")"
@@ -312,9 +339,8 @@ voice_enrolment() {
   tap_text Record any || true
   wait_for 40 "the page" 'has_text "Start" any' || true
   pic 15-new-wake-word-page
-  ensure_injector
-  press Start
-  taken="$(record_takes 16-new-wake-word-take || true)"
+  record_rounds 16-new-wake-word-take 5 open_new_wake_word || true
+  clause "the new wake word's recording held in round $round of 4" "$([ "$taken" = 5 ] && echo ok || echo failed)"
   clause "only the new wake word is recorded (5 takes)" "$([ "$taken" = 5 ] && echo ok || echo "failed ($taken takes)")"
   wait_for 90 "the page says the voice is known" 'mentions "knows your voice now"' || true
   press Done

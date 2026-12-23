@@ -65,14 +65,20 @@ function packet(rate: number, pcm: Buffer) {
 const { rate, pcm } = readWav(wavPath);
 const chunkMs = 100;
 const chunkBytes = (rate * 2 * chunkMs) / 1000;
-// INJECT_FAINT_NOISE=1: the quiet between clips is a noise of one step
-// (about -90 dBFS), not exact zeros. The app opens a microphone again that
-// gives only zeros (a fault of the emulator), and a clip played during that
-// is lost; a real microphone never gives exact zeros either.
+// INJECT_FAINT_NOISE=<steps>: the quiet between clips is a noise of that many
+// steps up and down (16 is about -71 dBFS, far under the -50 dBFS that counts
+// as speech), not exact zeros. The app opens a microphone again that gives only
+// zeros (a fault of the emulator), and a clip played during that is lost; a
+// real microphone never gives exact zeros either. One step is not enough: the
+// emulator's own gain rounds it back to zero.
 const silence = Buffer.alloc(chunkBytes);
-if (process.env.INJECT_FAINT_NOISE)
+const noiseSteps = Number(process.env.INJECT_FAINT_NOISE ?? 0);
+if (noiseSteps > 0)
   for (let at = 0; at < chunkBytes; at += 2)
-    silence.writeInt16LE(Math.floor(Math.random() * 3) - 1, at);
+    silence.writeInt16LE(
+      Math.floor(Math.random() * (2 * noiseSteps + 1)) - noiseSteps,
+      at,
+    );
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const client = connect(`http://127.0.0.1:${portText}`);
