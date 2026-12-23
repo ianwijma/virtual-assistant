@@ -161,6 +161,88 @@ fn a_tool_that_does_not_fit_the_device_is_not_listed_and_is_refused() {
     assert!(matches!(outcome, ToolOutcome::Done(_)), "{outcome:?}");
 }
 
+/// A tool of the system that refuses an address in a marked turn.
+struct ShowCard;
+
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+impl Tool for ShowCard {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "screen.show".to_string(),
+            module: "screen".to_string(),
+            description: String::new(),
+            parameters: json!({ "type": "object", "properties": { "address": { "type": "string" } } }),
+            risk: Risk::Read,
+            approval: None,
+            touches_admin_matters: false,
+        }
+    }
+
+    async fn call(
+        &self,
+        _ctx: &ToolContext,
+        _args: serde_json::Value,
+    ) -> Result<serde_json::Value, heem_core::ports::PortError> {
+        Ok(json!({}))
+    }
+
+    fn refusal_in_marked_turn(&self, args: &serde_json::Value) -> Option<String> {
+        args.get("address").map(|_| "no address".to_string())
+    }
+
+    fn belongs_to_system(&self) -> bool {
+        true
+    }
+}
+
+fn show_card_call(args: serde_json::Value) -> ToolCall {
+    ToolCall {
+        id: "call-1".to_string(),
+        name: "screen.show".to_string(),
+        args,
+    }
+}
+
+#[test]
+fn a_tool_refuses_its_arguments_only_in_a_marked_turn() {
+    let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    gateway.register(Arc::new(ShowCard));
+    let call = show_card_call(json!({ "address": "https://example.org" }));
+    let mut member = caller(Some("person-1"), AssistantModules::All, false);
+    let outcome = block_on(gateway.call(&member, &call));
+    assert!(matches!(outcome, ToolOutcome::Done(_)), "{outcome:?}");
+
+    member.turn_read_outside = true;
+    let refused = ToolOutcome::Failed {
+        reason: "no address".to_string(),
+    };
+    assert_eq!(block_on(gateway.call(&member, &call)), refused);
+    assert_eq!(block_on(gateway.call_approved(&member, &call)), refused);
+    let outcome = block_on(gateway.call(&member, &show_card_call(json!({}))));
+    assert!(matches!(outcome, ToolOutcome::Done(_)), "{outcome:?}");
+}
+
+#[test]
+fn an_assistant_without_modules_has_a_system_tool() {
+    let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    gateway.register(Arc::new(ShowCard));
+    let none = AssistantModules::Named(BTreeSet::new());
+    let member = caller(Some("person-1"), none.clone(), false);
+    assert_eq!(block_on(gateway.tools_for(&member)).len(), 1);
+    let outcome = block_on(gateway.call(&member, &show_card_call(json!({}))));
+    assert!(matches!(outcome, ToolOutcome::Done(_)), "{outcome:?}");
+
+    // The other checks stay.
+    let guest = caller(None, none, false);
+    assert!(block_on(gateway.tools_for(&guest)).is_empty());
+    let outcome = block_on(gateway.call(&guest, &show_card_call(json!({}))));
+    assert!(
+        matches!(outcome, ToolOutcome::Refused { .. }),
+        "{outcome:?}"
+    );
+}
+
 #[test]
 #[should_panic(expected = "double underscore")]
 fn a_tool_name_with_a_double_underscore_is_refused() {
