@@ -23,7 +23,6 @@ import {
   useConversation,
   useListsCopy,
   useNotifications,
-  usePlayback,
   useWidthClass,
 } from "@heem/screens";
 import {
@@ -31,12 +30,14 @@ import {
   Avatar,
   CardHost,
   type CardHostParts,
+  type MediaPlayback,
+  PlayingRow,
   type SideBarPerson,
   type TabArea,
+  useMusicPlayer,
 } from "@heem/ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { mediaRelay } from "../media/mediaRelay";
 import { useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "./AssistantFigure";
 import { EnrolmentCards } from "./EnrolmentCards";
@@ -74,6 +75,12 @@ export type DesktopScreensProps = {
   onOpenYourVoice?: () => void;
   /** Which app draws the cards. Left out: the desktop. */
   enrolmentApp?: EnrolmentApp;
+  /** The one playback of the app, kept above every page. */
+  playback: MediaPlayback;
+  /** Called for each card that arrives. */
+  onCard: (composed: ComposedCard) => void;
+  /** The small playing row was touched: show that player's card in Chat. */
+  onOpenPlayer: (playerId: string) => void;
   /** Another page, such as Settings, stands in front of these screens. */
   covered?: boolean;
 };
@@ -105,9 +112,7 @@ function openCardPage(address: string) {
  * A call runs with the microphone off.
  */
 export function DesktopScreens(props: DesktopScreensProps) {
-  const { bridge, covered } = props;
-  // Above the screens, so that music goes on whatever screen is open.
-  const { playback, onCard } = usePlayback(bridge, mediaRelay);
+  const { bridge, playback, covered } = props;
   const householdCard = useMemo(() => householdCards(bridge), [bridge]);
   // What the cards an assistant composes can do in this app.
   const cardHostParts = useMemo<CardHostParts>(
@@ -116,7 +121,7 @@ export function DesktopScreens(props: DesktopScreensProps) {
   );
   return (
     <CardHost parts={cardHostParts}>
-      <Screens {...props} onCard={onCard} />
+      <Screens {...props} />
     </CardHost>
   );
 }
@@ -132,8 +137,11 @@ function Screens({
   links,
   onOpenYourVoice,
   enrolmentApp = "desktop",
+  playback,
   onCard,
-}: DesktopScreensProps & { onCard: (composed: ComposedCard) => void }) {
+  onOpenPlayer,
+}: DesktopScreensProps) {
+  const musicPlayer = useMusicPlayer(playback);
   const [openKey, setOpenKey] = useState(startArea);
   useEffect(() => onOpenKeyChange?.(openKey), [openKey, onOpenKeyChange]);
   // The launcher asked for an area.
@@ -350,6 +358,16 @@ function Screens({
       widthClass={widthClass}
       dotKeys={hasUnseen(notifications, personId) ? ["overview"] : []}
       person={sidePerson}
+      playingRow={
+        // An open call lies over it.
+        musicPlayer && !(call.callOn && openKey === "assistant") ? (
+          <PlayingRow
+            playback={playback}
+            player={musicPlayer}
+            onOpen={onOpenPlayer}
+          />
+        ) : undefined
+      }
     >
       {openKey === "overview" ? (
         <OverviewScreen

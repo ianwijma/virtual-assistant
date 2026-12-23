@@ -93,8 +93,12 @@ export type MediaPlayerRowProps = {
   /** A touch on the row: opens the sheet, or YouTube's player. */
   onOpen: () => void;
   disabled?: boolean;
-  /** `chat`: the card is this row. `card`: the row is a part of a card. */
-  place: "chat" | "card";
+  /**
+   * `chat`: the card is this row. `card`: the row is a part of a card.
+   * `outside`: the row stands on the other screens, on glass, and a touch goes
+   * back to the card.
+   */
+  place: "chat" | "card" | "outside";
 };
 
 /** The closed player: its kind, the title, what it does and two buttons. */
@@ -124,7 +128,7 @@ export function MediaPlayerRow({
       description={statusWords(state)}
       disabled={disabled}
       onClick={onOpen}
-      aria-haspopup="dialog"
+      aria-haspopup={place === "outside" ? undefined : "dialog"}
       end={
         // YouTube's player has its own controls: none of ours stand beside it.
         state.isYoutube ? undefined : (

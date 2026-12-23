@@ -19,6 +19,7 @@ import { Icon } from "../../../core/icon/Icon";
 import { Divider } from "../../../core/label/Label";
 import { cx } from "../../../core/shared/hooks";
 import { atFoot, stillFollows, watchChanges, watchReader } from "./follow";
+import { LeaveFootContext } from "./leaveFoot";
 
 /** A small word between two days: Today, Yesterday or the date. */
 export type DayEntry = { kind: "day"; id: string; label: string };
@@ -167,6 +168,10 @@ export function Conversation({
     lastScrollTop.current = node.scrollTop;
   }, []);
 
+  const leaveFoot = useCallback(() => {
+    following.current = false;
+  }, []);
+
   const reader = useRef<ReturnType<typeof watchReader>>(undefined);
   useEffect(() => {
     if (!scroller.current) return;
@@ -222,9 +227,11 @@ export function Conversation({
       >
         <Chat textSize={textSize} className={empty ? "flex-1" : "mt-auto"}>
           {empty ? <EmptySentence /> : null}
-          {entries.map((entry) => (
-            <Entry key={entry.id} entry={entry} onTryAgain={onTryAgain} />
-          ))}
+          <LeaveFootContext.Provider value={leaveFoot}>
+            {entries.map((entry) => (
+              <Entry key={entry.id} entry={entry} onTryAgain={onTryAgain} />
+            ))}
+          </LeaveFootContext.Provider>
           {listening ? (
             <div className={line}>
               <Icon icon={Ear} small />

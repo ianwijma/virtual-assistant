@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { useLeaveFoot } from "../../composed/conversation/conversation/leaveFoot";
 import { SheetLayer } from "../../composed/frames/sheet/Sheet";
 import { useCardHost } from "./CardHost";
 import { useCardAround, type ViewProps } from "./drawing";
@@ -131,10 +132,29 @@ export function MediaPlayerView({
 
   // Nobody could stop what plays from a card that takes no touch.
   useEffect(() => {
-    if (!locked) return;
-    playback?.pause(playerId);
-    playback?.closeYoutube(playerId);
+    if (locked) playback?.close(playerId);
   }, [locked, playback, playerId]);
+
+  // The row outside Chat was touched: this card comes into view, and holds the
+  // focus that row had.
+  const leaveFoot = useLeaveFoot();
+  const asked = useSyncExternalStore(
+    playback?.subscribe ?? noSubscription,
+    () => playback?.cardToShow() === playerId,
+  );
+  useEffect(() => {
+    if (!asked || covered) return;
+    // The thread goes to its end in the first frame it is drawn: after that.
+    let drawn = requestAnimationFrame(() => {
+      drawn = requestAnimationFrame(() => {
+        leaveFoot();
+        place.current?.scrollIntoView({ block: "center" });
+        place.current?.querySelector("button")?.focus({ preventScroll: true });
+        playback?.showCard(undefined);
+      });
+    });
+    return () => cancelAnimationFrame(drawn);
+  }, [asked, covered, playback, leaveFoot]);
 
   const frame = useRef<HTMLIFrameElement>(null);
   useYoutubeWords(frame, youtubeFrameAddress, playback, playerId);

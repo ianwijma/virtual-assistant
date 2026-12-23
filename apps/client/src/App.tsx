@@ -1,6 +1,7 @@
 import { Monitor } from "@heem/assets/icons";
 import type { NotificationDelivered } from "@heem/bridge";
-import type { AllAreasLink } from "@heem/ui";
+import { usePlayback } from "@heem/screens";
+import { type AllAreasLink, PlayingRow, useMusicPlayer } from "@heem/ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { openBridge } from "./bridge";
@@ -11,6 +12,7 @@ import {
   tauriEnrolmentRecorder,
 } from "./enrolment/tauriEnrolment";
 import { onLauncherCommand } from "./launcher/launcherHost";
+import { mediaRelay } from "./media/mediaRelay";
 import { createNotificationHub } from "./notificationHub";
 import {
   NotificationCards,
@@ -205,6 +207,18 @@ export function App(props: { walk?: boolean }) {
     });
   }, []);
 
+  // Above every page, so that music goes on in Settings too.
+  const { playback, onCard } = usePlayback(notificationHub.bridge, mediaRelay);
+  const musicPlayer = useMusicPlayer(playback);
+  // The small playing row was touched: back to the player's card in Chat.
+  const openPlayer = (playerId: string) => {
+    leaveSettingsThen(() => {
+      playback.showCard(playerId);
+      setAreaRequest({ key: "chat", at: Date.now() });
+      setScreen("main");
+    });
+  };
+
   // The phone: open the screen the person chose, once, when it is read. A
   // `?area=` at start wins.
   const {
@@ -343,6 +357,9 @@ export function App(props: { walk?: boolean }) {
             startArea={areaAtStart}
             onOpenSettings={openSettings}
             enrolmentApp={phone ? "phone" : "desktop"}
+            playback={playback}
+            onCard={onCard}
+            onOpenPlayer={openPlayer}
             covered={screen !== "main"}
             onOpenYourVoice={() => {
               setYourVoiceRequest((count) => count + 1);
@@ -369,6 +386,15 @@ export function App(props: { walk?: boolean }) {
             initialGroupId={settingsGroupAtStart}
             active={screen === "settings" && !cardListOpen}
             onLeave={goBack}
+            playingRow={
+              musicPlayer ? (
+                <PlayingRow
+                  playback={playback}
+                  player={musicPlayer}
+                  onOpen={openPlayer}
+                />
+              ) : undefined
+            }
             hideListening={phone}
             openYourVoiceRequest={yourVoiceRequest}
             yourVoice={{

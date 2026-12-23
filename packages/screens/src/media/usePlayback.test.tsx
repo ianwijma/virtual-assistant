@@ -5,7 +5,9 @@ import {
   CardHost,
   ComposedCard,
   type PlayerItem,
+  PlayingRow,
   ReducedMotionProvider,
+  useMusicPlayer,
 } from "@heem/ui";
 import {
   act,
@@ -191,15 +193,29 @@ function App({
   cards,
   closed,
   covered,
+  onShowCard,
 }: {
   bridge: Bridge;
   cards: ReturnType<typeof playerCard>[];
+  /** Another screen is open: Chat is gone. */
   closed?: boolean;
   covered?: boolean;
+  onShowCard?: () => void;
 }) {
   const { playback } = usePlayback(bridge, relay);
+  const musicPlayer = useMusicPlayer(playback);
   return (
     <ReducedMotionProvider reduced>
+      {musicPlayer ? (
+        <PlayingRow
+          playback={playback}
+          player={musicPlayer}
+          onOpen={(playerId) => {
+            playback.showCard(playerId);
+            onShowCard?.();
+          }}
+        />
+      ) : null}
       <CardHost parts={{ playback, covered }}>
         {closed
           ? null
@@ -229,6 +245,7 @@ async function open(cards: ReturnType<typeof playerCard>[]) {
     cards?: ReturnType<typeof playerCard>[];
     closed?: boolean;
     covered?: boolean;
+    onShowCard?: () => void;
   }) => {
     view.rerender(<App bridge={server.bridge} cards={cards} {...changed} />);
     await settle();
@@ -432,6 +449,114 @@ test("an item that does not exist gives one calm line", async () => {
   expect(isOff(button("Next"))).toBe(true);
   await act(async () => screen.getByText("gone").click());
   expect(screen.getByText("This cannot be played here.")).toBeTruthy();
+});
+
+const playingRow = () => screen.queryByRole("region", { name: "Playing" });
+
+test("the row outside Chat shows from the first sound to the end of the last track", async () => {
+  const { show } = await open([playerCard("a", [track("one"), track("two")])]);
+  await show({ closed: true });
+  // Nothing was heard yet.
+  expect(playingRow()).toBeNull();
+  audio.starts();
+  audio.at(42);
+  expect(playingRow()?.textContent).toContain("Playing, 2:38 left");
+
+  await act(async () => button("Pause").click());
+  expect(playingRow()?.textContent).toContain("Paused, 2:38 left");
+  // The next track loads: the row does not come and go.
+  await act(async () => button("Next").click());
+  expect(playingRow()?.textContent).toContain("two");
+  audio.starts();
+  audio.position = 200;
+  audio.ended = true;
+  audio.tell("ended");
+  expect(playingRow()).toBeNull();
+});
+
+test("the row stays in Chat when the player's card is gone from it", async () => {
+  const { show } = await open([playerCard("a", [track("one")])]);
+  audio.starts();
+  // Its own card is there.
+  expect(playingRow()).toBeNull();
+  // The device got another assistant, with a thread of its own.
+  await show({ cards: [] });
+  expect(playingRow()?.textContent).toContain("one");
+  await act(async () => button("Pause").click());
+  expect(audio.paused).toBe(true);
+  await show({});
+  expect(playingRow()).toBeNull();
+});
+
+test("a paused row leaves after 10 minutes by the clock, and playing brings it back", async () => {
+  vi.useFakeTimers();
+  const { show } = await open([playerCard("a", [track("one")])]);
+  audio.starts();
+  audio.at(42);
+  await show({ closed: true });
+  const minutes = (count: number) =>
+    act(() => vi.advanceTimersByTime(count * 60_000));
+  await act(async () => button("Pause").click());
+  minutes(9);
+  // Playing again ends the wait, and the next pause has its own.
+  await act(async () => button("Play").click());
+  audio.tell("playing");
+  minutes(9);
+  await act(async () => button("Pause").click());
+  minutes(9);
+  expect(playingRow()).not.toBeNull();
+  minutes(1);
+  expect(playingRow()).toBeNull();
+
+  await show({});
+  expect(screen.getByText("Paused, 2:38 left")).toBeTruthy();
+  await act(async () => button("Play").click());
+  audio.tell("playing");
+  expect(audio.position).toBe(42);
+  await show({ closed: true });
+  expect(playingRow()).not.toBeNull();
+
+  // The computer slept: the clock went on and the timers did not.
+  await act(async () => button("Pause").click());
+  vi.setSystemTime(Date.now() + 10 * 60_000);
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  expect(playingRow()).toBeNull();
+});
+
+test("the row outside Chat is not there for YouTube", async () => {
+  const { show } = await open([playerCard("a", [video])]);
+  await show({ closed: true });
+  expect(playingRow()).toBeNull();
+});
+
+test("a touch on the row goes to its card, and opens no sheet there", async () => {
+  const scrolledTo: Element[] = [];
+  Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
+    scrolledTo.push(this);
+  };
+  const { show } = await open([
+    playerCard("a", [track("one")]),
+    playerCard("b", [track("two")]),
+  ]);
+  audio.starts();
+  await show({ closed: true });
+  let asked = false;
+  await show({
+    closed: true,
+    onShowCard: () => {
+      asked = true;
+    },
+  });
+  await act(async () => screen.getByText("two").click());
+  expect(asked).toBe(true);
+  await show({});
+  await vi.waitFor(() => expect(scrolledTo).toHaveLength(1));
+  const second = screen.getByLabelText("b");
+  expect(second.contains(scrolledTo[0] ?? null)).toBe(true);
+  expect(second.contains(document.activeElement)).toBe(true);
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 const frame = () => document.querySelector("iframe");
