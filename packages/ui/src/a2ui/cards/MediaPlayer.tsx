@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { useLeaveFoot } from "../../composed/conversation/conversation/leaveFoot";
 import { themeHost } from "../../core/shared/theme-host";
 import { useCardHost } from "./CardHost";
 import { useCardAround, type ViewProps } from "./drawing";
@@ -111,13 +112,22 @@ export function MediaPlayerView({
     if (!youtubeFrameAddress || !playback) return;
     show();
     const hidden = () => {
-      if (document.visibilityState !== "hidden") return;
-      setOpen(false);
-      playback.closeYoutube(playerId);
+      if (document.visibilityState === "hidden") {
+        playback.closeYoutube(playerId);
+      }
     };
+    hidden();
     document.addEventListener("visibilitychange", hidden);
     return () => document.removeEventListener("visibilitychange", hidden);
   }, [youtubeFrameAddress, playback, playerId, show]);
+
+  // The video was stopped, by a player that took over for example: its sheet
+  // has nothing left to show.
+  const videoStopped =
+    state.isYoutube && state.status === "paused" && !youtubeFrameAddress;
+  useEffect(() => {
+    if (videoStopped) setOpen(false);
+  }, [videoStopped]);
 
   // Nobody could stop what plays from a card that takes no touch.
   useEffect(() => {
@@ -126,23 +136,24 @@ export function MediaPlayerView({
 
   // The row outside Chat was touched: this card comes into view, and holds the
   // focus that row had.
+  const leaveFoot = useLeaveFoot();
   const asked = useSyncExternalStore(
     playback?.subscribe ?? noSubscription,
     () => playback?.cardToShow() === playerId,
   );
   useEffect(() => {
     if (!asked || covered) return;
-    // The thread goes to its end in the first frame it is drawn. After that a
-    // scroll up counts as the reader's, and it stays there.
+    // The thread goes to its end in the first frame it is drawn: after that.
     let drawn = requestAnimationFrame(() => {
       drawn = requestAnimationFrame(() => {
+        leaveFoot();
         place.current?.scrollIntoView({ block: "center" });
         place.current?.querySelector("button")?.focus({ preventScroll: true });
         playback?.showCard(undefined);
       });
     });
     return () => cancelAnimationFrame(drawn);
-  }, [asked, covered, playback]);
+  }, [asked, covered, playback, leaveFoot]);
 
   const frame = useRef<HTMLIFrameElement>(null);
   useYoutubeWords(frame, youtubeFrameAddress, playback, playerId);

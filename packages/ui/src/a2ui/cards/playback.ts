@@ -9,6 +9,7 @@ export type PlayerItem = {
   item_id: string;
   title: string;
   artist_name?: string;
+  album_name?: string;
   duration_seconds?: number;
   media_kind: "audio" | "video";
 };
