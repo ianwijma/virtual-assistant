@@ -252,13 +252,14 @@ reader, and it does not mirror a mailbox.
   after a design.
 - **A touch on the notification opens the email card's sheet** on the
   person's own devices. The sheet's last row, "Open in mail", uses the
-  system's default mail opener, which can be an application or Gmail.
-  The desktop looks up the default handler for mail. An application is
-  asked to open that exact message by its Message-ID, through a `mid:`
-  link. When the handler is a browser, the message is opened in Gmail by
-  a search on its Message-ID. When nothing can open it, one line says so.
-  On the phone and tablet, a mail application that cannot open an exact
-  message opens at its inbox. This is assumed until tested on devices.
+  system's default mail opener, which can be an application or Gmail. A
+  mail application that cannot open an exact message opens at its inbox.
+  This is assumed until tested on devices.
+- Reading: the desktop looks up the system's default handler for mail. An
+  application is asked to open that exact message by its Message-ID,
+  through a `mid:` link. When the handler is a browser, the message is
+  opened in Gmail by a search on its Message-ID. When nothing can open
+  it, one line says so.
 - **A device that keeps to the least level** shows only "New email". The
   row has no buttons and opens no sheet.
 - **An account is connected through IMAP in the first release.** The
@@ -319,3 +320,9 @@ requires Modern Authentication (OAuth2) for IMAP.
 - The household model for background work has no control on an admin
   page yet. The server keeps it and has the admin messages to set, clear
   and read it. This is design work for a design thread the owner starts.
+- How does "Open in mail" on the desktop use the default mail opener
+  (decision 2050)?
+  Reading: the desktop looks up the system's default handler for mail. An
+  application is asked to open that exact message by its Message-ID; when
+  the handler is a browser, the message is opened in Gmail by a search on
+  its Message-ID. When nothing can open it, one line says so.

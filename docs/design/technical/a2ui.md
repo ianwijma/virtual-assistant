@@ -282,8 +282,8 @@ It depends on the content:
 - **In the request timeline a composed card is one row** of the table
   `request_timeline_screens`, with exactly the columns
   `request_timeline_id`, `screen_number`, `rounds_needed` and
-  `shown_at_ms`. It holds no text of the card. Only voice requests have a
-  timeline.
+  `shown_at_ms`. It holds no text of the card. A card is recorded in the
+  timeline of the request that made it.
 - **New values for a card already shown** are built later, as an item of
   its own.
 
@@ -294,11 +294,13 @@ ever shown as plain text. It cannot add buttons or links that act, and an
 assistant does not follow instructions found in it.
 
 An assistant may use everything in A2UI's basic catalogue on a composed
-card, links, remote pictures, video and audio included. Text always
-shows as plain characters, never as markdown. In a conversation turn
-that has read content from an untrusted source, the server refuses a
-card that loads an address or opens a link, so that such content cannot
-make a device load an address. In every other turn they are allowed.
+card, links, remote pictures, video and audio included.
+
+Reading: the rule above still holds. Text always shows as plain
+characters, never as markdown. In a conversation turn that has read
+content from an untrusted source, the server refuses a card that loads an
+address or opens a link, so that such content cannot make a device load
+an address. In every other turn they are allowed.
 
 ## Our catalog
 
@@ -415,8 +417,10 @@ first release. Each has a spoken form.
 - **A composed card is answered once.** It then stays visible, switched
   off. The person can go on chatting with the assistant to correct what
   they entered.
-- **Chat shows no line for the person** after a button on a card is
-  pressed. The card is switched off and the assistant's reply follows.
+- **Chat shows no line for the person** after a button that sends an
+  answer to the assistant is pressed. The card is switched off and the
+  assistant's reply follows. Other buttons, such as a media control, Copy
+  code, Open in mail or a timer's pause, do not switch a card off.
 
 ## Open questions
 
@@ -428,3 +432,10 @@ first release. Each has a spoken form.
   model when the cards are built.
 - What does the renderer cost in time against plain React? This is
   measured when it is built.
+- An assistant may use all of A2UI's basic catalogue (decision 2046).
+  What then protects against untrusted content?
+  Reading: the rule under "Untrusted content" still holds. Text always
+  shows as plain characters, never as markdown. In a conversation turn
+  that has read content from an untrusted source, the server refuses a
+  card that loads an address or opens a link, so that such content cannot
+  make a device load an address. In every other turn they are allowed.
