@@ -1,5 +1,5 @@
 // A page that shows the cards an assistant composes, with sample content, for
-// screenshots. Open `cards.html`; `?show=chat`, `inputs`, `states`,
+// screenshots. Open `cards.html`; `?show=chat`, `inputs`, `states`, `unsure`,
 // `contents`, `household` or `gone` picks what it shows.
 
 import { HeemIconProvider } from "@heem/assets/icons";
@@ -522,6 +522,7 @@ function InState({ becomes }: { becomes: ComposedCardState | "refused" }) {
       setState("open");
       setRefusal("Too much is waiting right now. Try again.");
     } else setState(becomes);
+    if (becomes === "unsure") setRefusal("No reply from home yet.");
   }, [state, becomes]);
   return (
     <ComposedCard
@@ -586,6 +587,13 @@ const pages: Record<string, ReactNode> = {
       </Titled>
       <Titled title="Not taken">
         <InState becomes="refused" />
+      </Titled>
+    </Schemes>
+  ),
+  unsure: (
+    <Schemes>
+      <Titled title="No reply yet">
+        <InState becomes="unsure" />
       </Titled>
     </Schemes>
   ),

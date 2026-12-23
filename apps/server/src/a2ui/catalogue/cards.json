@@ -260,6 +260,82 @@
         "component",
         "list_id"
       ]
+    },
+    "MediaPlayer": {
+      "type": "object",
+      "description": "Plays music or a video, and starts by itself. Give it the items that media.find returned, unchanged and in their order. Of videos, give only the one that fits best: a card plays one video.",
+      "properties": {
+        "component": {
+          "const": "MediaPlayer"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source_id": {
+                "type": "string",
+                "description": "The media source it comes from."
+              },
+              "item_id": {
+                "type": "string",
+                "description": "The item's id in that source."
+              },
+              "title": {
+                "type": "string",
+                "description": "The title."
+              },
+              "media_kind": {
+                "type": "string",
+                "enum": [
+                  "audio",
+                  "video"
+                ],
+                "description": "Whether it is music or a video."
+              },
+              "artist_name": {
+                "type": "string",
+                "description": "The artist, or the channel of a video."
+              },
+              "album_name": {
+                "type": "string",
+                "description": "The album a track is on."
+              },
+              "duration_seconds": {
+                "type": "number",
+                "description": "How long it plays, in seconds."
+              }
+            },
+            "required": [
+              "source_id",
+              "item_id",
+              "title",
+              "media_kind"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "description": "The tracks, played one after another, or exactly one video and nothing else.",
+          "if": {
+            "not": {
+              "items": {
+                "properties": {
+                  "media_kind": {
+                    "const": "audio"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "maxItems": 1
+          }
+        }
+      },
+      "required": [
+        "component",
+        "items"
+      ]
     }
   },
   "$defs": {
@@ -294,6 +370,9 @@
         },
         {
           "$ref": "#/components/Note"
+        },
+        {
+          "$ref": "#/components/MediaPlayer"
         }
       ],
       "discriminator": {

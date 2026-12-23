@@ -343,6 +343,7 @@ export function App(props: { walk?: boolean }) {
             startArea={areaAtStart}
             onOpenSettings={openSettings}
             enrolmentApp={phone ? "phone" : "desktop"}
+            covered={screen !== "main"}
             onOpenYourVoice={() => {
               setYourVoiceRequest((count) => count + 1);
               openSettings();
