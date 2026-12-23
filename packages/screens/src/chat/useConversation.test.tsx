@@ -93,12 +93,18 @@ function Chat({
   bridge,
   open,
   connected,
+  assistantId = "juno",
 }: {
   bridge: Bridge;
   open: boolean;
   connected?: boolean;
+  assistantId?: string;
 }) {
-  const { entries, sendTyped } = useConversation(bridge, "juno", connected);
+  const { entries, sendTyped } = useConversation(
+    bridge,
+    assistantId,
+    connected,
+  );
   return (
     <ReducedMotionProvider reduced>
       {open ? (
@@ -184,6 +190,21 @@ test("another assistant's card shows, and is answered to that assistant", async 
   await nameField();
   await press("Save");
   expect(sent).toMatchObject([["a2ui.answer", { assistant: "mira" }]]);
+});
+
+test("a result settles its card while another assistant's Chat is open", async () => {
+  const { bridge, bring } = fakeBridge();
+  const view = render(<Chat bridge={bridge} open />);
+  bring("a2ui.card", composed);
+  await nameField();
+  await press("Save");
+  // The other conversation has no line and no card yet.
+  view.rerender(<Chat bridge={bridge} open assistantId="mira" />);
+  expect(screen.queryByLabelText("Name")).toBeNull();
+  bring("a2ui.answer_result", { card_id: "card-1", outcome: "busy" }, 1);
+  view.rerender(<Chat bridge={bridge} open />);
+  expect((await nameField()).disabled).toBe(false);
+  expect(line()).toContain("Try again");
 });
 
 test("offline at the press: nothing is sent, and the card can be used", async () => {

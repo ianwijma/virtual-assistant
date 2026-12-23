@@ -54,14 +54,10 @@ export function useConversation(
 
   const changeCards = useCallback(
     (change: (current: ConversationCard[]) => ConversationCard[]) =>
-      // A change that comes late, such as from a timer, must not put this
-      // conversation back in place of the one that is open now.
-      setKept((current) =>
-        current.assistantId === assistantId
-          ? { ...current, cards: change(current.cards) }
-          : current,
-      ),
-    [assistantId],
+      // The conversation that is kept may not be the open one: a result or a
+      // timer finds its card by id, and never changes whose conversation it is.
+      setKept((current) => ({ ...current, cards: change(current.cards) })),
+    [],
   );
   const { answer, answerAgain } = useCardAnswers(
     bridge,
