@@ -6,7 +6,8 @@ import { useState, useSyncExternalStore } from "react";
  * card that shows it and ends with the last.
  */
 export function sharedCopy<State>(
-  initial: State,
+  /** What is shown before the first read, made again for each new reading. */
+  initial: () => State,
   /** Read the copy and keep reading. Gives back how to stop. */
   watch: (
     bridge: Bridge,
@@ -15,7 +16,7 @@ export function sharedCopy<State>(
 ) {
   const stores = new WeakMap<Bridge, ReturnType<typeof storeFor>>();
   function storeFor(bridge: Bridge) {
-    let state = initial;
+    let state = initial();
     let stop: (() => void) | undefined;
     const readers = new Set<() => void>();
     return {
@@ -31,7 +32,7 @@ export function sharedCopy<State>(
           if (readers.size > 0) return;
           stop?.();
           stop = undefined;
-          state = initial;
+          state = initial();
         };
       },
     };

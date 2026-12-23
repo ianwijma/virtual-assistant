@@ -209,6 +209,26 @@ test("a save keeps what others changed while the note was edited", async () => {
   ]);
 });
 
+test("an edited line that was deleted meanwhile comes back", async () => {
+  const sent = show("Note", { list_id: "n1" });
+  await screen.findByText("Saturday plans");
+  press("Edit");
+  const field = await screen.findByLabelText("Text");
+  sent.core.lists = [{ ...note, lines: note.lines.slice(1) }];
+  await act(async () => sent.core.changed());
+  fireEvent.change(field, {
+    target: { value: "Swimming at 10\nLunch\nBins out" },
+  });
+  press("Save");
+  await waitFor(() => expect(screen.queryByLabelText("Text")).toBeNull());
+  expect([...sent]).toEqual([
+    [
+      "device_copy.list_item_add",
+      { list_id: "n1", item_text: "Swimming at 10" },
+    ],
+  ]);
+});
+
 test("a save stops at a write that fails and keeps what was typed", async () => {
   const sent = show("Note", { list_id: "n1" });
   sent.core.refuses = "device_copy.list_item_change";

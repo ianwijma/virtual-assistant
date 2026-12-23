@@ -45,26 +45,42 @@ export async function saveNote(
       return undefined;
     }
   };
+  /** Add a line. Gives it as the list now holds it, or nothing. */
+  const add = async (text: string) => {
+    const answer = await write("device_copy.list_item_add", {
+      list_id,
+      item_text: text,
+    });
+    return answer?.item_id
+      ? {
+          item_id: answer.item_id,
+          item_text: text,
+          ticked: false,
+          added_at: Date.now(),
+        }
+      : undefined;
+  };
   const line = async (change: LineChange): Promise<boolean> => {
     if (change.what === "add") {
-      const answer = await write("device_copy.list_item_add", {
-        list_id,
-        item_text: change.text,
-      });
-      if (!answer?.item_id) return false;
-      const added = {
-        item_id: answer.item_id,
-        item_text: change.text,
-        ticked: false,
-        added_at: Date.now(),
-      };
+      const added = await add(change.text);
+      if (!added) return false;
       held = { ...held, lines: [...held.lines, added] };
       return true;
     }
     const item_id = change.itemId;
+    // Someone else may have removed the line meanwhile.
+    const gone = !now.some((entry) => entry.item_id === item_id);
+    if (change.what === "edit" && gone) {
+      // What was typed comes back as a new line, held where the old one was.
+      const added = await add(change.text);
+      if (!added) return false;
+      const lines = held.lines.map((entry) =>
+        entry.item_id === item_id ? added : entry,
+      );
+      held = { ...held, lines };
+      return true;
+    }
     if (change.what === "remove") {
-      // Someone else may have removed it already.
-      const gone = !now.some((entry) => entry.item_id === item_id);
       if (
         !gone &&
         !(await write("device_copy.list_item_remove", { list_id, item_id }))

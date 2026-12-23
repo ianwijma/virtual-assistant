@@ -104,4 +104,4 @@ export function useTimersCopy(bridge: Bridge): TimersCopy {
 }
 
 /** The same, read once for all the cards that show it. */
-export const useSharedTimersCopy = sharedCopy(nothingRead(), watchTimers);
+export const useSharedTimersCopy = sharedCopy(nothingRead, watchTimers);

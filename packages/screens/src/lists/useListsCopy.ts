@@ -91,4 +91,4 @@ export function useListsCopy(bridge: Bridge): ListsCopy {
 }
 
 /** The same, read once for all the cards that show it. */
-export const useSharedListsCopy = sharedCopy(nothingRead, watchLists);
+export const useSharedListsCopy = sharedCopy(() => nothingRead, watchLists);

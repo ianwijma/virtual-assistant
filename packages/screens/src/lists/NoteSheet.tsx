@@ -88,7 +88,9 @@ function NoteSheetContent({
           <>
             <Button
               kind="primary"
-              disabled={!draft.name.trim() || saving}
+              disabled={!draft.name.trim()}
+              // Waiting, not off: it keeps the focus and takes no press.
+              waiting={saving}
               onClick={() => void save(draft)}
             >
               <Icon icon={Check} />
@@ -96,8 +98,9 @@ function NoteSheetContent({
             </Button>
             <Button
               kind="quiet"
-              disabled={saving}
+              aria-disabled={saving || undefined}
               onClick={() => {
+                if (saving) return;
                 setFailed(false);
                 setDraft(undefined);
               }}
@@ -110,6 +113,7 @@ function NoteSheetContent({
         <Field
           label="Title"
           value={draft.name}
+          readOnly={saving}
           onValueChange={(name) => setDraft({ ...draft, name })}
         />
         <div className="flex flex-col gap-1">
@@ -122,13 +126,17 @@ function NoteSheetContent({
               { value: "checklist", label: "Checklist" },
             ]}
             value={draft.kind}
-            onValueChange={(kind) => setDraft({ ...draft, kind })}
+            aria-disabled={saving || undefined}
+            onValueChange={(kind) => {
+              if (!saving) setDraft({ ...draft, kind });
+            }}
           />
         </div>
         <Field
           multiline
           label="Text"
           value={draft.text}
+          readOnly={saving}
           onValueChange={(words) => setDraft({ ...draft, text: words })}
         />
         {failed ? (
