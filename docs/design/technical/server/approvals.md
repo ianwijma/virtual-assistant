@@ -14,7 +14,8 @@ Status: draft.
 - **It is shown where the person is.** On a device in a conversation it
   is a card on the stage, see [components](../../visual/components.md).
   The server sends that card into the chat itself; an assistant cannot
-  make or change it.
+  make or change it. A card that an assistant composed to look like one
+  approves nothing, and no mark tells the two apart.
   It is also an item in Notifications from the moment it is asked.
 - **It stays until it is answered, dismissed or runs out.** When the card
   closes, the item stays in Notifications under needs attention. A person
