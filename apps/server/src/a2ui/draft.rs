@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 
 use super::catalogue::Catalogues;
 use super::screen_text_reader::ScreenTextReader;
-use super::text_limits::{TEXT_LIMIT, check_characters, check_text};
+use super::text_limits::{TEXT_LIMIT, check_characters, check_text, check_wrapper};
 use super::type_check::check_components;
 use crate::identity::secrets::new_id;
 
@@ -70,7 +70,8 @@ pub struct CardDraft {
     /// How much of the text the compiler has had.
     fed: usize,
     stream: ResponseStream,
-    held_messages: Vec<Value>,
+    /// How many messages the stream has made. They are never sent.
+    held_messages: usize,
     /// The text broke a bound: nothing more is read.
     refused: Option<String>,
     /// What the stream said when it rejected the text.
@@ -95,7 +96,7 @@ impl CardDraft {
             screen_text: String::new(),
             fed: 0,
             stream,
-            held_messages: Vec::new(),
+            held_messages: 0,
             refused: None,
             stream_mistake: None,
         }
@@ -115,10 +116,10 @@ impl CardDraft {
         self.reader.is_closed()
     }
 
-    /// How many messages wait for the card to check out.
+    /// How many messages compiled so far.
     #[cfg(test)]
     pub(super) fn held_messages(&self) -> usize {
-        self.held_messages.len()
+        self.held_messages
     }
 
     /// Read the next piece of the tool's arguments.
@@ -173,20 +174,17 @@ impl CardDraft {
         }
     }
 
-    /// Keep what the compiler returned. After a mistake nothing is kept.
+    /// Count what the compiler returned, or note its mistake.
     fn hold(&mut self, parts: Result<Vec<Part>, String>) {
         match parts {
             Ok(parts) => {
                 for part in parts {
                     if let Part::A2ui(messages) = part {
-                        self.held_messages.extend(messages);
+                        self.held_messages += messages.len();
                     }
                 }
             }
-            Err(mistake) => {
-                self.held_messages.clear();
-                self.stream_mistake = Some(mistake);
-            }
+            Err(mistake) => self.stream_mistake = Some(mistake),
         }
     }
 
@@ -196,6 +194,7 @@ impl CardDraft {
             return Err(CardMistake::new(mistake));
         }
         check_text(&self.catalogues, &self.screen_text).map_err(CardMistake::new)?;
+        check_wrapper(&self.screen_text).map_err(CardMistake::new)?;
         if self.stream_mistake.is_none() {
             let rest = &self.screen_text[self.fed..];
             let stream = &mut self.stream;
@@ -206,78 +205,68 @@ impl CardDraft {
             });
             self.hold(parts);
         }
+        let compiled = self.compile_whole();
         if let Some(stream_mistake) = self.stream_mistake.take() {
-            return Err(CardMistake::new(
-                self.compiler_mistake().unwrap_or(stream_mistake),
-            ));
+            // The compiler's words have a hint, the stream's do not. Only the
+            // stream sees some mistakes, such as a child that is missing.
+            return Err(CardMistake::new(compiled.err().unwrap_or(stream_mistake)));
         }
-        let (components, data_model) = match self.surface() {
-            Ok(surface) => surface,
-            Err(mistake) => {
-                return Err(CardMistake::new(self.compiler_mistake().unwrap_or(mistake)));
-            }
-        };
+        // What the stream gave along the way may hold a component or a value
+        // that a later line replaced. The card is the whole text compiled
+        // once, so that what is checked is exactly what is sent.
+        let message = compiled.map_err(CardMistake::new)?;
+        let (components, data_model) = self.surface(&message).map_err(CardMistake::new)?;
         let checked = check_components(&self.catalogues, &components, &data_model)
             .map_err(CardMistake::new)?;
         Ok(CheckedCard {
             screen_text: self.screen_text,
-            a2ui_messages: self.held_messages,
+            a2ui_messages: vec![message],
             action_names: checked.action_names,
             uses_addresses: checked.uses_addresses,
         })
     }
 
-    /// The compiler's own words for the whole text, with its hint. The stream
-    /// gives neither. `None` when only the stream sees the mistake, such as a
-    /// child that is missing.
-    fn compiler_mistake(&self) -> Option<String> {
+    /// The one message the whole text makes, or the compiler's mistake with its
+    /// hint.
+    fn compile_whole(&self) -> Result<Value, String> {
         let compiler = &self.catalogues.compiler;
         let compiled = catch_unwind(AssertUnwindSafe(|| {
             compiler.compile(&self.screen_text, &self.card_id.0)
         }));
-        let error = compiled.ok()?.err()?;
-        Some(match &error.help {
-            Some(help) => format!("{error} {help}"),
-            None => error.to_string(),
-        })
+        let messages = compiled
+            .map_err(|_| "The card could not be read.".to_string())?
+            .map_err(|error| match &error.help {
+                Some(help) => format!("{error} {help}"),
+                None => error.to_string(),
+            })?;
+        <[Value; 1]>::try_from(messages)
+            .map(|[message]| message)
+            .map_err(|_| "A card has one surface of its own.".to_string())
     }
 
-    /// The components and the data the held messages make together.
-    fn surface(&self) -> Result<(Map<String, Value>, Value), String> {
+    /// The components and the data of the message that creates the card.
+    fn surface(&self, message: &Value) -> Result<(Map<String, Value>, Value), String> {
+        let body = message
+            .get("createSurface")
+            .filter(|body| body["surfaceId"] == self.card_id.0.as_str())
+            .ok_or("A card can only create its own surface.")?;
         let mut components = Map::new();
-        let mut data_model = Value::Object(Map::new());
-        let mut created = false;
-        for message in &self.held_messages {
-            let (kind, body) = ["createSurface", "updateComponents", "updateDataModel"]
-                .into_iter()
-                .find_map(|kind| message.get(kind).map(|body| (kind, body)))
-                .ok_or("A card can only create its own surface.")?;
-            if body["surfaceId"] != self.card_id.0.as_str() {
-                return Err("A card has one surface of its own.".to_string());
-            }
-            if kind == "createSurface" {
-                if created {
-                    return Err("A card has one surface of its own.".to_string());
-                }
-                created = true;
-                if let Some(first) = body.get("dataModel") {
-                    data_model = first.clone();
-                }
-            }
-            if let Some(list) = body.get("components").and_then(Value::as_array) {
-                for component in list {
-                    let id = component["id"].as_str().unwrap_or_default();
-                    components.insert(id.to_string(), component.clone());
-                }
-            }
-            if kind == "updateDataModel" {
-                let path = body["path"].as_str().unwrap_or("/");
-                set_value(&mut data_model, path, body["value"].clone());
+        for component in body["components"].as_array().into_iter().flatten() {
+            let id = component["id"].as_str().unwrap_or_default();
+            if components
+                .insert(id.to_string(), component.clone())
+                .is_some()
+            {
+                return Err(format!("Two components have the id '{id}'."));
             }
         }
-        if !created || !components.contains_key("root") {
+        if !components.contains_key("root") {
             return Err("The card has no component named root.".to_string());
         }
+        let data_model = body
+            .get("dataModel")
+            .cloned()
+            .unwrap_or_else(|| Value::Object(Map::new()));
         Ok((components, data_model))
     }
 }
@@ -290,31 +279,4 @@ fn guarded(step: impl FnOnce() -> Result<Vec<Part>, ResponseError>) -> Result<Ve
         Ok(Err(error)) => Err(error.to_string()),
         Err(_) => Err("The card could not be read.".to_string()),
     }
-}
-
-/// Set the value at a JSON pointer, making the maps and lists on the way. The
-/// bounds on data paths keep the lists short.
-fn set_value(model: &mut Value, path: &str, value: Value) {
-    let mut place = model;
-    for segment in path.split('/').filter(|s| !s.is_empty()) {
-        let index = segment.parse::<usize>().ok();
-        if !place.is_object() && !(place.is_array() && index.is_some()) {
-            *place = match index {
-                Some(_) => Value::Array(Vec::new()),
-                None => Value::Object(Map::new()),
-            };
-        }
-        place = match place {
-            Value::Array(list) => {
-                let index = index.unwrap_or_default();
-                if list.len() <= index {
-                    list.resize(index + 1, Value::Null);
-                }
-                &mut list[index]
-            }
-            Value::Object(map) => map.entry(segment.to_string()).or_insert(Value::Null),
-            _ => return,
-        };
-    }
-    *place = value;
 }

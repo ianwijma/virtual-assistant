@@ -9,7 +9,8 @@
 use std::collections::HashMap;
 
 use a2ui_express::schema::SymbolKind;
-use a2ui_express::syntax::{self, Expr, ExprKind, StatementKind, Target};
+use a2ui_express::syntax::lexer::{TokenType, lex};
+use a2ui_express::syntax::{self, Expr, ExprKind, Pos, StatementKind, Target};
 
 use super::catalogue::Catalogues;
 
@@ -40,12 +41,38 @@ pub(super) fn check_characters(text: &str) -> Result<(), String> {
     if text.bytes().filter(|b| *b == b'\n').count() > LINE_LIMIT {
         return Err("The card holds too many lines. Make it smaller.".to_string());
     }
-    let has_tag = text
-        .as_bytes()
-        .windows(5)
-        .any(|w| w.eq_ignore_ascii_case(b"<a2ui") || w.eq_ignore_ascii_case(b"/a2ui"));
-    if has_tag || text.trim_start().starts_with('`') {
-        return Err("Write the Express lines only, with no tags and no code fence.".to_string());
+    if text.trim_start().starts_with('`') {
+        return Err(NO_WRAPPER.to_string());
+    }
+    Ok(())
+}
+
+const NO_WRAPPER: &str = "Write the Express lines only, with no tags and no code fence.";
+
+/// No `<a2ui>` tags around the card. Inside a string they are the card's own
+/// words. It takes the whole text, as half a string cannot be told from a tag.
+pub(super) fn check_wrapper(text: &str) -> Result<(), String> {
+    let has_tag = |text: &[u8]| {
+        text.windows(5)
+            .any(|w| w.eq_ignore_ascii_case(b"<a2ui") || w.eq_ignore_ascii_case(b"/a2ui"))
+    };
+    if !has_tag(text.as_bytes()) {
+        return Ok(());
+    }
+    let mut outside_strings = text.as_bytes().to_vec();
+    for token in lex(text, Pos::START).tokens {
+        if matches!(
+            token.ty,
+            TokenType::StandardString
+                | TokenType::TripleString
+                | TokenType::RawString
+                | TokenType::RawTripleString
+        ) {
+            outside_strings[token.span.start.offset..token.span.end.offset].fill(b' ');
+        }
+    }
+    if has_tag(&outside_strings) {
+        return Err(NO_WRAPPER.to_string());
     }
     Ok(())
 }

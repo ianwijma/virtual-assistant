@@ -130,15 +130,20 @@ pub(super) fn check_components(
             let child = child.as_str();
             match template {
                 None => waiting.push((child, entry)),
-                Some(path) => match data.first_value(&path).and_then(Value::as_array) {
-                    Some(entries) if !entries.is_empty() => {
+                Some(path) => match data.first_value(&path) {
+                    Some(Value::Array(entries)) if !entries.is_empty() => {
                         if entries.len() > VISIT_LIMIT {
                             return Err("The card draws too many components.".to_string());
                         }
                         waiting.extend(entries.iter().map(|entry| (child, Some(entry))));
                     }
                     // Nothing to draw yet: only the literal values are read.
-                    _ => waiting.push((child, None)),
+                    None | Some(Value::Array(_)) => waiting.push((child, None)),
+                    Some(_) => {
+                        return Err(format!(
+                            "Component '{id}' draws a list from a value that is not a list."
+                        ));
+                    }
                 },
             }
         }
@@ -407,10 +412,6 @@ impl Checker<'_> {
         if !held {
             return Err(first_mistake.unwrap_or_else(|| "a value fits no form".to_string()));
         }
-        let first_value = binding_path(value).and_then(|path| self.data.first_value(path));
-        let Some(first_value) = first_value else {
-            return Ok(());
-        };
         let mut literal = branches
             .iter()
             .filter(|branch| {
@@ -418,6 +419,22 @@ impl Checker<'_> {
                 !reference.ends_with("/DataBinding") && !reference.ends_with("/FunctionCall")
             })
             .peekable();
+        if let Some(returns) = self.return_type(value, document.catalog()) {
+            // Only a check's condition takes a call and no literal: it is
+            // true or false.
+            let fits = if literal.peek().is_none() {
+                matches!(returns, "boolean" | "validationResult" | "any")
+            } else {
+                literal.any(|branch| returns_fit(returns, branch.get("type")))
+            };
+            return fits
+                .then_some(())
+                .ok_or_else(|| format!("a function that returns {returns} does not fit here"));
+        }
+        let first_value = binding_path(value).and_then(|path| self.data.first_value(path));
+        let Some(first_value) = first_value else {
+            return Ok(());
+        };
         if literal.peek().is_none()
             || literal.any(|branch| {
                 self.check(first_value, branch, document, &mut Vec::new())
@@ -428,6 +445,22 @@ impl Checker<'_> {
         } else {
             Err("the first value of a binding has the wrong type".to_string())
         }
+    }
+
+    /// What the function a value calls says it returns.
+    fn return_type<'c>(&'c self, value: &Value, catalog: &'c Catalog) -> Option<&'c str> {
+        let name = value["@call"].as_str()?;
+        if name.starts_with('@') {
+            return catalog.common_types()["$defs"]["IndexSystemFunction"]["returnType"].as_str();
+        }
+        self.catalogues
+            .compiler
+            .catalogs()
+            .resolve(SymbolKind::Function, name, value.get("catalogId"))
+            .ok()?
+            .catalog
+            .function(name)?
+            .return_type()
     }
 
     fn check_map(
@@ -493,6 +526,19 @@ fn declared_properties<'a>(
         for branch in branches.into_iter().flatten().filter_map(Value::as_object) {
             declared_properties(branch, document, known);
         }
+    }
+}
+
+/// Whether a function's return type fits a slot of this schema `type`. A slot
+/// without one takes anything, and a check's result counts as true or false.
+fn returns_fit(returns: &str, slot: Option<&Value>) -> bool {
+    let fits = |kind: &str| {
+        returns == "any" || returns == kind || (kind == "boolean" && returns == "validationResult")
+    };
+    match slot {
+        Some(Value::String(kind)) => fits(kind),
+        Some(Value::Array(kinds)) => kinds.iter().filter_map(Value::as_str).any(fits),
+        _ => returns != "void",
     }
 }
 

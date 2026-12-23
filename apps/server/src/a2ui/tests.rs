@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
-use heem_protocol::ids::CardId;
+use heem_protocol::ids::{AssistantId, CardId, DeviceId};
 use serde_json::Value;
 
 use super::catalogue::{BASIC_CATALOGUE, CARDS_CATALOGUE, Catalogues, example_text};
 use super::draft::{CardDraft, CardMistake, CheckedCard};
+use super::open_cards::{InMemoryOpenCards, OPEN_LIMIT, OpenCard, OpenCardStore};
 use super::type_check::KNOWN_KEYWORDS;
 
 fn catalogues() -> Arc<Catalogues> {
@@ -176,6 +177,61 @@ fn a_script_address_and_open_url_in_a_text_are_refused() {
     ] {
         assert!(whole(&catalogues, text).is_err(), "{text}");
     }
+}
+
+#[test]
+fn a_value_a_later_line_replaces_is_not_sent() {
+    let catalogues = catalogues();
+    let card = whole(
+        &catalogues,
+        "root = TextField(\"The </a2ui> tag\", $/name)\n$/name = 4\n$/name = \"Ada\"\n",
+    )
+    .expect("the card checks out");
+    let sent = serde_json::to_string(&card.a2ui_messages).unwrap();
+    assert!(sent.contains("Ada") && !sent.contains(":4"), "{sent}");
+    assert_eq!(card.a2ui_messages.len(), 1);
+}
+
+#[test]
+fn a_function_must_return_what_its_slot_takes() {
+    let catalogues = catalogues();
+    for text in [
+        "root = Text(not(true))\n",
+        "root = Text(formatString(not(true)))\n",
+    ] {
+        assert!(whole(&catalogues, text).is_err(), "{text}");
+    }
+    let text = "root = CheckBox(\"Ok\", not($/no))\n$/no = false\n";
+    assert!(whole(&catalogues, text).is_ok());
+}
+
+#[test]
+fn a_template_over_something_else_than_a_list_is_refused() {
+    let catalogues = catalogues();
+    let text = "root = List(_template($/rooms, row))\nrow = Text($name)\n";
+    assert!(whole(&catalogues, text).is_ok());
+    assert!(whole(&catalogues, &format!("{text}$/rooms = \"Hall\"\n")).is_err());
+}
+
+#[test]
+fn the_oldest_card_leaves_memory_and_its_answer_stays_taken() {
+    let cards = InMemoryOpenCards::default();
+    let card = |number: usize| OpenCard {
+        card_id: CardId(number.to_string()),
+        assistant: AssistantId("assistant".to_string()),
+        person: None,
+        device: DeviceId("device".to_string()),
+        action_names: Default::default(),
+    };
+    let first = card(0).card_id;
+    cards.note_open(card(0)).unwrap();
+    assert!(cards.note_answered(&first).unwrap());
+    for number in 1..=OPEN_LIMIT {
+        cards.note_open(card(number)).unwrap();
+    }
+    assert!(cards.open_card(&first).unwrap().is_none());
+    assert!(cards.open_card(&card(1).card_id).unwrap().is_some());
+    assert!(!cards.note_answered(&first).unwrap());
 }
 
 /// The gateway refuses a card that uses addresses in a marked turn, so what is
