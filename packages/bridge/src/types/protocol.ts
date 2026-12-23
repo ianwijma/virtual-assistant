@@ -700,7 +700,7 @@ text: string,
  * card. When it is gone, or not the person's, the reply is `email.email`
  * without one, and no turn starts.
  */
-about_email?: EmailReference, };
+about_email?: AboutEmail, };
 
 export type Speaker = "heard" | "typed" | "assistant";
 
@@ -3602,6 +3602,24 @@ assistant: AssistantId,
  */
 email: EmailReference, };
 
+export type EmailWordsPurpose = "reply" | "question";
+
+export type AboutEmail = { 
+/**
+ * The email.
+ */
+email: EmailReference, 
+/**
+ * The button that was pressed.
+ */
+purpose: EmailWordsPurpose, };
+
+export type EmailTurnBusy = { 
+/**
+ * The email that was named.
+ */
+email_reference: EmailReference, };
+
 export type BackgroundModel = { 
 /**
  * The AI provider, as an assistant names it: `openrouter` or `ollama`.
@@ -5378,6 +5396,7 @@ export type Messages = {
   "email.get": EmailGet,
   "email.email": EmailEmail,
   "email.summarise": EmailSummarise,
+  "email.turn_busy": EmailTurnBusy,
   "background_model.get": BackgroundModelGet,
   "background_model.set": BackgroundModelSet,
   "background_model.clear": BackgroundModelClear,

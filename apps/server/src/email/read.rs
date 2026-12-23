@@ -11,7 +11,7 @@ use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Risk};
 use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
-use heem_protocol::email::EmailReference;
+use heem_protocol::email::{AboutEmail, EmailReference, EmailWordsPurpose};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -109,10 +109,20 @@ impl EmailService {
     pub fn words_about(
         &self,
         actor: &Actor,
-        reference: &EmailReference,
+        about: &AboutEmail,
         words: &str,
     ) -> Option<PersonsWords> {
-        let email = self.opened_email(actor, reference)?;
+        let mut email = self.opened_email(actor, &about.email)?;
+        email.server_note = Some(match about.purpose {
+            EmailWordsPurpose::Reply => {
+                "The person pressed Reply on the email above. Their last message says what \
+                 to reply: draft a reply to that email and send it with email_reply."
+            }
+            EmailWordsPurpose::Question => {
+                "The person pressed Ask a question on the email above. Answer their last \
+                 message about that email. Do not send a reply."
+            }
+        });
         Some(PersonsWords {
             told_text: format!("About the email {}: {words}", email.email_id),
             shown_text: Some(words.to_string()),
@@ -124,6 +134,7 @@ impl EmailService {
         let email = self.email_for_actor(actor, reference)?;
         Some(OpenedEmail {
             email_id: email.email_id.clone(),
+            server_note: None,
             read_result: read_result(EmailToRead {
                 email_id: email.email_id,
                 from_address: email.from_address,

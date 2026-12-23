@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::email::EmailReference;
+use crate::email::AboutEmail;
 use crate::envelope::Message;
 use crate::ids::AssistantId;
 
@@ -19,7 +19,7 @@ pub struct Typed {
     /// without one, and no turn starts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub about_email: Option<EmailReference>,
+    pub about_email: Option<AboutEmail>,
 }
 
 impl Message for Typed {

@@ -13,7 +13,7 @@ use heem_core::ports::ai::{AiEvent, AiProvider, AiRequest, ChatRole, StopReason,
 use heem_core::ports::lists::Lists;
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Envelope;
-use heem_protocol::email::{EmailReference, EmailSummarise};
+use heem_protocol::email::{AboutEmail, EmailReference, EmailSummarise, EmailWordsPurpose};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::ListId;
 use heem_protocol::signin::Granted;
@@ -121,7 +121,10 @@ async fn an_email_that_is_gone_is_answered_and_starts_no_turn() {
         .send(&Typed {
             assistant,
             text: "Who sent it?".into(),
-            about_email: Some(email),
+            about_email: Some(AboutEmail {
+                email,
+                purpose: EmailWordsPurpose::Question,
+            }),
         })
         .await;
     let mut answered = 0;

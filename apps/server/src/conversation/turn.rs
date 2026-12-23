@@ -416,6 +416,14 @@ impl Conversations {
         messages.extend(remembered);
         messages.push(chat(ChatRole::User, &words.told_text));
         messages.extend(reading);
+        // The server's own words, never saved as the person's.
+        if let Some(note) = words
+            .opened_email
+            .as_ref()
+            .and_then(|email| email.server_note)
+        {
+            messages.push(chat(ChatRole::System, note));
+        }
         let read_outside = !outside.is_empty();
         self.run_steps(from, &assistant, &conversation, messages, read_outside, out)
             .await

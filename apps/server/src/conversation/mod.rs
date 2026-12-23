@@ -140,6 +140,8 @@ pub struct OpenedEmail {
     pub email_id: String,
     /// What the reading gives the model.
     pub read_result: Value,
+    /// What the server tells the model to do with it, in this turn only.
+    pub server_note: Option<&'static str>,
 }
 
 /// Where the marks of conversation entries are kept. An entry is marked when a
@@ -392,20 +394,24 @@ impl Conversations {
             shown_text: Some(typed.text),
             opened_email: None,
         };
-        self.started_with(from, &typed.assistant, words, sink).await;
+        let speaker = self
+            .speaker_turn(&typed.assistant, from.actor.person.as_ref())
+            .await;
+        self.started_with(speaker, from, &typed.assistant, words, sink)
+            .await;
     }
 
-    /// Run one turn that starts with these words, typed or made by the server.
+    /// Run one turn that starts with these words, typed or made by the server,
+    /// once the speaker's turn is held.
     pub async fn started_with(
         &self,
+        speaker: SpeakerTurn,
         from: TurnOrigin,
         assistant: &AssistantId,
         words: PersonsWords,
         sink: Arc<dyn ReplySink>,
     ) {
-        let _speaker = self
-            .speaker_turn(assistant, from.actor.person.as_ref())
-            .await;
+        let _speaker = speaker;
         self.run_turn(&from, assistant, &words, sink).await;
     }
 

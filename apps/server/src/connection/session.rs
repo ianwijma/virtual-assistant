@@ -20,7 +20,7 @@ use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
     RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
 };
-use heem_protocol::email::{EmailEmail, EmailReference, EmailSummarise};
+use heem_protocol::email::{EmailEmail, EmailReference, EmailSummarise, EmailTurnBusy};
 use heem_protocol::enrolment::{
     Delete as WireDelete, Done as WireDone, EnrolmentRefused as WireRefused,
     RecordingKind as WireRecordingKind, Submit as WireSubmit,
@@ -177,16 +177,21 @@ enum TurnStart {
     },
 }
 
-/// Run a turn that points at an email. Without words the email is gone or not
-/// this person's: the device is told so, and no turn starts.
+/// Run a turn that points at an email. The email is read once the turn's time
+/// has come. Without words it is gone or not this person's: the device is told
+/// so, and no turn starts.
 async fn run_email_turn(
     state: &AppState,
     origin: TurnOrigin,
     sink: Arc<ConnectionSink>,
     (re, assistant, email): (MessageId, &AssistantId, &EmailReference),
-    words: Option<PersonsWords>,
+    read: impl FnOnce(&Actor) -> Option<PersonsWords>,
 ) {
-    let Some(words) = words else {
+    let speaker = state
+        .conversations
+        .speaker_turn(assistant, origin.actor.person.as_ref())
+        .await;
+    let Some(words) = read(&origin.actor) else {
         let gone = EmailEmail {
             email_reference: email.clone(),
             email: None,
@@ -198,7 +203,7 @@ async fn run_email_turn(
     };
     state
         .conversations
-        .started_with(origin, assistant, words, sink)
+        .started_with(speaker, origin, assistant, words, sink)
         .await;
 }
 
@@ -1227,9 +1232,22 @@ impl Session {
             self.deny(re, NOT_SIGNED_IN);
             return;
         };
+        // A press on an email card is answered when it cannot wait.
+        let named_email = match &start {
+            TurnStart::EmailSummary { re, asked } => Some((*re, asked.email.clone())),
+            TurnStart::Typed { re, typed } => typed
+                .about_email
+                .as_ref()
+                .map(|about| (*re, about.email.clone())),
+            TurnStart::CardAnswer { .. } => None,
+        };
         let pending = self.pending_turn(principal.device.clone(), principal.person.clone(), start);
-        // A full queue ignores the message.
-        let _ = self.turn_queue().try_send(pending);
+        // A full queue ignores a plain typed line.
+        if self.turn_queue().try_send(pending).is_err()
+            && let Some((re, email_reference)) = named_email
+        {
+            self.reply(re, &EmailTurnBusy { email_reference });
+        }
     }
 
     /// Queue a card's answer. The turn takes it when its time comes; what is
@@ -1314,18 +1332,20 @@ impl Session {
                             None => {
                                 state.conversations.typed(origin, typed, turn.sink).await;
                             }
-                            // The email is read now, when the turn's time has come.
-                            Some(email) => {
-                                let words =
-                                    state.email.words_about(&origin.actor, email, &typed.text);
-                                let asked = (re, &typed.assistant, email);
-                                run_email_turn(&state, origin, turn.sink, asked, words).await;
+                            Some(about) => {
+                                let asked = (re, &typed.assistant, &about.email);
+                                run_email_turn(&state, origin, turn.sink, asked, |actor| {
+                                    state.email.words_about(actor, about, &typed.text)
+                                })
+                                .await;
                             }
                         },
                         TurnStart::EmailSummary { re, asked } => {
-                            let words = state.email.summary_request(&origin.actor, &asked.email);
-                            let asked = (re, &asked.assistant, &asked.email);
-                            run_email_turn(&state, origin, turn.sink, asked, words).await;
+                            let named = (re, &asked.assistant, &asked.email);
+                            run_email_turn(&state, origin, turn.sink, named, |actor| {
+                                state.email.summary_request(actor, &asked.email)
+                            })
+                            .await;
                         }
                         TurnStart::CardAnswer {
                             re,
