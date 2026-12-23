@@ -231,11 +231,32 @@ Mute, Chat, End and the field to type. See
   only, except the lists on the glance bars, which a recognised
   household member may also change, by voice or in the tablet's
   settings. Beyond that, the tablet's own settings hold the comfort
-  settings and nothing
-  else, and the tablet has no sign-in of its own. A voice match is a
-  convenience, not security.
+  settings, the row "For an admin" and the dangerous section (see
+  [reset and sign out](#reset-and-sign-out)), and nothing else. The
+  tablet has no sign-in of its own. A voice match is a convenience, not
+  security.
 - **When home cannot be reached,** a bar across the top says so. See
   [the clients](README.md).
+
+## Reset and sign out
+
+The tablet has both Reset and Sign out, in a dangerous section of its
+settings. See [settings](../server/settings.md#reset).
+
+- **While home can be reached,** a quiet row "For an admin" at the end of the
+  settings asks for an admin's emailed code, as for leaving kiosk mode.
+  Then the dangerous section shows.
+- **The server accepts this tablet's own removal** after that code, for 5
+  minutes, on that connection, and for itself only. The code check is the
+  one of
+  [issue #531](https://github.com/ianwijma/virtual-assistant/issues/531).
+- **While home cannot be reached,** no code can be checked. The section
+  shows to everyone, with Reset only, as Sign out needs home. Anyone can
+  reset the tablet after typing the word.
+- **Sign out** needs the admin's code as Reset does, and removes and
+  clears the tablet in the same way. The choices that Sign out keeps on a
+  computer do not exist on a tablet, so the difference is that Sign out
+  needs home.
 
 ## Without the server
 
@@ -246,3 +267,19 @@ timer set on the tablet runs on it and is sent when home is back.
 A timer the tablet rang by itself while offline is reported on
 reconnect, and the server does not ring it again. See
 [timers](../server/timers.md).
+
+## Open questions
+
+- What does the Sign out row say on the household tablet, where nobody is
+  signed in?
+  Suggested answer: "Removes this tablet from the household."
+
+## To confirm
+
+- Reading: while home cannot be reached, the tablet shows the dangerous
+  section to everyone, with Reset only, because Sign out needs home.
+  While home can be reached, it shows only after an admin's code.
+- Reading: Sign out on the tablet needs the admin's code as Reset does,
+  and removes and clears the tablet in the same way. The three kept
+  choices do not exist there, so the difference is that Sign out needs
+  home.
