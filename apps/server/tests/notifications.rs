@@ -775,6 +775,27 @@ async fn a_report_filed_with_the_feedback_tool_reaches_the_admins() {
     let (delivered, _) = setup.admin.expect::<NotificationDelivered>().await;
     assert_eq!(delivered.notification.title, "Bug report from a member");
     assert_eq!(delivered.notification.body, "The lamp stays on");
+    // It leads to its report, which the table keeps.
+    let report_key = delivered
+        .notification
+        .feedback_report_key
+        .expect("the notification names its report");
+    let kept: String = setup
+        .server
+        .state
+        .database
+        .with(|connection| {
+            connection.query_row(
+                "SELECT reports.report_key
+                 FROM notification_feedback_reports AS links
+                 JOIN feedback_reports AS reports ON reports.report_key = links.report_key
+                 WHERE links.notification_id = ?1",
+                [&delivered.notification.notification_id.0],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(kept, report_key);
 }
 
 #[tokio::test]

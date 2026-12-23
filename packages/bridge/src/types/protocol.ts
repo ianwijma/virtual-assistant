@@ -1067,7 +1067,11 @@ approval_view?: ApprovalView,
  * The list it opens, when a list was sent to the device. Opening the
  * notification opens the list.
  */
-list_ref?: ListRef, };
+list_ref?: ListRef, 
+/**
+ * The feedback report it is about. Only an admin's device gets it.
+ */
+feedback_report_key?: string, };
 
 export type NotificationAction = { "type": "open" } | { "type": "open_on_source" } | { "type": "acknowledge" } | { "type": "reply", 
 /**
