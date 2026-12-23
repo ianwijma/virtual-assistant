@@ -7,6 +7,7 @@ import {
   callTimeLabel,
   type EnrolmentApp,
   hasUnseen,
+  householdCards,
   ListsArea,
   listIdOfSlotKey,
   listSlotKey,
@@ -104,13 +105,14 @@ function openCardPage(address: string) {
  * A call runs with the microphone off.
  */
 export function DesktopScreens(props: DesktopScreensProps) {
-  const { covered } = props;
+  const { bridge, covered } = props;
   // Above the screens, so that music goes on whatever screen is open.
-  const { playback, onCard } = usePlayback(props.bridge, mediaRelay);
+  const { playback, onCard } = usePlayback(bridge, mediaRelay);
+  const householdCard = useMemo(() => householdCards(bridge), [bridge]);
   // What the cards an assistant composes can do in this app.
   const cardHostParts = useMemo<CardHostParts>(
-    () => ({ openUrl: openCardPage, playback, covered }),
-    [playback, covered],
+    () => ({ openUrl: openCardPage, householdCard, playback, covered }),
+    [householdCard, playback, covered],
   );
   return (
     <CardHost parts={cardHostParts}>

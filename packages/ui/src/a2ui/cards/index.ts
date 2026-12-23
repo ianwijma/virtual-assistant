@@ -2,6 +2,8 @@
 
 export * from "./CardHost";
 export * from "./ComposedCard";
+export { CardGoneLine } from "./household";
+export * from "./OverWindow";
 export {
   type MediaPlayback,
   type MediaPlayerCard,
@@ -10,3 +12,4 @@ export {
   type PlayerState,
   type YoutubeMessage,
 } from "./playback";
+export { cardsCatalogId } from "./schemas";

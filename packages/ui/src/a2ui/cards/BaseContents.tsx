@@ -11,7 +11,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { Sheet } from "../../composed/frames/sheet/Sheet";
+import { createPortal } from "react-dom";
+import { Sheet, SheetLayer } from "../../composed/frames/sheet/Sheet";
 import { ChoiceChip } from "../../core/chip/Chip";
 import { Divider } from "../../core/label/Label";
 import { cx } from "../../core/shared/hooks";
@@ -26,7 +27,6 @@ import {
   type ViewProps,
   writtenProperty,
 } from "./drawing";
-import { OverWindow } from "./OverWindow";
 
 type ChildReference = string | { id: string; basePath?: string };
 
@@ -167,6 +167,7 @@ export function TabsView({ props, buildChild }: ViewProps<TabsValues>) {
   const [opened, setOpened] = useState(0);
   const row = useRef<HTMLDivElement>(null);
   const tabs = props.tabs ?? [];
+  const { locked, offByPart } = useCardAround();
   const open = opened < tabs.length ? opened : 0;
   const child = tabs[open]?.child;
   const move = (event: KeyboardEvent) => {
@@ -186,6 +187,7 @@ export function TabsView({ props, buildChild }: ViewProps<TabsValues>) {
         ref={row}
         role="tablist"
         onKeyDown={move}
+        inert={offByPart && locked}
         className="flex flex-wrap gap-2"
       >
         {tabs.map((tab, index) => (
@@ -277,20 +279,25 @@ export function ModalView({
           {trigger}
         </button>
       )}
-      {sheet ? (
-        <OverWindow
-          host={sheet.host}
-          // A card that waits or was answered closes what it opened.
-          open={open && !locked}
-          onDismiss={() => setOpen(false)}
-        >
-          <Sheet label={sheet.name} onClose={() => setOpen(false)}>
-            <div className="flex min-w-[0] flex-col pt-[calc(var(--control-h-sm)-var(--s-2))]">
-              {props.content ? buildChild(props.content) : null}
-            </div>
-          </Sheet>
-        </OverWindow>
-      ) : null}
+      {sheet
+        ? createPortal(
+            <div className="pointer-events-none fixed inset-[0px] z-50">
+              <SheetLayer
+                // A card that waits or was answered closes what it opened.
+                open={open && !locked}
+                onDismiss={() => setOpen(false)}
+                className="pointer-events-auto"
+              >
+                <Sheet label={sheet.name} onClose={() => setOpen(false)}>
+                  <div className="flex min-w-[0] flex-col pt-[calc(var(--control-h-sm)-var(--s-2))]">
+                    {props.content ? buildChild(props.content) : null}
+                  </div>
+                </Sheet>
+              </SheetLayer>
+            </div>,
+            sheet.host,
+          )
+        : null}
     </div>
   );
 }

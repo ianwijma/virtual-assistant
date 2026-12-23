@@ -1,32 +1,23 @@
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { SheetLayer } from "../../composed/frames/sheet/Sheet";
+import { themeHost } from "../../core/shared/theme-host";
 
 /**
- * A sheet of a card, over the whole window. The thread around the card scrolls
- * and would cut it off, so it is drawn in `host`: see `themeHost`.
+ * A place over the whole window for the sheets a card opens, with the look of
+ * the card. `from` is an element of the card.
  */
 export function OverWindow({
-  host,
-  open,
-  onDismiss,
+  from,
   children,
 }: {
-  host: HTMLElement;
-  open: boolean;
-  onDismiss: () => void;
+  from: HTMLElement | null;
   children: ReactNode;
 }) {
+  if (!from) return null;
   return createPortal(
-    <div className="pointer-events-none fixed inset-[0px] z-50">
-      <SheetLayer
-        open={open}
-        onDismiss={onDismiss}
-        className="pointer-events-auto"
-      >
-        {children}
-      </SheetLayer>
+    <div className="pointer-events-none fixed inset-[0px] z-50 [&>*]:pointer-events-auto">
+      {children}
     </div>,
-    host,
+    themeHost(from),
   );
 }

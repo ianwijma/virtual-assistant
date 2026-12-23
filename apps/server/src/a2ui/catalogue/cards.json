@@ -176,6 +176,91 @@
         "value"
       ]
     },
+    "TimerCard": {
+      "type": "object",
+      "description": "A running or paused timer of the household, counting down, with its buttons.",
+      "properties": {
+        "component": {
+          "const": "TimerCard"
+        },
+        "timer_id": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The `id` a timer tool gave. Never make one up."
+        }
+      },
+      "required": [
+        "component",
+        "timer_id"
+      ]
+    },
+    "AlarmCard": {
+      "type": "object",
+      "description": "An alarm of the household, with its on and off switch.",
+      "properties": {
+        "component": {
+          "const": "AlarmCard"
+        },
+        "timer_id": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The `id` a timer tool gave. Never make one up."
+        }
+      },
+      "required": [
+        "component",
+        "timer_id"
+      ]
+    },
+    "ReminderCard": {
+      "type": "object",
+      "description": "A reminder of the household.",
+      "properties": {
+        "component": {
+          "const": "ReminderCard"
+        },
+        "timer_id": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The `id` a timer tool gave. Never make one up."
+        }
+      },
+      "required": [
+        "component",
+        "timer_id"
+      ]
+    },
+    "Checklist": {
+      "type": "object",
+      "description": "A checklist of the household, which the person can tick and change.",
+      "properties": {
+        "component": {
+          "const": "Checklist"
+        },
+        "list_id": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The `list_id` a list tool gave. Never make one up."
+        }
+      },
+      "required": [
+        "component",
+        "list_id"
+      ]
+    },
+    "Note": {
+      "type": "object",
+      "description": "A note of the household, which the person can read and edit.",
+      "properties": {
+        "component": {
+          "const": "Note"
+        },
+        "list_id": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The `list_id` a list tool gave. Never make one up."
+        }
+      },
+      "required": [
+        "component",
+        "list_id"
+      ]
+    },
     "MediaPlayer": {
       "type": "object",
       "description": "Plays music or a video, and starts by itself. Give it the items that media.find returned, unchanged and in their order. Of videos, give only the one that fits best: a card plays one video.",
@@ -270,6 +355,21 @@
         },
         {
           "$ref": "#/components/RadioChoices"
+        },
+        {
+          "$ref": "#/components/TimerCard"
+        },
+        {
+          "$ref": "#/components/AlarmCard"
+        },
+        {
+          "$ref": "#/components/ReminderCard"
+        },
+        {
+          "$ref": "#/components/Checklist"
+        },
+        {
+          "$ref": "#/components/Note"
         },
         {
           "$ref": "#/components/MediaPlayer"
