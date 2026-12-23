@@ -766,6 +766,7 @@ pub fn run() {
         launcher::launcher_hand_over,
         launcher::launcher_set_size,
         media_relay::media_relay_address,
+        media_relay::media_relay_youtube_address,
         windows::window_capabilities
     ]);
     // The phone opens the admin panel's one-time link in its browser.

@@ -3,8 +3,18 @@
 //! play from an address scheme of its own, a player cannot reach the pinned
 //! server itself, and YouTube refuses a `tauri://` page.
 //!
-//! Every path starts with a random key made at each start of the app. The key
-//! and the play tokens are never logged: nothing here logs a request.
+//! Every path starts with a random key made at each start of the app. There are
+//! two keys. The media key opens only the streams and covers. The YouTube key
+//! opens only our YouTube page: YouTube's script runs in that page and can read
+//! its address (`history.replaceState` does not hide it from the navigation
+//! timing), so what it reads must give no way to the media. The keys and the
+//! play tokens are never logged: nothing here logs a request.
+//!
+//! Limits: at most [`MAX_CONNECTIONS`] connections at a time, and a new one
+//! past that is closed at once, so the player gets a network error. A request's
+//! head, the connection to the server and the server's silence are each bounded.
+//! A player that reads slowly or not at all is never cut off: a person may pause
+//! a track for an hour.
 //!
 //! Content Security Policy: the app has none now. When it gets one it needs
 //! `media-src http://127.0.0.1:*` and `frame-src http://127.0.0.1:*`, and for
@@ -30,12 +40,27 @@ use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use subtle::ConstantTimeEq;
 use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
+use tokio::time::timeout;
 
 use crate::figures::ConnectionSource;
 
 /// How long the relay waits to connect to the server. A stream has no time
 /// limit in all: a long track takes as long as it takes.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long the server may send nothing while the relay waits for its answer or
+/// for the next bytes. It does not run while the player is not reading.
+const SERVER_SILENCE_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long a connection may take to send a request's head, also between two
+/// requests on a kept connection.
+const REQUEST_HEAD_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How many connections may be open at a time. A web view opens about six to one
+/// host and an aborted Range request ends its connection at once, so this leaves
+/// room for paused players too.
+const MAX_CONNECTIONS: usize = 64;
 
 /// A play token of the server: 32 random bytes as lowercase hex.
 const PLAY_TOKEN_LENGTH: usize = 64;
@@ -58,11 +83,20 @@ struct MediaServer {
 
 type MediaServerSource = Arc<dyn Fn() -> Option<MediaServer> + Send + Sync>;
 
+/// The addresses of a running relay, each with its own key.
+#[derive(Clone, PartialEq, Eq)]
+struct RelayAddresses {
+    /// For `/media/...`.
+    media: String,
+    /// For `/youtube/...`.
+    youtube: String,
+}
+
 /// The relay, kept in the app's state. It starts on first use.
 pub struct MediaRelay {
     media_server: MediaServerSource,
-    /// The address the page was given, once the relay runs.
-    address: Mutex<Option<String>>,
+    /// The addresses the page is given, once the relay runs.
+    addresses: Mutex<Option<RelayAddresses>>,
 }
 
 impl MediaRelay {
@@ -80,43 +114,61 @@ impl MediaRelay {
     fn with_media_server(media_server: MediaServerSource) -> Self {
         Self {
             media_server,
-            address: Mutex::new(None),
+            addresses: Mutex::new(None),
         }
     }
 
-    /// `http://127.0.0.1:{port}/{relay_key}`, starting the relay if it does not
-    /// run yet. `app_origin` is the page the YouTube frame may talk to. Called
-    /// from inside the async runtime.
-    fn start(&self, app_origin: &str) -> io::Result<String> {
-        let mut address = lock(&self.address);
-        if let Some(address) = address.as_ref() {
-            return Ok(address.clone());
+    /// `http://127.0.0.1:{port}/{key}` for the media and for the YouTube page,
+    /// starting the relay if it does not run yet. `app_origin` is the page the
+    /// YouTube frame may talk to. Called from inside the async runtime.
+    fn start(&self, app_origin: &str) -> io::Result<RelayAddresses> {
+        let mut addresses = lock(&self.addresses);
+        if let Some(addresses) = addresses.as_ref() {
+            return Ok(addresses.clone());
         }
         let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         listener.set_nonblocking(true)?;
         let listener = TcpListener::from_std(listener)?;
         let bound: SocketAddr = listener.local_addr()?;
-        let relay_key = uuid::Uuid::new_v4().simple().to_string();
-        let started = format!("http://{bound}/{relay_key}");
+        let new_key = || uuid::Uuid::new_v4().simple().to_string();
+        let (media_key, youtube_key) = (new_key(), new_key());
+        let started = RelayAddresses {
+            media: format!("http://{bound}/{media_key}"),
+            youtube: format!("http://{bound}/{youtube_key}"),
+        };
         let served = Arc::new(Served {
             host: bound.to_string(),
-            relay_key,
+            media_key,
+            youtube_key,
             app_origin: app_origin.to_owned(),
             media_server: self.media_server.clone(),
             client: Mutex::new(None),
         });
         tokio::spawn(accept(listener, served));
-        *address = Some(started.clone());
+        *addresses = Some(started.clone());
         Ok(started)
     }
 }
 
-/// The relay's address for the page, with the key.
+/// The relay's address for streams and covers, with the media key.
 #[tauri::command]
 pub async fn media_relay_address(
     webview: tauri::Webview,
     relay: tauri::State<'_, MediaRelay>,
 ) -> Result<String, String> {
+    Ok(started_for(&webview, &relay)?.media)
+}
+
+/// The relay's address for the YouTube page, with the YouTube key.
+#[tauri::command]
+pub async fn media_relay_youtube_address(
+    webview: tauri::Webview,
+    relay: tauri::State<'_, MediaRelay>,
+) -> Result<String, String> {
+    Ok(started_for(&webview, &relay)?.youtube)
+}
+
+fn started_for(webview: &tauri::Webview, relay: &MediaRelay) -> Result<RelayAddresses, String> {
     let page = webview.url().map_err(|error| error.to_string())?;
     let app_origin = origin_of(&page).ok_or("the page has no origin")?;
     relay.start(&app_origin).map_err(|error| error.to_string())
@@ -141,7 +193,10 @@ struct Served {
     /// The only `Host` the relay answers to, so a website cannot reach it under
     /// a name of its own (DNS rebinding).
     host: String,
-    relay_key: String,
+    /// Opens `/media/...` and nothing else.
+    media_key: String,
+    /// Opens `/youtube/...` and nothing else.
+    youtube_key: String,
     app_origin: String,
     media_server: MediaServerSource,
     /// One client for all requests, so its connections are kept. Made again
@@ -150,14 +205,21 @@ struct Served {
 }
 
 async fn accept(listener: TcpListener, served: Arc<Served>) {
+    let open_connections = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     loop {
         let Ok((connection, _)) = listener.accept().await else {
             // Out of file handles, say: do not spin.
             tokio::time::sleep(Duration::from_millis(100)).await;
             continue;
         };
+        // Full: the connection is dropped here, before it gets a task.
+        let Ok(open_connection) = open_connections.clone().try_acquire_owned() else {
+            continue;
+        };
         let served = served.clone();
         tokio::spawn(async move {
+            // Held until the connection ends.
+            let _open_connection = open_connection;
             let service = service_fn(move |request| {
                 let served = served.clone();
                 async move { Ok::<_, Infallible>(served.answer(request).await) }
@@ -167,6 +229,7 @@ async fn accept(listener: TcpListener, served: Arc<Served>) {
             // not logged.
             let _ = hyper::server::conn::http1::Builder::new()
                 .timer(TokioTimer::new())
+                .header_read_timeout(REQUEST_HEAD_TIMEOUT)
                 .serve_connection(TokioIo::new(connection), service)
                 .await;
         });
@@ -200,12 +263,14 @@ impl Served {
         if request.method() != Method::GET || uri.authority().is_some() || uri.query().is_some() {
             return None;
         }
-        let (relay_key, rest) = uri.path().strip_prefix('/')?.split_once('/')?;
-        if !bool::from(relay_key.as_bytes().ct_eq(self.relay_key.as_bytes())) {
-            return None;
-        }
+        let (given_key, rest) = uri.path().strip_prefix('/')?.split_once('/')?;
+        let is = |key: &str| bool::from(given_key.as_bytes().ct_eq(key.as_bytes()));
         if let Some(video_id) = rest.strip_prefix("youtube/") {
-            return is_video_id(video_id).then_some(Wanted::YoutubePage(video_id));
+            return (is(&self.youtube_key) && is_video_id(video_id))
+                .then_some(Wanted::YoutubePage(video_id));
+        }
+        if !is(&self.media_key) {
+            return None;
         }
         let play_token = rest
             .strip_prefix("media/stream/")
@@ -246,7 +311,7 @@ impl Served {
             }
         }
         // The error holds the address, and so the token: it is dropped.
-        let Ok(upstream) = upstream.send().await else {
+        let Ok(Ok(upstream)) = timeout(SERVER_SILENCE_TIMEOUT, upstream.send()).await else {
             return empty(StatusCode::BAD_GATEWAY);
         };
         if upstream.status().is_redirection() {
@@ -262,10 +327,13 @@ impl Served {
         // `None` once the body ended or broke, so a broken body is not read again.
         let pieces = stream::unfold(Some(upstream), |upstream| async move {
             let mut upstream = upstream?;
-            match upstream.chunk().await {
-                Ok(Some(piece)) => Some((Ok(Frame::data(piece)), Some(upstream))),
-                Ok(None) => None,
-                Err(error) => Some((Err(io::Error::other(error.without_url())), None)),
+            // The time runs only while a piece is asked for, and a player
+            // that does not read asks for none.
+            match timeout(SERVER_SILENCE_TIMEOUT, upstream.chunk()).await {
+                Ok(Ok(Some(piece))) => Some((Ok(Frame::data(piece)), Some(upstream))),
+                Ok(Ok(None)) => None,
+                Ok(Err(error)) => Some((Err(io::Error::other(error.without_url())), None)),
+                Err(_) => Some((Err(io::ErrorKind::TimedOut.into()), None)),
             }
         });
         let mut response = Response::new(StreamBody::new(pieces).boxed_unsync());
@@ -330,14 +398,14 @@ fn is_video_id(video_id: &str) -> bool {
 mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
-    use tokio::time::timeout;
 
     use super::*;
 
     const WAIT: Duration = Duration::from_secs(10);
 
     /// A relay to a server on this machine, which the test plays itself.
-    async fn started() -> (TcpListener, String, String) {
+    /// The server, the relay's `host:port`, the media key and the YouTube key.
+    async fn started() -> (TcpListener, String, String, String) {
         let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base_url = format!("http://{}", server.local_addr().unwrap());
         let relay = MediaRelay::with_media_server(Arc::new(move || {
@@ -346,14 +414,19 @@ mod tests {
                 pinned_key: "ab".repeat(32),
             })
         }));
-        let address = relay.start("tauri://localhost").unwrap();
-        assert_eq!(relay.start("tauri://localhost").unwrap(), address);
-        let (host, relay_key) = address
-            .strip_prefix("http://")
-            .unwrap()
-            .split_once('/')
-            .unwrap();
-        (server, host.to_owned(), relay_key.to_owned())
+        let addresses = relay.start("tauri://localhost").unwrap();
+        assert!(relay.start("tauri://localhost").unwrap() == addresses);
+        let parts = |address: &str| {
+            let (host, key) = address
+                .strip_prefix("http://")
+                .unwrap()
+                .split_once('/')
+                .unwrap();
+            (host.to_owned(), key.to_owned())
+        };
+        let (host, media_key) = parts(&addresses.media);
+        let (_, youtube_key) = parts(&addresses.youtube);
+        (server, host, media_key, youtube_key)
     }
 
     /// The head of an HTTP message, up to the empty line, and what came with it.
@@ -389,7 +462,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_range_request_gives_206_with_the_right_bytes() {
-        let (server, host, relay_key) = started().await;
+        let (server, host, relay_key, _) = started().await;
         let play_token = "0f".repeat(32);
         let path = format!("/{relay_key}/media/stream/{play_token}");
         let serving = tokio::spawn(async move {
@@ -438,7 +511,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_player_that_hangs_up_ends_the_request_to_the_server() {
-        let (server, host, relay_key) = started().await;
+        let (server, host, relay_key, _) = started().await;
         let path = format!("/{relay_key}/media/stream/{}", "0f".repeat(32));
         let headers = format!("Host: {host}\r\n");
 
@@ -473,9 +546,9 @@ mod tests {
 
     #[tokio::test]
     async fn a_wrong_key_host_or_path_gives_404() {
-        let (_server, host, relay_key) = started().await;
+        let (_server, host, relay_key, youtube_key) = started().await;
         let token = "0f".repeat(32);
-        let page = format!("/{relay_key}/youtube/aqz-KE-bpKQ");
+        let page = format!("/{youtube_key}/youtube/aqz-KE-bpKQ");
         assert_eq!(status_of(&host, &page, &host).await, "200");
         assert_eq!(status_of(&host, &page, "attacker.example").await, "404");
         let wrong_key = "0".repeat(relay_key.len());
@@ -499,11 +572,53 @@ mod tests {
 
     #[tokio::test]
     async fn a_bad_video_id_gives_404() {
-        let (_server, host, relay_key) = started().await;
+        let (_server, host, _, youtube_key) = started().await;
         for video_id in ["", "short", "aqz-KE-bpKQQ", "aqz-KE-bp';", "aqz-KE-bp%2"] {
-            let path = format!("/{relay_key}/youtube/{video_id}");
+            let path = format!("/{youtube_key}/youtube/{video_id}");
             assert_eq!(status_of(&host, &path, &host).await, "404", "{video_id}");
         }
+    }
+
+    #[tokio::test]
+    async fn each_key_opens_only_its_own_route() {
+        let (_server, host, media_key, youtube_key) = started().await;
+        let token = "0f".repeat(32);
+        for path in [
+            format!("/{youtube_key}/media/stream/{token}"),
+            format!("/{youtube_key}/media/cover/{token}"),
+            format!("/{media_key}/youtube/aqz-KE-bpKQ"),
+        ] {
+            assert_eq!(status_of(&host, &path, &host).await, "404", "{path}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_connection_past_the_cap_is_closed() {
+        let (_server, host, _, youtube_key) = started().await;
+        let mut open = Vec::new();
+        for _ in 0..MAX_CONNECTIONS {
+            open.push(TcpStream::connect(&host).await.unwrap());
+        }
+        let mut refused = TcpStream::connect(&host).await.unwrap();
+        let mut piece = [0; 16];
+        let read = timeout(WAIT, refused.read(&mut piece)).await.unwrap();
+        assert!(matches!(read, Ok(0) | Err(_)));
+
+        // A connection that ends makes room.
+        open.pop();
+        let request =
+            format!("GET /{youtube_key}/youtube/aqz-KE-bpKQ HTTP/1.1\r\nHost: {host}\r\n\r\n");
+        let answered = async {
+            loop {
+                let mut connection = TcpStream::connect(&host).await.unwrap();
+                let _ = connection.write_all(request.as_bytes()).await;
+                if matches!(connection.read(&mut piece).await, Ok(length) if length > 0) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        timeout(WAIT, answered).await.unwrap();
     }
 
     #[test]
