@@ -520,7 +520,7 @@ detail.
 
 ### The clients
 
-43. How does a person reach the settings of the voice page, which has no
+42. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
 
 ### The mockups
