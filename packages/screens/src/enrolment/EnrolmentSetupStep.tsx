@@ -1,0 +1,47 @@
+import { Microphone } from "@heem/assets/icons";
+import { Icon, Link, SetupPane } from "@heem/ui";
+import { aboutSeconds, readAndSay } from "./copy";
+import type { WakeWordName } from "./screen";
+
+export type EnrolmentSetupStepProps = {
+  assistantName: string;
+  wakeWords: WakeWordName[];
+  /** How many steps the set-up has, and this one's place, counted from 0. */
+  stepCount: number;
+  stepIndex: number;
+  onStart: () => void;
+  onNotNow: () => void;
+  onBack?: () => void;
+};
+
+/**
+ * The last step of the first set-up: teach the assistant the person's voice.
+ * Start records inside the set-up; "Not now" skips the step.
+ */
+export function EnrolmentSetupStep({
+  assistantName,
+  wakeWords,
+  stepCount,
+  stepIndex,
+  onStart,
+  onNotNow,
+  onBack,
+}: EnrolmentSetupStepProps) {
+  return (
+    <SetupPane
+      stepCount={stepCount}
+      step={stepIndex}
+      onBack={onBack}
+      symbol={<Icon icon={Microphone} />}
+      title={`Teach ${assistantName} your voice`}
+      lead={`About ${aboutSeconds(wakeWords.length)} seconds. ${readAndSay(wakeWords)} It stays on your home server.`}
+      continueLabel="Start"
+      onContinue={onStart}
+      alternative={
+        <div className="flex justify-center">
+          <Link onClick={onNotNow}>Not now</Link>
+        </div>
+      }
+    />
+  );
+}

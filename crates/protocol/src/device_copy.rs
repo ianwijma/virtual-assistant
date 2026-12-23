@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::admin::SettingOwner;
+use crate::enrolment::EnrolmentState;
 use crate::envelope::Message;
 use crate::ids::{
     AssistantId, DeviceId, GalleryId, ListId, PersonId, PictureId, TimerId, Timestamp, Version,
@@ -447,6 +448,43 @@ pub struct DeviceListsChanged {}
 
 impl Message for DeviceListsChanged {
     const TYPE: &'static str = "device_copy.lists_changed";
+}
+
+// ---------------------------------------------------------------------------
+// Voice enrolment.
+// ---------------------------------------------------------------------------
+
+/// Page to core: read the last state of the person's voice the server sent.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceEnrolmentRead {}
+
+impl Message for DeviceEnrolmentRead {
+    const TYPE: &'static str = "device_copy.enrolment_read";
+}
+
+/// Core to page: the last `enrolment.state` the server sent. The core keeps it in
+/// memory only, and the server sends it again on connect. Answers
+/// `device_copy.enrolment_read`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceEnrolment {
+    /// Absent until a state has arrived.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub state: Option<EnrolmentState>,
+}
+
+impl Message for DeviceEnrolment {
+    const TYPE: &'static str = "device_copy.enrolment";
+}
+
+/// Core to page: a new `enrolment.state` arrived. Read it again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceEnrolmentChanged {}
+
+impl Message for DeviceEnrolmentChanged {
+    const TYPE: &'static str = "device_copy.enrolment_changed";
 }
 
 /// Page to core: make a list in the device's copy. The core saves it to the outbox.
@@ -1088,6 +1126,7 @@ mod tests {
                 has_login_code: false,
                 approval_view: None,
                 list_ref: None,
+                feedback_report_key: None,
             }],
         });
         round_trip(DeviceNotifications {

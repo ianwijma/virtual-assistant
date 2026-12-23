@@ -46,9 +46,21 @@ uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
 # Not a member of the root workspace, so the version is given here.
 arboard = { version = "3.7.0", default-features = false, features = ["image-data"] }
 heem-voice = { path = "../../../crates/voice", features = ["device-sound"] }
+# Decodes the app's own sounds. Not a member of the root workspace, so the version is given here.
+hound = "3.5.1"
 mdns-sd = { version = "0.22.1", default-features = false }
 tauri-plugin-global-shortcut = "2.4.1"
+# Opens the page a card in Chat points at in the browser. MIT OR Apache-2.0.
+tauri-plugin-opener = "2.7.3"
 tauri-plugin-single-instance = "2.5.5"
+# The media relay's small HTTP server on 127.0.0.1. All four are already in the
+# build through reqwest and rustls; MIT, and subtle BSD-3-Clause.
+http-body-util = "0.1.5"
+hyper = { version = "1.13.0", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
+# Compares the relay's key in constant time.
+subtle = "2.6.1"
+tokio = { version = "1.54.1", features = ["net", "rt", "sync", "time"] }
 
 # The lock state of the computer is read from the system bus. Wayland has no
 # global keys for an app, so push-to-talk asks the GlobalShortcuts portal.
@@ -56,6 +68,8 @@ tauri-plugin-single-instance = "2.5.5"
 arboard = { version = "3.7.0", default-features = false, features = ["image-data", "wayland-data-control"] }
 ashpd = { version = "0.14.3", default-features = false, features = ["global_shortcuts", "tokio"] }
 dbus = "0.9.12"
+# Finds an application's icon by the freedesktop icon theme rules; MIT.
+freedesktop-icons = "0.4.0"
 # The launcher window's startup id, so a Wayland desktop lets it take focus on a key
 # press. Already tauri's dependency (same version); MIT.
 gtk = "0.19.0"

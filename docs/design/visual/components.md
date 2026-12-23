@@ -627,6 +627,9 @@ Drawn on [the approval view page](components/composed/approval-view.html).
   it is off too (not shown), since a call needs home.
 - **When the chat bar grows past one line its fully round ends become large
   round corners,** and send stays at the foot.
+- **After Reply or Ask a question on an email card, a small row stands
+  just above the chat bar,** with the mail icon, the sender and the
+  subject, and a cross to drop it. The bar's own hint does not change.
 
 ### Stage column
 
@@ -928,6 +931,11 @@ Drawn on [the email card page](components/composed/email-card.html).
 - **The opened sheet leads with the sender,** with the subject as its
   title. This is "C" on
   [the email board](examples/four-cards-email-board.html).
+- **The sender's full address stands on a small quiet line under the
+  name,** as anyone can put any name on an email. It is not cut: when it
+  is too long, the line scrolls.
+- Reading: a line that is too long starts at its end, as the domain that
+  counts stands there, and an edge where the line goes on is faded.
 - **The plain text is cut after four lines,** with a row "Show more" under
   it, which becomes "Show less". The text is plain text only, see
   [A2UI](../technical/a2ui.md).
@@ -938,8 +946,10 @@ Drawn on [the email card page](components/composed/email-card.html).
 - **When the email has no code, Reply is the large primary button** and is
   not repeated as a row.
 - **The sheet's last row is Open in mail,** after Reply, or after Ask a
-  question when Reply is the large button. It opens the person's mail
-  application at the message. See [email](../technical/server/email.md).
+  question when Reply is the large button. It opens the message with the
+  system's default mail opener, an application or Gmail. A mail
+  application that cannot open the exact message opens at its inbox. See
+  [email](../technical/server/email.md).
 - **A touch on the card opens its sheet** on the person's own devices. The
   row of a device that keeps to the least level has no buttons and opens
   no sheet.
@@ -1029,7 +1039,8 @@ This is "A", the picture on top, on
   by 200, and Heem's own controls are not drawn over it.
 - **The player can hold several items in a row,** such as the tracks of an
   album. Previous and Next move between them. A video can have a next
-  one, like music. The media source gives the player its items.
+  one, like music. A YouTube video is the exception: one card holds one.
+  The media source gives the player its items.
 - **A touch or click on the left half of the picture goes back 10
   seconds, and on the right half forward 10 seconds.** A soft round mark
   with an arrow and "10 s" shows for a moment.
@@ -1039,6 +1050,17 @@ This is "A", the picture on top, on
   control off.
 - **There is no full-screen button, queue list, speed, captions or casting
   for now.**
+- **Outside Chat the player is a small playing row:** the player's own
+  compact row, with the title, the time left, Next and Pause. It looks the
+  same on the desktop and on the phone. On the desktop it stands at the
+  bottom of the content, on the phone just above the tab bar.
+- **Outside Chat a touch on the row, apart from its buttons, goes back to
+  the player card in Chat.** It does not open the sheet there.
+- **The playing row is only for a self-hosted source,** since YouTube
+  stops when the person leaves Chat.
+- **The row appears when music plays** and stays while it is paused, so
+  that it can go on. It leaves when the last track has ended, and 10
+  minutes after a pause. The card in Chat stays and can play again.
 
 ## The core components
 
@@ -1171,6 +1193,9 @@ dark, built from [components.css](examples/components.css).
   now: the Slow duration with the standard easing, no overshoot,
   shrinking back into its origin; only a fade with reduced motion. Drawn
   on [the sheet page](components/composed/sheet.html).
+- Where does a sender's address that is too long for its line start
+  (decision 2059)? Reading: at its end, as the domain that counts stands
+  there. An edge where the line goes on is faded.
 
 ### Work for the components thread
 
@@ -1180,6 +1205,9 @@ and launcher result rows with an icon, the folded call with the animated
 face view, the character card and the colour wheel without a character's
 colours, and the admin, tablet, phone and desktop mockups. Where the
 interface used an assistant's colour, it uses the person's accent.
+
+The email card page gets the line with the sender's address in its opened
+sheet (decision 2059).
 
 Six more core pages disagree with what is decided above and are redrawn
 in the same thread:

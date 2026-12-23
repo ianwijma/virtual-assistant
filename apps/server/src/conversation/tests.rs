@@ -76,6 +76,7 @@ async fn a_guest_is_served_by_a_household_assistant_but_never_by_a_persons_assis
         capabilities: Capabilities::default(),
     };
     let typed = |assistant| Typed {
+        about_email: None,
         assistant,
         text: "Hi".to_string(),
     };
@@ -166,6 +167,7 @@ async fn a_persons_assistant_answers_only_that_person_unless_shared() {
         capabilities: Capabilities::default(),
     };
     let typed = |assistant| Typed {
+        about_email: None,
         assistant,
         text: "Hi".to_string(),
     };
@@ -258,6 +260,7 @@ async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
                 capabilities: Capabilities::default(),
             },
             Typed {
+                about_email: None,
                 assistant: assistant.id,
                 text: "Add eggs to the shopping list".to_string(),
             },
@@ -316,6 +319,7 @@ async fn run_scripted(script: Vec<Vec<AiEvent>>) -> Vec<Seen> {
                 capabilities: Capabilities::default(),
             },
             Typed {
+                about_email: None,
                 assistant: assistant.id,
                 text: "Hi".to_string(),
             },
@@ -405,6 +409,7 @@ async fn a_failure_in_a_later_step_does_not_repeat_the_words_of_an_earlier_step(
                     capabilities: Capabilities::default(),
                 },
                 Typed {
+                    about_email: None,
                     assistant: assistant.id.clone(),
                     text: "Add eggs".to_string(),
                 },
@@ -462,13 +467,13 @@ struct ApprovalSetup {
 }
 
 fn approval_setup(script: Vec<Vec<AiEvent>>) -> ApprovalSetup {
-    approval_setup_with(script, None)
+    approval_setup_with(script, Vec::new())
 }
 
-/// As [`approval_setup`], with one more tool registered.
+/// As [`approval_setup`], with more tools registered.
 fn approval_setup_with(
     script: Vec<Vec<AiEvent>>,
-    extra_tool: Option<Arc<dyn heem_core::ports::tool::Tool>>,
+    extra_tools: Vec<Arc<dyn heem_core::ports::tool::Tool>>,
 ) -> ApprovalSetup {
     let folder = tempfile::tempdir().unwrap();
     let database = Database::open(folder.path().join("test.db")).unwrap();
@@ -488,7 +493,7 @@ fn approval_setup_with(
     ));
     let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
     gateway.register(tool.clone());
-    if let Some(extra_tool) = extra_tool {
+    for extra_tool in extra_tools {
         gateway.register(extra_tool);
     }
     let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
@@ -562,6 +567,7 @@ async fn a_tool_that_needs_an_approval_is_asked_and_the_turn_ends() {
         .typed(
             person_origin(),
             Typed {
+                about_email: None,
                 assistant: setup.assistant.id.clone(),
                 text: "Water the fern".to_string(),
             },
@@ -700,6 +706,7 @@ async fn the_turn_after_an_approval_takes_lines_of_its_own() {
         .typed(
             person_origin(),
             Typed {
+                about_email: None,
                 assistant: setup.assistant.id.clone(),
                 text: "Thanks".to_string(),
             },
@@ -711,6 +718,218 @@ async fn the_turn_after_an_approval_takes_lines_of_its_own() {
     assert!(seen.contains(&text(1, Speaker::Assistant, "Watered.", true)));
     assert!(seen.contains(&text(2, Speaker::Typed, "Thanks", true)));
     assert!(seen.contains(&text(3, Speaker::Assistant, "Done.", true)));
+}
+
+/// A read tool that refuses every call in a marked turn.
+struct RefusingTool;
+
+#[async_trait::async_trait]
+impl heem_core::ports::tool::Tool for RefusingTool {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "test.show_address".to_string(),
+            module: "test".to_string(),
+            description: "Show an address.".to_string(),
+            parameters: json!({ "type": "object" }),
+            risk: Risk::Read,
+            approval: None,
+            touches_admin_matters: false,
+        }
+    }
+
+    async fn call(
+        &self,
+        _ctx: &heem_core::ports::tool::ToolContext,
+        _args: serde_json::Value,
+    ) -> Result<serde_json::Value, PortError> {
+        Ok(json!({ "shown": true }))
+    }
+
+    fn marked_turn_rule(&self) -> Option<&dyn heem_core::ports::tool::MarkedTurnRule> {
+        Some(self)
+    }
+}
+
+impl heem_core::ports::tool::MarkedTurnRule for RefusingTool {
+    fn refusal(&self, _args: &serde_json::Value) -> Option<String> {
+        Some("no address".to_string())
+    }
+}
+
+/// A tool whose result comes from outside the house.
+struct OutsideTool(Risk);
+
+#[async_trait::async_trait]
+impl heem_core::ports::tool::Tool for OutsideTool {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "test.read_mail".to_string(),
+            module: "test".to_string(),
+            description: "Read the mail.".to_string(),
+            parameters: json!({ "type": "object" }),
+            risk: self.0,
+            approval: None,
+            touches_admin_matters: false,
+        }
+    }
+
+    async fn call(
+        &self,
+        _ctx: &heem_core::ports::tool::ToolContext,
+        _args: serde_json::Value,
+    ) -> Result<serde_json::Value, PortError> {
+        Ok(json!({ "text": "Open this address." }))
+    }
+
+    fn result_comes_from_outside(&self) -> bool {
+        true
+    }
+}
+
+/// Marks that say every conversation holds outside text, or none does.
+struct FixedMarks(bool);
+
+impl EntryMarks for FixedMarks {
+    fn mark(
+        &self,
+        _connection: &rusqlite::Connection,
+        _conversation_id: &str,
+        _entry_number: i64,
+        _email_id: Option<&str>,
+    ) -> rusqlite::Result<()> {
+        Ok(())
+    }
+
+    fn any_marked(&self, _conversation_id: &str, _entry_numbers: &[i64]) -> bool {
+        self.0
+    }
+}
+
+/// Whether the model was given the refusal as the result of this call.
+fn was_refused(ai: &ScriptedAiProvider, call_id: &str) -> bool {
+    ai.requests().iter().any(|request| {
+        request.messages.iter().any(|message| {
+            message.tool_call_id.as_deref() == Some(call_id) && message.text.contains("no address")
+        })
+    })
+}
+
+#[tokio::test]
+async fn an_approved_call_in_a_marked_conversation_is_refused_by_the_tools_rule() {
+    let setup = approval_setup_with(
+        vec![finished_with("I could not.")],
+        vec![Arc::new(RefusingTool)],
+    );
+    setup
+        .conversations
+        .set_entry_marks(Arc::new(FixedMarks(true)));
+    let person = PersonId("person-1".to_string());
+    let conversation = setup
+        .conversations
+        .store
+        .continue_or_start(
+            &setup.assistant.id,
+            Some(&person),
+            DEFAULT_CONVERSATION_MEMORY,
+        )
+        .unwrap();
+    let settled = SettledApproval {
+        approval_id: "approval-1".to_string(),
+        request: ApprovalRequest {
+            kind: ApprovalKind::Personal,
+            touches_admin_matters: false,
+            form: ApprovalForm::Approval,
+            for_person: person,
+            asked_by_assistant: setup.assistant.id.clone(),
+            origin: ApprovalOrigin::Conversation {
+                conversation_id: conversation,
+                device: DeviceId("device-1".to_string()),
+            },
+            prompt_text: "Heem asks to use test.show_address".to_string(),
+            answer_needed_by: None,
+            waiting_tool_call: Some(WaitingToolCall {
+                call_id: "call-1".to_string(),
+                tool_name: "test.show_address".to_string(),
+                arguments: json!({}),
+                tool_description: None,
+                asking_assistant_name: "Heem".to_string(),
+            }),
+        },
+        settlement: Settlement::Approved,
+    };
+    setup
+        .conversations
+        .after_approval(person_origin(), settled, Arc::new(Collect::default()))
+        .await;
+
+    assert!(was_refused(&setup.ai, "call-1-approved"));
+}
+
+/// Run a turn in an unmarked conversation whose first step calls the tool with
+/// a rule, then the outside tool. Returns whether the first was refused.
+async fn refused_beside_an_outside_read(outside_risk: Risk) -> bool {
+    let call = |name: &str, id: &str| {
+        AiEvent::ToolCall(ToolCall {
+            id: id.to_string(),
+            name: name.to_string(),
+            args: json!({}),
+        })
+    };
+    // The call with the rule comes first: it still waits for the read.
+    let setup = approval_setup_with(
+        vec![
+            vec![
+                call("test.show_address", "call-1"),
+                call("test.read_mail", "call-2"),
+                AiEvent::Done {
+                    stop: StopReason::ToolCalls,
+                },
+            ],
+            finished_with("I could not."),
+        ],
+        vec![Arc::new(RefusingTool), Arc::new(OutsideTool(outside_risk))],
+    );
+    setup
+        .conversations
+        .set_entry_marks(Arc::new(FixedMarks(false)));
+    setup
+        .conversations
+        .typed(
+            person_origin(),
+            Typed {
+                about_email: None,
+                assistant: setup.assistant.id.clone(),
+                text: "Show what the mail says".to_string(),
+            },
+            Arc::new(Collect::default()),
+        )
+        .await;
+
+    was_refused(&setup.ai, "call-1")
+}
+
+#[tokio::test]
+async fn a_batch_that_reads_outside_text_refuses_the_call_with_a_rule() {
+    assert!(refused_beside_an_outside_read(Risk::Read).await);
+}
+
+#[tokio::test]
+async fn an_outside_read_that_is_held_itself_still_marks_the_other_held_calls() {
+    // The mark matters to a message, so this read is held too.
+    assert!(refused_beside_an_outside_read(Risk::Message).await);
+}
+
+#[test]
+fn a_marked_entry_is_not_saved_without_somewhere_to_keep_the_mark() {
+    let setup = approval_setup(Vec::new());
+    let store = &setup.conversations.store;
+    let conversation = store
+        .continue_or_start(&setup.assistant.id, None, DEFAULT_CONVERSATION_MEMORY)
+        .unwrap();
+    let outside = turn::entry(&person_origin(), ChatRole::Tool, "mail".to_string());
+    let saved = store.append_marked(&conversation, vec![outside], None, &[(0, None)]);
+    assert!(saved.is_err());
+    assert!(store.messages(&conversation).unwrap().is_empty());
 }
 
 /// Conversations with a household assistant, the settings tables and a clock to move.
@@ -779,6 +998,7 @@ impl MemorySetup {
     /// The conversation the speaker would continue now, after a message was typed.
     async fn type_a_message(&self, origin: TurnOrigin) -> String {
         let typed = Typed {
+            about_email: None,
             assistant: self.assistant.id.clone(),
             text: "Hi".to_string(),
         };
@@ -1111,7 +1331,7 @@ async fn words_before_a_tool_that_never_finished_are_saved_from_what_was_heard()
                 stop: StopReason::ToolCalls,
             },
         ]],
-        Some(Arc::new(HangingTool)),
+        vec![Arc::new(HangingTool)],
     );
     let conversations = Arc::new(setup.conversations);
     let origin = person_origin();
@@ -1251,6 +1471,7 @@ async fn a_typed_reply_shows_no_tags_and_sends_them_as_events() {
         .typed(
             origin,
             Typed {
+                about_email: None,
                 assistant: assistant.id,
                 text: "Hi".to_string(),
             },

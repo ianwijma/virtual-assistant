@@ -7,10 +7,12 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+a2ui-express = { workspace = true }
 async-imap = { workspace = true }
 async-trait = { workspace = true }
 axum = { workspace = true }
 axum-server = { workspace = true }
+bzip2 = { workspace = true }
 flate2 = { workspace = true }
 futures = { workspace = true }
 getrandom = { workspace = true }
@@ -26,6 +28,7 @@ include_dir = { workspace = true }
 jiff = { workspace = true }
 lettre = { workspace = true }
 mail-parser = { workspace = true }
+md-5 = { workspace = true }
 mdns-sd = { workspace = true }
 rcgen = { workspace = true }
 reqwest = { workspace = true }

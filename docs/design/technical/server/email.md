@@ -31,7 +31,14 @@ reader, and it does not mirror a mailbox.
     forms; the AI model is asked only when that finds nothing clear;
   - have it summarised;
   - ask an assistant questions about it;
-  - reply to it. The reply is typed, dictated, or drafted by an
+  - reply to it. On the email card, Reply, Summarise and Ask a
+    question open Chat with the assistant last used there. Summarise is
+    sent at once; the other two wait for the person's words. After Reply
+    or Ask a question, a small row with the mail icon, the sender and the
+    subject stands just above the chat bar, with a cross to drop it. The
+    bar's own hint does not change.
+    A reply goes through the tool `email_reply` with its approval. The
+    reply is typed, dictated, or drafted by an
     assistant. The final text is always shown or read back to the person,
     and it is sent only after they say so, because an email leaves the
     house under their name and cannot be recalled.
@@ -162,6 +169,11 @@ reader, and it does not mirror a mailbox.
 
 ### The assistant's email tools
 
+These tools belong to the email module. When a person presses Summarise,
+Reply or Ask a question on an email card, the server hands that one email
+to the assistant itself, also to an assistant without the module. Such an
+assistant cannot open another email, and it cannot send a reply.
+
 - **`email_read`** reads one kept email into the turn: the one named by
   its id, or the person's newest when no id is given. The newest is the
   newest by the email's own date, so an old email a search kept does not
@@ -247,11 +259,15 @@ reader, and it does not mirror a mailbox.
   summaries and login codes. The control on an admin page comes later,
   after a design.
 - **A touch on the notification opens the email card's sheet** on the
-  person's own devices. The sheet's last row, "Open in mail", opens the
-  person's own mail application. In Thunderbird on Linux it opens the
-  exact message, through a `mid:` link; for Gmail on the web it opens the
-  exact message through a search link; elsewhere it opens the
-  application's inbox. This is assumed until tested on devices.
+  person's own devices. The sheet's last row, "Open in mail", uses the
+  system's default mail opener, which can be an application or Gmail. A
+  mail application that cannot open an exact message opens at its inbox.
+  This is assumed until tested on devices.
+- Reading: the desktop looks up the system's default handler for mail. An
+  application is asked to open that exact message by its Message-ID,
+  through a `mid:` link. When the handler is a browser, the message is
+  opened in Gmail by a search on its Message-ID. When nothing can open
+  it, one line says so.
 - **A device that keeps to the least level** shows only "New email". The
   row has no buttons and opens no sheet.
 - **An account is connected through IMAP in the first release.** The
@@ -312,3 +328,10 @@ requires Modern Authentication (OAuth2) for IMAP.
 - The household model for background work has no control on an admin
   page yet. The server keeps it and has the admin messages to set, clear
   and read it. This is design work for a design thread the owner starts.
+- How does "Open in mail" on the desktop use the default mail opener
+  (decision 2050)?
+  Reading: the desktop looks up the system's default handler for mail. An
+  application is asked to open that exact message by its Message-ID,
+  through a `mid:` link; when the handler is a browser, the message is
+  opened in Gmail by a search on its Message-ID. When nothing can open it,
+  one line says so.
