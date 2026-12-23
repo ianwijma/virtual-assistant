@@ -13,6 +13,7 @@ use heem_modules::Caller;
 use super::output::Output;
 use super::turn::entry;
 use super::{Conversations, TurnOrigin};
+use crate::a2ui::SHOW_TOOL;
 
 /// Runs the turns of assistants whose provider is a vendor's tool. The server
 /// sets one with [`Conversations::set_vendor_turns`].
@@ -88,7 +89,8 @@ pub(super) fn plain_text(messages: &[ChatMessage], earlier: &[ChatMessage]) -> S
 }
 
 /// The remembered messages as a transcript: who said what, one paragraph each.
-/// A tool call keeps its arguments: a card's words are only there.
+/// A card's words are only in the arguments of its call, so those are kept.
+/// Other calls are left out: their arguments can hold what was never sent.
 pub(super) fn transcript(remembered: &[ChatMessage]) -> String {
     remembered
         .iter()
@@ -103,6 +105,7 @@ pub(super) fn transcript(remembered: &[ChatMessage]) -> String {
             let calls = message
                 .tool_calls
                 .iter()
+                .filter(|call| call.name == SHOW_TOOL)
                 .map(|call| format!("Assistant used the tool {} with: {}", call.name, call.args));
             said.into_iter().chain(calls)
         })
@@ -121,16 +124,24 @@ mod tests {
         let shown = ChatMessage {
             role: ChatRole::Assistant,
             text: String::new(),
-            tool_calls: vec![ToolCall {
-                id: "call-1".to_string(),
-                name: "screen.show".to_string(),
-                args: serde_json::json!({ "screen_text": "Tea or coffee?" }),
-            }],
+            tool_calls: vec![
+                ToolCall {
+                    id: "call-1".to_string(),
+                    name: SHOW_TOOL.to_string(),
+                    args: serde_json::json!({ "screen_text": "Tea or coffee?" }),
+                },
+                ToolCall {
+                    id: "call-2".to_string(),
+                    name: "email_reply".to_string(),
+                    args: serde_json::json!({ "body": "An unsent draft" }),
+                },
+            ],
             tool_call_id: None,
         };
         let text = transcript(&[shown]);
         assert!(text.contains("screen.show"), "{text}");
         assert!(text.contains("Tea or coffee?"), "{text}");
+        assert!(!text.contains("An unsent draft"), "{text}");
     }
 }
 

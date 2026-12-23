@@ -33,6 +33,7 @@ use serde_json::json;
 pub use answer::answer_text;
 pub use draft::{CardDraft, CardMistake, CheckedCard};
 pub use open_cards::{OpenCard, OpenCardStore, ShownCard};
+pub(crate) use show_tool::SHOW_TOOL;
 
 use crate::connection::Registry;
 use crate::conversation::{ToolInputWatcher, WatchedTurn};
