@@ -1,4 +1,4 @@
-// The accent this device shows: its person's, its own, or the household's
+// The accent this device shows: its own, its person's, or the household's
 // (docs/design/visual/colour.md). It is put on the page's root element.
 
 import type {
@@ -42,11 +42,11 @@ export function shownAccentOf(
     accentOf((owner) => owner.type === "household"),
   );
   const householdAccentName = household ?? "tide";
+  const deviceAccentName = accentNameOf(device);
   // Colours of one's own exist for a person only.
-  const style = ownAccentStyleOf(person);
+  const style = deviceAccentName ? undefined : ownAccentStyleOf(person);
   if (style) return { style, householdAccentName };
-  const name =
-    accentNameOf(person) ?? accentNameOf(device) ?? householdAccentName;
+  const name = deviceAccentName ?? accentNameOf(person) ?? householdAccentName;
   return { className: `accent-${name}`, householdAccentName };
 }
 
