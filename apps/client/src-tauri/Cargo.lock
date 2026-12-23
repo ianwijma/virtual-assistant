@@ -3,6 +3,16 @@
 version = 4
 
 [[package]]
+name = "a2ui-express"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "050f47d5bf9559d9ba79a75e205ef04ae36957f50a081dbe93d7121791c4bc02"
+dependencies = [
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2359,6 +2369,7 @@ dependencies = [
 name = "heem-server"
 version = "0.0.1-rc.3"
 dependencies = [
+ "a2ui-express",
  "async-imap",
  "async-trait",
  "axum",
