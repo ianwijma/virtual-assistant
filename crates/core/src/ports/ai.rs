@@ -71,6 +71,16 @@ pub enum AiEvent {
     Text(String),
     /// A tool call.
     ToolCall(ToolCall),
+    /// A piece of a tool call's arguments, as raw JSON text. The whole call
+    /// still follows as `ToolCall`. A provider that gets calls whole sends none.
+    ToolCallPiece {
+        /// Which call of this model turn the piece belongs to.
+        call_index: u32,
+        /// The tool's name.
+        tool_name: String,
+        /// The next part of the arguments' JSON text.
+        arguments_piece: String,
+    },
     /// The turn is over.
     Done {
         /// Why it ended.

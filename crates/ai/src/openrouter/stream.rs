@@ -50,7 +50,7 @@ struct Delta {
 #[derive(Debug, Deserialize)]
 struct DeltaToolCall {
     #[serde(default)]
-    index: usize,
+    index: u32,
     #[serde(default)]
     id: Option<String>,
     #[serde(default)]
@@ -123,6 +123,8 @@ struct PartialCall {
     id: String,
     name: String,
     arguments: String,
+    /// How many bytes of `arguments` were passed on as pieces.
+    passed_on: usize,
 }
 
 struct State {
@@ -130,7 +132,7 @@ struct State {
     store: Arc<Mutex<ReasoningStore>>,
     buffer: Vec<u8>,
     pending: VecDeque<AiEvent>,
-    partial_calls: BTreeMap<usize, PartialCall>,
+    partial_calls: BTreeMap<u32, PartialCall>,
     reasoning_details: Vec<Value>,
     finish_reason: Option<String>,
     finished: bool,
@@ -195,6 +197,15 @@ impl State {
                 if let Some(arguments) = function.arguments {
                     call.arguments.push_str(&arguments);
                 }
+            }
+            // Arguments that came before the name are held until it is known.
+            if !call.name.is_empty() && call.passed_on < call.arguments.len() {
+                self.pending.push_back(AiEvent::ToolCallPiece {
+                    call_index: piece.index,
+                    tool_name: decode_tool_name(&call.name),
+                    arguments_piece: call.arguments[call.passed_on..].to_owned(),
+                });
+                call.passed_on = call.arguments.len();
             }
         }
         for piece in choice.delta.reasoning_details.unwrap_or_default() {

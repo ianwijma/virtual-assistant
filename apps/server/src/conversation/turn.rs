@@ -451,6 +451,7 @@ impl Conversations {
                         running.push(RunningCall { call, state });
                     }
                     AiEvent::ToolCall(_) => {}
+                    AiEvent::ToolCallPiece { .. } => {}
                     AiEvent::Done { stop: reason } => {
                         stop = Some(reason);
                         break;

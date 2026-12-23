@@ -127,7 +127,7 @@ impl Admin {
                         stop: StopReason::Error(message),
                     } => return Err(message),
                     AiEvent::Done { .. } => return Ok(()),
-                    AiEvent::ToolCall(_) => {}
+                    AiEvent::ToolCall(_) | AiEvent::ToolCallPiece { .. } => {}
                 }
             }
             Err("the model sent no answer".to_string())
