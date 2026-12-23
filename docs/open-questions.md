@@ -157,8 +157,8 @@ the owner.
     (decision 2050)?
     Reading: the desktop looks up the system's default handler for mail.
     An application is asked to open that exact message by its
-    Message-ID; when the handler is a browser, the message is opened in
-    Gmail by a search on its Message-ID. When nothing can open it, one
+    Message-ID, through a `mid:` link; when the handler is a browser, the
+    message is opened in Gmail by a search on its Message-ID. When nothing can open it, one
     line says so. (from decision 2050) [email]
 
 ## 1. Now

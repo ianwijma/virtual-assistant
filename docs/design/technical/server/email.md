@@ -323,6 +323,7 @@ requires Modern Authentication (OAuth2) for IMAP.
 - How does "Open in mail" on the desktop use the default mail opener
   (decision 2050)?
   Reading: the desktop looks up the system's default handler for mail. An
-  application is asked to open that exact message by its Message-ID; when
-  the handler is a browser, the message is opened in Gmail by a search on
-  its Message-ID. When nothing can open it, one line says so.
+  application is asked to open that exact message by its Message-ID,
+  through a `mid:` link; when the handler is a browser, the message is
+  opened in Gmail by a search on its Message-ID. When nothing can open it,
+  one line says so.

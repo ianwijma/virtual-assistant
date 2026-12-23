@@ -45,7 +45,7 @@ form the device can present.
 |---|---|---|
 | 1. Command | A plain protocol message; the device uses its own screen | "Play this URL" opens the video player |
 | 2. Catalog component | The name of a component built once in the component library | A timer card, a list, a media player |
-| 3. Generated surface | A screen an agent composes from catalog components | A one-off view that answers a request |
+| 3. Generated surface | A screen an agent composes from the components of both catalogues | A one-off view that answers a request |
 
 - A common screen, such as a video player, is a command or a catalog
   component, so that its description is not sent every time.
@@ -74,8 +74,8 @@ keep this path.
 ## How screens are produced
 
 - **The model writes a screen in A2UI's compact text format, "Express".**
-  The server compiles it into A2UI JSON, checks it against our catalog,
-  and sends it back to the model to fix when it is wrong. This is one path
+  The server compiles it into A2UI JSON, checks it against both
+  catalogues, A2UI's basic one and ours, and sends it back to the model to fix when it is wrong. This is one path
   for every provider, command-line tools included. See
   [AI providers](server/ai-providers.md).
 - **A screen is always written as the input of one of our tools,** for
@@ -91,7 +91,8 @@ keep this path.
 - **We add what the crate lacks around it, in our own code:**
   - A type check. The crate does not check the type of a value, so
     text where a number belongs passes. The server checks every
-    compiled component against its schema in the catalogue.
+    compiled component against its schema in the basic catalogue or
+    ours.
   - A screen is held back until it checks out. The crate hands out
     messages before it meets a mistake, so the server sends a device
     nothing of a screen that is later rejected.
@@ -406,8 +407,8 @@ first release. Each has a spoken form.
   tokens. An assistant composes them into a card or a sheet when no
   ready-made card fits. They are the smaller parts above, and they fall
   under the same limit as any composed screen: an assistant composes only
-  from the catalog, and content from an untrusted source stays plain text
-  inside them. See [components](../visual/components.md).
+  from the two catalogues, A2UI's basic one and ours, and content from an
+  untrusted source stays plain text inside them. See [components](../visual/components.md).
 - **An assistant may lay out the base components freely.** It is told
   that its layouts must be responsive and work on small and large
   devices.
