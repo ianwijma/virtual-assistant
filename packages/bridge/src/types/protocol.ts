@@ -3591,6 +3591,367 @@ export type BackgroundModelState = {
  */
 model: BackgroundModel | null, };
 
+export type MediaSourceKind = "open_subsonic" | "jellyfin" | "youtube";
+
+export type MediaFindKind = "track" | "album" | "video";
+
+export type MediaSourceSummary = { 
+/**
+ * The source's opaque id, made by the server.
+ */
+source_id: string, 
+/**
+ * What kind of source it is.
+ */
+source_kind: MediaSourceKind, 
+/**
+ * The name shown to people and to the assistant.
+ */
+display_name: string, 
+/**
+ * The server's address. None for YouTube.
+ */
+base_url: string | null, 
+/**
+ * The name used to sign in to the server. None for YouTube.
+ */
+account_name: string | null, };
+
+export type MediaPlayback = { "type": "stream", 
+/**
+ * The URL to play.
+ */
+stream_url: string, } | { "type": "youtube", 
+/**
+ * The video's id.
+ */
+video_id: string, };
+
+export type MediaItem = { 
+/**
+ * The source it comes from.
+ */
+source_id: string, 
+/**
+ * What kind of source it is.
+ */
+source_kind: MediaSourceKind, 
+/**
+ * The item's id in the source.
+ */
+item_id: string, 
+/**
+ * The title.
+ */
+title: string, 
+/**
+ * The artist, or the channel for a video.
+ */
+artist_name: string | null, 
+/**
+ * The album the track is on.
+ */
+album_name: string | null, 
+/**
+ * How long it plays, in seconds.
+ */
+duration_seconds: number | null, 
+/**
+ * The cover picture. Filled only in replies to a device (browse, and a
+ * device's `media.find`). Always a Heem proxy address
+ * (`/media/cover/{token}`) for a self-hosted source, never an upstream
+ * URL. None in what the assistant's tool gets.
+ */
+cover_url: string | null, };
+
+export type MediaAlbum = { 
+/**
+ * The source it comes from.
+ */
+source_id: string, 
+/**
+ * What kind of source it is.
+ */
+source_kind: MediaSourceKind, 
+/**
+ * The album's id in the source.
+ */
+album_id: string, 
+/**
+ * The album's name.
+ */
+album_name: string, 
+/**
+ * The artist.
+ */
+artist_name: string | null, 
+/**
+ * The year it came out.
+ */
+release_year: number | null, 
+/**
+ * How many tracks it has.
+ */
+track_count: number | null, 
+/**
+ * The cover picture. Filled only in replies to a device, and always a
+ * Heem proxy address (`/media/cover/{token}`) for a self-hosted source,
+ * never an upstream URL. None in what the assistant's tool gets.
+ */
+cover_url: string | null, };
+
+export type MediaArtist = { 
+/**
+ * The source it comes from.
+ */
+source_id: string, 
+/**
+ * What kind of source it is.
+ */
+source_kind: MediaSourceKind, 
+/**
+ * The artist's id in the source.
+ */
+artist_id: string, 
+/**
+ * The artist's name.
+ */
+artist_name: string, 
+/**
+ * How many albums the artist has.
+ */
+album_count: number | null, 
+/**
+ * The cover picture. Filled only in replies to a device, and always a
+ * Heem proxy address (`/media/cover/{token}`) for a self-hosted source,
+ * never an upstream URL. None in what the assistant's tool gets.
+ */
+cover_url: string | null, };
+
+export type MediaSourcesList = Record<string, never>;
+
+export type MediaSourcesListed = { 
+/**
+ * The sources.
+ */
+sources: Array<MediaSourceSummary>, };
+
+export type MediaSourceConnect = { 
+/**
+ * What kind of source it is.
+ */
+source_kind: MediaSourceKind, 
+/**
+ * The name shown to people and to the assistant.
+ */
+display_name: string, 
+/**
+ * The server's address. None for YouTube.
+ */
+base_url: string | null, 
+/**
+ * The name to sign in with. None for YouTube.
+ */
+account_name: string | null, 
+/**
+ * The password, or the API key for YouTube. Sent to the server only.
+ */
+secret: string, };
+
+export type MediaSourceConnected = { 
+/**
+ * The new source.
+ */
+source: MediaSourceSummary, };
+
+export type MediaSourceTest = { 
+/**
+ * The source to test.
+ */
+source_id: string, };
+
+export type MediaSourceTested = { 
+/**
+ * The source that was tested. None: a source that was never stored.
+ */
+source_id: string | null, 
+/**
+ * Whether the connection works.
+ */
+works: boolean, 
+/**
+ * What went wrong, when it does not work.
+ */
+detail: string | null, };
+
+export type MediaSourceRemove = { 
+/**
+ * The source to remove.
+ */
+source_id: string, };
+
+export type MediaSourceRemoved = { 
+/**
+ * The source that was removed.
+ */
+source_id: string, };
+
+export type MediaFind = { 
+/**
+ * What to look for.
+ */
+query: string, 
+/**
+ * Whether to look for tracks, an album or videos.
+ */
+find_kind: MediaFindKind, 
+/**
+ * The source to look in. None: every source that fits.
+ */
+source_id: string | null, };
+
+export type MediaFound = { 
+/**
+ * What was looked for.
+ */
+query: string, 
+/**
+ * Whether tracks, an album or videos were looked for.
+ */
+find_kind: MediaFindKind, 
+/**
+ * The best matching album. Only for an album search.
+ */
+album: MediaAlbum | null, 
+/**
+ * The tracks or videos found.
+ */
+items: Array<MediaItem>, };
+
+export type MediaPlay = { 
+/**
+ * The source the item comes from.
+ */
+source_id: string, 
+/**
+ * The item's id in the source.
+ */
+item_id: string, };
+
+export type MediaPlayReady = { 
+/**
+ * The source the item comes from.
+ */
+source_id: string, 
+/**
+ * The item's id in the source.
+ */
+item_id: string, 
+/**
+ * How to play it.
+ */
+playback: MediaPlayback, 
+/**
+ * The cover picture, as a Heem proxy address. None for YouTube.
+ */
+cover_url: string | null, };
+
+export type MediaBrowseSources = Record<string, never>;
+
+export type MediaBrowseSourcesListed = { 
+/**
+ * The OpenSubsonic and Jellyfin sources.
+ */
+sources: Array<MediaSourceSummary>, };
+
+export type MediaBrowseArtists = { 
+/**
+ * The source to browse.
+ */
+source_id: string, 
+/**
+ * How many artists to skip.
+ */
+offset: number, 
+/**
+ * How many artists to return.
+ */
+limit: number, };
+
+export type MediaArtistsListed = { 
+/**
+ * The source that was browsed.
+ */
+source_id: string, 
+/**
+ * How many artists were skipped.
+ */
+offset: number, 
+/**
+ * The artists.
+ */
+artists: Array<MediaArtist>, };
+
+export type MediaBrowseAlbums = { 
+/**
+ * The source to browse.
+ */
+source_id: string, 
+/**
+ * The artist. None: every album, by name.
+ */
+artist_id: string | null, 
+/**
+ * How many albums to skip.
+ */
+offset: number, 
+/**
+ * How many albums to return.
+ */
+limit: number, };
+
+export type MediaAlbumsListed = { 
+/**
+ * The source that was browsed.
+ */
+source_id: string, 
+/**
+ * The artist that was asked for, if any.
+ */
+artist_id: string | null, 
+/**
+ * How many albums were skipped.
+ */
+offset: number, 
+/**
+ * The albums.
+ */
+albums: Array<MediaAlbum>, };
+
+export type MediaBrowseAlbumTracks = { 
+/**
+ * The source to browse.
+ */
+source_id: string, 
+/**
+ * The album.
+ */
+album_id: string, };
+
+export type MediaAlbumTracksListed = { 
+/**
+ * The source that was browsed.
+ */
+source_id: string, 
+/**
+ * The album.
+ */
+album: MediaAlbum, 
+/**
+ * The album's tracks.
+ */
+items: Array<MediaItem>, };
+
 export type DeviceIdentityRead = Record<string, never>;
 
 export type DeviceIdentity = { 
@@ -4935,6 +5296,26 @@ export type Messages = {
   "background_model.set": BackgroundModelSet,
   "background_model.clear": BackgroundModelClear,
   "background_model": BackgroundModelState,
+  "media.sources.list": MediaSourcesList,
+  "media.sources.listed": MediaSourcesListed,
+  "media.source.connect": MediaSourceConnect,
+  "media.source.connected": MediaSourceConnected,
+  "media.source.test": MediaSourceTest,
+  "media.source.tested": MediaSourceTested,
+  "media.source.remove": MediaSourceRemove,
+  "media.source.removed": MediaSourceRemoved,
+  "media.find": MediaFind,
+  "media.found": MediaFound,
+  "media.play": MediaPlay,
+  "media.play_ready": MediaPlayReady,
+  "media.browse.sources": MediaBrowseSources,
+  "media.browse.sources_listed": MediaBrowseSourcesListed,
+  "media.browse.artists": MediaBrowseArtists,
+  "media.browse.artists_listed": MediaArtistsListed,
+  "media.browse.albums": MediaBrowseAlbums,
+  "media.browse.albums_listed": MediaAlbumsListed,
+  "media.browse.album_tracks": MediaBrowseAlbumTracks,
+  "media.browse.album_tracks_listed": MediaAlbumTracksListed,
   "device_copy.identity_read": DeviceIdentityRead,
   "device_copy.identity": DeviceIdentity,
   "device_copy.settings_read": DeviceSettingsRead,

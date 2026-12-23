@@ -22,6 +22,7 @@ pub mod health;
 pub mod ids;
 pub mod layouts;
 pub mod lists;
+pub mod media;
 pub mod models;
 pub mod notifications;
 pub mod people;
