@@ -89,7 +89,6 @@ impl Conversations {
             let words = PersonsWords {
                 told_text: request_text.clone(),
                 shown_text: Some(request_text),
-                answers_card: None,
             };
             let mut out = Output::new(Arc::new(PiecesSink(piece_sender.clone())));
             out.skip_final_answer = true;

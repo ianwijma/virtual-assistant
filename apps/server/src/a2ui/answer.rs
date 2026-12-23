@@ -1,18 +1,13 @@
 //! A person's answer on a card: whether it holds, and what the model reads.
 
 use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome};
-use heem_protocol::ids::{CardId, PersonId};
+use heem_protocol::ids::PersonId;
 use serde_json::json;
 
 use super::open_cards::OpenCard;
 
 /// The largest answer the server takes.
 const ANSWER_LIMIT: usize = 32 * 1024;
-
-/// How the text of a card's answer starts, which also finds it in the history.
-pub(super) fn answer_opening(card_id: &CardId) -> String {
-    format!("On the card {} the person chose ", card_id.0)
-}
 
 /// The text for the model, stored as the person's words, so the values are in
 /// the history and can be corrected in words later. What the person entered is
@@ -40,8 +35,7 @@ pub fn answer_text(
         return Err(CardAnswerOutcome::TooLarge);
     }
     Ok(format!(
-        "{}{}. Entered, exactly as typed: {entered}",
-        answer_opening(&card.card_id),
-        answer.action_name
+        "On the card {} the person chose {}. Entered, exactly as typed: {entered}",
+        card.card_id.0, answer.action_name
     ))
 }

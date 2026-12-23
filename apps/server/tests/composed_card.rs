@@ -389,6 +389,58 @@ async fn an_answer_is_taken_once_and_reaches_the_model_without_a_line() {
     assert_eq!(result.outcome, CardAnswerOutcome::AlreadyAnswered);
 }
 
+#[tokio::test]
+async fn an_accepted_answer_is_in_the_history_before_the_model_replies() {
+    let mut never_ends = words_reply("Too late.");
+    never_ends.held = true;
+    let mut setup = setup(vec![
+        card_reply("call-1", RIGHT_CARD),
+        words_reply("What is your name?"),
+        never_ends,
+    ])
+    .await;
+    let (card_id, _) = ask_for_a_card(&mut setup, 1).await;
+    let mine = answer(&setup, &card_id);
+    let result: CardAnswerResult = setup.client.ask(&mine).await;
+    assert_eq!(result.outcome, CardAnswerOutcome::Accepted);
+
+    // The server goes while the model has not replied.
+    let Setup {
+        server,
+        client,
+        granted,
+        assistant,
+        folder,
+        sink: _sink,
+        ..
+    } = setup;
+    drop(client);
+    server.shutdown().await;
+
+    let server = start_server(folder.path()).await;
+    let model = model(vec![words_reply("You said Ada.")]).await;
+    use_model(&server, &model);
+    let mut client = TestClient::connect(&server).await;
+    client.hello(Some(&granted.credential)).await;
+    let result: CardAnswerResult = client.ask(&mine).await;
+    assert_eq!(result.outcome, CardAnswerOutcome::AlreadyAnswered);
+    client
+        .send(&Typed {
+            assistant: assistant.id,
+            text: "What did I say?".to_string(),
+        })
+        .await;
+    loop {
+        let envelope = client.next_envelope().await.expect("still connected");
+        if let Some(Ok(state)) = envelope.decode::<VoiceState>()
+            && state.state == DeviceState::Idle
+        {
+            break;
+        }
+    }
+    assert!(all_messages(&model, 0).contains(&format!("On the card {}", card_id.0)));
+}
+
 /// The text of every message of a request to the model.
 fn all_messages(model: &Model, request: usize) -> String {
     model.requests.lock().unwrap()[request]["messages"].to_string()

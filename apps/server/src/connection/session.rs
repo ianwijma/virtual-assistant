@@ -60,8 +60,9 @@ use tokio::sync::OwnedMutexGuard;
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink};
+use crate::a2ui::PressedCard;
 use crate::bootstrap::AppState;
-use crate::conversation::{OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, TurnOrigin};
+use crate::conversation::{OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, ReplySink, TurnOrigin};
 use crate::enrolment::{
     EnrolmentError, EnrolmentRecording, EnrolmentRequirements, RecordingKind, VoiceStore,
     phrases_to_record, send_voice_state_to_connection, send_voice_state_to_person,
@@ -156,12 +157,53 @@ struct PendingTurn {
 /// What a waiting turn starts with.
 enum TurnStart {
     Typed(Typed),
-    /// A card's answer, in the words the model gets.
+    /// A card's answer, in the words the model gets. The device is told what
+    /// came of it once it is saved.
     CardAnswer {
+        re: MessageId,
         assistant: AssistantId,
         card_id: CardId,
-        told_text: String,
+        pressed: PressedCard,
     },
+}
+
+/// Take a card's answer and run its turn. It waits for the turn that may still
+/// be running, the one that made the card among them: the answer is saved after
+/// it, and only then said to be accepted. A connection that ends stops it as
+/// it stops a typed turn: before the save the card stays open, after it the
+/// answer is in the history.
+async fn run_card_answer(
+    state: &AppState,
+    origin: TurnOrigin,
+    sink: Arc<ConnectionSink>,
+    re: MessageId,
+    assistant: AssistantId,
+    card_id: CardId,
+    pressed: PressedCard,
+) {
+    let conversations = &state.conversations;
+    let speaker = conversations
+        .speaker_turn(&assistant, origin.actor.person.as_ref())
+        .await;
+    let mut saved = None;
+    let outcome = state.cards.take_answer(&card_id, || {
+        saved = Some(conversations.save_answer(
+            &speaker,
+            &origin,
+            &assistant,
+            &pressed.conversation_id,
+            &card_id,
+            &pressed.told_text,
+        )?);
+        Ok(())
+    });
+    let result = CardAnswerResult { card_id, outcome };
+    if let Ok(envelope) = Envelope::reply(MessageId(0), re, &result) {
+        sink.send(envelope);
+    }
+    if let Some(saved) = saved {
+        conversations.answered(speaker, origin, saved, sink).await;
+    }
 }
 
 /// The queue of typed turns and the task that runs them. The task stops when
@@ -1152,8 +1194,8 @@ impl Session {
         Ok(())
     }
 
-    /// Take a card's one answer and start the turn that tells the assistant.
-    /// The card stays open when the turn cannot be queued.
+    /// Queue a card's answer. The turn takes it when its time comes; what is
+    /// wrong already now is answered at once.
     fn on_card_answer(&mut self, re: MessageId, answer: &CardAnswer) -> Result<(), PortError> {
         let Some(principal) = &self.principal else {
             self.deny(re, NOT_SIGNED_IN);
@@ -1163,29 +1205,20 @@ impl Session {
         let actor = self.state.identity.actor(&device, person.as_ref())?;
         let outcome = match self.state.cards.answer(&actor, answer) {
             Err(outcome) => outcome,
-            Ok(told_text) => {
+            Ok(pressed) => {
                 let pending = self.pending_turn(
                     device,
                     person,
                     TurnStart::CardAnswer {
+                        re,
                         assistant: answer.assistant.clone(),
                         card_id: answer.card_id.clone(),
-                        told_text,
+                        pressed,
                     },
                 );
-                let cards = self.state.cards.clone();
-                // A place in the queue first: the answer is taken only once
-                // its turn is sure to run.
-                match self.turn_queue().try_reserve() {
+                match self.turn_queue().try_send(pending) {
+                    Ok(()) => return Ok(()),
                     Err(_) => CardAnswerOutcome::Busy,
-                    Ok(place) => {
-                        if cards.take_answer(&answer.card_id)? {
-                            place.send(pending);
-                            CardAnswerOutcome::Accepted
-                        } else {
-                            CardAnswerOutcome::AlreadyAnswered
-                        }
-                    }
                 }
             }
         };
@@ -1238,19 +1271,20 @@ impl Session {
                         actor,
                         capabilities: turn.capabilities,
                     };
-                    let conversations = &state.conversations;
                     match turn.start {
                         TurnStart::Typed(typed) => {
-                            conversations.typed(origin, typed, turn.sink).await;
+                            state.conversations.typed(origin, typed, turn.sink).await;
                         }
                         TurnStart::CardAnswer {
+                            re,
                             assistant,
                             card_id,
-                            told_text,
+                            pressed,
                         } => {
-                            conversations
-                                .answered(origin, assistant, card_id, told_text, turn.sink)
-                                .await;
+                            run_card_answer(
+                                &state, origin, turn.sink, re, assistant, card_id, pressed,
+                            )
+                            .await;
                         }
                     }
                 }

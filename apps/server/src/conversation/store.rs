@@ -22,7 +22,8 @@ pub struct NewEntry {
     pub text: String,
     /// The tool calls an assistant entry asks for.
     pub tool_calls: Vec<ToolCall>,
-    /// For a tool entry: the call it answers.
+    /// For a tool entry: the call it answers. For a card's answer: the card,
+    /// which a typed or spoken line never names.
     pub tool_call_id: Option<String>,
     /// The device the entry came from or went to.
     pub device: DeviceId,
@@ -32,6 +33,8 @@ pub struct NewEntry {
 
 /// A composed card as the history holds it.
 pub struct CardInHistory {
+    /// The conversation the card was shown in.
+    pub conversation_id: String,
     /// The arguments of the call that showed the card.
     pub tool_args: serde_json::Value,
     /// The device the card was sent to.
@@ -181,11 +184,18 @@ impl ConversationStore {
             )?;
             let rows = statement.query_map([conversation], |row| {
                 let calls: Option<String> = row.get(2)?;
+                let role = role_from_text(&row.get::<_, String>(0)?);
+                // On a person's entry the column marks a card's answer, which
+                // is not for the model.
+                let tool_call_id = match role {
+                    ChatRole::Tool => row.get(3)?,
+                    _ => None,
+                };
                 Ok(ChatMessage {
-                    role: role_from_text(&row.get::<_, String>(0)?),
+                    role,
                     text: row.get(1)?,
                     tool_calls: calls.as_deref().map(calls_from_json).unwrap_or_default(),
-                    tool_call_id: row.get(3)?,
+                    tool_call_id,
                 })
             })?;
             let saved: Vec<ChatMessage> = rows.collect::<Result<_, _>>()?;
@@ -258,26 +268,36 @@ impl ConversationStore {
         })
     }
 
-    /// The card with this id in the conversations of one person with one
-    /// assistant: the result of the call `tool_name` names it, and an answer is
-    /// an entry of the person that starts with `answer_opening`.
+    /// The card with this id in the newest `searched` conversations of one
+    /// person with one assistant. It is there when a result of the call
+    /// `tool_name` is `shown_result`, and answered when a later entry of the
+    /// person is marked with its id. A typed or spoken line has no such mark.
     pub fn card_in_history(
         &self,
         assistant: &AssistantId,
         person: &PersonId,
         card_id: &str,
         tool_name: &str,
-        answer_opening: &str,
+        shown_result: &str,
+        searched: u32,
     ) -> Result<Option<CardInHistory>, PortError> {
         self.db.with(|connection| {
-            let result = card_result(connection, assistant, Some(person), card_id)?;
-            let Some(CardResult {
-                conversation,
-                number,
-                call_id,
-                device,
-            }) = result
-            else {
+            let result: Option<(String, i64, Option<String>, String)> = connection
+                .query_row(
+                    "SELECT entries.conversation_id, entries.entry_number,
+                            entries.tool_call_id, entries.device_id
+                     FROM (SELECT conversation_id, last_active_at FROM conversations
+                           WHERE assistant_id = ?1 AND person_id = ?2
+                           ORDER BY last_active_at DESC LIMIT ?3) AS newest
+                     JOIN conversation_entries AS entries
+                       ON entries.conversation_id = newest.conversation_id
+                     WHERE entries.role = 'tool' AND entries.entry_text = ?4
+                     ORDER BY newest.last_active_at DESC LIMIT 1",
+                    params![assistant.0, person.0, searched, shown_result],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                )
+                .optional()?;
+            let Some((conversation, number, call_id, device)) = result else {
                 return Ok(None);
             };
             let calls: Option<String> = connection
@@ -301,32 +321,18 @@ impl ConversationStore {
             };
             let answered: bool = connection.query_row(
                 "SELECT EXISTS (
-                     SELECT 1 FROM conversation_entries AS entries
-                     JOIN conversations
-                       ON conversations.conversation_id = entries.conversation_id
-                     WHERE conversations.assistant_id = ?1 AND conversations.person_id = ?2
-                       AND entries.role = 'user' AND instr(entries.entry_text, ?3) = 1)",
-                params![assistant.0, person.0, answer_opening],
+                     SELECT 1 FROM conversation_entries
+                     WHERE conversation_id = ?1 AND entry_number > ?2
+                       AND role = 'user' AND tool_call_id = ?3)",
+                params![conversation, number, card_id],
                 |row| row.get(0),
             )?;
             Ok(Some(CardInHistory {
+                conversation_id: conversation,
                 tool_args: call.args,
                 device: DeviceId(device),
                 answered,
             }))
-        })
-    }
-
-    /// The conversation of one person (or of the guests) with one assistant
-    /// that showed the card with this id.
-    pub fn card_conversation(
-        &self,
-        assistant: &AssistantId,
-        person: Option<&PersonId>,
-        card_id: &str,
-    ) -> Result<Option<String>, PortError> {
-        self.db.with(|connection| {
-            Ok(card_result(connection, assistant, person, card_id)?.map(|card| card.conversation))
         })
     }
 
@@ -442,47 +448,6 @@ impl ConversationStore {
         self.db
             .with(|connection| insert_entry(connection, conversation, &entry, now).map(|_| ()))
     }
-}
-
-/// The entry with the result of the call that showed a card.
-struct CardResult {
-    conversation: String,
-    number: i64,
-    call_id: Option<String>,
-    device: String,
-}
-
-/// The result that names this card, in the conversations of this person (or of
-/// the guests) with this assistant only.
-fn card_result(
-    connection: &rusqlite::Connection,
-    assistant: &AssistantId,
-    person: Option<&PersonId>,
-    card_id: &str,
-) -> rusqlite::Result<Option<CardResult>> {
-    connection
-        .query_row(
-            "SELECT entries.conversation_id, entries.entry_number,
-                    entries.tool_call_id, entries.device_id
-             FROM conversation_entries AS entries
-             JOIN conversations
-               ON conversations.conversation_id = entries.conversation_id
-             WHERE conversations.assistant_id = ?1 AND conversations.person_id IS ?2
-               AND entries.role = 'tool'
-               AND CASE WHEN json_valid(entries.entry_text)
-                        THEN json_extract(entries.entry_text, '$.card_id') END = ?3
-             LIMIT 1",
-            params![assistant.0, person.map(|person| &person.0), card_id],
-            |row| {
-                Ok(CardResult {
-                    conversation: row.get(0)?,
-                    number: row.get(1)?,
-                    call_id: row.get(2)?,
-                    device: row.get(3)?,
-                })
-            },
-        )
-        .optional()
 }
 
 /// Insert one entry as the next of its conversation. Returns its entry number.
