@@ -441,6 +441,54 @@ async fn an_accepted_answer_is_in_the_history_before_the_model_replies() {
     assert!(all_messages(&model, 0).contains(&format!("On the card {}", card_id.0)));
 }
 
+/// What was logged.
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_provider_error_that_repeats_an_entered_value_is_not_logged() {
+    let log = Log::default();
+    let writer = log.clone();
+    let _logging = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .finish(),
+    );
+    let echo = Reply {
+        first: Vec::new(),
+        last: json!({ "error": { "message": format!("cannot read {TYPED}") } }),
+        held: false,
+    };
+    let mut setup = setup(vec![
+        card_reply("call-1", RIGHT_CARD),
+        words_reply("What is your name?"),
+        echo,
+    ])
+    .await;
+    let (card_id, _) = ask_for_a_card(&mut setup, 1).await;
+    let mine = answer(&setup, &card_id);
+    let result: CardAnswerResult = setup.client.ask(&mine).await;
+    assert_eq!(result.outcome, CardAnswerOutcome::Accepted);
+    turn(&mut setup, 0).await;
+
+    let logged = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    assert!(logged.contains("a card answer turn failed"), "{logged}");
+    for part in ["Ada", "O'Neil", "second line", "cannot read"] {
+        assert!(!logged.contains(part), "{logged}");
+    }
+}
+
 /// The text of every message of a request to the model.
 fn all_messages(model: &Model, request: usize) -> String {
     model.requests.lock().unwrap()[request]["messages"].to_string()

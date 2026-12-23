@@ -260,7 +260,13 @@ impl Conversations {
         let failed = match outcome {
             Ok(Ok(())) => false,
             Ok(Err(error)) => {
-                tracing::warn!("{what} failed: {error}");
+                // Never the message: a provider can repeat in it what was sent
+                // to it, and with that what a person entered.
+                tracing::warn!(
+                    kind = ?error.kind,
+                    status = http_status(&error.message),
+                    "{what} failed"
+                );
                 true
             }
             Err(_) => {
@@ -803,6 +809,17 @@ impl Drop for Watched {
     fn drop(&mut self) {
         self.watcher.turn_ended(&self.turn_id);
     }
+}
+
+/// The HTTP status a provider's error opens with. Only the number is read, and
+/// only there, so nothing the provider wrote gets through.
+fn http_status(message: &str) -> Option<u16> {
+    ["OpenRouter answered ", "Ollama answered "]
+        .iter()
+        .find_map(|opening| message.strip_prefix(opening))?
+        .get(..3)?
+        .parse()
+        .ok()
 }
 
 /// Why an assistant does not answer who speaks.
