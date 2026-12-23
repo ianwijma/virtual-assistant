@@ -1,0 +1,127 @@
+import type { Bridge, TimerKind, TimerSet } from "@heem/bridge";
+import { NewAlarmSheet } from "./NewAlarmSheet";
+import { NewReminderSheet } from "./NewReminderSheet";
+import { NewTimerSheet } from "./NewTimerSheet";
+import { thisDevice } from "./RingsOnSelect";
+import type { TimersCopy } from "./useTimersCopy";
+
+/** What the form sheets are for: a new one of a kind, or a change to one. */
+export type FormTarget = { kind: TimerKind; timerId?: string };
+
+/** The device a form shows as chosen: none or this device is "This device". */
+function ringOnStart(ringOn: string | undefined, deviceId: string | undefined) {
+  return ringOn === undefined || ringOn === deviceId ? thisDevice : ringOn;
+}
+
+export type TimerFormsProps = {
+  /** None keeps the sheets closed. */
+  form: FormTarget | undefined;
+  /** The timer the form changes; none for a new one. */
+  editing: TimerSet | undefined;
+  copy: TimersCopy;
+  now: number;
+  write: (type: Parameters<Bridge["send"]>[0], body: unknown) => void;
+  onClose: () => void;
+};
+
+/** The sheets that make a new timer, alarm or reminder, or change one. */
+export function TimerForms({
+  form,
+  editing,
+  copy,
+  now,
+  write,
+  onClose,
+}: TimerFormsProps) {
+  const ringOnForSave = (ringOn: string | undefined) =>
+    ringOn ?? (editing ? copy.deviceId : undefined);
+  return (
+    <>
+      <NewTimerSheet
+        open={form?.kind === "timer"}
+        onClose={onClose}
+        devices={copy.otherDevices}
+        onSave={(values) => {
+          write("device_copy.timer_set", {
+            timer_kind: "timer",
+            label: values.label,
+            duration_ms: values.duration_ms,
+            repeat_days: [],
+            ring_on: values.ring_on,
+          });
+          onClose();
+        }}
+      />
+      <NewAlarmSheet
+        open={form?.kind === "alarm"}
+        onClose={onClose}
+        devices={copy.otherDevices}
+        editing={editing !== undefined}
+        start={
+          editing
+            ? {
+                label: editing.label,
+                minuteOfDay: editing.minute_of_day ?? 0,
+                repeatDays: editing.repeat_days,
+                ringOn: ringOnStart(editing.ring_on, copy.deviceId),
+              }
+            : undefined
+        }
+        onSave={(values) => {
+          if (editing) {
+            write("device_copy.timer_change", {
+              timer_id: editing.timer_id,
+              label: values.label,
+              minute_of_day: values.minute_of_day,
+              repeat_days: values.repeat_days,
+              ring_on: ringOnForSave(values.ring_on),
+            });
+          } else {
+            write("device_copy.timer_set", {
+              timer_kind: "alarm",
+              label: values.label,
+              minute_of_day: values.minute_of_day,
+              repeat_days: values.repeat_days,
+              ring_on: values.ring_on,
+            });
+          }
+          onClose();
+        }}
+      />
+      <NewReminderSheet
+        open={form?.kind === "reminder"}
+        onClose={onClose}
+        now={now}
+        editing={editing !== undefined}
+        start={
+          editing
+            ? {
+                label: editing.label,
+                minuteOfDay: editing.minute_of_day ?? 0,
+                repeatDays: editing.repeat_days,
+              }
+            : undefined
+        }
+        onSave={(values) => {
+          if (editing) {
+            write("device_copy.timer_change", {
+              timer_id: editing.timer_id,
+              label: values.label,
+              minute_of_day: values.minute_of_day,
+              repeat_days: values.repeat_days,
+            });
+          } else {
+            write("device_copy.timer_set", {
+              timer_kind: "reminder",
+              label: values.label,
+              minute_of_day: values.minute_of_day,
+              repeat_days: values.repeat_days,
+              due_at: values.due_at,
+            });
+          }
+          onClose();
+        }}
+      />
+    </>
+  );
+}

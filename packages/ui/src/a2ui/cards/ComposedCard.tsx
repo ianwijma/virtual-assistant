@@ -6,7 +6,7 @@ import { Surface } from "../../core/surface/Surface";
 import { type A2uiMessage, A2uiScreen } from "../A2uiScreen";
 import { useCardHost } from "./CardHost";
 import { composedCatalogs } from "./composedCatalogs";
-import { type CardAround, CardAroundContext } from "./drawing";
+import { type CardAround, CardAroundContext, householdNames } from "./drawing";
 
 /** The values of a card, by their place in its data. */
 export type CardValues = Record<string, unknown>;
@@ -64,6 +64,17 @@ function rootKindOf(messages: readonly A2uiMessage[]): string {
   return "";
 }
 
+function pointsAtHousehold(messages: readonly A2uiMessage[]): boolean {
+  return messages.some((message) => {
+    const created = message.createSurface as
+      | { components?: { component?: string }[] }
+      | undefined;
+    return created?.components?.some((part) =>
+      householdNames.has(part.component ?? ""),
+    );
+  });
+}
+
 // The thread may lie on the backdrop, where a coloured word needs a solid ground.
 const noteGround = "rounded-xs bg-glass-solid px-2 py-1";
 
@@ -94,6 +105,7 @@ export function ComposedCard({
   const [undrawable, setUndrawable] = useState(false);
   const [waitingButton, setWaitingButton] = useState<string>();
   const locked = state !== "open";
+  const offByPart = useMemo(() => pointsAtHousehold(messages), [messages]);
 
   const frame = useRef<HTMLDivElement>(null);
   const wasLocked = useRef(locked);
@@ -122,6 +134,9 @@ export function ComposedCard({
   const around = useMemo<CardAround>(
     () => ({
       locked,
+      offByPart,
+      // Their buttons act on the real thing and are no answer.
+      householdLocked: locked && state !== "answered",
       enteredPlaces: enteredPlacesOf(messages),
       waitingButton: state === "waiting" ? waitingButton : undefined,
       onAnswerPressed: (button) => {
@@ -129,7 +144,7 @@ export function ComposedCard({
         setWaitingButton(button);
       },
     }),
-    [locked, state, waitingButton, messages],
+    [locked, offByPart, state, waitingButton, messages],
   );
 
   if (undrawable) {
@@ -155,7 +170,7 @@ export function ComposedCard({
       className="relative flex w-[calc(var(--s-16)*6)] max-w-full flex-col gap-2 outline-none"
     >
       <Ground
-        inert={locked}
+        inert={locked && !(offByPart && state === "answered")}
         className={cx("flex min-w-[0] flex-col text-text", !isRow && "p-4")}
       >
         <CardAroundContext.Provider value={around}>

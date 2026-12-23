@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useLeaveFoot } from "../../composed/conversation/conversation/leaveFoot";
-import { themeHost } from "../../core/shared/theme-host";
+import { SheetLayer } from "../../composed/frames/sheet/Sheet";
 import { useCardHost } from "./CardHost";
 import { useCardAround, type ViewProps } from "./drawing";
 import { MediaPlayerRow, MediaPlayerSheet } from "./MediaPlayerParts";
@@ -80,10 +80,11 @@ export function MediaPlayerView({
   const { youtubeFrameAddress } = state;
 
   const place = useRef<HTMLDivElement>(null);
-  const [host, setHost] = useState<HTMLElement>();
+  // Nothing until the sheet opens for the first time.
+  const [openedFrom, setOpenedFrom] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
   const show = useCallback(() => {
-    setHost(themeHost(place.current));
+    setOpenedFrom(place.current);
     setOpen(true);
   }, []);
   const close = () => {
@@ -182,8 +183,8 @@ export function MediaPlayerView({
           } else show();
         }}
       />
-      {host ? (
-        <OverWindow host={host} open={open && !locked} onDismiss={close}>
+      <OverWindow from={openedFrom}>
+        <SheetLayer open={open && !locked} onDismiss={close}>
           <MediaPlayerSheet
             {...steer}
             volume={volume}
@@ -205,8 +206,8 @@ export function MediaPlayerView({
               ) : undefined
             }
           />
-        </OverWindow>
-      ) : null}
+        </SheetLayer>
+      </OverWindow>
     </div>
   );
 }

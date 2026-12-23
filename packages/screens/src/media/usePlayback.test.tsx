@@ -349,6 +349,49 @@ test("while it looks for the chosen place it waits, with the controls off", asyn
   expect(screen.getByText("Playing, 0:50 left")).toBeTruthy();
 });
 
+test("sound that goes on after a seek shows as playing, also without that event", async () => {
+  await open([playerCard("a", [track("one")])]);
+  audio.starts();
+  await act(async () => screen.getByText("one").click());
+  const time = screen.getByLabelText("Time");
+  // As WebKit does it: too little sound at the new place, and no `playing`.
+  audio.readyState = 2;
+  fireEvent.change(time, { target: { value: "150" } });
+  audio.lands();
+  expect(screen.getByText("Loading")).toBeTruthy();
+  audio.at(150.2);
+  expect(screen.getByText("Playing, 0:50 left")).toBeTruthy();
+
+  fireEvent.change(time, { target: { value: "20" } });
+  audio.lands();
+  audio.readyState = 4;
+  audio.tell("canplay");
+  expect(screen.getByText("Playing, 3:00 left")).toBeTruthy();
+});
+
+test("a source that falls back to 0 goes on from the kept place", async () => {
+  await open([playerCard("a", [track("one")])]);
+  audio.starts();
+  audio.at(42);
+  await act(async () => button("Pause").click());
+  // It lost its source while it stood still.
+  audio.at(0);
+  expect(screen.getByText("Paused, 2:38 left")).toBeTruthy();
+  await act(async () => button("Play").click());
+  expect(audio.position).toBe(42);
+  audio.lands();
+  audio.at(43);
+
+  // It says 0 before it breaks: the new token goes on from the place too.
+  audio.position = 0;
+  audio.tell("error");
+  await settle();
+  audio.at(0);
+  audio.starts();
+  expect(audio.position).toBe(43);
+  expect(screen.getByText("Playing, 2:37 left")).toBeTruthy();
+});
+
 test("a stream that broke gets one new token, and goes on from the same place", async () => {
   const { asked } = await open([playerCard("a", [track("one")])]);
   audio.starts();
