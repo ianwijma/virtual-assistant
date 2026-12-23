@@ -1958,7 +1958,7 @@ impl Session {
         let Some(device) = self.confirming_device(re)? else {
             return Ok(());
         };
-        if self.state.confirmation_tries.is_blocked(&device) {
+        if self.state.confirmation_codes.is_blocked(&device) {
             self.reply(
                 re,
                 &AdminConfirmationRefused {
@@ -1967,8 +1967,11 @@ impl Session {
             );
             return Ok(());
         }
+        let mailing = self.state.confirmation_codes.ask(&device, &request.email);
         self.reply(re, &AdminConfirmationCodeRequested {});
-        admin_confirmation::mail_code(&self.state, &request.email);
+        if let Some(mailing) = mailing {
+            admin_confirmation::mail_code(&self.state, mailing);
+        }
         Ok(())
     }
 
@@ -2538,6 +2541,7 @@ impl Session {
             }
             if device.is_some() {
                 self.state.identity.revoke_device(&revoke.device)?;
+                self.state.confirmation_codes.forget(&revoke.device);
                 self.state.notifications.device_revoked(&revoke.device);
                 // A device that was approved while away may still have its request.
                 self.state.waiting_devices.remove(&revoke.device)?;

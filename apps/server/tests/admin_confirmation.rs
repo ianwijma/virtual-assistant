@@ -18,8 +18,8 @@ use heem_protocol::people::Role;
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::{
-    CodeSent, DeviceForm, DeviceKind, Granted, Register, SignInAccepted, SignInCode, SignInEmail,
-    WaitingForApproval,
+    CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
+    SignInCode, SignInEmail, WaitingForApproval,
 };
 use heem_server::RunningServer;
 
@@ -69,14 +69,49 @@ fn mails_to(sink: &SmtpSink, email: &str) -> usize {
 }
 
 /// Wait for the mail that follows an answer.
-async fn mail_after(sink: &SmtpSink, email: &str, before: usize) -> String {
+async fn mail_after(sink: &SmtpSink, email: &str, before: usize) {
     for _ in 0..100 {
         if mails_to(sink, email) > before {
-            return code_sent_to(sink, email);
+            return;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("no mail came for {email}");
+}
+
+/// Wait for the confirmation mail that follows an answer, and give its code.
+async fn confirmation_code_after(sink: &SmtpSink, email: &str, before: usize) -> String {
+    mail_after(sink, email, before).await;
+    let to = format!("To: <{email}>");
+    let mails = sink.messages();
+    let mail = mails.iter().rev().find(|mail| mail.contains(&to)).unwrap();
+    let (_, after) = mail
+        .split_once("Subject: Your Heem confirmation code: ")
+        .expect("the subject has the code");
+    let code: String = after.chars().take(6).collect();
+    assert!(mail.contains(&format!(
+        "\r\n\r\nA Heem tablet at home asks an admin to confirm. The code is {code}.\r\n\r\n\
+         It is valid for 10 minutes. If you did not ask for this, do nothing.\r\n"
+    )));
+    code
+}
+
+/// Ask for a sign-in code on a new connection, and give both.
+async fn pending_sign_in(
+    server: &RunningServer,
+    sink: &SmtpSink,
+    email: &str,
+) -> (TestClient, String) {
+    let mut laptop = TestClient::connect(server).await;
+    laptop.hello(None).await;
+    let before = mails_to(sink, email);
+    let _: CodeSent = laptop
+        .ask(&SignInEmail {
+            email: email.to_string(),
+        })
+        .await;
+    mail_after(sink, email, before).await;
+    (laptop, code_sent_to(sink, email))
 }
 
 async fn request_code(client: &mut TestClient, email: &str) {
@@ -107,7 +142,7 @@ async fn refusal(
 async fn confirm(client: &mut TestClient, sink: &SmtpSink) {
     let before = mails_to(sink, ADMIN);
     request_code(client, ADMIN).await;
-    let code = mail_after(sink, ADMIN, before).await;
+    let code = confirmation_code_after(sink, ADMIN, before).await;
     let accepted: AdminConfirmationAccepted = client.ask(&check(ADMIN, &code)).await;
     assert_eq!(accepted.valid_for_seconds, 300);
 }
@@ -179,7 +214,7 @@ async fn five_wrong_tries_block_the_tablet_for_any_address() {
         let before = mails_to(&sink, address);
         request_code(&mut tablet, address).await;
         let code = if address == ADMIN {
-            mail_after(&sink, address, before).await
+            confirmation_code_after(&sink, address, before).await
         } else {
             "123456".to_string()
         };
@@ -231,7 +266,7 @@ async fn a_code_request_answers_the_same_and_mails_an_admin_only() {
     for address in [MEMBER, STRANGER, ADMIN] {
         request_code(&mut tablet, address).await;
     }
-    mail_after(&sink, ADMIN, to_admin).await;
+    confirmation_code_after(&sink, ADMIN, to_admin).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(sink.messages().len(), mails_before + 1);
 
@@ -239,35 +274,65 @@ async fn a_code_request_answers_the_same_and_mails_an_admin_only() {
 }
 
 #[tokio::test]
-async fn a_members_sign_in_code_is_not_used_up_at_a_tablet() {
+async fn sign_in_codes_and_tablet_codes_stay_apart() {
     let folder = tempfile::tempdir().unwrap();
     let server = start_server(folder.path()).await;
     let sink = SmtpSink::start().await;
     let mut admin = first_admin(&server, &sink).await;
-    admin.invite_person(MEMBER, Role::Member).await;
     let (mut tablet, _) = tablet(&server, &mut admin).await;
+    let (mut laptop, sign_in_code) = pending_sign_in(&server, &sink, ADMIN).await;
 
-    let mut laptop = TestClient::connect(&server).await;
-    laptop.hello(None).await;
-    let _: CodeSent = laptop
-        .ask(&SignInEmail {
-            email: MEMBER.to_string(),
+    let before = mails_to(&sink, ADMIN);
+    request_code(&mut tablet, ADMIN).await;
+    let tablet_code = confirmation_code_after(&sink, ADMIN, before).await;
+
+    // Five wrong tries at the tablet, the first with the sign-in code.
+    for _ in 0..4 {
+        assert_eq!(
+            refusal(&mut tablet, ADMIN, &sign_in_code).await,
+            AdminConfirmationRefusedReason::Wrong
+        );
+    }
+    assert_eq!(
+        refusal(&mut tablet, ADMIN, "xxxxxx").await,
+        AdminConfirmationRefusedReason::TooManyTries
+    );
+
+    laptop
+        .send(&SignInCode {
+            email: ADMIN.to_string(),
+            code: tablet_code,
         })
         .await;
-    let code = mail_after(&sink, MEMBER, 0).await;
-
-    // Asking at the tablet leaves the member's code alone, and so does checking it.
-    request_code(&mut tablet, MEMBER).await;
-    assert_eq!(
-        refusal(&mut tablet, MEMBER, &code).await,
-        AdminConfirmationRefusedReason::Wrong
-    );
+    let (refused, _) = laptop.expect::<Refused>().await;
+    assert_eq!(refused.reason, RefusedReason::Wrong);
     let _: SignInAccepted = laptop
         .ask(&SignInCode {
-            email: MEMBER.to_string(),
-            code,
+            email: ADMIN.to_string(),
+            code: sign_in_code,
         })
         .await;
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_code_asked_from_one_tablet_is_refused_at_another() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut admin = first_admin(&server, &sink).await;
+    let (mut first, _) = tablet(&server, &mut admin).await;
+    let (mut second, _) = tablet(&server, &mut admin).await;
+
+    let before = mails_to(&sink, ADMIN);
+    request_code(&mut first, ADMIN).await;
+    let code = confirmation_code_after(&sink, ADMIN, before).await;
+    assert_eq!(
+        refusal(&mut second, ADMIN, &code).await,
+        AdminConfirmationRefusedReason::Wrong
+    );
+    let _: AdminConfirmationAccepted = first.ask(&check(ADMIN, &code)).await;
 
     server.shutdown().await;
 }

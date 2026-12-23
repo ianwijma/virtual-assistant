@@ -33,7 +33,7 @@ use crate::admin_logs::AdminLogs;
 use crate::approvals::ApprovalService;
 use crate::assistants::AssistantStore;
 use crate::clipboard::{ClipboardEventLog, ClipboardService, SqliteClipboardStore};
-use crate::connection::{ConfirmationTries, Registry};
+use crate::connection::{ConfirmationCodes, Registry};
 use crate::conversation::{AiProviders, Conversations};
 use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
@@ -87,8 +87,8 @@ pub struct AppState {
     pub permissions: Arc<dyn PermissionCheck>,
     /// The sign-in codes that were sent.
     pub sign_in_codes: Arc<SignInCodes>,
-    /// The wrong admin confirmation codes per household device.
-    pub confirmation_tries: Arc<ConfirmationTries>,
+    /// The admin confirmation codes and wrong tries per household device.
+    pub confirmation_codes: Arc<ConfirmationCodes>,
     /// The invite codes for household devices.
     pub device_invites: DeviceInvites,
     /// The household devices that wait for approval.
@@ -455,7 +455,7 @@ impl AppState {
             config: Arc::new(config),
             device_invites,
             sign_in_codes,
-            confirmation_tries: Arc::new(ConfirmationTries::new(clock.clone())),
+            confirmation_codes: Arc::new(ConfirmationCodes::new(clock.clone())),
             database,
             vault,
             server_key_fingerprint: server_key_fingerprint.into(),
