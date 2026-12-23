@@ -2059,6 +2059,8 @@ Needs: Design: voice enrolment screens, Voice enrolment: what is recorded, Voice
 
 Done when: On the desktop app with a test server, a person records the wake word and reads the five sentences and the server answers `enrolment.done`; their voice is then recognised in a request; after they delete their voice, the same voice is treated as a guest; and the same screens enrol a person on the phone on the emulator, with recorded sound fed to its microphone.
 
+The phone part of "Done when" is proven after the merge, when the emulator can run (decision 1988).
+
 Design: [speaker-identification](design/technical/voice/speaker-identification.md), [voice-enrolment](design/visual/voice-enrolment.md), [desktop](design/visual/desktop.md), [phone](design/visual/phone.md).
 
 ### Launcher: applications
@@ -2165,15 +2167,16 @@ Design: [clients](design/technical/clients/README.md), [components](design/visua
 A building thread (decision 1624).
 
 - The notification sound, on unless switched off, and the tone when an assistant starts to listen, off unless switched on, from `packages/assets`.
-- Vibration on the phone, off in a conversation unless switched on.
-- The switches for sounds and vibration, per device, in the settings of the desktop app and the phone app; the setting keys are added in a small pull request in the settings module.
+- Vibration on the phone, off unless switched on, with the three values of [motion](design/visual/motion.md#sound-and-vibration).
+- The switches for sounds, per device, in the settings of the desktop app and the phone app, and the row for vibration on the phone. The setting keys are already in the settings module.
+- Notification cards in windows of their own, so that a card and its sound also come while the main window is closed, are not part of this package (decision 2005).
 - How a ringing timer reaches the person on the desktop is not part of this package: it is a system notification with the alarm sound (decision 1662, issue 473).
 
 Owns: `packages/screens/src/sounds`, `apps/client/src-tauri/src/sounds`, the vibration in the Kotlin package of `apps/client/src-tauri/gen/android`.
 
 Needs: Notifications wired in the server, Desktop voice, Android voice service, Settings tables, Shared screens in the desktop app, Shared screens on the phone.
 
-Done when: On the desktop app with a test server, a notification plays the notification sound, and not once it is switched off; the listening tone plays only once switched on; and on the phone on the emulator, vibration is called when switched on and not otherwise.
+Done when: On the desktop app with a test server, a notification plays the notification sound, and not once it is switched off; the listening tone plays only once switched on; and on the phone on the emulator, vibration is called when switched on and not otherwise. The phone part was proven on the emulator on 23 December 2026 (issue 632). A sound for a second notification on Android 16 is still to be built (decision 2008, issue 633).
 
 Design: [motion](design/visual/motion.md), [notifications-and-routing](design/technical/server/notifications-and-routing.md).
 
@@ -2210,7 +2213,6 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Voice session, reply tags and enrolment not built in the running server; no audio frames on the connection | `apps/server/src/bootstrap/state.rs`, `apps/server/src/connection/session.rs` | Voice wired in the server |
 | No microphone or speaker in the desktop app (`device-sound` of `crates/voice` unused) | `apps/client/src-tauri` | Desktop voice |
 | No stored listening setting, push-to-talk key or lock check in the desktop app (decision 1469) | `apps/client/src-tauri` | Desktop listening setting |
-| No "push-to-talk pressed / released" voice message: the desktop only opens the microphone while the key is held and the wake word is still needed | `apps/client/src-tauri/src/listening`, `crates/protocol` | Push-to-talk message |
 | No microphone or speaker on the phone and the tablet | `apps/client/src-tauri/gen/android` | Android voice service (done) |
 | A notification that arrives spoken is shown on the phone and not spoken (decision 1519) | `apps/client/src-tauri/gen/android` (`VoiceNotifications`), `apps/server/src/notifications` | Notifications wired in the server |
 | Household devices waiting for approval held only in memory | `apps/server/src/bootstrap/state.rs` (`WaitingDevices`) | Sign-in codes kept |

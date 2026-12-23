@@ -35,6 +35,11 @@ Status: agreed.
   running now is on top, such as a timer. Under it are all the actions
   there are, ordered by how often they are used. Suggestions that follow
   what the person is doing may come later.
+- **Applications are in that list once they have been started from the
+  launcher,** a little lower than actions used as often (decision 1920).
+  Each application row shows the application's own icon, in the list and
+  in search results alike, and the default application icon when it has
+  none that can be found (decision 1921).
 - **Talking to the assistant is an action like any other.** It is chosen
   from the list, and a person can give it a shortcut, as for any action.
   The "Talk" row has no key of its own at first. Until the compact chat
@@ -84,11 +89,20 @@ Status: agreed.
   [the second desktop settings board](examples/desktop-settings-board-2.html),
   and the designs before it are on
   [the first](examples/desktop-settings-board.html).
+- **The side bar of groups has the `SideBar` component's width:** 240 px
+  roomy and 216 px compact (`--side-w`, decision 1989). The list of the
+  group's settings and the chosen setting's page take the rest of the
+  window.
 - **The settings groups are Look, General, Voice, Account and Sound.**
   Look holds light and dark, density, glass level, see-through launcher,
   reduce motion and the chat text size; Sound holds the sounds of a
-  conversation and other sounds; General, Voice and Account are as on the
-  board.
+  conversation, other sounds and the microphone picker; General, Voice
+  and Account are as on the board.
+- **The microphone picker in Sound chooses the desktop's microphone**
+  (decision 1943). It is kept in the desktop's own database, and the
+  system's default is used when none is chosen. The voice recording page
+  shows the same setting. See
+  [the microphone on the desktop](voice-enrolment.md#the-microphone-on-the-desktop).
 - **The listening switch and the push-to-talk keys sit on a page in the
   Voice group.** It is one of the pages of the three-column settings
   view, with the same controls and Save bar as the others. It is drawn

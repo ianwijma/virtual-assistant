@@ -16,6 +16,7 @@ use heem_core::settings::{
     TEXT_TO_SPEECH_PROVIDER,
 };
 use heem_protocol::admin::ListedVoice;
+use heem_voice::catalogue::catalogue_models;
 use heem_voice::speaker::LocalSpeakerMatcher;
 use heem_voice::stream::{LoudnessGate, SpeechGate};
 use heem_voice::stt::LocalSpeechToText;
@@ -48,6 +49,15 @@ pub fn installed_voices(models_dir: &Path) -> Vec<ListedVoice> {
         favourite: false,
     };
     let mut voices = Vec::new();
+    let catalogue = catalogue_models();
+    // The name people see: the catalogue's, or the id for a voice it lacks.
+    let name_of = |voice_id: &str| {
+        catalogue
+            .iter()
+            .find(|model| model.voice_id.as_deref() == Some(voice_id))
+            .and_then(|model| model.voice_name.clone())
+            .unwrap_or_else(|| voice_id.to_string())
+    };
     if let Ok(entries) = std::fs::read_dir(models_dir.join("piper")) {
         for entry in entries.flatten() {
             let path = entry.path();
@@ -58,7 +68,7 @@ pub fn installed_voices(models_dir: &Path) -> Vec<ListedVoice> {
                 continue;
             };
             let language = stem.split(['_', '-']).next().unwrap_or("").to_lowercase();
-            voices.push(local_voice(stem.to_string(), stem.to_string(), language));
+            voices.push(local_voice(stem.to_string(), name_of(stem), language));
         }
     }
     if models_dir
@@ -504,6 +514,18 @@ mod tests {
         assert_eq!(amy.unwrap().language, "en");
         assert!(ids.windows(2).all(|pair| pair[0] <= pair[1]));
         assert!(installed_voices(&models.path().join("missing")).is_empty());
+    }
+
+    #[test]
+    fn a_catalogue_voice_has_its_short_name_and_keeps_its_id() {
+        let models = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(models.path().join("piper")).unwrap();
+        let file = models.path().join("piper/en_US-ljspeech-medium.onnx");
+        std::fs::write(file, b"").unwrap();
+
+        let voices = installed_voices(models.path());
+        assert_eq!(voices[0].voice_id, "en_US-ljspeech-medium");
+        assert_eq!(voices[0].name, "ljspeech");
     }
 
     /// An engine that answers every `speak` with an error carrying its name.

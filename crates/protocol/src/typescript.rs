@@ -8,9 +8,10 @@ use ts_rs::TS;
 use crate::{Envelope, Message, MessageId};
 use crate::{
     admin, admin_logs, assistants, audio, call, character, clipboard, device_control, device_copy,
-    devices, email, enrolment, favourites, figure, figure_files, glance, health, ids, layouts,
-    lists, models, notifications, people, permission, pinned_areas, reference, rooms, session,
-    setup, signin, speaker, sync, timer_commands, timers, vendor_tools, voice, wallpapers,
+    devices, email, enrolment, favourites, feedback, figure, figure_files, glance, health, ids,
+    layouts, lists, models, notifications, people, permission, pinned_areas, push_to_talk,
+    reference, rooms, session, setup, signin, speaker, sync, timer_commands, timers, vendor_tools,
+    voice, wallpapers,
 };
 
 const HEADER: &str = "\
@@ -156,6 +157,8 @@ pub fn protocol_ts() -> String {
     o.message::<call::StartCall>();
     o.message::<call::MuteCall>();
     o.message::<call::EndCall>();
+    o.plain::<push_to_talk::PushToTalkChange>();
+    o.message::<push_to_talk::PushToTalk>();
     // Speaker.
     o.plain::<speaker::SpeakerChipId>();
     o.message::<speaker::SpeakerRecognised>();
@@ -251,7 +254,7 @@ pub fn protocol_ts() -> String {
     o.plain::<admin::ListedModule>();
     o.plain::<admin::ProviderState>();
     o.plain::<admin::ListedProvider>();
-    o.plain::<admin::FeedbackKind>();
+    o.plain::<feedback::FeedbackKind>();
     o.plain::<admin::FeedbackStatus>();
     o.plain::<admin::ListedReport>();
     o.plain::<admin::AdminRefusedReason>();
@@ -456,6 +459,9 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DeviceListsRead>();
     o.message::<device_copy::DeviceLists>();
     o.message::<device_copy::DeviceListsChanged>();
+    o.message::<device_copy::DeviceEnrolmentRead>();
+    o.message::<device_copy::DeviceEnrolment>();
+    o.message::<device_copy::DeviceEnrolmentChanged>();
     o.message::<device_copy::DeviceListCreate>();
     o.message::<device_copy::DeviceListRename>();
     o.message::<device_copy::DeviceListKindChange>();
@@ -550,6 +556,9 @@ pub fn protocol_ts() -> String {
     o.message::<models::ModelsList>();
     o.message::<models::ModelsDownload>();
     o.message::<models::ModelsStates>();
+    // Feedback from the apps.
+    o.message::<feedback::FileFeedback>();
+    o.message::<feedback::FeedbackFiled>();
     // Add new types here. A message body uses `o.message`, so it also joins `Messages`.
     o.finish()
 }
