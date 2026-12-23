@@ -109,6 +109,10 @@ pub trait ToolInputWatcher: Send + Sync {
     /// on is made with it.
     fn turn_read_outside(&self, turn_id: &str);
 
+    /// The same for a vendor's turn, which is known by its conversation when
+    /// it reads.
+    fn conversation_read_outside(&self, conversation_id: &str);
+
     /// The next piece of the arguments of a call. `call_index` counts the
     /// calls of one reply of the model.
     fn piece(&self, turn_id: &str, call_index: u32, tool_name: &str, piece: &str);
