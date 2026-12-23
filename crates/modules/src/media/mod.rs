@@ -45,7 +45,7 @@ impl Tool for FindMedia {
                 that album and all its tracks. Use \"video\" for videos, which need a \
                 screen. Use \"track\" otherwise. Finding plays nothing: on a device with a \
                 screen, show a card with a MediaPlayer that holds the items to play, \
-                unchanged. It starts by itself."
+                unchanged: every track that is asked for, or one video. It starts by itself."
                 .to_string(),
             parameters: json!({
                 "type": "object",
@@ -161,6 +161,9 @@ fn for_the_model(found: &MediaFound) -> serde_json::Value {
             if let Some(artist_name) = &item.artist_name {
                 card_item["artist_name"] = json!(artist_name);
             }
+            if let Some(album_name) = &item.album_name {
+                card_item["album_name"] = json!(album_name);
+            }
             if let Some(duration_seconds) = item.duration_seconds {
                 card_item["duration_seconds"] = json!(duration_seconds);
             }
@@ -207,7 +210,7 @@ mod tests {
                     item_id: format!("track-{number}"),
                     title: format!("Song {number}"),
                     artist_name: Some("Artist".to_string()),
-                    album_name: None,
+                    album_name: Some("Album".to_string()),
                     duration_seconds: Some(180),
                     cover_url: None,
                 })
@@ -259,6 +262,7 @@ mod tests {
                 "title": "Song 0",
                 "media_kind": "audio",
                 "artist_name": "Artist",
+                "album_name": "Album",
                 "duration_seconds": 180,
             })
         );

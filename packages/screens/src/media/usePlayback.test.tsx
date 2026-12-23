@@ -5,7 +5,9 @@ import {
   CardHost,
   ComposedCard,
   type PlayerItem,
+  PlayingRow,
   ReducedMotionProvider,
+  useMusicPlayer,
 } from "@heem/ui";
 import {
   act,
@@ -190,15 +192,31 @@ function App({
   bridge,
   cards,
   closed,
+  covered,
+  onShowCard,
 }: {
   bridge: Bridge;
   cards: ReturnType<typeof playerCard>[];
+  /** Another screen is open: Chat is gone and the playing row can show. */
   closed?: boolean;
+  covered?: boolean;
+  onShowCard?: () => void;
 }) {
   const { playback } = usePlayback(bridge, relay);
+  const musicPlayer = useMusicPlayer(playback);
   return (
     <ReducedMotionProvider reduced>
-      <CardHost parts={{ playback }}>
+      {musicPlayer && closed ? (
+        <PlayingRow
+          playback={playback}
+          player={musicPlayer}
+          onOpen={(playerId) => {
+            playback.showCard(playerId);
+            onShowCard?.();
+          }}
+        />
+      ) : null}
+      <CardHost parts={{ playback, covered }}>
         {closed
           ? null
           : cards.map((card) => (
@@ -223,6 +241,8 @@ async function open(cards: ReturnType<typeof playerCard>[]) {
   const show = async (changed: {
     cards?: ReturnType<typeof playerCard>[];
     closed?: boolean;
+    covered?: boolean;
+    onShowCard?: () => void;
   }) => {
     view.rerender(<App bridge={server.bridge} cards={cards} {...changed} />);
     await settle();
@@ -334,11 +354,18 @@ test("a stream that broke gets one new token, and goes on from the same place", 
   audio.starts();
   expect(audio.position).toBe(90);
 
-  // It breaks again at once: no second try.
+  // It breaks again at once: no second try by itself. The music server is away.
   audio.tell("error");
   await settle();
   expect(asked).toHaveLength(2);
-  expect(screen.getByText("Could not play")).toBeTruthy();
+  expect(screen.getByText("Paused, 1:50 left")).toBeTruthy();
+
+  // It is back: play goes on from the same place.
+  await act(async () => button("Play").click());
+  audio.starts();
+  expect(asked).toHaveLength(3);
+  expect(audio.position).toBe(90);
+  expect(screen.getByText("Playing, 1:50 left")).toBeTruthy();
 });
 
 test("an item that does not exist gives one calm line", async () => {
@@ -347,6 +374,63 @@ test("an item that does not exist gives one calm line", async () => {
   expect(button("Next").disabled).toBe(true);
   await act(async () => screen.getByText("gone").click());
   expect(screen.getByText("This cannot be played here.")).toBeTruthy();
+});
+
+const playingRow = () => screen.queryByRole("region", { name: "Playing" });
+
+test("the row outside Chat shows from the first sound to the end of the last track", async () => {
+  const { show } = await open([playerCard("a", [track("one"), track("two")])]);
+  await show({ closed: true });
+  // Nothing was heard yet.
+  expect(playingRow()).toBeNull();
+  audio.starts();
+  audio.at(42);
+  expect(playingRow()?.textContent).toContain("Playing, 2:38 left");
+
+  await act(async () => button("Pause").click());
+  expect(playingRow()?.textContent).toContain("Paused, 2:38 left");
+  // The next track loads: the row does not come and go.
+  await act(async () => button("Next").click());
+  expect(playingRow()?.textContent).toContain("two");
+  audio.starts();
+  audio.position = 200;
+  audio.ended = true;
+  audio.tell("ended");
+  expect(playingRow()).toBeNull();
+});
+
+test("the row outside Chat is not there for YouTube", async () => {
+  const { show } = await open([playerCard("a", [video])]);
+  await show({ closed: true });
+  expect(playingRow()).toBeNull();
+});
+
+test("a touch on the row goes to its card, and opens no sheet there", async () => {
+  const scrolledTo: Element[] = [];
+  Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
+    scrolledTo.push(this);
+  };
+  const { show } = await open([
+    playerCard("a", [track("one")]),
+    playerCard("b", [track("two")]),
+  ]);
+  audio.starts();
+  await show({ closed: true });
+  let asked = false;
+  await show({
+    closed: true,
+    onShowCard: () => {
+      asked = true;
+    },
+  });
+  await act(async () => screen.getByText("two").click());
+  expect(asked).toBe(true);
+  await show({});
+  await vi.waitFor(() => expect(scrolledTo).toHaveLength(1));
+  const second = screen.getByLabelText("b");
+  expect(second.contains(scrolledTo[0] ?? null)).toBe(true);
+  expect(second.contains(document.activeElement)).toBe(true);
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 const frame = () => document.querySelector("iframe");
@@ -387,6 +471,43 @@ test("a YouTube item shows YouTube's player and none of our controls", async () 
   expect(frame()).not.toBeNull();
   await act(async () => button("Close").click());
   expect(frame()).toBeNull();
+});
+
+test("Settings in front of the cards stops YouTube, and starts none there", async () => {
+  const first = playerCard("a", [video]);
+  const second = playerCard("b", [{ ...video, title: "Paper boat" }]);
+  const { asked, show } = await open([first]);
+  expect(frame()).not.toBeNull();
+  await show({ covered: true });
+  expect(frame()).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  await show({ covered: true, cards: [first, second] });
+  expect(asked).toHaveLength(1);
+  await show({ cards: [first, second] });
+  expect(asked).toHaveLength(2);
+  expect(frame()?.title).toBe("Paper boat");
+});
+
+test("a window that is out of sight when home answers gets no YouTube", async () => {
+  const server = fakeServer();
+  const seen = vi.spyOn(document, "visibilityState", "get");
+  render(<App bridge={server.bridge} cards={[playerCard("a", [video])]} />);
+  expect(server.asked).toHaveLength(1);
+  seen.mockReturnValue("hidden");
+  await settle();
+  expect(frame()).toBeNull();
+  expect(screen.getByText("Closed")).toBeTruthy();
+  seen.mockRestore();
+});
+
+test("music that takes over closes the sheet of the video", async () => {
+  const film = playerCard("a", [video]);
+  const { show } = await open([film]);
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  await show({ cards: [film, playerCard("b", [track("one")])] });
+  expect(frame()).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 test.each([2, 5, 100, 101, 150, 153])(

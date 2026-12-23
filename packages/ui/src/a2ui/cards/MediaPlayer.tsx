@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { useLeaveFoot } from "../../composed/conversation/conversation/leaveFoot";
 import { themeHost } from "../../core/shared/theme-host";
 import { useCardHost } from "./CardHost";
 import { useCardAround, type ViewProps } from "./drawing";
@@ -50,7 +51,7 @@ export function MediaPlayerView({
   props,
   context,
 }: ViewProps<{ items?: PlayerItem[] }>) {
-  const { playback } = useCardHost();
+  const { playback, covered } = useCardHost();
   const { locked } = useCardAround();
   const items = props.items ?? [];
   const playerId = playerIdOf(
@@ -92,35 +93,67 @@ export function MediaPlayerView({
 
   // It starts by itself, once, when a person can see it.
   useEffect(() => {
-    if (!playback || locked) return;
+    if (!playback || locked || covered) return;
     const start = () => {
       if (document.visibilityState === "visible") playback.appear(player);
     };
     start();
     document.addEventListener("visibilitychange", start);
     return () => document.removeEventListener("visibilitychange", start);
-  }, [playback, locked, player]);
+  }, [playback, locked, covered, player]);
 
   // YouTube's player is there only while the card and the window are seen.
-  useEffect(() => playback?.onScreen(playerId), [playback, playerId]);
+  useEffect(() => {
+    if (!covered) return playback?.onScreen(playerId);
+    // What this card opened does not stand over the page in front of it.
+    setOpen(false);
+  }, [playback, playerId, covered]);
   useEffect(() => {
     if (!youtubeFrameAddress || !playback) return;
     show();
     const hidden = () => {
-      if (document.visibilityState !== "hidden") return;
-      setOpen(false);
-      playback.closeYoutube(playerId);
+      if (document.visibilityState === "hidden") {
+        playback.closeYoutube(playerId);
+      }
     };
+    hidden();
     document.addEventListener("visibilitychange", hidden);
     return () => document.removeEventListener("visibilitychange", hidden);
   }, [youtubeFrameAddress, playback, playerId, show]);
 
+  // The video was stopped, by a player that took over for example: its sheet
+  // has nothing left to show.
+  const videoStopped =
+    state.isYoutube && state.status === "paused" && !youtubeFrameAddress;
+  useEffect(() => {
+    if (videoStopped) setOpen(false);
+  }, [videoStopped]);
+
   // Nobody could stop what plays from a card that takes no touch.
   useEffect(() => {
-    if (!locked) return;
-    playback?.pause(playerId);
-    playback?.closeYoutube(playerId);
+    if (locked) playback?.close(playerId);
   }, [locked, playback, playerId]);
+
+  // The row outside Chat was touched: this card comes into view, and holds the
+  // focus that row had.
+  const leaveFoot = useLeaveFoot();
+  const asked = useSyncExternalStore(
+    playback?.subscribe ?? noSubscription,
+    () => playback?.cardToShow() === playerId,
+  );
+  useEffect(() => {
+    if (!asked || covered) return;
+    // The thread goes to its end in the first frame it is drawn: after that.
+    let drawn = requestAnimationFrame(() => {
+      drawn = requestAnimationFrame(() => {
+        leaveFoot();
+        place.current?.scrollIntoView({ block: "center" });
+        place.current?.querySelector("button")?.focus({ preventScroll: true });
+        playback?.showCard(undefined);
+      });
+    });
+    return () => cancelAnimationFrame(drawn);
+  }, [asked, covered, playback, leaveFoot]);
 
   const frame = useRef<HTMLIFrameElement>(null);
   useYoutubeWords(frame, youtubeFrameAddress, playback, playerId);

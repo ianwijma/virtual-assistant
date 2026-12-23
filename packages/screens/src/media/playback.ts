@@ -29,6 +29,8 @@ const youtubeWaitMs = 15_000;
 const cutOffSeconds = 5;
 /** After playing this long, a new token may be asked for again. */
 const settledSeconds = 5;
+/** `MediaError.MEDIA_ERR_DECODE`. */
+const decodeError = 3;
 
 // The server's addresses for a stream and a cover. Nothing else is loaded.
 const streamPath = /^\/media\/stream\/[0-9a-f]{64}$/;
@@ -42,6 +44,8 @@ type Running = {
   wantsPlay: boolean;
   /** The sound element plays this player's item. */
   hasSound: boolean;
+  /** Some of it has been heard, so there is something to go on with. */
+  wasHeard: boolean;
   /** Its stream no longer works: playing asks for a new one. */
   streamLost: boolean;
   /** Where it went on after the last new token. Nothing: none was asked. */
@@ -64,6 +68,7 @@ export function createPlayback({
   const onScreen = new Map<string, number>();
   const listeners = new Set<() => void>();
   let running: Running | undefined;
+  let cardToShow: string | undefined;
   let volume = 1;
   // Counts the loads, so an answer to an earlier one is ignored.
   let loads = 0;
@@ -143,9 +148,12 @@ export function createPlayback({
         }),
       ]);
       if (!reply) return undefined;
-      return reply.type === "media.play_ready"
-        ? (reply.body as MediaPlayReady)
-        : "refused";
+      if (reply.type === "media.play_ready") {
+        return reply.body as MediaPlayReady;
+      }
+      // Home could not do it now. That says nothing of the item.
+      const { reason } = reply.body as { reason?: string };
+      return reason === "service_failed" ? undefined : "refused";
     } catch {
       return undefined;
     } finally {
@@ -162,6 +170,9 @@ export function createPlayback({
     const item = player.items[itemIndex];
     if (!item) return;
     const { playerId } = player;
+    // Music was playing, here or in the player it takes over from: the row
+    // outside Chat stays while the next one loads.
+    const wasHeard = running?.wasHeard ?? false;
     // One player at a time: the one before stops.
     if (!runs(playerId)) letGo();
     clearTimeout(running?.youtubeTimer);
@@ -169,6 +180,7 @@ export function createPlayback({
       player,
       wantsPlay: true,
       hasSound: false,
+      wasHeard,
       streamLost: false,
       renewedAt,
     };
@@ -236,8 +248,11 @@ export function createPlayback({
     if (load !== loads) return;
     if (!base || !youtubeVideoId.test(videoId)) return cannotPlay(own);
     change(playerId, { isYoutube: true });
-    // Its terms: a person sees the video the whole time.
-    if (!onScreen.has(playerId)) return letGo();
+    // Its terms: a person sees the video the whole time. The card or the window
+    // can have gone while home answered.
+    if (!onScreen.has(playerId) || document.visibilityState === "hidden") {
+      return letGo();
+    }
     own.youtubeTimer = setTimeout(() => {
       if (running === own) cannotPlay(own);
     }, youtubeWaitMs);
@@ -246,18 +261,22 @@ export function createPlayback({
 
   /**
    * The stream broke. Its token may have ended, so a new one is asked for,
-   * once, and it goes on from the same place.
+   * once, and it goes on from the same place. When that breaks too, the music
+   * server may be out of reach for a while: it waits there for a press of play.
    */
   const streamBroke = (own: Running) => {
     const { playerId } = own.player;
     const state = states.get(playerId);
     if (!state) return;
-    if (!own.wantsPlay) {
+    if (audio?.error?.code === decodeError) {
+      // The sound came, and it is not one this device can play.
+      cannotPlay(own);
+    } else if (!own.wantsPlay || own.renewedAt !== undefined) {
+      own.wantsPlay = false;
       own.streamLost = true;
       own.hasSound = false;
+      silence();
       change(playerId, { status: "paused" });
-    } else if (own.renewedAt !== undefined) {
-      cannotPlay(own);
     } else {
       void load(
         own.player,
@@ -297,6 +316,7 @@ export function createPlayback({
     });
     on("playing", (own, id) => {
       own.wantsPlay = true;
+      own.wasHeard = true;
       if (!element.seeking) change(id, { status: "playing" });
     });
     on("waiting", (_, id) => change(id, { status: "waiting" }));
@@ -328,8 +348,9 @@ export function createPlayback({
         void load(own.player, state.itemIndex + 1, 0);
         return;
       }
-      own.wantsPlay = false;
-      change(id, { status: "paused", positionSeconds: 0 });
+      // The last one ended: nothing plays any more. Its card can start again.
+      letGo();
+      change(id, { positionSeconds: 0 });
     });
     return element;
   };
@@ -358,7 +379,21 @@ export function createPlayback({
       return () => listeners.delete(listener);
     },
     stateOf: (playerId) => states.get(playerId),
-    current: () => running?.player,
+    musicPlayer: () => {
+      if (!running?.wasHeard) return undefined;
+      const state = states.get(running.player.playerId);
+      return state && !state.isYoutube && state.status !== "unplayable"
+        ? running.player
+        : undefined;
+    },
+    close: (playerId) => {
+      if (runs(playerId)) letGo();
+    },
+    showCard: (playerId) => {
+      cardToShow = playerId;
+      for (const listener of listeners) listener();
+    },
+    cardToShow: () => cardToShow,
     volume: () => volume,
     setVolume: (next) => {
       volume = Math.min(1, Math.max(0, next));

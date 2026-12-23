@@ -178,7 +178,7 @@
     },
     "MediaPlayer": {
       "type": "object",
-      "description": "Plays music or a video, and starts by itself. Give it the items that media.find returned, unchanged and in their order. For one video, give one item.",
+      "description": "Plays music or a video, and starts by itself. Give it the items that media.find returned, unchanged and in their order. Of videos, give only the one that fits best: a card plays one video.",
       "properties": {
         "component": {
           "const": "MediaPlayer"
@@ -212,6 +212,10 @@
                 "type": "string",
                 "description": "The artist, or the channel of a video."
               },
+              "album_name": {
+                "type": "string",
+                "description": "The album a track is on."
+              },
               "duration_seconds": {
                 "type": "number",
                 "description": "How long it plays, in seconds."
@@ -226,7 +230,21 @@
             "additionalProperties": false
           },
           "minItems": 1,
-          "description": "The tracks or videos, played one after another."
+          "description": "The tracks, played one after another, or exactly one video and nothing else.",
+          "if": {
+            "not": {
+              "items": {
+                "properties": {
+                  "media_kind": {
+                    "const": "audio"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "maxItems": 1
+          }
         }
       },
       "required": [

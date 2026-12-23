@@ -73,6 +73,10 @@ function playerItems() {
             .string()
             .describe("The artist, or the channel of a video.")
             .optional(),
+          album_name: z
+            .string()
+            .describe("The album a track is on.")
+            .optional(),
           duration_seconds: z
             .number()
             .describe("How long it plays, in seconds.")
@@ -82,8 +86,26 @@ function playerItems() {
       ),
     )
     .min(1)
-    .describe("The tracks or videos, played one after another.");
+    .refine(
+      (items) =>
+        items.length === 1 ||
+        items.every((item) => item.media_kind === "audio"),
+      "A video stands alone.",
+    )
+    .describe(
+      "The tracks, played one after another, or exactly one video and nothing else.",
+    );
 }
+
+// The rule of `playerItems` that Zod cannot write into a file: a list that is
+// not all music holds one item.
+const videoStandsAlone = {
+  if: {
+    not: { items: { properties: { media_kind: { const: "audio" } } } },
+  },
+  // biome-ignore lint/suspicious/noThenProperty: a keyword of JSON Schema
+  then: { maxItems: 1 },
+};
 
 const chosen = "The value of the chosen option. Bind it to the data model.";
 
@@ -117,7 +139,7 @@ export const cardComponents: ComponentApi[] = [
   }),
   component(
     "MediaPlayer",
-    "Plays music or a video, and starts by itself. Give it the items that media.find returned, unchanged and in their order. For one video, give one item.",
+    "Plays music or a video, and starts by itself. Give it the items that media.find returned, unchanged and in their order. Of videos, give only the one that fits best: a card plays one video.",
     { items: playerItems() },
   ),
 ];
@@ -178,6 +200,8 @@ export function fileText(catalog: { toJson(): unknown }): string {
   for (const schema of Object.values(json.components ?? {})) {
     parts(schema).forEach(requiredFirst);
   }
+  const player = json.components?.MediaPlayer?.properties;
+  if (player) player.items = { ...(player.items ?? {}), ...videoStandsAlone };
   for (const schema of Object.values(json.functions ?? {})) {
     for (const part of parts(schema)) {
       const args = part.properties?.args as ObjectSchema | undefined;

@@ -2,6 +2,7 @@
 
 export * from "./CardHost";
 export * from "./ComposedCard";
+export * from "./PlayingRow";
 export {
   type MediaPlayback,
   type MediaPlayerCard,
