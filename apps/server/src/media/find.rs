@@ -50,7 +50,7 @@ impl MediaService {
             }
             "media.play" => {
                 if let Some(message) = self.decode::<MediaPlay>(envelope) {
-                    match self.play(message) {
+                    match self.play(message, with_screen) {
                         Ok(ready) => self.reply(actor, re, &ready),
                         Err(refusal) => self.refuse(actor, re, refusal),
                     }
@@ -96,8 +96,9 @@ impl MediaService {
     }
 
     /// How a device plays one item. A music server gets a play token for the
-    /// stream and one for the cover. YouTube plays by the video id, with no token.
-    fn play(&self, message: MediaPlay) -> Result<MediaPlayReady, Refusal> {
+    /// stream and one for the cover. YouTube plays by the video id, with no token,
+    /// and only on a device with a screen.
+    fn play(&self, message: MediaPlay, with_screen: bool) -> Result<MediaPlayReady, Refusal> {
         let record = self
             .store
             .get(&message.source_id)?
@@ -108,6 +109,16 @@ impl MediaService {
             && !super::jellyfin::valid_id(&message.item_id)
         {
             return Err(Refusal::invalid("not a valid item id"));
+        }
+        if record.summary.source_kind == MediaSourceKind::YouTube {
+            if !with_screen {
+                return Err(Refusal::invalid(
+                    "YouTube plays only on a device with a screen",
+                ));
+            }
+            if !super::youtube::valid_video_id(&message.item_id) {
+                return Err(Refusal::invalid("not a valid YouTube video id"));
+            }
         }
         let (playback, cover_url) = match record.summary.source_kind {
             MediaSourceKind::YouTube => (

@@ -62,10 +62,16 @@ pub struct MediaService {
     play_tokens: PlayTokens,
     ids: Mutex<MessageIds>,
     youtube_base_url: String,
+    /// Held while a source's row and secret are stored or removed, so that the
+    /// two never come apart.
+    storing: tokio::sync::Mutex<()>,
 }
 
 impl MediaService {
     /// A service over a store of sources. `registry` is where replies go.
+    ///
+    /// Panics when the HTTP client cannot be built, as `reqwest::Client::new`
+    /// does. A default client would follow redirects.
     pub fn new(store: Arc<dyn MediaSourceStore>, vault: Vault, registry: Arc<Registry>) -> Self {
         // No total timeout: a stream may run for hours.
         // A redirect is not followed and no `Referer` is sent: both could carry
@@ -75,7 +81,7 @@ impl MediaService {
             .redirect(reqwest::redirect::Policy::none())
             .referer(false)
             .build()
-            .unwrap_or_default();
+            .expect("the HTTP client of the media sources cannot be built");
         Self {
             store,
             vault,
@@ -84,6 +90,7 @@ impl MediaService {
             play_tokens: PlayTokens::default(),
             ids: Mutex::new(MessageIds::new()),
             youtube_base_url: youtube::API_BASE_URL.to_owned(),
+            storing: tokio::sync::Mutex::default(),
         }
     }
 
@@ -95,7 +102,7 @@ impl MediaService {
 
     /// Handle a media message of a device. `false` means it is not one.
     /// `with_screen` is whether the device has a screen: YouTube is only
-    /// searched for a device that has.
+    /// searched and played for a device that has.
     pub async fn handle(
         &self,
         actor: &Actor,

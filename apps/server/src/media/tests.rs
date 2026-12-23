@@ -451,6 +451,83 @@ async fn an_address_with_a_login_a_query_or_a_fragment_is_refused() {
 }
 
 #[tokio::test]
+async fn a_remove_waits_while_a_source_is_being_stored() {
+    let fake = fake_opensubsonic("ian", "secret").await;
+    let mut world = world();
+    let connected = world
+        .send(&actor(Role::Admin), connect(&fake.base_url, "secret"))
+        .await;
+    let remove = MediaSourceRemove {
+        source_id: connected.body["source"]["source_id"]
+            .as_str()
+            .unwrap()
+            .to_owned(),
+    };
+    let envelope = Envelope::new(MessageId(2), &remove).unwrap();
+    let admin = actor(Role::Admin);
+
+    let storing = world.service.storing.lock().await;
+    let early = tokio::time::timeout(
+        std::time::Duration::from_millis(50),
+        world.service.handle(&admin, true, &envelope),
+    )
+    .await;
+    assert!(early.is_err());
+    assert_eq!(world.store.list().unwrap().len(), 1);
+    drop(storing);
+
+    let removed = world.send(&admin, remove).await;
+    assert_eq!(removed.kind, "media.source.removed");
+}
+
+#[tokio::test]
+async fn youtube_plays_only_a_video_id_on_a_device_with_a_screen() {
+    let fake = fake_youtube("yt-key").await;
+    let mut world = world();
+    let service = Arc::into_inner(world.service).unwrap();
+    world.service = Arc::new(service.with_youtube_base_url(&fake.base_url));
+    let connected = world
+        .send(
+            &actor(Role::Admin),
+            MediaSourceConnect {
+                source_kind: MediaSourceKind::YouTube,
+                display_name: "YouTube".into(),
+                base_url: None,
+                account_name: None,
+                secret: "yt-key".into(),
+            },
+        )
+        .await;
+    assert_eq!(connected.kind, "media.source.connected");
+    let play = |item_id: &str| MediaPlay {
+        source_id: connected.body["source"]["source_id"]
+            .as_str()
+            .unwrap()
+            .to_owned(),
+        item_id: item_id.to_owned(),
+    };
+    let member = actor(Role::Member);
+
+    let ready = world.send(&member, play("dQw4w9WgXcQ")).await;
+    assert_eq!(ready.kind, "media.play_ready");
+    let bad = world.send(&member, play("../x")).await;
+    assert_eq!(bad.kind, "admin.refused");
+
+    let envelope = Envelope::new(MessageId(2), &play("dQw4w9WgXcQ")).unwrap();
+    assert!(
+        world
+            .service
+            .handle(&member, false, &envelope)
+            .await
+            .unwrap()
+    );
+    let Ok(Command::Send(refused)) = world.replies.try_recv() else {
+        panic!("no reply");
+    };
+    assert_eq!(refused.kind, "admin.refused");
+}
+
+#[tokio::test]
 async fn a_failed_vault_leaves_a_row_to_remove_and_never_a_hidden_secret() {
     let fake = fake_opensubsonic("ian", "secret").await;
     let mut world = world();
