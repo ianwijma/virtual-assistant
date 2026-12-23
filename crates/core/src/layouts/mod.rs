@@ -12,7 +12,8 @@ use heem_protocol::layouts::{LayoutUpdate, LayoutsHeld, ScreenLayoutVersion};
 use serde::Deserialize;
 
 /// The A2UI catalog version of this device: the components it can draw.
-pub const A2UI_CATALOG: u32 = 1;
+/// Version 2 adds the cards an assistant composes.
+pub const A2UI_CATALOG: u32 = 2;
 
 /// The layout of one screen.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -429,7 +430,7 @@ mod tests {
         assert_eq!(current.layout_version, 3);
         assert_eq!(current.a2ui_layout, valid_layout());
         let held = layouts.held_message();
-        assert_eq!(held.a2ui_catalog, Some(1));
+        assert_eq!(held.a2ui_catalog, Some(2));
         let timers = held.layouts.iter().find(|l| l.screen == "timers").unwrap();
         assert_eq!(timers.layout_version, 3);
     }

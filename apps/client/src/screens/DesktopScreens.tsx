@@ -27,9 +27,12 @@ import {
 import {
   type AllAreasLink,
   Avatar,
+  CardHost,
+  type CardHostParts,
   type SideBarPerson,
   type TabArea,
 } from "@heem/ui";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "./AssistantFigure";
@@ -84,12 +87,30 @@ function accentOf(value: unknown): SideBarPerson["accent"] {
   return accents.find((accent) => accent === value) ?? "tide";
 }
 
+// What the cards an assistant composes can do in this app. The address may be
+// private, so a failure is told without it.
+const cardHostParts: CardHostParts = {
+  openUrl: (address) => {
+    openUrl(address).catch(() =>
+      console.warn("the page a card points at could not be opened"),
+    );
+  },
+};
+
 /**
  * The shared screens on the desktop's real bridge: the bar of the four default
  * areas, the Overview, the assistant with its call, the Timeline and the Chat.
  * A call runs with the microphone off.
  */
-export function DesktopScreens({
+export function DesktopScreens(props: DesktopScreensProps) {
+  return (
+    <CardHost parts={cardHostParts}>
+      <Screens {...props} />
+    </CardHost>
+  );
+}
+
+function Screens({
   bridge,
   startArea = "overview",
   onOpenSettings,

@@ -58,7 +58,7 @@ function component(
 const chosen = "The value of the chosen option. Bind it to the data model.";
 
 /** Our components: the base ones A2UI's basic catalogue lacks. */
-const cardComponents: ComponentApi[] = [
+export const cardComponents: ComponentApi[] = [
   component("Label", "A small caption over a group or a control.", {
     text: text("The words of the label."),
   }),
@@ -117,7 +117,8 @@ function parts(schema: ObjectSchema): ObjectSchema[] {
   return [schema, ...(schema.allOf ?? [])];
 }
 
-function fileText(catalog: { toJson(): unknown }): string {
+/** A catalogue as the text of its file. */
+export function fileText(catalog: { toJson(): unknown }): string {
   // A copy, so that the catalogue the screens use stays as it is.
   const json: CatalogueJson = JSON.parse(JSON.stringify(catalog.toJson()));
   for (const schema of Object.values(json.components ?? {})) {
