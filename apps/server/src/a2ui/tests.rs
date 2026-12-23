@@ -8,7 +8,7 @@ use heem_core::ports::tool::ToolContext;
 use heem_protocol::ids::{AssistantId, CardId, DeviceId, PersonId};
 use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
-use heem_protocol::signin::DeviceKind;
+use heem_protocol::signin::{DeviceForm, DeviceKind};
 use serde_json::{Value, json};
 
 use super::CardService;
@@ -524,6 +524,9 @@ fn a_picker_gets_the_choices_its_person_may_see() {
             })
             .unwrap();
     }
+    identity
+        .set_device_form(&DeviceId("d1".to_string()), DeviceForm::Phone)
+        .unwrap();
     let directory = TableDirectory::new(database.clone());
     let choosable = Choosable {
         identity,
@@ -562,6 +565,19 @@ fn a_picker_gets_the_choices_its_person_may_see() {
         );
     }
     assert_eq!(names(None), [vec!["Guest"], Vec::new()]);
+    let mut messages =
+        [json!({ "createSurface": { "components": [{ "component": "DevicePicker" }] } })];
+    let actor = Actor {
+        device: DeviceId("d1".to_string()),
+        person: Some(ada.clone()),
+        role: None,
+    };
+    choosable.fill(&mut messages, &actor).unwrap();
+    let phone = &messages[0]["createSurface"]["components"][0]["choices"][0];
+    assert_eq!(
+        (&phone["kind"], &phone["form"]),
+        (&json!("personal"), &json!("phone"))
+    );
 }
 
 /// The gateway refuses a card that uses addresses in a marked turn, so what is

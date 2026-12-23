@@ -98,6 +98,11 @@ impl Choosable {
                 continue;
             }
             let mut choice = words.choice(&device.id.0, &device.name);
+            // For the icon.
+            choice.insert("kind".into(), json!(device.kind));
+            if let Some(form) = self.identity.device_form(&device.id)? {
+                choice.insert("form".into(), json!(form));
+            }
             if let Some(room_name) = device.room_name {
                 choice.insert("room_name".into(), json!(room_name));
             }
