@@ -31,9 +31,9 @@ reader, and it does not mirror a mailbox.
     forms; the AI model is asked only when that finds nothing clear;
   - have it summarised;
   - ask an assistant questions about it;
-  - reply to it. On the email card, Reply, "have it summarised" and
-    "Ask a question" open Chat with the assistant last used there; only
-    Summarise is sent at once, the other two wait for the person's words.
+  - reply to it. On the email card, Reply, Summarise and Ask a
+    question open Chat with the assistant last used there. Summarise is
+    sent at once; the other two wait for the person's words.
     A reply goes through the tool `email_reply` with its approval. The
     reply is typed, dictated, or drafted by an
     assistant. The final text is always shown or read back to the person,
