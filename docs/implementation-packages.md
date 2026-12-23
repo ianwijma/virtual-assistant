@@ -2167,15 +2167,16 @@ Design: [clients](design/technical/clients/README.md), [components](design/visua
 A building thread (decision 1624).
 
 - The notification sound, on unless switched off, and the tone when an assistant starts to listen, off unless switched on, from `packages/assets`.
-- Vibration on the phone, off in a conversation unless switched on.
-- The switches for sounds and vibration, per device, in the settings of the desktop app and the phone app; the setting keys are added in a small pull request in the settings module.
+- Vibration on the phone, off unless switched on, with the three values of [motion](design/visual/motion.md#sound-and-vibration).
+- The switches for sounds, per device, in the settings of the desktop app and the phone app, and the row for vibration on the phone. The setting keys are already in the settings module.
+- Notification cards in windows of their own, so that a card and its sound also come while the main window is closed, are not part of this package (decision 2005).
 - How a ringing timer reaches the person on the desktop is not part of this package: it is a system notification with the alarm sound (decision 1662, issue 473).
 
 Owns: `packages/screens/src/sounds`, `apps/client/src-tauri/src/sounds`, the vibration in the Kotlin package of `apps/client/src-tauri/gen/android`.
 
 Needs: Notifications wired in the server, Desktop voice, Android voice service, Settings tables, Shared screens in the desktop app, Shared screens on the phone.
 
-Done when: On the desktop app with a test server, a notification plays the notification sound, and not once it is switched off; the listening tone plays only once switched on; and on the phone on the emulator, vibration is called when switched on and not otherwise.
+Done when: On the desktop app with a test server, a notification plays the notification sound, and not once it is switched off; the listening tone plays only once switched on; and on the phone on the emulator, vibration is called when switched on and not otherwise. The phone part may be proven after the merge (decision 2007, issue 632).
 
 Design: [motion](design/visual/motion.md), [notifications-and-routing](design/technical/server/notifications-and-routing.md).
 

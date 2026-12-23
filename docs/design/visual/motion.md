@@ -99,13 +99,30 @@ added to its address. The owner has approved them.
   the tone when an assistant starts to listen. The screen shows those.
 - **Every other sound is on unless switched off,** such as a
   notification. An alarm or a timer that a person set always rings.
+- **The listening tone plays once, when a conversation starts.** It does
+  not play again each time the assistant listens after an answer.
+- **On the desktop the notification sound goes with the card.** Of
+  several notifications that arrive at once, one sound is heard: a
+  notification that arrives while the sound plays does not start it
+  again. A card and its sound come as long as the app runs, also when its
+  main window is closed. The windows this needs are in
+  [desktop](../technical/clients/desktop.md#notifications). Those
+  windows are built apart from the package "Sounds and vibration"
+  (decision 2005, issue 620).
+- **On the phone Android plays our sound with the notification,** so the
+  phone's volume and Do Not Disturb keep working.
 - **The phone can vibrate as part of the feel.** This is off unless
-  switched on.
+  switched on. It vibrates when a notification arrives that is not
+  silent, and when an assistant starts to listen.
+- **Vibration has three values:** on, off in a conversation, and off.
+  With "Off in a conversation" the phone vibrates only for a
+  notification that arrives outside a conversation. The phone's settings
+  show it as one row that opens a menu with the three.
 - **The package "Sounds and vibration" of stage 5 builds this**
   (decision 1624): it plays the notification sound and the listening
-  tone, makes the phone vibrate, and builds the switches for sounds and
-  vibration on each device. How a ringing timer reaches the person on
-  the desktop is in [desktop](../technical/clients/desktop.md#notifications).
+  tone, makes the phone vibrate, and builds the switches for sounds on
+  each device and the row for vibration on the phone only. How a
+  ringing timer reaches the person on the desktop is in [desktop](../technical/clients/desktop.md#notifications).
 
 ## The timings
 

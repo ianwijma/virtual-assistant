@@ -262,7 +262,8 @@ newest on top. A card leaves by itself after about 8 seconds. One that
 needs an answer stays until it is answered or dismissed. The card does
 not take the keyboard, so it must never take focus from what the person
 is typing in. Either way the notification is in Notifications
-afterwards.
+afterwards. As long as the app runs, a card and its sound come also when
+the main window is closed.
 
 A timer that rings on the desktop while the window is hidden, or while
 another area is open, shows a system notification with the alarm sound,
