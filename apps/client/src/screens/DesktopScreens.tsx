@@ -146,10 +146,6 @@ function Screens({
   useEffect(() => {
     if (areaRequest) setOpenKey(areaRequest.key);
   }, [areaRequest]);
-  // A card that Chat did not have is not asked for again the next time.
-  useEffect(() => {
-    if (openKey === "chat") return () => playback.showCard(undefined);
-  }, [openKey, playback]);
   // The four on the bar: read from the `pinned_areas` setting, saved on change.
   const [savedBarKeys, changeBar] = usePinnedAreas(bridge);
   const { lists, loaded: listsLoaded } = useListsCopy(bridge);
@@ -361,10 +357,8 @@ function Screens({
       dotKeys={hasUnseen(notifications, personId) ? ["overview"] : []}
       person={sidePerson}
       playingRow={
-        // In Chat the player's own card is there. An open call lies over it.
-        musicPlayer &&
-        openKey !== "chat" &&
-        !(call.callOn && openKey === "assistant") ? (
+        // An open call lies over it.
+        musicPlayer && !(call.callOn && openKey === "assistant") ? (
           <PlayingRow
             playback={playback}
             player={musicPlayer}

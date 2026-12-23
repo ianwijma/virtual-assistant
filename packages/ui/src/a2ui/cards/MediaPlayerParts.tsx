@@ -55,12 +55,26 @@ function secondsLeft(state: PlayerState): number | undefined {
 
 /** The second line of the row. */
 function statusWords(state: PlayerState): string {
-  if (state.status === "unplayable") return "Could not play";
+  if (state.status === "unplayable" || state.couldNotPlay) {
+    return "Could not play";
+  }
   if (state.isYoutube) return state.youtubeFrameAddress ? "Open" : "Closed";
   if (state.status === "waiting") return "Loading";
   const word = state.status === "playing" ? "Playing" : "Paused";
   const left = secondsLeft(state);
   return left === undefined ? word : `${word}, ${clockTime(left)} left`;
+}
+
+/**
+ * A button that is off for now, or since the last track came. It takes no press
+ * but keeps the focus, which `disabled` would take from who works with keys.
+ */
+function press(off: boolean, onClick: (() => void) | null | undefined) {
+  const still = off || !onClick;
+  return {
+    "aria-disabled": still || undefined,
+    onClick: still ? undefined : onClick,
+  };
 }
 
 function KindIcon({ item }: { item: PlayerItem }) {
@@ -98,9 +112,12 @@ export function MediaPlayerRow({
   disabled,
   place,
 }: MediaPlayerRowProps) {
-  const off =
-    disabled || state.status === "waiting" || state.status === "unplayable";
+  const off = state.status === "waiting" || state.status === "unplayable";
   const playing = state.status === "playing";
+  // As the button's own `disabled`. It still takes the pointer, so that a press
+  // on it does not open the row.
+  const offLook =
+    "aria-disabled:cursor-default! aria-disabled:scale-[1]! aria-disabled:border-line! aria-disabled:bg-control! aria-disabled:text-text-3!";
   return (
     <Card
       inChat={place === "chat"}
@@ -122,8 +139,9 @@ export function MediaPlayerRow({
                 size="small"
                 iconOnly
                 aria-label="Next"
-                disabled={off || onNext === null}
-                onClick={onNext ?? undefined}
+                disabled={disabled}
+                className={offLook}
+                {...press(off, onNext)}
               >
                 <SkipForward />
               </Button>
@@ -133,8 +151,9 @@ export function MediaPlayerRow({
               size="small"
               iconOnly
               aria-label={playing ? "Pause" : "Play"}
-              disabled={off}
-              onClick={playing ? onPause : onPlay}
+              disabled={disabled}
+              className={offLook}
+              {...press(off, playing ? onPause : onPlay)}
             >
               {playing ? <Pause /> : <Play />}
             </Button>
@@ -198,13 +217,12 @@ function SkipHalf({
     <button
       type="button"
       aria-label={`${back ? "Back" : "Forward"} ${skipSeconds} seconds`}
-      disabled={disabled}
-      onClick={() => {
+      {...press(disabled, () => {
         setMarks((count) => count + 1);
         onSkip();
-      }}
+      })}
       className={cx(
-        "absolute inset-y-[0] z-[1] flex w-1/2 cursor-pointer items-center border-0 bg-transparent px-2 disabled:cursor-default",
+        "absolute inset-y-[0] z-[1] flex w-1/2 cursor-pointer items-center border-0 bg-transparent px-2 aria-disabled:cursor-default",
         // The ring stays inside the picture, which cuts off what is outside.
         "rounded-lg outline-solid outline-transparent outline-focus [outline-offset:calc(var(--focus-ring)*-1)] focus-visible:outline-accent",
         back ? "left-[0] justify-start" : "right-[0] justify-end",
@@ -328,11 +346,15 @@ export function MediaPlayerSheet({
     state.coverAddress === brokenCover ? undefined : state.coverAddress;
   const shape = state.isYoutube ? widePicture : squarePicture;
   const skip = (seconds: number) => onSeek(state.positionSeconds + seconds);
+  // As the round button's own `disabled`.
+  const offLook = "aria-disabled:pointer-events-none aria-disabled:opacity-50";
   return (
     <Sheet title={<Head item={item} />} onClose={onClose}>
-      {unplayable ? (
+      {unplayable || state.couldNotPlay ? (
         <div role="status" className={cx(picture, shape, quietGround)}>
-          <span className="px-4 text-center">This cannot be played here.</span>
+          <span className="px-4 text-center">
+            {unplayable ? "This cannot be played here." : "Could not play"}
+          </span>
         </div>
       ) : youtubeFrame ? (
         // The whole of YouTube's player shows: no border and no round corners
@@ -368,23 +390,23 @@ export function MediaPlayerSheet({
               size="small"
               aria-label="Previous"
               icon={<SkipBack />}
-              disabled={off || !onPrevious}
-              onClick={onPrevious}
+              className={offLook}
+              {...press(off, onPrevious)}
             />
             <RoundButton
               kind="primary"
               size="large"
               aria-label={playing ? "Pause" : "Play"}
               icon={playing ? <Pause /> : <Play />}
-              disabled={off}
-              onClick={playing ? onPause : onPlay}
+              className={offLook}
+              {...press(off, playing ? onPause : onPlay)}
             />
             <RoundButton
               size="small"
               aria-label="Next"
               icon={<SkipForward />}
-              disabled={off || !onNext}
-              onClick={onNext}
+              className={offLook}
+              {...press(off, onNext)}
             />
           </RoundButtonRow>
           <Slider

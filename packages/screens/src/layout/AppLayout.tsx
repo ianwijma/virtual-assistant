@@ -152,7 +152,9 @@ export function AppLayout({
         <div
           className={`absolute flex flex-col gap-2 right-[calc(0.5rem+var(--safe-right,0px))] bottom-[calc(0.75rem+var(--safe-bottom,0px))] left-[calc(0.5rem+var(--safe-left,0px))] ${editing ? "z-[6]" : "z-[3]"}`}
         >
-          {playingRow}
+          {/* While the bar is changed it stands over the sheet of all areas,
+              and the row would cover that sheet's tiles. */}
+          {editing ? null : playingRow}
           <TabBar
             areas={tabAreas}
             openKey={openKey}

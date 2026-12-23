@@ -6,13 +6,17 @@ import { MediaPlayerRow } from "./MediaPlayerParts";
 import type { MediaPlayback, MediaPlayerCard } from "./playback";
 
 /**
- * The player the row is for, or nothing: then there is no row. It changes only
- * when the row comes or goes, not with each second that plays.
+ * The player the row is for, or nothing: then there is no row. While the
+ * player's own card is on the screen the card does it all, so there is no row
+ * either. It changes only when the row comes or goes, not with each second.
  */
 export function useMusicPlayer(
   playback: MediaPlayback,
 ): MediaPlayerCard | undefined {
-  return useSyncExternalStore(playback.subscribe, playback.musicPlayer);
+  return useSyncExternalStore(playback.subscribe, () => {
+    const player = playback.musicPlayer();
+    return player && !playback.isDrawn(player.playerId) ? player : undefined;
+  });
 }
 
 /** Give it a place of its own, so that it covers nothing. */
