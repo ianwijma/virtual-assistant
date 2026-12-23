@@ -27,6 +27,13 @@ object Kiosk {
     tryHold(activity, requireFocus = true)
   }
 
+  // As `hold`, but only as device owner, where locking is harmless: the
+  // restart after a reset of a locked tablet.
+  fun holdAsOwner(activity: Activity) {
+    val policy = activity.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+    if (policy.isDeviceOwnerApp(activity.packageName)) hold(activity)
+  }
+
   // Called from the activity's onResume.
   fun retryHold(activity: Activity) {
     if (holdPending) tryHold(activity, requireFocus = false)
