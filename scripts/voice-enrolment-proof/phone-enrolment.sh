@@ -52,7 +52,7 @@ stop_injector() {
 # emulator deliver the clips (see the header of emulator-inject-audio.ts).
 start_injector() {
   rm -f "$PLAY_CLIP"
-  (cd "$REPO" && bun scripts/emulator-inject-audio.ts "$CLIPS/ew1.wav" "$GRPC_PORT" "$PLAY_CLIP") >"$LOG/microphone.log" 2>&1 &
+  (cd "$REPO" && INJECT_FAINT_NOISE=1 bun scripts/emulator-inject-audio.ts "$CLIPS/ew1.wav" "$GRPC_PORT" "$PLAY_CLIP") >"$LOG/microphone.log" 2>&1 &
   INJECTOR=$!
   sleep 3
   kill -0 "$INJECTOR" 2>/dev/null || { echo "the microphone injector failed: see $LOG/microphone.log" >&2; return 1; }
@@ -105,6 +105,19 @@ record_takes() { # picture prefix; prints the number of takes (the notes go to s
     [ "$ended" = yes ] || break
   done
   echo "$count"
+}
+
+# A way to leave was just taken: the sheet "Stop recording?" must show, with the
+# recording still behind it.
+leave_sheet() { # the way, picture name
+  if wait_for 15 "the sheet Stop recording?" 'has_text "Stop recording?" any'; then
+    sleep 1
+    pic "$2"
+    clause "leave: $1 shows Stop recording?" ok
+  else
+    pic "$2"
+    clause "leave: $1 shows Stop recording?" failed
+  fi
 }
 
 voice_enrolment() {
@@ -172,6 +185,51 @@ voice_enrolment() {
   sleep 2
   pic 04-settings-voice-group
   tap_text "Your voice*" any || true
+
+  say "leaving during a recording (decision 1965): each way asks Stop recording? first"
+  press Start
+  if wait_for 40 "the first take" '[ -n "$(caption_now)" ]'; then
+    adb shell input keyevent 4 # Android's own back
+    leave_sheet "system back" leave-system-back-sheet
+    press "Keep recording"
+    sleep 2
+    clause "leave: Keep recording goes on recording" "$(! has_text "Stop recording?" any && [ -n "$(caption_now)" ] && echo ok || echo failed)"
+    tap_text Voice any || true # the back link at the top: the last "Voice" of the page
+    leave_sheet "the back link Voice" leave-back-link-sheet
+    press "Keep recording"
+    sleep 2
+    # The card list opens from four cards on, and a card stays 8 s.
+    for _ in 1 2 3 4; do curl -s -X POST "http://127.0.0.1:$STUB_PORT/arm" >/dev/null || true; done
+    for i in 1 2 3 4; do
+      (cd "$REPO" && bun scripts/proof-second-device.ts "$HTTPS_PORT" "$ADMIN_FILE" notify "send me notification $i" >>"$EVIDENCE/second-device-notify.txt" 2>&1 || true) &
+      sleep 0.7
+    done
+    TAP_WAIT=30 tap_text "Show all notifications" any || true
+    leave_sheet "the notification card list" leave-cards-sheet
+    press Stop
+    if wait_for 20 "the open card list" 'has_text "Show less" any'; then
+      sleep 1
+      pic leave-cards-after-stop
+      clause "leave: Stop ends the recording and opens the card list" "$([ -z "$(caption_now)" ] && echo ok || echo "failed (the take still shows)")"
+    else
+      pic leave-cards-after-stop
+      clause "leave: Stop ends the recording and opens the card list" failed
+    fi
+    wait
+    adb shell input keyevent 4 # close the list
+    sleep 10 # the cards go by themselves
+  else
+    clause "leave: a recording to leave" failed
+  fi
+  # Back to the start of the page Your voice, by its own way.
+  ensure_app
+  if open_all_sheet && tap_tile Settings; then
+    wait_for 60 "Settings to load" 'has_text "Settings groups" any' || true
+    tap_text Voice any || true
+    sleep 2
+    tap_text "Your voice*" any || true
+    wait_for 40 "the page Your voice" 'has_text Start any' || true
+  fi
 
   say "(d) the recording: five sentences and the wake word, clips fed to the microphone"
   : >"$EVIDENCE/takes.txt"
