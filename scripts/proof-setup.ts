@@ -126,9 +126,10 @@ await ask(
   {
     assistant_name: "Heem",
     language: "en",
-    provider_name: "ollama",
+    // The composed cards drive takes "openrouter", against its stand-in.
+    provider_name: process.env.PROOF_AI_PROVIDER ?? "ollama",
     model_name: "stub",
-    api_key: "",
+    api_key: process.env.PROOF_AI_API_KEY ?? "",
   },
   "setup.saved",
 );

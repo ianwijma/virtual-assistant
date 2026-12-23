@@ -37,7 +37,7 @@ use crate::enrolment::{DEFAULT_STRICTNESS, DatabaseVoiceStore, Enrolment};
 use crate::settings::SqliteSettingStore;
 use crate::summoning::{GuestPolicy, Speaker, Summoner, SummoningState};
 use crate::tags::{TagLogContext, attach};
-use crate::voice::{VoiceParts, VoiceSession, VoiceSink, VoiceTimelines};
+use crate::voice::{RequestScreens, VoiceParts, VoiceSession, VoiceSink, VoiceTimelines};
 
 /// The language heard when the household has not set one. The same as the admin speech test.
 const DEFAULT_SPEECH_LANGUAGE: &str = "en";
@@ -90,9 +90,17 @@ pub struct VoiceWiring {
     /// The running session of each device and the connection it belongs to, so a closed
     /// connection can end it, and only its own.
     sessions: Mutex<HashMap<DeviceId, (ConnectionId, Arc<SessionLink>)>>,
+    /// Who knows the cards shown in the requests, for their timelines.
+    request_screens: OnceLock<Arc<dyn RequestScreens>>,
 }
 
 impl VoiceWiring {
+    /// Where the cards of a request come from. Set once; a second call changes
+    /// nothing.
+    pub fn set_request_screens(&self, screens: Arc<dyn RequestScreens>) {
+        let _ = self.request_screens.set(screens);
+    }
+
     /// Wiring with no engines: no voice loop starts until [`Self::set_engines`].
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -120,6 +128,7 @@ impl VoiceWiring {
             turn_speakers,
             wake_sensitivity,
             sessions: Mutex::new(HashMap::new()),
+            request_screens: OnceLock::new(),
         }
     }
 
@@ -294,8 +303,14 @@ impl VoiceWiring {
             gate: (engines.speech_gate)(),
             clock: self.clock.clone(),
             interruption: InterruptionSettings::default(),
-            timelines: VoiceTimelines::new(self.database.clone(), self.clock.clone())
-                .with_origin(device, person),
+            timelines: {
+                let timelines = VoiceTimelines::new(self.database.clone(), self.clock.clone())
+                    .with_origin(device, person);
+                match self.request_screens.get() {
+                    Some(screens) => timelines.with_screens(screens.clone()),
+                    None => timelines,
+                }
+            },
         };
         let context = TagLogContext {
             assistant: record.name.clone(),
@@ -384,7 +399,7 @@ impl VoiceWiring {
 
 /// Guests are allowed for this owner (the household or a device), unless its setting says
 /// no. A setting that is not set or cannot be read counts as yes.
-fn guests_allowed_by(settings: &SqliteSettingStore, owner: &SettingOwner) -> bool {
+pub(crate) fn guests_allowed_by(settings: &SqliteSettingStore, owner: &SettingOwner) -> bool {
     match settings.value(owner, GUESTS_ALLOWED) {
         Ok(Some(value)) => value.as_bool().unwrap_or(true),
         Ok(None) => true,
@@ -681,6 +696,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
                 pieces: boxed(futures::stream::iter([GUESTS_REFUSED_SENTENCE.to_string()])),
                 voice,
                 tag_offer: None,
+                request_id: None,
             });
         }
         self.state_sink.end_refusal_answer();
@@ -750,6 +766,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             pieces: boxed(turn.pieces),
             voice,
             tag_offer: Some(offer),
+            request_id: Some(turn.request_id),
         })
     }
 

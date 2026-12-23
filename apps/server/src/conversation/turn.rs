@@ -555,6 +555,8 @@ impl Conversations {
                 assistant: assistant.id.clone(),
                 person: from.actor.person.clone(),
                 conversation_id: conversation.to_string(),
+                read_outside: caller.turn_read_outside,
+                request_id: out.request_id.clone(),
             });
             Watched {
                 watcher: watcher.clone(),
@@ -668,6 +670,11 @@ impl Conversations {
                             .result_comes_from_outside(&running_call.call.name);
                         let mut held_caller = caller.clone();
                         held_caller.turn_read_outside |= held_reads > usize::from(reads);
+                        if held_caller.turn_read_outside
+                            && let Some(watched) = &watched
+                        {
+                            watched.watcher.turn_read_outside(&watched.turn_id);
+                        }
                         running_call.state = CallState::Started(start_call(
                             &self.gateway,
                             &held_caller,
@@ -712,6 +719,15 @@ impl Conversations {
             let mut outside: Vec<(usize, Option<String>)> = Vec::new();
             for running_call in running {
                 let outcome = finished(running_call.state).await;
+                if matches!(
+                    outcome,
+                    ToolOutcome::Failed { .. } | ToolOutcome::Refused { .. }
+                ) && let Some(watched) = &watched
+                {
+                    watched
+                        .watcher
+                        .call_failed(&watched.turn_id, &running_call.call.name);
+                }
                 let result = match &outcome {
                     ToolOutcome::NeedsApproval {
                         kind,
@@ -774,6 +790,9 @@ impl Conversations {
             // From the next step on, the turn is marked.
             if !outside.is_empty() {
                 caller.turn_read_outside = true;
+                if let Some(watched) = &watched {
+                    watched.watcher.turn_read_outside(&watched.turn_id);
+                }
             }
             out.saved_with_calls.push_str(&reply_with_calls);
             // A tool may have stored events, such as a new list item.

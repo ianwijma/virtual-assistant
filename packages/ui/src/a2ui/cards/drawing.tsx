@@ -20,6 +20,13 @@ import { FieldMessage } from "../../core/field/Field";
 export type CardAround = {
   /** The card takes no touch: it waits for the server, or was answered. */
   locked: boolean;
+  /**
+   * The card points at a timer or a list, so the other parts are switched off
+   * one by one: those stay live in an answered card.
+   */
+  offByPart?: boolean;
+  /** The timers and lists take no touch. */
+  householdLocked?: boolean;
   /** Where in the card's data the person entered something. Inputs add to it. */
   enteredPlaces: Set<string>;
   /** The button that waits for the server. */
@@ -49,6 +56,40 @@ export type ViewProps<Values> = {
   accessibilityRef?: (element: Element | null) => void;
 };
 
+/** The cards that point at something real: a timer, a list, a notification. */
+export const householdNames = new Set([
+  "TimerCard",
+  "AlarmCard",
+  "ReminderCard",
+  "Checklist",
+  "Note",
+  "NotificationCard",
+  "ApprovalPrompt",
+]);
+
+// What holds other components: switching it off would switch them off too.
+const holders = new Set([
+  "Row",
+  "Column",
+  "List",
+  "Card",
+  "Tabs",
+  "Modal",
+  "SettingsFields",
+]);
+
+/** A part of a card that is switched off by itself. */
+function Part({ children }: { children: ReactNode }) {
+  const { locked, offByPart } = useCardAround();
+  return offByPart ? (
+    <div className="contents" inert={locked}>
+      {children}
+    </div>
+  ) : (
+    children
+  );
+}
+
 /** Ties a view to the schema the server checks a card against. */
 export function drawn<Values>(
   api: ComponentApi,
@@ -57,7 +98,7 @@ export function drawn<Values>(
   return createComponentImplementation(
     api,
     ({ props, context, buildChild, accessibilityRef }) => {
-      const view = (
+      const own = (
         <View
           props={props as Values}
           context={context}
@@ -65,6 +106,12 @@ export function drawn<Values>(
           accessibilityRef={accessibilityRef}
         />
       );
+      const view =
+        holders.has(api.name) || householdNames.has(api.name) ? (
+          own
+        ) : (
+          <Part>{own}</Part>
+        );
       const { weight } = props as { weight?: unknown };
       if (typeof weight !== "number") return view;
       return (
@@ -116,10 +163,12 @@ export function useCardInput<Value>(
   { props, context, accessibilityRef }: ViewProps<InputValues<Value>>,
   control: string,
   shown: Value,
+  /** The property the card binds, when it is not `value`. */
+  property = "value",
 ) {
   const { locked, enteredPlaces } = useCardAround();
   const [left, setLeft] = useState(false);
-  const written = writtenProperty(context, "value");
+  const written = writtenProperty(context, property);
   const place =
     typeof written === "object" && written !== null && "@path" in written
       ? DataModel.resolvePath(

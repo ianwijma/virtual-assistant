@@ -128,7 +128,15 @@ test("the drawn components have exactly the schemas the server checks with", () 
   const [basic, cards] = composedCatalogs(() => {});
   const files = catalogueFiles();
   expect(basic && fileText(basic)).toBe(files["basic.json"]);
-  expect(cards && fileText(cards)).toBe(files["cards.json"]);
+  // The device draws more than the model is offered: what the server alone
+  // sends, and what it adds to a picker.
+  const components = (text: string) => JSON.parse(text).components;
+  const drawnCards = components(cards ? fileText(cards) : "{}");
+  for (const [name, schema] of Object.entries<{ properties: object }>(
+    components(files["cards.json"]),
+  )) {
+    expect(drawnCards[name]?.properties).toMatchObject(schema.properties);
+  }
 });
 
 test("a card keeps its first data, and an answer brings what was entered as typed", async () => {
@@ -236,6 +244,44 @@ test("an answered card stays in sight, switched off, with what was entered", asy
   expect(name.disabled).toBe(false);
   expect(view.container.querySelector("[inert]")).toBeNull();
   expect(screen.getByRole("alert").textContent).toBe("Try again.");
+});
+
+test("a timer stays live in an answered card", async () => {
+  const messages = card({
+    root: { component: "Column", children: ["timer", "send"] },
+    timer: {
+      component: "TimerCard",
+      "@catalogId": cardsCatalogId,
+      timer_id: "t1",
+    },
+    send: {
+      component: "Button",
+      child: "sendText",
+      action: { event: { name: "save" } },
+    },
+    sendText: { component: "Text", text: "Send" },
+  });
+  const parts = {
+    householdCard: ({ locked }: { locked: boolean }) => (
+      <button type="button" disabled={locked}>
+        Pause
+      </button>
+    ),
+  };
+  render(
+    <ReducedMotionProvider reduced>
+      <CardHost parts={parts}>
+        <ComposedCard messages={messages} state="answered" />
+      </CardHost>
+    </ReducedMotionProvider>,
+  );
+  const pause = await screen.findByRole<HTMLButtonElement>("button", {
+    name: "Pause",
+  });
+  expect(pause.disabled).toBe(false);
+  expect(pause.closest("[inert]")).toBeNull();
+  const send = screen.getByRole("button", { name: "Send" });
+  expect(send.closest("[inert]")).toBeTruthy();
 });
 
 test("words show as plain characters", async () => {

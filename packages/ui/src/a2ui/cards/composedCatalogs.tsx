@@ -33,9 +33,21 @@ import {
 } from "./BaseInputs";
 import { drawn, type ViewProps } from "./drawing";
 import { EmailCardView } from "./email";
+import { householdView, notificationView } from "./household";
+import { MediaPlayerView } from "./MediaPlayer";
 import { AudioPlayerView, ImageView, VideoView } from "./media";
-import { basicComponentApis, cardComponents, cardsCatalogId } from "./schemas";
+import {
+  basicComponentApis,
+  cardComponents,
+  cardsCatalogId,
+  toolComponents,
+} from "./schemas";
 import { IconView, TextView } from "./textAndIcons";
+import {
+  DevicePickerView,
+  PersonPickerView,
+  SettingsFieldsView,
+} from "./toolViews";
 import { webAddress } from "./webAddress";
 
 // biome-ignore lint/suspicious/noExplicitAny: each view names the values it reads; the schema checked them
@@ -68,6 +80,17 @@ const cardViews: Record<string, AnyView> = {
   Toggle: ToggleView,
   Segmented: SegmentedView,
   RadioChoices: RadioChoicesView,
+  TimerCard: householdView("TimerCard"),
+  AlarmCard: householdView("AlarmCard"),
+  ReminderCard: householdView("ReminderCard"),
+  Checklist: householdView("Checklist"),
+  Note: householdView("Note"),
+  NotificationCard: notificationView("NotificationCard"),
+  ApprovalPrompt: notificationView("ApprovalPrompt"),
+  PersonPicker: PersonPickerView,
+  DevicePicker: DevicePickerView,
+  SettingsFields: SettingsFieldsView,
+  MediaPlayer: MediaPlayerView,
   EmailCard: EmailCardView,
 };
 
@@ -83,7 +106,10 @@ function drawAll(
 }
 
 const basicComponents = drawAll(basicComponentApis, basicViews);
-const ourComponents = drawAll(cardComponents, cardViews);
+const ourComponents = drawAll(
+  [...cardComponents, ...toolComponents],
+  cardViews,
+);
 
 /**
  * The catalogues for one card. `openUrl` gets an address only for a press: a
