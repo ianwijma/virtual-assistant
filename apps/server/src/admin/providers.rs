@@ -11,10 +11,11 @@ use heem_protocol::admin::{
     AdminRefusedReason, ListModels, ListProviders, ListedProvider, ProviderState, ProviderTested,
     ProvidersListed, TestProvider,
 };
+use heem_protocol::vendor_tools::{SignInStage, VendorToolName};
 
 use super::Admin;
 use super::permit::admin_only;
-use crate::conversation::providers::LISTED_PROVIDERS;
+use crate::conversation::providers::{LISTED_PROVIDERS, vendor_tool, vendor_tool_title};
 
 /// How long a test call may take before it counts as failed.
 const TEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -33,14 +34,14 @@ impl Admin {
         match envelope.kind.as_str() {
             "ai_providers.list" => {
                 if self.decode::<ListProviders>(envelope).is_some() {
-                    let providers = LISTED_PROVIDERS
-                        .iter()
-                        .map(|(name, needs_key)| ListedProvider {
-                            provider_name: (*name).to_string(),
-                            needs_key: *needs_key,
-                            state: self.provider_state(name, *needs_key),
-                        })
-                        .collect();
+                    let mut providers = Vec::new();
+                    for (name, needs_key) in LISTED_PROVIDERS {
+                        providers.push(ListedProvider {
+                            provider_name: name.to_string(),
+                            needs_key,
+                            state: self.provider_state(name, needs_key).await,
+                        });
+                    }
                     self.reply(actor, re, &ProvidersListed { providers });
                 }
             }
@@ -51,6 +52,22 @@ impl Admin {
                         .any(|(name, _)| *name == message.provider_name)
                     {
                         self.refuse(actor, re, AdminRefusedReason::InvalidValue, None);
+                        return Ok(true);
+                    }
+                    // For Claude Code and Codex the test is the tool's own check, and
+                    // the state follows the same check, so nothing is kept as failing.
+                    if let Some(tool) = vendor_tool(&message.provider_name) {
+                        let reply = match self.vendor_check(tool).await {
+                            Ok(()) => ProviderTested {
+                                works: true,
+                                detail: None,
+                            },
+                            Err(detail) => ProviderTested {
+                                works: false,
+                                detail: Some(detail),
+                            },
+                        };
+                        self.reply(actor, re, &reply);
                         return Ok(true);
                     }
                     let outcome = self
@@ -87,7 +104,33 @@ impl Admin {
         Ok(true)
     }
 
-    fn provider_state(&self, name: &str, needs_key: bool) -> ProviderState {
+    /// The tool's own check for Claude Code or Codex: installed, and signed in.
+    /// The error is the reason in words for the admin.
+    pub(super) async fn vendor_check(&self, tool: VendorToolName) -> Result<(), String> {
+        let title = vendor_tool_title(tool);
+        let Some(tools) = self.vendor_tools.get() else {
+            return Err(format!("{title} is not available on this server"));
+        };
+        let state = tools
+            .check(tool)
+            .await
+            .map_err(|error| format!("{title} could not be checked: {error:?}"))?;
+        if state.installed_version.is_none() {
+            Err(format!("{title} is not installed"))
+        } else if state.sign_in != SignInStage::SignedIn {
+            Err(format!("{title} is not signed in"))
+        } else {
+            Ok(())
+        }
+    }
+
+    async fn provider_state(&self, name: &str, needs_key: bool) -> ProviderState {
+        if let Some(tool) = vendor_tool(name) {
+            return match self.vendor_check(tool).await {
+                Ok(()) => ProviderState::Ready,
+                Err(_) => ProviderState::NotSetUp,
+            };
+        }
         if self.failing_providers.lock().unwrap().contains(name) {
             ProviderState::Failing
         } else if !self.providers.is_supported(name) || (needs_key && !self.providers.has_key(name))
@@ -144,10 +187,12 @@ mod tests {
 
     use heem_core::fakes::ScriptedAiProvider;
     use heem_core::ports::ai::{AiEvent, StopReason};
-    use heem_protocol::admin::{ListProviders, SetSecret, TestProvider};
+    use heem_protocol::admin::{ListModels, ListProviders, SetSecret, TestProvider};
     use serde_json::json;
 
     use super::super::testing::Harness;
+    use crate::vendor_tools::VendorTools;
+    use crate::vendor_tools::install::HttpReleaseSource;
 
     fn states(reply: &heem_protocol::Envelope) -> serde_json::Value {
         json!(
@@ -168,7 +213,10 @@ mod tests {
 
         harness.send(&harness.as_admin, ListProviders {}).await;
         // Ollama needs no key: it is set up from the start, at its default address.
-        assert_eq!(states(&harness.next()), json!(["not_set_up", "ready"]));
+        assert_eq!(
+            states(&harness.next()),
+            json!(["not_set_up", "not_set_up", "not_set_up", "ready"])
+        );
 
         harness
             .send(
@@ -181,7 +229,10 @@ mod tests {
             .await;
         harness.next();
         harness.send(&harness.as_admin, ListProviders {}).await;
-        assert_eq!(states(&harness.next()), json!(["ready", "ready"]));
+        assert_eq!(
+            states(&harness.next()),
+            json!(["not_set_up", "not_set_up", "ready", "ready"])
+        );
 
         harness.admin.providers.insert(
             "openrouter",
@@ -198,7 +249,10 @@ mod tests {
         assert_eq!(tested.body["works"], false);
         assert_eq!(tested.body["detail"], "bad model");
         harness.send(&harness.as_admin, ListProviders {}).await;
-        assert_eq!(states(&harness.next()), json!(["failing", "ready"]));
+        assert_eq!(
+            states(&harness.next()),
+            json!(["not_set_up", "not_set_up", "failing", "ready"])
+        );
 
         harness.admin.providers.insert(
             "openrouter",
@@ -212,6 +266,88 @@ mod tests {
         harness.send(&harness.as_admin, test()).await;
         assert_eq!(harness.next().body["works"], true);
         harness.send(&harness.as_admin, ListProviders {}).await;
-        assert_eq!(states(&harness.next()), json!(["ready", "ready"]));
+        assert_eq!(
+            states(&harness.next()),
+            json!(["not_set_up", "not_set_up", "ready", "ready"])
+        );
+    }
+
+    #[tokio::test]
+    async fn the_list_holds_claude_code_and_codex_with_their_fixed_models() {
+        let harness = Harness::new();
+        harness.send(&harness.as_admin, ListProviders {}).await;
+        let listed = harness.next();
+        let names: Vec<_> = listed.body["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|provider| provider["provider_name"].clone())
+            .collect();
+        assert_eq!(
+            json!(names),
+            json!(["claude_code", "codex", "openrouter", "ollama"])
+        );
+
+        for (provider_name, expected) in [
+            ("claude_code", json!(["sonnet", "opus", "haiku"])),
+            (
+                "codex",
+                json!([
+                    "gpt-6.2-sol",
+                    "gpt-6.2-astra",
+                    "gpt-6.1-terra",
+                    "gpt-6-luna"
+                ]),
+            ),
+        ] {
+            harness
+                .send(
+                    &harness.as_admin,
+                    ListModels {
+                        provider_name: provider_name.into(),
+                    },
+                )
+                .await;
+            let models = harness.next();
+            assert_eq!(models.kind, "ai_providers.models_listed");
+            let model_names: Vec<_> = models.body["models"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|model| model["model_name"].clone())
+                .collect();
+            assert_eq!(json!(model_names), expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn the_test_of_a_tool_that_is_not_installed_says_so() {
+        let harness = Harness::new();
+        harness.admin.set_vendor_tools(Arc::new(VendorTools::new(
+            harness.admin.database.clone(),
+            harness.admin.registry.clone(),
+            harness.admin.clock.clone(),
+            Arc::new(HttpReleaseSource::new()),
+            harness.admin.data_dir.clone(),
+        )));
+        harness
+            .send(
+                &harness.as_admin,
+                TestProvider {
+                    provider_name: "claude_code".into(),
+                    model_name: "sonnet".into(),
+                },
+            )
+            .await;
+        let tested = harness.next();
+        assert_eq!(tested.body["works"], false);
+        assert_eq!(tested.body["detail"], "Claude Code is not installed");
+
+        // The state follows the same check, and no failed test is kept for it.
+        harness.send(&harness.as_admin, ListProviders {}).await;
+        assert_eq!(
+            states(&harness.next()),
+            json!(["not_set_up", "not_set_up", "not_set_up", "ready"])
+        );
     }
 }

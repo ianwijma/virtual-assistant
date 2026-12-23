@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use futures::StreamExt;
 use heem_ai::cli::claude_code::{ClaudeCodeBackend, ClaudeCodeConfig};
+use heem_ai::cli::codex::{CodexBackend, CodexConfig};
 use heem_core::ports::clock::Clock;
 use heem_core::ports::conversation_backend::{
     BackendConversationId, BackendEvent, ConversationBackend, OpenConversation, TurnEndReason,
@@ -26,6 +27,7 @@ use heem_core::ports::conversation_backend::{
 use heem_core::ports::{PortError, PortErrorKind, Stream, boxed};
 use heem_protocol::vendor_tools::VendorToolName;
 use tokio::sync::{Mutex as TurnLock, OwnedMutexGuard};
+use tokio::task::JoinSet;
 
 use super::releases::{home_folder, tool_key};
 use super::sessions::VendorSessionStore;
@@ -46,9 +48,14 @@ fn tool_for(provider_name: &str) -> Option<VendorToolName> {
 }
 
 /// Where the backend of a tool comes from.
+#[async_trait::async_trait]
 pub trait BackendSource: Send + Sync {
     /// The backend of the tool. Unavailable when the tool is not installed.
     fn backend(&self, tool: VendorToolName) -> Result<Arc<dyn ConversationBackend>, PortError>;
+
+    /// End the processes the backends share, such as Codex's app server: the
+    /// server shuts down, after its conversations were closed.
+    async fn shut_down(&self) {}
 }
 
 /// A backend and the installed version it was built for.
@@ -61,6 +68,8 @@ pub struct VendorBackends {
     data_dir: PathBuf,
     /// The tool's key -> its backend.
     built: Mutex<HashMap<&'static str, BuiltBackend>>,
+    /// The Codex backends built, whose shared processes shutdown ends.
+    codex: Mutex<Vec<Arc<CodexBackend>>>,
 }
 
 impl VendorBackends {
@@ -69,11 +78,20 @@ impl VendorBackends {
             installs: InstallStore::new(database),
             data_dir,
             built: Mutex::new(HashMap::new()),
+            codex: Mutex::new(Vec::new()),
         }
     }
 }
 
+#[async_trait::async_trait]
 impl BackendSource for VendorBackends {
+    async fn shut_down(&self) {
+        let codex = self.codex.lock().unwrap().clone();
+        for backend in codex {
+            backend.shut_down().await;
+        }
+    }
+
     fn backend(&self, tool: VendorToolName) -> Result<Arc<dyn ConversationBackend>, PortError> {
         let installed = self.installs.installed(tool)?.ok_or_else(|| {
             PortError::unavailable(format!("{} is not installed", tool_key(tool)))
@@ -89,12 +107,13 @@ impl BackendSource for VendorBackends {
                 PathBuf::from(&installed.binary_path),
                 home_folder(&self.data_dir, tool),
             ))),
-            // PART 8c: the Codex backend (pull request #540) is built here.
-            // Until then a Codex assistant fails as a provider that is not set up.
             VendorToolName::Codex => {
-                return Err(PortError::unavailable(
-                    "codex is not set up in this build yet",
-                ));
+                let codex = Arc::new(CodexBackend::new(CodexConfig::new(
+                    PathBuf::from(&installed.binary_path),
+                    home_folder(&self.data_dir, tool),
+                )));
+                self.codex.lock().unwrap().push(codex.clone());
+                codex
             }
         };
         built.insert(
@@ -120,6 +139,7 @@ struct OpenVendorConversation {
     last_used_ms: Arc<AtomicU64>,
     /// Set once the backend's conversation was closed.
     backend_closed: bool,
+    closing: Closing,
 }
 
 impl Drop for OpenVendorConversation {
@@ -130,10 +150,30 @@ impl Drop for OpenVendorConversation {
         }
         let backend = self.backend.clone();
         let conversation = self.backend_conversation.clone();
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            runtime.spawn(async move { backend.close(&conversation).await });
-        }
+        spawn_closing(
+            &self.closing,
+            async move { backend.close(&conversation).await },
+        );
     }
+}
+
+/// The closing tasks that run detached, such as a cancelled turn's clean-up.
+/// Shutdown waits for them.
+type Closing = Arc<Mutex<JoinSet<()>>>;
+
+/// How long shutdown waits for the detached closing tasks: an interrupted
+/// turn's wait, then its close.
+const CLOSING_WAIT: Duration = Duration::from_secs(2 * INTERRUPT_WAIT.as_secs());
+
+/// Run a closing task detached, kept in `closing` so shutdown can wait for it.
+fn spawn_closing(closing: &Closing, task: impl Future<Output = ()> + Send + 'static) {
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    let mut closing = closing.lock().unwrap();
+    // The finished ones are let go.
+    while closing.try_join_next().is_some() {}
+    closing.spawn_on(task, &runtime);
 }
 
 /// Held while a turn of a conversation runs: the conversation's next turn
@@ -182,6 +222,7 @@ struct InterruptOnDrop {
     open: OpenList,
     sessions: VendorSessionStore,
     turn_held: Option<TurnHeld>,
+    closing: Closing,
 }
 
 impl Drop for InterruptOnDrop {
@@ -206,10 +247,7 @@ impl Drop for InterruptOnDrop {
         let tool = self.tool;
         let open = self.open.clone();
         let sessions = self.sessions.clone();
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            return;
-        };
-        runtime.spawn(async move {
+        spawn_closing(&self.closing, async move {
             if let Err(error) = backend.interrupt(&backend_conversation).await {
                 tracing::warn!("a vendor turn was not interrupted: {error}");
             }
@@ -270,6 +308,7 @@ pub struct ServerVendorTurns {
     open: OpenList,
     /// Our conversation id -> what its running turn holds.
     turns_held: Mutex<HashMap<String, Arc<TurnLock<()>>>>,
+    closing: Closing,
 }
 
 impl ServerVendorTurns {
@@ -298,6 +337,7 @@ impl ServerVendorTurns {
             clock,
             open: Arc::new(Mutex::new(HashMap::new())),
             turns_held: Mutex::new(HashMap::new()),
+            closing: Arc::new(Mutex::new(JoinSet::new())),
         }
     }
 
@@ -305,6 +345,35 @@ impl ServerVendorTurns {
     async fn close(&self, mut open: OpenVendorConversation) {
         open.backend.close(&open.backend_conversation).await;
         open.backend_closed = true;
+    }
+
+    /// Close every open conversation, with its backend's processes: the server
+    /// shuts down.
+    pub async fn close_all(&self) {
+        let open: Vec<OpenVendorConversation> = {
+            let mut open = self.open.lock().unwrap();
+            open.drain().map(|(_, conversation)| conversation).collect()
+        };
+        for conversation in open {
+            self.close(conversation).await;
+        }
+        // A cancelled turn's clean-up may have taken its conversation out of
+        // the list first: it is waited for too.
+        let mut closing = std::mem::take(&mut *self.closing.lock().unwrap());
+        let ended = tokio::time::timeout(CLOSING_WAIT, async {
+            while closing.join_next().await.is_some() {}
+        })
+        .await;
+        if ended.is_err() {
+            tracing::warn!("a vendor conversation was still closing at shutdown");
+        }
+        // Then the processes the backends share, such as Codex's app server.
+        if tokio::time::timeout(CLOSING_WAIT, self.backends.shut_down())
+            .await
+            .is_err()
+        {
+            tracing::warn!("a vendor tool's process was still ending at shutdown");
+        }
     }
 
     /// Take the conversations that were not used for the idle time out of the
@@ -373,6 +442,7 @@ impl ServerVendorTurns {
                 fingerprint,
                 last_used_ms: Arc::new(AtomicU64::new(self.clock.monotonic_ms())),
                 backend_closed: false,
+                closing: self.closing.clone(),
             }),
             Err(error) => {
                 self.tool_server
@@ -411,6 +481,7 @@ impl ServerVendorTurns {
             open: self.open.clone(),
             sessions: self.sessions.clone(),
             turn_held: Some(turn_held),
+            closing: self.closing.clone(),
         };
         self.open
             .lock()
@@ -530,9 +601,8 @@ impl VendorTurns for ServerVendorTurns {
         }
         let existing = self.take_open(&start.conversation_id);
 
-        // The open conversation, whether it was opened now with a stored
-        // session, and whether the vendor has no session of it.
-        let (open, resumed_now, without_session) = match existing {
+        // The open conversation, and whether the vendor has no session of it.
+        let (open, without_session) = match existing {
             Some(open)
                 if !left_behind
                     && open.tool == tool
@@ -549,7 +619,7 @@ impl VendorTurns for ServerVendorTurns {
                     self.close(open).await;
                     return Err(PortError::other(reason));
                 }
-                (open, false, false)
+                (open, false)
             }
             other => {
                 if let Some(old) = other {
@@ -557,10 +627,27 @@ impl VendorTurns for ServerVendorTurns {
                 }
                 let resume = self.sessions.get(&start.conversation_id, tool)?;
                 let resumed = resume.is_some();
-                let open = self
+                let opened = self
                     .open_in(&start, tool, backend.clone(), fingerprint, resume)
-                    .await?;
-                (open, resumed, !resumed)
+                    .await;
+                match opened {
+                    Ok(open) => (open, !resumed),
+                    // Codex refuses an unknown session when the conversation
+                    // is opened, before any turn: it starts anew.
+                    Err(error) if resumed && error.kind == PortErrorKind::NotFound => {
+                        tracing::warn!(
+                            "the {} session of conversation {} could not be resumed, starting a new one: {error}",
+                            tool_key(tool),
+                            start.conversation_id,
+                        );
+                        self.sessions.forget(&start.conversation_id, tool)?;
+                        let open = self
+                            .open_in(&start, tool, backend.clone(), fingerprint, None)
+                            .await?;
+                        (open, true)
+                    }
+                    Err(error) => return Err(error),
+                }
             }
         };
 
@@ -571,11 +658,12 @@ impl VendorTurns for ServerVendorTurns {
         let text = turn_text(&start, without_session);
         let begun = match self.begin(tool, &id, open, text, turn_held).await {
             Ok(begun) => begun,
-            // The backend refused to resume the stored session: it is
-            // forgotten. The turn starts again without it only when no tool
-            // call was admitted, so no action can run twice. The key is
-            // closed before the calls are counted, so none comes after.
-            Err((error, turn_held)) if resumed_now && error.kind == PortErrorKind::NotFound => {
+            // The backend refused to resume the session, opened now or kept
+            // open while its process died: it is forgotten. The turn starts
+            // again without it only when no tool call was admitted, so no
+            // action can run twice. The key is closed before the calls are
+            // counted, so none comes after.
+            Err((error, turn_held)) if error.kind == PortErrorKind::NotFound => {
                 self.sessions.forget(&id, tool)?;
                 let open = self.take_open(&id);
                 let admitted = open.as_ref().map_or(0, |open| {
