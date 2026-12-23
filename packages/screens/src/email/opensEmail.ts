@@ -5,14 +5,34 @@ const emailSource = "email";
 /** The title of a row at the least level, and of a household mailbox's. */
 const leastTitle = "New email";
 
+/** A new email's row with its words: a household device may get it without. */
+function isEmailRow(notification: Notification): boolean {
+  return notification.source_name === emailSource && notification.title !== "";
+}
+
 /**
- * Whether a row is a new email's that opens its email and has buttons. A "New
- * email" row, and one a household device got without its words, does not.
+ * Whether a touch on the row opens its email on this device. A household
+ * mailbox's row does, for every person; a person's own "New email" row does
+ * not; a household device, which has no person, opens none.
  */
-export function opensEmail(notification: Notification): boolean {
+export function opensEmail(
+  notification: Notification,
+  personId: string,
+): boolean {
   return (
-    notification.source_name === emailSource &&
-    notification.title !== "" &&
-    notification.title !== leastTitle
+    personId !== "" &&
+    isEmailRow(notification) &&
+    (notification.title !== leastTitle ||
+      notification.owner.type === "household")
+  );
+}
+
+/** Whether the row has Reply: never a "New email" row. */
+export function hasEmailButtons(
+  notification: Notification,
+  personId: string,
+): boolean {
+  return (
+    opensEmail(notification, personId) && notification.title !== leastTitle
   );
 }

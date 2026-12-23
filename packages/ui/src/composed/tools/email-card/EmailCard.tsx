@@ -15,6 +15,7 @@ import { Icon } from "../../../core/icon/Icon";
 import { List, Row, RowChevron } from "../../../core/row/Row";
 import { cx } from "../../../core/shared/hooks";
 import { Sheet } from "../../frames/sheet/Sheet";
+import { SenderAddress } from "./SenderAddress";
 
 export type EmailRowProps = {
   /** The sender leads. */
@@ -82,7 +83,10 @@ function MailText({ text }: { text: string }) {
 }
 
 export type EmailSheetProps = {
-  from: string;
+  /** The sender's name. Left out when they gave none. */
+  from?: string;
+  /** The real From address. */
+  address: string;
   subject: string;
   text: string;
   /** When it was sent, as it is shown. */
@@ -122,6 +126,7 @@ function Action({
 /** The opened email: the sender leads, the subject is its title. */
 export function EmailSheet({
   from,
+  address,
   subject,
   text,
   when,
@@ -136,12 +141,18 @@ export function EmailSheet({
 }: EmailSheetProps) {
   return (
     <Sheet
-      label={`Email from ${from}`}
+      label={`Email from ${from ?? address}`}
       onClose={onClose}
       title={
         <>
           <Icon icon={EnvelopeSimple} />
-          <span className="min-w-[0] flex-1 truncate">{from}</span>
+          <span className="flex min-w-[0] flex-1 flex-col">
+            {from ? <span className="truncate">{from}</span> : null}
+            <SenderAddress
+              address={address}
+              className={from ? "type-label text-text-2" : undefined}
+            />
+          </span>
           {when ? (
             <span className="type-caption text-text-2">{when}</span>
           ) : null}

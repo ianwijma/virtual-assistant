@@ -620,6 +620,52 @@ async fn a_new_email_row_opens_nothing_and_the_id_still_does() {
 }
 
 #[tokio::test]
+async fn a_household_mailboxs_row_opens_for_every_person() {
+    let mut world = world();
+    let imap = FakeImap::start().await;
+    let reply = world
+        .send(
+            &actor("ann", Role::Admin),
+            EmailMailboxSet {
+                owner: MailboxOwner::Household,
+                imap_host: "127.0.0.1".into(),
+                imap_port: imap.port,
+                ..new_mailbox()
+            },
+        )
+        .await;
+    let mailbox_id = reply.body["mailboxes"][0]["mailbox_id"].as_str().unwrap();
+    world.service.check_mailbox(mailbox_id).await.unwrap();
+    imap.add("Carol <carol@example.com>", "Lunch", "Noon?");
+    world.service.check_mailbox(mailbox_id).await.unwrap();
+    let listed = world
+        .notifications
+        .list_for(&NotificationOwner::Household, Some(&PersonId("bob".into())));
+    assert_eq!(listed[0].title, "New email");
+    let email = EmailReference::Notification {
+        notification_id: listed[0].notification_id.clone(),
+    };
+
+    for person in [actor("bob", Role::Member), actor("ann", Role::Admin)] {
+        let asked = EmailGet {
+            email: email.clone(),
+        };
+        let got = world.send(&person, asked).await;
+        assert_eq!(got.body["email"]["subject"], "Lunch");
+    }
+    let at_the_kitchen = Actor {
+        device: DeviceId("kitchen".into()),
+        ..actor("bob", Role::Member)
+    };
+    assert!(
+        world
+            .service
+            .email_for_actor(&at_the_kitchen, &email)
+            .is_none()
+    );
+}
+
+#[tokio::test]
 async fn another_persons_email_id_gives_no_email_and_no_code() {
     let (mut world, email_id) = bobs_email_with_a_code().await;
     let household_device = Actor {

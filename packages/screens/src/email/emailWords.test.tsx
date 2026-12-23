@@ -3,7 +3,7 @@
 import type { Bridge, EmailReference, Notification } from "@heem/bridge";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import { opensEmail } from "./opensEmail";
+import { hasEmailButtons, opensEmail } from "./opensEmail";
 import { useEmail } from "./useEmail";
 import { useEmailWords } from "./useEmailWords";
 
@@ -17,12 +17,17 @@ const about = {
   subject: "Friday",
 } as const;
 
-test("a New email row opens nothing", () => {
-  const row = (title: string) =>
-    ({ source_name: "email", title }) as Notification;
-  expect(opensEmail(row("New email"))).toBe(false);
-  expect(opensEmail(row(""))).toBe(false);
-  expect(opensEmail(row("Sam Visser"))).toBe(true);
+test("which New email row opens its email", () => {
+  const row = (title: string, type: "person" | "household" = "person") =>
+    ({ source_name: "email", title, owner: { type } }) as Notification;
+  const household = row("New email", "household");
+  expect(opensEmail(row("New email"), "bob")).toBe(false);
+  expect(opensEmail(household, "bob")).toBe(true);
+  expect(hasEmailButtons(household, "bob")).toBe(false);
+  // A household device has no person.
+  expect(opensEmail(household, "")).toBe(false);
+  expect(opensEmail(row(""), "bob")).toBe(false);
+  expect(hasEmailButtons(row("Sam Visser"), "bob")).toBe(true);
 });
 
 test("refused words wait for their assistant's empty bar", () => {

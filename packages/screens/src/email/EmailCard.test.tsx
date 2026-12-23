@@ -87,6 +87,48 @@ test("the email's words show as plain characters and do nothing", async () => {
   expect(view.container.querySelector("a, img, b, iframe")).toBeNull();
 });
 
+test("a long address is whole, can be scrolled and cannot be disguised", async () => {
+  const address = `${"very-long-".repeat(20)}@example.com`;
+  const sheet = (from_display: string, from_address: string) => {
+    const { bridge } = fakeBridge({
+      email_id: "email-1",
+      from_display,
+      from_address,
+      subject: "Hello",
+      sent_at: null,
+      text: "Hi",
+      attachment_count: 0,
+      message_id_header: null,
+      has_login_code: false,
+    });
+    return render(
+      <ReducedMotionProvider reduced>
+        <EmailSheetLayer
+          bridge={bridge}
+          email={reference}
+          copyCode={() => null}
+          onReply={nothing}
+          onAsk={nothing}
+          onSummarise={nothing}
+          onClose={nothing}
+        />
+      </ReducedMotionProvider>,
+    );
+  };
+  sheet("Bank", address);
+  const line = await screen.findByText(address);
+  expect(line.getAttribute("tabindex")).toBe("0");
+  expect(line.className).not.toContain("truncate");
+  cleanup();
+
+  // Without a name the address stands once, and a turning mark shows.
+  const turned = "a\u202Emoc@example.com";
+  sheet(turned, turned);
+  expect(await screen.findAllByText("a[U+202E]moc@example.com")).toHaveLength(
+    1,
+  );
+});
+
 test("an email that is gone says so, with no buttons", async () => {
   const { bridge } = fakeBridge(null);
   render(

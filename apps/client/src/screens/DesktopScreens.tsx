@@ -16,6 +16,7 @@ import {
   EmailSheetLayer,
   type EnrolmentApp,
   goneNotice,
+  hasEmailButtons,
   hasUnseen,
   householdCards,
   ListsArea,
@@ -505,7 +506,7 @@ export function DesktopScreens({
           onMoveTo={(id, section) => sendActed(bridge, id, moveAction(section))}
           rowButtons={(notification) => {
             const code = copyCode.rowButtons(notification);
-            if (!opensEmail(notification)) return code;
+            if (!hasEmailButtons(notification, personId)) return code;
             return (
               <>
                 {code}
@@ -527,7 +528,7 @@ export function DesktopScreens({
           }
           onOpen={(notification) => {
             // A new email opens its sheet.
-            if (opensEmail(notification)) {
+            if (opensEmail(notification, personId)) {
               openEmail(notificationEmail(notification.notification_id));
             }
             // A notice about a list opens that list.
