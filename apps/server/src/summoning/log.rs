@@ -80,6 +80,16 @@ pub enum SummoningReason {
     CallStartIgnoredBusy,
     /// A turn of a call ended: the call listens for the next request, with no wake word.
     CallListensAgain,
+    /// The push-to-talk key went down: the device listens without the wake word.
+    PushToTalkPressed,
+    /// Words were heard while the key was held, so the device listens for them.
+    PushToTalkListening,
+    /// The key was let go with nothing said.
+    PushToTalkNothingSaid,
+    /// The key's microphone was closed for another reason: what was said is dropped.
+    PushToTalkCancelled,
+    /// The key was pressed during a call, which already listens.
+    PushToTalkIgnoredInCall,
 }
 
 impl SummoningReason {
@@ -122,6 +132,11 @@ impl SummoningReason {
             Self::CallStarted => "call_started",
             Self::CallStartIgnoredBusy => "call_start_ignored_busy",
             Self::CallListensAgain => "call_listens_again",
+            Self::PushToTalkPressed => "push_to_talk_pressed",
+            Self::PushToTalkListening => "push_to_talk_listening",
+            Self::PushToTalkNothingSaid => "push_to_talk_nothing_said",
+            Self::PushToTalkCancelled => "push_to_talk_cancelled",
+            Self::PushToTalkIgnoredInCall => "push_to_talk_ignored_in_call",
         }
     }
 
@@ -174,6 +189,13 @@ impl SummoningReason {
             Self::CallStarted => "call started, listening".to_string(),
             Self::CallStartIgnoredBusy => "call start ignored, device busy".to_string(),
             Self::CallListensAgain => "the call listens for the next request".to_string(),
+            Self::PushToTalkPressed => "push-to-talk key pressed, listening".to_string(),
+            Self::PushToTalkListening => "push-to-talk key held, words heard".to_string(),
+            Self::PushToTalkNothingSaid => "push-to-talk key let go, nothing said".to_string(),
+            Self::PushToTalkCancelled => {
+                "push-to-talk cancelled, what was said is dropped".to_string()
+            }
+            Self::PushToTalkIgnoredInCall => "push-to-talk key ignored, in a call".to_string(),
         }
     }
 }

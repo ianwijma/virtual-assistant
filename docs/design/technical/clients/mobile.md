@@ -87,8 +87,9 @@ which screen it opens on, in the settings of the app on that device.
   [clipboard](../server/clipboard.md).
 - Remote access uses the installed Tailscale app first. See
   [networking](../server/networking.md).
-- Vibration is a setting of the device, off in a conversation unless
-  switched on.
+- Vibration is a setting of the device, off unless switched on. It has
+  three values: on, off in a conversation, and off. See
+  [motion](../../visual/motion.md#sound-and-vibration).
 - **The app says its form at sign-in.** The desktop build says desktop.
   The phone and tablet app says phone when the shorter side of the screen
   is under 600, and tablet from 600 (the layout's first step). The

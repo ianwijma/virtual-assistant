@@ -37,6 +37,14 @@
 # list and makes one private. The drive writes its clauses to
 # $EVIDENCE/drive-clauses.txt. BEFORE_SHOTS=1 with APP_BINARY set to a build of
 # origin/develop only takes the two "before" pictures (the Placeholder).
+#
+# SCENARIO=sounds (with DRIVE=1) runs the desktop half of the proof of "Sounds
+# and vibration": scripts/sounds-drive.ts sends notifications from a second
+# device, switches the sounds with their real switches, starts a call, restarts
+# the app and the server, and records what the app plays from a null sink
+# (module-null-sink, made and unloaded by this script; the default sink is
+# never changed). scripts/sounds-recording.ts judges each recording from its
+# samples. Needs pactl and parecord (PipeWire's Pulse server), xdotool, ffmpeg.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -89,7 +97,14 @@ manual() {
   if [ -z "${NONINTERACTIVE:-}" ]; then read -r -p ">>> Press Enter when done " _; fi
 }
 
+SOUND_SINK=heem_proof
+SINK_MODULE=""
 cleanup() {
+  # The null sink goes in every case, also after a failure.
+  if [ -n "$SINK_MODULE" ]; then
+    pactl unload-module "$SINK_MODULE" 2>/dev/null || true
+    SINK_MODULE=""
+  fi
   if [ -n "${KEEP_RUNNING:-}" ]; then
     say "KEEP_RUNNING is set: the server and the helpers stay up"
     return
@@ -183,10 +198,41 @@ if [ -n "${DRIVE:-}" ]; then
   # tauri-driver starts the app with its own environment: no HEEM_CLIENT_FAKE,
   # and the app's data dir under XDG_DATA_HOME, so it starts unpaired.
   unset HEEM_CLIENT_FAKE HEEM_CLIENT_WALK
-  XDG_DATA_HOME="$APP_HOME" \
-    start tauri-driver "$TAURI_DRIVER" --native-driver "$WEBKIT_WEBDRIVER" --port "$DRIVER_PORT"
+  if [ "${SCENARIO:-}" = sounds ]; then
+    # A null sink of its own: only the app is pointed at it (PULSE_SINK for the
+    # pulse plugin, PIPEWIRE_NODE for the pipewire one). The default sink is
+    # never changed. The module is unloaded by `cleanup`, also after a failure.
+    command -v pactl >/dev/null || { echo "SCENARIO=sounds needs pactl and parecord" >&2; exit 1; }
+    SINK_MODULE="$(pactl load-module module-null-sink "sink_name=$SOUND_SINK" "sink_properties=device.description=$SOUND_SINK")"
+    echo "null sink $SOUND_SINK is module $SINK_MODULE; the default sink stays: $(pactl get-default-sink)"
+    XDG_DATA_HOME="$APP_HOME" PULSE_SINK="$SOUND_SINK" PIPEWIRE_NODE="$SOUND_SINK" \
+      start tauri-driver "$TAURI_DRIVER" --native-driver "$WEBKIT_WEBDRIVER" --port "$DRIVER_PORT"
+  else
+    XDG_DATA_HOME="$APP_HOME" \
+      start tauri-driver "$TAURI_DRIVER" --native-driver "$WEBKIT_WEBDRIVER" --port "$DRIVER_PORT"
+  fi
   wait_for 20 "tauri-driver" "! port_free $DRIVER_PORT"
   drive_status=0
+  if [ "${SCENARIO:-}" = sounds ]; then
+    # The sounds proof: the drive switches the sounds with their real switches,
+    # restarts the app and the server, and records the null sink (the server's
+    # new process id goes to server.pid). Judged from the recordings.
+    echo "$SERVER_PID" >"$OUT/server.pid"
+    DRIVER_URL="http://127.0.0.1:$DRIVER_PORT" APP_BINARY="$APP_BINARY" EVIDENCE="$EVIDENCE" \
+      MAIL_DIR="$OUT/mail" EMAIL="$EMAIL" DEVICE_NAME="$DEVICE_NAME" HTTPS_PORT="$HTTPS_PORT" \
+      ADMIN_FILE="$ADMIN_FILE" REPO="$REPO" DB="$DB" DATA="$DATA" LOG="$LOG" \
+      SERVER_PID_FILE="$OUT/server.pid" TITLE_FILE="$TITLE_FILE" STUB_PORT="$STUB_PORT" SINK="$SOUND_SINK" \
+      bun scripts/sounds-drive.ts 2>&1 | tee "$LOG/drive.log" || drive_status=$?
+    say "summary"
+    cat "$EVIDENCE/drive-clauses.txt" 2>/dev/null | tee "$EVIDENCE/summary.txt"
+    echo "default sink after the run: $(pactl get-default-sink)"
+    echo "evidence: $EVIDENCE"
+    if [ "$drive_status" -ne 0 ] || grep -qE ': failed|^stopped' "$EVIDENCE/summary.txt"; then
+      echo "the proof FAILED (drive exit $drive_status)" >&2
+      exit 1
+    fi
+    exit 0
+  fi
   if [ "${SCENARIO:-}" = lists-timers ]; then
     # The lists and timers proof: the drive cuts the server off and starts it
     # again on the same data (it writes the new process id to server.pid).
