@@ -1412,11 +1412,16 @@ impl Core for RelayCore {
                 }
             }
         };
-        let sent = match outgoing {
-            Some((connection, Some(text))) => connection.send(Frame::Text(text)).await.is_ok(),
-            _ => false,
+        let nothing_left = match outgoing {
+            // A write can fail after the frame reached the server, so what
+            // came of it is unknown: nothing is said.
+            Some((connection, Some(text))) => {
+                let _ = connection.send(Frame::Text(text)).await;
+                false
+            }
+            _ => true,
         };
-        if approval_answer && !sent {
+        if approval_answer && nothing_left {
             let id = lock(&self.state).wire_ids.next();
             if let Ok(refusal) = Envelope::reply(id, asked, &NotificationAnswerNotSent {}) {
                 let _ = ui.forward(&refusal);
@@ -2648,6 +2653,39 @@ mod tests {
         assert_eq!(got[0].kind, NotificationAnswerNotSent::TYPE);
         assert_eq!(got[0].re, Some(MessageId(5)));
         assert!(lock(&relay.state).waiting.is_empty());
+    }
+
+    /// A connection whose every write fails, maybe after the frame left.
+    struct BrokenConnection;
+
+    #[async_trait::async_trait]
+    impl Connection for BrokenConnection {
+        async fn send(&self, _frame: Frame) -> Result<(), heem_core::ports::PortError> {
+            Err(heem_core::ports::PortError::unavailable("flush failed"))
+        }
+
+        fn incoming(&self) -> heem_core::ports::Stream<'static, Frame> {
+            futures::stream::empty().boxed()
+        }
+
+        async fn close(&self) {}
+    }
+
+    #[test]
+    fn a_failed_write_does_not_say_that_an_approval_answer_was_not_sent() {
+        let relay = Arc::new(RelayCore::waiting(Arc::new(DownNetwork)));
+        lock(&relay.state).ready = Some(Arc::new(BrokenConnection));
+        let bridge = Bridge::new(relay);
+        let got = collect(&bridge);
+
+        block_on(async {
+            bridge
+                .send(r#"{"type":"notifications.acted","id":5,"body":{"notification_id":"n","action":{"type":"approve"}}}"#)
+                .await
+                .unwrap();
+        });
+
+        assert!(got.lock().unwrap().is_empty());
     }
 
     #[test]
