@@ -190,15 +190,17 @@ function App({
   bridge,
   cards,
   closed,
+  covered,
 }: {
   bridge: Bridge;
   cards: ReturnType<typeof playerCard>[];
   closed?: boolean;
+  covered?: boolean;
 }) {
   const { playback } = usePlayback(bridge, relay);
   return (
     <ReducedMotionProvider reduced>
-      <CardHost parts={{ playback }}>
+      <CardHost parts={{ playback, covered }}>
         {closed
           ? null
           : cards.map((card) => (
@@ -223,6 +225,7 @@ async function open(cards: ReturnType<typeof playerCard>[]) {
   const show = async (changed: {
     cards?: ReturnType<typeof playerCard>[];
     closed?: boolean;
+    covered?: boolean;
   }) => {
     view.rerender(<App bridge={server.bridge} cards={cards} {...changed} />);
     await settle();
@@ -334,11 +337,18 @@ test("a stream that broke gets one new token, and goes on from the same place", 
   audio.starts();
   expect(audio.position).toBe(90);
 
-  // It breaks again at once: no second try.
+  // It breaks again at once: no second try by itself. The music server is away.
   audio.tell("error");
   await settle();
   expect(asked).toHaveLength(2);
-  expect(screen.getByText("Could not play")).toBeTruthy();
+  expect(screen.getByText("Paused, 1:50 left")).toBeTruthy();
+
+  // It is back: play goes on from the same place.
+  await act(async () => button("Play").click());
+  audio.starts();
+  expect(asked).toHaveLength(3);
+  expect(audio.position).toBe(90);
+  expect(screen.getByText("Playing, 1:50 left")).toBeTruthy();
 });
 
 test("an item that does not exist gives one calm line", async () => {
@@ -387,6 +397,43 @@ test("a YouTube item shows YouTube's player and none of our controls", async () 
   expect(frame()).not.toBeNull();
   await act(async () => button("Close").click());
   expect(frame()).toBeNull();
+});
+
+test("Settings in front of the cards stops YouTube, and starts none there", async () => {
+  const first = playerCard("a", [video]);
+  const second = playerCard("b", [{ ...video, title: "Paper boat" }]);
+  const { asked, show } = await open([first]);
+  expect(frame()).not.toBeNull();
+  await show({ covered: true });
+  expect(frame()).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  await show({ covered: true, cards: [first, second] });
+  expect(asked).toHaveLength(1);
+  await show({ cards: [first, second] });
+  expect(asked).toHaveLength(2);
+  expect(frame()?.title).toBe("Paper boat");
+});
+
+test("a window that is out of sight when home answers gets no YouTube", async () => {
+  const server = fakeServer();
+  const seen = vi.spyOn(document, "visibilityState", "get");
+  render(<App bridge={server.bridge} cards={[playerCard("a", [video])]} />);
+  expect(server.asked).toHaveLength(1);
+  seen.mockReturnValue("hidden");
+  await settle();
+  expect(frame()).toBeNull();
+  expect(screen.getByText("Closed")).toBeTruthy();
+  seen.mockRestore();
+});
+
+test("music that takes over closes the sheet of the video", async () => {
+  const film = playerCard("a", [video]);
+  const { show } = await open([film]);
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  await show({ cards: [film, playerCard("b", [track("one")])] });
+  expect(frame()).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 test.each([2, 5, 100, 101, 150, 153])(

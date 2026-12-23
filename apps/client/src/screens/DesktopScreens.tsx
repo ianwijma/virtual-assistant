@@ -73,6 +73,8 @@ export type DesktopScreensProps = {
   onOpenYourVoice?: () => void;
   /** Which app draws the cards. Left out: the desktop. */
   enrolmentApp?: EnrolmentApp;
+  /** Another page, such as Settings, stands in front of these screens. */
+  covered?: boolean;
 };
 
 const accents = [
@@ -102,12 +104,13 @@ function openCardPage(address: string) {
  * A call runs with the microphone off.
  */
 export function DesktopScreens(props: DesktopScreensProps) {
+  const { covered } = props;
   // Above the screens, so that music goes on whatever screen is open.
   const { playback, onCard } = usePlayback(props.bridge, mediaRelay);
   // What the cards an assistant composes can do in this app.
   const cardHostParts = useMemo<CardHostParts>(
-    () => ({ openUrl: openCardPage, playback }),
-    [playback],
+    () => ({ openUrl: openCardPage, playback, covered }),
+    [playback, covered],
   );
   return (
     <CardHost parts={cardHostParts}>

@@ -29,6 +29,8 @@ const youtubeWaitMs = 15_000;
 const cutOffSeconds = 5;
 /** After playing this long, a new token may be asked for again. */
 const settledSeconds = 5;
+/** `MediaError.MEDIA_ERR_DECODE`. */
+const decodeError = 3;
 
 // The server's addresses for a stream and a cover. Nothing else is loaded.
 const streamPath = /^\/media\/stream\/[0-9a-f]{64}$/;
@@ -143,9 +145,12 @@ export function createPlayback({
         }),
       ]);
       if (!reply) return undefined;
-      return reply.type === "media.play_ready"
-        ? (reply.body as MediaPlayReady)
-        : "refused";
+      if (reply.type === "media.play_ready") {
+        return reply.body as MediaPlayReady;
+      }
+      // Home could not do it now. That says nothing of the item.
+      const { reason } = reply.body as { reason?: string };
+      return reason === "service_failed" ? undefined : "refused";
     } catch {
       return undefined;
     } finally {
@@ -236,8 +241,11 @@ export function createPlayback({
     if (load !== loads) return;
     if (!base || !youtubeVideoId.test(videoId)) return cannotPlay(own);
     change(playerId, { isYoutube: true });
-    // Its terms: a person sees the video the whole time.
-    if (!onScreen.has(playerId)) return letGo();
+    // Its terms: a person sees the video the whole time. The card or the window
+    // can have gone while home answered.
+    if (!onScreen.has(playerId) || document.visibilityState === "hidden") {
+      return letGo();
+    }
     own.youtubeTimer = setTimeout(() => {
       if (running === own) cannotPlay(own);
     }, youtubeWaitMs);
@@ -246,18 +254,22 @@ export function createPlayback({
 
   /**
    * The stream broke. Its token may have ended, so a new one is asked for,
-   * once, and it goes on from the same place.
+   * once, and it goes on from the same place. When that breaks too, the music
+   * server may be out of reach for a while: it waits there for a press of play.
    */
   const streamBroke = (own: Running) => {
     const { playerId } = own.player;
     const state = states.get(playerId);
     if (!state) return;
-    if (!own.wantsPlay) {
+    if (audio?.error?.code === decodeError) {
+      // The sound came, and it is not one this device can play.
+      cannotPlay(own);
+    } else if (!own.wantsPlay || own.renewedAt !== undefined) {
+      own.wantsPlay = false;
       own.streamLost = true;
       own.hasSound = false;
+      silence();
       change(playerId, { status: "paused" });
-    } else if (own.renewedAt !== undefined) {
-      cannotPlay(own);
     } else {
       void load(
         own.player,

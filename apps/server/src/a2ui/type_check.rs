@@ -48,6 +48,7 @@ pub(super) const KNOWN_KEYWORDS: &[&str] = &[
     "format",
     "if",
     "items",
+    "maxItems",
     "maximum",
     "minItems",
     "minimum",
@@ -395,6 +396,11 @@ impl Checker<'_> {
                 && (list.len() as u64) < least
             {
                 return Err(format!("a list must hold at least {least}"));
+            }
+            if let Some(most) = schema.get("maxItems").and_then(Value::as_u64)
+                && (list.len() as u64) > most
+            {
+                return Err(format!("a list must hold at most {most} here"));
             }
             if let Some(entry_schema) = schema.get("items") {
                 for entry in list {

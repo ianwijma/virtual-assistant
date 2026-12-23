@@ -14,6 +14,8 @@ export type CardHostParts = {
   openUrl?: (address: string) => void;
   /** The one playback of the app, which the media player cards share. */
   playback?: MediaPlayback;
+  /** Another page, such as Settings, stands in front of the cards. */
+  covered?: boolean;
 };
 
 const CardHostContext = createContext<CardHostParts>({});

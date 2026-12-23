@@ -236,6 +236,10 @@ function TimeSlider({
   onSeek: (positionSeconds: number) => void;
 }) {
   const [dragged, setDragged] = useState<number>();
+  // Each key press is a seek, and the player waits after it. Switched off then,
+  // the slider would lose the focus and the next key.
+  const [focused, setFocused] = useState(false);
+  const off = state.status === "unplayable" || (disabled && !focused);
   const frame = useRef<HTMLDivElement>(null);
   const seek = useRef(onSeek);
   seek.current = onSeek;
@@ -263,12 +267,14 @@ function TimeSlider({
         onValueChange={setDragged}
         format={(value) => `${clockTime(value)} of ${clockTime(length)}`}
         showValue={false}
-        disabled={disabled || length === 0}
+        disabled={off || length === 0}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
       />
       <div
         className={cx(
           "type-caption flex justify-between pt-1 tabular-nums",
-          disabled ? "text-text-3" : "text-text-2",
+          off ? "text-text-3" : "text-text-2",
         )}
       >
         <span>{clockTime(position)}</span>

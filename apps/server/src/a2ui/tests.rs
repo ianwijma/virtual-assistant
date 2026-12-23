@@ -98,16 +98,26 @@ fn every_example_the_model_reads_checks_out() {
 #[test]
 fn a_media_player_takes_what_media_find_returns() {
     let catalogues = catalogues();
-    let player = |kind: &str| {
-        let text = format!(
-            "root = MediaPlayer([{{source_id: \"s\", item_id: \"t\", title: \"Rain\", \
-             media_kind: \"{kind}\", artist_name: \"A\", duration_seconds: 180}}])\n"
-        );
+    let player = |kinds: &[&str]| {
+        let items: Vec<String> = kinds
+            .iter()
+            .map(|kind| {
+                format!(
+                    "{{source_id: \"s\", item_id: \"t\", title: \"Rain\", media_kind: \"{kind}\", \
+                     artist_name: \"A\", album_name: \"B\", duration_seconds: 180}}"
+                )
+            })
+            .collect();
+        let text = format!("root = MediaPlayer([{}])\n", items.join(", "));
         whole(&catalogues, &text)
     };
-    let card = player("audio").expect("the card checks out");
+    let card = player(&["audio", "audio"]).expect("the card checks out");
     assert!(!card.uses_addresses);
-    assert!(player("radio").is_err());
+    assert!(player(&["radio"]).is_err());
+    // A video stands alone.
+    assert!(player(&["video"]).is_ok());
+    assert!(player(&["video", "video"]).is_err());
+    assert!(player(&["audio", "video"]).is_err());
 }
 
 const CARD: &str = r#"root = Column([title, name, day, loud, list, send])
