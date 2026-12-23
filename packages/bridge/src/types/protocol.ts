@@ -42,6 +42,8 @@ export type ChangeId = string;
 
 export type CommandKey = string;
 
+export type CardId = string;
+
 export type Credential = string;
 
 export type LogId = "household" | { "person": PersonId };
@@ -5088,6 +5090,54 @@ export type FeedbackFiled = {
  */
 report_key: string, };
 
+export type ComposedCard = { 
+/**
+ * The card's id.
+ */
+card_id: CardId, 
+/**
+ * The assistant that composed it.
+ */
+assistant: AssistantId, 
+/**
+ * A2UI 1.0 messages, in order. The surface id is the card id.
+ */
+a2ui_messages: Array<unknown>, };
+
+export type CardAnswer = { 
+/**
+ * The card that was answered.
+ */
+card_id: CardId, 
+/**
+ * The assistant that composed it.
+ */
+assistant: AssistantId, 
+/**
+ * The name of the pressed button's action.
+ */
+action_name: string, 
+/**
+ * The action's own context, as the card gave it.
+ */
+action_values: Record<string, unknown>, 
+/**
+ * The card's data as the person left it, unchanged.
+ */
+entered_values: Record<string, unknown>, };
+
+export type CardAnswerOutcome = "accepted" | "card_unknown" | "already_answered" | "unknown_action" | "too_large" | "busy";
+
+export type CardAnswerResult = { 
+/**
+ * The card that was answered.
+ */
+card_id: CardId, 
+/**
+ * What came of it.
+ */
+outcome: CardAnswerOutcome, };
+
 /** The body of every message, by its `type`. */
 export type Messages = {
   "session.hello": Hello,
@@ -5399,4 +5449,7 @@ export type Messages = {
   "models.states": ModelsStates,
   "feedback.file": FileFeedback,
   "feedback.filed": FeedbackFiled,
+  "a2ui.card": ComposedCard,
+  "a2ui.answer": CardAnswer,
+  "a2ui.answer_result": CardAnswerResult,
 };

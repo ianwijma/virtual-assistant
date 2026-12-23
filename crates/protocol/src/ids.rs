@@ -43,6 +43,10 @@ pub struct ChangeId(pub String);
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 pub struct CommandKey(pub String);
 
+/// A composed card's id, made by the server: 128 random bits. An opaque string.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+pub struct CardId(pub String);
+
 /// A secret a device keeps after sign-in. The server stores only its hash.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct Credential(pub String);

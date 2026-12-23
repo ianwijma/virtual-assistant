@@ -7,11 +7,11 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    admin, admin_logs, assistants, audio, call, character, clipboard, device_control, device_copy,
-    devices, email, enrolment, favourites, feedback, figure, figure_files, glance, health, ids,
-    layouts, lists, media, models, notifications, people, permission, pinned_areas, push_to_talk,
-    reference, rooms, session, setup, signin, speaker, sync, timer_commands, timers, vendor_tools,
-    voice, wallpapers,
+    a2ui, admin, admin_logs, assistants, audio, call, character, clipboard, device_control,
+    device_copy, devices, email, enrolment, favourites, feedback, figure, figure_files, glance,
+    health, ids, layouts, lists, media, models, notifications, people, permission, pinned_areas,
+    push_to_talk, reference, rooms, session, setup, signin, speaker, sync, timer_commands, timers,
+    vendor_tools, voice, wallpapers,
 };
 
 const HEADER: &str = "\
@@ -68,6 +68,7 @@ pub fn protocol_ts() -> String {
     o.plain::<ids::TimerId>();
     o.plain::<ids::ChangeId>();
     o.plain::<ids::CommandKey>();
+    o.plain::<ids::CardId>();
     o.plain::<ids::Credential>();
     o.plain::<ids::LogId>();
     o.plain::<ids::Seq>();
@@ -587,6 +588,11 @@ pub fn protocol_ts() -> String {
     // Feedback from the apps.
     o.message::<feedback::FileFeedback>();
     o.message::<feedback::FeedbackFiled>();
+    // Composed cards.
+    o.message::<a2ui::ComposedCard>();
+    o.message::<a2ui::CardAnswer>();
+    o.plain::<a2ui::CardAnswerOutcome>();
+    o.message::<a2ui::CardAnswerResult>();
     // Add new types here. A message body uses `o.message`, so it also joins `Messages`.
     o.finish()
 }
