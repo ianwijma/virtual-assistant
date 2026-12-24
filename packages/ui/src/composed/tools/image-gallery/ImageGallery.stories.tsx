@@ -499,6 +499,7 @@ export const RemovingAndMovingAPicture: Story = {
                 chosenKey="picture-1"
                 menu={{ pictureKey: "picture-1", top: 58, left: 80 }}
                 onMenuChange={() => {}}
+                onPictureMoveFirst={() => {}}
               />
             </Cell>
             <Cell caption="After a removal" width={340}>
@@ -606,6 +607,7 @@ export const WhereGlassCannotBlur: Story = {
               chosenKey="picture-1"
               menu={{ pictureKey: "picture-1", top: 58, left: 80 }}
               onMenuChange={() => {}}
+              onPictureMoveFirst={() => {}}
             />
           </Cell>
           <Cell caption="Drop target" width={168}>

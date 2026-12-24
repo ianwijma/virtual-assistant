@@ -31,6 +31,7 @@ export { createServerFeaturesInterface } from "./serverFeatures";
 const SHOWN_FEATURE_PAGES = [
   "routing",
   "feedback",
+  "wallpapers",
   "backups",
   "timers",
   "lists",
