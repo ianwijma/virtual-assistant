@@ -12,6 +12,9 @@
 //                               (scripts/stub-openrouter-media-card.ts)
 //   "... play the test video ..."  the same for a YouTube video; this server
 //                               also stands in for YouTube's search
+//   "... open the settings ..."   `open_device_settings`, then words
+//   "... set the joined alarm ..."  `timers.set_alarm`, two hours ahead, then
+//                               words
 //   a card's answer             the entered values, repeated
 //   anything else               "You said: ..."
 //
@@ -37,6 +40,8 @@ const VIDEO_ID = "aqz-KE-bpKQ";
 
 const SHOW_TOOL = "screen__show";
 const FIND_TOOL = "media__find";
+const SETTINGS_TOOL = "open_device_settings";
+const ALARM_TOOL = "timers__set_alarm";
 
 /** The mistake: `Text` takes words, not a number. */
 const WRONG_CARD = `root = Column([name, ok])
@@ -98,6 +103,20 @@ function choose(request: Request): Reply {
       ? { toolName: SHOW_TOOL, arguments: { screen_text: card } }
       : { words: "This device was not offered cards." };
   const shown = results.at(-1)?.includes('"shown":true');
+  /** Calls the tool once, then says what it answered. */
+  const callOnce = (toolName: string, args: object): Reply => {
+    if (results.length > 0)
+      return { words: `${toolName} answered: ${results.at(-1)}` };
+    return offered(toolName)
+      ? { toolName, arguments: args }
+      : { words: `This device was not offered ${toolName}.` };
+  };
+  if (/open the settings/i.test(said)) return callOnce(SETTINGS_TOOL, {});
+  if (/set the joined alarm/i.test(said)) {
+    const inTwoHours = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const time = inTwoHours.toTimeString().slice(0, 5);
+    return callOnce(ALARM_TOOL, { time, label: "Joined alarm" });
+  }
 
   const answer = said.match(/^On the card \S+ the person chose .*/s);
   if (answer) {

@@ -45,7 +45,7 @@ export async function waitFor<T>(
 
 let sessionId = "";
 
-async function wd<T = unknown>(
+export async function wd<T = unknown>(
   method: string,
   path: string,
   body?: unknown,
@@ -68,7 +68,7 @@ async function wd<T = unknown>(
   return json.value as T;
 }
 
-const session = (path: string) => `/session/${sessionId}${path}`;
+export const session = (path: string) => `/session/${sessionId}${path}`;
 
 export async function openApp() {
   const value = await wd<{ sessionId: string }>("POST", "/session", {
