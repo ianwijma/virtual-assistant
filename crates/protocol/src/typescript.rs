@@ -585,12 +585,15 @@ pub fn protocol_ts() -> String {
     o.message::<wallpapers::WallpaperGalleryRemoved>();
     o.message::<wallpapers::WallpaperPictureRemove>();
     o.message::<wallpapers::WallpaperPictureRemoved>();
+    o.message::<wallpapers::WallpaperPicturesReorder>();
+    o.message::<wallpapers::WallpaperPicturesReordered>();
     o.message::<wallpapers::WallpaperAssign>();
     o.message::<wallpapers::WallpaperAssigned>();
     o.plain::<wallpapers::GallerySavedEvent>();
     o.plain::<wallpapers::GalleryRemovedEvent>();
     o.plain::<wallpapers::GalleryPictureAddedEvent>();
     o.plain::<wallpapers::GalleryPictureRemovedEvent>();
+    o.plain::<wallpapers::GalleryPicturesReorderedEvent>();
     // Vendor tools.
     o.plain::<vendor_tools::VendorToolName>();
     o.plain::<vendor_tools::InstallStage>();
