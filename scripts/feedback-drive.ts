@@ -2,17 +2,28 @@
 // Drives the real desktop app (debug build, real core, real heem-server)
 // through "Report a bug from the apps": a bug report and a suggestion are filed
 // from the settings, their rows are read from the server's database, and the
-// admin panel's page Feedback is opened in a browser. Run by
+// admin panel's page Feedback is opened in a browser. Then the server is
+// stopped, a bug is filed, the app and the server are started again, and the
+// report that waited reaches home once. Run by
 // scripts/desktop-screens-proof.sh with DRIVE=1 SCENARIO=feedback. A minimal
 // W3C WebDriver client over fetch, as in lists-timers-drive.ts.
 //
 //   DRIVER_URL, APP_BINARY, EVIDENCE, MAIL_DIR, EMAIL, DEVICE_NAME, HTTPS_PORT,
 //   DB   as for desktop-screens-drive.ts
+//   REPO, DATA, LOG, SERVER_PID_FILE   to stop and start the server
 //
 // Each clause passes or fails, with a screenshot either way. The result lines
 // are written to EVIDENCE/drive-clauses.txt.
 import { Database } from "bun:sqlite";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import {
+  closeSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import net from "node:net";
 import { join } from "node:path";
 import { chromium } from "../apps/web-admin/node_modules/@playwright/test";
 
@@ -32,6 +43,11 @@ const HTTPS_PORT = env("HTTPS_PORT", "8443");
 const DB = env("DB");
 const ASSISTANT = env("ASSISTANT_NAME", "Heem");
 const MARKER = "feedback proof marker";
+const OFFLINE_MARKER = "marker from before the restart";
+const REPO = env("REPO");
+const DATA = env("DATA");
+const LOG = env("LOG");
+const SERVER_PID_FILE = env("SERVER_PID_FILE");
 
 const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -340,6 +356,163 @@ async function adminPanel() {
   }
 }
 
+// ---- The server, stopped and started
+
+function serverUp(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.connect(Number(HTTPS_PORT), "127.0.0.1");
+    socket.on("connect", () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.on("error", () => resolve(false));
+  });
+}
+
+async function stopServer() {
+  const pid = Number(readFileSync(SERVER_PID_FILE, "utf8").trim());
+  process.kill(pid, "SIGTERM");
+  await waitFor("the server to be down", async () => !(await serverUp()), 30);
+}
+
+/** Start the server again on the same data. */
+async function startServer() {
+  const logFd = openSync(join(LOG, "server.log"), "a");
+  const child = spawn(
+    join(REPO, "target/debug/heem-server"),
+    ["--data-dir", DATA, "--https-port", HTTPS_PORT, "--http-port", "8080"],
+    {
+      cwd: REPO,
+      detached: true,
+      stdio: ["ignore", logFd, logFd],
+      env: { ...process.env, RUST_LOG: "info" },
+    },
+  );
+  child.unref();
+  closeSync(logFd);
+  writeFileSync(SERVER_PID_FILE, String(child.pid));
+  await waitFor("the server to be up", serverUp, 60);
+}
+
+// ---- A report that waits for home
+
+const offlineWords = "The list does not load on the train.";
+const oneWaiting = "1 change waiting";
+
+const escapeKey = () => keys("\uE00C");
+
+async function openFeedback() {
+  await keys("\uE009", ",");
+  await click("Feedback");
+  await waitText("Suggest a feature");
+}
+
+const bugReports = () =>
+  dbAll(
+    "select report_key, words from feedback_reports where report_kind = 'bug_report'",
+  );
+
+const rowWaits = () =>
+  run<boolean>("return document.body.innerText.includes('Waiting to send')");
+
+async function waitsForHome() {
+  await clause("server stopped", "offline", async () => {
+    await escapeKey();
+    await waitText(`Talk to ${ASSISTANT}`);
+    await stopServer();
+    await waitText("Home cannot be reached", 60);
+    return undefined;
+  });
+  await clause(
+    "a bug filed: the row says Waiting to send",
+    "waiting-row",
+    async () => {
+      await run("console.error(arguments[0])", OFFLINE_MARKER);
+      await openFeedback();
+      await press("span, div", "Report a bug");
+      await type("textarea", undefined, offlineWords);
+      await click("Send");
+      await waitText("Waiting to send");
+      return undefined;
+    },
+  );
+  await clause(
+    "the count on the Overview went up by one",
+    "waiting-count",
+    async () => {
+      await escapeKey();
+      await waitText(oneWaiting);
+      return undefined;
+    },
+  );
+  await clause(
+    "the app restarted: still counted",
+    "restarted-count",
+    async () => {
+      await wd("DELETE", session(""));
+      sessionId = "";
+      await sleep(2000);
+      await startSession();
+      await waitText(oneWaiting, 90);
+      return undefined;
+    },
+  );
+  await clause(
+    "the app restarted: the row still waits",
+    "restarted-row",
+    async () => {
+      await openFeedback();
+      await waitText("Waiting to send");
+      if (bugReports().length !== 1) throw new Error("home has it already");
+      return undefined;
+    },
+  );
+  await clause("server started: the mark goes", "sent-later", async () => {
+    await startServer();
+    await waitFor("the mark to go", async () => !(await rowWaits()), 120);
+    return undefined;
+  });
+  await clause(
+    "exactly one new report, with the line from before",
+    "one-report",
+    async () => {
+      // Time for a second copy to arrive, if one were sent.
+      await sleep(5000);
+      const reports = bugReports();
+      const added = reports.filter((report) => report.words === offlineWords);
+      if (reports.length !== 2 || added.length !== 1) {
+        throw new Error(
+          `${reports.length} bug reports, ${added.length} with the words`,
+        );
+      }
+      const attachments = dbAll(
+        "select attachment_kind, attachment_text from feedback_attachments where report_key = ? order by attachment_position",
+        String(added[0].report_key),
+      );
+      writeFileSync(
+        join(EVIDENCE, "db-waited.json"),
+        JSON.stringify({ reports, attachments }, null, 2),
+      );
+      const marked = attachments.find((row) =>
+        String(row.attachment_text).includes(OFFLINE_MARKER),
+      );
+      if (!marked) throw new Error("no line with the marker");
+      await escapeKey();
+      await waitText(`Talk to ${ASSISTANT}`);
+      await waitFor(
+        "no count",
+        () =>
+          run<boolean>(
+            "return !document.body.innerText.includes(arguments[0])",
+            oneWaiting,
+          ),
+        30,
+      );
+      return `${marked.attachment_text}`;
+    },
+  );
+}
+
 const bugWords = "The timer stays silent after a restart.";
 const suggestionWords = "A dark theme that follows the sunset.";
 
@@ -382,6 +555,7 @@ async function main() {
     clauses.push(`the admin panel lists both: failed (${String(error)})`);
   }
   console.log(`[clause] ${clauses.at(-1)}`);
+  await waitsForHome();
 }
 
 try {

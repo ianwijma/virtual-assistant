@@ -48,8 +48,9 @@
 #
 # SCENARIO=feedback (with DRIVE=1) runs the desktop proof of "Report a bug from
 # the apps": scripts/feedback-drive.ts files a bug report and a suggestion from
-# the settings and opens the admin panel's page Feedback. Needs Playwright's
-# Chromium.
+# the settings and opens the admin panel's page Feedback, then files a bug with
+# the server stopped, restarts the app and starts the server again. Needs
+# Playwright's Chromium.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -246,9 +247,13 @@ if [ -n "${DRIVE:-}" ]; then
     exit 0
   fi
   if [ "${SCENARIO:-}" = feedback ]; then
-    # The feedback proof: a bug report and a suggestion from the settings.
+    # The feedback proof: a bug report and a suggestion from the settings, then
+    # one that waits while the drive cuts the server off (it writes the new
+    # process id to server.pid).
+    echo "$SERVER_PID" >"$OUT/server.pid"
     DRIVER_URL="http://127.0.0.1:$DRIVER_PORT" APP_BINARY="$APP_BINARY" EVIDENCE="$EVIDENCE" \
       MAIL_DIR="$OUT/mail" EMAIL="$EMAIL" DEVICE_NAME="$DEVICE_NAME" HTTPS_PORT="$HTTPS_PORT" DB="$DB" \
+      REPO="$REPO" DATA="$DATA" LOG="$LOG" SERVER_PID_FILE="$OUT/server.pid" \
       bun scripts/feedback-drive.ts 2>&1 | tee "$LOG/drive.log" || drive_status=$?
     say "summary"
     cat "$EVIDENCE/drive-clauses.txt" 2>/dev/null | tee "$EVIDENCE/summary.txt"

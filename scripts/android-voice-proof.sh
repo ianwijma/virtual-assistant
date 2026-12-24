@@ -20,8 +20,9 @@
 # run of the same label first moves the earlier folder aside (nothing is deleted).
 #
 # SCENARIO=phone-feedback runs the phone proof of "Report a bug from the apps":
-# a bug report and a suggestion filed from the settings. Run it with
-# PROOF_LABEL=feedback.
+# a bug report and a suggestion filed from the settings, then a bug filed in
+# airplane mode that waits over a restart of the app and goes out once. Run it
+# with PROOF_LABEL=feedback.
 #
 # SCENARIO=vibration runs the phone half of "Sounds and vibration": vibration at
 # its default (off), then "On", "Off" and "Off in a conversation", each chosen by
@@ -1027,6 +1028,41 @@ file_report() { # kind, row, label of the field, words (%s is a space), sent lin
   clause "$2: an [app] log line" "$([ "$(db "select count(*) from feedback_attachments where $where and attachment_text like '[app] %'")" -ge 1 ] && echo ok || echo failed)"
 }
 
+bug_count() { db "select count(*) from feedback_reports where report_kind='bug_report'"; }
+feedback_group() { # from the app's first screen to the group "Feedback"
+  skip_voice_step || true
+  open_all_sheet && tap_tile Settings && wait_for 90 "Settings to load" 'has_text "Settings groups" any' && scroll_top && tap_text Feedback any && wait_for 30 "the Feedback group" 'has_text "Report a bug*" any'
+}
+
+# Cut off with airplane mode: a bug waits, also after the app is stopped, and
+# reaches home once.
+waiting_report() {
+  local before left top right bottom at
+  before="$(bug_count)"
+  adb shell cmd connectivity airplane-mode enable
+  sleep 10
+  if tap_text "Report a bug*" any && wait_for 30 "the page" "has_text 'What went wrong?*' any" && at="$(edit_bounds)" && [ -n "$at" ]; then
+    read -r left top right bottom <<<"$at"
+    tap $(((left + right) / 2)) $(((top + bottom) / 2))
+    sleep 2
+    type_text "No%sconnection%son%sthe%strain."
+    sleep 3
+    tap_text Send any || true
+  fi
+  if wait_for 60 "the waiting row" 'has_text "Waiting to send*" any'; then clause "cut off: Waiting to send" ok; else clause "cut off: Waiting to send" failed; fi
+  shot waiting-1-row
+  adb shell am force-stop app.heem.client
+  ensure_app
+  if feedback_group && wait_for 60 "the waiting row" 'has_text "Waiting to send*" any'; then clause "app restarted: still waiting" ok; else clause "app restarted: still waiting" failed; fi
+  shot waiting-2-restarted
+  clause "cut off: home has no new report" "$([ "$(bug_count)" = "$before" ] && echo ok || echo failed)"
+  adb shell cmd connectivity airplane-mode disable
+  if wait_for 180 "the mark to go" '! has_text "Waiting to send*" any'; then clause "home back: the mark goes" ok; else clause "home back: the mark goes" failed; fi
+  shot waiting-3-sent
+  sleep 5
+  clause "home back: exactly one new report" "$([ "$(bug_count)" = "$((before + 1))" ] && echo ok || echo failed)"
+}
+
 phone_feedback() {
   : >"$CLAUSES"
   SCREEN_H="$(adb shell wm size | tr -d '\r' | grep -oE '[0-9]+x[0-9]+$' | tail -n 1 | cut -dx -f2)"
@@ -1042,6 +1078,7 @@ phone_feedback() {
   clause "Settings has the Feedback group" ok
   file_report bug_report "Report a bug" "What went wrong?" "The%stimer%sstays%ssilent." "Bug report sent. An admin looks at it first."
   file_report suggestion "Suggest a feature" "What would you like?" "A%sdarker%snight%stheme." "Suggestion sent. An admin looks at it first."
+  waiting_report
   adb logcat -d >"$EVIDENCE/logcat-full.txt" || true
   strip_ansi "$LOG/server.log" >"$EVIDENCE/server.log" || true
 }
