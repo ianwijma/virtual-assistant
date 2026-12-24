@@ -14,11 +14,11 @@ import { Button } from "../../../core/button/Button";
 import { Icon } from "../../../core/icon/Icon";
 import { WaitLine } from "../../../core/progress/Progress";
 import { Cell } from "../../../core/story/stories";
+import { Surface } from "../../../core/surface/Surface";
 import { Setting } from "../../../core/toggle/Setting";
 import { Toggle } from "../../../core/toggle/Toggle";
-import { Surface } from "../../../core/surface/Surface";
-import { Stage, Viewport } from "../story/Viewport";
 import { stillStates } from "../story/stillStates";
+import { Stage, Viewport } from "../story/Viewport";
 import { TopBar, TopDock, TopRoom, TopWide } from "./TopBar";
 
 const meta: Meta<typeof TopBar> = {
@@ -436,6 +436,17 @@ export const KindsOfTheBar: Story = { name: "Kinds", render: () => <Kinds /> };
 export const OnANarrowScreenStory: Story = {
   name: "On a narrow screen",
   render: () => <OnANarrowScreen />,
+};
+
+export const LongTitleOnAPhone: Story = {
+  name: "A long title on a phone",
+  render: () => (
+    <Viewport width={360} height={140}>
+      <TopDock>
+        <TopBar title="Suggest a feature" backLabel="Settings" />
+      </TopDock>
+    </Viewport>
+  ),
 };
 
 export const ChangesWaitingStory: Story = {
