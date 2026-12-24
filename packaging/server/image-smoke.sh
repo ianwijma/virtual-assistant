@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Checks a server image of this machine's architecture: on a fresh volume it
-# runs as the user `heem`, binds 443 and 80 and serves the admin panel; it stops
-# quickly; and a new container on the same volume keeps the data.
-# Needs docker and curl.
+# runs as the user `heem`, binds 443 and 80, serves the admin panel and reaps
+# orphans; it stops quickly; a new container on the same volume keeps the data;
+# and on the host's network its certificate covers the host's address.
+# Needs docker, curl and ip, and the ports 8080 and 8443 free.
 #
 #   packaging/server/image-smoke.sh <image>
 set -euo pipefail
@@ -64,8 +65,13 @@ wait_for -k "$https"
 docker cp "$name:/opt/heem/admin/index.html" "$tmp/index.html"
 cmp "$tmp/body" "$tmp/index.html" ||
   { echo "HTTPS does not serve admin/index.html" >&2; exit 1; }
-uid="$(docker exec "$name" awk '/^Uid:/ {print $2}' /proc/1/status)"
+uid="$(docker exec "$name" sh -c 'awk "/^Uid:/ {print \$2}" "/proc/$(pidof heem-server)/status"')"
 [ "$uid" = 10001 ] || { echo "the server runs as user ${uid}" >&2; exit 1; }
+# The sleep outlives its shell, so the first process inherits it and must reap it.
+docker exec "$name" sh -c 'sleep 1 >/dev/null 2>&1 &'
+sleep 3
+zombies="$(docker exec "$name" sh -c 'grep -l "^State:.Z" /proc/[0-9]*/status || true')"
+[ -z "$zombies" ] || { echo "orphans are not reaped: ${zombies}" >&2; exit 1; }
 docker cp "$name:/var/lib/heem/ca.crt" "$tmp/ca.crt"
 stop
 
@@ -73,5 +79,14 @@ stop
 docker rm "$name" >/dev/null
 start
 wait_for --cacert "$tmp/ca.crt" "$https"
+stop
+
+# On the host's network, as documented: the certificate covers its address.
+docker rm "$name" >/dev/null
+address="$(ip -4 route get 192.0.2.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
+[ -n "$address" ] || { echo "this machine has no address to test" >&2; exit 1; }
+docker run -d --name "$name" --network host -v "$name:/var/lib/heem" "$image" \
+  --https-port 8443 --http-port 8080 >/dev/null
+wait_for --cacert "$tmp/ca.crt" "https://${address}:8443/"
 stop
 echo "the image serves the admin panel as heem and keeps its data"

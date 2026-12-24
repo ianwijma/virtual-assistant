@@ -12,6 +12,8 @@ shift
 [ "$#" -gt 0 ] || { echo "$usage" >&2; exit 2; }
 
 mkdir "$context"
+# The image makes the notices of its Debian packages with it.
+cp "$(dirname "${BASH_SOURCE[0]}")/debian-notices.sh" "$context/"
 for archive in "$@"; do
   case "$archive" in
     *-x86_64-linux.tar.gz) arch=amd64 ;;

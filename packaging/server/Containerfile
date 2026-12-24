@@ -1,8 +1,19 @@
 # The server's container image, for x86-64 and ARM64. It holds the same files as
-# the server tarball, in /opt/heem. packaging/server/image.sh makes its build
-# context: one unpacked tarball per architecture, in `amd64/` and `arm64/`.
+# the server tarball, in /opt/heem, and DEBIAN-NOTICES.txt for the system
+# packages. packaging/server/image.sh makes its build context: one unpacked
+# tarball per architecture, in `amd64/` and `arm64/`.
 #
-#   docker run -d --name heem -p 443:443 -p 80:80 -v heem-data:/var/lib/heem <image>
+# Run it on the host's network:
+#
+#   docker run -d --name heem --network host -v heem-data:/var/lib/heem <image>
+#
+# The server's certificate then names the host and its addresses, and devices
+# find the server by mDNS. Ports 443 and 80 of the host must be free.
+#
+# With published ports (-p 443:443 -p 80:80) the certificate names only the
+# container, so browsers refuse the host's address. Add `--hostname <name>`,
+# with a name that resolves to the host, and open the server by that name.
+# Devices do not find the server by mDNS then.
 #
 # The server runs as the user `heem` (10001), and keeps everything in
 # /var/lib/heem. A folder of the host mounted there must belong to 10001.
@@ -22,13 +33,16 @@ RUN setcap cap_net_bind_service=+ep /opt/heem/heem-server
 
 FROM docker.io/library/debian:12-slim
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates libstdc++6 \
+    && apt-get install -y --no-install-recommends ca-certificates libstdc++6 tini \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 heem \
     && useradd --uid 10001 --gid heem --home-dir /var/lib/heem --no-create-home \
         --shell /usr/sbin/nologin heem \
     && install -d -o heem -g heem -m 0700 /var/lib/heem
 COPY --from=files /opt/heem /opt/heem
+# After every package is installed.
+RUN --mount=type=bind,source=debian-notices.sh,target=/tmp/debian-notices.sh \
+    sh /tmp/debian-notices.sh /opt/heem/DEBIAN-NOTICES.txt
 
 ARG VERSION=0.0.0
 ARG REVISION=unknown
@@ -43,7 +57,8 @@ VOLUME /var/lib/heem
 EXPOSE 443/tcp 80/tcp 5353/udp
 USER 10001:10001
 WORKDIR /var/lib/heem
-# The server stops cleanly on an interrupt. As the container's first process it
-# would ignore the default SIGTERM, and be killed after the timeout.
+# The server stops cleanly on an interrupt only.
 STOPSIGNAL SIGINT
-ENTRYPOINT ["/opt/heem/heem-server"]
+# tini is the first process: it passes signals on and reaps the orphans of the
+# programs the server runs.
+ENTRYPOINT ["/usr/bin/tini", "--", "/opt/heem/heem-server"]
