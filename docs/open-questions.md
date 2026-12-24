@@ -224,6 +224,10 @@ the owner.
     Reading: "This provider", as for the other changes of the AI
     providers page.
     (from the Admin pages: features of milestone 3 run) [admin panel]
+21. Two admins put the same pictures of a gallery in another order. Which
+    order holds (decision 2091 covers added and removed pictures only)?
+    Reading: the one of the last admin to save.
+    (from the Admin pages: features of milestone 3 run) [wallpapers]
 
 ## 1. Now
 

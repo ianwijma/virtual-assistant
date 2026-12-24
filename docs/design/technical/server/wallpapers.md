@@ -63,9 +63,12 @@ Status: draft. How a wallpaper looks is in
 - **The place is stored in one new column,** `picture_position` (INTEGER,
   NOT NULL, default 0), of the table `wallpaper_pictures`. The unique
   index `wallpaper_pictures_in_order` on the gallery and the position
-  takes the place of `wallpaper_pictures_by_gallery`. The tablets' own
+  takes the place of `wallpaper_pictures_by_gallery`. Pictures that are
+  there already keep the order they are shown in. The tablets' own
   database does not change.
 
 ## Open questions
 
-None at the moment.
+- Two admins put the same pictures of a gallery in another order. Which
+  order holds (decision 2091 covers added and removed pictures only)?
+  Reading: the one of the last admin to save.
