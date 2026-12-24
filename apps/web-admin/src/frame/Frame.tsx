@@ -722,6 +722,12 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               features={features}
               innerBack={innerBack}
               askToLeave={leave}
+              // The page asks first, with `askToLeave`.
+              onOpenAiProviders={() => {
+                setDestination("AI providers");
+                setLevel("list");
+                setDeep(false);
+              }}
               onUnsavedChanges={(changeCount, actions) => {
                 featureDraft.current = actions;
                 setPageChanged(changeCount > 0);
@@ -730,6 +736,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           ) : destination === "AI providers" ? (
             <AiProvidersPage
               aiProvidersApi={assistants.apis.aiProvidersApi}
+              speechApi={assistants.apis.speechApi}
               onChangedChange={setPageChanged}
               saveRequest={saveRequest}
             />

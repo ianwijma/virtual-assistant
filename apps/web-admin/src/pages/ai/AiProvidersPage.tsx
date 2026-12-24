@@ -9,12 +9,15 @@ import {
   SettingsLine,
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import type { SpeechApi } from "../speech/api";
 import {
   type AiProvider,
   type AiProvidersApi,
+  type ChosenModel,
   DEFAULT_OLLAMA_ADDRESS,
   type ProviderName,
 } from "./api";
+import { BackgroundModelGroup } from "./BackgroundModelGroup";
 
 const SHARED_USE_RISK =
   "A subscription is meant for ordinary, individual use. Shared household use can lead to the vendor closing the account.";
@@ -109,14 +112,27 @@ function ProviderOpened(props: {
   );
 }
 
-/** The AI providers page: one row per provider, the opened one shows how to set it up. */
+const sameModel = (one: ChosenModel | null, other: ChosenModel | null) =>
+  one?.providerName === other?.providerName &&
+  one?.modelName === other?.modelName;
+
+const wordsOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
+/**
+ * The AI providers page: one row per provider, the opened one shows how to set
+ * it up. Under them, the model for background work.
+ */
 export function AiProvidersPage({
   aiProvidersApi,
+  speechApi,
   initialOpened = null,
   onChangedChange,
   saveRequest,
 }: {
   aiProvidersApi: AiProvidersApi;
+  /** Keeps the person's favourite models. */
+  speechApi: SpeechApi;
   /** For the preview only: the provider that starts opened. */
   initialOpened?: ProviderName | null;
   /** Tells the host whether the page holds unsaved changes. */
@@ -131,12 +147,24 @@ export function AiProvidersPage({
   const [keyDraft, setKeyDraft] = useState("");
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState("");
+  // The stored model for background work: undefined while it is read.
+  const [savedModel, setSavedModel] = useState<ChosenModel | null>();
+  // The choice that is not saved yet: undefined is none.
+  const [modelEdit, setModelEdit] = useState<ChosenModel | null>();
 
   useEffect(() => {
     let current = true;
     aiProvidersApi.list().then((listed) => {
       if (current) setProviders(listed);
     });
+    aiProvidersApi.backgroundModel().then(
+      (stored) => {
+        if (current) setSavedModel(stored);
+      },
+      (error) => {
+        if (current) setProblem(wordsOf(error));
+      },
+    );
     return () => {
       current = false;
     };
@@ -169,7 +197,7 @@ export function AiProvidersPage({
       replace(kept);
       setKeyDraft(kept.providerName === "ollama" ? addressShown(kept) : "");
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error));
+      setProblem(wordsOf(error));
     } finally {
       setWorking(false);
     }
@@ -179,13 +207,18 @@ export function AiProvidersPage({
   // An address kept as shown is no change; the default of a provider not set up is one.
   const startValue =
     opened?.providerName === "ollama" ? addressShown(opened) : "";
-  const changeCount =
-    opened &&
+  const keyChanged =
+    !!opened &&
     keyDraft.trim() !== "" &&
     (keyDraft !== startValue ||
-      (opened.providerName === "ollama" && !opened.setUp))
-      ? 1
-      : 0;
+      (opened.providerName === "ollama" && !opened.setUp));
+  const model = modelEdit === undefined ? savedModel : modelEdit;
+  const modelChanged =
+    modelEdit !== undefined &&
+    savedModel !== undefined &&
+    !sameModel(modelEdit, savedModel);
+  // The provider and the model of one choice are one change.
+  const changeCount = Number(keyChanged) + Number(modelChanged);
 
   const changed = changeCount > 0;
   useEffect(() => {
@@ -197,13 +230,33 @@ export function AiProvidersPage({
     },
     [onChangedChange],
   );
-  const save = () => {
-    if (!openedName || changeCount === 0) return;
-    run(() =>
-      openedName === "ollama"
-        ? aiProvidersApi.saveAddress(openedName, keyDraft)
-        : aiProvidersApi.saveKey(openedName, keyDraft),
-    );
+  // One after the other: a failure shows its line and keeps what is left.
+  const save = async () => {
+    if (changeCount === 0) return;
+    setWorking(true);
+    setProblem("");
+    try {
+      if (openedName && keyChanged) {
+        const kept = await (openedName === "ollama"
+          ? aiProvidersApi.saveAddress(openedName, keyDraft)
+          : aiProvidersApi.saveKey(openedName, keyDraft));
+        replace(kept);
+        setKeyDraft(kept.providerName === "ollama" ? addressShown(kept) : "");
+      }
+      if (modelChanged) {
+        const sent = modelEdit;
+        const kept = await (sent === null
+          ? aiProvidersApi.clearBackgroundModel()
+          : aiProvidersApi.setBackgroundModel(sent));
+        setSavedModel(kept);
+        // A choice made while the save was on its way stays.
+        setModelEdit((now) => (now === sent ? undefined : now));
+      }
+    } catch (error) {
+      setProblem(wordsOf(error));
+    } finally {
+      setWorking(false);
+    }
   };
   // The host asks for a save by raising `saveRequest`.
   const saveNow = useRef(save);
@@ -260,11 +313,25 @@ export function AiProvidersPage({
           );
         })}
       </SettingsGroup>
+      {model !== undefined && providers.length > 0 ? (
+        <BackgroundModelGroup
+          aiProvidersApi={aiProvidersApi}
+          speechApi={speechApi}
+          providers={providers}
+          model={model}
+          onChange={setModelEdit}
+        />
+      ) : null}
       {problem ? <Banner kind="error">{problem}</Banner> : null}
       <SaveBar
+        className="sticky bottom-3"
         changeCount={changeCount}
         saving={working}
-        onDiscard={() => setKeyDraft(startValue)}
+        onDiscard={() => {
+          setKeyDraft(startValue);
+          setModelEdit(undefined);
+          setProblem("");
+        }}
         onSave={save}
       />
     </div>

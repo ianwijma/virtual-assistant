@@ -1,7 +1,7 @@
 // The AI providers interface of the pages. `createServerAiProvidersApi` speaks
 // to the real server; the fake serves previews and tests.
 
-import type { Bridge } from "@heem/bridge";
+import type { BackgroundModelState, Bridge } from "@heem/bridge";
 import { ask } from "../assistants/ask";
 
 /** The four providers, named as `setup.ai_provider` names them. */
@@ -14,6 +14,8 @@ export type AiProvider = {
   description: string;
   /** True when an assistant can be given this provider. */
   setUp: boolean;
+  /** Set up, but the server's last test of it failed. */
+  failing?: boolean;
   /** How it is set up: a key in the vault, a vendor sign-in, or an address. */
   setUpWith: "key" | "sign_in" | "address";
   /** The address kept for Ollama. An address is not secret; absent shows the default. */
@@ -41,6 +43,33 @@ export interface AiProvidersApi {
   /** Signs in to a vendor's subscription, Claude or Codex. */
   signIn(providerName: ProviderName): Promise<AiProvider>;
   signOut(providerName: ProviderName): Promise<AiProvider>;
+  /** The household's model for background work. Null: none is set. */
+  backgroundModel(): Promise<ChosenModel | null>;
+  /** Gives back what the server holds. Rejects with the server's words. */
+  setBackgroundModel(model: ChosenModel): Promise<ChosenModel | null>;
+  /** Uses no model, so no email text goes to an AI. */
+  clearBackgroundModel(): Promise<ChosenModel | null>;
+}
+
+/** A model of a provider, as the server keeps it. */
+export type ChosenModel = {
+  providerName: string;
+  modelName: string;
+};
+
+/** Said wherever no model for background work is set. */
+export const NO_BACKGROUND_MODEL = "Not set. No email text goes to an AI.";
+
+/** Whether the server has what it needs to send this provider anything. */
+export function canBeAsked(provider: AiProvider | undefined): boolean {
+  return provider !== undefined && (provider.setUp || !!provider.failing);
+}
+
+/** Where the text of new emails goes, with the chosen model's provider. */
+export function emailTextLine(title: string, askable: boolean): string {
+  return askable
+    ? `The text of new emails is sent to ${title}.`
+    : `${title} is not set up. No email text goes to an AI.`;
 }
 
 /** Providers an assistant can be given: those set up on the server. */
@@ -90,6 +119,7 @@ export function createServerAiProvidersApi(bridge: Bridge): AiProvidersApi {
         title: texts?.title ?? one.provider_name,
         description: texts?.description ?? "",
         setUp: one.state === "ready",
+        failing: one.state === "failing",
         setUpWith: one.needs_key
           ? "key"
           : name === "claude_code" || name === "codex"
@@ -138,7 +168,40 @@ export function createServerAiProvidersApi(bridge: Bridge): AiProvidersApi {
     signOut: async () => {
       throw new Error(NOT_ON_THE_SERVER);
     },
+    async backgroundModel() {
+      const answer = await ask(
+        bridge,
+        "background_model.get",
+        {},
+        "background_model",
+      );
+      return chosenModel(answer);
+    },
+    async setBackgroundModel({ providerName, modelName }) {
+      const answer = await ask(
+        bridge,
+        "background_model.set",
+        { model: { provider_name: providerName, model_name: modelName } },
+        "background_model",
+      );
+      return chosenModel(answer);
+    },
+    async clearBackgroundModel() {
+      const answer = await ask(
+        bridge,
+        "background_model.clear",
+        {},
+        "background_model",
+      );
+      return chosenModel(answer);
+    },
   };
+}
+
+function chosenModel({ model }: BackgroundModelState): ChosenModel | null {
+  return model === null
+    ? null
+    : { providerName: model.provider_name, modelName: model.model_name };
 }
 
 /** The models of each provider in the fake. */
@@ -191,8 +254,18 @@ export function createFakeAiProvidersApi(): AiProvidersApi {
     if (!provider) throw new Error(`No provider ${providerName}`);
     return provider;
   };
+  let background: ChosenModel | null = null;
   return {
     list: async () => providers.map((provider) => ({ ...provider })),
+    backgroundModel: async () => background,
+    async setBackgroundModel(model) {
+      background = { ...model };
+      return background;
+    },
+    async clearBackgroundModel() {
+      background = null;
+      return background;
+    },
     async models(providerName) {
       if (!find(providerName).setUp) {
         throw new Error("The server could not do that now. Not set up.");

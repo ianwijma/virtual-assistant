@@ -29,6 +29,8 @@ export type PageProps<Features> = {
    * give it to `useLeaveGuard`. `changes` says what changed.
    */
   askToLeave?: (go: () => void, changes: readonly string[]) => void;
+  /** Opens the frame's AI providers page, without asking: ask first. */
+  onOpenAiProviders?: () => void;
 };
 
 /**
