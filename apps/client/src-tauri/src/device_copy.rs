@@ -100,6 +100,9 @@ use wallpaper as device_wallpaper;
 /// `Waiting`: it stays in the outbox and is sent when the server can be reached.
 const SAVE_WAIT: Duration = Duration::from_secs(15);
 
+/// How often the time of the saved copy is kept while signed in.
+const UP_TO_DATE_KEEP_EVERY: Duration = Duration::from_secs(60);
+
 /// An item sent to this device is announced only when it was sent this recently, in
 /// milliseconds.
 const ARRIVAL_FRESH_MS: i64 = 120_000;
@@ -355,10 +358,31 @@ impl DeviceCopy {
             SessionEvent::Started(sender) => *lock(&self.session) = Some(sender.clone()),
             SessionEvent::Ended(session) => {
                 *lock(&self.session) = None;
-                lock(&self.last_up_to_date).ended(*session, crate::timers::now());
+                let was_signed_in = lock(&self.last_up_to_date).ended(*session);
+                if was_signed_in {
+                    self.keep_up_to_date_time();
+                }
                 self.sync_state_notice.fire(());
             }
             SessionEvent::SignedIn(session) => lock(&self.last_up_to_date).signed_in(*session),
+        }
+    }
+
+    /// Keep now as the time the copy was last up to date.
+    fn keep_up_to_date_time(&self) {
+        if let Err(error) = self.store.keep_up_to_date_at(crate::timers::now()) {
+            eprintln!("heem: could not keep the time of the saved copy: {error}");
+        }
+    }
+
+    /// Keep that time once a minute while signed in, for an app that is killed.
+    pub async fn keep_up_to_date_time_each_minute(&self) {
+        loop {
+            Delay::new(UP_TO_DATE_KEEP_EVERY).await;
+            let signed_in = lock(&self.last_up_to_date).is_signed_in();
+            if signed_in {
+                self.keep_up_to_date_time();
+            }
         }
     }
 
@@ -375,8 +399,14 @@ impl DeviceCopy {
                 record_key: waiting.record_key,
             })
             .collect();
+        let signed_in = lock(&self.last_up_to_date).is_signed_in();
+        let copy_up_to_date_at = if signed_in {
+            Some(crate::timers::now())
+        } else {
+            self.store.up_to_date_at()?
+        };
         Ok(DeviceSyncState {
-            copy_up_to_date_at: lock(&self.last_up_to_date).read(crate::timers::now()),
+            copy_up_to_date_at,
             waiting_changes,
         })
     }
@@ -2135,7 +2165,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_copy_time_stands_still_once_the_signed_in_connection_ended() {
-        let (copy, _store, _dir) = offline_copy();
+        let (copy, store, dir) = offline_copy();
         let time = async || sync_state_of(&copy).await.copy_up_to_date_at;
         // A connection that never signed in sets no time.
         copy.on_session_event(&SessionEvent::Ended(SessionId(1)));
@@ -2150,6 +2180,16 @@ mod tests {
         copy.on_session_event(&SessionEvent::Ended(SessionId(3)));
         assert_eq!(time().await, Some(ended_at));
 
+        // After a restart of the app the time is still known.
+        let reopened = Arc::new(DeviceStore::open(dir.path().join("device.sqlite")).unwrap());
+        let restarted_copy = DeviceCopy::new(reopened, Arc::new(|| None));
+        let kept = sync_state_of(&restarted_copy).await.copy_up_to_date_at;
+        assert_eq!(kept, Some(ended_at));
+
+        // It goes with the sync state.
+        heem_core::ports::storage::SignInStore::forget(&*store)
+            .await
+            .unwrap();
         copy.sign_in_forgotten().await;
         assert_eq!(time().await, None);
     }

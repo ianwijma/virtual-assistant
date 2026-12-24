@@ -710,6 +710,10 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
         store.clone(),
         connection.clone(),
     ));
+    let time_keeping_copy = copy.clone();
+    tauri::async_runtime::spawn(async move {
+        time_keeping_copy.keep_up_to_date_time_each_minute().await;
+    });
     let figure_queue = figures::start(
         figures::FigureService::new(connection, &store).with_stored_notice(copy.figure_notice()),
     );

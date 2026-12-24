@@ -484,10 +484,4 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- Reading: the new lines are right as shown to the owner, who answered
-  with the change to the email address and named no other line: Sign out
-  without an answer: "Home has not answered yet. This app signs out when
-  it does."; Reset on the tablet without an answer: "Home has not answered
-  yet. This tablet resets when it does."; home wants a code again: "An
-  admin has to confirm again. Nothing was cleared."; leaving kiosk mode
-  failed: "The tablet could not leave kiosk mode. Try again."
+None at the moment.

@@ -198,7 +198,8 @@ export function Field({
     readOnly,
     value: current,
     "aria-invalid": failed || undefined,
-    "aria-describedby": message || hint ? noteId : undefined,
+    // Without a note of its own, the caller's description stands.
+    "aria-describedby": message || hint ? noteId : rest["aria-describedby"],
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       setCurrent(event.target.value);
       onChange?.(event);

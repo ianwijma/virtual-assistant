@@ -1,5 +1,11 @@
 import { CloudSlash } from "@heem/assets/icons";
-import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
+import {
+  type CSSProperties,
+  type HTMLAttributes,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { Chip } from "../../../core/chip/Chip";
 import { Icon } from "../../../core/icon/Icon";
 import { BackLink } from "../../../core/link/Link";
@@ -64,8 +70,25 @@ const avatarButton =
   "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent";
 
 /**
+ * CSS cannot tell that a text is cut, so it is measured: in the middle first,
+ * and marked on the bar when it is cut there and gets more room moved.
+ */
+function placeTitle(words: HTMLElement) {
+  const bar = words.parentElement;
+  if (!bar) return;
+  delete bar.dataset.titleMoved;
+  const middle = words.clientWidth;
+  if (words.scrollWidth <= middle) return;
+  bar.dataset.titleMoved = "";
+  // A long back label and a wide control can leave less than the middle.
+  if (words.clientWidth <= middle) delete bar.dataset.titleMoved;
+}
+
+/**
  * The floating glass pill at the top of a narrow screen. The title is
- * centred on the bar when drilled in, and cut with dots when long.
+ * centred on the bar when drilled in. One that does not fit there takes the
+ * room after the back link instead, and is cut with dots only when that is
+ * too small (decision 2147).
  */
 export function TopBar({
   title,
@@ -83,6 +106,37 @@ export function TopBar({
   const drilled = backLabel !== undefined;
   // The chip is for changes waiting to send: none waiting, no chip.
   const waiting = waitingCount !== undefined && waitingCount > 0;
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const endRef = useRef<HTMLSpanElement>(null);
+  // A new title or back label decides again where the title goes.
+  useLayoutEffect(() => {
+    if (drilled && titleRef.current) placeTitle(titleRef.current);
+  }, [drilled, title, backLabel]);
+  // So does a new size of the bar or of the control at the end, or a font
+  // that arrives. Moving the title changes neither size, so it cannot loop.
+  useLayoutEffect(() => {
+    const words = titleRef.current;
+    const end = endRef.current;
+    if (!drilled || !words?.parentElement || !end) return;
+    let mounted = true;
+    const place = () => {
+      if (mounted) placeTitle(words);
+    };
+    const fonts = document.fonts;
+    void fonts?.ready.then(place);
+    fonts?.addEventListener("loadingdone", place);
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(place);
+    observer?.observe(words.parentElement);
+    observer?.observe(end);
+    return () => {
+      mounted = false;
+      fonts?.removeEventListener("loadingdone", place);
+      observer?.disconnect();
+    };
+  }, [drilled]);
   return (
     <Glass
       fallback={fallback}
@@ -97,21 +151,29 @@ export function TopBar({
     >
       {drilled ? (
         <>
-          <span className="relative flex min-w-[0] flex-[1_1_0] items-center self-stretch">
+          <span className="relative flex min-w-[0] flex-[1_1_0] items-center self-stretch in-data-title-moved:max-w-1/2 in-data-title-moved:flex-none">
             <BackLink
               onClick={onBack}
               data-top-back=""
               // The link's touch area is the whole start of the bar, not only its words.
-              className="-ms-1 h-(--control-h-sm) max-w-full min-w-[0] ps-1 pe-2 [&_svg]:shrink-0 after:absolute after:inset-[0px] after:content-['']"
+              // Moved, the start is only as wide as the link, less its
+              // negative margin: the link takes that back, or it is cut.
+              className="-ms-1 h-(--control-h-sm) max-w-full min-w-[0] ps-1 pe-2 in-data-title-moved:max-w-[calc(100%+var(--s-1))] [&_svg]:shrink-0 after:absolute after:inset-[0px] after:content-['']"
             >
               <span className="min-w-[0] truncate">{backLabel}</span>
             </BackLink>
           </span>
-          <span className="type-body-strong max-w-(--top-title-w) min-w-[0] flex-[0_1_auto] truncate text-center text-text">
+          <span
+            ref={titleRef}
+            className="type-body-strong max-w-(--top-title-w) min-w-[0] flex-[0_1_auto] truncate text-center text-text in-data-title-moved:max-w-none in-data-title-moved:flex-1"
+          >
             {title}
           </span>
-          <span className="flex min-w-[0] flex-[1_1_0] items-center justify-end">
-            {waiting ? <WaitingCount>{waitingCount}</WaitingCount> : action}
+          <span className="flex min-w-[0] flex-[1_1_0] items-center justify-end in-data-title-moved:flex-none">
+            {/* As wide as the control, moved or not, so it can be watched. */}
+            <span ref={endRef} className="flex flex-none">
+              {waiting ? <WaitingCount>{waitingCount}</WaitingCount> : action}
+            </span>
           </span>
         </>
       ) : (
