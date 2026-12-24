@@ -714,9 +714,16 @@ impl DeviceCopy {
                 outcome,
             }
         });
-        DeviceSettingsSaved {
-            results: futures::future::join_all(results).await,
+        let results = futures::future::join_all(results).await;
+        // The reply goes to the window that saved. The other windows read a
+        // change that waits only when they are told.
+        if results
+            .iter()
+            .any(|result| result.outcome == DeviceSettingSaveOutcome::Waiting)
+        {
+            self.settings_notice.fire(Vec::new());
         }
+        DeviceSettingsSaved { results }
     }
 
     /// Put one change in the outbox and note it as waiting.
@@ -1800,6 +1807,8 @@ mod tests {
         let waiting = copy.settings().await.unwrap().waiting_changes;
         assert_eq!(waiting.len(), 1);
         assert_eq!(waiting[0].setting_key, "interface_language");
+        // Every window is told that a change waits.
+        assert_eq!(std::mem::take(&mut *told.lock().unwrap()), vec![vec![]]);
         let change = OutboxStore::waiting(&*store)
             .await
             .unwrap()

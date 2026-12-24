@@ -2,6 +2,8 @@
 export * from "./accent-picker/AccentPicker";
 export {
   type AccentColours,
+  accentName,
+  builtInAccents,
   isSamePair,
   readyPairs,
 } from "./accent-picker/accent-picker";

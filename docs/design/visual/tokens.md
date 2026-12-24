@@ -74,7 +74,11 @@ of text on it. The contrast of text on the main colour is at least 4.5 to
 | Moss | `#39733F` | `#86CF94` | `#A9C46C` | `#B9D67D` |
 | Graphite | `#1B1D21` | `#F2F4F7` | `#8A9099` | `#6B717B` |
 
-Text on an accent is white in light and `#0E1014` in dark.
+Text on a built-in accent is white in light and `#0E1014` in dark.
+
+Text and icons on an own accent, a pair or one made on the wheel, are
+white or `#0E1014`: for light and for dark each, whichever has the higher
+contrast on the main colour (decision 2105).
 
 ## Status
 

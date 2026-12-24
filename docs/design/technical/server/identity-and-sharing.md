@@ -64,8 +64,9 @@ devices and assistants.
   member not removed. A client uses it to show a person's name, accent
   and photo or initial.
 - **The accent** is one of the built-in ones or the person's own, a pair
-  of colours. It is set per person, and wins over a device's and the
-  household's. See [settings](settings.md).
+  of colours. It is set per person, and wins over the household's. A
+  device's own accent wins over the signed-in person's (decision 2101).
+  See [settings](settings.md).
 - **A person changes their own page.** An admin may change everything
   on another person's page. An admin alone changes a role.
 - **Name, photo and accent are shown on household devices,** so they
