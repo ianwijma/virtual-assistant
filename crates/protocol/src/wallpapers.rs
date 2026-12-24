@@ -165,6 +165,33 @@ impl Message for WallpaperPictureRemoved {
     const TYPE: &'static str = "wallpapers.picture_removed";
 }
 
+/// Admin to server: put the pictures of a gallery in this order. Refused with
+/// `gallery_changed` when these are not exactly the pictures the gallery has now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WallpaperPicturesReorder {
+    /// The gallery.
+    pub gallery_id: GalleryId,
+    /// Every picture it has, each once, in the order they are to be shown.
+    pub picture_ids: Vec<PictureId>,
+}
+
+impl Message for WallpaperPicturesReorder {
+    const TYPE: &'static str = "wallpapers.pictures_reorder";
+}
+
+/// Server to admin: the gallery has this order. Answers `wallpapers.pictures_reorder`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WallpaperPicturesReordered {
+    /// The gallery.
+    pub gallery_id: GalleryId,
+    /// Every picture it has, in the order they are shown.
+    pub picture_ids: Vec<PictureId>,
+}
+
+impl Message for WallpaperPicturesReordered {
+    const TYPE: &'static str = "wallpapers.pictures_reordered";
+}
+
 /// Admin to server: assign a gallery to a device, or to all household devices.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct WallpaperAssign {
@@ -226,6 +253,8 @@ pub const GALLERY_REMOVED: &str = "gallery.removed";
 pub const GALLERY_PICTURE_ADDED: &str = "gallery.picture_added";
 /// A picture was removed from a gallery.
 pub const GALLERY_PICTURE_REMOVED: &str = "gallery.picture_removed";
+/// The pictures of a gallery were put in another order.
+pub const GALLERY_PICTURES_REORDERED: &str = "gallery.pictures_reordered";
 
 /// The prefix of every gallery event kind. Only the server writes these.
 pub const GALLERY_EVENT_PREFIX: &str = "gallery.";
@@ -239,6 +268,12 @@ pub fn gallery_key(gallery_id: &GalleryId) -> String {
 /// cannot equal a gallery's key, as ids have no colon.
 pub fn gallery_picture_key(picture_id: &PictureId) -> String {
     format!("gallery:picture:{}", picture_id.0)
+}
+
+/// The record key of the order of a gallery's pictures. It is not the gallery's own key, so a
+/// new order does not count as a newer version of its name and interval.
+pub fn gallery_order_key(gallery_id: &GalleryId) -> String {
+    format!("gallery:order:{}", gallery_id.0)
 }
 
 /// Whether a record key belongs to gallery events.
@@ -288,6 +323,15 @@ pub struct GalleryPictureRemovedEvent {
     pub gallery_id: GalleryId,
 }
 
+/// Payload of `gallery.pictures_reordered`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct GalleryPicturesReorderedEvent {
+    /// The gallery.
+    pub gallery_id: GalleryId,
+    /// Every picture it had then, in the order they are shown.
+    pub picture_ids: Vec<PictureId>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -310,6 +354,7 @@ mod tests {
         assert!(is_gallery_key(&gallery_picture_key(&PictureId(
             "p1".into()
         ))));
+        assert!(is_gallery_key(&gallery_order_key(&GalleryId("g1".into()))));
         assert!(!is_gallery_key("list:g1"));
     }
 }
