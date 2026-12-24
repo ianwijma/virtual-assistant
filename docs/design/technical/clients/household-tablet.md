@@ -1,22 +1,32 @@
 # Household tablet
 
-The phone and tablet app set up as a household device: a tablet in a
-room, in kiosk mode. Part of [the clients design](README.md). The look is
+The phone and tablet app set up as a household device: a device in a
+room, in kiosk mode, usually a tablet. Part of [the clients design](README.md). The look is
 in [the visual design of the tablet](../../visual/tablet.md).
 
 Status: draft. Android is in the first release. iOS follows after it.
 
 ## What it is
 
-A reasonably modern tablet, at most about four years old, an iPad or an
-Android tablet on Android 13 or later, set up once and left running. An
-older tablet is not a device the app is built for. Amazon Fire tablets
-are not supported. It is a voice device for everyone in the household,
-with a screen. It is the same app as the [phone app](mobile.md), chosen
-as a household device at set-up. A phone may not be paired as a household
-device: the set-up offers Household only on a tablet. It announces itself
-to the server or uses an admin's invite, and waits for an admin's
-approval. See [pairing](../server/pairing.md).
+A household device is usually a reasonably modern tablet, at most about
+four years old, an iPad or an Android tablet on Android 13 or later, set
+up once and left running. An older tablet is not a device the app is
+built for. Amazon Fire tablets are not supported. It is a voice device
+for everyone in the household, with a screen. It is the same app as the
+[phone app](mobile.md), chosen as a household device at set-up. It
+announces itself to the server or uses an admin's invite, and waits for
+an admin's approval. See [pairing](../server/pairing.md).
+
+A phone and a desktop may be set up as a household device too. The phone
+is built first. The desktop follows in a pull request of its own, and
+until then the set-up does not offer Household on a desktop. A household
+phone shows all that a household tablet shows, wallpaper and glance bars
+included, and what this file says of the tablet holds for it too. Only
+household devices show a wallpaper.
+
+**Texts on a household device name the real device:** "this phone", "this
+tablet" or "this computer". The texts quoted in this file are those of a
+tablet.
 
 - **Android:** the app can keep listening for the wake word with the
   screen off. The voice service is its own piece in Kotlin over the Rust
@@ -26,6 +36,9 @@ approval. See [pairing](../server/pairing.md).
   device owner, set once at set-up (for a test, `adb shell dpm
   set-device-owner`). A tablet whose app is not the device owner falls
   back to screen pinning, which Android asks the person to confirm.
+  Android's own unpin gesture then leaves it too.
+- **A household phone is in kiosk mode as a tablet is:** pinned, and left
+  by a swipe down from the top edge and an admin's emailed code.
 - **Leaving kiosk mode is made easy, in two ways.** On the tablet, a swipe
   down from the top edge shows a small sheet "Leave kiosk mode" with an
   admin's sign-in code in six boxes, as at sign-in, with Leave and Cancel.
@@ -59,6 +72,12 @@ glass shelf runs along the bottom. The bars are in the shelf and the
 figure stands on it. Text is sized to be read from across a room, and the
 device uses the roomy density.
 
+- **A small screen shows the tablet's layout, mended.** On an upright
+  phone the glance bars are stacked under each other in the shelf, with
+  the assistants' dots on a row of their own above them. On a phone on its
+  side the figure stands on the right, clear of the clock. The tablet's
+  layout does not change. See
+  [the visual design](../../visual/tablet.md).
 - **No hint of the wake word is written on it.** A tablet can have several
   assistants, each with its own wake word.
 - **The wallpaper** comes from a gallery that an admin assigns to this
@@ -264,6 +283,10 @@ Mute, Chat, End and the field to type. See
 The tablet has both Reset and Sign out, in a dangerous section of its
 settings. See [settings](../server/settings.md#reset).
 
+A household phone does the same: Reset and Sign out need an admin's
+emailed code, and while home cannot be reached anyone who types the word
+can reset it.
+
 - **While home can be reached,** a quiet row "For an admin" at the end of the
   settings asks for an admin's emailed code, as for leaving kiosk mode:
   a button "Send code" mails it to every admin of the household. Then the
@@ -310,26 +333,9 @@ reconnect, and the server does not ring it again. See
 
 ## Open questions
 
-- Household mode on any device (issue #773): is it for phones only, or for
-  desktops too? The server accepts both. A phone needs small changes. A
-  desktop has no idle screen, no full screen and no way to leave kiosk
-  mode yet.
-- What does a household device with a small screen show: the tablet's
-  layout as it is for now, that layout with its faults at phone size
-  mended, or a phone layout that is designed first?
-- Is a phone set up as a household device in kiosk mode, as a tablet is?
-  Suggested answer: yes, the same way. The app pins itself to the screen
-  (Android asks the person to confirm when the app is not the device
-  owner), and a swipe down from the top edge with an admin's code leaves
-  it.
-- Who may reset or sign out a phone set up as a household device?
-  Suggested answer: an admin with an emailed code, as on a tablet. While
-  home cannot be reached, anyone who types the word can reset it.
-- Does a phone set up as a household device show a wallpaper and glance
-  bars?
-  Suggested answer: yes, all that a household tablet shows. Decision 315
-  stands: only household devices show a wallpaper.
-- What do the texts on a household device call it, where they say "tablet"
-  today, such as "Removes this tablet from the household."?
-  Suggested answer: "this phone" on a phone, "this tablet" on a tablet and
-  "this computer" on a desktop.
+- How does a desktop set up as a household device show the household
+  screen (issue #773, decision 2170): full screen over everything, or in
+  an ordinary window? And how does a person leave it?
+- Does a desktop set up as a household device keep the reset rule of
+  decision 2073 (anyone who types the word can reset it, and it has no
+  Sign out row), now that phones and tablets ask for an admin's code?

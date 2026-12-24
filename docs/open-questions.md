@@ -231,40 +231,15 @@ the owner.
     page, unsaved, also a picture added or removed in that gallery.
     (from the Admin pages: features of milestone 3 run) [wallpapers]
 
-### Household mode on any device
-
-21. Is a phone set up as a household device in kiosk mode, as a tablet is?
-    Suggested answer: yes, the same way. The app pins itself to the screen
-    (Android asks the person to confirm when the app is not the device
-    owner), and a swipe down from the top edge with an admin's code leaves
-    it. (from 1. Now)
-    [household device](design/technical/clients/household-tablet.md)
-22. Who may reset or sign out a phone set up as a household device?
-    Suggested answer: an admin with an emailed code, as on a tablet. While
-    home cannot be reached, anyone who types the word can reset it.
-    (from 1. Now)
-    [household device](design/technical/clients/household-tablet.md)
-23. Does a phone set up as a household device show a wallpaper and glance
-    bars?
-    Suggested answer: yes, all that a household tablet shows. Decision 315
-    stands: only household devices show a wallpaper. (from 1. Now)
-    [household device](design/technical/clients/household-tablet.md)
-24. What do the texts on a household device call it, where they say
-    "tablet" today, such as "Removes this tablet from the household."?
-    Suggested answer: "this phone" on a phone, "this tablet" on a tablet
-    and "this computer" on a desktop. (from 1. Now)
-    [household device](design/technical/clients/household-tablet.md)
-
 ## 1. Now
 
-1. Household mode on any device (issue #773): is it for phones only, or
-   for desktops too? The server accepts both. A phone needs small changes.
-   A desktop has no idle screen, no full screen and no way to leave kiosk
-   mode yet.
+1. How does a desktop set up as a household device show the household
+   screen (issue #773, decision 2170): full screen over everything, or in
+   an ordinary window? And how does a person leave it?
    [household device](design/technical/clients/household-tablet.md)
-2. What does a household device with a small screen show: the tablet's
-   layout as it is for now, that layout with its faults at phone size
-   mended, or a phone layout that is designed first?
+2. Does a desktop set up as a household device keep the reset rule of
+   decision 2073 (anyone who types the word can reset it, and it has no
+   Sign out row), now that phones and tablets ask for an admin's code?
    [household device](design/technical/clients/household-tablet.md)
 
 ## 2. Next

@@ -46,10 +46,9 @@ their voice, which can be skipped. See
    welcome has no language choice: the tablet takes the household's
    language, chosen at the first set-up.
 2. **Finding the home server,** as above.
-3. **Personal or household.** Household is offered only on a tablet. A
-   phone may not be paired as a household device, and the server refuses a
-   household registration from a phone. A desktop is not offered it for
-   now.
+3. **Personal or household.** Household is offered on a tablet and a
+   phone. A desktop may be a household device too, but is not offered it
+   yet.
 4. **Signing in,** with an email address and a code in six boxes, or with
    an invite code.
 5. **The last pane:** the device's name, its room and, except on the

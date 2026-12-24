@@ -1,7 +1,8 @@
 # Household tablet
 
-How the look applies to a tablet in a room, in kiosk mode. Part of
-[the visual design](README.md). What it does is in
+How the look applies to a household device in a room, in kiosk mode,
+usually a tablet. A household phone shows all that a household tablet
+shows. Part of [the visual design](README.md). What it does is in
 [the technical design](../technical/clients/household-tablet.md).
 
 Status: agreed.
@@ -22,6 +23,11 @@ Status: agreed.
   is large at the top left, on the photo. The rest of the photo stays
   clear. This is "Shelf with bars, clock above" on
   [the third tablet idle board](examples/tablet-idle-board-3.html).
+- **A small screen shows the tablet's layout, mended.** On an upright
+  phone the glance bars are stacked under each other in the shelf, with
+  the assistants' dots on a row of their own above them. On a phone on its
+  side the figure stands on the right, clear of the clock. The tablet's
+  layout does not change.
 - **A glance bar is a small, flat rectangle** with one fact worth a
   glance: an alarm, a running timer, an urgent item, a chosen list. It
   is a [card](components.md) in its closed form.

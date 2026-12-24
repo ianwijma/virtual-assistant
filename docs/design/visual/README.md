@@ -16,7 +16,7 @@ One look for every screen the system has:
 |---|---|---|
 | [Desktop client](../technical/clients/desktop.md) | A launcher over the desktop, and a settings window | Speed, keyboard use, long lists |
 | [Phone app](../technical/clients/mobile.md), personal | A person's phone | Touch, notifications, a quick talk to an assistant |
-| [Phone app](../technical/clients/mobile.md), household | A tablet in a room, in kiosk mode | Reading from across a room, anyone using it, guests included |
+| [Phone app](../technical/clients/mobile.md), household | A tablet or a phone in a room, in kiosk mode | Reading from across a room, anyone using it, guests included |
 | [Admin panel](../technical/clients/web-admin.md) | A browser | Many settings, logs and timelines |
 | [Voice page](../technical/clients/web-voice.md), after the first release | A browser | An assistant's character and a chat |
 | [Described screens](../technical/a2ui.md) | Inside every client | Screens that an assistant composes |
