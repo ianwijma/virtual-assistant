@@ -216,6 +216,8 @@ not shipped in the release.
   WebKitGTK, that the generator does not list. A notices file inside the
   AppImage names them. It is made during the build from the packages
   used, with links to their sources.
+- The container image of the server carries such a notices file too, for
+  the system packages of Debian in it.
 - The AppImage carries FFmpeg, so that video and AAC sound play. Some of
   its codecs are covered by patents. The `.deb` does not carry it: it uses
   the system's own.

@@ -134,8 +134,9 @@ pick are in
 ## Packaging
 
 The packages of the first release are published on GitHub's releases
-page, and the container image on GitHub's container registry (`ghcr.io`).
-No app store is used for the first release.
+page, and the container image on GitHub's container registry, as
+`ghcr.io/ianwijma/heem-server`. No app store is used for the first
+release.
 
 | Program | Package |
 |---|---|
