@@ -176,10 +176,15 @@ impl DeviceCopy {
 
     async fn keep_and_wait(&self, file: DeviceFeedbackFile) -> FeedbackOutcome {
         let deadline = Delay::new(self.save_wait);
+        let words = cut_words(&file.words);
+        // The server takes no report without words, so one would wait for ever.
+        if words.is_empty() {
+            return FeedbackOutcome::NotSent;
+        }
         let report = WaitingFeedbackReport {
             device_report_key: file.device_report_key,
             kind: file.kind,
-            words: cut_words(&file.words),
+            words,
             app_version: APP_VERSION.to_owned(),
             device_form: file.device_form,
             written_at: crate::timers::now(),
@@ -234,15 +239,18 @@ impl DeviceCopy {
         outcome
     }
 
-    /// The page no longer listens for this report: its wait ends as `Waiting`,
-    /// and a refusal that comes now keeps the row.
-    pub(super) fn give_up_feedback(&self, device_report_key: &str) {
-        lock(&self.feedback)
-            .waiters
-            .retain(|waiter| waiter.device_report_key != device_report_key);
+    /// The page showed that home refused this report, and has the words.
+    pub(super) fn drop_feedback(&self, device_report_key: &str) {
+        let feedback = lock(&self.feedback);
+        if let Err(error) = self.store.delete_waiting_feedback_report(device_report_key) {
+            eprintln!("heem: could not drop the report: {error}");
+        }
+        drop(feedback);
+        self.sync_state_notice.fire(());
     }
 
-    /// The server's answer to a report the running sender sent.
+    /// The server's answer to a report the running sender sent. A refused one
+    /// stays, marked as sent, so it goes again on the next session only.
     pub(super) fn feedback_answered(&self, envelope: &Envelope) {
         let (key, refused) = if let Some(Ok(filed)) = envelope.decode::<FeedbackFiled>() {
             (filed.device_report_key, None)
@@ -259,22 +267,17 @@ impl DeviceCopy {
         {
             return;
         }
-        // A refused report the page no longer waits for stays for the next
-        // session.
-        if refused.is_some() && !feedback.page_waits(&key) {
-            return;
-        }
-        let deleted = self.store.delete_waiting_feedback_report(&key);
-        if let Err(error) = &deleted {
-            eprintln!("heem: could not drop the report: {error}");
-        } else if let Some(running) = feedback.running.as_mut() {
-            // A new row under this key is sent again.
-            running.sent.remove(&key);
-        }
         let outcome = match refused {
-            None => FeedbackOutcome::Sent,
-            Some(reason) if deleted.is_ok() => FeedbackOutcome::Refused { reason },
-            Some(_) => FeedbackOutcome::Waiting,
+            Some(reason) => FeedbackOutcome::Refused { reason },
+            None => {
+                if let Err(error) = self.store.delete_waiting_feedback_report(&key) {
+                    eprintln!("heem: could not drop the report: {error}");
+                } else if let Some(running) = feedback.running.as_mut() {
+                    // A new row under this key is sent again.
+                    running.sent.remove(&key);
+                }
+                FeedbackOutcome::Sent
+            }
         };
         feedback.answer(&key, &outcome);
         drop(feedback);
@@ -406,16 +409,27 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_refusal_without_a_waiter_keeps_the_row() {
+    async fn a_refusal_keeps_the_row_and_a_drop_deletes_it() {
         let (copy, store, _dir) = copy_with(&["one"]).await;
         let mut sent = sender(&copy, 1, open_gate());
         assert_eq!(sent.recv().await.as_deref(), Some("one"));
+        let (answer, mut answered) = oneshot::channel();
+        lock(&copy.feedback).waiters.push(Waiter {
+            device_report_key: "one".to_owned(),
+            answer,
+        });
         let refused = FeedbackRefused {
             device_report_key: "one".to_owned(),
             reason: "no".to_owned(),
         };
         copy.feedback_answered(&Envelope::reply(MessageId(9), MessageId(1), &refused).unwrap());
+        assert!(matches!(
+            answered.try_recv(),
+            Ok(Some(FeedbackOutcome::Refused { .. }))
+        ));
         assert_eq!(store.waiting_feedback_reports().unwrap().len(), 1);
+        copy.drop_feedback("one");
+        assert!(store.waiting_feedback_reports().unwrap().is_empty());
     }
 
     #[tokio::test]
@@ -450,25 +464,6 @@ mod tests {
         }
         copy.stop_feedback_sender();
         assert_eq!(sent.recv().await, None);
-    }
-
-    #[tokio::test]
-    async fn a_refusal_after_the_page_gave_up_keeps_the_row() {
-        let (copy, store, _dir) = copy_with(&["one"]).await;
-        let mut sent = sender(&copy, 1, open_gate());
-        assert_eq!(sent.recv().await.as_deref(), Some("one"));
-        let (answer, _answered) = oneshot::channel();
-        lock(&copy.feedback).waiters.push(Waiter {
-            device_report_key: "one".to_owned(),
-            answer,
-        });
-        copy.give_up_feedback("one");
-        let refused = FeedbackRefused {
-            device_report_key: "one".to_owned(),
-            reason: "no".to_owned(),
-        };
-        copy.feedback_answered(&Envelope::reply(MessageId(9), MessageId(1), &refused).unwrap());
-        assert_eq!(store.waiting_feedback_reports().unwrap().len(), 1);
     }
 
     #[test]

@@ -66,12 +66,11 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
   const keys = useRef<
     Partial<Record<FeedbackKind, { words: string; key: string }>>
   >({});
-  /** The report key of each kind that is being sent. */
-  const busy = useRef(new Map<FeedbackKind, string>());
+  const busy = useRef(new Set<FeedbackKind>());
   // Goes up on a reset, so a late answer changes nothing.
   const round = useRef(0);
-  // Goes up when the person leaves a page: the sent line is only for the
-  // visit that sent the report.
+  // Goes up when the person leaves a page: the sent line and a refusal are only
+  // for the visit that sent the report.
   const visit = useRef(0);
 
   const change = useCallback((kind: FeedbackKind, draft: ReportDraft) => {
@@ -87,7 +86,7 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
         kept = { words, key: crypto.randomUUID() };
         keys.current[kind] = kept;
       }
-      busy.current.set(kind, kept.key);
+      busy.current.add(kind);
       const started = round.current;
       const sentFrom = visit.current;
       setSent(undefined);
@@ -109,9 +108,21 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
         if (outcome.type === "sent") setSent(kind);
         return true;
       }
-      change(kind, {
-        words,
-        failure: outcome.type === "refused" ? "refused" : "unreachable",
+      if (outcome.type !== "refused") {
+        change(kind, { words, failure: "unreachable" });
+        return false;
+      }
+      // The next Send is a new report, so a late drop cannot touch it.
+      delete keys.current[kind];
+      // A page that was left shows nothing, and the core keeps its report.
+      if (sentFrom !== visit.current) {
+        change(kind, { words });
+        return false;
+      }
+      change(kind, { words, failure: "refused" });
+      // Shown, with the words still here: the kept report goes.
+      bridge.send("device_copy.feedback_drop", {
+        device_report_key: kept.key,
       });
       return false;
     },
@@ -124,29 +135,19 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
     setSent(undefined);
   }, []);
 
-  /**
-   * The page of a report that is being sent is left: nobody listens any more,
-   * so the core keeps it until home has it, also when home refuses it.
-   */
-  const giveUp = useCallback(
-    (kind: FeedbackKind) => {
-      const key = busy.current.get(kind);
-      if (key) {
-        bridge.send("device_copy.feedback_give_up", { device_report_key: key });
-      }
-    },
-    [bridge],
-  );
+  /** The page of a report is gone, however it was left. */
+  const leavePage = useCallback(() => {
+    visit.current += 1;
+  }, []);
 
   /** Forget everything: the person left the settings. */
   const reset = useCallback(() => {
-    for (const kind of busy.current.keys()) giveUp(kind);
     round.current += 1;
     keys.current = {};
     busy.current.clear();
     setDrafts(noDrafts);
     setSent(undefined);
-  }, [giveUp]);
+  }, []);
 
-  return { drafts, sent, change, send, clearSent, reset, giveUp };
+  return { drafts, sent, change, send, clearSent, reset, leavePage };
 }

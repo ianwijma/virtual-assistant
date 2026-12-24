@@ -3,6 +3,7 @@
 import type { Bridge, FeedbackKind, FeedbackOutcome } from "@heem/bridge";
 import { ReducedMotionProvider } from "@heem/ui";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -41,11 +42,15 @@ function Settings({ bridge }: { bridge: Bridge }) {
   );
 }
 
-test("refused keeps the words and their key; new words get a new key", async () => {
+test("the same words keep their key, until home refuses them", async () => {
   const keys: string[] = [];
-  let outcome: FeedbackOutcome = { type: "refused", reason: "no" };
+  const dropped: string[] = [];
+  let outcome: FeedbackOutcome = { type: "not_sent" };
   const bridge = {
-    send: () => 0,
+    send: (_type: string, body: { device_report_key?: string }) => {
+      if (body.device_report_key) dropped.push(body.device_report_key);
+      return 0;
+    },
     on: () => () => {},
     request: async (type: string, body: { device_report_key: string }) => {
       // The rows also read what waits for home.
@@ -79,15 +84,61 @@ test("refused keeps the words and their key; new words get a new key", async () 
   await waitFor(() => expect(keys).toHaveLength(2));
   await refused();
   expect(keys[1]).toBe(keys[0]);
+  expect(dropped).toEqual([]);
+
+  outcome = { type: "refused", reason: "no" };
+  send();
+  await waitFor(() => expect(dropped).toEqual([keys[0]]));
 
   outcome = { type: "sent" };
-  fireEvent.change(words(), { target: { value: "It stops at night" } });
   send();
   await waitFor(() =>
     expect(line.textContent).toBe(
       "Bug report sent. An admin looks at it first.",
     ),
   );
-  expect(keys[2]).not.toBe(keys[0]);
+  // The same words after a refusal are a new report.
+  expect(keys[3]).not.toBe(keys[0]);
   expect(screen.getByRole("status")).toBe(line);
+});
+
+test("a page that was left shows no refusal and sends no drop", async () => {
+  const sent: string[] = [];
+  let answer: (outcome: FeedbackOutcome) => void = () => {};
+  const bridge = {
+    send: (type: string) => {
+      sent.push(type);
+      return 0;
+    },
+    on: () => () => {},
+    request: (type: string) =>
+      type !== "device_copy.feedback_file"
+        ? Promise.resolve({ type: "none", id: 1, body: {} })
+        : new Promise((resolve) => {
+            answer = (outcome) =>
+              resolve({
+                type: "device_copy.feedback_outcome",
+                id: 1,
+                body: { outcome },
+              });
+          }),
+  } as unknown as Bridge;
+  render(<Settings bridge={bridge} />);
+
+  fireEvent.click(screen.getByText("Report a bug"));
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: "It stops" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  fireEvent.click(
+    screen.getByText("Feedback", { selector: "button *, button" }),
+  );
+  await act(async () => answer({ type: "refused", reason: "no" }));
+  fireEvent.click(screen.getByText("Report a bug"));
+
+  expect(screen.queryByRole("alert")).toBeNull();
+  const words = screen.getByRole<HTMLTextAreaElement>("textbox");
+  expect(words.value).toBe("It stops");
+  expect(words.disabled).toBe(false);
+  expect(sent).not.toContain("device_copy.feedback_drop");
 });

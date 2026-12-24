@@ -34,13 +34,13 @@ export function FeedbackSettings({
   open = true,
   active = true,
 }: FeedbackSettingsProps) {
-  const { drafts, sent, change, send, clearSent, reset, giveUp } =
+  const { drafts, sent, change, send, clearSent, reset, leavePage } =
     useFileFeedback(bridge, deviceForm);
-  // However the page is left, its Send is no longer listened for.
+  // Also when the settings close the page themselves, or go away.
   useEffect(() => {
     if (!page) return;
-    return () => giveUp(page);
-  }, [page, giveUp]);
+    return leavePage;
+  }, [page, leavePage]);
   // Read straight from the core, so it also holds in the launcher.
   const { waitingChanges } = useQuietState(bridge);
   const waiting = feedbackRows
