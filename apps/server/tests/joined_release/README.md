@@ -71,13 +71,23 @@ JOINED_TOOLS=<folder> bash apps/server/tests/joined_release/run.sh
 `PART=tablet` runs points 3 and 4 alone. The script builds the APK itself,
 unless `APK=<path>` is given.
 
+## The emulator
+
+| `ANDROID_SERIAL` | What the tablet part uses |
+|---|---|
+| Unset | An emulator of its own, on a free port, from the AVD `heem-joined-release`. Only that one is wiped and stopped |
+| Set | The running emulator it names. It is left running; the app is uninstalled from it |
+
+Other running emulators are not touched. The script never wipes or deletes an
+AVD it did not make.
+
 ## Tools needed
 
 | For | Tools |
 |---|---|
 | Always | bun, curl, setsid |
 | Desktop part | openssl, podman, ffmpeg (with flite), Xvfb, xdotool, xclip, pactl and paplay with a running PulseAudio or PipeWire, dbus-run-session, tauri-driver, WebKitWebDriver (the version of the system's WebKitGTK), openbox |
-| Tablet part | adb, emulator, ffmpeg, od; the Android SDK (`ANDROID_HOME`) and cargo to build the APK; the AVD `heem-phone` when `heem-tablet` is missing |
+| Tablet part | adb, emulator, ffmpeg, od; the Android SDK (`ANDROID_HOME`) and cargo to build the APK; the AVD `heem-phone` when `heem-joined-release` is missing |
 
 The script checks at the start and names what is missing. Speech models are
 taken from `~/.cache/heem-voice-models`, or `HEEM_VOICE_MODELS`.
@@ -93,5 +103,6 @@ between runs.
 | `result.txt` | The table |
 | `point-1-first.png`, `point-1-second.png` | The sent notice and the arrival notice |
 | `point-<n>.png` | The app when point `n` ended |
+| `tablet-failed-<n>.png`, `tablet-failed-<n>-ui.xml` | The tablet when a step failed |
 | `*.log` | The server, the apps and the stand-ins |
 | `model-requests.jsonl` | What the stand-in was asked |

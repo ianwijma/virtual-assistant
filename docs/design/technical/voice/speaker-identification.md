@@ -208,7 +208,9 @@ Members missed in noise:
   device, assistant and time.
 - **A report starts a separate flow.** Every report sends a notice to
   the admins only, as an item in
-  [Notifications](../server/notifications-and-routing.md). The person the
+  [Notifications](../server/notifications-and-routing.md). The notice
+  reads "Voice" with "Wrong voice match reported", and each admin has one
+  of their own. The person the
   voice was matched to is not told. The snippet is the whole utterance
   that was wrongly matched, the wake word and the request, and is
   stored with the report, so that an admin can listen and tell who it
@@ -221,7 +223,8 @@ Members missed in noise:
   voiceprint.
 - **The snippet is kept by default, only with its report.** It is
   stored once, with the report, so removing it removes the only copy.
-  Notifications removes it when the notice of the report is removed. A
+  Notifications removes it as soon as the first admin removes their
+  notice of the report. A
   snippet older than 30 days is left out whenever reports are read, and
   removed whenever reports are read or a new report is recorded. No timer
   runs a clean-up. Only admins can listen to it. An admin can switch the keeping of snippets off for

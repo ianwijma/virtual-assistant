@@ -66,6 +66,9 @@ The clipboard is a feature of the system. A
   desktop cannot tie the hint to the copied text, so a copy syncs there
   unless the hint check fails or marks it as a password. A stricter check
   comes with Linux glue.
+- **A copy that is not marked as a password is a normal copy.** A copy
+  made by a program that does not set the mark, such as xclip, is kept and
+  synced, on X11 too.
 - **Each item records where it was copied and when,** so that a client
   can show its source and time. The desktop records the application the
   copy came from: read from the active window on X11. On Wayland the

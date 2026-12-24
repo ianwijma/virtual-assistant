@@ -63,11 +63,13 @@ approvals and questions from an assistant. How it looks is in
 - **An approval that expired** stays in the settled section, marked
   expired. See [approvals](approvals.md).
 - **A report of a wrong voice match** gives an item to the admins only,
-  that refers to the stored report by its key, unless an admin
-  has switched the keeping of snippets off. The snippet of the wake word
-  is read from the stored report when an admin listens. Removing the
-  item removes the snippet. An admin can
-  forward it to a person as a request to train their voice. See
+  which reads "Voice" with "Wrong voice match reported". Each admin has
+  an item of their own. It refers to the stored report by its key, unless
+  an admin has switched the keeping of snippets off. The snippet of the
+  wake word is read from the stored report when an admin listens. The
+  snippet is removed as soon as the first admin removes their item. An
+  admin can forward the item to a person as a request to train their
+  voice. See
   [speaker identification](../voice/speaker-identification.md).
 
 ### Actions

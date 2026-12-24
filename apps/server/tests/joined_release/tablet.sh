@@ -3,27 +3,36 @@
 # The tablet part of the joined release run, sourced by run.sh:
 #   point 3: a wallpaper assigned to the household tablet shows;
 #   point 4: the idle tablet shows the next alarm on its glance bars.
-# The real debug APK runs in an emulator. A running emulator is used and left
-# running; with none, one of the AVD $AVD is started and stopped again. The app
-# is uninstalled from it first, so it pairs as a new household device. No device
-# owner: Android may ask to pin the app, and the run says "No thanks".
+# The real debug APK runs in an emulator. A running emulator is used only when
+# ANDROID_SERIAL names it, and is left running. Otherwise the script starts one
+# of its own on a free port, from the AVD heem-joined-release, and stops only
+# that one. It wipes that AVD alone, and only when the script made it. The app is
+# uninstalled first, so it pairs as a new household device. No device owner:
+# Android may ask to pin the app, and the run says "No thanks". A failed step
+# leaves a screenshot and the UI dump in the evidence folder.
 #
-# Needs, besides run.sh's: adb, emulator, ffmpeg, od, and cargo and the Android
-# SDK when APK=<path> names no APK (then it is built from this checkout). A
-# missing AVD also needs avdmanager and the AVD heem-phone, whose image it takes.
+# Needs, besides run.sh's: adb, ffmpeg, od, and cargo and the Android SDK when
+# APK=<path> names no APK (then it is built from this checkout). Without
+# ANDROID_SERIAL also emulator; a missing AVD also needs avdmanager and the AVD
+# heem-phone, whose image it takes.
 #
 # run.sh runs tablet_run in an `||` list, where `set -e` does not act: every
 # step that matters checks its own result here.
 
-AVD="${AVD:-heem-tablet}"
+TABLET_AVD="heem-joined-release"
 TABLET_AVD_DEVICE="${TABLET_DEVICE:-10.1in WXGA (Tablet)}"
 TABLET_NAME="joined-tablet"
 TABLET_APK="${APK:-}"
 TABLET_SERIAL=""
 TABLET_ID=""
 TABLET_OWN="" # set when this run started the emulator
+TABLET_PID=""  # the process of that emulator
 TABLET_WHY="" # why the last step failed
+TABLET_IDLE_WHY="" # why the screen did not count as idle
+TABLET_FAILS=0
 TABLET_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+# Written into an AVD this script made.
+TABLET_AVD_MARK="$TABLET_AVD_HOME/$TABLET_AVD.avd/made-by-joined-release"
 
 tadb() { command adb -s "$TABLET_SERIAL" "$@"; }
 
@@ -35,7 +44,7 @@ tablet_running_emulators() {
 # Names what is missing and exits; builds the APK when none is given.
 tablet_check() {
   local tool lacking=()
-  for tool in adb emulator ffmpeg od; do
+  for tool in adb ffmpeg od; do
     command -v "$tool" >/dev/null || lacking+=("$tool")
   done
   if [ -n "$TABLET_APK" ]; then
@@ -44,11 +53,19 @@ tablet_check() {
     command -v cargo >/dev/null || lacking+=("cargo")
     [ -n "${ANDROID_HOME:-}" ] || lacking+=("ANDROID_HOME (the Android SDK, to build the APK)")
   fi
-  if command -v adb >/dev/null && command -v emulator >/dev/null &&
-    [ -z "$(tablet_running_emulators)" ] && ! emulator -list-avds | grep -qx "$AVD"; then
-    command -v avdmanager >/dev/null || lacking+=("avdmanager (to make the AVD $AVD)")
+  if [ -n "${ANDROID_SERIAL:-}" ]; then
+    if command -v adb >/dev/null && ! tablet_running_emulators | grep -qx "$ANDROID_SERIAL"; then
+      lacking+=("a running emulator $ANDROID_SERIAL (ANDROID_SERIAL; unset it to start one)")
+    fi
+  elif ! command -v emulator >/dev/null; then
+    lacking+=("emulator")
+  elif tablet_avd_exists; then
+    [ -f "$TABLET_AVD_MARK" ] ||
+      lacking+=("the name $TABLET_AVD: an AVD this script did not make has it")
+  else
+    command -v avdmanager >/dev/null || lacking+=("avdmanager (to make the AVD $TABLET_AVD)")
     [ -f "$TABLET_AVD_HOME/heem-phone.avd/config.ini" ] ||
-      lacking+=("the AVD heem-phone (its system image makes $AVD)")
+      lacking+=("the AVD heem-phone (its system image makes $TABLET_AVD)")
   fi
   if [ "${#lacking[@]}" -gt 0 ]; then
     printf 'missing: %s\n' "${lacking[@]}" >&2
@@ -63,16 +80,39 @@ tablet_check() {
   fi
 }
 
+tablet_avd_exists() {
+  [ -e "$TABLET_AVD_HOME/$TABLET_AVD.avd" ] || [ -e "$TABLET_AVD_HOME/$TABLET_AVD.ini" ] ||
+    emulator -list-avds | grep -qx "$TABLET_AVD"
+}
+
+# The AVD of the emulator on the chosen serial.
+tablet_avd_name() { tadb emu avd name 2>/dev/null | head -n 1 | tr -d '\r'; }
+
 # Called by run.sh's clean-up: only an emulator this run started is stopped.
 tablet_cleanup() {
-  [ -n "$TABLET_OWN" ] || return 0
-  tadb emu kill >/dev/null 2>&1
+  [ -n "$TABLET_OWN" ] && kill -0 "$TABLET_PID" 2>/dev/null || return 0
+  [ "$(tablet_avd_name)" = "$TABLET_AVD" ] && tadb emu kill >/dev/null 2>&1
   return 0
 }
 
+# Records why a step failed, with a screenshot and the UI dump of that moment.
 tablet_why() {
   TABLET_WHY="$*"
-  echo "tablet: $*" >&2
+  if [ -n "$TABLET_SERIAL" ]; then
+    local name kept=()
+    TABLET_FAILS=$((TABLET_FAILS + 1))
+    name="tablet-failed-$TABLET_FAILS"
+    if tablet_shot "$name"; then kept+=("$name.png"); else rm -f "$EVIDENCE/$name.png"; fi
+    if tablet_dump && cp "$RUN/tablet-ui.xml" "$EVIDENCE/$name-ui.xml"; then
+      kept+=("$name-ui.xml")
+    fi
+    if [ "${#kept[@]}" -gt 0 ]; then
+      TABLET_WHY+=" (saved: ${kept[*]})"
+    else
+      TABLET_WHY+=" (no screenshot or UI dump could be taken)"
+    fi
+  fi
+  echo "tablet: $TABLET_WHY" >&2
   return 1
 }
 
@@ -104,7 +144,7 @@ tablet_bounds() {
 }
 
 # The centre ("x y") of the last visible node whose text or content-desc starts
-# with <text> (no characters a pattern reads).
+# with <text> (no characters a pattern reads). A second argument goes to grep.
 tablet_centre() {
   local line left top right bottom found=""
   while IFS= read -r line; do
@@ -112,7 +152,7 @@ tablet_centre() {
     [ -n "$bottom" ] || continue
     if [ "$left" -eq "$right" ] || [ "$top" -eq "$bottom" ]; then continue; fi
     found="$(((left + right) / 2)) $(((top + bottom) / 2))"
-  done < <(grep -E " (text|content-desc)=\"$1[^\"]*\"" "$RUN/tablet-ui.xml")
+  done < <(grep -E ${2:+"$2"} " (text|content-desc)=\"$1[^\"]*\"" "$RUN/tablet-ui.xml")
   printf '%s' "$found"
 }
 
@@ -157,48 +197,91 @@ tablet_enter() { # text
 }
 
 # The idle screen is up: its touch layer is there and no area is. Android's
-# question whether to pin the app is answered on the way.
+# question whether to pin the app is answered when it shows; it may not.
 tablet_idle() {
+  local x y
   tadb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
-  tablet_dump || return 1
-  if [ -n "$(tablet_centre "No thanks")" ]; then
-    tablet_tap "No thanks" 1
+  tablet_dump || { TABLET_IDLE_WHY="the UI could not be dumped"; return 1; }
+  read -r x y <<<"$(tablet_centre "No thanks" -i)"
+  if [ -n "$y" ]; then
+    tadb shell input tap "$x" "$y"
+    TABLET_IDLE_WHY="Android's pin dialog did not close on 'No thanks'"
     return 1
   fi
-  grep -qE ' (text|content-desc)="Show the areas"' "$RUN/tablet-ui.xml" &&
-    ! grep -qE ' (text|content-desc)="Overview' "$RUN/tablet-ui.xml"
+  if ! grep -qiE ' (text|content-desc)="[^"]*Show the areas' "$RUN/tablet-ui.xml"; then
+    TABLET_IDLE_WHY="no 'Show the areas' in the UI dump"
+    return 1
+  fi
+  if grep -qE ' (text|content-desc)="Overview' "$RUN/tablet-ui.xml"; then
+    TABLET_IDLE_WHY="an area is open, not the idle screen"
+    return 1
+  fi
+  TABLET_IDLE_WHY=""
 }
 
 # ---- The emulator, the app and the pairing
 
 tablet_booted() { [ "$(tadb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
 
-tablet_emulator() {
-  local running port image
-  running="$(tablet_running_emulators)"
-  if [ -n "$running" ]; then
-    TABLET_SERIAL="${ANDROID_SERIAL:-$(head -n 1 <<<"$running")}"
-    say "using the running emulator $TABLET_SERIAL"
-  else
-    if ! emulator -list-avds | grep -qx "$AVD"; then
-      say "making the AVD $AVD"
-      image="$(sed -n 's/^image.sysdir.1=//p' "$TABLET_AVD_HOME/heem-phone.avd/config.ini" |
-        sed 's#/$##; s#/#;#g')"
-      echo no | avdmanager create avd -n "$AVD" -k "$image" -d "$TABLET_AVD_DEVICE" --force ||
-        { tablet_why "the AVD $AVD could not be made"; return 1; }
-      printf 'hw.audioInput=yes\nhw.ramSize=3G\nhw.keyboard=yes\n' >>"$TABLET_AVD_HOME/$AVD.avd/config.ini"
+# Booted, or the emulator this run started has ended.
+tablet_boot_over() {
+  { [ -n "$TABLET_OWN" ] && ! kill -0 "$TABLET_PID" 2>/dev/null; } || tablet_booted
+}
+
+# An even port that nothing listens on and adb does not know.
+tablet_free_port() {
+  local port known
+  known="$(tablet_running_emulators)"
+  for port in $(seq 5554 2 5584); do
+    if port_free "$port" && port_free "$((port + 1))" && ! grep -qx "emulator-$port" <<<"$known"; then
+      echo "$port"
+      return 0
     fi
-    for port in $(seq 5554 2 5584); do
-      if port_free "$port" && port_free "$((port + 1))"; then break; fi
-    done
-    TABLET_SERIAL="emulator-$port"
-    TABLET_OWN=1
-    say "booting the emulator $AVD as $TABLET_SERIAL"
-    start emulator emulator -avd "$AVD" -port "$port" -no-window -no-snapshot -wipe-data \
-      -no-boot-anim -gpu swiftshader_indirect
+  done
+  return 1
+}
+
+tablet_start_own() {
+  local port image
+  if ! tablet_avd_exists; then
+    say "making the AVD $TABLET_AVD"
+    image="$(sed -n 's/^image.sysdir.1=//p' "$TABLET_AVD_HOME/heem-phone.avd/config.ini" |
+      sed 's#/$##; s#/#;#g')"
+    echo no | avdmanager create avd -n "$TABLET_AVD" -k "$image" -d "$TABLET_AVD_DEVICE" &&
+      : >"$TABLET_AVD_MARK" ||
+      { tablet_why "the AVD $TABLET_AVD could not be made"; return 1; }
+    printf 'hw.audioInput=yes\nhw.ramSize=3G\nhw.keyboard=yes\n' >>"$TABLET_AVD_HOME/$TABLET_AVD.avd/config.ini"
   fi
-  wait_for 900 "the emulator to boot" tablet_booted ||
-    { tablet_why "the emulator $TABLET_SERIAL did not boot"; return 1; }
+  # Asked again: -wipe-data must only ever meet an AVD of this script.
+  [ -f "$TABLET_AVD_MARK" ] ||
+    { tablet_why "the AVD $TABLET_AVD was not made by this script"; return 1; }
+  port="$(tablet_free_port)" || { tablet_why "no free emulator port"; return 1; }
+  say "booting the emulator $TABLET_AVD as emulator-$port"
+  start emulator emulator -avd "$TABLET_AVD" -port "$port" -no-window -no-snapshot -wipe-data \
+    -no-boot-anim -gpu swiftshader_indirect
+  TABLET_PID="${PIDS[-1]}"
+  TABLET_SERIAL="emulator-$port"
+  TABLET_OWN=1
+}
+
+tablet_emulator() {
+  if [ -n "${ANDROID_SERIAL:-}" ]; then
+    TABLET_SERIAL="$ANDROID_SERIAL"
+    say "using the running emulator $TABLET_SERIAL (ANDROID_SERIAL)"
+  else
+    tablet_start_own || return 1
+  fi
+  wait_for 900 "the emulator to boot" tablet_boot_over
+  # An emulator of our own that ended, or another AVD on its port: not ours, so
+  # nothing more is sent to that serial.
+  if [ -n "$TABLET_OWN" ] &&
+    { ! kill -0 "$TABLET_PID" 2>/dev/null || { tablet_booted && [ "$(tablet_avd_name)" != "$TABLET_AVD" ]; }; }; then
+    local serial="$TABLET_SERIAL"
+    TABLET_SERIAL="" TABLET_OWN=""
+    tablet_why "the emulator $TABLET_AVD did not start as $serial (emulator.log)"
+    return 1
+  fi
+  tablet_booted || { tablet_why "the emulator $TABLET_SERIAL did not boot"; return 1; }
   if [ -n "$TABLET_OWN" ]; then
     tadb shell settings put global hide_error_dialogs 1
     tadb shell svc power stayon true
@@ -218,7 +301,7 @@ tablet_emulator() {
   short="${size%x*}"
   [ "${size#*x}" -ge "$short" ] || short="${size#*x}"
   [ $((short * 160 / density)) -ge 600 ] ||
-    tablet_why "$TABLET_SERIAL is not a tablet ($size at $density dpi): stop it, or start $AVD"
+    tablet_why "$TABLET_SERIAL is not a tablet ($size at $density dpi)"
 }
 
 tablet_mails() { find "$RUN/mail" -name 'mail-*' | wc -l; }
@@ -289,7 +372,7 @@ tablet_pair() {
     { tablet_why "the tablet did not become an approved household device (tablet-approve.log)"; return 1; }
   echo "paired and approved: $TABLET_ID"
   wait_for 150 "the idle screen" tablet_idle ||
-    tablet_why "the approved tablet did not show its idle screen"
+    tablet_why "step 'idle screen after pairing' failed: $TABLET_IDLE_WHY"
 }
 
 # Night hours hours away, so the run does not meet a dark idle screen, which
@@ -328,7 +411,7 @@ tablet_is_sun() { # "red green blue"
 tablet_wallpaper() {
   local before after="" end
   wait_for 60 "the idle screen" tablet_idle ||
-    { tablet_why "the tablet is not on its idle screen"; return 1; }
+    { tablet_why "step 'idle screen before the wallpaper' failed: $TABLET_IDLE_WHY"; return 1; }
   sleep 15
   tablet_shot point-3-before || { tablet_why "no screenshot before"; return 1; }
   before="$(tablet_sun_pixel "$EVIDENCE/point-3-before.png")"
@@ -350,7 +433,7 @@ tablet_wallpaper() {
       return 0
     fi
   done
-  tablet_why "no sun after 120 s: rgb $before before, ${after:-not read} after"
+  tablet_why "no sun after 120 s: rgb $before before, ${after:-not read} after${TABLET_IDLE_WHY:+; $TABLET_IDLE_WHY}"
 }
 
 # ---- Point 4: the alarm on the glance bars
@@ -393,7 +476,7 @@ tablet_alarm() {
   fi
   tablet_shot point-4
   cp "$RUN/tablet-ui.xml" "$EVIDENCE/point-4-ui.xml"
-  tablet_why "the idle screen did not show 'Joined alarm' at $at (point-4.png, point-4-ui.xml)"
+  tablet_why "the idle screen did not show 'Joined alarm' at $at (point-4.png, point-4-ui.xml)${TABLET_IDLE_WHY:+; $TABLET_IDLE_WHY}"
 }
 
 tablet_run() {
@@ -407,7 +490,6 @@ tablet_run() {
     failed=1
     point_result 3 FAIL "$TABLET_WHY"
     point_result 4 FAIL "$TABLET_WHY"
-    [ -z "$TABLET_SERIAL" ] || tablet_shot tablet-stopped
   fi
   if [ -n "$TABLET_SERIAL" ]; then
     tadb logcat -d >"$EVIDENCE/logcat-tablet.txt" 2>&1
