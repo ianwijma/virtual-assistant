@@ -77,7 +77,7 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
     setDrafts((before) => ({ ...before, [kind]: draft }));
   }, []);
 
-  /** True when the report left: its page closes. */
+  /** True when the report left and the page that sent it still shows. */
   const send = useCallback(
     async (kind: FeedbackKind, words: string): Promise<boolean> => {
       if (busy.current.has(kind) || !words.trim()) return false;
@@ -96,11 +96,16 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
       busy.current.delete(kind);
       if (outcome.type === "sent" || outcome.type === "waiting") {
         delete keys.current[kind];
-        change(kind, { words: "" });
+        // The accepted words go; words changed since stay.
+        setDrafts((before) =>
+          before[kind].words === words
+            ? { ...before, [kind]: { words: "" } }
+            : before,
+        );
+        // A form opened again is left alone, and gets no line.
+        if (sentFrom !== visit.current) return false;
         // A report that waits shows no line; its row says so.
-        if (outcome.type === "sent" && sentFrom === visit.current) {
-          setSent(kind);
-        }
+        if (outcome.type === "sent") setSent(kind);
         return true;
       }
       change(kind, {
