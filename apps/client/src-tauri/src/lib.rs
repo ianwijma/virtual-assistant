@@ -75,6 +75,8 @@ use std::error::Error;
 use std::path::Path;
 #[cfg(any(desktop, target_os = "android"))]
 use std::sync::OnceLock;
+#[cfg(desktop)]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 #[cfg(debug_assertions)]
@@ -90,7 +92,13 @@ use heem_core::ports::PortError;
 use heem_core::ports::network::{Connection, Network};
 #[cfg(desktop)]
 use heem_core::ports::sound::{SoundIn, SoundOut};
+#[cfg(desktop)]
+use heem_core::ports::storage::LastPageStore;
 use heem_core::sync::SyncClient;
+#[cfg(desktop)]
+use heem_protocol::Message;
+#[cfg(desktop)]
+use heem_protocol::people::HouseholdPeople;
 use heem_protocol::session::Capabilities;
 #[cfg(desktop)]
 use heem_protocol::session::CharacterView;
@@ -219,6 +227,10 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let sounds_slot: Arc<OnceLock<Arc<sounds::Sounds>>> = Arc::default();
     #[cfg(desktop)]
     let taps = feed_sounds(taps, sounds_slot.clone());
+    #[cfg(desktop)]
+    let kind_at_start: Arc<OnceLock<(Arc<DeviceStore>, bool)>> = Arc::default();
+    #[cfg(desktop)]
+    let taps = feed_desktop_kind(taps, app.handle().clone(), kind_at_start.clone());
     #[cfg(target_os = "android")]
     let kiosk_store: Arc<OnceLock<Arc<DeviceStore>>> = Arc::default();
     #[cfg(target_os = "android")]
@@ -253,6 +265,11 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     // copy up to date, which the Timers area reads.
     #[cfg(target_os = "android")]
     timers::start(app.handle(), store.clone(), timers_notice.clone(), false)?;
+    // Whether this run starts as a household computer.
+    #[cfg(desktop)]
+    let household = signed_in_as_household(&store);
+    #[cfg(desktop)]
+    let _ = kind_at_start.set((store.clone(), household));
     #[cfg(desktop)]
     {
         timers::start(app.handle(), store.clone(), timers_notice.clone(), true)?;
@@ -262,11 +279,15 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         microphone.set(store.chosen_microphone().ok().flatten());
         app.manage(microphone.clone());
         // The installed applications are indexed before the first open.
-        applications::refresh_at_start(store.clone());
+        if !household {
+            applications::refresh_at_start(store.clone());
+        }
         // The server's commands to this device act on the app's windows.
         windows::attach(app.handle());
         // What is copied is kept in the history while a person is signed in.
-        clipboard_watch::start(store.clone(), copy.connection());
+        if !household {
+            clipboard_watch::start(store.clone(), copy.connection());
+        }
         app.manage(media_relay::MediaRelay::new(copy.connection()));
     }
     // Kotlin reads this device's alert settings from the same store.
@@ -328,7 +349,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         // kept in the app's state.
         // The enrolment screens record takes from the same microphone.
         app.manage(listening.enrolment());
-        listening::start_in_app(app.handle(), store.clone(), listening)?;
+        listening::start_in_app(app.handle(), store.clone(), listening, household)?;
         // The pages also get each report of how much speech was heard, as a
         // `voice.played`, to time the figure's tags by what the person hears.
         let handle = app.handle().clone();
@@ -537,11 +558,11 @@ fn signed_in_as_household(store: &DeviceStore) -> bool {
         && store.signed_in_household().unwrap_or(false)
 }
 
-/// An Android household device is a tablet or a phone (decision 2180). It shows
-/// the idle screen, and the server sends glance bars only to a device that
-/// announces one. A personal device must not announce it, as the model is told
-/// what the device can do.
-#[cfg(target_os = "android")]
+/// A household device is a tablet, a phone or a computer (decision 2180). It
+/// shows the idle screen, and the server sends glance bars only to a device
+/// that announces one. A personal device must not announce it, as the model is
+/// told what the device can do. A household computer does not let an assistant
+/// act on windows or open the personal settings.
 fn with_idle_screen_if_household(
     mut capabilities: Capabilities,
     store: &DeviceStore,
@@ -549,13 +570,70 @@ fn with_idle_screen_if_household(
     if signed_in_as_household(store) {
         capabilities.always_on = true;
         capabilities.idle_screen = true;
+        capabilities.window_control = false;
+        capabilities.open_settings = false;
     }
     capabilities
 }
 
-#[cfg(not(target_os = "android"))]
-fn with_idle_screen_if_household(capabilities: Capabilities, _store: &DeviceStore) -> Capabilities {
-    capabilities
+/// Acts on what the server says this desktop is. `at_start` holds the store and
+/// whether the run started as a household computer.
+///
+/// A run that started otherwise and becomes a household computer restarts the
+/// app once, so that it starts without the personal desktop parts. The store it
+/// asks is the one the next start reads too, so that start is a household one
+/// and cannot restart again. One that is a person's gets the GNOME extension.
+///
+/// A household computer that was removed stops listening at once.
+#[cfg(desktop)]
+fn feed_desktop_kind(
+    mut taps: VoiceTaps,
+    app: tauri::AppHandle,
+    at_start: Arc<OnceLock<(Arc<DeviceStore>, bool)>>,
+) -> VoiceTaps {
+    let text = taps.text.take();
+    let restarted = AtomicBool::new(false);
+    taps.text = Some(Box::new(move |message, stored| {
+        if let Some(text) = &text {
+            text(message, stored);
+        }
+        // The copy has kept who this device is by now.
+        if !message.contains(HouseholdPeople::TYPE) && !message.contains("session.welcome") {
+            return;
+        }
+        let Some((store, started_as_household)) = at_start.get() else {
+            return;
+        };
+        let household = signed_in_as_household(store);
+        if *started_as_household {
+            if let Some(control) = app.try_state::<listening::ListeningControl>() {
+                control.set_household(household);
+            }
+        } else if household {
+            if restarted.swap(true, Ordering::Relaxed) {
+                return;
+            }
+            // The next start opens on the main screens. The page says so itself
+            // when the set-up ends, but the restart may come before that.
+            let main = LastPageStore::keep(&**store, "main".to_owned());
+            if let Err(error) = futures::executor::block_on(main) {
+                eprintln!("heem: could not keep the last page: {error}");
+            }
+            app.request_restart();
+        } else {
+            #[cfg(target_os = "linux")]
+            install_extension_for_person(store);
+        }
+    }));
+    taps
+}
+
+/// The GNOME extension is only for a desktop that is known to be a person's.
+#[cfg(target_os = "linux")]
+fn install_extension_for_person(store: &DeviceStore) {
+    if store.signed_in_person().ok().flatten().is_some() {
+        linux::gnome_extension::install_for_person();
+    }
 }
 
 /// The voice's taps, which also tell the own sounds (once they exist) about
@@ -842,8 +920,8 @@ pub fn run() {
     // The enrolment recorder ends when the page that started it goes away.
     let builder = tauri::Builder::default()
         .manage(enrolment::EnrolmentOwner::default())
-        // The one place that says where a household tablet can be.
-        .manage(reset::ServerRemoval::new(cfg!(target_os = "android")))
+        // What the server answers to this device's removal, for a reset.
+        .manage(reset::ServerRemoval::default())
         .on_page_load(|webview, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
                 enrolment::page_gone(webview.app_handle(), webview.label());
@@ -899,21 +977,40 @@ pub fn run() {
                     .attach(control.inner().clone());
             }
             heem_bridge::tauri::attach(app.handle(), bridge);
+            // A household computer has none of a personal desktop's parts: no
+            // launcher, tray or captured notifications.
             #[cfg(desktop)]
-            launcher::register_launcher_key(app.handle());
-            // On Wayland the launcher key goes through the portal; the tray and
-            // the notification service are the Linux glue's.
-            #[cfg(target_os = "linux")]
-            {
-                linux::launcher_shortcut::start(app.handle());
-                linux::tray::build_tray(app.handle());
-                linux::notifications::start();
-                linux::gnome_extension::install_at_start();
+            let household = app
+                .try_state::<Arc<DeviceStore>>()
+                .is_some_and(|store| signed_in_as_household(&store));
+            #[cfg(desktop)]
+            if !household {
+                launcher::register_launcher_key(app.handle());
+                // On Wayland the launcher key goes through the portal; the tray
+                // and the notification service are the Linux glue's.
+                #[cfg(target_os = "linux")]
+                {
+                    linux::launcher_shortcut::start(app.handle());
+                    linux::tray::build_tray(app.handle());
+                    linux::notifications::start();
+                    if let Some(store) = app.try_state::<Arc<DeviceStore>>() {
+                        install_extension_for_person(&store);
+                    }
+                }
             }
             build_main_window(app, &page)?;
+            #[cfg(target_os = "linux")]
+            if household {
+                linux::gnome_extension::remove_for_household();
+                if let Some(window) = app.get_webview_window("main") {
+                    linux::keep_awake::start(&window);
+                }
+            }
             // The launcher's own window, hidden, so its page listens from the start.
             #[cfg(desktop)]
-            launcher::create_launcher_window(app)?;
+            if !household {
+                launcher::create_launcher_window(app)?;
+            }
             Ok(())
         });
     // Finding servers is the desktop's own; Android uses the system's API.

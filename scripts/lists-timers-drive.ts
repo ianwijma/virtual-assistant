@@ -564,6 +564,8 @@ async function pairApp() {
   if (link) await wd("POST", session(`/element/${link}/click`), {});
   await typeInto("Server address", `localhost:${HTTPS_PORT}`);
   await click("Continue");
+  await waitText("Whose device is this?");
+  await click("Continue");
   const before = mailCount();
   await typeInto("Email", EMAIL);
   await click("Continue");

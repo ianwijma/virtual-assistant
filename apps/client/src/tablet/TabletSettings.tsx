@@ -256,26 +256,31 @@ export function TabletSettings({
         title="Settings"
         sentence={`How this ${deviceWords[deviceForm()]} looks and sounds.`}
       />
-      <SettingsField label="Volume">
-        <Slider
-          aria-label="Volume"
-          value={comfort.volume}
-          onValueChange={(next) => {
-            setComfort({ ...comfort, volume: next });
-            saveSoon("volume", next);
-          }}
-        />
-      </SettingsField>
-      <SettingsField label="Brightness">
-        <Slider
-          aria-label="Brightness"
-          value={comfort.brightness}
-          onValueChange={(next) => {
-            setComfort({ ...comfort, brightness: next });
-            saveSoon("brightness", next);
-          }}
-        />
-      </SettingsField>
+      {/* They do not reach a computer's own volume and brightness (decision 2190). */}
+      {deviceForm() === "desktop" ? null : (
+        <>
+          <SettingsField label="Volume">
+            <Slider
+              aria-label="Volume"
+              value={comfort.volume}
+              onValueChange={(next) => {
+                setComfort({ ...comfort, volume: next });
+                saveSoon("volume", next);
+              }}
+            />
+          </SettingsField>
+          <SettingsField label="Brightness">
+            <Slider
+              aria-label="Brightness"
+              value={comfort.brightness}
+              onValueChange={(next) => {
+                setComfort({ ...comfort, brightness: next });
+                saveSoon("brightness", next);
+              }}
+            />
+          </SettingsField>
+        </>
+      )}
       <SettingsField label="Chat text size">
         <Segmented
           aria-label="Chat text size"

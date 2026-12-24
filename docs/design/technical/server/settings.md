@@ -120,7 +120,7 @@ stored, at which scope and what it starts as.
 | Setting | Scope | Starts as | Notes |
 |---|---|---|---|
 | Accent | Household, device, person | Tide, for a new household | One of the seven built in, or an own accent: a pair of colours, each stored as a light and a dark colour. The household, a device and a person can each have an own accent (decision 2102). A warning for a colour that is hard to read does not stop it. See [colour](../../visual/colour.md) |
-| Light and dark | Device | Personal device: follow the device. Household tablet or phone: the light in the room, or the time of day where it cannot measure light | Follow the device, always light, always dark, by the time of day, or by the light in the room |
+| Light and dark | Device | Personal device: follow the device. Household device: the light in the room, or the time of day where it cannot measure light | Follow the device, always light, always dark, by the time of day, or by the light in the room |
 | How dark a tablet gets, and its hours | Device | | Holds which of the two night screens is used and the hours. See [household tablet](../clients/household-tablet.md) |
 | Density | Device | Compact on the desktop and the admin panel, roomy on a phone and a tablet | Changed on the device or in the admin panel. On a household tablet it is changed in the admin panel only, as it is not a comfort setting |
 | Glass level | Device | Clear | Clear, thicker or solid. See [glass](../../visual/glass.md) |
@@ -392,15 +392,12 @@ Resetting an app or a device is in its settings, in the dangerous
 section, on every client including the voice page. It clears what the
 device holds and returns it to its first-run screen. On a household
 device it is for an admin, except while home cannot be reached: then
-anyone at the device can reset it after typing the word. A desktop set up
-as a household device, which the set-up does not offer yet, is an
-exception too: anyone who types the word can reset it, and it has no Sign
-out row. A reset asks the server to remove
-the device, and a device that is reset is set up again as new. If home
-cannot be reached, or the server answers with an error, the device is
-cleared all the same, and the record stays until an admin removes it. The
-server refuses such a desktop's own removal, so the record of a household
-desktop always stays until an admin removes it.
+anyone at the device can reset it after typing the word. A household
+computer follows the same rule, and its Sign out keeps this computer's own
+choices, as below. A reset asks the server to remove the device, and a
+device that is reset is set up again as new. If home cannot be reached, or
+the server answers with an error, the device is cleared all the same, and
+the record stays until an admin removes it.
 
 **Reset and Sign out on a personal desktop and the phone.** Both remove
 the device at the server and clear everything of the person and the
@@ -419,9 +416,10 @@ is that Reset works without home.
 **When home has not answered a Sign out within 10 seconds** and the person
 presses Keep, the row closes and the sign-out goes on. The closed row says
 "Home has not answered yet. This app signs out when it does." A household
-tablet's Reset that home has not answered says "Home has not answered yet.
-This tablet resets when it does." When home wants an admin's code again,
-the tablet says "An admin has to confirm again. Nothing was cleared."
+device's Reset that home has not answered says "Home has not answered yet.
+This tablet resets when it does.", naming the real device ("this phone",
+"this computer"). When home wants an admin's code again, it says "An admin
+has to confirm again. Nothing was cleared."
 
 **The note of an unfinished reset** is a small file, `pending_reset.json`,
 next to `server.json`, not a database table.
@@ -434,8 +432,7 @@ stored data is damaged, the page also has a button "Reset this app",
 which clears everything, including the three choices.
 
 **Place and words on personal desktops and phones.** A last group,
-"Dangerous actions", comes after About and holds both rows. A household
-desktop has Reset only:
+"Dangerous actions", comes after About and holds both rows:
 
 | Row | Under it | Opened | Word |
 |---|---|---|---|

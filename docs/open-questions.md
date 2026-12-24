@@ -246,16 +246,17 @@ the owner.
     test key, as decision 1322 says.
     (from the Signed packages run) [mobile]
 
-## 1. Now
+### Household mode on any device
 
-1. How does a desktop set up as a household device show the household
-   screen (issue #773, decision 2180): full screen over everything, or in
-   an ordinary window? And how does a person leave it?
-   [household device](design/technical/clients/household-tablet.md)
-2. Does a desktop set up as a household device keep the reset rule of
-   decision 2073 (anyone who types the word can reset it, and it has no
-   Sign out row), now that phones and tablets ask for an admin's code?
-   [household device](design/technical/clients/household-tablet.md)
+23. Esc takes a household desktop out of full screen (decision 2188). How
+    does it get back?
+    Reading: F11 switches full screen on and off, and the app is full
+    screen again each time it starts. Esc closes an open sheet or menu
+    first, and leaves full screen only when nothing is open.
+    (from decision 2188)
+    [household device](design/technical/clients/household-tablet.md)
+
+## 1. Now
 
 ## 2. Next
 

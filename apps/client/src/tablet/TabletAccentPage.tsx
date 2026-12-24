@@ -203,6 +203,10 @@ export function TabletAccentPage({
           <DraftAccentPage
             key={discards}
             device={deviceForm()}
+            // A household computer is called that (decision 2185).
+            previewTitle={
+              deviceForm() === "desktop" ? "This computer" : undefined
+            }
             followed={accent}
             value={settings.draft.accent ?? savedAccentOf(settings.saved)}
             changed={"accent" in settings.draft}

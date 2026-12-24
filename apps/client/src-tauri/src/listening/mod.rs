@@ -158,7 +158,27 @@ impl ListeningControl {
     /// lock check says the computer is unlocked.
     pub fn start(store: Arc<DeviceStore>, switch: ListeningSwitch) -> Result<Self, PortError> {
         let setting = store::read_listening_setting(&store)?;
-        Ok(Self {
+        Ok(Self::with_setting(store, switch, setting))
+    }
+
+    /// A household computer listens always while it is unlocked, as a household
+    /// tablet does, and has no push-to-talk keys. The stored setting plays no
+    /// part.
+    fn start_household(store: Arc<DeviceStore>, switch: ListeningSwitch) -> Self {
+        let setting = ListeningSetting {
+            always_listening_on: true,
+            push_to_talk_keys: Vec::new(),
+            system_keys: BTreeMap::new(),
+        };
+        Self::with_setting(store, switch, setting)
+    }
+
+    fn with_setting(
+        store: Arc<DeviceStore>,
+        switch: ListeningSwitch,
+        setting: ListeningSetting,
+    ) -> Self {
+        Self {
             store,
             switch,
             state: Arc::new(Mutex::new(ListeningState {
@@ -180,7 +200,7 @@ impl ListeningControl {
                 notifier: None,
                 notified: None,
             })),
-        })
+        }
     }
 
     fn state(&self) -> MutexGuard<'_, ListeningState> {
@@ -207,6 +227,18 @@ impl ListeningControl {
         let mut state = self.state();
         state.notifier = Some(notifier);
         self.notify(&mut state);
+    }
+
+    /// Whether a household computer still is one: once it was removed, it does
+    /// not listen, and the microphone closes at once. Nothing is kept.
+    pub fn set_household(&self, household: bool) {
+        let mut state = self.state();
+        state.always_listening_on = household;
+        if !household {
+            state.toggled_open = false;
+            state.pending_toggle = false;
+        }
+        self.apply(&mut state, PushToTalkChange::Released);
     }
 
     fn set_key_choice(&self, key_choice: KeyChoice) {
@@ -471,13 +503,18 @@ impl MicrophoneToggles {
 /// Start listening control in the app: the lock check, the stored push-to-talk
 /// keys (a key that cannot be registered is logged and reported in the
 /// status), the desktop file on Linux, and the control kept in the app's state
-/// so the commands reach it.
+/// so the commands reach it. A `household` computer takes no keys.
 pub fn start_in_app(
     app: &AppHandle,
     store: Arc<DeviceStore>,
     switch: ListeningSwitch,
+    household: bool,
 ) -> Result<ListeningControl, Box<dyn Error>> {
-    let control = ListeningControl::start(store, switch).map_err(|e| e.to_string())?;
+    let control = if household {
+        ListeningControl::start_household(store, switch)
+    } else {
+        ListeningControl::start(store, switch).map_err(|e| e.to_string())?
+    };
     let emitter = app.clone();
     control.set_notifier(Arc::new(move |status| {
         if let Err(error) = emitter.emit(STATUS_EVENT, status) {
@@ -494,6 +531,10 @@ pub fn start_in_app(
     app.manage(shortcut::PushToTalkKeys::choose());
     let keys = app.state::<shortcut::PushToTalkKeys>();
     control.set_key_choice(keys.key_choice());
-    keys.start(app, &control);
+    // Not on a household computer: taking no keys would still write the
+    // stored ones.
+    if !household {
+        keys.start(app, &control);
+    }
     Ok(control)
 }

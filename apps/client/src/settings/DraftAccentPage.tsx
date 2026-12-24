@@ -9,7 +9,9 @@ export function DraftAccentPage({
   value,
   changed,
   onChange,
+  previewTitle,
 }: {
+  previewTitle?: string;
   device: DeviceAccentPageProps["device"];
   followed: FollowedAccent;
   value: SettingValue;
@@ -19,6 +21,7 @@ export function DraftAccentPage({
   return (
     <DeviceAccentPage
       device={device}
+      previewTitle={previewTitle}
       accent={
         value === followHousehold
           ? undefined

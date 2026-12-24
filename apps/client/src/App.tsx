@@ -45,7 +45,6 @@ import {
 } from "./settings";
 import { deviceForm } from "./setup/device-form";
 import { SetupScreen } from "./setup/SetupScreen";
-import { isHouseholdDevice } from "./tablet/isHouseholdDevice";
 import { TabletRoot } from "./tablet/TabletRoot";
 
 type Screen = "setup" | "main" | "settings";
@@ -182,7 +181,8 @@ export function App(props: { walk?: boolean }) {
   }
 
   const openSettings = () => {
-    if (screen === "settings") return;
+    // A household device's settings are the household ones (TabletRoot).
+    if (kiosk || screen === "settings") return;
     before.current.push(screen);
     setScreen("settings");
   };
@@ -311,12 +311,13 @@ export function App(props: { walk?: boolean }) {
   const form = deviceForm();
   const awaitingIdentity =
     screen !== "setup" && form !== "desktop" && !identityKnown;
-  // A household phone does all that a household tablet does (decision 2182).
+  // Every household device does all that a household tablet does (decision
+  // 2182).
   const kiosk =
     screen !== "setup" &&
     identityKnown &&
     !unauthenticated &&
-    isHouseholdDevice(form, household);
+    household === true;
   // The household tablet keeps a person's accent for a conversation only
   // (TabletRoot), so the page's root leaves it out there.
   const { householdAccent, accentWhenFollowing } = useShownAccent(

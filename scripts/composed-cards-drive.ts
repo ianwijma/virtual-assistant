@@ -38,6 +38,7 @@ import {
   sleep,
   typeInto,
   waitFor,
+  waitText,
   withDevice,
   writeClauses,
 } from "./composed-cards-drive-tools";
@@ -60,6 +61,8 @@ async function signIn() {
   const link = await first(clickableXpath("Type the address"));
   if (link) await clickHandle(link);
   await typeInto("Server address", `localhost:${HTTPS_PORT}`);
+  await click("Continue");
+  await waitText("Whose device is this?");
   await click("Continue");
   const before = mails().length;
   await typeInto("Email", EMAIL);

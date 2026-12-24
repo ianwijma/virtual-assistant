@@ -13,6 +13,10 @@ person and is an extension of the rest of the household's system. It has
 our own look, not that of the desktop it runs on. See
 [the visual design of the desktop](../../visual/desktop.md).
 
+A desktop may also be set up as a household device, which has none of what
+this file says of the launcher. See
+[household device](household-tablet.md#what-it-is).
+
 ## Accounts
 
 A computer can hold more than one account. A person switches between them
@@ -362,8 +366,9 @@ screen that holds the pointer. On Wayland each is different:
   app unpacks the fitting build into the person's extensions folder,
   enables it, and asks the person to log out once, which Wayland needs.
   The extension and the app talk over D-Bus. On GNOME the app installs
-  and enables the extension at start when it is missing or older than the
-  app's own build. The settings page shows a short notice asking the
+  and enables the extension when it is missing or older than the app's own
+  build: at start, or when the set-up ends, and only on a personal desktop.
+  An app that starts as a household device disables and removes it. The settings page shows a short notice asking the
   person to log out once; the notice is work for the settings page's
   thread (decision 1797).
 - **Until the extension is there,** GNOME shows the system's own

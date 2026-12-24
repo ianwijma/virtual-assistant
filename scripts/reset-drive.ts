@@ -588,12 +588,13 @@ const sendToCore = (type: string, id: number, body: unknown) =>
 
 /**
  * Register a desktop as a household device from the first-run screen. The
- * set-up does not offer this on every build, so the driver sends what the
- * set-up sends, and the app's own core connects, registers and keeps the grant.
- * The admin approves, and the app is started again on the same data.
+ * driver sends what the set-up sends, and the app's own core connects,
+ * registers and keeps the grant. The admin approves, the app restarts as a
+ * household computer, and it is started again under the driver.
  */
 async function registerHousehold(name: string) {
   await element(clickable("Get started"));
+  const before = await appPid();
   // Ids far above the page's own, so no answer matches a request of the page.
   await sendToCore("session.connect", 4_000_000_001, {
     address: `localhost:${HTTPS_PORT}`,
@@ -605,7 +606,13 @@ async function registerHousehold(name: string) {
     kind: "household",
     form: "desktop",
     name,
-    capabilities,
+    capabilities: {
+      ...(capabilities as object),
+      always_on: true,
+      idle_screen: true,
+      window_control: false,
+      open_settings: false,
+    },
   });
   await approve(name);
   await waitFor(
@@ -624,12 +631,23 @@ async function registerHousehold(name: string) {
       rows[0].revoked_at === null,
     `not a household desktop: ${JSON.stringify(rows)}`,
   );
-  // As the set-up does once it opens the main screens: the core keeps the page
-  // with the sign-in, and a start opens on it.
-  await sendToCore("session.page_location", 4_000_000_003, {
-    location: "main",
-  });
+  await restartedFrom(before);
   await openApp();
+  // A touch on the idle screen opens the areas.
+  await sleep(3000);
+  await wd("POST", session("/actions"), {
+    actions: [
+      {
+        type: "pointer",
+        id: "mouse",
+        actions: [
+          { type: "pointerMove", duration: 0, x: 500, y: 400 },
+          { type: "pointerDown", button: 0 },
+          { type: "pointerUp", button: 0 },
+        ],
+      },
+    ],
+  });
 }
 
 /** Sign a person's own device in through the set-up's panes. */
@@ -910,22 +928,26 @@ async function main() {
     await openApp();
     await setUp("household", "reset-household");
     const old = credential();
-    await openDanger();
-    await element(clickable("Reset this app"));
+    await click("Settings");
+    await element(clickable("For an admin"));
     check(
-      (await first(clickable("Sign out"))) === null &&
-        !(await bodyText()).includes("Sign out"),
-      "the section offers Sign out",
+      !(await bodyText()).includes("Reset this app"),
+      "Reset shows without a code while home is reached",
     );
-    await screenshot("05-household-section");
     plantSentinels();
+    await stopServer();
+    await element(clickable("Reset this app"), 40);
+    check((await bodyText()).includes("Needs home"), "Sign out is not greyed");
+    await screenshot("05-household-section");
     const restarted = await pressAndRestart(
       await arm("Reset this app", "Reset"),
     );
     const seen = await showsFirstRun("05-restarted");
     const notes = checkCleared(old);
+    await startServer();
+    await sleep(15_000);
     check(revokedAt("reset-household") === null, "the row is revoked");
-    return `no Sign out in the section; reset: ${restarted}, cleared; ${notes}; ${seen}, row not revoked`;
+    return `no Reset without a code while home is reached; out of reach Reset shows and Sign out is greyed; reset: ${restarted}, cleared; ${notes}; ${seen}, row not revoked`;
   });
 
   // 7 before 6: the sign out that follows proves the device is still signed in.

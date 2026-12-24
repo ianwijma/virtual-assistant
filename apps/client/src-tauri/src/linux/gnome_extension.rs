@@ -10,6 +10,7 @@
 //! to be confirmed by the owner.
 
 use std::path::{Path, PathBuf};
+use std::sync::Once;
 
 use include_dir::{Dir, include_dir};
 
@@ -86,17 +87,58 @@ pub fn install_extension() -> Result<ExtensionInstall, String> {
 }
 
 /// On GNOME, installs and enables the extension when it is missing or older
-/// than the one built into this client. Runs on its own thread, logs one line
-/// with the result, and never fails the app. For the setup of the app to call.
-pub fn install_at_start() {
+/// than the one built into this client. For a desktop that is known to be a
+/// person's: at the start, or when the set-up ends. Only the first call of a
+/// run does something.
+pub fn install_for_person() {
+    static ASKED: Once = Once::new();
+    ASKED.call_once(|| in_background(install_if_outdated));
+}
+
+/// On GNOME, disables and removes the extension: a household computer does not
+/// take the notifications over, so GNOME has to keep them.
+pub fn remove_for_household() {
+    in_background(remove_extension);
+}
+
+/// Runs on its own thread, logs the one line of the result, and never fails the
+/// app. Does nothing outside GNOME.
+fn in_background(work: fn() -> String) {
     if !is_gnome_session() {
         return;
     }
     let spawned = std::thread::Builder::new()
-        .name("gnome-extension-install".into())
-        .spawn(|| eprintln!("heem: {}", install_if_outdated()));
+        .name("gnome-extension".into())
+        .spawn(move || eprintln!("heem: {}", work()));
     if let Err(error) = spawned {
         eprintln!("heem: the GNOME extension check could not start: {error}");
+    }
+}
+
+/// Takes only our own extension out of the enabled list and the person's
+/// extensions folder. Gives the one log line.
+fn remove_extension() -> String {
+    let folder = match extensions_folder() {
+        Ok(folder) => folder.join(EXTENSION_UUID),
+        Err(error) => return format!("GNOME extension: could not remove it: {error}"),
+    };
+    let listed = shell_list(ENABLED).is_some_and(|list| is_listed(&list));
+    if !folder.exists() && !listed {
+        return "GNOME extension: not installed, as a household computer needs none".into();
+    }
+    // A running shell lets go of it at once. It may not know the extension yet;
+    // the setting is then written directly.
+    let _ = command("gnome-extensions")
+        .args(["disable", EXTENSION_UUID])
+        .status();
+    if !take_out_of(ENABLED) {
+        eprintln!("heem: GNOME extension: could not take it out of the enabled list");
+    }
+    match std::fs::remove_dir_all(&folder) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            format!("GNOME extension: could not remove it: {error}")
+        }
+        _ => "GNOME extension: removed, as a household computer needs none".into(),
     }
 }
 
@@ -108,7 +150,7 @@ fn is_gnome_session() -> bool {
     })
 }
 
-/// The one log line of `install_at_start`.
+/// The one log line of `install_for_person`.
 fn install_if_outdated() -> String {
     let Some(major) = shell_major_version() else {
         return "GNOME extension: GNOME Shell was not found, nothing installed".into();
@@ -235,21 +277,68 @@ fn enable_extension() -> bool {
     enabled_by_command || enable_in_settings()
 }
 
+/// The disabled list wins over the enabled one, and `gnome-extensions disable`
+/// puts the extension there, so it is taken out too.
 fn enable_in_settings() -> bool {
-    let Ok(output) = command("gsettings")
-        .args(["get", "org.gnome.shell", "enabled-extensions"])
+    let enabled = shell_list(ENABLED)
+        .and_then(|list| with_extension_enabled(&list))
+        .is_some_and(|list| set_shell_list(ENABLED, &list));
+    enabled && take_out_of(DISABLED)
+}
+
+/// The settings of GNOME Shell with the extensions that are on, and those that
+/// are off whatever the first says. An older GNOME may lack the second.
+const ENABLED: &str = "enabled-extensions";
+const DISABLED: &str = "disabled-extensions";
+
+/// The text of one of the two settings. None when there is no such setting.
+fn shell_list(setting: &str) -> Option<String> {
+    let output = command("gsettings")
+        .args(["get", "org.gnome.shell", setting])
         .output()
-    else {
-        return false;
-    };
-    let current = String::from_utf8_lossy(&output.stdout);
-    let Some(updated) = with_extension_enabled(current.trim()) else {
-        return false;
-    };
+        .ok()
+        .filter(|output| output.status.success())?;
+    Some(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+fn set_shell_list(setting: &str, list: &str) -> bool {
     command("gsettings")
-        .args(["set", "org.gnome.shell", "enabled-extensions", &updated])
+        .args(["set", "org.gnome.shell", setting, list])
         .status()
         .is_ok_and(|status| status.success())
+}
+
+/// Takes our UUID out of one of the two settings, which is only written when it
+/// is in there. False when that failed.
+fn take_out_of(setting: &str) -> bool {
+    match shell_list(setting) {
+        Some(list) if is_listed(&list) => {
+            without_extension(&list).is_some_and(|list| set_shell_list(setting, &list))
+        }
+        _ => true,
+    }
+}
+
+fn is_listed(list: &str) -> bool {
+    list.contains(&format!("'{EXTENSION_UUID}'"))
+}
+
+/// The text of such a list without our UUID, the others as they were. None when
+/// the text is not a list.
+fn without_extension(current: &str) -> Option<String> {
+    let list = current.strip_prefix("@as ").unwrap_or(current);
+    let inner = list.strip_prefix('[')?.strip_suffix(']')?;
+    let ours = format!("'{EXTENSION_UUID}'");
+    let others: Vec<&str> = inner
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty() && *name != ours)
+        .collect();
+    Some(if others.is_empty() {
+        "@as []".to_owned()
+    } else {
+        format!("[{}]", others.join(", "))
+    })
 }
 
 /// Takes the text of the `enabled-extensions` setting, such as `['a@b']` or
@@ -258,7 +347,7 @@ fn enable_in_settings() -> bool {
 fn with_extension_enabled(current: &str) -> Option<String> {
     let list = current.strip_prefix("@as ").unwrap_or(current);
     let inner = list.strip_prefix('[')?.strip_suffix(']')?.trim();
-    if inner.contains(&format!("'{EXTENSION_UUID}'")) {
+    if is_listed(inner) {
         return Some(list.to_string());
     }
     if inner.is_empty() {
@@ -337,6 +426,14 @@ mod tests {
         let second = install_if_outdated();
         println!("{second}");
         assert!(second.contains("already installed"), "{second}");
+
+        // Personal, household, personal: it is on again.
+        let removed = remove_extension();
+        assert!(removed.contains("removed"), "{removed}");
+        let third = install_if_outdated();
+        assert!(third.contains("installed version"), "{third}");
+        let on = |setting| shell_list(setting).is_some_and(|list| is_listed(&list));
+        assert!(on(ENABLED) && !on(DISABLED));
     }
 
     #[test]
@@ -354,6 +451,19 @@ mod tests {
             Some("['shell@app.heem.client']")
         );
         assert_eq!(with_extension_enabled("nonsense"), None);
+    }
+
+    #[test]
+    fn only_our_extension_is_taken_out_of_a_list() {
+        for (before, after) in [
+            ("['a@b', 'shell@app.heem.client', 'c@d']", "['a@b', 'c@d']"),
+            ("['shell@app.heem.client']", "@as []"),
+            ("['a@b']", "['a@b']"),
+            ("@as []", "@as []"),
+        ] {
+            assert_eq!(without_extension(before).as_deref(), Some(after));
+        }
+        assert_eq!(without_extension("nonsense"), None);
     }
 
     #[test]

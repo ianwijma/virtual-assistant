@@ -2544,16 +2544,9 @@ impl Session {
                 && let Decision::Deny { reason } =
                     self.decide("devices", Risk::Change, owner).await?
             {
-                // A tablet can ask an admin to confirm, so it is told that. A
-                // household desktop has no way to, and is denied like anyone.
-                // A device with no known form is asked too: a denial would clear it without a code.
-                let may_confirm = match &own {
-                    Some(own) => {
-                        self.state.identity.device_form(own)?.as_deref() != Some("desktop")
-                    }
-                    None => false,
-                };
-                if may_confirm {
+                // A household device can ask an admin to confirm, so it is told
+                // that. A denial would clear it without a code.
+                if own.is_some() {
                     self.reply(re, &AdminConfirmationNeeded {});
                 } else {
                     self.deny(re, &reason);

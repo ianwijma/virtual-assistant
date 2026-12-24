@@ -67,14 +67,11 @@ export function SetupScreen(props: {
   onGranted: (granted: Granted) => void;
 }) {
   const { bridge, walk, onGranted } = props;
-  // A tablet and a phone are asked whose they are. A desktop may be a household
-  // device too, but is not offered it yet (decision 2180).
+  // Every device is asked whose it is (decision 2180).
   const form = deviceForm();
-  const offersKind = form !== "desktop";
-  // Welcome, server, sign-in and device, the kind where it is asked, and the
-  // voice step.
-  const steps = offersKind ? 6 : 5;
-  const signInStep = offersKind ? 3 : 2;
+  // Welcome, server, kind, sign-in, device and the voice step.
+  const steps = 6;
+  const signInStep = 3;
   const [pane, setPane] = useState<Pane>("welcome");
   const [language, setLanguage] = useState("en");
   const [serverAddress, setServerAddress] = useState("");
@@ -180,7 +177,7 @@ export function SetupScreen(props: {
               ? { server_key_fingerprint: serverFingerprint }
               : {}),
           });
-          setPane(offersKind ? "kind" : "signin");
+          setPane("kind");
         }}
       />
     );
@@ -207,7 +204,7 @@ export function SetupScreen(props: {
         walk={walk}
         email={email}
         onEmailChange={setEmail}
-        onBack={() => setPane(offersKind ? "kind" : "server")}
+        onBack={() => setPane("kind")}
         onSignedIn={() => setPane("device")}
       />
     );
@@ -402,7 +399,7 @@ function ServerPane(props: {
   );
 }
 
-/** Pane three, on a tablet or a phone: a personal or a household device. */
+/** Pane three: a personal or a household device. */
 function KindPane(props: {
   steps: number;
   walk: boolean;
