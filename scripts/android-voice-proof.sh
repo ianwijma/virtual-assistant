@@ -140,7 +140,13 @@ wait_for() { # seconds, description, shell condition (evaluated every second)
   return 1
 }
 
-if (exec 3<>"/dev/tcp/127.0.0.1/$STUB_PORT") 2>/dev/null; then
+# The feedback scenario asks the AI nothing, so it runs without the stub when an
+# Ollama of the machine holds the address.
+NO_STUB=""
+if [ "$SCENARIO" = phone-feedback ] && ! port_free "$STUB_PORT"; then
+  NO_STUB=1
+  echo "127.0.0.1:$STUB_PORT is taken: the feedback scenario runs without the stub Ollama"
+elif (exec 3<>"/dev/tcp/127.0.0.1/$STUB_PORT") 2>/dev/null; then
   echo "127.0.0.1:$STUB_PORT is taken (an Ollama of your own?). The server talks to Ollama" >&2
   echo "at that address, so the stub needs it. Stop that one, or run this script in a" >&2
   echo "network namespace of its own (for example: unshare -rn)." >&2
@@ -193,7 +199,7 @@ say "first-run set-up over the connection (mail, admin, assistant, speech, wake 
 ADMIN_FILE="$OUT/admin.json"
 PROOF_ADMIN_FILE="$ADMIN_FILE" bun scripts/proof-setup.ts "$HTTPS_PORT" "$MAIL_PORT" "$OUT/mail" "$EMAIL"
 
-if [ "$SCENARIO" = phone-screens ] || [ "$SCENARIO" = vibration ] || [ "$SCENARIO" = phone-feedback ]; then
+if [ -z "$NO_STUB" ] && { [ "$SCENARIO" = phone-screens ] || [ "$SCENARIO" = vibration ] || [ "$SCENARIO" = phone-feedback ]; }; then
   # The stub starts after set-up: the first typed turn makes the AI call
   # notifications.send to the admin's person, which the phone belongs to.
   ADMIN_PERSON="$(bun -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).person)' "$ADMIN_FILE")"
@@ -214,7 +220,9 @@ else
   SERIAL="emulator-$EMULATOR_PORT"
   say "booting the emulator $AVD as $SERIAL"
   # shellcheck disable=SC2086 # EMULATOR_ARGS is a list of flags
-  start emulator emulator -avd "$AVD" -port "$EMULATOR_PORT" -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -grpc "$GRPC_PORT" ${EMULATOR_ARGS:-}
+  # EMU_CORES pins the emulator to those cores (it draws in software and takes
+  # every core it gets); EMU_GPU picks its renderer.
+  start emulator ${EMU_CORES:+taskset -c "$EMU_CORES"} emulator -avd "$AVD" -port "$EMULATOR_PORT" -no-window -no-snapshot -no-boot-anim -gpu "${EMU_GPU:-swiftshader_indirect}" -grpc "$GRPC_PORT" ${EMULATOR_ARGS:-}
   command adb start-server >/dev/null
 fi
 wait_for "${BOOT_TIMEOUT:-900}" "the emulator to boot" '[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]'
