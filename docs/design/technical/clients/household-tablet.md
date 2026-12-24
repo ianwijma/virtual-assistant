@@ -73,6 +73,12 @@ tablet.
   device, the app restarts once, so that none of these run.
 - **A household computer listens for the wake word all the time while the
   computer is unlocked,** as a tablet does.
+- **While the household screen is full screen, the computer does not blank
+  or lock the screen by itself.** Heem asks the desktop for that over D-Bus:
+  `org.freedesktop.ScreenSaver` first, then the Inhibit portal. It lets go
+  when the screen leaves full screen or the app ends. A lock that a person
+  starts by hand still works. On a desktop that offers neither, Heem logs it
+  once and goes on.
 - **How the app knows** (decision 2187): in the app's own local database
   `signed_in_person.person_id` may be empty, which means that the server
   said this is a household device. A device without a row is not taken for
@@ -268,7 +274,9 @@ Mute, Chat, End and the field to type. See
   [approvals](../server/approvals.md).
 - **Comfort settings can be changed by anyone at the tablet,** without
   signing in: volume, brightness, the size of the chat's text, and how
-  dark it gets. They are saved for the device.
+  dark it gets. They are saved for the device. On a household computer,
+  volume and brightness control the computer's own. Until that is built,
+  both rows are hidden there.
 - **Everything else is for an admin,** and is changed in the admin panel
   only, except the lists on the glance bars, which a recognised
   household member may also change, by voice or in the tablet's
@@ -354,11 +362,4 @@ reconnect, and the server does not ring it again. See
 
 ## Open questions
 
-- Volume and Brightness in the settings of a household device do nothing
-  on a computer. Are they shown there?
-  Suggested answer: no, they are hidden on a computer, which has its own
-  controls for both.
-- The computer's own screen lock covers the household screen, and Heem
-  stops listening while it is locked. Does Heem do something about it?
-  Suggested answer: no. The person switches the lock off in the computer's
-  own settings, and the design says so.
+None at the moment.

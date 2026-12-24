@@ -255,17 +255,6 @@ the owner.
     first, and leaves full screen only when nothing is open.
     (from decision 2188)
     [household device](design/technical/clients/household-tablet.md)
-24. Volume and Brightness in the settings of a household device do nothing
-    on a computer. Are they shown there?
-    Suggested answer: no, they are hidden on a computer, which has its own
-    controls for both. (from the household desktop run)
-    [household device](design/technical/clients/household-tablet.md)
-25. The computer's own screen lock covers the household screen, and Heem
-    stops listening while it is locked. Does Heem do something about it?
-    Suggested answer: no. The person switches the lock off in the
-    computer's own settings, and the design says so. (from the household
-    desktop run)
-    [household device](design/technical/clients/household-tablet.md)
 
 ## 1. Now
 

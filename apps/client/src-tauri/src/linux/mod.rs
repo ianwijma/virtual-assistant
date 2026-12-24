@@ -3,6 +3,7 @@
 
 pub mod blur;
 pub mod gnome_extension;
+pub mod keep_awake;
 pub mod launcher_shortcut;
 pub mod notifications;
 pub mod tray;

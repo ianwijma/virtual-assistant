@@ -973,6 +973,10 @@ pub fn run() {
                 }
             }
             build_main_window(app, &page)?;
+            #[cfg(target_os = "linux")]
+            if household && let Some(window) = app.get_webview_window("main") {
+                linux::keep_awake::start(&window);
+            }
             // The launcher's own window, hidden, so its page listens from the start.
             #[cfg(desktop)]
             if !household {
