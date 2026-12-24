@@ -1,5 +1,6 @@
 import type {
   Bridge,
+  ClipboardRetention,
   CopyRemoval,
   DatabaseCopies,
   DevicesListed,
@@ -7,53 +8,47 @@ import type {
   ListedDevice,
   ReportPreviewed,
   ReportsListed,
+  WallpaperGalleries as ServerGalleries,
   HouseholdLists as ServerLists,
   HouseholdTimers as ServerTimers,
   SettingsValues,
   SettingsWritten,
-  UpdateRefused,
+  WallpaperGallerySaved,
+  WallpaperPictureAdded,
   Weekday,
 } from "@heem/bridge";
 import { CONNECTION_LOST, unlessLost } from "../../models/modelStates";
 import { listPeopleOnServer } from "../../setup/firstRun";
 import { refusalLine } from "../member/memberCalls";
-import type {
-  BackupCopies,
-  FeaturesInterface,
-  FeedbackReport,
-  FeedbackReports,
-  HouseholdList,
-  HouseholdTimer,
-  PersonRouting,
-  RoutingHow,
-  RoutingPerson,
-  RoutingRule,
-  RoutingTarget,
+import { keptCredential } from "../people/api";
+import { ask } from "./ask";
+import {
+  type BackupCopies,
+  type ClipboardHistory,
+  type FeaturesInterface,
+  type FeedbackReport,
+  type FeedbackReports,
+  type HouseholdList,
+  type HouseholdTimer,
+  isNewKey,
+  type PersonRouting,
+  type RoutingHow,
+  type RoutingPerson,
+  type RoutingRule,
+  type RoutingTarget,
+  type WallpaperGalleries,
+  type WallpaperGallery,
 } from "./features";
+import { createMailboxes } from "./serverMailboxes";
 import { PartialSaveError } from "./useDraft";
+import {
+  hasOtherPictures,
+  isReordered,
+  withPicturesNow,
+} from "./wallpaperEdits";
 
-// The real-server features interface for routing, feedback, backups, timers and
-// lists. Wallpapers, email and clipboard load empty and cannot be saved.
-
-/** The answer's body, or a rejection with one line when it is another reply. */
-async function ask(
-  bridge: Bridge,
-  type: Parameters<Bridge["request"]>[0],
-  body: Parameters<Bridge["request"]>[1],
-  expected: string,
-): Promise<unknown> {
-  const answer: Envelope = await bridge.request(type, body);
-  if (answer.type !== expected) {
-    if (answer.type === "update.refused") {
-      const { reason } = answer.body as UpdateRefused;
-      throw new Error(`The server refused this: ${reason}.`);
-    }
-    throw new Error(
-      refusalLine(answer) ?? "The server did not answer as expected.",
-    );
-  }
-  return answer.body;
-}
+// The real-server features interface for routing, feedback, wallpapers, backups,
+// timers, lists and the clipboard. Email is in `serverMailboxes.ts`.
 
 // Routing.
 
@@ -678,6 +673,523 @@ function createHousehold(bridge: Bridge) {
   };
 }
 
+// Wallpapers.
+
+/** Stands for "all household devices" where a device's key would be. */
+const HOUSEHOLD = "";
+
+const isAssigned = (gallery: WallpaperGallery, target: string) =>
+  target === HOUSEHOLD
+    ? gallery.allHouseholdDevices
+    : gallery.deviceKeys.includes(target);
+
+const galleryAt = (wallpapers: WallpaperGalleries, target: string) =>
+  wallpapers.galleries.find((one) => isAssigned(one, target))?.galleryKey;
+
+/** One request of a save: what it stores, in words, and the sending of it. */
+type SaveStep = { what: string; run: () => Promise<void> };
+
+/** "the gallery Trips, a new picture in Trips (3)". */
+function stepWords(steps: SaveStep[]): string {
+  const counts = new Map<string, number>();
+  for (const { what } of steps) counts.set(what, (counts.get(what) ?? 0) + 1);
+  return [...counts]
+    .map(([what, count]) => (count === 1 ? what : `${what} (${count})`))
+    .join(", ");
+}
+
+const UPLOAD_REFUSALS: Record<number, string> = {
+  400: "the file is empty",
+  401: "sign in again",
+  403: "you may not add to this gallery",
+  404: "the gallery is gone",
+  413: "it is over 20 MB",
+  415: "only JPEG, PNG and WebP photos can be added",
+};
+
+/** A removal; what another session removed already is removed all the same. */
+async function remove(
+  bridge: Bridge,
+  ...removal:
+    | ["wallpapers.gallery_remove", { gallery_id: string }]
+    | ["wallpapers.picture_remove", { picture_id: string }]
+): Promise<void> {
+  const [type, body] = removal;
+  const answer: Envelope = await bridge.request(type, body as never);
+  const expected =
+    type === "wallpapers.gallery_remove"
+      ? "wallpapers.gallery_removed"
+      : "wallpapers.picture_removed";
+  if (
+    answer.type === expected ||
+    (answer.type === "admin.refused" &&
+      (answer.body as { reason: string }).reason === "not_found")
+  ) {
+    return;
+  }
+  throw new Error(
+    refusalLine(answer) ?? "The server did not answer as expected.",
+  );
+}
+
+const changedLine = (name: string) =>
+  `Someone else changed the gallery ${name}. This is how it is now.`;
+const removedLine = (name: string) =>
+  `Someone else removed the gallery ${name}.`;
+
+/** The server has other pictures in the gallery than the new order names. */
+class GalleryChangedError extends Error {
+  readonly galleryKey: string;
+  constructor(galleryKey: string) {
+    super("The gallery changed in the meantime.");
+    this.galleryKey = galleryKey;
+  }
+}
+
+/** Puts all the pictures of a gallery in this order. */
+async function reorder(
+  bridge: Bridge,
+  galleryKey: string,
+  pictureKeys: string[],
+): Promise<void> {
+  const answer: Envelope = await bridge.request("wallpapers.pictures_reorder", {
+    gallery_id: galleryKey,
+    picture_ids: pictureKeys,
+  });
+  if (answer.type === "wallpapers.pictures_reordered") return;
+  if (
+    answer.type === "admin.refused" &&
+    (answer.body as { reason: string }).reason === "gallery_changed"
+  ) {
+    throw new GalleryChangedError(galleryKey);
+  }
+  throw new Error(
+    refusalLine(answer) ?? "The server did not answer as expected.",
+  );
+}
+
+/**
+ * How long an upload may stand still before it counts as failed. There is no
+ * limit on the whole of it: a large photo over a slow line is fine.
+ */
+const UPLOAD_STALL_MS = 60_000;
+
+function createWallpapers(bridge: Bridge) {
+  // Settles when the save that runs is done, whichever page started it.
+  let running: Promise<unknown> = Promise.resolve();
+  // The server's key of each gallery and picture stored from here, by the key
+  // the page made. A draft that still has the old key is not stored twice.
+  const storedKeys = new Map<string, string>();
+  // Files just uploaded, so they are not downloaded again to be shown.
+  const uploaded = new Map<string, File>();
+  const paths = new Map<string, string>();
+
+  const authorization = (): Record<string, string> => {
+    const credential = keptCredential();
+    return credential ? { Authorization: `Bearer ${credential}` } : {};
+  };
+
+  async function read(): Promise<WallpaperGalleries> {
+    const body = (await ask(
+      bridge,
+      "wallpapers.galleries_read",
+      {},
+      "wallpapers.galleries",
+    )) as ServerGalleries;
+    return {
+      householdDevices: body.household_devices.map((device) => ({
+        deviceKey: device.device_id,
+        deviceName: device.device_name,
+      })),
+      galleries: body.galleries.map((gallery) => ({
+        galleryKey: gallery.gallery_id,
+        name: gallery.gallery_name,
+        pictures: gallery.pictures.map((picture) => {
+          paths.set(picture.picture_id, picture.picture_path);
+          return { pictureKey: picture.picture_id };
+        }),
+        deviceKeys: gallery.assigned_device_ids,
+        allHouseholdDevices: gallery.assigned_to_all_household_devices,
+        changeEveryMinutes: gallery.change_every_minutes,
+        membersMayAdd: gallery.members_may_add,
+      })),
+    };
+  }
+
+  /** Waits for a save that still runs: no page opens on a half-done gallery. */
+  async function load(): Promise<WallpaperGalleries> {
+    await running;
+    return read();
+  }
+
+  /** An XMLHttpRequest: `fetch` does not tell how far an upload is. */
+  function post(
+    path: string,
+    file: File,
+    onSent: (percent: number) => void,
+  ): Promise<XMLHttpRequest> {
+    return new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      let stall: ReturnType<typeof setTimeout> | undefined;
+      const unreachable = () => {
+        clearTimeout(stall);
+        reject(new Error("The server could not be reached."));
+      };
+      const moved = () => {
+        clearTimeout(stall);
+        stall = setTimeout(() => {
+          unreachable();
+          request.abort();
+        }, UPLOAD_STALL_MS);
+      };
+      request.open("POST", path);
+      const headers = { ...authorization(), "Content-Type": file.type };
+      for (const [name, value] of Object.entries(headers)) {
+        request.setRequestHeader(name, value);
+      }
+      request.upload.onprogress = ({ lengthComputable, loaded, total }) => {
+        moved();
+        if (lengthComputable) onSent(Math.round((loaded / total) * 100));
+      };
+      request.onload = () => {
+        clearTimeout(stall);
+        resolve(request);
+      };
+      request.onerror = unreachable;
+      request.onabort = unreachable;
+      moved();
+      request.send(file);
+    });
+  }
+
+  async function upload(
+    galleryKey: string,
+    file: File,
+    onSent: (percent: number) => void,
+  ): Promise<string> {
+    const response = await post(
+      `/wallpapers/galleries/${galleryKey}/pictures`,
+      file,
+      onSent,
+    );
+    if (response.status < 200 || response.status >= 300) {
+      const why = UPLOAD_REFUSALS[response.status] ?? "the server refused it";
+      throw new Error(`${file.name} was not added: ${why}.`);
+    }
+    const { picture } = JSON.parse(
+      response.responseText,
+    ) as WallpaperPictureAdded;
+    paths.set(picture.picture_id, picture.picture_path);
+    return picture.picture_id;
+  }
+
+  async function store(
+    draft: WallpaperGalleries,
+    base: WallpaperGalleries,
+    onUpload?: Parameters<FeaturesInterface["saveWallpapers"]>[2],
+  ): Promise<WallpaperGalleries> {
+    if (draft.galleries.some((gallery) => gallery.name.trim() === "")) {
+      throw new Error("A gallery needs a name.");
+    }
+    // What another session changed and this page did not edit stays.
+    const fresh = await read();
+    // The draft with the server's keys: what each step stores is written into it.
+    const next: WallpaperGalleries = {
+      ...draft,
+      galleries: draft.galleries.map((gallery) => ({
+        ...gallery,
+        galleryKey: storedKeys.get(gallery.galleryKey) ?? gallery.galleryKey,
+        name: gallery.name.trim(),
+        pictures: gallery.pictures.map((picture) => {
+          const key = storedKeys.get(picture.pictureKey);
+          return key === undefined ? picture : { pictureKey: key };
+        }),
+      })),
+    };
+    // What the server holds, step by step.
+    const stored = structuredClone(base);
+    const storedGallery = (key: string) =>
+      stored.galleries.find((one) => one.galleryKey === key);
+    const steps: SaveStep[] = [];
+
+    // A new order holds for the pictures the person saw. With others there now
+    // nothing of the save is sent.
+    const reordered = next.galleries.filter((gallery) =>
+      isReordered(
+        storedGallery(gallery.galleryKey)?.pictures ?? [],
+        gallery.pictures,
+      ),
+    );
+    let conflict: { saved: WallpaperGalleries; draft: WallpaperGalleries } = {
+      saved: stored,
+      draft: next,
+    };
+    const lines: string[] = [];
+    for (const { galleryKey, name, pictures } of reordered) {
+      const now = fresh.galleries.find((one) => one.galleryKey === galleryKey);
+      // One that is gone and that this page removes too is nobody else's
+      // change: an earlier save may have removed it and lost the answer.
+      const known = (storedGallery(galleryKey)?.pictures ?? []).filter(
+        ({ pictureKey }) =>
+          [pictures, now?.pictures ?? []].some((held) =>
+            held.some((one) => one.pictureKey === pictureKey),
+          ),
+      );
+      if (now && !hasOtherPictures(known, now.pictures)) continue;
+      conflict = withPicturesNow(
+        conflict.saved,
+        conflict.draft,
+        fresh,
+        galleryKey,
+      );
+      lines.push(now ? changedLine(name) : removedLine(name));
+    }
+    if (lines.length > 0) {
+      throw new PartialSaveError(
+        `Nothing was saved. ${lines.join(" ")}`,
+        conflict.saved,
+        conflict.draft,
+      );
+    }
+
+    for (const gallery of next.galleries) {
+      const was = base.galleries.find(
+        (one) => one.galleryKey === gallery.galleryKey,
+      );
+      if (
+        was &&
+        was.name === gallery.name &&
+        was.changeEveryMinutes === gallery.changeEveryMinutes &&
+        was.membersMayAdd === gallery.membersMayAdd
+      ) {
+        continue;
+      }
+      steps.push({
+        what: `the gallery ${gallery.name}`,
+        run: async () => {
+          const now = fresh.galleries.find(
+            (one) => one.galleryKey === gallery.galleryKey,
+          );
+          // A field this page did not edit is sent as the server has it now.
+          const value = <Field extends "name" | "changeEveryMinutes">(
+            field: Field,
+          ) =>
+            was && now && was[field] === gallery[field]
+              ? now[field]
+              : gallery[field];
+          const fields = {
+            name: value("name"),
+            changeEveryMinutes: value("changeEveryMinutes"),
+            membersMayAdd:
+              was && now && was.membersMayAdd === gallery.membersMayAdd
+                ? now.membersMayAdd
+                : gallery.membersMayAdd,
+          };
+          const isNew = isNewKey(gallery.galleryKey);
+          const saved = (await ask(
+            bridge,
+            "wallpapers.gallery_save",
+            {
+              ...(isNew ? {} : { gallery_id: gallery.galleryKey }),
+              gallery_name: fields.name,
+              change_every_minutes: fields.changeEveryMinutes,
+              members_may_add: fields.membersMayAdd,
+            },
+            "wallpapers.gallery_saved",
+          )) as WallpaperGallerySaved;
+          if (isNew) {
+            storedKeys.set(gallery.galleryKey, saved.gallery_id);
+            gallery.galleryKey = saved.gallery_id;
+          }
+          Object.assign(gallery, fields);
+          const record = storedGallery(gallery.galleryKey);
+          if (record) Object.assign(record, fields);
+          else {
+            stored.galleries.push({
+              ...gallery,
+              pictures: [],
+              deviceKeys: [],
+              allHouseholdDevices: false,
+            });
+          }
+        },
+      });
+    }
+
+    for (const was of base.galleries) {
+      const gallery = next.galleries.find(
+        (one) => one.galleryKey === was.galleryKey,
+      );
+      if (!gallery) continue;
+      for (const { pictureKey } of was.pictures) {
+        if (gallery.pictures.some((one) => one.pictureKey === pictureKey)) {
+          continue;
+        }
+        steps.push({
+          what: `a removed picture of ${gallery.name}`,
+          run: async () => {
+            await remove(bridge, "wallpapers.picture_remove", {
+              picture_id: pictureKey,
+            });
+            const record = storedGallery(was.galleryKey);
+            if (record) {
+              record.pictures = record.pictures.filter(
+                (one) => one.pictureKey !== pictureKey,
+              );
+            }
+          },
+        });
+      }
+    }
+
+    const deviceKeys = next.householdDevices.map((device) => device.deviceKey);
+    for (const target of [HOUSEHOLD, ...deviceKeys]) {
+      const from = galleryAt(base, target);
+      const gallery = next.galleries.find((one) => isAssigned(one, target));
+      if (from === gallery?.galleryKey) continue;
+      // Taken away here, but given another gallery elsewhere since: keep that.
+      if (!gallery && galleryAt(fresh, target) !== from) continue;
+      const name = next.householdDevices.find(
+        (device) => device.deviceKey === target,
+      )?.deviceName;
+      steps.push({
+        what: `the gallery of ${name ?? "all household devices"}`,
+        run: async () => {
+          await ask(
+            bridge,
+            "wallpapers.assign",
+            {
+              ...(gallery ? { gallery_id: gallery.galleryKey } : {}),
+              ...(target === HOUSEHOLD ? {} : { device_id: target }),
+            },
+            "wallpapers.assigned",
+          );
+          for (const record of stored.galleries) {
+            const takes = record.galleryKey === gallery?.galleryKey;
+            if (target === HOUSEHOLD) record.allHouseholdDevices = takes;
+            else {
+              record.deviceKeys = deviceKeys.filter((key) =>
+                key === target ? takes : record.deviceKeys.includes(key),
+              );
+            }
+          }
+        },
+      });
+    }
+
+    // The uploads after the rest: they are what most likely fails.
+    for (const gallery of next.galleries) {
+      for (const picture of gallery.pictures) {
+        const { file, pictureKey } = picture;
+        if (!file) continue;
+        steps.push({
+          what: `a new picture in ${gallery.name}`,
+          run: async () => {
+            const key = await upload(gallery.galleryKey, file, (percent) =>
+              onUpload?.(pictureKey, percent),
+            ).catch((error: unknown) => {
+              onUpload?.(pictureKey, "failed");
+              throw error;
+            });
+            onUpload?.(pictureKey, "stored");
+            storedKeys.set(pictureKey, key);
+            uploaded.set(key, file);
+            gallery.pictures = gallery.pictures.map((one) =>
+              one.pictureKey === pictureKey ? { pictureKey: key } : one,
+            );
+            storedGallery(gallery.galleryKey)?.pictures.push({
+              pictureKey: key,
+            });
+          },
+        });
+      }
+    }
+
+    // The orders at the very end: they name every picture the gallery then has,
+    // and a new one has its key only after its upload.
+    for (const gallery of reordered) {
+      steps.push({
+        what: `the order of the pictures in ${gallery.name}`,
+        run: async () => {
+          await reorder(
+            bridge,
+            gallery.galleryKey,
+            gallery.pictures.map((one) => one.pictureKey),
+          );
+          const record = storedGallery(gallery.galleryKey);
+          if (record) record.pictures = [...gallery.pictures];
+        },
+      });
+    }
+
+    let done = 0;
+    try {
+      for (const step of steps) {
+        await step.run();
+        done += 1;
+      }
+    } catch (error) {
+      if (error instanceof GalleryChangedError) {
+        // Somebody was in between the look at the start and now.
+        const { galleryKey } = error;
+        const now = await read().catch(() => undefined);
+        const { saved, draft: left } = now
+          ? withPicturesNow(stored, next, now, galleryKey)
+          : { saved: stored, draft: next };
+        const { name = "" } =
+          next.galleries.find((one) => one.galleryKey === galleryKey) ?? {};
+        const words =
+          done === 0
+            ? "Nothing was saved."
+            : `Saved: ${stepWords(steps.slice(0, done))}. Not saved: ${stepWords(steps.slice(done))}.`;
+        // Without a second look it is only known that it changed.
+        let why = `Someone else changed the gallery ${name}.`;
+        if (now) {
+          const isThere = now.galleries.some(
+            (one) => one.galleryKey === galleryKey,
+          );
+          why = isThere ? changedLine(name) : removedLine(name);
+        }
+        throw new PartialSaveError(`${words} ${why}`, saved, left);
+      }
+      if (done === 0) throw error;
+      const why = error instanceof Error ? error.message : String(error);
+      throw new PartialSaveError(
+        `Saved: ${stepWords(steps.slice(0, done))}. Not saved: ${stepWords(steps.slice(done))}. ${why}`,
+        stored,
+        next,
+      );
+    }
+    // All of it is stored, also when it cannot be read back now.
+    return read().catch(() => stored);
+  }
+
+  return {
+    loadWallpapers: load,
+    saveWallpapers(...save: Parameters<typeof store>) {
+      const saved = store(...save);
+      running = saved.catch(() => undefined);
+      return saved;
+    },
+    async removeWallpaperGallery(galleryKey: string) {
+      await remove(bridge, "wallpapers.gallery_remove", {
+        gallery_id: galleryKey,
+      });
+    },
+    async readWallpaperPicture(pictureKey: string) {
+      const file = uploaded.get(pictureKey);
+      if (file) {
+        uploaded.delete(pictureKey);
+        return file;
+      }
+      const path = paths.get(pictureKey);
+      if (path === undefined) return undefined;
+      const response = await fetch(path, { headers: authorization() });
+      return response.ok ? response.blob() : undefined;
+    },
+  };
+}
+
 // Backups.
 
 /**
@@ -748,6 +1260,33 @@ function createBackups(bridge: Bridge) {
   };
 }
 
+// Clipboard.
+
+function createClipboard(bridge: Bridge) {
+  async function send(
+    type: "clipboard.retention_read" | "clipboard.retention_write",
+    body: Parameters<Bridge["request"]>[1],
+  ): Promise<ClipboardHistory> {
+    const retention = (await ask(
+      bridge,
+      type,
+      body,
+      "clipboard.retention",
+    )) as ClipboardRetention;
+    return {
+      historyLimit: retention.history_limit,
+      keptItemCount: Number(retention.kept_item_count),
+      keptTextBytes: Number(retention.kept_text_bytes),
+    };
+  }
+
+  return {
+    loadClipboard: () => send("clipboard.retention_read", {}),
+    saveClipboard: ({ historyLimit }: ClipboardHistory) =>
+      send("clipboard.retention_write", { history_limit: historyLimit }),
+  };
+}
+
 const NO_WRITE = "The server has no message to change this yet.";
 
 /** A lost change: the server may have stored it before the connection went. */
@@ -762,9 +1301,10 @@ function changing<Args extends unknown[], T>(
     try {
       return await change(...args);
     } catch (error) {
-      // The same error: a partly stored save carries what was stored.
-      if (error instanceof Error && error.message === CONNECTION_LOST) {
-        error.message = CHANGE_LOST;
+      // The same error: a partly stored save carries what was stored, and its
+      // line ends with the reason.
+      if (error instanceof Error) {
+        error.message = error.message.replace(CONNECTION_LOST, CHANGE_LOST);
       }
       throw error;
     }
@@ -772,9 +1312,9 @@ function changing<Args extends unknown[], T>(
 }
 
 /**
- * The features of the real server: routing, feedback, backups, timers and
- * lists. The other pages load empty and cannot be saved. Timers and lists are
- * read-only: the server has no admin write message for them.
+ * The features of the real server: routing, feedback, wallpapers, backups,
+ * timers, lists, email and the clipboard. Timers and lists are read-only: the
+ * server has no admin write message for them.
  */
 export function createServerFeaturesInterface(
   connection: Bridge,
@@ -788,48 +1328,33 @@ export function createServerFeaturesInterface(
   const household = createHousehold(bridge);
   const routing = createRouting(bridge);
   const feedback = createFeedback(bridge);
+  const wallpapers = createWallpapers(bridge);
   const backups = createBackups(bridge);
+  const mailboxes = createMailboxes(bridge);
+  const clipboard = createClipboard(bridge);
   return {
     canEdit: { timers: false, lists: false },
     ...routing,
     saveRouting: changing(routing.saveRouting),
     ...feedback,
     saveFeedback: changing(feedback.saveFeedback),
+    ...wallpapers,
+    saveWallpapers: changing(wallpapers.saveWallpapers),
+    removeWallpaperGallery: changing(wallpapers.removeWallpaperGallery),
     ...backups,
     saveBackups: changing(backups.saveBackups),
     removeBackupCopy: changing(backups.removeBackupCopy),
     ...household,
+    ...mailboxes,
+    saveMailbox: changing(mailboxes.saveMailbox),
+    saveHouseholdKeptDays: changing(mailboxes.saveHouseholdKeptDays),
+    removeMailbox: changing(mailboxes.removeMailbox),
+    ...clipboard,
+    saveClipboard: changing(clipboard.saveClipboard),
     async saveTimers() {
       throw new Error(NO_WRITE);
     },
     async saveLists() {
-      throw new Error(NO_WRITE);
-    },
-    // Wallpapers, email and clipboard are not wired yet: they load empty and
-    // cannot be saved.
-    async loadWallpapers() {
-      return { galleries: [], householdDeviceNames: [] };
-    },
-    async saveWallpapers() {
-      throw new Error(NO_WRITE);
-    },
-    async removeWallpaperGallery() {
-      throw new Error(NO_WRITE);
-    },
-    async loadEmail() {
-      return { accountAddress: "", keepNewEmailsDays: 0 };
-    },
-    async saveEmail() {
-      throw new Error(NO_WRITE);
-    },
-    async loadClipboard() {
-      return {
-        historyLimit: "forever",
-        syncPasswordManagerCopies: false,
-        sizeLimitMegabytes: 0,
-      };
-    },
-    async saveClipboard() {
       throw new Error(NO_WRITE);
     },
   };

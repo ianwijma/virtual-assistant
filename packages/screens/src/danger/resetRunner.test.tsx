@@ -119,13 +119,22 @@ test("pressing again sends nothing new, and a late yes finishes a sign out", asy
   expect(runner.getSnapshot()).toMatchObject({ working: "sign_out" });
 });
 
-test("a late error answer clears nothing and no longer promises a sign out", async () => {
-  const { calls, run, runner, answer } = setUp({ server: "silent" });
-  expect(await run("sign_out")).toBe("no_answer");
-  answer("permission.denied");
+test("a late error finishes as a prompt one does, a needed confirmation clears nothing", async () => {
+  for (const kind of ["sign_out", "reset"] as const) {
+    const { calls, run, answer } = setUp({ server: "silent" });
+    await run(kind, { adminConfirms: true });
+    answer("permission.denied");
+    await settled();
+    expect(calls).toEqual(["devices.revoke", "begin", ...cleared]);
+  }
+  const tablet = setUp({ server: "silent", rustAccepts: false });
+  await tablet.run("reset", { adminConfirms: true });
+  tablet.answer("admin_confirmation.needed");
   await settled();
-  expect(calls).toEqual(["devices.revoke"]);
-  expect(runner.getSnapshot().failed?.failure).toBe("could_not_begin");
+  expect(tablet.calls).toEqual(["devices.revoke"]);
+  expect(tablet.runner.getSnapshot().failed?.failure).toBe(
+    "confirmation_needed",
+  );
 });
 
 test("a lost connection ends the open request, and the next press sends a new one", async () => {

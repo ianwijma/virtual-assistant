@@ -1265,6 +1265,23 @@ impl RelayCore {
             close_in_time(&*connection).await;
             return Some(target);
         }
+        // The frames that arrived during unfinished work go with the connection,
+        // but not the answer to this device's own removal: the server closes the
+        // connection right after it.
+        let own_revoke = {
+            let state = lock(&self.state);
+            state.own_revoke.filter(|_| state.attempt == attempt)
+        };
+        let answer = arrived.iter().find_map(|frame| match frame {
+            Frame::Text(text) => Envelope::from_json(text)
+                .ok()
+                .filter(|reply| own_revoke.is_some() && reply.re == own_revoke)
+                .and_then(|reply| OwnRemoval::of_reply(&reply)),
+            Frame::Binary(_) => None,
+        });
+        if let Some(answer) = answer {
+            self.tell_removal(answer);
+        }
         {
             // A replaced attempt may not touch the newer connection's state.
             let mut state = lock(&self.state);
@@ -2274,6 +2291,49 @@ mod tests {
                 SessionEvent::Ended(SessionId(1))
             ]
         );
+    }
+
+    #[test]
+    fn an_answer_to_the_own_removal_counts_when_the_connection_ends_during_a_sync() {
+        let network = Arc::new(StuckSendNetwork {
+            inner: FakeNetwork::new(),
+        });
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&heard);
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection")
+                .with_sync(SyncClient::new(heem_core::fakes::memory_sync_stores()))
+                .with_removal_observer(move |answer| sink.lock().unwrap().push(answer)),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let _got = collect(&bridge);
+
+        block_on(async {
+            let script = async {
+                let mut server = network.inner.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                // The grant starts sync, whose first send never completes.
+                server.send(Frame::Text(granted_json())).unwrap();
+                wait_until(|| lock(&relay.state).signed_in).await;
+                let revoke = RevokeDevice {
+                    device: DeviceId("device-1".into()),
+                };
+                let revoke = Envelope::new(MessageId(7), &revoke).unwrap();
+                let revoke = revoke.to_json().unwrap();
+                // This send never completes either, but the removal is noted.
+                let sent = std::pin::pin!(bridge.send(&revoke));
+                let noted = std::pin::pin!(wait_until(|| lock(&relay.state).own_revoke.is_some()));
+                select(sent, noted).await;
+                let wire = lock(&relay.state).own_revoke.unwrap();
+                let done = Envelope::reply(MessageId(2), wire, &DeviceDone {}).unwrap();
+                server.send(Frame::Text(done.to_json().unwrap())).unwrap();
+                network.inner.cut();
+                wait_until(|| lock(&relay.state).ready.is_none()).await;
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+
+        assert_eq!(heard.lock().unwrap().last(), Some(&OwnRemoval::Removed));
     }
 
     #[test]

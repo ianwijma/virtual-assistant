@@ -7,7 +7,7 @@ import {
 } from "@heem/ui";
 import { type ReactNode, useState } from "react";
 import { modelFavourite } from "../speech/favourites";
-import type { AiProvider, AiProvidersApi } from "./api";
+import type { AiProvider, AiProvidersApi, ChosenModel } from "./api";
 
 const PROVIDER_MARKS: Record<AiProvider["providerName"], ReactNode> = {
   claude_code: <Sparkle />,
@@ -34,26 +34,66 @@ export type ModelSelectorProps = {
  * of the provider so a changed provider starts with nothing loaded.
  */
 export function ModelSelector(props: ModelSelectorProps) {
-  const { aiProvidersApi, provider, modelName, favourites } = props;
-  const [entryList, setEntryList] = useState<SelectorEntryList | undefined>();
-  const providerName = provider?.providerName ?? "";
-  const chosen: SelectorEntryKey | undefined =
-    modelName === ""
-      ? undefined
-      : { providerId: providerName, entryId: modelName };
+  const { provider, modelName } = props;
+  return (
+    <ProvidersModelSelector
+      aiProvidersApi={props.aiProvidersApi}
+      providers={provider ? [provider] : []}
+      chosen={
+        modelName === ""
+          ? undefined
+          : { providerName: provider?.providerName ?? "", modelName }
+      }
+      favourites={props.favourites}
+      onFavouriteChange={props.onFavouriteChange}
+      onChoose={(model) => props.onChoose(model.modelName)}
+      label={props.label}
+    />
+  );
+}
+
+export type ProvidersModelSelectorProps = Pick<
+  ModelSelectorProps,
+  "aiProvidersApi" | "favourites" | "onFavouriteChange" | "label"
+> & {
+  /** The providers to choose from. */
+  providers: readonly AiProvider[];
+  chosen: ChosenModel | undefined;
+  /**
+   * The chosen model's provider when it is not one to choose from: its row
+   * says so and does not open.
+   */
+  notSetUp?: AiProvider;
+  onChoose: (model: ChosenModel) => void;
+};
+
+/**
+ * A model of one of several providers. Each provider's models are loaded when
+ * they are first needed. Give it a `key` of the providers so a changed set
+ * starts with nothing loaded.
+ */
+export function ProvidersModelSelector(props: ProvidersModelSelectorProps) {
+  const { aiProvidersApi, providers, chosen, notSetUp, favourites } = props;
+  const [entryLists, setEntryLists] = useState<
+    Record<string, SelectorEntryList>
+  >({});
   const starred: SelectorEntryKey[] = favourites.flatMap((one) =>
-    one.type === "model" && one.provider_name === providerName
-      ? [{ providerId: providerName, entryId: one.model_name }]
+    one.type === "model" &&
+    providers.some((listed) => listed.providerName === one.provider_name)
+      ? [{ providerId: one.provider_name, entryId: one.model_name }]
       : [],
   );
 
-  const load = () => {
+  const load = (providerId: string) => {
+    const provider = providers.find((one) => one.providerName === providerId);
     if (!provider) return;
-    setEntryList({ state: "loading" });
+    const keep = (list: SelectorEntryList) =>
+      setEntryLists((now) => ({ ...now, [providerId]: list }));
+    keep({ state: "loading" });
     aiProvidersApi
       .models(provider.providerName)
       .then((models) =>
-        setEntryList({
+        keep({
           state: "loaded",
           entries: models.map((one) => ({
             id: one.modelName,
@@ -62,35 +102,46 @@ export function ModelSelector(props: ModelSelectorProps) {
         }),
       )
       .catch((error) =>
-        setEntryList({
+        keep({
           state: "failed",
           message: error instanceof Error ? error.message : String(error),
         }),
       );
   };
 
-  const choose = (entry: SelectorEntryKey) => props.onChoose(entry.entryId);
+  const choose = (entry: SelectorEntryKey) =>
+    props.onChoose({
+      providerName: entry.providerId,
+      modelName: entry.entryId,
+    });
+  const shown = (provider: AiProvider) => ({
+    id: provider.providerName,
+    name: provider.title,
+    description: provider.description,
+    mark: PROVIDER_MARKS[provider.providerName],
+  });
 
   return (
     <Selector
       label={props.label ?? "Model"}
       title="Choose a model"
       entryNoun={{ one: "model", other: "models" }}
-      disabled={!provider}
-      providers={
-        provider
-          ? [
-              {
-                id: provider.providerName,
-                name: provider.title,
-                description: provider.description,
-                mark: PROVIDER_MARKS[provider.providerName],
-                entryList,
-              },
-            ]
-          : []
+      disabled={providers.length === 0}
+      providers={[
+        ...providers.map((provider) => ({
+          ...shown(provider),
+          entryList: entryLists[provider.providerName],
+        })),
+        ...(notSetUp
+          ? [{ ...shown(notSetUp), blocked: { reason: "Not set up" } }]
+          : []),
+      ]}
+      chosen={
+        chosen && {
+          providerId: chosen.providerName,
+          entryId: chosen.modelName,
+        }
       }
-      chosen={chosen}
       favourites={starred}
       onLoadEntries={load}
       onChoose={choose}
