@@ -7,7 +7,7 @@ import type {
   RemovedPeopleListed,
 } from "@heem/bridge";
 import { listPeopleOnServer } from "../../setup/firstRun";
-import { canBeAsked, createServerAiProvidersApi } from "../ai/api";
+import { canDoBackgroundWork, createServerAiProvidersApi } from "../ai/api";
 import { nameOf } from "../member/memberCalls";
 import { ask } from "./ask";
 import {
@@ -154,7 +154,7 @@ export function createMailboxes(bridge: Bridge) {
     return {
       providerTitle: provider?.title ?? model.providerName,
       modelName: model.modelName,
-      providerAskable: canBeAsked(provider),
+      providerAskable: canDoBackgroundWork(provider),
     };
   }
 

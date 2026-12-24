@@ -60,9 +60,27 @@ export type ChosenModel = {
 /** Said wherever no model for background work is set. */
 export const NO_BACKGROUND_MODEL = "Not set. No email text goes to an AI.";
 
-/** Whether the server has what it needs to send this provider anything. */
-export function canBeAsked(provider: AiProvider | undefined): boolean {
-  return provider !== undefined && (provider.setUp || !!provider.failing);
+/**
+ * The providers the server can use for background work. It refuses a model of
+ * any other: `is_valid` in `apps/server/src/email/background_model.rs`, through
+ * `AiProviders::is_supported`. No message tells the panel, so keep them in step.
+ */
+const BACKGROUND_WORK_PROVIDERS: readonly ProviderName[] = [
+  "openrouter",
+  "ollama",
+];
+
+/** Said when none of those is set up, also when Claude or Codex is. */
+export const NO_BACKGROUND_WORK_PROVIDER =
+  "No AI provider for background work is set up. Set up OpenRouter or Ollama first.";
+
+/** Whether the server can send this provider background work now. */
+export function canDoBackgroundWork(provider: AiProvider | undefined): boolean {
+  return (
+    provider !== undefined &&
+    BACKGROUND_WORK_PROVIDERS.includes(provider.providerName) &&
+    (provider.setUp || !!provider.failing)
+  );
 }
 
 /** Where the text of new emails goes, with the chosen model's provider. */

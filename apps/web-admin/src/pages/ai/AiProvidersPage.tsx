@@ -17,7 +17,10 @@ import {
   DEFAULT_OLLAMA_ADDRESS,
   type ProviderName,
 } from "./api";
-import { BackgroundModelGroup } from "./BackgroundModelGroup";
+import {
+  BACKGROUND_MODEL_HEADING,
+  BackgroundModelGroup,
+} from "./BackgroundModelGroup";
 
 const SHARED_USE_RISK =
   "A subscription is meant for ordinary, individual use. Shared household use can lead to the vendor closing the account.";
@@ -151,6 +154,10 @@ export function AiProvidersPage({
   const [savedModel, setSavedModel] = useState<ChosenModel | null>();
   // The choice that is not saved yet: undefined is none.
   const [modelEdit, setModelEdit] = useState<ChosenModel | null>();
+  // Why the stored model could not be read; stays in the group's place.
+  const [modelReadProblem, setModelReadProblem] = useState("");
+  // Saving "Use no model" failed: the stored model still gets emails.
+  const [clearFailed, setClearFailed] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -159,10 +166,12 @@ export function AiProvidersPage({
     });
     aiProvidersApi.backgroundModel().then(
       (stored) => {
-        if (current) setSavedModel(stored);
+        if (!current) return;
+        setSavedModel(stored);
+        setModelReadProblem("");
       },
       (error) => {
-        if (current) setProblem(wordsOf(error));
+        if (current) setModelReadProblem(wordsOf(error));
       },
     );
     return () => {
@@ -230,12 +239,27 @@ export function AiProvidersPage({
     },
     [onChangedChange],
   );
+  /** What the server now holds. A choice made while `sent` was on its way stays. */
+  const keepModel = (sent: ChosenModel | null, kept: ChosenModel | null) => {
+    setSavedModel(kept);
+    setModelEdit((now) => (now === sent ? undefined : now));
+    setClearFailed(false);
+  };
   // One after the other: a failure shows its line and keeps what is left.
   const save = async () => {
     if (changeCount === 0) return;
     setWorking(true);
     setProblem("");
     try {
+      // First, so nothing that fails keeps email text going to an AI.
+      if (modelChanged && modelEdit === null) {
+        try {
+          keepModel(null, await aiProvidersApi.clearBackgroundModel());
+        } catch (error) {
+          setClearFailed(true);
+          throw error;
+        }
+      }
       if (openedName && keyChanged) {
         const kept = await (openedName === "ollama"
           ? aiProvidersApi.saveAddress(openedName, keyDraft)
@@ -243,14 +267,12 @@ export function AiProvidersPage({
         replace(kept);
         setKeyDraft(kept.providerName === "ollama" ? addressShown(kept) : "");
       }
-      if (modelChanged) {
-        const sent = modelEdit;
-        const kept = await (sent === null
-          ? aiProvidersApi.clearBackgroundModel()
-          : aiProvidersApi.setBackgroundModel(sent));
-        setSavedModel(kept);
-        // A choice made while the save was on its way stays.
-        setModelEdit((now) => (now === sent ? undefined : now));
+      // After the provider it may need.
+      if (modelChanged && modelEdit) {
+        keepModel(
+          modelEdit,
+          await aiProvidersApi.setBackgroundModel(modelEdit),
+        );
       }
     } catch (error) {
       setProblem(wordsOf(error));
@@ -319,8 +341,16 @@ export function AiProvidersPage({
           speechApi={speechApi}
           providers={providers}
           model={model}
+          stillUsed={clearFailed ? savedModel : undefined}
           onChange={setModelEdit}
         />
+      ) : null}
+      {modelReadProblem ? (
+        <SettingsGroup heading={BACKGROUND_MODEL_HEADING}>
+          <SettingsLine>
+            <Banner kind="error">{modelReadProblem}</Banner>
+          </SettingsLine>
+        </SettingsGroup>
       ) : null}
       {problem ? <Banner kind="error">{problem}</Banner> : null}
       <SaveBar
@@ -330,6 +360,7 @@ export function AiProvidersPage({
         onDiscard={() => {
           setKeyDraft(startValue);
           setModelEdit(undefined);
+          setClearFailed(false);
           setProblem("");
         }}
         onSave={save}

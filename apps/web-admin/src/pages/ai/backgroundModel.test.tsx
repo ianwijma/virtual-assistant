@@ -33,18 +33,26 @@ beforeAll(() => {
 
 afterEach(cleanup);
 
-/** A server with both providers ready. It refuses the model `refused`. */
-function server() {
+/** A server with the `ready` providers. It refuses the model `refused`. */
+function server({
+  ready = ["openrouter", "ollama"],
+  stored = null as unknown,
+  refusesClear = (): boolean => false,
+} = {}) {
   const sent: [string, unknown][] = [];
-  let model: unknown = null;
+  let model = stored;
   const bridge = {
     async request(type: string, body: { model?: { model_name: string } }) {
       if (type === "ai_providers.list") {
-        const providers = [
-          { provider_name: "openrouter", needs_key: true, state: "ready" },
-          { provider_name: "ollama", needs_key: false, state: "ready" },
-        ];
+        const providers = ready.map((name) => ({
+          provider_name: name,
+          needs_key: name === "openrouter",
+          state: "ready",
+        }));
         return { type: "ai_providers.listed", body: { providers } };
+      }
+      if (type === "background_model.clear" && refusesClear()) {
+        return { type: "admin.refused", body: { reason: "invalid_value" } };
       }
       if (type === "vault.set") {
         sent.push([type, body]);
@@ -66,6 +74,69 @@ function server() {
   } as unknown as Bridge;
   return { api: createServerAiProvidersApi(bridge), sent };
 }
+
+function show(api: ReturnType<typeof server>["api"]) {
+  render(
+    <HeemIconProvider>
+      <AiProvidersPage aiProvidersApi={api} speechApi={createFakeSpeechApi()} />
+    </HeemIconProvider>,
+  );
+  return userEvent.setup();
+}
+
+it("offers only the providers the server can use for background work", async () => {
+  const user = show(
+    server({ ready: ["claude_code", "codex", "openrouter"] }).api,
+  );
+  await user.click(await screen.findByRole("button", { name: /^Model/ }));
+  const popup = within(
+    await screen.findByRole("dialog", { name: "Choose a model" }),
+  );
+  popup.getByRole("button", { name: /OpenRouter/ });
+  expect(popup.queryByText("Claude")).toBeNull();
+  expect(popup.queryByText("Codex")).toBeNull();
+  cleanup();
+
+  show(server({ ready: ["claude_code", "codex"] }).api);
+  await screen.findByText(
+    "No AI provider for background work is set up. Set up OpenRouter or Ollama first.",
+  );
+  expect(screen.getByRole("button", { name: /^Model/ })).toHaveProperty(
+    "disabled",
+    true,
+  );
+});
+
+it("Use no model is stored first, and a failed one never says no text goes out", async () => {
+  let refuses = true;
+  const { api, sent } = server({
+    stored: { provider_name: "openrouter", model_name: "some/model" },
+    refusesClear: () => refuses,
+  });
+  const user = show(api);
+  const notSet = "Not set. No email text goes to an AI.";
+  const sentTo = "The text of new emails is sent to OpenRouter.";
+  await screen.findByText(sentTo);
+  // The server has no message for an address yet, so saving one fails.
+  await user.click(screen.getByRole("button", { name: /^Ollama/ }));
+  await user.type(screen.getByLabelText("Address"), "0");
+  await user.click(screen.getByRole("button", { name: "Use no model" }));
+  screen.getByText(notSet);
+  screen.getByText("2 changes");
+
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByText("The server did not accept that value.");
+  screen.getByText(sentTo);
+  expect(screen.queryByText(notSet)).toBeNull();
+  screen.getByText("2 changes");
+
+  refuses = false;
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByText("Not on the server yet.");
+  expect(sent).toEqual([["background_model.clear", {}]]);
+  screen.getByText(notSet);
+  screen.getByText("1 change");
+});
 
 it("the model counts with the page, saves with it, and can be cleared", async () => {
   const { api, sent } = server();
