@@ -343,6 +343,9 @@ pub enum AdminRefusedReason {
     AlreadySent,
     /// The report or the repository changed after the preview was looked at.
     ReportChanged,
+    /// Pictures were added to the wallpaper gallery or removed from it meanwhile: the
+    /// order sent does not hold exactly the pictures it has now.
+    GalleryChanged,
     /// The admin has not stored a GitHub token.
     NoGitHubToken,
     /// The issue was not created, or the provider could not be reached.
