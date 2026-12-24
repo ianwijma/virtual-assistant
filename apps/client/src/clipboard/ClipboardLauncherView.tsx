@@ -21,6 +21,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   actionOfCtrlKey,
   type ClipboardActionId,
+  clipboardActionGroups,
   clipboardActions,
   isLink,
   sizeLabel,
@@ -532,7 +533,7 @@ export function ClipboardLauncherView({
       </div>
       {panel === "actions" && current ? (
         <ActionPanel
-          groups={[{ actions: clipboardActions(current) }]}
+          groups={clipboardActionGroups(current)}
           fallback="no-blur"
           focusOnOpen
           data-action-panel=""

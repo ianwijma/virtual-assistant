@@ -592,6 +592,8 @@ export function LauncherView({
 
   // The rows of the open view.
   const buildGroups = (): EntryGroup[] => {
+    // The clipboard view has its own rows, actions panel and keys.
+    if (view === "clipboard") return [];
     if (view === "notifications") {
       const sections = sortIntoSections(notifications, now, "");
       const row = (notification: Notification): Entry => ({
