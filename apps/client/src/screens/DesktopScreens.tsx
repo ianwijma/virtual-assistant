@@ -510,7 +510,7 @@ export function DesktopScreens({
   } as const;
   const foldedCall = live
     ? {
-        face: <div className="size-11 rounded-full bg-accent-soft" />,
+        face: <div className="size-[44px] rounded-full bg-accent-soft" />,
         name: assistantName,
         state: callState,
         onUnfold: () => setOpenKey("assistant"),
