@@ -263,7 +263,10 @@ export function AccentPicker({
               state changes during a drag. The other line is hidden, not removed. */}
           <div className="grid min-w-[0]">
             <NoteOk
-              className={cx("col-start-1 row-start-1", !readable && "invisible")}
+              className={cx(
+                "col-start-1 row-start-1",
+                !readable && "invisible",
+              )}
               aria-hidden={!readable || undefined}
             >
               Checked: text stays readable
