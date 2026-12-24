@@ -5,7 +5,6 @@ import { Button } from "../../../core/button/Button";
 import { Chip } from "../../../core/chip/Chip";
 import { Icon } from "../../../core/icon/Icon";
 import { cx } from "../../../core/shared/hooks";
-import { waitingWords } from "../../frames/page-head/PageHead";
 
 // The quiet states add no component of their own: waiting is the core wait
 // line, nothing in it is the core empty line. These are the three parts that
@@ -38,7 +37,12 @@ export type WaitingCountProps = HTMLAttributes<HTMLSpanElement> & {
   form?: "short" | "number" | "wide";
 };
 
-/** The chip in the bar that counts the changes that wait. */
+/** The words of the chip beside a page title. */
+function waitingWords(count: number) {
+  return `${count} ${count === 1 ? "change" : "changes"} waiting`;
+}
+
+/** The one chip that counts the changes that wait, wherever it shows. */
 export function WaitingCount({
   count,
   form = "short",
@@ -48,7 +52,10 @@ export function WaitingCount({
   return (
     <Chip
       kind="accent"
-      className={cx("tracking-[0]! normal-case!", className)}
+      className={cx(
+        "flex-none type-label! [font-weight:600]! tracking-[0]! normal-case!",
+        className,
+      )}
       {...rest}
     >
       <Icon icon={CloudSlash} small />

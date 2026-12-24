@@ -1,10 +1,8 @@
-import { Clock } from "@heem/assets/icons";
 import type { HTMLAttributes, ReactNode } from "react";
 import { Character } from "../../../core/avatar/Avatar";
-import { Chip } from "../../../core/chip/Chip";
-import { Icon } from "../../../core/icon/Icon";
 import { Path } from "../../../core/label/Label";
 import { cx } from "../../../core/shared/hooks";
+import { WaitingCount } from "../../conversation/quiet-states/QuietStates";
 
 export type PageHeadProps = Omit<HTMLAttributes<HTMLElement>, "title"> & {
   /** The pages from the first to the one you are on. Left out, there is no path. */
@@ -24,11 +22,6 @@ export type PageHeadProps = Omit<HTMLAttributes<HTMLElement>, "title"> & {
   /** A narrow screen: the title is in the top bar, so the head is the sentence only. */
   narrow?: boolean;
 };
-
-/** The words of the chip that counts the changes waiting to be sent. */
-export function waitingWords(count: number) {
-  return `${count} ${count === 1 ? "change" : "changes"} waiting`;
-}
 
 /**
  * The whole small character, to lead a page head: 44 wide when roomy and 40
@@ -90,10 +83,11 @@ export function PageHead({
           </h1>
           {status}
           {waitingCount ? (
-            <Chip className="ml-auto">
-              <Icon icon={Clock} small />
-              {waitingWords(waitingCount)}
-            </Chip>
+            <WaitingCount
+              count={waitingCount}
+              form="wide"
+              className="ml-auto"
+            />
           ) : null}
         </div>
         {sentence ? (
