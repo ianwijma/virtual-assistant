@@ -231,6 +231,29 @@ the owner.
     page, unsaved, also a picture added or removed in that gallery.
     (from the Admin pages: features of milestone 3 run) [wallpapers]
 
+### The household tablet's admin code
+
+21. When does the sheet with the admin code mail the code (decision
+    2077)?
+    Reading: opening the sheet does not mail anyone yet. It shows a button
+    "Send code", so a stray tap sends nothing; then the six boxes come.
+    (from decision 2077) [household tablet](design/technical/clients/household-tablet.md#open-questions)
+22. How often can a tablet have a code mailed, now that anyone at it can
+    mail every admin?
+    Suggested answer: once a minute for each tablet; a request within that
+    minute sends nothing, and the code already sent stays valid.
+    (from decision 2077) [household tablet](design/technical/clients/household-tablet.md#open-questions)
+23. Are the new lines of Sign out, Reset and leaving kiosk mode right?
+    Reading: the new lines are right as shown to the owner, who answered
+    with the change to the email address and named no other line: Sign out
+    without an answer: "Home has not answered yet. This app signs out when
+    it does."; Reset on the tablet without an answer: "Home has not
+    answered yet. This tablet resets when it does."; home wants a code
+    again: "An admin has to confirm again. Nothing was cleared."; leaving
+    kiosk mode failed: "The tablet could not leave kiosk mode. Try again."
+    (from decisions 2077 and 2078) [household tablet](design/technical/clients/household-tablet.md#open-questions),
+    [settings](design/technical/server/settings.md#open-questions)
+
 ## 1. Now
 
 ## 2. Next
