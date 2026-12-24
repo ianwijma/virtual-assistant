@@ -11,6 +11,7 @@ import { Icon } from "../../../core/icon/Icon";
 import { BackLink } from "../../../core/link/Link";
 import { cx } from "../../../core/shared/hooks";
 import { Glass, type GlassProps } from "../../../core/surface/Surface";
+import { waitingWords } from "../page-head/PageHead";
 
 export type TopBarProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   /** The title of the area, or of the page that is open. */
@@ -264,7 +265,7 @@ export function TopWide({
         <h2 className="type-title m-[0] min-w-[0] truncate">{title}</h2>
         {waitingCount === undefined || waitingCount <= 0 ? null : (
           <WaitingCount className="mt-[2px]">
-            {waitingCount} changes waiting
+            {waitingWords(waitingCount)}
           </WaitingCount>
         )}
       </div>

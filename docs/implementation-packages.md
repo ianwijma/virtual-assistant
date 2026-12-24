@@ -2160,6 +2160,7 @@ A building thread (decision 1623).
 - On the household tablet the bar runs across the top and the rest of the screen becomes a little smaller, and it shows no count of waiting changes.
 - The admin panel says that home cannot be reached and shows no copy.
 - Small pull requests in the folders of the screens it touches, named in the pull request.
+- The Settings pages get these states in a small follow-up pull request, once the other Settings changes are merged (decision 2125).
 
 Owns: `packages/screens/src/quiet`.
 

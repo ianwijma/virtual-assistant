@@ -633,6 +633,10 @@ pub fn protocol_ts() -> String {
     // Feedback from the apps.
     o.message::<feedback::FileFeedback>();
     o.message::<feedback::FeedbackFiled>();
+    o.message::<feedback::FeedbackRefused>();
+    o.message::<feedback::DeviceFeedbackFile>();
+    o.plain::<feedback::FeedbackOutcome>();
+    o.message::<feedback::DeviceFeedbackOutcome>();
     // Composed cards.
     o.message::<a2ui::ComposedCard>();
     o.message::<a2ui::CardAnswer>();
