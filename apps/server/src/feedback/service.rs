@@ -9,6 +9,7 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::{FEEDBACK_REPOSITORY, SettingOwner};
 use heem_modules::feedback::{FeedbackFiler, FiledReport, ReportKey, ReportKind};
+use sha2::{Digest, Sha256};
 
 use super::github::{CreateIssueError, IssueTracker};
 use super::preview::{DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview};
@@ -47,8 +48,13 @@ const LOG_LINE_CHARS_MAX: usize = 180;
 /// The most characters kept of the app version, the platform and the device type.
 const FACT_CHARS_MAX: usize = 100;
 
+/// The most characters of the key an app gives its report.
+const DEVICE_REPORT_KEY_CHARS_MAX: usize = 100;
+
 /// A report an app sent, before it is stored.
 pub struct AppReport {
+    /// The key the app gave the report, the same on every resend.
+    pub device_report_key: String,
     /// A bug report or a suggestion.
     pub kind: ReportKind,
     /// What the person wrote.
@@ -87,6 +93,8 @@ pub enum FeedbackError {
     AlreadySent,
     /// The report has no words.
     NoWords,
+    /// The app's key for the report is empty or too long.
+    BadDeviceReportKey,
     /// The report changed after the preview was looked at.
     ReportChanged,
     /// The admin has not stored a GitHub token.
@@ -106,6 +114,7 @@ impl fmt::Display for FeedbackError {
             Self::NotAnAdmin => write!(f, "only an admin may do this"),
             Self::AlreadySent => write!(f, "the report is already sent"),
             Self::NoWords => write!(f, "the report has no words"),
+            Self::BadDeviceReportKey => write!(f, "the report's key is empty or too long"),
             Self::ReportChanged => write!(f, "the report changed; look at the preview again"),
             Self::NoGitHubToken => write!(f, "the admin has no GitHub token"),
             Self::Tracker(error) => write!(f, "the issue was not created: {error}"),
@@ -438,20 +447,14 @@ fn admin_person(actor: &Actor) -> Result<String, FeedbackError> {
 impl FeedbackFiler for FeedbackService {
     async fn file(&self, actor: &Actor, report: FiledReport) -> Result<ReportKey, PortError> {
         let facts = self.attachments.facts(actor);
-        self.keep_and_announce(
-            actor,
-            report.kind,
-            &report.title,
-            &report.words,
-            facts,
-            Vec::new(),
-        )
+        self.keep_and_announce(new_id(), actor, &report, facts, Vec::new())
     }
 }
 
 impl FeedbackService {
     /// File a report a device sent: its words and facts, its own log lines and the
-    /// server's. Anyone with a session may file one.
+    /// server's. Anyone with a session may file one. The same device sending the
+    /// same `device_report_key` again gets the key of the report already kept.
     pub fn file_from_app(
         &self,
         actor: &Actor,
@@ -461,6 +464,11 @@ impl FeedbackService {
         if words.trim().is_empty() {
             return Err(FeedbackError::NoWords);
         }
+        let key_chars = report.device_report_key.chars().count();
+        if key_chars == 0 || key_chars > DEVICE_REPORT_KEY_CHARS_MAX {
+            return Err(FeedbackError::BadDeviceReportKey);
+        }
+        let report_key = app_report_key(&actor.device.0, &report.device_report_key);
         let title = title_from_words(&words);
         let facts = vec![
             (
@@ -486,22 +494,28 @@ impl FeedbackService {
             .skip(skipped)
             .map(|line| format!("[app] {}", cut_chars(&line, LOG_LINE_CHARS_MAX)))
             .collect();
-        self.keep_and_announce(actor, report.kind, &title, &words, facts, app_log_lines)
+        let report = FiledReport {
+            kind: report.kind,
+            title,
+            words,
+        };
+        self.keep_and_announce(report_key, actor, &report, facts, app_log_lines)
             .map_err(FeedbackError::Store)
     }
 
     /// Store a report with its facts and log lines, and tell the admins. The server's own
-    /// log lines follow the given ones, each marked `[server]`.
+    /// log lines follow the given ones, each marked `[server]`. A report already kept
+    /// under `report_key` is left as it is, and the admins are not told again.
     fn keep_and_announce(
         &self,
+        report_key: String,
         actor: &Actor,
-        kind: ReportKind,
-        title: &str,
-        words: &str,
+        report: &FiledReport,
         facts: Vec<(String, String)>,
         log_lines: Vec<String>,
     ) -> Result<ReportKey, PortError> {
-        let report_key = new_id();
+        let FiledReport { kind, title, words } = report;
+        let kind = *kind;
         let name = self.display_name(actor);
         let mut attachments: Vec<AttachmentContent> = facts
             .into_iter()
@@ -511,7 +525,7 @@ impl FeedbackService {
         attachments.extend(self.attachments.recent_logs(actor).into_iter().map(|line| {
             AttachmentContent::LogLine(format!("[server] {}", cut_chars(&line, LOG_LINE_CHARS_MAX)))
         }));
-        self.store.insert(
+        let is_new = self.store.insert(
             &NewReport {
                 report_key: &report_key,
                 kind,
@@ -524,6 +538,9 @@ impl FeedbackService {
             },
             &attachments,
         )?;
+        if !is_new {
+            return Ok(ReportKey(report_key));
+        }
         let heading = match kind {
             ReportKind::BugReport => format!("Bug report from {name}"),
             ReportKind::Suggestion => format!("Suggestion from {name}"),
@@ -531,6 +548,16 @@ impl FeedbackService {
         self.notifier.report_filed(&heading, title, &report_key);
         Ok(ReportKey(report_key))
     }
+}
+
+/// The key of a report from an app: the SHA-256, as hex, of the filing device's
+/// key and the app's key for the report. A resend gets the same one.
+fn app_report_key(device_key: &str, device_report_key: &str) -> String {
+    // The zero byte keeps the two parts apart.
+    Sha256::digest(format!("{device_key}\0{device_report_key}"))
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 /// The first non-empty line of the words, cut to [`TITLE_CHARS_MAX`] characters.

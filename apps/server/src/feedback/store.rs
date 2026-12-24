@@ -165,19 +165,21 @@ impl SqliteFeedbackStore {
         Self { db }
     }
 
-    /// Store a report with its attachments, waiting for review.
+    /// Store a report with its attachments, waiting for review. A report whose
+    /// key is already stored is left as it is. Says whether it was new.
     pub fn insert(
         &self,
         report: &NewReport<'_>,
         attachments: &[AttachmentContent],
-    ) -> Result<(), PortError> {
+    ) -> Result<bool, PortError> {
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
-            transaction.execute(
+            let added = transaction.execute(
                 "INSERT INTO feedback_reports \
                  (report_key, report_kind, title, words, filed_by_person_key, filed_by_name, \
                   filed_from_device_key, filed_at, report_status) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'waiting_for_review')",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'waiting_for_review') \
+                 ON CONFLICT (report_key) DO NOTHING",
                 params![
                     report.report_key,
                     kind_column(report.kind),
@@ -189,6 +191,9 @@ impl SqliteFeedbackStore {
                     report.filed_at,
                 ],
             )?;
+            if added == 0 {
+                return Ok(false);
+            }
             for (position, attachment) in attachments.iter().enumerate() {
                 let (kind, label, text) = match attachment {
                     AttachmentContent::Fact { label, value } => ("fact", Some(label), value),
@@ -201,7 +206,8 @@ impl SqliteFeedbackStore {
                     params![report.report_key, position as i64, kind, label, text],
                 )?;
             }
-            transaction.commit()
+            transaction.commit()?;
+            Ok(true)
         })
     }
 

@@ -68,17 +68,18 @@ async fn a_bug_report_from_a_device_reaches_every_admin_with_both_sets_of_log_li
 
     // Logged just before filing, so it stays among the server's last lines.
     tracing::info!("feedback test marker");
-    let filed: FeedbackFiled = filing_device
-        .ask(&FileFeedback {
-            kind: FeedbackKind::BugReport,
-            words: "The lights page stays empty.\nIt happens every morning.".to_string(),
-            app_version: "1.2.3".to_string(),
-            platform: "linux".to_string(),
-            device_type: "Desktop".to_string(),
-            app_log_lines: vec!["app line one".to_string(), "app line two".to_string()],
-        })
-        .await;
+    let report = FileFeedback {
+        device_report_key: "0b9c6a52-1f0e-4d2a-9a57-3c1d2e4f5a6b".to_string(),
+        kind: FeedbackKind::BugReport,
+        words: "The lights page stays empty.\nIt happens every morning.".to_string(),
+        app_version: "1.2.3".to_string(),
+        platform: "linux".to_string(),
+        device_type: "Desktop".to_string(),
+        app_log_lines: vec!["app line one".to_string(), "app line two".to_string()],
+    };
+    let filed: FeedbackFiled = filing_device.ask(&report).await;
     assert!(!filed.report_key.is_empty());
+    assert_eq!(filed.device_report_key, report.device_report_key);
 
     for admin in [&mut first_admin, &mut second_admin] {
         let (delivered, _) = admin.expect::<NotificationDelivered>().await;
@@ -99,7 +100,7 @@ async fn a_bug_report_from_a_device_reaches_every_admin_with_both_sets_of_log_li
     assert_eq!(listed.reports[0].report_key, filed.report_key);
     let preview: ReportPreviewed = second_admin
         .ask(&PreviewReport {
-            report_key: filed.report_key,
+            report_key: filed.report_key.clone(),
         })
         .await;
     for expected in [
@@ -124,5 +125,21 @@ async fn a_bug_report_from_a_device_reaches_every_admin_with_both_sets_of_log_li
         "the preview has no server marker line:\n{}",
         preview.body
     );
+
+    // A resend is the same report; the same key from another device is not.
+    let again: FeedbackFiled = filing_device.ask(&report).await;
+    assert_eq!(again.report_key, filed.report_key);
+    let other: FeedbackFiled = second_admin
+        .ask(&FileFeedback {
+            words: "The same key, another device.".to_string(),
+            ..report
+        })
+        .await;
+    assert_ne!(other.report_key, filed.report_key);
+    // The next notification is about the second report: the resend told nobody.
+    let (delivered, _) = first_admin.expect::<NotificationDelivered>().await;
+    assert_eq!(delivered.notification.body, "The same key, another device.");
+    let listed: ReportsListed = first_admin.ask(&ListReports {}).await;
+    assert_eq!(listed.reports.len(), 2);
     server.shutdown().await;
 }

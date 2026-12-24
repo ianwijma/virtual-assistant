@@ -290,6 +290,7 @@ fn report_from_app_keeps_facts_and_both_log_sets() {
     );
 
     let report = |words: &str| AppReport {
+        device_report_key: "one-report".to_owned(),
         kind: ReportKind::BugReport,
         words: words.to_owned(),
         app_version: "1.2.3".to_owned(),
