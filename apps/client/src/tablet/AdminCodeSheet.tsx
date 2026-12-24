@@ -13,6 +13,7 @@ export type CodeOutcome = { problem: string } | { accept: () => void };
 export function AdminCodeSheet({
   open,
   title,
+  note,
   confirmLabel,
   codeSentLine,
   requestCode,
@@ -24,6 +25,8 @@ export function AdminCodeSheet({
   className?: string;
   open: boolean;
   title: string;
+  /** Why the sheet asks, above the address step. */
+  note?: string;
   confirmLabel: string;
   codeSentLine: (email: string) => ReactNode;
   /** Nothing when a code was asked for, else why not. */
@@ -119,6 +122,9 @@ export function AdminCodeSheet({
           </>
         ) : (
           <>
+            {note ? (
+              <div className="type-caption text-text-2">{note}</div>
+            ) : null}
             <div className="type-caption text-text-2">
               An admin must confirm. Enter an admin's email address and we send
               a code.

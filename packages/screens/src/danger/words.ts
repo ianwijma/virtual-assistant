@@ -27,6 +27,9 @@ export const actionWords = {
 /** The summary of "Sign out" on a household tablet. */
 export const signOutSummaryOnTablet = "Removes this tablet from the household.";
 
+/** The second line of an action that waits for home to be reached. */
+export const needsHomeSummary = "Needs home";
+
 export const failureWords = {
   home_unreachable: "Home cannot be reached. Nothing was cleared.",
   confirmation_needed: "An admin has to confirm again. Nothing was cleared.",

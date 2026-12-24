@@ -1,6 +1,7 @@
 import { LockSimple } from "@heem/assets/icons";
 import {
   DangerSettings,
+  failureWords,
   type ResetDependencies,
   signOutSummaryOnTablet,
 } from "@heem/screens";
@@ -16,7 +17,8 @@ const OUT_OF_REACH_AFTER_MS = 3_000;
 /**
  * The end of the tablet's settings. Within reach of home it is the row "For an
  * admin", and after an admin's code the dangerous actions, until that
- * confirmation ends. Out of reach, anyone may reset the tablet.
+ * confirmation ends. Out of reach, anyone may reset the tablet; "Sign out" shows
+ * greyed. When the server wants an admin to confirm again, the sheet opens.
  */
 export function TabletAdminSection({
   reset,
@@ -29,6 +31,8 @@ export function TabletAdminSection({
   const { bridge, signedIn } = reset;
   const check = useMemo(() => bridgeAdminCodeCheck(bridge), [bridge]);
   const [asking, setAsking] = useState(false);
+  // The sheet opened by itself, because the server wants a confirmation again.
+  const [askingAgain, setAskingAgain] = useState(false);
   useEffect(() => {
     if (!asking) return;
     onSheetOpenChange?.(true);
@@ -70,9 +74,15 @@ export function TabletAdminSection({
         {confirmation || outOfReach || working ? (
           <DangerSettings
             {...reset}
-            actions={confirmation ? ["reset", "sign_out"] : ["reset"]}
+            adminConfirms
             signOutSummary={signOutSummaryOnTablet}
+            signOutNeedsHome={outOfReach}
             onWorkingChange={setWorking}
+            onConfirmationNeeded={() => {
+              setConfirmation(undefined);
+              setAskingAgain(true);
+              setAsking(true);
+            }}
           />
         ) : (
           <Surface className="overflow-hidden">
@@ -92,6 +102,7 @@ export function TabletAdminSection({
         className="fixed!"
         open={asking}
         title={adminWords.sheetTitle}
+        note={askingAgain ? failureWords.confirmation_needed : undefined}
         confirmLabel={adminWords.confirm}
         codeSentLine={() => adminWords.codeSent}
         requestCode={async (email) => {
@@ -105,7 +116,10 @@ export function TabletAdminSection({
           const seconds = answer.validForSeconds;
           return { accept: () => setConfirmation({ seconds }) };
         }}
-        onClose={() => setAsking(false)}
+        onClose={() => {
+          setAsking(false);
+          setAskingAgain(false);
+        }}
       />
     </>
   );

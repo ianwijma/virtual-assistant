@@ -7,13 +7,22 @@ import {
   type ResetKind,
   runReset,
 } from "./runReset";
-import { actionWords, failureWords, sectionWords } from "./words";
+import {
+  actionWords,
+  failureWords,
+  needsHomeSummary,
+  sectionWords,
+} from "./words";
 
 export type DangerSettingsProps = ResetDependencies & {
   /** The actions to offer, in order. */
   actions?: readonly ResetKind[];
   /** Another summary for "Sign out". */
   signOutSummary?: string;
+  /** "Sign out" is greyed, stays closed and says that it needs home. */
+  signOutNeedsHome?: boolean;
+  /** Called when the server says that an admin has to confirm first. */
+  onConfirmationNeeded?: () => void;
   /** False while the section is out of sight: what is at rest then closes. */
   shown?: boolean;
   /**
@@ -29,6 +38,8 @@ const icons = { reset: ArrowCounterClockwise, sign_out: SignOut };
 export function DangerSettings({
   actions = ["reset", "sign_out"],
   signOutSummary,
+  signOutNeedsHome,
+  onConfirmationNeeded,
   shown = true,
   onWorkingChange,
   ...dependencies
@@ -76,6 +87,7 @@ export function DangerSettings({
     setWorking(undefined);
     onWorkingChange?.(false);
     setFailed({ kind, failure });
+    if (failure === "confirmation_needed") onConfirmationNeeded?.();
   };
 
   return (
@@ -90,12 +102,15 @@ export function DangerSettings({
       onConfirm={(id) => void run(id as ResetKind)}
       actions={offered.current.map((kind) => {
         const words = actionWords[kind];
+        const needsHome = kind === "sign_out" && signOutNeedsHome;
         return {
           ...words,
           id: kind,
           icon: <Icon icon={icons[kind]} />,
-          summary:
-            kind === "sign_out" && signOutSummary
+          disabled: needsHome,
+          summary: needsHome
+            ? needsHomeSummary
+            : kind === "sign_out" && signOutSummary
               ? signOutSummary
               : words.summary,
           status: working === kind ? "working" : undefined,

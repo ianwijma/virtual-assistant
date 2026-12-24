@@ -399,6 +399,22 @@ function Matched() {
   );
 }
 
+function Disabled() {
+  return (
+    <PlainStage>
+      <Fig caption="The second action greyed: it cannot be opened, its line says why">
+        <Danger
+          sentence={notTouched}
+          actions={[
+            reset,
+            { ...remove, summary: "Needs home", disabled: true },
+          ]}
+        />
+      </Fig>
+    </PlainStage>
+  );
+}
+
 const sections: [string, () => ReactNode][] = [
   ["At rest", AtRest],
   ["A touch grows the row into a section", Grows],
@@ -413,6 +429,7 @@ const sections: [string, () => ReactNode][] = [
   ["On the voice page's settings and on the tablet", TabletAndVoice],
   ["Quiet rows", Quiet],
   ["How exactly the word is matched", Matched],
+  ["A disabled action", Disabled],
 ];
 
 export const WholePage: Story = {
@@ -475,6 +492,10 @@ export const VoicePageAndTablet: Story = {
   render: TabletAndVoice,
 };
 export const QuietRows: Story = { name: "Quiet rows", render: Quiet };
+export const ADisabledAction: Story = {
+  name: "A disabled action",
+  render: Disabled,
+};
 export const HowTheWordIsMatched: Story = {
   name: "How exactly the word is matched",
   parameters: focusParameters,

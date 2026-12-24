@@ -40,6 +40,8 @@ export type DangerAction = {
   doneNote?: ReactNode;
   /** `working`: the loader shows and nothing can be changed. `done`: the note shows. */
   status?: DangerActionStatus;
+  /** Its row is greyed and stays closed; `summary` should say why. */
+  disabled?: boolean;
 };
 
 export type DangerSectionProps = {
@@ -83,6 +85,12 @@ function DownChevron() {
     </span>
   );
 }
+
+// A disabled row fades what is in it, not its ground, and does not react to
+// a pointer.
+const greyed =
+  "cursor-default! hover:bg-transparent! active:bg-transparent! " +
+  "[&_button]:cursor-default [&>*]:opacity-45 [&_.type-label]:text-text-3!";
 
 // A long action name wraps rather than being cut.
 const wrapWords =
@@ -249,7 +257,13 @@ export function DangerSection({
   // One confirmation is active: the one that works, else the one that is open.
   // While one works the others stay at rest and cannot be opened.
   const working = actions.find((action) => action.status === "working");
-  const activeId = working ? working.id : open;
+  // An open action that becomes disabled closes, and stays closed afterwards.
+  const openDisabled =
+    !working && actions.some((action) => action.id === open && action.disabled);
+  useEffect(() => {
+    if (openDisabled) setOpen(null);
+  }, [openDisabled, setOpen]);
+  const activeId = working ? working.id : openDisabled ? null : open;
   const activeKey = confirmationKey(
     actions.find((action) => action.id === activeId),
   );
@@ -309,15 +323,19 @@ export function DangerSection({
                       key={action.id}
                       data-danger-row={action.id}
                       danger
-                      aria-disabled={working !== undefined ? true : undefined}
+                      aria-disabled={
+                        working !== undefined || action.disabled
+                          ? true
+                          : undefined
+                      }
                       leading={action.icon}
                       title={action.title}
                       description={action.summary}
                       end={<DownChevron />}
                       aria-expanded={false}
-                      className={wrapWords}
+                      className={cx(wrapWords, action.disabled && greyed)}
                       onClick={() => {
-                        if (!working) openAction(action.id);
+                        if (!working && !action.disabled) openAction(action.id);
                       }}
                     />
                   ))}

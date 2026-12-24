@@ -5,4 +5,4 @@ export {
   type ResetKind,
   runReset,
 } from "./runReset";
-export { signOutSummaryOnTablet } from "./words";
+export { failureWords, signOutSummaryOnTablet } from "./words";

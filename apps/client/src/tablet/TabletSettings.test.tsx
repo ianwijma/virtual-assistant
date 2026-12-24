@@ -42,8 +42,9 @@ function setting(key: string, value: unknown) {
 }
 
 /** A bridge whose settings read says the tablet goes dark by the hours. */
-function fakeBridge(validForSeconds = 300) {
+function fakeBridge(validForSeconds = 300, removal = "devices.done") {
   const request = vi.fn(async (type: string, _body?: unknown) => {
+    if (type === "devices.revoke") return { type: removal, body: {} };
     if (type === "admin_confirmation.request_code")
       return { type: "admin_confirmation.code_requested", body: {} };
     if (type === "admin_confirmation.check_code")
@@ -71,13 +72,17 @@ function fakeBridge(validForSeconds = 300) {
   return { bridge, request };
 }
 
-/** The settings with what a reset needs; `begin` never ends. */
-function settings(bridge: Bridge, signedIn = true) {
+/** The settings with what a reset needs; by default `begin` never ends. */
+function settings(
+  bridge: Bridge,
+  signedIn = true,
+  begin = () => new Promise<void>(() => {}),
+) {
   const reset = {
     bridge,
     deviceId: "d1",
     signedIn,
-    begin: () => new Promise<void>(() => {}),
+    begin,
     restart: async () => {},
   };
   return <TabletSettings bridge={bridge} reset={reset} onClose={() => {}} />;
@@ -115,7 +120,7 @@ test("without a code there is only the row, and the actions end with the confirm
   expect(action(/Reset this app/)).toBeNull();
 });
 
-test("out of reach for 3 seconds offers the reset only", async () => {
+test("out of reach for 3 seconds shows both actions, sign out closed", async () => {
   vi.useFakeTimers();
   const { bridge } = fakeBridge();
   render(settings(bridge, false));
@@ -127,7 +132,33 @@ test("out of reach for 3 seconds offers the reset only", async () => {
   await act(() => vi.advanceTimersByTimeAsync(200));
   expect(row()).toBeNull();
   expect(action(/Reset this app/)).not.toBeNull();
-  expect(action(/Sign out/)).toBeNull();
+  const signOut = action(/Sign out.*Needs home/) as HTMLElement;
+  expect(signOut.getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(signOut);
+  expect(screen.queryByPlaceholderText("Type it here")).toBeNull();
+});
+
+test.each([
+  ["Reset this app", "Reset"],
+  ["Sign out", "Sign out"],
+])("%s: an admin has to confirm again", async (title, word) => {
+  const { bridge } = fakeBridge(300, "admin_confirmation.needed");
+  // The app's side may not clear anything after that answer.
+  render(settings(bridge, true, () => Promise.reject(new Error("no"))));
+  await confirmAsAdmin();
+  fireEvent.click(
+    await screen.findByRole("button", { name: new RegExp(title) }),
+  );
+  fireEvent.change(screen.getByPlaceholderText("Type it here"), {
+    target: { value: word },
+  });
+  fireEvent.click(screen.getByRole("button", { name: title }));
+
+  await screen.findByText(
+    "An admin has to confirm again. Nothing was cleared.",
+  );
+  expect(screen.queryByLabelText("Admin's email address")).not.toBeNull();
+  expect(screen.queryByText("Dangerous actions")).toBeNull();
 });
 
 test("the section stays while an action works, without a connection too", async () => {
