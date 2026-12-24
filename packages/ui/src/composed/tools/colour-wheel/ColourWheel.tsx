@@ -58,7 +58,7 @@ const place =
   "[transform:rotate(var(--a))_translateY(calc((var(--cw)-var(--cw-ring))/-2))_rotate(calc(var(--a)*-1))]";
 
 const handleBase =
-  "absolute top-1/2 left-1/2 m-[0] grid cursor-grab touch-none place-items-center rounded-full " +
+  "absolute top-1/2 left-1/2 grid cursor-grab touch-none place-items-center rounded-full " +
   "border-[3px] border-solid border-glass-solid p-[0] type-caption [font-weight:700] tracking-[0] " +
   "[margin:calc(var(--cw-hdl)/-2)_0_0_calc(var(--cw-hdl)/-2)] size-[var(--cw-hdl)] " +
   "[box-shadow:var(--shadow-2),0_0_0_1px_var(--line)] " +
