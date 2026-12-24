@@ -71,7 +71,7 @@ server already has their voice. It is not on a household device. See
 - **A sign-in code also confirms leaving kiosk mode on a household
   tablet.** An admin enters their email address on the tablet, the server
   mails the code, and the server checks it in a message of its own, with
-  the same limits (five wrong tries block it). See
+  the same limits (five wrong tries block the tablet for 10 minutes). See
   [household tablet](../clients/household-tablet.md#what-it-is).
   The same check stands behind the row "For an admin" in the tablet's
   settings. See
