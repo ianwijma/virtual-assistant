@@ -162,7 +162,12 @@ drawn in
   cloud and the words "Waiting to send",** on rows and on settings alike.
   On a setting it takes the place of the setting's second line while it
   waits. This is option B of question 6 on
-  [the second composed board](examples/composed-2-board.html).
+  [the second composed board](examples/composed-2-board.html). A waiting
+  alarm shows the mark only, in place of its time.
+- **In an open note the "Waiting to send" mark sits on a line of its own
+  under the note's title bar.**
+- **An empty checklist says "Nothing on this list yet."** in the empty
+  item area above "Add an item".
 - **The checklist's sheet ends with a row "Add an item".** It has no
   button under the list, and there is no "Clear ticked" for now.
 - **The four cards of the catalog that had no design (email, note,
@@ -293,7 +298,9 @@ rules above hold for all of them. Each is drawn on its page in
 - **On medium and wide screens there is no floating top bar.** The wait
   line, the banner and the count of waiting changes sit at the top of the
   page column, the count beside the page title. This is "A" of question 9
-  on [the first composed board](examples/composed-1-board.html).
+  on [the first composed board](examples/composed-1-board.html). In the
+  Lists area with no lists, the count sits beside the title "Lists" of the
+  list column.
 - **On a narrow screen the title of the top bar is centred,** and the back
   link names the level above. This is "A" of question 10 on [the first composed board](examples/composed-1-board.html).
   A title that does not fit in the middle moves into the empty space at

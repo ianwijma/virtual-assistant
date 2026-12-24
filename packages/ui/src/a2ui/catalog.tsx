@@ -79,6 +79,7 @@ const TimerCardApi = {
     onAddTime: Action.optional(),
     onCancel: Action.optional(),
     onRestart: Action.optional(),
+    waiting: DynamicBoolean.optional(),
   }),
 };
 
@@ -95,6 +96,7 @@ const AlarmCardApi = {
     onSnooze: Action.optional(),
     onOpen: Action.optional(),
     onToggle: Action.optional(),
+    waiting: DynamicBoolean.optional(),
   }),
 };
 
@@ -109,6 +111,7 @@ const ReminderCardApi = {
     onStop: Action.optional(),
     onSnooze: Action.optional(),
     onOpen: Action.optional(),
+    waiting: DynamicBoolean.optional(),
   }),
 };
 
@@ -200,6 +203,7 @@ const TimerCard = createComponentImplementation(TimerCardApi, ({ props }) => (
       onAddTime={props.onAddTime}
       onCancel={props.onCancel}
       onRestart={props.onRestart}
+      waiting={props.waiting}
     />
   </Marked>
 ));
@@ -217,6 +221,7 @@ const AlarmCard = createComponentImplementation(AlarmCardApi, ({ props }) => (
       onSnooze={props.onSnooze}
       onOpen={props.onOpen}
       onToggle={props.onToggle}
+      waiting={props.waiting}
     />
   </Marked>
 ));
@@ -233,6 +238,7 @@ const ReminderCard = createComponentImplementation(
         onStop={props.onStop}
         onSnooze={props.onSnooze}
         onOpen={props.onOpen}
+        waiting={props.waiting}
       />
     </Marked>
   ),

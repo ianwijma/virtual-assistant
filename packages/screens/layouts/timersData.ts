@@ -16,6 +16,8 @@ export type TimerRowData = {
   place: string;
   state: string;
   enabled: boolean;
+  /** A change of it waits to be sent. */
+  waiting?: boolean;
 };
 
 function twoDigits(value: number): string {
