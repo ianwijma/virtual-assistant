@@ -20,7 +20,27 @@ use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
 use super::store::SqliteNotificationStore;
 use crate::db::Database;
+use crate::enrolment::{WrongMatchLog, WrongMatchReportId};
 use crate::identity::secrets::new_id;
+
+const VOICE_MATCH_REPORT_PREFIX: &str = "voice-match-report:";
+
+/// The id of one admin's notice of a wrong voice match:
+/// `voice-match-report:<report key>:<admin>`.
+fn voice_match_report_id(report_key: i64, admin: &PersonId) -> NotificationId {
+    NotificationId(format!(
+        "{VOICE_MATCH_REPORT_PREFIX}{report_key}:{}",
+        admin.0
+    ))
+}
+
+/// The report key in the id of a notice of a wrong voice match, if it is one.
+fn voice_match_report_key(id: &NotificationId) -> Option<i64> {
+    let (key, _admin) =
+        id.0.strip_prefix(VOICE_MATCH_REPORT_PREFIX)?
+            .split_once(':')?;
+    key.parse().ok()
+}
 
 /// Where the service sends what it has to say to a device.
 ///
@@ -56,6 +76,8 @@ pub struct NotificationService {
     /// hub locked: it must never call back into this service.
     /// Weak: the timers hold this service, so a strong link would be a cycle.
     ring_siblings: OnceLock<Weak<dyn RingSiblings>>,
+    /// Where the snippet of a removed wrong-match notice is removed.
+    wrong_match_log: OnceLock<Arc<dyn WrongMatchLog>>,
 }
 
 /// Finds the other open rings of the occurrence a timer ring rang for.
@@ -96,6 +118,7 @@ impl NotificationService {
             devices,
             message_ids: Mutex::new(MessageIds::new()),
             ring_siblings: OnceLock::new(),
+            wrong_match_log: OnceLock::new(),
         })
     }
 
@@ -178,9 +201,13 @@ impl NotificationService {
             match decoded {
                 Ok(message) => {
                     let now = self.clock.now();
-                    let _order = self.send_order.lock().unwrap();
+                    let order = self.send_order.lock().unwrap();
                     let mut hub = self.hub.lock().unwrap();
                     let snoozes = matches!(message.action, NotificationAction::Snooze { .. });
+                    // The hub lets only the notice's own admin delete it.
+                    let removed_report = matches!(message.action, NotificationAction::Delete)
+                        .then(|| voice_match_report_key(&message.notification_id))
+                        .flatten();
                     let result = hub.act(
                         &actor.device,
                         actor.person.as_ref(),
@@ -203,6 +230,10 @@ impl NotificationService {
                             self.save(&hub);
                             drop(hub);
                             self.send_envelopes(sends);
+                            drop(order);
+                            if let Some(report_key) = removed_report {
+                                self.remove_wrong_match_snippet(report_key);
+                            }
                         }
                         Err(error) => {
                             drop(hub);
@@ -216,6 +247,25 @@ impl NotificationService {
             return true;
         }
         false
+    }
+
+    /// Say where the snippets of wrong-match reports are kept. Set once.
+    pub fn set_wrong_match_log(&self, log: Arc<dyn WrongMatchLog>) {
+        if self.wrong_match_log.set(log).is_err() {
+            tracing::warn!("the wrong-match log was already set");
+        }
+    }
+
+    /// Remove the snippet of a report whose notice an admin removed. The log
+    /// entry stays. A failure is logged: the notice stays removed.
+    fn remove_wrong_match_snippet(&self, report_key: i64) {
+        let Some(log) = self.wrong_match_log.get() else {
+            tracing::error!("no wrong-match log to remove a snippet from");
+            return;
+        };
+        if let Err(error) = log.remove_snippet(WrongMatchReportId(report_key)) {
+            tracing::error!("cannot remove the snippet of report {report_key}: {error}");
+        }
     }
 
     /// Say how to find the other open rings of a ring's occurrence. Set once.
@@ -482,7 +532,7 @@ impl NotificationService {
 
     /// Post the notice of a wrong voice match to every admin, one each, and to
     /// no one else. The report's key is the only thing of the report it holds,
-    /// in its id: `voice-match-report:<report key>:<admin>`.
+    /// in its id: see `voice_match_report_id`.
     pub fn post_voice_match_report(&self, report_key: i64) {
         let now = self.clock.now();
         let at = self.calendar.local_time(now);
@@ -490,7 +540,7 @@ impl NotificationService {
         let mut hub = self.hub.lock().unwrap();
         let mut out = Vec::new();
         for person in self.directory.admins() {
-            let id = NotificationId(format!("voice-match-report:{report_key}:{}", person.0));
+            let id = voice_match_report_id(report_key, &person);
             let new = NewNotification {
                 owner: NotificationOwner::Person { person },
                 kind: NotificationKind::VoiceMatchReport,

@@ -23,6 +23,7 @@ use serde_json::json;
 
 use super::{DeviceSender, NotificationService};
 use crate::db::Database;
+use crate::enrolment::{DatabaseWrongMatchLog, ReportedBy, WrongMatchLog, WrongMatchLogEntry};
 
 const START: i64 = 1_000_000;
 const HOUR_MS: i64 = 3_600_000;
@@ -577,4 +578,61 @@ fn a_wrong_match_report_is_stored_for_the_admins_only() {
         person: sam.clone(),
     };
     assert!(service.list_for(&sams, Some(&sam)).is_empty());
+}
+
+#[test]
+fn removing_a_wrong_match_notice_removes_the_snippet_only() {
+    let db = Database::open_in_memory().unwrap();
+    let sam = PersonId("sam".to_owned());
+    let directory = MemoryDirectory::new()
+        .add_person(ian(), "Ian", true)
+        .add_person(sam.clone(), "Sam", true)
+        .add_device(device("ian-phone"), "Ian's phone", Some(ian()), true)
+        .add_device(device("sam-phone"), "Sam's phone", Some(sam.clone()), true);
+    let clock = Arc::new(FakeClock::new(Timestamp(START)));
+    let service = NotificationService::new(
+        db.clone(),
+        clock.clone(),
+        Arc::new(directory),
+        Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
+        Arc::new(Inboxes::default()),
+    )
+    .unwrap();
+    let log = Arc::new(DatabaseWrongMatchLog::new(db, clock));
+    service.set_wrong_match_log(log.clone());
+    let report = log
+        .record(WrongMatchLogEntry {
+            at: Timestamp(START),
+            device: device("tablet"),
+            assistant: AssistantId("home".to_owned()),
+            matched_person: sam.clone(),
+            report_method: ReportedBy::Touch,
+            snippet_sent: true,
+            matched_utterance: Some(Vec::new()),
+            snippet_kept_until: Some(Timestamp(START + HOUR_MS)),
+        })
+        .unwrap();
+    service.post_voice_match_report(report.0);
+    let notice = NotificationId(format!("voice-match-report:{}:ian", report.0));
+    let delete = acted(&notice, NotificationAction::Delete);
+    let has_snippet = || log.reports().unwrap()[0].1.matched_utterance.is_some();
+
+    // Another admin cannot remove it.
+    let sams_actor = Actor {
+        device: device("sam-phone"),
+        person: Some(sam.clone()),
+        role: Some(Role::Admin),
+    };
+    assert!(service.handle(&sams_actor, &delete));
+    assert!(has_snippet());
+
+    assert!(service.handle(&actor("ian-phone"), &delete));
+
+    assert!(!has_snippet());
+    assert_eq!(log.reports().unwrap().len(), 1);
+    assert!(service.list_for(&ian_owner(), Some(&ian())).is_empty());
+    let sams = NotificationOwner::Person {
+        person: sam.clone(),
+    };
+    assert_eq!(service.list_for(&sams, Some(&sam)).len(), 1);
 }

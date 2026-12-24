@@ -420,6 +420,7 @@ impl AppState {
         let voice_store = Arc::new(DatabaseVoiceStore::new(database.clone()));
         voice_store.clear_abandoned_attempts_at_start_up();
         let wrong_match_log = Arc::new(DatabaseWrongMatchLog::new(database.clone(), clock.clone()));
+        notifications.set_wrong_match_log(wrong_match_log.clone());
         let turn_speakers = Arc::new(TurnSpeakers::new());
         let speaker_reports = Arc::new(SpeakerReports::new(
             turn_speakers.clone(),
