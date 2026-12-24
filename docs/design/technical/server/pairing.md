@@ -48,7 +48,8 @@ their voice, which can be skipped. See
 2. **Finding the home server,** as above.
 3. **Personal or household.** Household is offered only on a tablet. A
    phone may not be paired as a household device, and the server refuses a
-   household registration from a phone.
+   household registration from a phone. A desktop is not offered it for
+   now.
 4. **Signing in,** with an email address and a code in six boxes, or with
    an invite code.
 5. **The last pane:** the device's name, its room and, except on the
@@ -298,12 +299,3 @@ and to make an invite:
 
 Assumed, needing a build to confirm: how often finding the server fails in
 real homes.
-
-## Open questions
-
-- May a desktop be set up as a household device? Decision 1828 says that
-  household is offered only on a tablet. The set-up in the desktop app
-  offers it all the same, and decision 2073 gives such a desktop its own
-  rules for a reset. Either a desktop may be a household device, and 1828
-  is widened; or only a tablet may, then the desktop's set-up must stop
-  offering it, and 2073 is no longer needed.

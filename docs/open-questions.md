@@ -192,15 +192,6 @@ the owner.
 
 ## 1. Now
 
-### Identity and guests
-
-1. May a desktop be set up as a household device? Decision 1828 says that
-   household is offered only on a tablet. The set-up in the desktop app
-   offers it all the same, and decision 2073 gives such a desktop its own
-   rules for a reset. Either a desktop may be a household device, and
-   1828 is widened; or only a tablet may, then the desktop's set-up must
-   stop offering it, and 2073 is no longer needed. [pairing]
-
 ## 2. Next
 
 ### Summoning

@@ -381,8 +381,9 @@ section, on every client including the voice page. It clears what the
 device holds and returns it to its first-run screen. On a household
 device it is for an admin, except while home cannot be reached: then
 anyone at the device can reset it after typing the word. A desktop set up
-as a household device is an exception too: anyone who types the word can
-reset it, and it has no Sign out row. A reset asks the server to remove
+as a household device, which the set-up does not offer for now, is an
+exception too: anyone who types the word can reset it, and it has no Sign
+out row. A reset asks the server to remove
 the device, and a device that is reset is set up again as new. If home
 cannot be reached, or the server answers with an error, the device is
 cleared all the same, and the record stays until an admin removes it. The
