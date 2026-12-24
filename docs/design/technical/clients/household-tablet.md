@@ -310,4 +310,26 @@ reconnect, and the server does not ring it again. See
 
 ## Open questions
 
-None at the moment.
+- Household mode on any device (issue #773): is it for phones only, or for
+  desktops too? The server accepts both. A phone needs small changes. A
+  desktop has no idle screen, no full screen and no way to leave kiosk
+  mode yet.
+- What does a household device with a small screen show: the tablet's
+  layout as it is for now, that layout with its faults at phone size
+  mended, or a phone layout that is designed first?
+- Is a phone set up as a household device in kiosk mode, as a tablet is?
+  Suggested answer: yes, the same way. The app pins itself to the screen
+  (Android asks the person to confirm when the app is not the device
+  owner), and a swipe down from the top edge with an admin's code leaves
+  it.
+- Who may reset or sign out a phone set up as a household device?
+  Suggested answer: an admin with an emailed code, as on a tablet. While
+  home cannot be reached, anyone who types the word can reset it.
+- Does a phone set up as a household device show a wallpaper and glance
+  bars?
+  Suggested answer: yes, all that a household tablet shows. Decision 315
+  stands: only household devices show a wallpaper.
+- What do the texts on a household device call it, where they say "tablet"
+  today, such as "Removes this tablet from the household."?
+  Suggested answer: "this phone" on a phone, "this tablet" on a tablet and
+  "this computer" on a desktop.
