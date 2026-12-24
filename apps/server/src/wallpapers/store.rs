@@ -178,7 +178,7 @@ impl WallpaperStore {
         self.db.with(|c| {
             c.prepare(&format!(
                 "SELECT {PICTURE_COLUMNS} FROM wallpaper_pictures
-                 WHERE gallery_id = ?1 ORDER BY rowid"
+                 WHERE gallery_id = ?1 ORDER BY picture_position"
             ))?
             .query_map([&gallery.0], picture_from_row)?
             .collect()
@@ -197,9 +197,9 @@ impl WallpaperStore {
         })
     }
 
-    /// Add a picture, and log the event in the same transaction. `allowed` judges the
-    /// gallery as it is in that transaction (`None` when it is gone), with the role the
-    /// device `by_device` has in it now (`None` when the device is revoked or its person
+    /// Add a picture after the others, and log the event in the same transaction. `allowed`
+    /// judges the gallery as it is in that transaction (`None` when it is gone), with the
+    /// role the device `by_device` has in it now (`None` when the device is revoked or its person
     /// is gone or is not `row.added_by`); when it says no, nothing is added and the
     /// answer is `false`.
     pub fn insert_picture(
@@ -242,8 +242,11 @@ impl WallpaperStore {
             }
             tx.execute(
                 "INSERT INTO wallpaper_pictures
-                     (picture_id, gallery_id, file_name, media_type, added_by_person_id, added_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                     (picture_id, gallery_id, file_name, media_type, added_by_person_id, added_at,
+                      picture_position)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
+                         (SELECT COALESCE(MAX(picture_position), 0) + 1
+                          FROM wallpaper_pictures WHERE gallery_id = ?2))",
                 params![
                     row.picture_id.0,
                     row.gallery_id.0,
