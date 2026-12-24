@@ -15,6 +15,10 @@ export type DraftState<T> = {
   problem: string;
   /** Resolves with true when the server stored the draft. */
   save: () => Promise<boolean>;
+  /** `save`, after the save that already runs. True when stored and no change is left. */
+  saveToLeave: () => Promise<boolean>;
+  /** Resolves when no save runs any more, so `saved` is what the server holds. */
+  saveSettled: () => Promise<void>;
   discard: () => void;
   /**
    * Applies a change that was already made on the server (an action that acts
@@ -99,6 +103,8 @@ export type DraftSnapshot<T> = Omit<
   DraftState<T>,
   | "setDraft"
   | "save"
+  | "saveToLeave"
+  | "saveSettled"
   | "discard"
   | "applyToBoth"
   | "showProblem"
@@ -134,7 +140,12 @@ export function createDraftController<T extends object>(
     for (const listener of listeners) listener();
   };
 
-  return {
+  // The save that was started last.
+  let running = Promise.resolve(false);
+  // Goes up with each choice to save or drop on leaving: only the last counts.
+  let leaving = 0;
+
+  const controller = {
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -157,6 +168,10 @@ export function createDraftController<T extends object>(
       const sent = snapshot.draft;
       if (sent === undefined || snapshot.saving) return false;
       const sentSnapshot = JSON.stringify(sent);
+      let settle: (stored: boolean) => void = () => {};
+      running = new Promise((resolve) => {
+        settle = resolve;
+      });
       set({ saving: true, problem: "" });
       try {
         const stored = await save(sent);
@@ -169,6 +184,7 @@ export function createDraftController<T extends object>(
           draft: untouched ? structuredClone(stored) : snapshot.draft,
           saving: false,
         });
+        settle(true);
         return true;
       } catch (error) {
         const untouched =
@@ -186,10 +202,28 @@ export function createDraftController<T extends object>(
           problem: wordsOf(error),
           saving: false,
         });
+        settle(false);
         return false;
       }
     },
+    async saveToLeave(): Promise<boolean> {
+      leaving += 1;
+      const mine = leaving;
+      if (snapshot.saving) {
+        if (!(await running)) return false;
+        if (snapshot.changeCount === 0) return true;
+        // Edits made during that save are left: save those too, unless the
+        // admin chose something else meanwhile.
+        if (mine !== leaving) return false;
+      }
+      return (await controller.save()) && snapshot.changeCount === 0;
+    },
+    async saveSettled(): Promise<void> {
+      leaving += 1;
+      if (snapshot.saving) await running;
+    },
     discard(): void {
+      leaving += 1;
       if (snapshot.saved !== undefined) {
         set({ draft: structuredClone(snapshot.saved), problem: "" });
       } else {
@@ -211,6 +245,7 @@ export function createDraftController<T extends object>(
       set({ problem: "" });
     },
   };
+  return controller;
 }
 
 /**
@@ -246,6 +281,8 @@ export function useDraft<T extends object>(
     ...snapshot,
     setDraft: controller.setDraft,
     save: controller.save,
+    saveToLeave: controller.saveToLeave,
+    saveSettled: controller.saveSettled,
     discard: controller.discard,
     applyToBoth: controller.applyToBoth,
     showProblem: controller.showProblem,

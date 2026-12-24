@@ -70,6 +70,22 @@ describe("createDraftController", () => {
     expect(after.changeCount).toBe(1);
   });
 
+  it("saving to leave also stores an edit made during a running save", async () => {
+    const { features, controller } = await routingController();
+    const draft = controller.getSnapshot().draft;
+    if (!draft) throw new Error("not loaded");
+
+    controller.setDraft({ ...draft, quietFrom: "21:00" });
+    void controller.save();
+    controller.setDraft({ ...draft, quietFrom: "21:00", quietTo: "05:00" });
+
+    expect(await controller.saveToLeave()).toBe(true);
+    expect(await features.loadRouting(IAN)).toMatchObject({
+      quietFrom: "21:00",
+      quietTo: "05:00",
+    });
+  });
+
   it("applyToBoth leaves the save bar empty and keeps other edits", async () => {
     const features = createFakeFeaturesInterface();
     const controller = createDraftController(
