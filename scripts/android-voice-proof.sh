@@ -327,16 +327,21 @@ ui_dump() {
   return 1
 }
 
-# The nodes whose text or content-desc is <text>; a trailing * means "starts with".
+# The nodes whose text or content-desc is <text>; a trailing * means "starts with",
+# and a * at both ends "holds".
 node_lines() {
-  local text="$1" suffix='' escaped
+  local text="$1" prefix='' suffix='' escaped
   text="${text//&/&amp;}"
+  if [[ "$text" == '*'* ]]; then
+    text="${text#\*}"
+    prefix='[^"]*'
+  fi
   if [[ "$text" == *'*' ]]; then
     text="${text%\*}"
     suffix='[^"]*'
   fi
   escaped="$(printf '%s' "$text" | sed 's#[][\.*^$/(){}+?|]#\\&#g')"
-  grep -E " (text|content-desc)=\"$escaped$suffix\" " "$UI_XML" || true
+  grep -E " (text|content-desc)=\"$prefix$escaped$suffix\" " "$UI_XML" || true
 }
 
 line_bounds() { # a node line -> "left top right bottom"
@@ -1000,9 +1005,29 @@ fi
 # ---- SCENARIO=phone-feedback: "Report a bug from the apps" on the phone. A bug
 # report and a suggestion are filed from the settings, and their rows are read
 # from the server's database.
+#
+# A report notifies every admin, and the test person is one. The app's card
+# (title "Feedback", text "Bug report from ..." or "Suggestion from ...") lies
+# over the top of the screen for 8 seconds, and its title is also the name of
+# the settings group: taps wait until no such card shows.
+no_report_card() { # fails when the screen cannot be read
+  ui_dump || return 1
+  [ -z "$(node_centre '*Bug report from*' any)$(node_centre '*Suggestion from*' any)" ]
+}
+# The two rows of the group "Feedback", on one look at the screen. Only the rows
+# have both: the page of one report has its own title alone. A touchable row may
+# read as one button (title and second line together), so the mark is matched
+# wherever it stands in a node.
+feedback_rows() {
+  ui_dump || return 1
+  [ -n "$(node_centre 'Report a bug*' any)" ] && [ -n "$(node_centre 'Suggest a feature*' any)" ]
+}
+rows_with_mark() { feedback_rows && [ -n "$(node_centre '*Waiting to send*' any)" ]; }
+rows_without_mark() { feedback_rows && [ -z "$(node_centre '*Waiting to send*' any)" ]; }
+
 file_report() { # kind, row, label of the field, words (%s is a space), sent line
   local kind="$1" left top right bottom at
-  if ! tap_text "$2*" any || ! wait_for 30 "the page of $2" "has_text '$3*' any"; then
+  if ! wait_for 60 "the report cards to go" no_report_card || ! tap_text "$2*" any || ! wait_for 30 "the page of $2" "has_text '$3*' any"; then
     clause "$2: the page" failed
     return 0
   fi
@@ -1025,23 +1050,25 @@ file_report() { # kind, row, label of the field, words (%s is a space), sent lin
   db -header -column "select report_kind, words from feedback_reports where report_kind='$kind'; select fact_label, attachment_text from feedback_attachments where $where order by attachment_position" | tee "$EVIDENCE/db-$kind.txt"
   clause "$2: one report at home" "$([ "$(db "select count(*) from feedback_reports where report_kind='$kind'")" = 1 ] && echo ok || echo failed)"
   clause "$2: android and Phone" "$([ "$(db "select count(distinct attachment_text) from feedback_attachments where $where and attachment_kind='fact' and attachment_text in ('android','Phone')")" = 2 ] && echo ok || echo failed)"
-  clause "$2: an [app] log line" "$([ "$(db "select count(*) from feedback_attachments where $where and attachment_text like '[app] %'")" -ge 1 ] && echo ok || echo failed)"
+  # A note, not a condition: the app keeps only its errors and warnings, so a
+  # healthy phone may have logged nothing.
+  clause "$2: [app] log lines" "noted: $(db "select count(*) from feedback_attachments where $where and attachment_kind='log_line' and attachment_text like '[app] %'")"
 }
 
 bug_count() { db "select count(*) from feedback_reports where report_kind='bug_report'"; }
 feedback_group() { # from the app's first screen to the group "Feedback"
   skip_voice_step || true
-  open_all_sheet && tap_tile Settings && wait_for 90 "Settings to load" 'has_text "Settings groups" any' && scroll_top && tap_text Feedback any && wait_for 30 "the Feedback group" 'has_text "Report a bug*" any'
+  open_all_sheet && tap_tile Settings && wait_for 90 "Settings to load" 'has_text "Settings groups" any' && scroll_top && wait_for 60 "the report cards to go" no_report_card && tap_text Feedback any && wait_for 30 "the Feedback group" feedback_rows
 }
 
 # Cut off with airplane mode: a bug waits, also after the app is stopped, and
 # reaches home once.
 waiting_report() {
-  local before left top right bottom at
+  local before left top right bottom at seen=no
   before="$(bug_count)"
   adb shell cmd connectivity airplane-mode enable
   sleep 10
-  if tap_text "Report a bug*" any && wait_for 30 "the page" "has_text 'What went wrong?*' any" && at="$(edit_bounds)" && [ -n "$at" ]; then
+  if wait_for 60 "the report cards to go" no_report_card && tap_text "Report a bug*" any && wait_for 30 "the page" "has_text 'What went wrong?*' any" && at="$(edit_bounds)" && [ -n "$at" ]; then
     read -r left top right bottom <<<"$at"
     tap $(((left + right) / 2)) $(((top + bottom) / 2))
     sleep 2
@@ -1049,15 +1076,32 @@ waiting_report() {
     sleep 3
     tap_text Send any || true
   fi
-  if wait_for 60 "the waiting row" 'has_text "Waiting to send*" any'; then clause "cut off: Waiting to send" ok; else clause "cut off: Waiting to send" failed; fi
+  if wait_for 60 "the waiting row" rows_with_mark; then
+    seen=yes
+    clause "cut off: Waiting to send" ok
+  else
+    clause "cut off: Waiting to send" failed
+  fi
   shot waiting-1-row
   adb shell am force-stop app.heem.client
   ensure_app
-  if feedback_group && wait_for 60 "the waiting row" 'has_text "Waiting to send*" any'; then clause "app restarted: still waiting" ok; else clause "app restarted: still waiting" failed; fi
+  if feedback_group && wait_for 60 "the waiting row" rows_with_mark; then
+    seen=yes
+    clause "app restarted: still waiting" ok
+  else
+    clause "app restarted: still waiting" failed
+  fi
   shot waiting-2-restarted
   clause "cut off: home has no new report" "$([ "$(bug_count)" = "$before" ] && echo ok || echo failed)"
   adb shell cmd connectivity airplane-mode disable
-  if wait_for 180 "the mark to go" '! has_text "Waiting to send*" any'; then clause "home back: the mark goes" ok; else clause "home back: the mark goes" failed; fi
+  # A mark that was never seen cannot go.
+  if [ "$seen" = no ]; then
+    clause "home back: the mark goes" "failed (the mark was never seen)"
+  elif wait_for 180 "the mark to go" rows_without_mark; then
+    clause "home back: the mark goes" ok
+  else
+    clause "home back: the mark goes" failed
+  fi
   shot waiting-3-sent
   sleep 5
   clause "home back: exactly one new report" "$([ "$(bug_count)" = "$((before + 1))" ] && echo ok || echo failed)"
@@ -1068,8 +1112,7 @@ phone_feedback() {
   SCREEN_H="$(adb shell wm size | tr -d '\r' | grep -oE '[0-9]+x[0-9]+$' | tail -n 1 | cut -dx -f2)"
   adb shell input keyevent KEYCODE_WAKEUP
   ensure_app
-  skip_voice_step || true
-  if ! { open_all_sheet && tap_tile Settings && wait_for 90 "Settings to load" 'has_text "Settings groups" any' && scroll_top && tap_text Feedback any && wait_for 30 "the Feedback group" 'has_text "Report a bug*" any'; }; then
+  if ! feedback_group; then
     shot rows
     clause "Settings has the Feedback group" failed
     return 0
