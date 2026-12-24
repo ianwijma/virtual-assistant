@@ -54,8 +54,12 @@ Status: draft. How a wallpaper looks is in
   first release has galleries made by an admin.
 - **An admin can put the pictures of a gallery in any order,** by
   dragging them on the gallery's page, and the devices show them in that
-  order. "Admin pages: features of milestone 3" builds it, with the
-  server and device part it needs.
+  order. The server keeps the place of each picture with the picture. A
+  new picture goes at the end. When somebody else added or removed a
+  picture meanwhile, a new order is not saved, and the page shows the
+  gallery as it is now. When two admins order the same pictures, the last
+  one to save wins. "Admin pages: features of milestone 3" builds it,
+  with the server and device part it needs.
 
 ## Open questions
 
