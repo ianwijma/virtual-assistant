@@ -135,19 +135,18 @@ jobs:
       # `github.workspace` is the runner's path, not the container's: the path
       # of the list is taken from the shell. The packages carry THIRD-PARTY.txt
       # from target/licences, where the build leaves it when it makes the list
-      # itself.
+      # itself. The script also writes the AppImage's notices file.
       - name: Build
-        working-directory: apps/client
         env:
           VERSION: ${{ inputs.version || '0.0.1-pr' }}
           HANDED_LICENCES: ${{ inputs.licences }}
         run: |
           if [[ "$HANDED_LICENCES" == "true" ]]; then
             export HEEM_LICENCES_JSON="${GITHUB_WORKSPACE}/licences/licences.json"
-            mkdir -p "${GITHUB_WORKSPACE}/target/licences"
-            cp "${GITHUB_WORKSPACE}/licences/THIRD-PARTY.txt" "${GITHUB_WORKSPACE}/target/licences/"
+            mkdir -p target/licences
+            cp licences/THIRD-PARTY.txt target/licences/
           fi
-          bun run tauri build --ci --config "{\"version\":\"${VERSION}\"}"
+          packaging/desktop/build.sh "$VERSION"
 
       - name: The release build holds no fakes
         run: bash scripts/check-release-fakes.sh
