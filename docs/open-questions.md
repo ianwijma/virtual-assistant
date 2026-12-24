@@ -190,25 +190,23 @@ the owner.
     otherwise.
     (from the Updates and backups run) [described screens]
 
+### Accents of the household and a device
+
+14. A device's own accent is shown also when the signed-in person has an
+    accent of their own (decision 2101). Does that hold on a household
+    tablet too, when it recognises a person's voice?
+    Reading: no. Nobody is signed in on a household tablet, so the
+    recognised person's accent still shows there while the conversation
+    lasts, also when the tablet has an accent of its own.
+    (from decision 2101) [colour]
+
 ### Reset and sign out on the clients
 
-14. When does the household tablet show the dangerous section?
-    Reading: while home cannot be reached, the tablet shows the section
-    to everyone, with Reset only, because Sign out needs home. While home
-    can be reached, it shows only after an admin's code.
-    [household tablet]
-15. How does Sign out on the household tablet differ from Reset?
-    Reading: Sign out on the tablet needs the admin's code as Reset does,
-    and removes and clears the tablet in the same way. The three kept
-    choices do not exist there, so the difference is that Sign out needs
-    home. [household tablet]
-16. What does Sign out do when the server answers with an error?
-    Suggested answer: it stops, shows the error and clears nothing, since
-    Sign out needs home. [settings]
-17. What does the Sign out row say on the household tablet, where nobody
-    is signed in?
-    Suggested answer: "Removes this tablet from the household."
-    [household tablet]
+15. Does a refusal for a missing admin code count as a server error on the
+    household tablet?
+    Reading: on the household tablet, a refusal because there is no valid
+    admin code is not such an error. The tablet then clears nothing and
+    asks for the code again. [household tablet]
 
 ## 1. Now
 

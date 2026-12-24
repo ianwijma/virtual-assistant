@@ -1,8 +1,12 @@
 import { MagnifyingGlass } from "@heem/assets/icons";
-import type { EnrolmentScreen } from "@heem/screens";
+import { DeviceAccentPage, type EnrolmentScreen } from "@heem/screens";
 import {
+  accentName,
+  BackLink,
   Banner,
   Button,
+  type DeviceKind,
+  Dot,
   Icon,
   LeaveSheetLayer,
   List,
@@ -36,6 +40,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { FollowedAccent } from "../accent/useShownAccent";
 import type { SettingsDraft } from "./draft";
 import { ListeningPage } from "./ListeningPage";
 import type { ListeningApi } from "./listening";
@@ -43,6 +48,7 @@ import type { ListeningDraft } from "./listeningDraft";
 import { MicrophoneSetting } from "./MicrophoneSetting";
 import type { MicrophoneApi } from "./microphone";
 import {
+  followHousehold,
   type SettingDefinition,
   type SettingsStore,
   type SettingValue,
@@ -75,6 +81,11 @@ export type SettingsViewProps = {
   leaveGate?: Ref<SettingsLeaveGate>;
   /** The desktop's microphone choice, shown in the Sound group. Without it no Microphone row. */
   microphoneApi?: MicrophoneApi;
+  /**
+   * The accent of this device: its kind, the household's accent, and what the
+   * device shows while it follows that. Without it no Accent row.
+   */
+  accent?: FollowedAccent & { device: Exclude<DeviceKind, "admin"> };
   /**
    * Told when the count of unsaved changes goes between none and some. The
    * shell's close event uses it to ask Save, Discard or Stay.
@@ -160,6 +171,7 @@ const matches = (text: string, search: string) =>
 
 function describeValue(definition: SettingDefinition, value: SettingValue) {
   if (typeof value === "boolean") return value ? "On" : "Off";
+  if (typeof value === "object") return "Own colours";
   return (
     definition.choices?.find((choice) => choice.value === value)?.label ?? value
   );
@@ -188,6 +200,7 @@ export function SettingsView({
   showVibration = false,
   hideDesktopOnly = false,
   microphoneApi,
+  accent,
   yourVoice,
   openYourVoiceRequest = 0,
 }: SettingsViewProps) {
@@ -213,6 +226,12 @@ export function SettingsView({
     EnrolmentScreen["kind"] | undefined
   >();
   const voiceGroupShown = !hideListening || !!yourVoice;
+  // The accent's page, in place of the Look group's settings.
+  const [accentPageOpen, setAccentPageOpen] = useState(false);
+  // Raised by Discard, so the accent's page starts again from what is saved.
+  const [discards, setDiscards] = useState(0);
+  const accentShown =
+    !!accent && accentPageOpen && !search.trim() && chosenGroupId === "look";
 
   // The cards ask for the page "Your voice": show the Voice group's page.
   // Starts at 0, so a request made before this view was mounted is honoured.
@@ -221,6 +240,7 @@ export function SettingsView({
     if (openYourVoiceRequest === seenYourVoiceRequest) return;
     setSeenYourVoiceRequest(openYourVoiceRequest);
     setSearch("");
+    setAccentPageOpen(false);
     setChosenGroupId("voice");
     setChosenVoicePage("your_voice");
   }, [openYourVoiceRequest, seenYourVoiceRequest]);
@@ -284,6 +304,8 @@ export function SettingsView({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (search) setSearch("");
+      // The accent's page goes back to its group first.
+      else if (accentShown) setAccentPageOpen(false);
       // The phone's page "Your voice" goes back to the Voice list first.
       else if (yourVoice?.app === "phone" && voicePage === "your_voice")
         leaveYourVoice(() => setChosenVoicePage(undefined));
@@ -297,6 +319,7 @@ export function SettingsView({
     active,
     asking,
     search,
+    accentShown,
     saving,
     hasUnsavedChanges,
     onLeave,
@@ -324,8 +347,12 @@ export function SettingsView({
     ]);
     return settingsOk && listeningOk;
   };
-  const discardAll = () => {
+  const discardSettings = () => {
     settings.discard();
+    setDiscards((count) => count + 1);
+  };
+  const discardAll = () => {
+    discardSettings();
     listening.discard();
   };
   const voiceShown =
@@ -340,6 +367,7 @@ export function SettingsView({
     () =>
       settingDefinitions.filter(
         (definition) =>
+          (!!accent || definition.setting_key !== "accent") &&
           (showOpeningScreen || definition.setting_key !== "opening_screen") &&
           (showVibration || definition.setting_key !== "vibration") &&
           !(
@@ -349,7 +377,7 @@ export function SettingsView({
             matches(definition.label, search) ||
             matches(definition.description, search)),
       ),
-    [search, showOpeningScreen, showVibration, hideDesktopOnly],
+    [search, accent, showOpeningScreen, showVibration, hideDesktopOnly],
   );
   // The Microphone row is local to the desktop, so it is not in the
   // catalogue; the same search filters it.
@@ -384,6 +412,36 @@ export function SettingsView({
   const line = (definition: SettingDefinition) => {
     const value = shownValue(definition.setting_key);
     const changed = definition.setting_key in settings.draft;
+    if (definition.setting_key === "accent" && accent) {
+      return (
+        <Row
+          key={definition.setting_key}
+          title={
+            <span className="flex items-center gap-2">
+              {definition.label}
+              {changed ? <Dot kind="accent" label="Changed" /> : null}
+            </span>
+          }
+          onClick={() => {
+            // Also from a search, which closes the page.
+            setSearch("");
+            setChosenGroupId("look");
+            setAccentPageOpen(true);
+          }}
+          end={
+            <RowValue>
+              {value === followHousehold
+                ? `Follows the household (${
+                    accent.householdAccent.name === "own"
+                      ? "Own colours"
+                      : accentName(accent.householdAccent.name)
+                  })`
+                : describeValue(definition, value)}
+            </RowValue>
+          }
+        />
+      );
+    }
     if (definition.choices) {
       return (
         <SettingsField
@@ -448,6 +506,10 @@ export function SettingsView({
       </div>
     );
 
+  // The phone app has the top bar for the way back, the desktop a link.
+  const accentOnPhone = accentShown && accent?.device !== "desktop";
+  const accentValue = shownValue("accent");
+
   return (
     <div className="relative flex h-dvh min-h-[0] w-full flex-col">
       <div
@@ -459,17 +521,18 @@ export function SettingsView({
         {/* First column: the groups, with the search. */}
         <nav
           aria-label="Settings groups"
-          className={`flex w-full flex-none flex-col gap-3 border-line border-b border-solid p-4 md:w-(--side-w) md:border-r md:border-b-0 ${sideWidth}`}
+          // On a narrow phone the accent's page is a page of its own.
+          className={`${accentOnPhone ? "hidden md:flex" : "flex"} w-full flex-none flex-col gap-3 border-line border-b border-solid p-4 md:w-(--side-w) md:border-r md:border-b-0 ${sideWidth}`}
         >
           <Search
             aria-label="Search settings"
             placeholder="Search settings"
             value={search}
-            onValueChange={(next) =>
-              next.trim()
-                ? leaveYourVoice(() => setSearch(next))
-                : setSearch(next)
-            }
+            onValueChange={(next) => {
+              if (!next.trim()) return setSearch(next);
+              setAccentPageOpen(false);
+              leaveYourVoice(() => setSearch(next));
+            }}
           />
           <List>
             {visibleGroups.map((group) => (
@@ -484,6 +547,7 @@ export function SettingsView({
                 onClick={() =>
                   leaveYourVoice(() => {
                     setSearch("");
+                    setAccentPageOpen(false);
                     setChosenGroupId(group.group_id);
                   })
                 }
@@ -639,7 +703,29 @@ export function SettingsView({
             settings.changeCount > 0 ? saveRoom : ""
           }`}
         >
-          <PageHead title="Settings" sentence="The settings of this device." />
+          {accentOnPhone ? (
+            <TopBar
+              title="Accent"
+              backLabel="Look"
+              onBack={() => setAccentPageOpen(false)}
+              className="flex-none"
+            />
+          ) : accentShown ? (
+            <>
+              <BackLink
+                className="self-start"
+                onClick={() => setAccentPageOpen(false)}
+              >
+                Look
+              </BackLink>
+              <PageHead title="Accent" sentence="Only this device." />
+            </>
+          ) : (
+            <PageHead
+              title="Settings"
+              sentence="The settings of this device."
+            />
+          )}
           {settings.saveError ? (
             <Banner kind="error">
               Your changes were not saved. Try again.
@@ -706,18 +792,47 @@ export function SettingsView({
               />
             );
           })}
-          {shownGroups.map((group) => (
-            <SettingsGroup key={group.group_id} heading={group.label}>
-              {found
-                .filter((definition) => definition.group_id === group.group_id)
-                .map(line)}
-              {group.group_id === "sound" &&
-              microphoneApi &&
-              microphoneFound ? (
-                <MicrophoneSetting api={microphoneApi} />
-              ) : null}
-            </SettingsGroup>
-          ))}
+          {accentShown && accent ? (
+            <DeviceAccentPage
+              key={discards}
+              device={accent.device}
+              accent={
+                accentValue === followHousehold
+                  ? undefined
+                  : typeof accentValue === "object"
+                    ? { name: "own", colours: accentValue.colours }
+                    : { name: String(accentValue) }
+              }
+              householdAccent={accent.householdAccent}
+              accentWhenFollowing={accent.accentWhenFollowing}
+              changed={"accent" in settings.draft}
+              onAccentChange={(next) =>
+                settings.change(
+                  "accent",
+                  !next
+                    ? followHousehold
+                    : next.name === "own" && next.colours
+                      ? { kind: "own_accent", colours: next.colours }
+                      : next.name,
+                )
+              }
+            />
+          ) : (
+            shownGroups.map((group) => (
+              <SettingsGroup key={group.group_id} heading={group.label}>
+                {found
+                  .filter(
+                    (definition) => definition.group_id === group.group_id,
+                  )
+                  .map(line)}
+                {group.group_id === "sound" &&
+                microphoneApi &&
+                microphoneFound ? (
+                  <MicrophoneSetting api={microphoneApi} />
+                ) : null}
+              </SettingsGroup>
+            ))
+          )}
         </div>
         {voiceShown ? null : (
           <SaveDock className={saveDockClear}>
@@ -725,7 +840,7 @@ export function SettingsView({
               changeCount={settings.changeCount}
               saving={settings.saving}
               onSave={settings.save}
-              onDiscard={settings.discard}
+              onDiscard={discardSettings}
             />
           </SaveDock>
         )}

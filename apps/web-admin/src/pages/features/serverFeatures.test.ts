@@ -1,7 +1,8 @@
 import type { Bridge } from "@heem/bridge";
 import { describe, expect, it } from "vitest";
 import { createServerFeaturesInterface } from "./index";
-import { PartialSaveError } from "./useDraft";
+import { CHANGE_LOST } from "./serverFeatures";
+import { createDraftController, PartialSaveError } from "./useDraft";
 
 /** A bridge that answers by message type and records every request. */
 function fakeBridge(answers: Record<string, unknown>) {
@@ -12,6 +13,7 @@ function fakeBridge(answers: Record<string, unknown>) {
       const reply = answers[type] as { type: string; body: unknown };
       return { id: 1, re: 1, ...reply };
     },
+    on: () => () => {},
   } as unknown as Bridge;
   return { bridge, sent };
 }
@@ -33,6 +35,50 @@ const DEVICES = {
 };
 
 describe("the server features interface", () => {
+  it("a save whose connection is lost ends as failed, and Discard goes on", async () => {
+    const { bridge } = fakeBridge({
+      "update.copy_removal.get": {
+        type: "update.copy_removal",
+        body: { removal_after_days: 30 },
+      },
+      "update.database_copies.list": {
+        type: "update.database_copies",
+        body: { copies: [] },
+      },
+    });
+    const lost = new Set<() => void>();
+    const answered = bridge.request;
+    const features = createServerFeaturesInterface({
+      ...bridge,
+      request: (type, body) =>
+        type === "update.copy_removal.set"
+          ? new Promise(() => {})
+          : answered(type, body),
+      on: (type, listener) => {
+        const tell = () => listener({} as never, {} as never);
+        if (type === "session.connect_failed") lost.add(tell);
+        return () => lost.delete(tell);
+      },
+    });
+    const controller = createDraftController(
+      features.loadBackups,
+      features.saveBackups,
+    );
+    await controller.load();
+    controller.setDraft({ copies: [], autoRemoveAfterDays: 7 });
+    const saving = controller.save();
+    const settled = controller.saveSettled();
+    for (const tell of lost) tell();
+
+    expect(await saving).toBe(false);
+    await settled;
+    expect(controller.getSnapshot()).toMatchObject({
+      saving: false,
+      problem: CHANGE_LOST,
+      changeCount: 1,
+    });
+  });
+
   it("routing: shows the person's rules and saves a changed arrival", async () => {
     const rule = {
       rule_id: "r1",

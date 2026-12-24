@@ -1891,7 +1891,7 @@ export type ReportLogUndo = { "step": "all_logs" } | { "step": "one_line",
  */
 position: number, };
 
-export type AdminRefusedReason = "not_found" | "last_admin" | "last_assistant" | "not_to_yourself" | "invalid_value" | "already_sent" | "report_changed" | "no_git_hub_token" | "service_failed" | "link_not_valid";
+export type AdminRefusedReason = "not_found" | "last_admin" | "last_assistant" | "not_to_yourself" | "invalid_value" | "already_sent" | "report_changed" | "gallery_changed" | "no_git_hub_token" | "service_failed" | "link_not_valid";
 
 export type AdminRefused = { 
 /**
@@ -5148,6 +5148,26 @@ export type WallpaperPictureRemoved = {
  */
 picture_id: PictureId, };
 
+export type WallpaperPicturesReorder = { 
+/**
+ * The gallery.
+ */
+gallery_id: GalleryId, 
+/**
+ * Every picture it has, each once, in the order they are to be shown.
+ */
+picture_ids: Array<PictureId>, };
+
+export type WallpaperPicturesReordered = { 
+/**
+ * The gallery.
+ */
+gallery_id: GalleryId, 
+/**
+ * Every picture it has, in the order they are shown.
+ */
+picture_ids: Array<PictureId>, };
+
 export type WallpaperAssign = { 
 /**
  * The gallery to assign. Absent to clear the assignment.
@@ -5211,6 +5231,16 @@ picture_id: PictureId,
  * The gallery it was in.
  */
 gallery_id: GalleryId, };
+
+export type GalleryPicturesReorderedEvent = { 
+/**
+ * The gallery.
+ */
+gallery_id: GalleryId, 
+/**
+ * Every picture it had then, in the order they are shown.
+ */
+picture_ids: Array<PictureId>, };
 
 export type VendorToolName = "claude_code" | "codex";
 
@@ -5764,6 +5794,8 @@ export type Messages = {
   "wallpapers.gallery_removed": WallpaperGalleryRemoved,
   "wallpapers.picture_remove": WallpaperPictureRemove,
   "wallpapers.picture_removed": WallpaperPictureRemoved,
+  "wallpapers.pictures_reorder": WallpaperPicturesReorder,
+  "wallpapers.pictures_reordered": WallpaperPicturesReordered,
   "wallpapers.assign": WallpaperAssign,
   "wallpapers.assigned": WallpaperAssigned,
   "vendor_tools.list": VendorToolsList,

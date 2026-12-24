@@ -8,6 +8,8 @@ import {
 } from "../settings";
 
 export type SettingsWiring = {
+  /** This device, once its id is known. */
+  deviceOwner: Promise<{ type: "device"; device: string }>;
   store: SettingsStore;
   listeningApi: ListeningApi;
 };
@@ -47,6 +49,7 @@ export function wireSettings(bridge: Bridge, inTauri: boolean): SettingsWiring {
   );
   bridge.send("device_copy.identity_read", {});
   return {
+    deviceOwner,
     store: bridgeSettingsStore(bridge, deviceOwner),
     // The fake is for a development build in a browser: a release build
     // always uses the desktop's commands.
