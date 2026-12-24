@@ -2,7 +2,12 @@
 # The tools of the proof of "Quiet states in the apps" and "Accents of the
 # household and a device" on the Android emulator, against a real heem-server.
 # One command per step, so a person (or an agent) walks the steps and looks at
-# every picture. The steps themselves are in docs/proofs/quiet-accents.md.
+# every picture. The steps for the quiet states are in the body of pull request
+# 716 ("How to prove it on another machine"); for the accents: Settings, Look,
+# Accent on the phone, and `accent household <name>` as the admin.
+#
+# EMU_GPU=swangle_indirect is needed for the colour ring of "Make your own":
+# with the default renderer the emulator stops when the ring is drawn.
 #
 #   RUN=<name> scripts/quiet-accents-proof.sh <command> [arguments]
 #
