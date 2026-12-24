@@ -44,7 +44,7 @@ const figure = (
     style={{ height: "min(40dvh, 320px)", aspectRatio: "1" }}
   />
 );
-const face = <div className="size-11 rounded-full bg-accent-soft" />;
+const face = <div className="size-[44px] rounded-full bg-accent-soft" />;
 
 // Two things that are coming, for the Timeline's upper half.
 const comingEntries: TimelineEntry[] = [

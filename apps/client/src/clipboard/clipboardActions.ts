@@ -79,6 +79,23 @@ export function clipboardActions(item: ClipboardItemSummary): PanelAction[] {
 }
 
 /**
+ * The same actions as the action panel groups them: what every item can do,
+ * what this kind can do, and Delete last.
+ */
+export function clipboardActionGroups(
+  item: ClipboardItemSummary,
+): { actions: PanelAction[] }[] {
+  const actions = clipboardActions(item);
+  return [
+    ["copy", "pin", "save", "send"],
+    ["copy-plain", "open"],
+    ["delete"],
+  ].map((ids) => ({
+    actions: ids.flatMap((id) => actions.filter((one) => one.id === id)),
+  }));
+}
+
+/**
  * The action a Ctrl key asks for, or undefined. Ctrl Shift C is copy as plain
  * text; it is answered as `copy-plain`.
  */

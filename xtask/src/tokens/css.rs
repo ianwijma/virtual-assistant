@@ -251,7 +251,8 @@ fn typography(flat: &Flat, value: &Node) -> Result<String, String> {
 fn plain(flat: &Flat, token: &Token) -> Result<String, String> {
     let value = flat.value(&token.value)?;
     match token.ty.as_str() {
-        "dimension" => dimension(&value),
+        // A bare 0 is not a length inside `calc()`, so a zero token keeps a unit.
+        "dimension" => dimension(&value).map(|d| if d == "0" { "0px".to_string() } else { d }),
         "duration" => {
             let n = value
                 .get("value")

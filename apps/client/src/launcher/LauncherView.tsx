@@ -369,14 +369,14 @@ export function LauncherView({
         ? root.current?.querySelector<HTMLElement>('[role="dialog"]')
         : null;
     // The action panel kept open from before takes the keyboard too.
-    const panelRoot =
-      !forgotten && panelOpen
-        ? root.current?.querySelector<HTMLElement>("[data-action-panel]")
-        : null;
+    const panelRoot = !forgotten
+      ? root.current?.querySelector<HTMLElement>("[data-action-panel]")
+      : null;
     const panel =
       panelRoot?.querySelector<HTMLElement>("input") ??
       panelRoot?.querySelector<HTMLElement>('[role="menuitem"]') ??
-      panelRoot;
+      // Without an action, such as no device to send to, the menu itself.
+      panelRoot?.querySelector<HTMLElement>('[role="menu"]');
     if (sheet) sheet.focus();
     else if (panel) panel.focus();
     else focusLine();
@@ -592,6 +592,8 @@ export function LauncherView({
 
   // The rows of the open view.
   const buildGroups = (): EntryGroup[] => {
+    // The clipboard view has its own rows, actions panel and keys.
+    if (view === "clipboard") return [];
     if (view === "notifications") {
       const sections = sortIntoSections(notifications, now, "");
       const row = (notification: Notification): Entry => ({
@@ -985,7 +987,7 @@ export function LauncherView({
             data-action-panel=""
             onChoose={chooseFromPanel}
             onClose={closePanel}
-            className="absolute right-2 bottom-14 z-10"
+            className="absolute right-3 bottom-[56px] z-10"
           />
         ) : null}
         {allOpen ? (

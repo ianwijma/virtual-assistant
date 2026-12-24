@@ -90,6 +90,7 @@
   --type-heading: 600 1.0625rem/1.375rem var(--font-sans); /* line height 22px */
 
   /* Space: steps of 4 */
+  --s-0: 0px;
   --s-1: 4px;
   --s-2: 8px;
   --s-3: 12px;
