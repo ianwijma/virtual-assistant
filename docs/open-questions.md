@@ -244,9 +244,11 @@ the owner.
     Suggested answer: no. An alarm keeps its time and shows the mark after
     it.
     (from 2. Next, Clients) [clients] [components]
-20. From 600 wide with no list open, where does the Lists area show the count
-    of waiting changes? (It sits beside the open list's title, so no count
-    shows.)
+20. From 600 wide, where does the Lists area show the count of waiting
+    changes when there are no lists at all? (The first list is always
+    opened, and the count sits beside its title. With no lists, for example
+    when the last list was removed while home could not be reached, no
+    count shows.)
     Suggested answer: beside the title "Lists" of the list column.
     (from 2. Next, Clients) [clients] [components]
 21. Who brings the quiet states to the settings pages? (They show no bar and

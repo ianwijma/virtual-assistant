@@ -255,9 +255,10 @@ component library are untouched.
   the second line.)
   Suggested answer: no. An alarm keeps its time and shows the mark after
   it.
-- From 600 wide with no list open, where does the Lists area show the count
-  of waiting changes? (It sits beside the open list's title, so no count
-  shows.)
+- From 600 wide, where does the Lists area show the count of waiting
+  changes when there are no lists at all? (The first list is always opened,
+  and the count sits beside its title. With no lists, for example when the
+  last list was removed while home could not be reached, no count shows.)
   Suggested answer: beside the title "Lists" of the list column.
 - Who brings the quiet states to the settings pages? (They show no bar and
   no count, and the desktop settings still say "Waiting to send: ..." in
