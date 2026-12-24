@@ -449,6 +449,22 @@ export const LongTitleOnAPhone: Story = {
   ),
 };
 
+// Moving would leave the title less than the middle, so it stays there.
+export const LongBackLabelAndWaiting: Story = {
+  name: "A long back label and changes waiting",
+  render: () => (
+    <Viewport width={300} height={140}>
+      <TopDock>
+        <TopBar
+          title="Suggest a feature"
+          backLabel="Voice and speech settings"
+          waitingCount={12}
+        />
+      </TopDock>
+    </Viewport>
+  ),
+};
+
 export const ChangesWaitingStory: Story = {
   name: "Changes waiting",
   render: () => <ChangesWaiting />,

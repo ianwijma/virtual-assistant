@@ -1,5 +1,6 @@
 import type { FeedbackKind } from "@heem/bridge";
 import { Banner, Button, Field } from "@heem/ui";
+import { useId } from "react";
 
 /** Why the last Send did not work: home said no, or gave no answer. */
 export type ReportFailure = "refused" | "unreachable";
@@ -37,6 +38,7 @@ export function ReportForm({
   sending,
   failure,
 }: ReportFormProps) {
+  const sentId = useId();
   return (
     <div className="flex w-full min-w-[0] flex-col gap-3">
       {failure ? (
@@ -52,8 +54,10 @@ export function ReportForm({
         value={words}
         onValueChange={onWordsChange}
         disabled={sending}
+        aria-describedby={sentId}
       />
-      <p className="type-label m-[0] text-text-2">
+      {/* Not the field's `hint`, which is smaller than the approved line. */}
+      <p id={sentId} className="type-label m-[0] text-text-2">
         Sends the app version, platform, device type and recent logs. An admin
         looks at it before it leaves home.
       </p>

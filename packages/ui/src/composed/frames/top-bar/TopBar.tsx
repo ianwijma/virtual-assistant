@@ -92,23 +92,37 @@ export function TopBar({
   const waiting = waitingCount !== undefined && waitingCount > 0;
   const titleRef = useRef<HTMLSpanElement>(null);
   // CSS cannot tell that a text is cut, so it is measured: in the middle
-  // first, and marked on the bar when it does not fit there.
+  // first, and marked on the bar when it is cut there and gets more room
+  // moved. After every render, so a change to the title, the back label or
+  // the control at the end decides again. It sets no state, and the bar's own
+  // size stays, so it cannot loop.
   useLayoutEffect(() => {
     const words = titleRef.current;
     const bar = words?.parentElement;
     if (!drilled || !words || !bar) return;
     const place = () => {
       delete bar.dataset.titleMoved;
-      if (words.scrollWidth > words.clientWidth) bar.dataset.titleMoved = "";
+      const middle = words.clientWidth;
+      if (words.scrollWidth <= middle) return;
+      bar.dataset.titleMoved = "";
+      // A long back label and a wide control can leave less than the middle.
+      if (words.clientWidth <= middle) delete bar.dataset.titleMoved;
     };
     place();
-    // The width of the words changes when the font arrives.
-    void document.fonts?.ready.then(place);
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(place);
-    observer.observe(bar);
-    return () => observer.disconnect();
-  }, [drilled, title]);
+    // The width of the words changes when a font arrives, also a later one.
+    const fonts = document.fonts;
+    void fonts?.ready.then(place);
+    fonts?.addEventListener("loadingdone", place);
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(place);
+    observer?.observe(bar);
+    return () => {
+      fonts?.removeEventListener("loadingdone", place);
+      observer?.disconnect();
+    };
+  });
   return (
     <Glass
       fallback={fallback}
