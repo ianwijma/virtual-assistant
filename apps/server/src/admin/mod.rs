@@ -48,6 +48,7 @@ use crate::pairing::{DeviceInvites, SignInCodes};
 use crate::settings::SettingsService;
 use crate::timers::TimerService;
 use crate::vault::Vault;
+use crate::vendor_tools::VendorTools;
 pub use speech::{SpeechEngines, VoiceLoader};
 
 /// What the admin handlers need. Each area adds a field only for a service
@@ -97,6 +98,9 @@ pub struct Admin {
     timers: OnceLock<Arc<TimerService>>,
     /// The clipboard service, set once it is built.
     clipboard: OnceLock<Arc<ClipboardService>>,
+    /// The vendor tools, set once they are built. Until then Claude Code and
+    /// Codex count as not set up.
+    vendor_tools: OnceLock<Arc<VendorTools>>,
     /// Loads a voice that is not saved yet, for a voice test.
     voice_loader: Mutex<Option<VoiceLoader>>,
     ids: Mutex<MessageIds>,
@@ -134,6 +138,7 @@ impl Admin {
             list_store: SqliteListStore::new(database.clone(), clock.clone()),
             timers: OnceLock::new(),
             clipboard: OnceLock::new(),
+            vendor_tools: OnceLock::new(),
             voice_loader: Mutex::new(None),
             vault,
             feedback,
@@ -155,6 +160,11 @@ impl Admin {
     /// Give the admin the clipboard service. Only the first call counts.
     pub fn set_clipboard(&self, clipboard: Arc<ClipboardService>) {
         let _ = self.clipboard.set(clipboard);
+    }
+
+    /// Give the admin the vendor tools. Only the first call counts.
+    pub fn set_vendor_tools(&self, vendor_tools: Arc<VendorTools>) {
+        let _ = self.vendor_tools.set(vendor_tools);
     }
 
     /// Handle an admin message. `false` means it is not one.

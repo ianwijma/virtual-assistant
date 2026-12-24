@@ -459,6 +459,87 @@ describe("the server features interface", () => {
     expect(partial.draft?.quietFrom).toBe("21:00");
   });
 
+  const COPY = {
+    file_name: "heem-0.1.0-20261220T090000Z.db",
+    made_at: new Date(2026, 11, 20, 9, 5).getTime(),
+    version: "0.1.0",
+    size_bytes: 40_000,
+  };
+  const BACKUP_ANSWERS = {
+    "update.copy_removal.get": {
+      type: "update.copy_removal",
+      body: { removal_after_days: 90 },
+    },
+    "update.database_copies.list": {
+      type: "update.database_copies",
+      body: { copies: [COPY] },
+    },
+  };
+
+  it("backups: shows the copies and saves the removal period", async () => {
+    const { bridge, sent } = fakeBridge({
+      ...BACKUP_ANSWERS,
+      "update.copy_removal.set": {
+        type: "update.copy_removal",
+        body: { removal_after_days: null },
+      },
+    });
+    const features = createServerFeaturesInterface(bridge);
+    const backups = await features.loadBackups();
+    expect(backups).toEqual({
+      autoRemoveAfterDays: 90,
+      copies: [
+        {
+          copyKey: COPY.file_name,
+          madeOn: "2026-12-20 09:05",
+          version: "0.1.0",
+          sizeBytes: 40_000,
+        },
+      ],
+    });
+    await features.saveBackups({ ...backups, autoRemoveAfterDays: null });
+    expect(
+      sent.find((one) => one.type === "update.copy_removal.set")?.body,
+    ).toEqual({ removal_after_days: null });
+  });
+
+  it("backups: removes a copy by its file name", async () => {
+    const { bridge, sent } = fakeBridge({
+      ...BACKUP_ANSWERS,
+      "update.database_copies.remove": {
+        type: "update.database_copies",
+        body: { copies: [] },
+      },
+    });
+    const features = createServerFeaturesInterface(bridge);
+    await features.loadBackups();
+    expect(await features.removeBackupCopy(COPY.file_name)).toEqual({
+      autoRemoveAfterDays: 90,
+      copies: [],
+    });
+    expect(sent.at(-1)).toEqual({
+      type: "update.database_copies.remove",
+      body: { file_name: COPY.file_name },
+    });
+  });
+
+  it("backups: a refusal is a rejection with the server's reason", async () => {
+    const refused = {
+      type: "update.refused",
+      body: { reason: "that database copy does not exist" },
+    };
+    const { bridge } = fakeBridge({
+      "update.copy_removal.set": refused,
+      "update.database_copies.remove": refused,
+    });
+    const features = createServerFeaturesInterface(bridge);
+    const line = "The server refused this: that database copy does not exist.";
+    await expect(
+      features.saveBackups({ copies: [], autoRemoveAfterDays: 30 }),
+    ).rejects.toThrow(line);
+    await expect(features.removeBackupCopy("x")).rejects.toThrow(line);
+  });
+
   it("routing: a revoked device of the same name is never the target", async () => {
     const { bridge, sent } = fakeBridge({
       "people.list": PEOPLE,

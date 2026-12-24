@@ -30,6 +30,21 @@ async fn test_page_is_served_over_ipv6_too() {
 }
 
 #[tokio::test]
+async fn shutdown_lets_the_tool_server_port_go() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let address = server.state.tool_server.address();
+    tokio::net::TcpStream::connect(address)
+        .await
+        .expect("the tool server listens while the server runs");
+    server.shutdown().await;
+    assert!(
+        tokio::net::TcpStream::connect(address).await.is_err(),
+        "the tool server's port must not accept a connection after shutdown"
+    );
+}
+
+#[tokio::test]
 async fn empty_folder_serves_certificate_and_test_page() {
     let folder = tempfile::tempdir().unwrap();
     let server = start_server(folder.path()).await;

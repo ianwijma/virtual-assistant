@@ -2099,18 +2099,18 @@ Design: [feedback](design/technical/server/feedback.md), [clients](design/techni
 
 ### Reset and sign out on the clients
 
-A building thread (decision 1617). A front-end package: the server already removes a person's own device (`devices.revoke`).
+A building thread (decision 1617). Mostly a front-end package: the server already removes a person's own device (`devices.revoke`). For the tablet it also builds the admin code check of issue #531 and lets the tablet remove itself.
 
 - The section for dangerous actions at the end of the settings of the desktop app and the phone app, with the danger section component: reset and sign out.
 - A reset asks the server to remove the device with `devices.revoke`, clears what the device holds (its device store and its credential) and returns it to its first-run screen. If home cannot be reached, the device is still cleared and the record stays until an admin removes it.
-- The household tablet gets it too (decision 1626): the same section in its settings, shown to an admin only.
+- The household tablet gets it too (decision 1626): the same section in its settings, with reset and sign out, shown after an admin's code. While home cannot be reached it shows to everyone, with reset only.
 - The voice page gets it with its own package, after the first release.
 
-Owns: `packages/screens/src/danger`, `apps/client/src-tauri/src/reset`.
+Owns: `packages/screens/src/danger`, `apps/client/src-tauri/src/reset`, `apps/server/src/connection` (the admin code check and the tablet's own removal only), a protocol file of its own in `crates/protocol/src` for that check.
 
 Needs: Shared screens in the desktop app, Shared screens on the phone, Device store, Household tablet.
 
-Done when: On the desktop app with a test server, typing the word and resetting removes the device on the server, empties its device store and shows the first-run screen, and the device can be set up again as new; with the test server stopped the reset still clears the device; the same holds on the phone on the emulator; and on the household tablet on the emulator the section is shown to an admin and not to anyone else.
+Done when: On the desktop app with a test server, typing the word and resetting removes the device on the server, empties its device store and shows the first-run screen, and the device can be set up again as new; with the test server stopped the reset still clears the device; the same holds on the phone on the emulator; and on the household tablet on the emulator the section is shown to an admin and not to anyone else while the test server runs, and with it stopped anyone can reset after typing the word; Sign out removes and clears the device, keeps the computer's three choices and does nothing without home; a reset that the server answers with an error still clears; and the server accepts the tablet's own removal within five minutes of a valid admin code on the same connection, and refuses it without a code, after the five minutes, on another connection and for another device.
 
 Design: [settings](design/technical/server/settings.md), [clients](design/technical/clients/README.md), [components](design/visual/components.md).
 
