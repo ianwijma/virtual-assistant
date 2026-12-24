@@ -337,11 +337,10 @@ jobs:
             target/licences/licences.json
           if-no-files-found: error
 
+  # The tarball, built, packed and checked by server.yml.
   server:
     name: Server (${{ matrix.arch }})
     needs: [plan, version, admin-panel, licences]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -352,74 +351,18 @@ jobs:
           - target: aarch64-unknown-linux-gnu
             arch: aarch64
             runner: ubuntu-24.04-arm # GitHub's ARM runner: native build
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # In a dry run the tag was never pushed: build this commit instead.
-          ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
-          persist-credentials: false
-
-      # The Rust version is not set here: rustup reads rust-toolchain.toml.
-      - name: Rust toolchain
-        run: rustup toolchain install
-
-      - name: Apply the new version (dry run only)
-        if: ${{ inputs.dry_run }}
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: scripts/release/set-version.sh "$VERSION"
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: ${{ matrix.target }}
-
-      - name: Build
-        run: cargo build --release --locked -p heem-server
-
-      - name: The release server holds no test settings
-        run: bash scripts/check-release-fakes.sh --server target/release/heem-server
-
-      # The admin panel, built once by `admin-panel`, goes in as `admin/`.
-      - uses: actions/download-artifact@v8
-        with:
-          name: admin-panel
-          path: admin-panel
-
-      # The notices of everything third party in the server, made by `licences`.
-      - uses: actions/download-artifact@v8
-        with:
-          name: licences
-          path: licences
-
-      - name: Pack
-        env:
-          TAG: ${{ needs.plan.outputs.tag }}
-          ARCH: ${{ matrix.arch }}
-        run: |
-          name="heem-server-${TAG}-${ARCH}-linux"
-          mkdir -p dist stage
-          cp target/release/heem-server LICENSE stage/
-          cp licences/THIRD-PARTY.txt stage/
-          cp -r admin-panel stage/admin
-          # espeak-ng (GPLv3): its built data goes next to the server, which
-          # points espeak-ng at it on start, and its 1.52.0 source archive
-          # ships too. Both come from the output folder of the heem-voice build
-          # script (the newest one, if the cache holds several). Decision 1052.
-          espeak_data="$(find target/release/build -type d -path '*/out/espeak-ng/share/espeak-ng-data' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
-          test -d "${espeak_data}"
-          espeak_out="$(dirname "$(dirname "$(dirname "${espeak_data}")")")"
-          test -f "${espeak_out}/espeak-ng-1.52.0.tar.gz"
-          cp -r "${espeak_data}" stage/espeak-ng-data
-          cp "${espeak_out}/espeak-ng-1.52.0.tar.gz" stage/
-          tar -czf "dist/${name}.tar.gz" -C stage heem-server LICENSE THIRD-PARTY.txt admin espeak-ng-data espeak-ng-1.52.0.tar.gz
-          (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
-          ls -l dist
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: server-${{ matrix.arch }}
-          path: dist/*
-          if-no-files-found: error
+    uses: ./.github/workflows/server.yml
+    permissions:
+      contents: read
+    with:
+      # In a dry run the tag was never pushed: build this commit instead.
+      ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
+      tag: ${{ needs.plan.outputs.tag }}
+      version: ${{ needs.plan.outputs.version }}
+      dry_run: ${{ inputs.dry_run }}
+      target: ${{ matrix.target }}
+      arch: ${{ matrix.arch }}
+      runner: ${{ matrix.runner }}
 
   # The universal APK, signed with the fixed, public sideload test key.
   android:
