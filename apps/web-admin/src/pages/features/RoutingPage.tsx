@@ -170,7 +170,7 @@ function RoutingBody(
     people: RoutingPerson[];
   },
 ) {
-  const { features, people, onUnsavedChanges } = props;
+  const { features, people, onUnsavedChanges, askToLeave } = props;
   const [chosenEmail, setChosenEmail] = useState(people[0]?.personEmail ?? "");
   const person = people.find((one) => one.personEmail === chosenEmail);
   // The draft is one person's; another person drops it, so ask first.
@@ -179,9 +179,11 @@ function RoutingBody(
     (routing) => features.saveRouting(chosenEmail, routing),
     chosenEmail,
   );
-  const guard = useLeaveGuard(state, [
-    person ? `${person.personName}'s routing` : "The routing",
-  ]);
+  const guard = useLeaveGuard(
+    state,
+    [person ? `${person.personName}'s routing` : "The routing"],
+    askToLeave,
+  );
   return (
     // At the width of a phone (the frame's 599 px) the list stacks above the page.
     <div className="relative flex min-w-0 gap-4 max-[599px]:flex-col">
@@ -221,7 +223,7 @@ function RoutingBody(
 
 /** Notification routing: pick a person, then change their rules. */
 export function RoutingPage(props: PageProps<FeaturesInterface>) {
-  const { features, onUnsavedChanges } = props;
+  const { features } = props;
   const [people, setPeople] = useState<RoutingPerson[]>();
   const [problem, setProblem] = useState("");
   useEffect(() => {
@@ -240,11 +242,5 @@ export function RoutingPage(props: PageProps<FeaturesInterface>) {
   if (people.length === 0) {
     return <p className="type-body text-text-2">No people yet.</p>;
   }
-  return (
-    <RoutingBody
-      features={features}
-      people={people}
-      onUnsavedChanges={onUnsavedChanges}
-    />
-  );
+  return <RoutingBody {...props} people={people} />;
 }
