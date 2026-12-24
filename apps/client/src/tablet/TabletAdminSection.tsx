@@ -25,6 +25,9 @@ export type TabletReset = Pick<
   "runner" | "deviceId" | "signedIn"
 >;
 
+/** An admin's confirmation: a new object for each code, so its time restarts. */
+export type AdminConfirmation = { seconds: number };
+
 /**
  * The end of the tablet's settings. Within reach of home it is the row "For an
  * admin", and after an admin's code the row "Accent" and the dangerous actions,
@@ -39,9 +42,14 @@ export function TabletAdminSection({
   accent,
   accentPageOpen,
   onOpenAccent,
+  confirmation,
+  onConfirmationChange,
 }: {
   bridge: Bridge;
   reset: TabletReset;
+  /** Held by the settings: a code on the accent's page renews it too. */
+  confirmation: AdminConfirmation | undefined;
+  onConfirmationChange: (next: AdminConfirmation | undefined) => void;
   accent: TabletAccent;
   accentPageOpen: boolean;
   onOpenAccent: () => void;
@@ -61,7 +69,6 @@ export function TabletAdminSection({
     onSheetOpenChange?.(true);
     return () => onSheetOpenChange?.(false);
   }, [asking, onSheetOpenChange]);
-  const [confirmation, setConfirmation] = useState<{ seconds: number }>();
 
   const [waitedOut, setWaitedOut] = useState(false);
   useEffect(() => {
@@ -79,7 +86,7 @@ export function TabletAdminSection({
 
   // The confirmation belongs to one connection.
   const check = useAdminCodeCheck(bridge, signedIn, () =>
-    setConfirmation(undefined),
+    onConfirmationChange(undefined),
   );
 
   // The server wants an admin to confirm again. The runner keeps the failure, so
@@ -87,21 +94,21 @@ export function TabletAdminSection({
   const confirmAgain = failed?.failure === "confirmation_needed";
   useEffect(() => {
     if (!confirmAgain) return;
-    setConfirmation(undefined);
+    onConfirmationChange(undefined);
     setAskingAgain(true);
     setAsking(true);
     runner.dismiss();
-  }, [confirmAgain, runner]);
+  }, [confirmAgain, runner, onConfirmationChange]);
 
   // It ends by itself.
   useEffect(() => {
     if (!confirmation) return;
     const timer = window.setTimeout(
-      () => setConfirmation(undefined),
+      () => onConfirmationChange(undefined),
       confirmation.seconds * 1000,
     );
     return () => window.clearTimeout(timer);
-  }, [confirmation]);
+  }, [confirmation, onConfirmationChange]);
 
   return (
     <>
@@ -146,7 +153,7 @@ export function TabletAdminSection({
           const answer = await check.checkCode(code);
           if ("problem" in answer) return answer;
           const seconds = answer.validForSeconds;
-          return { accept: () => setConfirmation({ seconds }) };
+          return { accept: () => onConfirmationChange({ seconds }) };
         }}
         onClose={() => {
           setAsking(false);

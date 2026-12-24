@@ -14,7 +14,11 @@ import {
   saveDeviceSetting,
 } from "../screens/usePinnedAreas";
 import { type TabletAccent, TabletAccentPage } from "./TabletAccentPage";
-import { TabletAdminSection, type TabletReset } from "./TabletAdminSection";
+import {
+  type AdminConfirmation,
+  TabletAdminSection,
+  type TabletReset,
+} from "./TabletAdminSection";
 
 /** How long a slider rests before its value is saved. */
 const SAVE_AFTER_MS = 400;
@@ -147,6 +151,7 @@ export function TabletSettings({
   const [comfort, setComfort] = useState<Comfort | undefined>();
   const [accentOpen, setAccentOpen] = useState(false);
   const closeAccent = useCallback(() => setAccentOpen(false), []);
+  const [confirmation, setConfirmation] = useState<AdminConfirmation>();
   // The version and owner of each key, as the last read saw them.
   const saved = useRef<Record<string, SavedSetting>>({});
   const nightHours = useRef<Record<string, unknown>>({});
@@ -326,6 +331,8 @@ export function TabletSettings({
         accent={accent}
         accentPageOpen={accentOpen}
         onOpenAccent={() => setAccentOpen(true)}
+        confirmation={confirmation}
+        onConfirmationChange={setConfirmation}
       />
       <div>
         <Button onClick={onClose}>Back</Button>
@@ -341,6 +348,7 @@ export function TabletSettings({
           signedIn={reset.signedIn}
           accent={accent}
           onAdminSheetOpenChange={onAdminSheetOpenChange}
+          onConfirmed={(seconds) => setConfirmation({ seconds })}
           onClose={closeAccent}
         />
       ) : null}

@@ -71,15 +71,16 @@ function fakeBridge(validForSeconds = 300, removal = "devices.done") {
       };
     return { body: { results: [] } };
   });
-  const listeners: [string, () => void][] = [];
-  const on = (type: string, listener: () => void) => {
+  const listeners: [string, (body?: unknown) => void][] = [];
+  const on = (type: string, listener: (body?: unknown) => void) => {
     listeners.push([type, listener]);
     return () => {};
   };
   /** Hands the page a message the server sends by itself. */
-  const emit = (type: string) =>
+  const emit = (type: string, body?: unknown) =>
     act(() => {
-      for (const [heard, listener] of listeners) if (heard === type) listener();
+      for (const [heard, listener] of listeners)
+        if (heard === type) listener(body);
     });
   const bridge = { request, on } as unknown as Bridge;
   return { bridge, request, emit };
@@ -168,13 +169,19 @@ test("a chosen accent is saved for this device", async () => {
 });
 
 test("a denied save asks for a code, and then saves again", async () => {
-  const { bridge, request } = fakeBridge();
+  // The first confirmation ends while the accent's page is open.
+  const { bridge, request } = fakeBridge(0.2);
   const answered = request.getMockImplementation();
-  let outcome: object = { type: "denied" };
+  let outcome: { type: string; version?: number } = { type: "denied" };
   request.mockImplementation(async (type, body) => {
     if (type === "device_copy.settings_save")
       return {
         body: { results: [{ setting_key: "accent", outcome }] },
+      } as never;
+    if (type === "admin_confirmation.check_code" && outcome.type === "applied")
+      return {
+        type: "admin_confirmation.accepted",
+        body: { valid_for_seconds: 300 },
       } as never;
     return answered?.(type, body) as never;
   });
@@ -182,6 +189,7 @@ test("a denied save asks for a code, and then saves again", async () => {
   await saveEmber();
 
   await screen.findByText("An admin has to confirm again. Nothing was saved.");
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 300)));
   const chosen = screen.getByRole("radio", { name: /Ember/ });
   expect(chosen.getAttribute("aria-checked")).toBe("true");
   expect(savesOf(request).length).toBe(1);
@@ -194,6 +202,41 @@ test("a denied save asks for a code, and then saves again", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
   await vi.waitFor(() => expect(savesOf(request).length).toBe(2));
   expect(savesOf(request)[1]?.[1]).toEqual(emberSave);
+  // The new code renewed the confirmation of the settings too.
+  fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+  await screen.findByRole("button", { name: /^Accent/ });
+  expect(row()).toBeNull();
+});
+
+test("a Save to leave stays while kept, and a later denial asks for a code", async () => {
+  const { bridge, request, emit } = fakeBridge();
+  const answered = request.getMockImplementation();
+  request.mockImplementation(async (type, body) => {
+    if (type === "device_copy.settings_save")
+      return {
+        body: {
+          results: [{ setting_key: "accent", outcome: { type: "waiting" } }],
+        },
+      } as never;
+    return answered?.(type, body) as never;
+  });
+  render(settings(bridge));
+  await confirmAsAdmin();
+  fireEvent.click(await screen.findByRole("button", { name: /^Accent/ }));
+  fireEvent.click(await screen.findByRole("radio", { name: /Ember/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  const saves = await screen.findAllByRole("button", { name: "Save" });
+  fireEvent.click(saves.at(-1) as HTMLElement);
+  await vi.waitFor(() => expect(savesOf(request).length).toBe(1));
+  await act(async () => {});
+  expect(screen.queryByRole("radio", { name: /Ember/ })).not.toBeNull();
+
+  await emit("device_copy.settings_changed", {
+    results: [{ setting_key: "accent", outcome: { type: "denied" } }],
+  });
+  await screen.findByText("An admin has to confirm again. Nothing was saved.");
+  const chosen = screen.getByRole("radio", { name: /Ember/, hidden: true });
+  expect(chosen.getAttribute("aria-checked")).toBe("true");
 });
 
 test("not signed in, Save sends nothing", async () => {

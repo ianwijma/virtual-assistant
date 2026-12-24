@@ -77,12 +77,15 @@ export function TabletAccentPage({
   signedIn,
   accent,
   onAdminSheetOpenChange,
+  onConfirmed,
   onClose,
 }: {
   bridge: Bridge;
   signedIn: boolean;
   accent: TabletAccent;
   onAdminSheetOpenChange?: (open: boolean) => void;
+  /** Told when a code is accepted here, with how long it holds. */
+  onConfirmed: (seconds: number) => void;
   onClose: () => void;
 }) {
   const settings = useSettingsDraft(accent.store);
@@ -119,15 +122,18 @@ export function TabletAccentPage({
     setCodeAsking(true);
   }, [denied, draft, change, dismissOne]);
 
-  // After a Save from the leave sheet: leave only once the value is saved.
+  // After a Save from the leave sheet: leave only once the server took the
+  // value. While the core only keeps it, the page waits: it can still be denied.
   useEffect(() => {
     if (!leaveAfterSave || settings.saving || codeAsking || denied) return;
+    if (settings.waiting.includes("accent")) return;
     setLeaveAfterSave(false);
     if (settings.notSaved.length === 0 && !settings.hasUnsavedChanges)
       onClose();
   }, [
     leaveAfterSave,
     settings.saving,
+    settings.waiting,
     settings.notSaved,
     settings.hasUnsavedChanges,
     codeAsking,
@@ -218,8 +224,12 @@ export function TabletAccentPage({
         checkCode={async (code) => {
           const answer = await check.checkCode(code);
           if ("problem" in answer) return answer;
+          const seconds = answer.validForSeconds;
           return {
-            accept: () => void latestSave.current(leaveWanted.current),
+            accept: () => {
+              onConfirmed(seconds);
+              void latestSave.current(leaveWanted.current);
+            },
           };
         }}
         onClose={() => {
