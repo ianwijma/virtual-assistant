@@ -375,7 +375,8 @@ export function LauncherView({
     const panel =
       panelRoot?.querySelector<HTMLElement>("input") ??
       panelRoot?.querySelector<HTMLElement>('[role="menuitem"]') ??
-      panelRoot;
+      // Without an action, such as no device to send to, the menu itself.
+      panelRoot?.querySelector<HTMLElement>('[role="menu"]');
     if (sheet) sheet.focus();
     else if (panel) panel.focus();
     else focusLine();
