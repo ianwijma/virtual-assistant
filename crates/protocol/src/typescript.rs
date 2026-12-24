@@ -635,6 +635,7 @@ pub fn protocol_ts() -> String {
     o.message::<feedback::FeedbackFiled>();
     o.message::<feedback::FeedbackRefused>();
     o.message::<feedback::DeviceFeedbackFile>();
+    o.message::<feedback::DeviceFeedbackDrop>();
     o.plain::<feedback::FeedbackOutcome>();
     o.message::<feedback::DeviceFeedbackOutcome>();
     // Composed cards.

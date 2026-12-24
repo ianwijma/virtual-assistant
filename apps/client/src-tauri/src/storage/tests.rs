@@ -7,9 +7,11 @@ use heem_core::ports::storage::{
     KeptSignIn, LastPageStore, OutboxStore, ReadPositionStore, SavedEventStore, SignInStore,
 };
 use heem_core::sync::{MemoryPositions, SyncClient, SyncSession};
+use heem_protocol::feedback::FeedbackKind;
 use heem_protocol::ids::{
     ChangeId, Credential, DeviceId, ListId, LogId, PersonId, Seq, Timestamp, Version,
 };
+use heem_protocol::signin::DeviceForm;
 use heem_protocol::sync::{Change, Follow, LogEvent, LogPosition, Push};
 use serde_json::json;
 use tempfile::TempDir;
@@ -17,6 +19,7 @@ use tempfile::TempDir;
 use super::chosen_microphones::StoredMicrophone;
 use super::lists::{StoredList, StoredListItem};
 use super::signed_in_device::SignedInGeneration;
+use super::waiting_feedback_reports::WaitingFeedbackReport;
 use super::{DeviceStore, MIGRATIONS};
 
 #[test]
@@ -836,6 +839,49 @@ fn sync_state_is_emptied_on_forget_or_another_server() {
         fill().await;
         SignInStore::forget(&*store).await.unwrap();
         assert!(is_empty().await);
+    });
+}
+
+#[test]
+fn a_sign_out_drops_the_waiting_reports_and_their_lines() {
+    block_on(async {
+        let (_dir, path) = store_file();
+        let store = open(&path);
+        let report = WaitingFeedbackReport {
+            device_report_key: "report-1".to_string(),
+            kind: FeedbackKind::Suggestion,
+            words: "A darker theme.".to_string(),
+            app_version: "0.0.1".to_string(),
+            device_form: DeviceForm::Phone,
+            written_at: Timestamp(5),
+            app_log_lines: vec!["first".to_string(), "second".to_string()],
+        };
+        // Without a sign-in nothing is written.
+        assert!(!store.keep_waiting_feedback_report(&report).unwrap());
+        SignInStore::keep(
+            &*store,
+            KeptSignIn {
+                address: "wss://a".to_string(),
+                server_key_fingerprint: None,
+                credential: Credential("c".to_string()),
+            },
+        )
+        .await
+        .unwrap();
+        assert!(store.keep_waiting_feedback_report(&report).unwrap());
+        assert_eq!(store.waiting_feedback_reports().unwrap(), [report]);
+        SignInStore::forget(&*store).await.unwrap();
+        let rows: i64 = store
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT (SELECT count(*) FROM waiting_feedback_reports) \
+                 + (SELECT count(*) FROM waiting_feedback_report_log_lines)",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(rows, 0);
     });
 }
 

@@ -19,6 +19,11 @@
 # clauses go to target/android-phone-proof/${PROOF_LABEL:-branch}/evidence. A
 # run of the same label first moves the earlier folder aside (nothing is deleted).
 #
+# SCENARIO=phone-feedback runs the phone proof of "Report a bug from the apps":
+# a bug report and a suggestion filed from the settings, then a bug filed in
+# airplane mode that waits over a restart of the app and goes out once. Run it
+# with PROOF_LABEL=feedback.
+#
 # SCENARIO=vibration runs the phone half of "Sounds and vibration": vibration at
 # its default (off), then "On", "Off" and "Off in a conversation", each chosen by
 # the settings row of the app, each followed by a notification from the
@@ -45,7 +50,7 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SCENARIO="${SCENARIO:-}"
 if [ "$SCENARIO" = vibration ]; then PROOF_LABEL="${PROOF_LABEL:-vibration}"; fi
-if [ "$SCENARIO" = phone-screens ] || [ "$SCENARIO" = vibration ]; then
+if [ "$SCENARIO" = phone-screens ] || [ "$SCENARIO" = vibration ] || [ "$SCENARIO" = phone-feedback ]; then
   PROOF_BASE="${PROOF_DIR:-$REPO/target/android-phone-proof}"
   mkdir -p "$PROOF_BASE"
   OUT="$PROOF_BASE/${PROOF_LABEL:-branch}"
@@ -159,7 +164,7 @@ say "starting the mail sink, the stub Ollama and the server"
 cd "$REPO"
 start mail-sink bun scripts/proof-mail-sink.ts "$MAIL_PORT" "$OUT/mail"
 TITLE_FILE="$OUT/notification-title"
-if [ "$SCENARIO" != phone-screens ] && [ "$SCENARIO" != vibration ]; then
+if [ "$SCENARIO" != phone-screens ] && [ "$SCENARIO" != vibration ] && [ "$SCENARIO" != phone-feedback ]; then
   printf 'Heem proof' >"$TITLE_FILE"
   STUB_PORT="$STUB_PORT" STUB_TITLE_FILE="$TITLE_FILE" STUB_TOOL_ARGS="{\"device\":\"$DEVICE_NAME\",\"title\":\"Heem proof\",\"body\":\"Sent by the assistant\"}" \
     start stub-ollama bun scripts/stub-ollama.ts
@@ -186,7 +191,7 @@ say "first-run set-up over the connection (mail, admin, assistant, speech, wake 
 ADMIN_FILE="$OUT/admin.json"
 PROOF_ADMIN_FILE="$ADMIN_FILE" bun scripts/proof-setup.ts "$HTTPS_PORT" "$MAIL_PORT" "$OUT/mail" "$EMAIL"
 
-if [ "$SCENARIO" = phone-screens ] || [ "$SCENARIO" = vibration ]; then
+if [ "$SCENARIO" = phone-screens ] || [ "$SCENARIO" = vibration ] || [ "$SCENARIO" = phone-feedback ]; then
   # The stub starts after set-up: the first typed turn makes the AI call
   # notifications.send to the admin's person, which the phone belongs to.
   ADMIN_PERSON="$(bun -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).person)' "$ADMIN_FILE")"
@@ -987,6 +992,104 @@ if [ "$SCENARIO" = phone-screens ]; then
   echo "evidence: $EVIDENCE"
   if grep -q ': failed' "$CLAUSES"; then
     echo "the phone proof has failed clauses" >&2
+    exit 1
+  fi
+  exit 0
+fi
+
+# ---- SCENARIO=phone-feedback: "Report a bug from the apps" on the phone. A bug
+# report and a suggestion are filed from the settings, and their rows are read
+# from the server's database.
+file_report() { # kind, row, label of the field, words (%s is a space), sent line
+  local kind="$1" left top right bottom at
+  if ! tap_text "$2*" any || ! wait_for 30 "the page of $2" "has_text '$3*' any"; then
+    clause "$2: the page" failed
+    return 0
+  fi
+  shot "$kind-1-page"
+  at="$(edit_bounds)"
+  if [ -z "$at" ]; then
+    clause "$2: the field" failed
+    return 0
+  fi
+  read -r left top right bottom <<<"$at"
+  tap $(((left + right) / 2)) $(((top + bottom) / 2))
+  sleep 2
+  type_text "$4"
+  sleep 3
+  shot "$kind-2-typed"
+  tap_text Send any || true
+  if wait_for 60 "the sent line" "has_text '$5' any"; then clause "$2: the sent line" ok; else clause "$2: the sent line" failed; fi
+  shot "$kind-3-sent"
+  local where="report_key in (select report_key from feedback_reports where report_kind='$kind')"
+  db -header -column "select report_kind, words from feedback_reports where report_kind='$kind'; select fact_label, attachment_text from feedback_attachments where $where order by attachment_position" | tee "$EVIDENCE/db-$kind.txt"
+  clause "$2: one report at home" "$([ "$(db "select count(*) from feedback_reports where report_kind='$kind'")" = 1 ] && echo ok || echo failed)"
+  clause "$2: android and Phone" "$([ "$(db "select count(distinct attachment_text) from feedback_attachments where $where and attachment_kind='fact' and attachment_text in ('android','Phone')")" = 2 ] && echo ok || echo failed)"
+  clause "$2: an [app] log line" "$([ "$(db "select count(*) from feedback_attachments where $where and attachment_text like '[app] %'")" -ge 1 ] && echo ok || echo failed)"
+}
+
+bug_count() { db "select count(*) from feedback_reports where report_kind='bug_report'"; }
+feedback_group() { # from the app's first screen to the group "Feedback"
+  skip_voice_step || true
+  open_all_sheet && tap_tile Settings && wait_for 90 "Settings to load" 'has_text "Settings groups" any' && scroll_top && tap_text Feedback any && wait_for 30 "the Feedback group" 'has_text "Report a bug*" any'
+}
+
+# Cut off with airplane mode: a bug waits, also after the app is stopped, and
+# reaches home once.
+waiting_report() {
+  local before left top right bottom at
+  before="$(bug_count)"
+  adb shell cmd connectivity airplane-mode enable
+  sleep 10
+  if tap_text "Report a bug*" any && wait_for 30 "the page" "has_text 'What went wrong?*' any" && at="$(edit_bounds)" && [ -n "$at" ]; then
+    read -r left top right bottom <<<"$at"
+    tap $(((left + right) / 2)) $(((top + bottom) / 2))
+    sleep 2
+    type_text "No%sconnection%son%sthe%strain."
+    sleep 3
+    tap_text Send any || true
+  fi
+  if wait_for 60 "the waiting row" 'has_text "Waiting to send*" any'; then clause "cut off: Waiting to send" ok; else clause "cut off: Waiting to send" failed; fi
+  shot waiting-1-row
+  adb shell am force-stop app.heem.client
+  ensure_app
+  if feedback_group && wait_for 60 "the waiting row" 'has_text "Waiting to send*" any'; then clause "app restarted: still waiting" ok; else clause "app restarted: still waiting" failed; fi
+  shot waiting-2-restarted
+  clause "cut off: home has no new report" "$([ "$(bug_count)" = "$before" ] && echo ok || echo failed)"
+  adb shell cmd connectivity airplane-mode disable
+  if wait_for 180 "the mark to go" '! has_text "Waiting to send*" any'; then clause "home back: the mark goes" ok; else clause "home back: the mark goes" failed; fi
+  shot waiting-3-sent
+  sleep 5
+  clause "home back: exactly one new report" "$([ "$(bug_count)" = "$((before + 1))" ] && echo ok || echo failed)"
+}
+
+phone_feedback() {
+  : >"$CLAUSES"
+  SCREEN_H="$(adb shell wm size | tr -d '\r' | grep -oE '[0-9]+x[0-9]+$' | tail -n 1 | cut -dx -f2)"
+  adb shell input keyevent KEYCODE_WAKEUP
+  ensure_app
+  skip_voice_step || true
+  if ! { open_all_sheet && tap_tile Settings && wait_for 90 "Settings to load" 'has_text "Settings groups" any' && scroll_top && tap_text Feedback any && wait_for 30 "the Feedback group" 'has_text "Report a bug*" any'; }; then
+    shot rows
+    clause "Settings has the Feedback group" failed
+    return 0
+  fi
+  shot rows
+  clause "Settings has the Feedback group" ok
+  file_report bug_report "Report a bug" "What went wrong?" "The%stimer%sstays%ssilent." "Bug report sent. An admin looks at it first."
+  file_report suggestion "Suggest a feature" "What would you like?" "A%sdarker%snight%stheme." "Suggestion sent. An admin looks at it first."
+  waiting_report
+  adb logcat -d >"$EVIDENCE/logcat-full.txt" || true
+  strip_ansi "$LOG/server.log" >"$EVIDENCE/server.log" || true
+}
+
+if [ "$SCENARIO" = phone-feedback ]; then
+  phone_feedback
+  say "summary"
+  tee "$EVIDENCE/summary.txt" <"$CLAUSES"
+  echo "evidence: $EVIDENCE"
+  if grep -q ': failed' "$CLAUSES"; then
+    echo "the phone feedback proof has failed clauses" >&2
     exit 1
   fi
   exit 0

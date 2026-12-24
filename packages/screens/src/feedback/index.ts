@@ -8,6 +8,10 @@ export {
   feedbackRows,
 } from "./FeedbackRows";
 export {
+  FeedbackSettings,
+  type FeedbackSettingsProps,
+} from "./FeedbackSettings";
+export {
   type ReportFailure,
   ReportForm,
   type ReportFormProps,

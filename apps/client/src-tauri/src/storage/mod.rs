@@ -18,6 +18,7 @@ pub mod setting_values;
 pub mod signed_in_device;
 pub mod timers;
 mod unconfirmed_receipts;
+pub mod waiting_feedback_reports;
 mod wallpaper_pictures;
 
 #[cfg(test)]
@@ -562,6 +563,9 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "device_setting_values",
         "delivered_notifications",
         "unconfirmed_receipts",
+        // A report that waits is dropped, like every waiting change.
+        "waiting_feedback_report_log_lines",
+        "waiting_feedback_reports",
         "log_read_positions",
         "outbox_changes",
         "saved_copy_freshness",

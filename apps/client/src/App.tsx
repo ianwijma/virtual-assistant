@@ -24,6 +24,7 @@ import {
   backStep,
   isPhone,
   openAdminPanel,
+  pressEscape,
   useBackButton,
   useOpeningScreen,
 } from "./phone";
@@ -286,10 +287,7 @@ export function App(props: { walk?: boolean }) {
     // Escape goes to the document and bubbles: an open card list or leave
     // question closes on it, else Settings clears a search, asks about unsaved
     // changes, and only then leaves.
-    else
-      document.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-      );
+    else pressEscape();
   });
 
   // The phone's All sheet has a tile that opens the admin panel signed in,
@@ -480,6 +478,20 @@ export function App(props: { walk?: boolean }) {
             hideDesktopOnly={phone}
             showOpeningScreen={phone}
             showVibration={phone && deviceForm() === "phone"}
+            // The household tablet files no reports from its settings.
+            feedback={
+              kiosk
+                ? undefined
+                : {
+                    bridge: notificationHub.bridge,
+                    deviceForm: !phone
+                      ? "desktop"
+                      : form === "tablet"
+                        ? "tablet"
+                        : "phone",
+                    open: screen === "settings",
+                  }
+            }
           />
         </div>
       )}

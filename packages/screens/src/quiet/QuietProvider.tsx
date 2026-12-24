@@ -80,8 +80,17 @@ export function QuietProvider({
       markedChangeIds.has(change.change_id),
     );
     const away = reach === "away";
-    const sending = reach === "home" && marked.length > 0;
-    const counted = marked.filter(countsAsWaiting).length;
+    // A report is in the sync state only once the page no longer waits for it,
+    // so it counts at once, also while home is reachable, as its row says.
+    const isReport = (change: (typeof waitingChanges)[number]) =>
+      change.event_kind.startsWith("feedback.");
+    const sending =
+      reach === "home" && marked.some((change) => !isReport(change));
+    const counted = waitingChanges.filter(
+      (change) =>
+        countsAsWaiting(change) &&
+        (isReport(change) || markedChangeIds.has(change.change_id)),
+    ).length;
     return {
       away,
       bannerShown: away && !bannerElsewhere,

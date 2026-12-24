@@ -6,5 +6,6 @@ export {
   resolveOpeningScreen,
 } from "./openingScreen";
 export { isPhone } from "./platform";
+export { pressEscape } from "./pressEscape";
 export { useBackButton } from "./useBackButton";
 export { useOpeningScreen } from "./useOpeningScreen";

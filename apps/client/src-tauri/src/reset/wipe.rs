@@ -290,7 +290,11 @@ mod tests {
                  INSERT INTO push_to_talk_shortcuts VALUES ('Control+Space', 5, 'Ctrl Space');
                  INSERT INTO chosen_microphones VALUES (1, 'usb', 'Desk', 5);
                  INSERT INTO kept_sign_in VALUES (1, 'home:8443', 'pin', 'secret');
-                 INSERT INTO last_page VALUES (1, 'lists');",
+                 INSERT INTO last_page VALUES (1, 'lists');
+                 INSERT INTO waiting_feedback_reports
+                     VALUES ('report-1', 'bug_report', 'It stops.', '1', 'desktop', 5);
+                 INSERT INTO waiting_feedback_report_log_lines
+                     VALUES ('report-1', 0, 'a line');",
             )
             .unwrap();
         for name in OTHER_FILES {
@@ -336,6 +340,8 @@ mod tests {
                 }
                 assert_eq!(rows(dir, "kept_sign_in"), 0);
                 assert_eq!(rows(dir, "last_page"), 0);
+                assert_eq!(rows(dir, "waiting_feedback_reports"), 0);
+                assert_eq!(rows(dir, "waiting_feedback_report_log_lines"), 0);
             }
         }
     }

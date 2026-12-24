@@ -113,7 +113,8 @@ release.
   each report that waits, with exactly the columns `device_report_key`,
   `report_kind`, `words`, `app_version`, `device_type` and
   `written_at_ms`. A row is deleted once home has the report, and at a
-  sign out or a reset (decision 2145).
+  sign out or a reset (decision 2145). It is also deleted when home refuses
+  the report while its page is still open, as the page then has the words.
 - **The app keeps its last 200 log lines in memory only,** forgotten when
   the app restarts. After a crash the lines from before it are gone
   (decision 2143). The one exception is a report that waits for home: its

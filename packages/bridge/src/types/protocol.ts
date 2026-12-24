@@ -5494,6 +5494,8 @@ words: string,
  */
 device_form: DeviceForm, };
 
+export type DeviceFeedbackDrop = { device_report_key: string, };
+
 export type FeedbackOutcome = { "type": "sent" } | { "type": "waiting" } | { "type": "not_sent" } | { "type": "refused", 
 /**
  * Why.
@@ -5898,6 +5900,7 @@ export type Messages = {
   "feedback.filed": FeedbackFiled,
   "feedback.refused": FeedbackRefused,
   "device_copy.feedback_file": DeviceFeedbackFile,
+  "device_copy.feedback_drop": DeviceFeedbackDrop,
   "device_copy.feedback_outcome": DeviceFeedbackOutcome,
   "a2ui.card": ComposedCard,
   "a2ui.answer": CardAnswer,

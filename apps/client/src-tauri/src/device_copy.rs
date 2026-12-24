@@ -65,6 +65,7 @@ use heem_protocol::device_copy::{
     DeviceTimersRead, DeviceWaitingChange, DeviceWallpaper, DeviceWallpaperPictureBytes,
     DeviceWallpaperPictureRead, DeviceWallpaperRead,
 };
+use heem_protocol::feedback::{DeviceFeedbackDrop, DeviceFeedbackFile};
 use heem_protocol::ids::{
     AssistantId, ChangeId, DeviceId, LogId, PersonId, PictureId, Seq, Version,
 };
@@ -88,6 +89,8 @@ use crate::figures::{ConnectionSource, SnapshotFetcher};
 use crate::storage::DeviceStore;
 use crate::storage::signed_in_device::SignedInGeneration;
 
+/// Filing a bug report or a suggestion.
+mod feedback;
 /// When the copy was last up to date.
 mod last_up_to_date;
 use last_up_to_date::LastUpToDate;
@@ -242,6 +245,8 @@ pub struct DeviceCopy {
     session: Mutex<Option<SessionSender>>,
     /// How long a save waits for the server; [`SAVE_WAIT`] but in tests.
     save_wait: Duration,
+    /// The sender of the waiting reports, and the page's waits for an answer.
+    feedback: Arc<Mutex<feedback::Feedback>>,
     timers_notice: Arc<TimersNotice>,
     settings_notice: Arc<Notice<Vec<DeviceSettingResult>>>,
     figure_notice: Arc<Notice<AssistantId>>,
@@ -288,6 +293,7 @@ impl DeviceCopy {
             people_waiting: Mutex::new(PeopleWaiting::default()),
             session: Mutex::new(None),
             save_wait: SAVE_WAIT,
+            feedback: Arc::default(),
             timers_notice: Arc::new(TimersNotice::default()),
             settings_notice: Arc::new(Notice::default()),
             figure_notice: Arc::new(Notice::default()),
@@ -358,6 +364,7 @@ impl DeviceCopy {
             SessionEvent::Started(sender) => *lock(&self.session) = Some(sender.clone()),
             SessionEvent::Ended(session) => {
                 *lock(&self.session) = None;
+                self.feedback_connection_ended(*session);
                 let was_signed_in = lock(&self.last_up_to_date).ended(*session);
                 if was_signed_in {
                     self.keep_up_to_date_time();
@@ -388,7 +395,7 @@ impl DeviceCopy {
 
     /// When the copy was last up to date, and every change that waits.
     async fn sync_state(&self) -> Result<DeviceSyncState, PortError> {
-        let waiting_changes = self
+        let mut waiting_changes: Vec<_> = self
             .sync
             .waiting()
             .await?
@@ -399,6 +406,7 @@ impl DeviceCopy {
                 record_key: waiting.record_key,
             })
             .collect();
+        waiting_changes.extend(self.waiting_feedback_changes()?);
         let signed_in = lock(&self.last_up_to_date).is_signed_in();
         let copy_up_to_date_at = if signed_in {
             Some(crate::timers::now())
@@ -431,6 +439,11 @@ impl DeviceCopy {
 
     /// A message from the server that is not about a notification.
     fn on_other_text(&self, text: &str) {
+        if text.contains("feedback.")
+            && let Ok(envelope) = Envelope::from_json(text)
+        {
+            self.feedback_answered(&envelope);
+        }
         let wanted = ["session.welcome", "signin.granted"]
             .iter()
             .chain(&[HouseholdPeople::TYPE, LayoutUpdate::TYPE])
@@ -1321,6 +1334,13 @@ impl DeviceCopyHost for DeviceCopy {
         if let Some(Ok(save)) = message.decode::<DeviceSettingsSave>() {
             return DeviceCopyReply::of(&self.save(save).await);
         }
+        if let Some(Ok(file)) = message.decode::<DeviceFeedbackFile>() {
+            return DeviceCopyReply::of(&self.file_feedback(file).await);
+        }
+        if let Some(Ok(refused)) = message.decode::<DeviceFeedbackDrop>() {
+            self.drop_feedback(&refused.device_report_key);
+            return None;
+        }
         if message.is::<DeviceTimersRead>() {
             return match self.timers() {
                 Ok(timers) => DeviceCopyReply::of(&timers),
@@ -1445,10 +1465,12 @@ impl DeviceCopyHost for DeviceCopy {
         // A reconnect with no new events sends no page: reconcile here, and
         // retry the downloads the previous connection left marked.
         self.wallpaper_connection_started();
+        self.start_feedback_sender();
         self.keep_wallpaper_pictures().await;
     }
 
     async fn sign_in_forgotten(&self) {
+        self.stop_feedback_sender();
         *lock(&self.own_person) = None;
         *lock(&self.person_unkept) = false;
         *lock(&self.household) = None;
@@ -1725,6 +1747,7 @@ mod tests {
     use crate::discovery::joined::{SmtpSink, Ui};
     use crate::timers::{DesktopTimers, RingSink, Ringing};
 
+    mod feedback_waits;
     mod list_moves;
 
     struct Silent;

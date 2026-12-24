@@ -86,6 +86,18 @@ impl Message for DeviceFeedbackFile {
     const TYPE: &'static str = "device_copy.feedback_file";
 }
 
+/// Page to the app's own core: the page showed that home refused this report,
+/// and still has the words, so the core drops the one it keeps. It is named by
+/// the key of its `device_copy.feedback_file`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceFeedbackDrop {
+    pub device_report_key: String,
+}
+
+impl Message for DeviceFeedbackDrop {
+    const TYPE: &'static str = "device_copy.feedback_drop";
+}
+
 /// What came of filing a report from the page.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
