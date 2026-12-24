@@ -233,7 +233,7 @@ export function EnrolmentView({
           </Banner>
           {centre(
             <>
-              <IconSymbol className="size-14!">
+              <IconSymbol className="size-[56px]!">
                 <Icon icon={MicrophoneSlash} />
               </IconSymbol>
               <h3 className={titleClass}>
@@ -474,7 +474,7 @@ export function EnrolmentView({
         <>
           {centre(
             <>
-              <IconSymbol className="size-14!">
+              <IconSymbol className="size-[56px]!">
                 <Icon icon={lost ? CloudSlash : Warning} />
               </IconSymbol>
               <h3 className={titleClass}>Your voice was not saved</h3>

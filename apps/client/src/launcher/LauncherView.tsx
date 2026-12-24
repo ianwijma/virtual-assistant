@@ -985,7 +985,7 @@ export function LauncherView({
             data-action-panel=""
             onChoose={chooseFromPanel}
             onClose={closePanel}
-            className="absolute right-2 bottom-14 z-10"
+            className="absolute right-2 bottom-[56px] z-10"
           />
         ) : null}
         {allOpen ? (

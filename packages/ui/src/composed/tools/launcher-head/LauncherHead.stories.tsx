@@ -221,7 +221,7 @@ export const AnAreaIsOpen: Story = {
 // The compact chat bar belongs to the conversation: a plain stand-in here.
 function ChatBarStandIn({ words }: { words?: string }) {
   return (
-    <div className="flex h-11 w-full items-center gap-2 rounded-full bg-surface py-1 pr-1 pl-5 outline-solid outline-accent outline-focus -outline-offset-2">
+    <div className="flex h-[44px] w-full items-center gap-2 rounded-full bg-surface py-1 pr-1 pl-5 outline-solid outline-accent outline-focus -outline-offset-2">
       <span className="type-body flex flex-1 items-center text-text">
         {words ?? <span className="text-text-3">Type to Juno…</span>}
       </span>

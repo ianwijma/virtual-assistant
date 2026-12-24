@@ -486,7 +486,7 @@ export function ClipboardLauncherView({
                 title="Copied HTML"
                 sandbox=""
                 srcDoc={previewDocument(current.cleaned_html)}
-                className="mx-3 mt-3 h-28 w-[calc(100%-1.5rem)] rounded-md border border-line border-solid"
+                className="mx-3 mt-3 h-[112px] w-[calc(100%-1.5rem)] rounded-md border border-line border-solid"
               />
             ) : null}
             <ClipboardPreview
@@ -538,7 +538,7 @@ export function ClipboardLauncherView({
           data-action-panel=""
           onChoose={(id) => run(id as ClipboardActionId, current)}
           onClose={closePanel}
-          className="absolute right-2 bottom-14 z-10"
+          className="absolute right-2 bottom-[56px] z-10"
         />
       ) : null}
       {panel === "targets" ? (
@@ -553,7 +553,7 @@ export function ClipboardLauncherView({
             if (target) sendTo(target);
           }}
           onClose={closePanel}
-          className="absolute right-2 bottom-14 z-10"
+          className="absolute right-2 bottom-[56px] z-10"
         />
       ) : null}
     </div>
