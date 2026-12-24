@@ -216,6 +216,16 @@ impl Message for ForgetSignIn {
     const TYPE: &'static str = "session.forget_sign_in";
 }
 
+/// UI to its own core, never sent to the server: try the last signed-in server
+/// again now, without waiting for the next try.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct SessionRetry {}
+
+impl Message for SessionRetry {
+    const TYPE: &'static str = "session.retry";
+}
+
 /// Device to server: what the device can do has changed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct CapabilitiesChanged {

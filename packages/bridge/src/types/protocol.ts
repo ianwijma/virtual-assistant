@@ -219,6 +219,8 @@ location: string, };
 
 export type ForgetSignIn = Record<string, never>;
 
+export type SessionRetry = Record<string, never>;
+
 export type DeviceKind = "personal" | "household";
 
 export type DeviceForm = "phone" | "tablet" | "desktop";
@@ -4299,6 +4301,36 @@ lists: Array<HouseholdList>, };
 
 export type DeviceListsChanged = Record<string, never>;
 
+export type DeviceSyncStateRead = Record<string, never>;
+
+export type DeviceWaitingChange = { 
+/**
+ * The change.
+ */
+change_id: ChangeId, 
+/**
+ * The kind of the event the change makes.
+ */
+event_kind: string, 
+/**
+ * The record the change is about, when it is about one.
+ */
+record_key?: string, };
+
+export type DeviceSyncState = { 
+/**
+ * When the copy was last up to date: now while signed in on a live
+ * connection, the moment that connection ended after it. Absent when the
+ * device has not signed in since the app started.
+ */
+copy_up_to_date_at?: Timestamp, 
+/**
+ * Every change that waits to be sent, oldest first.
+ */
+waiting_changes: Array<DeviceWaitingChange>, };
+
+export type DeviceSyncStateChanged = Record<string, never>;
+
 export type DeviceEnrolmentRead = Record<string, never>;
 
 export type DeviceEnrolment = { 
@@ -5403,6 +5435,11 @@ export type ModelsStates = { models: Array<ModelState>, };
 
 export type FileFeedback = { 
 /**
+ * A random UUID made by the app, the same on every resend of one report, so
+ * that the server keeps it once.
+ */
+device_report_key: string, 
+/**
  * A bug report or a suggestion.
  */
 kind: FeedbackKind, 
@@ -5431,7 +5468,51 @@ export type FeedbackFiled = {
 /**
  * The key of the kept report.
  */
-report_key: string, };
+report_key: string, 
+/**
+ * The key the app gave the report in `feedback.file`.
+ */
+device_report_key: string, };
+
+export type FeedbackRefused = { 
+/**
+ * The key the app gave the report in `feedback.file`.
+ */
+device_report_key: string, 
+/**
+ * Why it is not kept.
+ */
+reason: string, };
+
+export type DeviceFeedbackFile = { 
+/**
+ * A random UUID made by the app, the same on every resend of one report.
+ */
+device_report_key: string, 
+/**
+ * A bug report or a suggestion.
+ */
+kind: FeedbackKind, 
+/**
+ * What the person wrote.
+ */
+words: string, 
+/**
+ * Phone, tablet or desktop.
+ */
+device_form: DeviceForm, };
+
+export type FeedbackOutcome = { "type": "sent" } | { "type": "waiting" } | { "type": "not_sent" } | { "type": "refused", 
+/**
+ * Why.
+ */
+reason: string, };
+
+export type DeviceFeedbackOutcome = { 
+/**
+ * Sent, waiting, not sent or refused.
+ */
+outcome: FeedbackOutcome, };
 
 export type ComposedCard = { 
 /**
@@ -5491,6 +5572,7 @@ export type Messages = {
   "session.connect_failed": ConnectFailed,
   "session.page_location": PageLocation,
   "session.forget_sign_in": ForgetSignIn,
+  "session.retry": SessionRetry,
   "signin.email": SignInEmail,
   "signin.code_sent": CodeSent,
   "signin.code": SignInCode,
@@ -5734,6 +5816,9 @@ export type Messages = {
   "device_copy.lists_read": DeviceListsRead,
   "device_copy.lists": DeviceLists,
   "device_copy.lists_changed": DeviceListsChanged,
+  "device_copy.sync_state_read": DeviceSyncStateRead,
+  "device_copy.sync_state": DeviceSyncState,
+  "device_copy.sync_state_changed": DeviceSyncStateChanged,
   "device_copy.enrolment_read": DeviceEnrolmentRead,
   "device_copy.enrolment": DeviceEnrolment,
   "device_copy.enrolment_changed": DeviceEnrolmentChanged,
@@ -5819,6 +5904,9 @@ export type Messages = {
   "models.states": ModelsStates,
   "feedback.file": FileFeedback,
   "feedback.filed": FeedbackFiled,
+  "feedback.refused": FeedbackRefused,
+  "device_copy.feedback_file": DeviceFeedbackFile,
+  "device_copy.feedback_outcome": DeviceFeedbackOutcome,
   "a2ui.card": ComposedCard,
   "a2ui.answer": CardAnswer,
   "a2ui.answer_result": CardAnswerResult,

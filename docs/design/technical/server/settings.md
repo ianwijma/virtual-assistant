@@ -333,6 +333,9 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 - **The speech engines are built in the running server** by the package
   Speech engines in the server, so that the speech tests of the admin
   panel work outside tests.
+- **The emailed admin code at a tablet** goes to every admin of the
+  household; the tablet asks for no email address. See
+  [household tablet](../clients/household-tablet.md#what-it-is).
 - **A guest changes no setting by voice.** Only the comfort settings at a
   tablet, by touch, are open to anyone.
 - **One exception:** any recognised household member, not a guest, may
@@ -348,7 +351,9 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 - **Save sends the changed fields of the page together as one batch.**
   Discard throws them away. Leaving a page or closing a sheet with
   unsaved changes asks first. This is the same on every client: the
-  admin panel, the desktop settings and the app.
+  admin panel, the desktop settings and the app. "Report a bug" and
+  "Suggest a feature" are no settings: they have Send, and leaving asks
+  nothing. See [feedback](feedback.md).
 - **The list of unsaved changes,** each with its value before and after,
   comes after the first designs, possibly before the first release. The
   client has what it needs, since it holds the saved value.
@@ -376,8 +381,10 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 - **A dangerous action is not part of a batch.** It asks, and then acts
   at once. Resetting an app or a device, removing a device and signing
   out are of this kind. They live in a section of their own at the end
-  of the settings, on every client. An action that needs the server does
-  not wait in an outbox: it does not work while home cannot be reached.
+  of the settings, on every client. A dangerous action that needs the
+  server does not wait in an outbox: it does not work while home cannot be
+  reached. A bug report or a suggestion does wait, see
+  [feedback](feedback.md).
 
 ## Reset
 
@@ -408,6 +415,13 @@ household.
 
 The phone has none of those three choices, so there the only difference
 is that Reset works without home.
+
+**When home has not answered a Sign out within 10 seconds** and the person
+presses Keep, the row closes and the sign-out goes on. The closed row says
+"Home has not answered yet. This app signs out when it does." A household
+tablet's Reset that home has not answered says "Home has not answered yet.
+This tablet resets when it does." When home wants an admin's code again,
+the tablet says "An admin has to confirm again. Nothing was cleared."
 
 **The note of an unfinished reset** is a small file, `pending_reset.json`,
 next to `server.json`, not a database table.
@@ -470,4 +484,10 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- Reading: the new lines are right as shown to the owner, who answered
+  with the change to the email address and named no other line: Sign out
+  without an answer: "Home has not answered yet. This app signs out when
+  it does."; Reset on the tablet without an answer: "Home has not answered
+  yet. This tablet resets when it does."; home wants a code again: "An
+  admin has to confirm again. Nothing was cleared."; leaving kiosk mode
+  failed: "The tablet could not leave kiosk mode. Try again."
