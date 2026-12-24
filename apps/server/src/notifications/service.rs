@@ -397,47 +397,9 @@ impl NotificationService {
 
     /// Post a notification of the household. With no rule it reaches every admin.
     pub fn post_to_household(&self, source_name: &str, title: &str, body: &str) -> NotificationId {
-        self.post_household(source_name, title, body, None)
-    }
-
-    /// Post the notification of a feedback report that waits for review. It
-    /// reaches every admin, and names the report to them. The name is stored in
-    /// the same transaction as the notification. A report is reviewed on a
-    /// desktop, so with no rule it reaches the admins' desktops as well.
-    pub fn post_feedback_report(
-        &self,
-        title: &str,
-        body: &str,
-        report_key: &str,
-    ) -> NotificationId {
-        self.post_household("Feedback", title, body, Some(report_key.to_owned()))
-    }
-
-    fn post_household(
-        &self,
-        source_name: &str,
-        title: &str,
-        body: &str,
-        feedback_report_key: Option<String>,
-    ) -> NotificationId {
         let now = self.clock.now();
         let at = self.calendar.local_time(now);
-        let new = NewNotification {
-            owner: NotificationOwner::Household,
-            kind: NotificationKind::Notification,
-            source_name: source_name.to_owned(),
-            title: title.to_owned(),
-            body: body.to_owned(),
-            needs_answer: false,
-            forwarded_from: None,
-            arrival_override: None,
-            timer_ring: None,
-            has_login_code: false,
-            approval_view: None,
-            list_ref: None,
-            also_to_desktops: feedback_report_key.is_some(),
-            feedback_report_key,
-        };
+        let new = household_notification(source_name, title, body, None);
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
         let (id, out) = hub.post(new, now, at);
@@ -446,6 +408,45 @@ impl NotificationService {
         drop(hub);
         self.send_envelopes(sends);
         id
+    }
+
+    /// Post the notification of a feedback report that waits for review. It
+    /// reaches every admin, and names the report to them. A report is reviewed on
+    /// a desktop, so with no rule it reaches the admins' desktops as well.
+    /// `keep_report` stores the report in the same transaction as the
+    /// notification, and it is sent only after that: a report is never stored
+    /// without it. When `keep_report` finds the report already stored, or the
+    /// save fails, the notification is withdrawn and nothing is sent.
+    pub fn post_feedback_report(
+        &self,
+        title: &str,
+        body: &str,
+        report_key: &str,
+        keep_report: impl FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<bool>,
+    ) -> Result<(), PortError> {
+        let now = self.clock.now();
+        let at = self.calendar.local_time(now);
+        let new = household_notification("Feedback", title, body, Some(report_key.to_owned()));
+        let _order = self.send_order.lock().unwrap();
+        let mut hub = self.hub.lock().unwrap();
+        let (id, out) = hub.post(new, now, at);
+        let sends = self.envelopes(out);
+        let mut already_kept = false;
+        let saved = self.store.save_with(&hub.export(), |transaction| {
+            if keep_report(transaction)? {
+                return Ok(());
+            }
+            // Any error rolls the whole save back.
+            already_kept = true;
+            Err(rusqlite::Error::QueryReturnedNoRows)
+        });
+        if saved.is_err() {
+            hub.withdraw(&id);
+            return if already_kept { Ok(()) } else { saved };
+        }
+        drop(hub);
+        self.send_envelopes(sends);
+        Ok(())
     }
 
     /// Post the notice that a new version of the server is ready, to one
@@ -786,6 +787,32 @@ impl NotificationService {
             feedback_report_key: None,
             also_to_desktops: false,
         }
+    }
+}
+
+/// A notification of the household. One that names a feedback report reaches the
+/// admins' desktops too.
+fn household_notification(
+    source_name: &str,
+    title: &str,
+    body: &str,
+    feedback_report_key: Option<String>,
+) -> NewNotification {
+    NewNotification {
+        owner: NotificationOwner::Household,
+        kind: NotificationKind::Notification,
+        source_name: source_name.to_owned(),
+        title: title.to_owned(),
+        body: body.to_owned(),
+        needs_answer: false,
+        forwarded_from: None,
+        arrival_override: None,
+        timer_ring: None,
+        has_login_code: false,
+        approval_view: None,
+        list_ref: None,
+        also_to_desktops: feedback_report_key.is_some(),
+        feedback_report_key,
     }
 }
 
