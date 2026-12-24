@@ -458,7 +458,7 @@ export function DevicePage(props: {
         onConfirm={remove}
       />
       <SaveBar
-        className="sticky bottom-0"
+        className="sticky bottom-0 z-[4]"
         changeCount={changeCount}
         saving={saving}
         onDiscard={() => {

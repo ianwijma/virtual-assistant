@@ -353,7 +353,7 @@ export function AiProvidersPage({
       ) : null}
       {problem ? <Banner kind="error">{problem}</Banner> : null}
       <SaveBar
-        className="sticky bottom-3"
+        className="sticky bottom-3 z-[4]"
         changeCount={changeCount}
         saving={working}
         onDiscard={() => {
