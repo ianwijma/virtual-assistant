@@ -1196,6 +1196,15 @@ dark, built from [components.css](examples/components.css).
 - Where does a sender's address that is too long for its line start
   (decision 2059)? Reading: at its end, as the domain that counts stands
   there. An edge where the line goes on is faded.
+- A waiting alarm loses its time, as its time is on the second line, which
+  the "Waiting to send" mark takes. Is that right? (Built: the mark takes
+  the second line.)
+  Suggested answer: no. An alarm keeps its time and shows the mark after
+  it.
+- From 600 wide with no list open, where does the Lists area show the count
+  of waiting changes? (It sits beside the open list's title, so no count
+  shows.)
+  Suggested answer: beside the title "Lists" of the list column.
 
 ### Work for the components thread
 

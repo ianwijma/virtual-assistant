@@ -245,4 +245,22 @@ component library are untouched.
 
 ## Open questions
 
-None at the moment.
+- Do changes the device makes by itself count in the number of waiting
+  changes? `clipboard.copied` (each copied item) and
+  `timer.rang_on_device` go through the outbox too. (Built: they count.)
+  Suggested answer: no. Both are left out, so the count is what a person
+  changed.
+- A waiting alarm loses its time, as its time is on the second line, which
+  the "Waiting to send" mark takes. Is that right? (Built: the mark takes
+  the second line.)
+  Suggested answer: no. An alarm keeps its time and shows the mark after
+  it.
+- From 600 wide with no list open, where does the Lists area show the count
+  of waiting changes? (It sits beside the open list's title, so no count
+  shows.)
+  Suggested answer: beside the title "Lists" of the list column.
+- Who brings the quiet states to the settings pages? (They show no bar and
+  no count, and the desktop settings still say "Waiting to send: ..." in
+  one banner instead of a mark per setting. They were left alone, as other
+  threads change those screens now.)
+  Suggested answer: a small follow-up, once those threads are merged.
