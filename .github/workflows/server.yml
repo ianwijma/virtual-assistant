@@ -103,6 +103,14 @@ jobs:
         with:
           key: ${{ inputs.target || 'x86_64-unknown-linux-gnu' }}-jammy
 
+      # As in ci.yml: rust-cache drops the sherpa-onnx libraries but keeps the
+      # directory and the build script's output, so nothing downloads them
+      # again and the link fails.
+      - name: Forget the cached sherpa-onnx build
+        run: |
+          cargo clean --release -p sherpa-onnx-sys
+          rm -rf target/sherpa-onnx-prebuilt
+
       - name: Build
         run: cargo build --release --locked -p heem-server
 

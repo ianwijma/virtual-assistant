@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks a server tarball: the program needs no newer glibc than 2.35, and it
-# starts under its supervisor and serves the install page and the admin panel.
+# starts under its supervisor, reports ready and serves the install page and the
+# admin panel.
 # Needs curl and objdump (binutils), and the ports 8080 and 8443 free.
 #
 #   packaging/server/smoke.sh <heem-server-...-linux.tar.gz>
@@ -59,6 +60,19 @@ wait_for() {
   return 1
 }
 
+# The supervisor kills a server that has not written this within 30 seconds,
+# even one that already answers.
+wait_for_ready() {
+  for _ in $(seq 60); do
+    kill -0 "$server" 2>/dev/null || { echo "the server ended" >&2; return 1; }
+    [ -f "$tmp/data/update/ready" ] && return 0
+    sleep 1
+  done
+  echo "the server never wrote its ready file (update/ready)" >&2
+  return 1
+}
+
+wait_for_ready
 wait_for "http://localhost:${http_port}/" "$tmp/http.html"
 wait_for "https://localhost:${https_port}/" "$tmp/https.html"
 if ! cmp -s "$tmp/https.html" "$tmp/heem/admin/index.html"; then
