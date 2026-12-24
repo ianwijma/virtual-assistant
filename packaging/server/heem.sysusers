@@ -1,0 +1,3 @@
+# The user the server runs as. Install as /usr/lib/sysusers.d/heem.conf:
+# systemd-sysusers reads only files that end in .conf.
+u heem - "Heem server" /var/lib/heem

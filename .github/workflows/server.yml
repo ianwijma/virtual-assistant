@@ -1,0 +1,151 @@
+name: Server package
+
+# Builds the server, packs its tarball (packaging/server/pack.sh) and checks it
+# (packaging/server/smoke.sh).
+#
+# Called by release.yml, once per architecture, which publishes the files with
+# the release. It also runs on a pull request that changes packaging/server or
+# this file, so a broken package is seen before a release. There it builds
+# x86_64 only, with stand-ins for the admin panel and the licence list, and
+# publishes nothing.
+#
+# It builds in Ubuntu 22.04, so the program needs no newer glibc than 2.35 and
+# runs on Debian 12 and Ubuntu 22.04 or later.
+
+on:
+  pull_request:
+    paths:
+      - packaging/server/**
+      - .github/workflows/server.yml
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit or tag to build
+        type: string
+        required: true
+      tag:
+        description: The release tag, for the name of the file
+        type: string
+        required: true
+      version:
+        description: The version to apply before the build (dry run only)
+        type: string
+        required: true
+      dry_run:
+        description: The tag was never pushed, so apply the version to the commit
+        type: boolean
+        required: true
+      target:
+        description: The Rust target, for the cache key
+        type: string
+        required: true
+      arch:
+        description: The architecture, for the name of the file
+        type: string
+        required: true
+      runner:
+        description: The runner of that architecture (the build is native)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_RETRY: 10
+
+jobs:
+  server:
+    name: Server tarball (${{ inputs.arch || 'x86_64' }})
+    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    container: ubuntu:22.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    defaults:
+      run:
+        # In a container the default is `sh`.
+        shell: bash
+    steps:
+      - name: System packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential binutils ca-certificates clang cmake curl git \
+            libclang-dev pkg-config bzip2
+
+      - uses: actions/checkout@v7
+        with:
+          # Empty on a pull request: the default is the pull request's commit.
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      # The Rust version is not set here: rustup reads rust-toolchain.toml.
+      - name: Rust toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --default-toolchain none --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install
+
+      - name: Apply the new version (dry run only)
+        if: ${{ inputs.dry_run }}
+        env:
+          VERSION: ${{ inputs.version }}
+        run: scripts/release/set-version.sh "$VERSION"
+
+      # "jammy": a cache made on a newer system holds build programs that do
+      # not run in this container.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ inputs.target || 'x86_64-unknown-linux-gnu' }}-jammy
+
+      - name: Build
+        run: cargo build --release --locked -p heem-server
+
+      - name: The release server holds no test settings
+        run: bash scripts/check-release-fakes.sh --server target/release/heem-server
+
+      # The admin panel, built once by the release's `admin-panel` job, goes in
+      # as `admin/`.
+      - uses: actions/download-artifact@v8
+        if: ${{ inputs.tag != '' }}
+        with:
+          name: admin-panel
+          path: admin-panel
+
+      # The notices of everything third party in the server, made by the
+      # release's `licences` job.
+      - uses: actions/download-artifact@v8
+        if: ${{ inputs.tag != '' }}
+        with:
+          name: licences
+          path: licences
+
+      # A pull request checks the package, not these two: stand-ins will do.
+      - name: Stand-ins for the admin panel and the licence list
+        if: ${{ inputs.tag == '' }}
+        run: |
+          mkdir -p admin-panel licences
+          echo '<!doctype html><title>Stand-in admin panel</title>' > admin-panel/index.html
+          echo 'Stand-in licence list: not for release.' > licences/THIRD-PARTY.txt
+
+      - name: Pack
+        env:
+          TAG: ${{ inputs.tag || 'pr' }}
+          ARCH: ${{ inputs.arch || 'x86_64' }}
+        run: |
+          packaging/server/pack.sh target/release/heem-server admin-panel \
+            licences/THIRD-PARTY.txt "$TAG" "$ARCH"
+
+      - name: Smoke test
+        run: packaging/server/smoke.sh dist/*.tar.gz
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server-${{ inputs.arch || 'x86_64' }}
+          path: dist/*
+          if-no-files-found: error
