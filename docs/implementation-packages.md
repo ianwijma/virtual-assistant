@@ -1982,7 +1982,7 @@ A building thread.
 - The database copies are files in the data folder, and their list (date, version, size) is read from the folder, not stored. An ignored version is a setting.
 - Rolling back the program and the database when the new version fails to start.
 - The notice that an update is ready (decision 1618): a notification to every admin, through Notifications and routing, with the actions Accept and "Skip this version"; skipping sets the ignored version.
-- Tested with a test signing key and two throwaway signed candidates. The real release key comes in Signed packages.
+- Tested with a test signing key and two throwaway signed candidates. The real release key comes after the first release (decision 2163).
 - The admin messages the backup page of Admin pages: features of milestone 3 needs: the list of database copies, and the removal settings of the copies, in a file of their own (`crates/protocol/src/update.rs`) with the update's own messages. Handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 
 Owns: `apps/server/src/update`, `crates/protocol/src/update.rs`, `apps/server/src/connection` (the update dispatch only).
@@ -2245,14 +2245,14 @@ A building thread.
 
 - The server for x86-64 and ARM64 with a systemd unit, and its container image.
 - The desktop app as an AppImage and a `.deb`; the Android app as an APK.
-- The release key, and every package signed with it.
+- No release key and no signatures in the first release (decision 2163).
 - The final candidate is built only when every row of the first release table works. Your run on real hardware is recorded against that commit.
 
 Owns: The release job in `.github/workflows`, `packaging/`.
 
 Needs: Every building package of milestones 1 to 3.
 
-Done when: Each package installs from GitHub's releases page, signed with the release key, and the final candidate's commit is named; and no fake, mock or fixture is constructed by a shipped program outside tests, stories and the demo, checked against every row of [the fake inventory](#the-fake-inventory) in the final candidate.
+Done when: Each package installs from GitHub's releases page, the container image from GitHub's registry, and the final candidate's commit is named; and no fake, mock or fixture is constructed by a shipped program outside tests, stories and the demo, checked against every row of [the fake inventory](#the-fake-inventory) in the final candidate.
 
 Design: [implementation-plan](implementation-plan.md), [first release](design/technical/README.md#first-release), [repository](design/technical/repository.md#packaging).
 

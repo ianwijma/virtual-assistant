@@ -231,6 +231,21 @@ the owner.
     page, unsaved, also a picture added or removed in that gallery.
     (from the Admin pages: features of milestone 3 run) [wallpapers]
 
+### Signed packages
+
+21. What does an unsigned first release (decision 2163) mean for updates
+    from the admin panel?
+    Reading: the server keeps accepting only signed updates, so it does
+    not look for updates in the first release. An admin replaces the
+    program by hand until a release is signed.
+    (from the Signed packages run) [server]
+22. Which key signs the APK of the first release? The owner said "For
+    now, Android apps are unsigned." Android does not install an APK
+    without any signature.
+    Reading: there is no secret key for now. The APK keeps the public
+    test key, as decision 1322 says.
+    (from the Signed packages run) [mobile]
+
 ## 1. Now
 
 1. How does a desktop set up as a household device show the household
@@ -383,6 +398,9 @@ the owner.
 27. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
+28. After the first release: where does the private release key live, and
+    who signs? Feedback (25 December 2026): "For the first release it's
+    okay to not sign it." [repository]
 
 ## 4. Proposals to review
 
@@ -415,7 +433,7 @@ product, not a complete study.
 
 ### Data and settings
 
-28. Whether audio on the same connection is fast enough, or needs a
+29. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -428,7 +446,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-29. Which small model finds the wake word in a stream, after the first
+30. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -439,27 +457,27 @@ product, not a complete study.
 
 ### The harness
 
-30. How a local model on a small box fares with our own loop, and whether
+31. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-31. Which share of what a household says the fast path can handle. Home
+32. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-32. How fast a small box reads the kept memories at the start of a
+33. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
 
 ### Described screens, tokens and the repository
 
-33. Can a model repair a screen well enough from one mistake per round,
+34. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? The cards are built, and
     were tried with recorded replies only. It is still to be tried with a
     real model. The table `request_timeline_screens` then gives the
     number of rounds. [a2ui]
-34. Do passkeys work with the server's own certificate? They need a secure
+35. Do passkeys work with the server's own certificate? They need a secure
     page and a domain name in the browser. The owner does not want this
     worked out now. [repository]
-35. What does the renderer cost in time against plain React? It is built,
+36. What does the renderer cost in time against plain React? It is built,
     and this is not measured yet. [a2ui]
 
 ## 6. Visual design
@@ -475,7 +493,7 @@ detail.
 
 ### The glass
 
-36. Can the launcher find out how bright the windows behind it are? This
+37. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -489,7 +507,7 @@ detail.
 
 ### Motion and sound
 
-37. How does a sheet close: which duration and which easing? The approved
+38. How does a sheet close: which duration and which easing? The approved
     sheet page says it shrinks back into what opened it, and with reduced
     motion only fades, but gives no duration or easing for closing. The
     motion page lists Slow (420 ms) for a sheet and says sheets end with
@@ -501,7 +519,7 @@ detail.
 
 ### Tokens and components
 
-38. Should a bar over text be more solid where glass cannot be blurred?
+39. Should a bar over text be more solid where glass cannot be blurred?
     Drawn: the usual flat glass, through which the settings under the bar
     show faintly. Note: the tab bar page says without blur the bar is
     "flat, almost solid glass", but its style sets a solid ground. Built
@@ -514,7 +532,7 @@ detail.
 
 ### The clients
 
-39. How does a person reach the settings of the voice page, which has no
+40. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
 
 ### The mockups

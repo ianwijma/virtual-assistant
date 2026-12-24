@@ -287,8 +287,8 @@ no shipped program constructs a fake, against
 It starts when every building package of milestones 1 to 3 is merged.
 Release candidates from CI stay possible at any time before that.
 
-- The packages of each program, signed with the release key. The final
-  candidate is built only when every row of
+- The packages of each program, not signed with a release key yet
+  (decision 2163). The final candidate is built only when every row of
   [the first release table](design/technical/README.md#first-release)
   works.
 - A short guide to install the server and pair the first device.
@@ -386,7 +386,7 @@ None of this holds stages 1 to 3, except the first item.
   ElevenLabs, Cartesia, a Gmail account, the feedback repository and
   Tailscale are set and tested on
   [the development machine](development-machine.md).
-- A key to sign releases, made in stage 6.
+- A key to sign releases, after the first release (decision 2163).
 
 ## Left out of the first release
 
