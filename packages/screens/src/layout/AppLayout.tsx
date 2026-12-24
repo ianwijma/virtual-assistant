@@ -9,6 +9,7 @@ import {
   TabBar,
 } from "@heem/ui";
 import { type ReactNode, useEffect, useState } from "react";
+import { QuietFramed } from "../quiet/QuietProvider";
 import { QuietTop } from "../quiet/QuietTop";
 import { placeInSlot } from "./areas";
 import { useWidthClass, type WidthClass } from "./width";
@@ -261,7 +262,7 @@ export function AppLayout({
       <div className="flex min-w-[0] flex-1 flex-col gap-3">
         <QuietTop />
         <div className="min-h-[0] flex-1 overflow-y-auto rounded-lg bg-bg">
-          {children}
+          <QuietFramed>{children}</QuietFramed>
         </div>
         {playingRow}
       </div>

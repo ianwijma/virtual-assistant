@@ -33,6 +33,21 @@ export function useQuiet(): Quiet {
   return useContext(QuietContext);
 }
 
+/**
+ * For what sits under a frame that draws the banner and the wait line itself:
+ * the screens in it draw neither again.
+ */
+export function QuietFramed({ children }: { children: ReactNode }) {
+  const quiet = useQuiet();
+  const framed = useMemo(
+    () => ({ ...quiet, bannerShown: false, waitLineShown: false }),
+    [quiet],
+  );
+  return (
+    <QuietContext.Provider value={framed}>{children}</QuietContext.Provider>
+  );
+}
+
 /** "14:02": 24 hours, two digits each. */
 function clockWords(at: number): string {
   const date = new Date(at);
