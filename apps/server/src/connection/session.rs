@@ -2541,6 +2541,7 @@ impl Session {
             {
                 // A tablet can ask an admin to confirm, so it is told that. A
                 // household desktop has no way to, and is denied like anyone.
+                // A device with no known form is asked too: a denial would clear it without a code.
                 let may_confirm = match &own {
                     Some(own) => {
                         self.state.identity.device_form(own)?.as_deref() != Some("desktop")
