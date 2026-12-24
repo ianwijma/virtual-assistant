@@ -320,18 +320,35 @@ type SessionObserver = Arc<dyn Fn(SessionEvent) + Send + Sync>;
 /// What the host does with what the server answered to this device's removal.
 type RemovalObserver = Arc<dyn Fn(OwnRemoval) + Send + Sync>;
 
-/// What the server answered to this device's own `devices.revoke`.
+/// What the server answered to this device's own `devices.revoke`. A reply is
+/// an answer only when it is one of the types below and its body decodes.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum OwnRemoval {
-    /// No answer: the device signed in, or a removal was just sent.
+    /// No answer: the device signed in, a removal was just sent, or the reply
+    /// to it was of another type or had a broken body.
     #[default]
     Unanswered,
     /// `devices.done`.
     Removed,
     /// `admin_confirmation.needed`: nothing was done.
     ConfirmationNeeded,
-    /// Any other answer, such as `permission.denied`.
+    /// `permission.denied`.
     Refused,
+}
+
+impl OwnRemoval {
+    /// The answer a reply to the removal carries, if it is one.
+    fn of_reply(reply: &Envelope) -> Option<Self> {
+        if let Some(Ok(_)) = reply.decode::<DeviceDone>() {
+            Some(Self::Removed)
+        } else if let Some(Ok(_)) = reply.decode::<AdminConfirmationNeeded>() {
+            Some(Self::ConfirmationNeeded)
+        } else if let Some(Ok(_)) = reply.decode::<PermissionDenied>() {
+            Some(Self::Refused)
+        } else {
+            None
+        }
+    }
 }
 
 /// The number the relay gives each connection it opens. It is new on every
@@ -1109,15 +1126,7 @@ impl RelayCore {
                         if own {
                             state.own_revoke = None;
                         }
-                        own.then(|| {
-                            if envelope.is::<DeviceDone>() {
-                                OwnRemoval::Removed
-                            } else if envelope.is::<AdminConfirmationNeeded>() {
-                                OwnRemoval::ConfirmationNeeded
-                            } else {
-                                OwnRemoval::Refused
-                            }
-                        })
+                        own.then(|| OwnRemoval::of_reply(&envelope)).flatten()
                     };
                     // Before the UI hears the answer and acts on it.
                     if let Some(answer) = answer {
@@ -2300,6 +2309,15 @@ mod tests {
                 };
                 let denied = Envelope::reply(MessageId(2), wire, &denied).unwrap();
                 answer(&mut server, denied).await;
+                // A broken body and an unexpected type are no answer.
+                let wire = revoke(&mut server, "device-1").await;
+                let mut broken = done(wire);
+                broken.body = "broken".into();
+                answer(&mut server, broken).await;
+                let wire = revoke(&mut server, "device-1").await;
+                let unexpected = DeviceEnrolmentChanged {};
+                let unexpected = Envelope::reply(MessageId(2), wire, &unexpected).unwrap();
+                answer(&mut server, unexpected).await;
                 let wire = revoke(&mut server, "device-1").await;
                 answer(&mut server, done(wire)).await;
             };
@@ -2316,6 +2334,8 @@ mod tests {
                 ConfirmationNeeded,
                 Unanswered,
                 Refused,
+                Unanswered,
+                Unanswered,
                 Unanswered,
                 Removed
             ]
