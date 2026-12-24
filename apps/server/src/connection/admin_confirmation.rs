@@ -1,6 +1,6 @@
 //! An admin confirms at a household device with a code sent by email, so that
-//! the device may remove itself. The messages and their rules are in
-//! `heem_protocol::admin_confirmation`.
+//! the device may remove itself and save its own accent. The messages and their
+//! rules are in `heem_protocol::admin_confirmation`.
 //!
 //! Kept in memory, forgotten on restart: per household device at most one asked
 //! code, the time of the last mailing, the wrong tries and the block. A restart

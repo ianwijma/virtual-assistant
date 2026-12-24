@@ -1,7 +1,7 @@
 //! An admin confirms an action on a household device with a code sent by email.
 //!
 //! A household device uses these so an admin can confirm at the tablet: leaving
-//! kiosk mode, and removing this tablet.
+//! kiosk mode, removing this tablet, and saving this tablet's accent.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -42,8 +42,9 @@ impl Message for AdminConfirmationCheckCode {
 /// this device only, and does not sign the tablet in.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct AdminConfirmationAccepted {
-    /// How long this connection may remove its own device, in seconds. A
-    /// duration, since the tablet's clock may be off.
+    /// How long the confirmation holds, in seconds: this connection may remove
+    /// its own device and save its own accent. A duration, since the tablet's
+    /// clock may be off.
     pub valid_for_seconds: u32,
 }
 

@@ -228,8 +228,8 @@ are a plain list under the search field.
 - **On the household tablet an admin saves the accent with an emailed
   code.** The tablet sends the change together with the code of decision
   1825, and the server checks the code before it saves (decision 2100).
-  This needs no new table. The tablet's page is built once the server can
-  check the code (GitHub issue #531).
+  This needs no new table. See
+  [household tablet](household-tablet.md#areas-and-settings).
 
 ### Pages
 

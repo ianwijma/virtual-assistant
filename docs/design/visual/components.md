@@ -554,6 +554,9 @@ Drawn on [the approval view page](components/composed/approval-view.html).
   replaces it.
 - **The household tablet does not show the count of waiting changes,** only
   the banner.
+- **The count of waiting changes has one look everywhere:** the accent
+  chip with the crossed cloud and "N changes waiting", the same element
+  in the top bar, the page head and beside a list's title.
 - **An empty place says one short sentence,** such as "No timers yet."
 
 ### Call header

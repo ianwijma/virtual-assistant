@@ -1,4 +1,3 @@
-import { CloudSlash } from "@heem/assets/icons";
 import {
   type CSSProperties,
   type HTMLAttributes,
@@ -6,12 +5,10 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { Chip } from "../../../core/chip/Chip";
-import { Icon } from "../../../core/icon/Icon";
 import { BackLink } from "../../../core/link/Link";
 import { cx } from "../../../core/shared/hooks";
 import { Glass, type GlassProps } from "../../../core/surface/Surface";
-import { waitingWords } from "../page-head/PageHead";
+import { WaitingCount } from "../../conversation/quiet-states/QuietStates";
 
 export type TopBarProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   /** The title of the area, or of the page that is open. */
@@ -38,28 +35,6 @@ export type TopBarProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   /** Where glass cannot be blurred. */
   fallback?: GlassProps["fallback"];
 };
-
-/** The chip of the changes waiting: sentence case, so it stays short. */
-export function WaitingCount({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <Chip
-      kind="accent"
-      className={cx(
-        "flex-none type-label! [font-weight:600]! tracking-[0]! normal-case!",
-        className,
-      )}
-    >
-      <Icon icon={CloudSlash} small />
-      {children}
-    </Chip>
-  );
-}
 
 const avatarButton =
   "relative inline-flex flex-none cursor-pointer rounded-full border-0 bg-transparent p-[0px] " +
@@ -172,7 +147,11 @@ export function TopBar({
           <span className="flex min-w-[0] flex-[1_1_0] items-center justify-end in-data-title-moved:flex-none">
             {/* As wide as the control, moved or not, so it can be watched. */}
             <span ref={endRef} className="flex flex-none">
-              {waiting ? <WaitingCount>{waitingCount}</WaitingCount> : action}
+              {waiting ? (
+                <WaitingCount count={waitingCount} form="number" />
+              ) : (
+                action
+              )}
             </span>
           </span>
         </>
@@ -181,7 +160,7 @@ export function TopBar({
           <span className="type-body-strong min-w-[0] flex-1 truncate text-text">
             {title}
           </span>
-          {waiting ? <WaitingCount>{waitingCount} waiting</WaitingCount> : null}
+          {waiting ? <WaitingCount count={waitingCount} /> : null}
           {avatar ? (
             <button
               type="button"
@@ -264,9 +243,7 @@ export function TopWide({
       <div className="flex min-w-[0] items-center gap-3 px-pad pt-4 pb-2">
         <h2 className="type-title m-[0] min-w-[0] truncate">{title}</h2>
         {waitingCount === undefined || waitingCount <= 0 ? null : (
-          <WaitingCount className="mt-[2px]">
-            {waitingWords(waitingCount)}
-          </WaitingCount>
+          <WaitingCount count={waitingCount} form="wide" className="mt-[2px]" />
         )}
       </div>
     </div>

@@ -8,13 +8,14 @@ use std::time::Duration;
 
 use common::client::{TestClient, code_sent_to};
 use common::{SmtpSink, start_server};
+use heem_core::settings::SETTING_CHANGED;
 use heem_protocol::admin_confirmation::{
     AdminConfirmationAccepted, AdminConfirmationCheckCode, AdminConfirmationCodeRequested,
     AdminConfirmationNeeded, AdminConfirmationRefused, AdminConfirmationRefusedReason,
     AdminConfirmationRequestCode,
 };
 use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, RevokeDevice};
-use heem_protocol::ids::DeviceId;
+use heem_protocol::ids::{ChangeId, DeviceId, LogId};
 use heem_protocol::people::Role;
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::Capabilities;
@@ -22,7 +23,9 @@ use heem_protocol::signin::{
     CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
     SignInCode, SignInEmail, WaitingForApproval,
 };
+use heem_protocol::sync::{Change, Push, PushResult};
 use heem_server::RunningServer;
+use serde_json::json;
 
 const ADMIN: &str = "admin@example.org";
 const SECOND_ADMIN: &str = "second@example.org";
@@ -218,6 +221,56 @@ async fn a_confirmation_counts_for_its_connection_and_its_device_only() {
     let mut again = TestClient::connect(&server).await;
     again.hello(Some(&granted.credential)).await;
     confirmation_needed(&mut again, &granted.device).await;
+
+    server.shutdown().await;
+}
+
+/// Push this tablet's own accent, and give the server's answer.
+async fn push_accent(client: &mut TestClient, device: &DeviceId, change: &str) -> PushResult {
+    client
+        .ask(&Push {
+            changes: vec![Change {
+                change: ChangeId(change.to_string()),
+                log: LogId::Household,
+                record_key: None,
+                based_on: None,
+                kind: SETTING_CHANGED.to_string(),
+                data: json!({
+                    "owner": { "device": device.0 },
+                    "setting_key": "accent",
+                    "value": { "accent_name": "tide" },
+                }),
+            }],
+        })
+        .await
+}
+
+fn assert_accent_refused(result: &PushResult) {
+    assert!(result.accepted.is_empty());
+    assert_eq!(
+        result.refused[0].reason.as_deref(),
+        Some("you may not change this setting")
+    );
+}
+
+#[tokio::test]
+async fn a_confirmed_tablet_saves_its_own_accent() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut admin = first_admin(&server, &sink).await;
+    let (mut tablet, granted) = tablet(&server, &mut admin).await;
+
+    assert_accent_refused(&push_accent(&mut tablet, &granted.device, "a1").await);
+
+    confirm(&mut tablet, &sink).await;
+    let saved = push_accent(&mut tablet, &granted.device, "a2").await;
+    assert_eq!(saved.accepted.len(), 1, "{:?}", saved.refused);
+
+    // Another connection of the same tablet.
+    let mut again = TestClient::connect(&server).await;
+    again.hello(Some(&granted.credential)).await;
+    assert_accent_refused(&push_accent(&mut again, &granted.device, "a3").await);
 
     server.shutdown().await;
 }
