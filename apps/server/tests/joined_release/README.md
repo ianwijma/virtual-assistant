@@ -43,7 +43,7 @@ on the local network.
 From the root of the repository:
 
 ```
-bun install --frozen-lockfile
+just install
 bun run --filter @heem/figure-view wasm:build
 cargo build -p heem-server
 (cd apps/client && bun run tauri build --debug --no-bundle)
@@ -61,15 +61,21 @@ WINDOW_MANAGER_ROOT=$HOME/heem-drivers/wm \
 bash apps/server/tests/joined_release/run.sh
 ```
 
-On the DevBox (all six points):
+On the DevBox, which runs no desktop WebDriver (points 3 and 4):
+
+```
+PART=tablet bash apps/server/tests/joined_release/run.sh
+```
+
+On a machine with both the desktop tools and an Android emulator (all six
+points on one server):
 
 ```
 JOINED_TOOLS=<folder> bash apps/server/tests/joined_release/run.sh
 ```
 
-`JOINED_TOOLS` is the folder that `../joined_screens/run.sh` describes.
-`PART=tablet` runs points 3 and 4 alone. The script builds the APK itself,
-unless `APK=<path>` is given.
+`JOINED_TOOLS` is the folder that `../joined_screens/run.sh` describes. The
+script builds the APK itself, unless `APK=<path>` is given.
 
 ## The emulator
 
