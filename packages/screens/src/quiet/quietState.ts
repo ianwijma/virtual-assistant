@@ -12,19 +12,18 @@ export type QuietState = {
   reach: Reach;
   /** When the saved copy was last up to date, in milliseconds. */
   copyUpToDateAt?: number;
-  /** Every change in the outbox that counts as waiting, oldest first. */
+  /** Every change in the outbox, oldest first. */
   waitingChanges: readonly DeviceWaitingChange[];
   /** The changes that are marked "Waiting to send". */
   markedChangeIds: ReadonlySet<string>;
 };
 
-/**
- * Which changes of the outbox are marked and counted. The one place for that
- * choice: whether `clipboard.copied` and `timer.rang_on_device`, which the
- * device makes by itself, count is an open question with the owner.
- */
-function countsAsWaiting(_change: DeviceWaitingChange): boolean {
-  return true;
+/** What the device puts in the outbox by itself. */
+const ownEventKinds = new Set(["clipboard.copied", "timer.rang_on_device"]);
+
+/** Whether a change is in the count: only a person's changes are. */
+export function countsAsWaiting(change: DeviceWaitingChange): boolean {
+  return !ownEventKinds.has(change.event_kind);
 }
 
 /**
@@ -86,7 +85,7 @@ export function watchQuietState(bridge: Bridge): QuietStore {
   bridge.on("device_copy.sync_state", (body) =>
     update({
       copyUpToDateAt: body.copy_up_to_date_at,
-      waitingChanges: body.waiting_changes.filter(countsAsWaiting),
+      waitingChanges: body.waiting_changes,
     }),
   );
   bridge.on("device_copy.sync_state_changed", () => read());

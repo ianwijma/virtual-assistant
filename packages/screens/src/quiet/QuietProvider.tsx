@@ -1,6 +1,6 @@
 import type { Bridge } from "@heem/bridge";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
-import { tryAgain, useQuietState } from "./quietState";
+import { countsAsWaiting, tryAgain, useQuietState } from "./quietState";
 
 /** The quiet states as the screens draw them. */
 export type Quiet = {
@@ -61,14 +61,14 @@ export function QuietProvider({
     );
     const away = reach === "away";
     const sending = reach === "home" && marked.length > 0;
+    const counted = marked.filter(countsAsWaiting).length;
     return {
       away,
       bannerShown: away && !bannerElsewhere,
       savedAt:
         copyUpToDateAt === undefined ? undefined : clockWords(copyUpToDateAt),
       waitLineShown: sending || reach === "unknown",
-      waitingCount:
-        bannerElsewhere || marked.length === 0 ? undefined : marked.length,
+      waitingCount: bannerElsewhere || counted === 0 ? undefined : counted,
       isWaiting: (recordKeyTest) =>
         marked.some(
           (change) =>

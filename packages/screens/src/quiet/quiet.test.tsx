@@ -48,6 +48,21 @@ test("a change made while home is reached is never marked", async () => {
   expect(screen.queryByRole("progressbar")).toBeNull();
 });
 
+test("what the device does by itself is not counted", async () => {
+  const core = fakeCore();
+  render(
+    <QuietProvider bridge={core.bridge}>
+      <Probe />
+    </QuietProvider>,
+  );
+  await core.stop();
+  await core.keep("clipboard:c", "clipboard.copied");
+  await core.keep("timer:t", "timer.rang_on_device");
+  expect(screen.getByTestId("count").textContent).toBe("none");
+  await core.keep("list:g");
+  expect(screen.getByTestId("count").textContent).toBe("1");
+});
+
 test("the household tablet has the bar outside the areas and no count", async () => {
   const core = fakeCore();
   render(

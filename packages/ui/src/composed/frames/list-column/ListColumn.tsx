@@ -8,7 +8,10 @@ import { List, Row } from "../../../core/row/Row";
 import { Highlight } from "../../../core/search/Search";
 import { cx } from "../../../core/shared/hooks";
 import { Surface } from "../../../core/surface/Surface";
-import { WaitingToSendMark } from "../../conversation/quiet-states/QuietStates";
+import {
+  WaitingCount,
+  WaitingToSendMark,
+} from "../../conversation/quiet-states/QuietStates";
 
 /** A pointer or key state, drawn as a still for the stories. */
 export type ListColumnState = "hover" | "pressed" | "focus";
@@ -46,6 +49,8 @@ export type ListColumnGroup = {
 export type ListColumnProps = {
   /** The heading, in heading type. */
   title: string;
+  /** How many changes wait to be sent: their count sits beside the title. */
+  waitingCount?: number;
   /** The groups, the group waiting for approval first. */
   groups: ListColumnGroup[];
   selectedId?: string;
@@ -72,6 +77,7 @@ const chosenHover =
  */
 export function ListColumn({
   title,
+  waitingCount,
   groups,
   selectedId,
   onSelect,
@@ -91,6 +97,9 @@ export function ListColumn({
     >
       <div className="flex flex-none items-center gap-2 px-3 pt-2">
         <span className="type-heading min-w-[0] flex-1">{title}</span>
+        {waitingCount ? (
+          <WaitingCount count={waitingCount} form="wide" />
+        ) : null}
       </div>
       <div className="flex min-h-[0] flex-1 flex-col gap-2 overflow-auto [scrollbar-width:thin]">
         {empty ? (

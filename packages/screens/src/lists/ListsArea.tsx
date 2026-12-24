@@ -246,6 +246,8 @@ export function ListsArea({
       <div className="relative flex h-full min-h-[0] gap-3 p-3">
         <ListColumn
           title="Lists"
+          // An open list shows the count beside its own title.
+          waitingCount={open ? undefined : waitingCount}
           groups={columnGroups(lists, household, isWaiting)}
           selectedId={shownId}
           onSelect={setOpenId}

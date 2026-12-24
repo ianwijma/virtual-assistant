@@ -71,10 +71,10 @@ export function fakeCore(answers: Record<string, () => unknown> = {}) {
         emit("session.connect_failed", {});
       }),
     /** A change is kept in the outbox. Gives its id. */
-    keep: async (record_key: string) => {
+    keep: async (record_key: string, event_kind = "test.changed") => {
       const change_id = `change-${++changes}`;
       await act(async () => {
-        outbox.push({ change_id, event_kind: "test.changed", record_key });
+        outbox.push({ change_id, event_kind, record_key });
         emit("device_copy.sync_state_changed", {});
       });
       return change_id;

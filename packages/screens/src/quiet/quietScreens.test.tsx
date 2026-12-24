@@ -131,6 +131,18 @@ for (const widthClass of ["narrow", "wide"] as const) {
   });
 }
 
+test("with no lists, the wide list column has the count", async () => {
+  const core = coreWith([], []);
+  render(
+    <QuietProvider bridge={core.bridge}>
+      <ListsArea bridge={core.bridge} now={0} widthClass="wide" />
+    </QuietProvider>,
+  );
+  await core.stop();
+  await core.keep("list:g");
+  expect(screen.getAllByText("1 change waiting")).toHaveLength(1);
+});
+
 test("empty lists and timers say their sentence", async () => {
   const core = coreWith([], []);
   render(areas(core, "narrow"));
