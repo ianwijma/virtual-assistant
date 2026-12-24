@@ -200,6 +200,37 @@ the owner.
     lasts, also when the tablet has an accent of its own.
     (from decision 2101) [colour]
 
+### Admin pages: features of milestone 3
+
+15. How does an admin get from an open mailbox back to the page with the
+    household's choices, on a wide screen?
+    Reading: by pressing "Email" in the side bar again.
+    (from the Admin pages: features of milestone 3 run) [admin panel]
+16. What does the page say when the model for background work belongs to
+    a provider that is no longer set up?
+    Reading: "<Provider> is not set up. No email text goes to an AI."
+    (from the Admin pages: features of milestone 3 run) [admin panel]
+17. What does the leave sheet call a changed model for background work?
+    Reading: "This provider", as for the other changes of the AI
+    providers page.
+    (from the Admin pages: features of milestone 3 run) [admin panel]
+18. Two admins put the same pictures of a gallery in another order. Which
+    order holds (decision 2091 covers added and removed pictures only)?
+    Reading: the one of the last admin to save.
+    (from the Admin pages: features of milestone 3 run) [wallpapers]
+19. Which providers does the selector of the model for background work
+    list (decision 2087 says those that are set up)? The server can use
+    only OpenRouter and Ollama for background work, and refuses Claude and
+    Codex.
+    Reading: only those that are set up and that the server can use for
+    background work, so not Claude and Codex.
+    (from the Admin pages: features of milestone 3 run) [admin panel]
+20. When Save stops because somebody else changed the gallery (decision
+    2091), what happens to the page's other unsaved changes?
+    Reading: only the new order is dropped. Other changes stay on the
+    page, unsaved, also a picture added or removed in that gallery.
+    (from the Admin pages: features of milestone 3 run) [wallpapers]
+
 ## 1. Now
 
 ## 2. Next
@@ -237,36 +268,13 @@ the owner.
    reworked after the design is approved. This is design work for a
    design thread the owner starts.
    [lists]
-4. The Email admin page is not designed. A page built on a reading
-   stays in pull request #168 as a placeholder: the household's sending
-   mail account, read-only, and how long new emails of the household's
-   accounts are kept: 1 day, 1 week (the default), 1 month or 3 months.
-   Feedback (owner, 2026-12-09): design it before implementing, using
-   existing components and existing views as examples. The page is
-   reworked after the design is approved. This is design work for a
-   design thread the owner starts.
-   [email]
-5. The household model for background work (decision 1710) has no
-   control on an admin page yet. The server keeps it and has the admin
-   messages to set, clear and read it. This is design work for a design
-   thread the owner starts.
-   [email] [admin panel]
-6. The Clipboard admin page is not designed. A page built on a reading
-   stays in pull request #168 as a placeholder: household defaults only.
-   The history limit is forever (the default), 1 month or 1 year. The size
-   limit is 50 MB. No one's history is shown.
-   Feedback (owner, 2026-12-09): design it before implementing, using
-   existing components and existing views as examples. The page is
-   reworked after the design is approved. This is design work for a
-   design thread the owner starts.
-   [clipboard]
-7. Which component is the assistant's card on top of the Overview? The
+4. Which component is the assistant's card on top of the Overview? The
    phone design and the components page show it, but no component is
    named for it. The screens package draws it with a notification row for
    now. [mobile] [components]
    Feedback (owner, 2026-12-09): keep the notification row for now; a
    component thread designs the card.
-8. The Admin panel tile sits in the All sheet, which only the narrow
+5. The Admin panel tile sits in the All sheet, which only the narrow
    layout has. A phone in landscape or a tablet (600 or wider) has no
    way to open the admin panel from the app. Where does the link go in
    the wide layout? [mobile]
@@ -279,11 +287,11 @@ the owner.
 
 ### Data and settings
 
-9. Sealed data and a password manager, after the first release: data
+6. Sealed data and a password manager, after the first release: data
     only a person's own devices can read, with a recovery sheet and a
     recovery copy. The earlier answers on this are decisions 122 to 139.
     [vault]
-10. Where does an archived conversation show, and how long after it is
+7. Where does an archived conversation show, and how long after it is
     archived is it deleted? [assistants], [talking screens]
 
 ### Identity and guests
@@ -291,15 +299,15 @@ the owner.
 
 ### Voice and the character
 
-11. Which default strictness replaces the interim one after a test in a
+8. Which default strictness replaces the interim one after a test in a
     real room? Until then it is 0.6. Set during the build, after that test. [speaker identification]
-12. Which default wake word sensitivity replaces the interim one after a
+9. Which default wake word sensitivity replaces the interim one after a
     test in a real room? Until then it is 0.8. Set during the build, after
     that test. [wake word]
-13. How do the interruption numbers (2000 ms, 500 ms and 4000 ms) relate
+10. How do the interruption numbers (2000 ms, 500 ms and 4000 ms) relate
     to the silence timings of each assistant (250 ms and 600 ms, set per
     assistant)? [admin panel], [assistants]
-14. In the package "Cloud speech": which address is the ElevenLabs
+11. In the package "Cloud speech": which address is the ElevenLabs
     referral link, and where is it kept? No document gives the address.
     Feedback (19 December 2026): the owner has no referral address yet.
     The two pull requests (#565, #566) link to the plain ElevenLabs
@@ -308,34 +316,34 @@ the owner.
 
 ### The harness and memory
 
-15. After the first release: may an assistant search a person's past
+12. After the first release: may an assistant search a person's past
     conversations, and is a short summary of each kept for that? The text
     itself is kept already. [harness memory]
-16. After the first release: does "remember this for me" go to memory
+13. After the first release: does "remember this for me" go to memory
     instead of a list entry, and are the entries kept that way before then
     moved into memory? [harness memory]
-17. Is there a memory of the household, who may add to it, and may guests
+14. Is there a memory of the household, who may add to it, and may guests
     hear it? [harness memory]
-18. Does an assistant say when it uses something it remembered, such as
+15. Does an assistant say when it uses something it remembered, such as
     "you told me last week"? Is there a switch to turn memory off for a
     person? [harness memory]
-19. After the first release: may a household install outside tool
+16. After the first release: may a household install outside tool
     servers at all, and is it enough that only an admin may? [harness
     tools]
-20. May a person have an answer remembered ("always allow this"), and for
+17. May a person have an answer remembered ("always allow this"), and for
     which risks? [harness tools]
-21. After the first release: may a household add skills, and who may: an
+18. After the first release: may a household add skills, and who may: an
     admin only, or a person for their own assistant? [harness skills]
-22. Skills with scripts: are they wanted at all, given that they need a
+19. Skills with scripts: are they wanted at all, given that they need a
     closed place to run and an admin's approval for each? [harness
     skills]
-23. After the first release: is a fast model put in front of a slow one,
+20. After the first release: is a fast model put in front of a slow one,
     so that a subscription can be used for speech without waiting for it?
     This would change decision 80, since an assistant would use two
     providers. [harness voice]
-24. Is there a limit to what one person, or one piece of background work,
+21. Is there a limit to what one person, or one piece of background work,
     may use of the AI in a day, and who sets it? [harness voice]
-25. What happens when a spoken vendor turn (a turn that Claude Code or
+22. What happens when a spoken vendor turn (a turn that Claude Code or
     Codex runs for the assistant) is cut short? Our store keeps only
     what was heard; the vendor keeps the whole answer. Options: (a)
     nothing in part 8 of "Claude Code and Codex"; (b) the next turn's
@@ -345,7 +353,7 @@ the owner.
 
 ### Clients
 
-26. Which of the three container routes brings Spotify to the media
+23. Which of the three container routes brings Spotify to the media
     player after the first release: Soloist, the desktop client, or
     go-librespot? The user adds the client; Heem ships only its own
     side. See [media sources](design/technical/media-sources.md#spotify).
@@ -353,16 +361,16 @@ the owner.
 
 ### Described screens, tokens and the repository
 
-27. Where the translations live, when a second language is added. English
+24. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-28. Which web address does the project use? heem.com, heem.app, heem.nl
+25. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-29. How does the core wait, for a time-out or the next ping, without a
+26. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -397,7 +405,7 @@ product, not a complete study.
 
 ### Data and settings
 
-30. Whether audio on the same connection is fast enough, or needs a
+27. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -410,7 +418,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-31. Which small model finds the wake word in a stream, after the first
+28. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -421,27 +429,27 @@ product, not a complete study.
 
 ### The harness
 
-32. How a local model on a small box fares with our own loop, and whether
+29. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-33. Which share of what a household says the fast path can handle. Home
+30. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-34. How fast a small box reads the kept memories at the start of a
+31. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
 
 ### Described screens, tokens and the repository
 
-35. Can a model repair a screen well enough from one mistake per round,
+32. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? The cards are built, and
     were tried with recorded replies only. It is still to be tried with a
     real model. The table `request_timeline_screens` then gives the
     number of rounds. [a2ui]
-36. Do passkeys work with the server's own certificate? They need a secure
+33. Do passkeys work with the server's own certificate? They need a secure
     page and a domain name in the browser. The owner does not want this
     worked out now. [repository]
-37. What does the renderer cost in time against plain React? It is built,
+34. What does the renderer cost in time against plain React? It is built,
     and this is not measured yet. [a2ui]
 
 ## 6. Visual design
@@ -457,7 +465,7 @@ detail.
 
 ### The glass
 
-38. Can the launcher find out how bright the windows behind it are? This
+35. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -471,7 +479,7 @@ detail.
 
 ### Motion and sound
 
-39. How does a sheet close: which duration and which easing? The approved
+36. How does a sheet close: which duration and which easing? The approved
     sheet page says it shrinks back into what opened it, and with reduced
     motion only fades, but gives no duration or easing for closing. The
     motion page lists Slow (420 ms) for a sheet and says sheets end with
@@ -483,7 +491,7 @@ detail.
 
 ### Tokens and components
 
-40. Should a bar over text be more solid where glass cannot be blurred?
+37. Should a bar over text be more solid where glass cannot be blurred?
     Drawn: the usual flat glass, through which the settings under the bar
     show faintly. Note: the tab bar page says without blur the bar is
     "flat, almost solid glass", but its style sets a solid ground. Built
@@ -496,7 +504,7 @@ detail.
 
 ### The clients
 
-41. How does a person reach the settings of the voice page, which has no
+38. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
 
 ### The mockups

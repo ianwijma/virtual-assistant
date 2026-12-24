@@ -1753,10 +1753,10 @@ A building thread.
 - A reply sent over SMTP only after it is read back and approved.
 - A turn that has read an email is marked; from then on a tool that sends a message, spends money or touches security needs an approval.
 - The assistant's tools `email_read` and `email_search`: search the kept emails first, and the inbox at the mail provider only when nothing is found there (decision 1698).
-- The household model for background work, server part: its own table, the admin messages to set, clear and read it, and its use for email summaries and login codes. Until it is set, no email text goes to an AI (decision 1710). The admin page control comes later, after a design.
+- The household model for background work, server part: its own table, the admin messages to set, clear and read it, and its use for email summaries and login codes. Until it is set, no email text goes to an AI (decision 1710). Admin pages: features of milestone 3 builds its control.
 - A real Copy code button in the desktop app, which asks the server for the code of a new-email notification and writes it to the device's clipboard (decision 1708). It is built after the server part, by another worker of this package. Built: the notification's `has_login_code` mark (table `notification_login_code_marks`, cleared for a household device), the device message `clipboard.device_write_secret` that writes the code with the password manager's hint and outside every clipboard history, and the small primary Copy code on the email's row in the Overview, with the tick after a copy. The rest of the email card (Reply, the sheet and its actions) and the composed A2UI card stay with Cards an assistant composes.
 - The text of each new email is stored in a database table (suggested: `emails`) and removed after the kept period, a week by default. The account credential is in the vault. That a turn read an email is stored with the conversation entry.
-- The thread supplies the admin messages of its page and does not touch `apps/web-admin/src/pages/features`: Admin pages: features of milestone 3 replaces the page's fake with them, and adds the control for the household model once its design is approved.
+- The thread supplies the admin messages of its page and does not touch `apps/web-admin/src/pages/features`: Admin pages: features of milestone 3 replaces the page's fake with them, and adds the control for the household model.
 - Every device confirms the notifications it received, for every notification, not only email; the server keeps the unconfirmed ones in a table and sends them again when the device connects (decision 1717). Changes and removals are confirmed the same way (decision 1718).
 - Built as a stack of pull requests, merged in order: the turn mark in the gateway (#460), the email service with its tools and tables (#457), its wiring into the server (#458), devices confirming deliveries (#465), changes and removals (#476), Copy code in the desktop app (#466), and the approval view (#467).
 - The approval view for a tool without a read-back of its own: label and value rows instead of raw JSON, sent as separate fields, drawn in the desktop launcher and kept as the shared component `ApprovalView` in `packages/ui` (decisions 1730 to 1732).
@@ -2016,8 +2016,10 @@ A building thread. Follow-up to Admin pages: features, for the pages whose backe
 - The wallpaper galleries.
 - The backup overview of the copies made before updates, read from the list of database copies of Updates and backups.
 - The email and clipboard pages.
-- The control for the household model for background work, on the admin messages New-email notifications adds, once its design is approved (decision 1710).
-- Each page on the real server, on the admin messages its backend package adds: Wallpapers, Updates and backups, New-email notifications and Clipboard. This package writes no protocol or server code.
+- The control for the household model for background work, on the AI providers page, on the admin messages New-email notifications adds (decisions 1710, 2082 and 2083). The Email page shows the model with a button that leads there.
+- The email and clipboard pages and that control are designed in this thread (decision 2080).
+- Each page on the real server, on the admin messages its backend package adds: Wallpapers, Updates and backups, New-email notifications and Clipboard. This package writes no protocol or server code, except for the order of the pictures.
+- The order of the pictures of a gallery, changed by dragging: the database change, the message, the device part and the page, in extra pull requests (decisions 2086, 2088 and 2089).
 
 Owns: `apps/web-admin/src/pages/features`, after Admin pages: features is merged.
 
