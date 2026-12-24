@@ -201,6 +201,17 @@ tablet_enter() { # text
 tablet_idle() {
   local x y
   tadb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
+  # The pin dialog is a window of the system's own: the plain dump leaves it out,
+  # and it dims the screen under it. So every window is asked for it first.
+  if tadb exec-out uiautomator dump --windows /dev/tty 2>/dev/null | tr -d '\r' |
+    sed 's/<node /\n&/g' >"$RUN/tablet-ui.xml"; then
+    read -r x y <<<"$(tablet_centre "No thanks" -i)"
+    if [ -n "$y" ]; then
+      tadb shell input tap "$x" "$y"
+      TABLET_IDLE_WHY="Android's pin dialog did not close on 'No thanks'"
+      return 1
+    fi
+  fi
   tablet_dump || { TABLET_IDLE_WHY="the UI could not be dumped"; return 1; }
   read -r x y <<<"$(tablet_centre "No thanks" -i)"
   if [ -n "$y" ]; then
