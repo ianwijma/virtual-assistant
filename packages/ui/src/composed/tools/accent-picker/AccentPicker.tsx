@@ -258,20 +258,31 @@ export function AccentPicker({
             onShuffle={onShuffle}
             onMakeOwn={onMakeOwn}
           />
-          {readable ? (
-            <NoteOk>Checked: text stays readable</NoteOk>
-          ) : (
-            // A warning only: the colours can be kept. The word and the mark carry it.
+          {/* Both lines share one grid cell: the slot keeps the taller height
+              whichever shows, so the column does not shift the page when the
+              state changes during a drag. The other line is hidden, not removed. */}
+          <div className="grid min-w-[0]">
+            <NoteOk
+              className={cx("col-start-1 row-start-1", !readable && "invisible")}
+              aria-hidden={!readable || undefined}
+            >
+              Checked: text stays readable
+            </NoteOk>
+            {/* A warning only: the colours can be kept. The word and the mark carry it. */}
             <p
               role="status"
-              className="m-[0] flex items-start gap-2 type-label text-text [font-weight:600]!"
+              aria-hidden={readable || undefined}
+              className={cx(
+                "col-start-1 row-start-1 m-[0] flex items-start gap-2 type-label text-text [font-weight:600]!",
+                readable && "invisible",
+              )}
             >
               <Warning className="mt-[1px] size-icon-sm flex-none text-warning" />
               <span>
                 Text may be hard to read in these colours. You can keep them.
               </span>
             </p>
-          )}
+          </div>
         </div>
         <div className="flex min-w-[0] flex-col gap-2 @min-[620px]:flex-none">
           <span className="type-label text-text-2">{previewLabel}</span>
