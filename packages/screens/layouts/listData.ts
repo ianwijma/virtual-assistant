@@ -1,5 +1,5 @@
 import type { HouseholdList } from "@heem/bridge";
-import type { PersonData } from "./listsData";
+import type { IsWaiting, PersonData } from "./listsData";
 
 /** One line of an open checklist (`/checklists/0/items`). */
 export type ChecklistItemData = {
@@ -8,6 +8,8 @@ export type ChecklistItemData = {
   done: boolean;
   /** Who added the line; none when the person is not known. */
   added_by?: PersonData;
+  /** A change of the line waits to be sent. */
+  waiting: boolean;
 };
 
 /** The data model of the `list` layout: one open entry, a checklist or a note. */
@@ -44,6 +46,7 @@ function dayWords(at: number): string {
 export function listDataModel(
   list: HouseholdList | undefined,
   people: Readonly<Record<string, PersonData>> = {},
+  isWaiting: IsWaiting = () => false,
 ): ListData {
   if (!list) return { checklists: [], notes: [] };
   if (list.list_kind === "note") {
@@ -73,10 +76,12 @@ export function listDataModel(
         title: list.list_name,
         items: list.lines.map((line) => {
           const person = line.added_by ? people[line.added_by] : undefined;
+          const key = `list:${list.list_id}/item:${line.item_id}`;
           return {
             item_id: line.item_id,
             text: line.item_text,
             done: line.ticked,
+            waiting: isWaiting((recordKey) => recordKey === key),
             ...(person ? { added_by: person } : {}),
           };
         }),

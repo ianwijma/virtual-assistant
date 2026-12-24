@@ -10,10 +10,12 @@ import {
   NotificationListQuiet,
   NotificationSection,
   TopBar,
+  WaitingCount,
 } from "@heem/ui";
 import type { ReactNode } from "react";
 import { NarrowPage } from "../layout/NarrowPage";
 import type { WidthClass } from "../layout/width";
+import { useQuiet } from "../quiet/QuietProvider";
 import { NotificationRow } from "./NotificationRow";
 import { needYouCount, sortIntoSections } from "./sections";
 
@@ -67,6 +69,7 @@ export function OverviewScreen({
   settledShown = true,
 }: OverviewScreenProps) {
   const plain = widthClass !== "narrow";
+  const { away, waitingCount } = useQuiet();
   const sections = sortIntoSections(notifications, now, personId);
   const quiet =
     notifications.length === 0 ||
@@ -97,7 +100,14 @@ export function OverviewScreen({
       {plain ? (
         <NotificationListHead
           icon={<Icon icon={House} />}
-          title="Overview"
+          title={
+            <span className="flex flex-wrap items-center gap-3">
+              Overview
+              {waitingCount ? (
+                <WaitingCount count={waitingCount} form="wide" />
+              ) : null}
+            </span>
+          }
           count={needYouCount(notifications, now)}
           sentence="Questions, reminders and what is running."
         />
@@ -108,7 +118,11 @@ export function OverviewScreen({
           onClick={onTalk}
           leading={<Character size={16} />}
           title={`Talk to ${assistantName}`}
-          description={`Tap or say “Hey ${assistantName}”`}
+          description={
+            away
+              ? "Home cannot be reached."
+              : `Tap or say “Hey ${assistantName}”`
+          }
         />
         {quiet ? (
           <NotificationListQuiet />
@@ -135,5 +149,9 @@ export function OverviewScreen({
     </>
   );
   if (plain) return <div className="p-4">{list}</div>;
-  return <NarrowPage bar={<TopBar title="Overview" />}>{list}</NarrowPage>;
+  return (
+    <NarrowPage bar={<TopBar title="Overview" waitingCount={waitingCount} />}>
+      {list}
+    </NarrowPage>
+  );
 }

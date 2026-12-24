@@ -87,6 +87,7 @@ pub fn protocol_ts() -> String {
     o.message::<session::ConnectFailed>();
     o.message::<session::PageLocation>();
     o.message::<session::ForgetSignIn>();
+    o.message::<session::SessionRetry>();
     // Sign-in.
     o.plain::<signin::DeviceKind>();
     o.plain::<signin::DeviceForm>();
@@ -506,6 +507,10 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DeviceListsRead>();
     o.message::<device_copy::DeviceLists>();
     o.message::<device_copy::DeviceListsChanged>();
+    o.message::<device_copy::DeviceSyncStateRead>();
+    o.plain::<device_copy::DeviceWaitingChange>();
+    o.message::<device_copy::DeviceSyncState>();
+    o.message::<device_copy::DeviceSyncStateChanged>();
     o.message::<device_copy::DeviceEnrolmentRead>();
     o.message::<device_copy::DeviceEnrolment>();
     o.message::<device_copy::DeviceEnrolmentChanged>();
@@ -628,6 +633,10 @@ pub fn protocol_ts() -> String {
     // Feedback from the apps.
     o.message::<feedback::FileFeedback>();
     o.message::<feedback::FeedbackFiled>();
+    o.message::<feedback::FeedbackRefused>();
+    o.message::<feedback::DeviceFeedbackFile>();
+    o.plain::<feedback::FeedbackOutcome>();
+    o.message::<feedback::DeviceFeedbackOutcome>();
     // Composed cards.
     o.message::<a2ui::ComposedCard>();
     o.message::<a2ui::CardAnswer>();

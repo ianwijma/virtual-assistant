@@ -6,6 +6,10 @@
 //! answers by rules stands in for screenshot walks (`HEEM_CLIENT_WALK`) and
 //! for `HEEM_CLIENT_FAKE=1`.
 
+// Must stay the first `mod`: its `eprintln!` shadows the standard one in every
+// module declared after it, so that what the app logs is kept for a bug report.
+#[macro_use]
+mod app_log_lines;
 #[cfg(desktop)]
 mod applications;
 // "Open settings" on the phone: the app's page in the system settings.
@@ -334,6 +338,11 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     copy.lists_notice().set({
         let (core, ui) = (core.clone(), ui.clone());
         move |()| core.tell_ui(&ui, &heem_protocol::device_copy::DeviceListsChanged {})
+    });
+    // The outbox or the connection changed: the page reads the sync state again.
+    copy.sync_state_notice().set({
+        let (core, ui) = (core.clone(), ui.clone());
+        move |()| core.tell_ui(&ui, &heem_protocol::device_copy::DeviceSyncStateChanged {})
     });
     copy.wallpaper_notice().set({
         let (core, ui) = (core.clone(), ui.clone());
@@ -728,6 +737,7 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    app_log_lines::keep_panics();
     let page = page();
     let fake = use_fake_core();
 
@@ -844,6 +854,7 @@ pub fn run() {
         media_relay::media_relay_address,
         media_relay::media_relay_youtube_address,
         stated_capabilities::device_capabilities,
+        app_log_lines::app_log_lines_keep,
         reset::reset_begin,
         reset::reset_restart,
         reset::start_again,
@@ -875,6 +886,7 @@ pub fn run() {
         closed_cards::wake_word_card_close,
         app_settings::open_app_settings,
         stated_capabilities::device_capabilities,
+        app_log_lines::app_log_lines_keep,
         reset::reset_begin,
         reset::reset_restart,
         reset::start_again,

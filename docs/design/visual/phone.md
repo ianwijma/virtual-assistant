@@ -139,4 +139,4 @@ Status: agreed.
 
 ## Open questions
 
-None at the moment.
+- What does the Timeline row of a waiting change say?

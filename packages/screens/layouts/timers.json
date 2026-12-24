@@ -1,6 +1,6 @@
 {
   "screen": "timers",
-  "layout_version": 2,
+  "layout_version": 3,
   "min_a2ui_catalog": 1,
   "a2ui_layout": [
     {
@@ -89,6 +89,7 @@
             "endsAtText": { "@path": "ends_at_text" },
             "place": { "@path": "place" },
             "state": { "@path": "state" },
+            "waiting": { "@path": "waiting" },
             "onOpen": {
               "event": {
                 "name": "timer.open",
@@ -151,6 +152,7 @@
             "place": { "@path": "place" },
             "enabled": { "@path": "enabled" },
             "state": { "@path": "state" },
+            "waiting": { "@path": "waiting" },
             "onOpen": {
               "event": {
                 "name": "timer.open",
@@ -205,6 +207,7 @@
             "whenText": { "@path": "when_text" },
             "timeText": { "@path": "time_text" },
             "state": { "@path": "state" },
+            "waiting": { "@path": "waiting" },
             "onOpen": {
               "event": {
                 "name": "timer.open",

@@ -76,6 +76,53 @@ release.
   part** (decision 1616): a device message that files a report with the
   app's version, platform, device type and recent log lines, and the
   screen in the settings of the desktop and phone apps, drawn first.
+- **Where it sits:** the settings of the desktop and phone apps have a
+  group "Feedback", before "About", with the rows "Report a bug"
+  ("Something does not work") and "Suggest a feature" ("Something you
+  would like"). Each row opens its own page, like the other pages of the
+  settings (decision 2140).
+- **The search of the settings finds both rows,** on their title and
+  description (decision 2150).
+- **The page** has one field for the person's words, the line "Sends the
+  app version, platform, device type and recent logs. An admin looks at
+  it before it leaves home." and Send. The field says "What went wrong?"
+  for a bug and "What would you like?" for a suggestion (decision 2147).
+- **A title that does not fit in the middle of a phone's top bar** moves
+  into the empty space at its right, such as "Suggest a feature"
+  (decision 2147).
+- **Typed words stay while the settings are open** when a person goes back
+  without sending, and nothing is asked. Leaving the settings clears them
+  (decision 2149).
+- **When home has confirmed the report the page closes,** and a line in
+  the settings says "Bug report sent. An admin looks at it first."
+  (decision 2141) or "Suggestion sent. An admin looks at it first."
+  (decision 2147). It stays until the person opens another page or leaves
+  the settings (decision 2151).
+- **When home refuses a report** the page stays open with the words, and
+  says "The report was not sent. Try again." or "The suggestion was not
+  sent. Try again." (decision 2148).
+- **When home cannot be reached the page works as usual.** After Send the
+  page closes, the row says "Waiting to send", and the report goes out
+  when home is back (decision 2142). It counts in the top bar like every
+  change that waits, see
+  [saving a change](settings.md#saving-a-change). Once it has gone out
+  only the "Waiting to send" goes; no line shows (decision 2151). When
+  home refuses a report that waited, it keeps waiting and is tried again
+  on the next connection (decision 2152).
+- **The table `waiting_feedback_reports` on the device** holds one row for
+  each report that waits, with exactly the columns `device_report_key`,
+  `report_kind`, `words`, `app_version`, `device_type` and
+  `written_at_ms`. A row is deleted once home has the report, and at a
+  sign out or a reset (decision 2145).
+- **The app keeps its last 200 log lines in memory only,** forgotten when
+  the app restarts. After a crash the lines from before it are gone
+  (decision 2143). The one exception is a report that waits for home: its
+  lines are stored with it, in the table
+  `waiting_feedback_report_log_lines` with exactly the columns
+  `device_report_key`, `line_position` and `log_line`, and are deleted
+  with it (decision 2146).
+- **The app's log lines are not scrubbed or filtered,** as the server's
+  are not (decision 2144).
 - **Trimming the preview is saved with the save bar.** An admin removes
   facts or log lines from the preview, and the trim is kept with the save
   bar before the report is sent.

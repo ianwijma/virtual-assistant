@@ -232,6 +232,7 @@ impl Admin {
             FeedbackError::ReportChanged => (AdminRefusedReason::ReportChanged, None),
             FeedbackError::NoGitHubToken => (AdminRefusedReason::NoGitHubToken, None),
             FeedbackError::NoWords
+            | FeedbackError::BadDeviceReportKey
             | FeedbackError::Tracker(_)
             | FeedbackError::SendUncertain(_)
             | FeedbackError::Store(_) => {
@@ -261,6 +262,7 @@ mod tests {
             .file_from_app(
                 &harness.as_member,
                 AppReport {
+                    device_report_key: "timer-report".to_string(),
                     kind: ReportKind::BugReport,
                     words: "The timer is silent.".to_string(),
                     app_version: "1.0".to_string(),

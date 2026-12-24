@@ -27,6 +27,7 @@ import {
   opensEmail,
   Placeholder,
   personPhotos,
+  QuietProvider,
   resolveBarKeys,
   StageScreen,
   screenAreas,
@@ -531,18 +532,20 @@ export function DesktopScreens({
 
   if (stageOn) {
     return (
-      <CardHost parts={cardHostParts}>
-        <StageScreen
-          {...callProps}
-          onChat={toggleChat}
-          chatShown={chatOpen}
-          speakerChip={speakerChip}
-          entries={conversation.entries}
-          textSize={chatTextSize}
-          onSend={conversation.sendTyped}
-        />
-        {emailSheet}
-      </CardHost>
+      <QuietProvider bridge={bridge} bannerElsewhere={householdDevice}>
+        <CardHost parts={cardHostParts}>
+          <StageScreen
+            {...callProps}
+            onChat={toggleChat}
+            chatShown={chatOpen}
+            speakerChip={speakerChip}
+            entries={conversation.entries}
+            textSize={chatTextSize}
+            onSend={conversation.sendTyped}
+          />
+          {emailSheet}
+        </CardHost>
+      </QuietProvider>
     );
   }
 
@@ -658,6 +661,7 @@ export function DesktopScreens({
           entries={conversation.entries}
           widthClass={widthClass}
           conversations={[]}
+          unreachable={!session.signedIn}
           onSend={emailWords.send}
           about={emailWords.about}
           onDropAbout={emailWords.drop}
@@ -691,10 +695,12 @@ export function DesktopScreens({
     </AppLayout>
   );
   return (
-    <CardHost parts={cardHostParts}>
-      {layout}
-      {emailSheet}
-      {review.sheet}
-    </CardHost>
+    <QuietProvider bridge={bridge} bannerElsewhere={householdDevice}>
+      <CardHost parts={cardHostParts}>
+        {layout}
+        {emailSheet}
+        {review.sheet}
+      </CardHost>
+    </QuietProvider>
   );
 }

@@ -1,0 +1,25 @@
+import { OutOfReachBanner, WaitLine } from "@heem/ui";
+import { useQuiet } from "./QuietProvider";
+
+/**
+ * The wait line or the banner, for the top of a page column. Never both. The
+ * wait line is drawn bare, so a `TopDock` can inset it.
+ */
+export function QuietTop({
+  bannerRef,
+  className,
+}: {
+  /** The banner's box, to measure the room it takes. */
+  bannerRef?: (element: HTMLDivElement | null) => void;
+  className?: string;
+}) {
+  const quiet = useQuiet();
+  if (quiet.bannerShown) {
+    return (
+      <div ref={bannerRef} className={`flex-none ${className ?? ""}`}>
+        <OutOfReachBanner savedAt={quiet.savedAt} onTryAgain={quiet.tryAgain} />
+      </div>
+    );
+  }
+  return quiet.waitLineShown ? <WaitLine className="flex-none" /> : null;
+}
