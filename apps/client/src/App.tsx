@@ -440,6 +440,9 @@ export function App(props: { walk?: boolean }) {
               signedIn,
               begin: resetApi.begin,
               restart: resetApi.restart,
+              // A household device has no person to sign out.
+              actions:
+                personId === undefined ? ["reset"] : ["reset", "sign_out"],
             }}
             hideDesktopOnly={phone}
             showOpeningScreen={phone}

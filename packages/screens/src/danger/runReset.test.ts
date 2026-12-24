@@ -2,7 +2,7 @@ import type { Bridge, Envelope } from "@heem/bridge";
 import { expect, test } from "vitest";
 import { type ResetKind, runReset } from "./runReset";
 
-type Server = "done" | "refuses" | "silent" | "drops";
+type Server = "done" | "errors" | "needs_admin" | "silent" | "drops";
 
 /** A run against a server of one kind; `calls` is what was done, in order. */
 function run(
@@ -11,7 +11,13 @@ function run(
     server = "done",
     signedIn = true,
     rustAccepts = true,
-  }: { server?: Server; signedIn?: boolean; rustAccepts?: boolean } = {},
+    adminConfirms = false,
+  }: {
+    server?: Server;
+    signedIn?: boolean;
+    rustAccepts?: boolean;
+    adminConfirms?: boolean;
+  } = {},
 ) {
   const calls: string[] = [];
   let lose = () => {};
@@ -22,7 +28,8 @@ function run(
       calls.push(type);
       if (type !== "devices.revoke") return answer("done");
       if (server === "done") return answer("devices.done");
-      if (server === "refuses") return answer("permission.denied");
+      if (server === "errors") return answer("permission.denied");
+      if (server === "needs_admin") return answer("admin_confirmation.needed");
       if (server === "drops") queueMicrotask(() => lose());
       return new Promise<Envelope>(() => {});
     },
@@ -35,6 +42,7 @@ function run(
     bridge,
     deviceId: "device-1",
     signedIn,
+    adminConfirms,
     begin: async () => {
       calls.push("begin");
       if (!rustAccepts) throw new Error("refused");
@@ -50,7 +58,7 @@ function run(
 const cleared = ["session.forget_sign_in", "restart"];
 
 test("a reset goes on after a time-out, a refusal and while not signed in", async () => {
-  for (const server of ["silent", "refuses"] as const) {
+  for (const server of ["silent", "errors"] as const) {
     const { calls, outcome } = run("reset", { server });
     expect(await outcome).toBeUndefined();
     expect(calls).toEqual(["begin", "devices.revoke", ...cleared]);
@@ -60,19 +68,34 @@ test("a reset goes on after a time-out, a refusal and while not signed in", asyn
   expect(calls).toEqual(["begin", ...cleared]);
 });
 
-test("a sign out while not signed in sends nothing and never begins", async () => {
-  const { calls, outcome } = run("sign_out", { signedIn: false });
-  expect(await outcome).toBe("home_unreachable");
-  expect(calls).toEqual([]);
+test("a sign out without an answer clears nothing", async () => {
+  for (const signedIn of [true, false]) {
+    const { calls, outcome } = run("sign_out", {
+      server: "silent",
+      signedIn,
+      rustAccepts: false,
+    });
+    expect(await outcome).toBe("home_unreachable");
+    expect(calls).toEqual(signedIn ? ["devices.revoke", "begin"] : ["begin"]);
+  }
 });
 
-test("a sign out the server refuses clears nothing", async () => {
-  const { calls, outcome } = run("sign_out", {
-    server: "refuses",
+test("a sign out goes on after an error answer", async () => {
+  const { calls, outcome } = run("sign_out", { server: "errors" });
+  expect(await outcome).toBeUndefined();
+  expect(calls).toEqual(["devices.revoke", "begin", ...cleared]);
+});
+
+test("both stop when an admin has to confirm", async () => {
+  const signOut = run("sign_out", {
+    server: "needs_admin",
     rustAccepts: false,
   });
-  expect(await outcome).toBe("server_refused");
-  expect(calls).toEqual(["devices.revoke", "begin"]);
+  expect(await signOut.outcome).toBe("confirmation_needed");
+  expect(signOut.calls).toEqual(["devices.revoke", "begin"]);
+  const reset = run("reset", { server: "needs_admin", adminConfirms: true });
+  expect(await reset.outcome).toBe("confirmation_needed");
+  expect(reset.calls).toEqual(["devices.revoke"]);
 });
 
 test("a sign out goes on when the app's side accepts after a lost connection", async () => {
