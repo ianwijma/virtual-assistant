@@ -7,7 +7,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { afterEach, beforeAll, expect, test } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { AdminReach } from "./AdminReach";
 import { AwayFrame } from "./AwayFrame";
 import { fakeCore } from "./fakeCore";
@@ -98,9 +98,12 @@ test("the household tablet has the bar outside the areas and no count", async ()
 
 test("the web admin says it, shows no panel and comes back with the draft", async () => {
   const core = fakeCore();
+  const reload = vi.fn();
   render(
-    <AdminReach bridge={core.bridge}>
+    <AdminReach bridge={core.bridge} reload={reload}>
       <input aria-label="Draft" />
+      {/* The mark of a draft that is not saved. */}
+      <div data-save-bar="" />
     </AdminReach>,
   );
   await core.start();
@@ -115,10 +118,13 @@ test("the web admin says it, shows no panel and comes back with the draft", asyn
   const draft = screen.getByLabelText("Draft") as HTMLInputElement;
   expect(draft.closest("[hidden]")).toBeNull();
   expect(draft.value).toBe("kept");
-  // The sign-in screen's welcome names no device: the server is back too.
+  expect(reload).not.toHaveBeenCalled();
+  // Signed out elsewhere meanwhile: the page is loaded again, draft or not,
+  // and the old panel is not shown.
   await core.stop();
   await core.start(null);
-  expect(screen.queryByText("Home cannot be reached.")).toBeNull();
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(draft.closest("[hidden]")).not.toBeNull();
 });
 
 test("a change made during a read is read again after it", async () => {
