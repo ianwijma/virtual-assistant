@@ -61,8 +61,9 @@ use heem_protocol::device_copy::{
     DevicePersonPhotoRead, DeviceRoomLightReadingSave, DeviceRoomLightReadings,
     DeviceRoomLightReadingsRead, DeviceSettingChange, DeviceSettingResult,
     DeviceSettingSaveOutcome, DeviceSettingValue, DeviceSettings, DeviceSettingsRead,
-    DeviceSettingsSave, DeviceSettingsSaved, DeviceTimers, DeviceTimersRead, DeviceWallpaper,
-    DeviceWallpaperPictureBytes, DeviceWallpaperPictureRead, DeviceWallpaperRead,
+    DeviceSettingsSave, DeviceSettingsSaved, DeviceSyncState, DeviceSyncStateRead, DeviceTimers,
+    DeviceTimersRead, DeviceWaitingChange, DeviceWallpaper, DeviceWallpaperPictureBytes,
+    DeviceWallpaperPictureRead, DeviceWallpaperRead,
 };
 use heem_protocol::ids::{
     AssistantId, ChangeId, DeviceId, LogId, PersonId, PictureId, Seq, Version,
@@ -86,6 +87,10 @@ use crate::device_timer_writes;
 use crate::figures::{ConnectionSource, SnapshotFetcher};
 use crate::storage::DeviceStore;
 use crate::storage::signed_in_device::SignedInGeneration;
+
+/// When the copy was last up to date.
+mod last_up_to_date;
+use last_up_to_date::LastUpToDate;
 
 /// The wallpaper gallery assigned to this device.
 mod wallpaper;
@@ -242,6 +247,10 @@ pub struct DeviceCopy {
     layouts: Layouts,
     layouts_notice: Arc<Notice<String>>,
     lists_notice: Arc<Notice<()>>,
+    /// The outbox got or lost a change, or the connection ended.
+    sync_state_notice: Arc<Notice<()>>,
+    /// When the copy was last up to date.
+    last_up_to_date: Mutex<LastUpToDate>,
     /// The assigned wallpaper gallery, or a picture of it, changed.
     wallpaper_notice: Arc<Notice<()>>,
     /// The gallery the background picture work is for.
@@ -258,7 +267,14 @@ impl DeviceCopy {
 
     pub fn new(store: Arc<DeviceStore>, connection: ConnectionSource) -> Self {
         let layouts = Layouts::new(store.clone());
+        let sync_state_notice = Arc::new(Notice::default());
+        store.observe_outbox({
+            let notice: Arc<Notice<()>> = sync_state_notice.clone();
+            move || notice.fire(())
+        });
         Self {
+            sync_state_notice,
+            last_up_to_date: Mutex::default(),
             sync: SyncClient::new(store.sync_stores()),
             store,
             connection,
@@ -296,6 +312,11 @@ impl DeviceCopy {
         self.lists_notice.clone()
     }
 
+    /// The notice fired when the sync state changed.
+    pub fn sync_state_notice(&self) -> Arc<Notice<()>> {
+        self.sync_state_notice.clone()
+    }
+
     /// The notice fired, with the screen, when a newer layout was kept.
     pub fn layouts_notice(&self) -> Arc<Notice<String>> {
         self.layouts_notice.clone()
@@ -327,13 +348,37 @@ impl DeviceCopy {
         self.figure_notice.clone()
     }
 
-    /// Keep the connection the people are asked on.
+    /// Keep the connection the people are asked on, and since when the copy
+    /// may be behind.
     pub fn on_session_event(&self, event: &SessionEvent) {
         match event {
             SessionEvent::Started(sender) => *lock(&self.session) = Some(sender.clone()),
-            SessionEvent::Ended(_) => *lock(&self.session) = None,
-            SessionEvent::SignedIn(_) => {}
+            SessionEvent::Ended(session) => {
+                *lock(&self.session) = None;
+                lock(&self.last_up_to_date).ended(*session, crate::timers::now());
+                self.sync_state_notice.fire(());
+            }
+            SessionEvent::SignedIn(session) => lock(&self.last_up_to_date).signed_in(*session),
         }
+    }
+
+    /// When the copy was last up to date, and every change that waits.
+    async fn sync_state(&self) -> Result<DeviceSyncState, PortError> {
+        let waiting_changes = self
+            .sync
+            .waiting()
+            .await?
+            .into_iter()
+            .map(|waiting| DeviceWaitingChange {
+                change_id: waiting.change,
+                event_kind: waiting.kind,
+                record_key: waiting.record_key,
+            })
+            .collect();
+        Ok(DeviceSyncState {
+            copy_up_to_date_at: lock(&self.last_up_to_date).read(crate::timers::now()),
+            waiting_changes,
+        })
     }
 
     /// Look at a message from the server: a sign-in sets the own person, and
@@ -1261,6 +1306,12 @@ impl DeviceCopyHost for DeviceCopy {
                 Err(error) => read_failed(&error),
             };
         }
+        if message.is::<DeviceSyncStateRead>() {
+            return match self.sync_state().await {
+                Ok(sync_state) => DeviceCopyReply::of(&sync_state),
+                Err(error) => read_failed(&error),
+            };
+        }
         if message.is::<DeviceRoomLightReadingsRead>() {
             return room_light_answer(&self.store, None);
         }
@@ -1371,6 +1422,7 @@ impl DeviceCopyHost for DeviceCopy {
         *lock(&self.own_person) = None;
         *lock(&self.person_unkept) = false;
         *lock(&self.household) = None;
+        lock(&self.last_up_to_date).forget();
     }
 
     async fn sync_handled(&self, message: &Envelope, refused: &[(Change, RefusedChange)]) {
@@ -1628,6 +1680,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    use heem_bridge::relay::SessionId;
     use heem_core::notifications::schedule::FixedOffsetCalendar;
     use heem_protocol::Message;
     use heem_protocol::device_copy::DeviceLists;
@@ -2028,6 +2081,77 @@ mod tests {
                 current_version: Version(7)
             }
         );
+    }
+
+    async fn sync_state_of(copy: &DeviceCopy) -> DeviceSyncState {
+        let read = Envelope::new(heem_protocol::MessageId(1), &DeviceSyncStateRead {}).unwrap();
+        let reply = copy.answer(&read).await.unwrap();
+        serde_json::from_value(reply.body).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_list_written_offline_waits_until_the_push_result() {
+        use heem_protocol::device_copy::{DeviceListCreate, DeviceListSaved};
+        use heem_protocol::sync::Accepted;
+
+        let (copy, _store, _dir) = offline_copy();
+        let told = Arc::new(AtomicUsize::new(0));
+        copy.sync_state_notice().set({
+            let told = told.clone();
+            move |()| {
+                told.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+        let create = DeviceListCreate {
+            list_name: "Groceries".into(),
+            list_kind: "checklist".into(),
+            private: false,
+        };
+        let create = Envelope::new(heem_protocol::MessageId(1), &create).unwrap();
+        let reply = copy.answer(&create).await.unwrap();
+        let saved: DeviceListSaved = serde_json::from_value(reply.body).unwrap();
+
+        let waiting = sync_state_of(&copy).await.waiting_changes;
+        assert_eq!(waiting.len(), 1);
+        assert_eq!(
+            waiting[0].record_key,
+            Some(format!("list:{}", saved.list_id.0))
+        );
+        assert_eq!(told.load(Ordering::SeqCst), 1);
+
+        copy.sync
+            .on_push_result(PushResult {
+                accepted: vec![Accepted {
+                    change: waiting[0].change_id.clone(),
+                    seq: Seq(1),
+                }],
+                refused: vec![],
+            })
+            .await
+            .unwrap();
+        assert!(sync_state_of(&copy).await.waiting_changes.is_empty());
+        assert_eq!(told.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn the_copy_time_stands_still_once_the_signed_in_connection_ended() {
+        let (copy, _store, _dir) = offline_copy();
+        let time = async || sync_state_of(&copy).await.copy_up_to_date_at;
+        // A connection that never signed in sets no time.
+        copy.on_session_event(&SessionEvent::Ended(SessionId(1)));
+        assert_eq!(time().await, None);
+
+        copy.on_session_event(&SessionEvent::SignedIn(SessionId(2)));
+        assert!(time().await.is_some());
+        copy.on_session_event(&SessionEvent::Ended(SessionId(2)));
+        let ended_at = time().await.expect("the time the connection ended");
+
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        copy.on_session_event(&SessionEvent::Ended(SessionId(3)));
+        assert_eq!(time().await, Some(ended_at));
+
+        copy.sign_in_forgotten().await;
+        assert_eq!(time().await, None);
     }
 
     #[tokio::test]

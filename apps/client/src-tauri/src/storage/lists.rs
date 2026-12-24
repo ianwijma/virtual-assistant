@@ -192,6 +192,10 @@ impl DeviceStore {
             insert_outbox_change(&transaction, change)?;
         }
         transaction.commit().map_err(port_error)?;
+        drop(connection);
+        if change.is_some() {
+            self.outbox_changed();
+        }
         Ok(true)
     }
 
