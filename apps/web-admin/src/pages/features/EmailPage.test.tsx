@@ -56,6 +56,26 @@ it("warns about a summary without a model, and about another account", async () 
   screen.getByText("Type the app password again.");
 });
 
+it("warns about a summary when the model's provider is not set up", async () => {
+  const fake = createFakeFeaturesInterface();
+  const user = show({
+    ...fake,
+    loadMailboxes: async () => ({
+      ...(await fake.loadMailboxes()),
+      backgroundModel: {
+        providerTitle: "OpenRouter",
+        modelName: "google/gemini-2.5-flash",
+        providerAskable: false,
+      },
+    }),
+  });
+  await user.click(await row("alex@home.example"));
+  await user.click(await screen.findByRole("radio", { name: "With summary" }));
+  screen.getByText(
+    "The model for background work cannot be used now, so only the subject is shown.",
+  );
+});
+
 const choose = async (
   user: ReturnType<typeof userEvent.setup>,
   time: string,

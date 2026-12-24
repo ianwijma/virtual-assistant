@@ -5,11 +5,14 @@ import {
   type AiProvider,
   type AiProvidersApi,
   type ChosenModel,
-  canBeAsked,
+  canDoBackgroundWork,
   emailTextLine,
   NO_BACKGROUND_MODEL,
+  NO_BACKGROUND_WORK_PROVIDER,
 } from "./api";
 import { ProvidersModelSelector } from "./ModelSelector";
+
+export const BACKGROUND_MODEL_HEADING = "Model for background work";
 
 /** The household's model for background work, as it is being edited. */
 export function BackgroundModelGroup({
@@ -17,6 +20,7 @@ export function BackgroundModelGroup({
   speechApi,
   providers,
   model,
+  stillUsed,
   onChange,
 }: {
   aiProvidersApi: AiProvidersApi;
@@ -25,23 +29,42 @@ export function BackgroundModelGroup({
   /** Every provider the server lists. */
   providers: readonly AiProvider[];
   model: ChosenModel | null;
+  /** The stored model, when saving "Use no model" failed: it still gets emails. */
+  stillUsed?: ChosenModel | null;
   onChange: (model: ChosenModel | null) => void;
 }) {
   const { favourites, setFavourite, favouriteProblem } =
     useFavourites(speechApi);
-  const usable = providers.filter(canBeAsked);
-  const provider = providers.find(
-    (one) => one.providerName === model?.providerName,
-  );
-  const askable = canBeAsked(provider);
+  const usable = providers.filter(canDoBackgroundWork);
+  const providerOf = (one: ChosenModel | null) =>
+    providers.find((listed) => listed.providerName === one?.providerName);
+  const provider = providerOf(model);
+  const askable = canDoBackgroundWork(provider);
+  /** Where the text of new emails goes with this model. */
+  const lineFor = (one: ChosenModel) => {
+    const its = providerOf(one);
+    return emailTextLine(
+      its?.title ?? one.providerName,
+      canDoBackgroundWork(its),
+    );
+  };
   return (
     <SettingsGroup
-      heading="Model for background work"
+      heading={BACKGROUND_MODEL_HEADING}
       sentence="Writes the summaries of new emails, and finds login codes the simple check misses."
     >
       {model === null ? (
         <SettingsLine>
-          <Banner>{NO_BACKGROUND_MODEL}</Banner>
+          {stillUsed ? (
+            <Banner kind="warning">{lineFor(stillUsed)}</Banner>
+          ) : (
+            <Banner>{NO_BACKGROUND_MODEL}</Banner>
+          )}
+        </SettingsLine>
+      ) : null}
+      {usable.length === 0 ? (
+        <SettingsLine>
+          <Banner kind="warning">{NO_BACKGROUND_WORK_PROVIDER}</Banner>
         </SettingsLine>
       ) : null}
       <SettingsLine>
@@ -58,7 +81,7 @@ export function BackgroundModelGroup({
           />
           {model ? (
             <span className="type-caption tracking-[0]! text-text-2">
-              {emailTextLine(provider?.title ?? model.providerName, askable)}
+              {lineFor(model)}
             </span>
           ) : null}
         </div>

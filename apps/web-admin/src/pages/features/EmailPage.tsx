@@ -143,14 +143,14 @@ export function MailboxView({
   saved,
   onChange,
   people,
-  hasBackgroundModel,
+  backgroundModel,
   onRemove,
   removing = false,
 }: ViewProps<MailboxDraft> & {
   /** What the server holds. None: the mailbox is being added. */
   saved?: Mailbox;
   people: WatchedMailboxes["people"];
-  hasBackgroundModel: boolean;
+  backgroundModel: WatchedMailboxes["backgroundModel"];
   /** Removing a mailbox acts at once: it is not an edit of the draft. */
   onRemove?: () => void;
   removing?: boolean;
@@ -311,9 +311,11 @@ export function MailboxView({
           </SettingsField>
           {draft.ownerPersonId !== null &&
           draft.notificationLevel === "summary" &&
-          !hasBackgroundModel ? (
+          !backgroundModel?.providerAskable ? (
             <Banner kind="warning">
-              No model for background work is set, so only the subject is shown.
+              {backgroundModel
+                ? "The model for background work cannot be used now, so only the subject is shown."
+                : "No model for background work is set, so only the subject is shown."}
             </Banner>
           ) : null}
         </SettingsLine>
@@ -715,7 +717,7 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
                 }
                 onChange={onChange}
                 people={watched?.people ?? []}
-                hasBackgroundModel={!!watched?.backgroundModel}
+                backgroundModel={watched?.backgroundModel ?? null}
                 removing={removingKey === draft.mailboxKey}
                 onRemove={() => {
                   if (draft.mailboxKey !== undefined) remove(draft.mailboxKey);
