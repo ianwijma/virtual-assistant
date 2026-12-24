@@ -17,6 +17,8 @@ export type DraftState<T> = {
   save: () => Promise<boolean>;
   /** `save`, or the save that already runs. True when stored and no change is left. */
   saveToLeave: () => Promise<boolean>;
+  /** Resolves when no save runs any more, so `saved` is what the server holds. */
+  saveSettled: () => Promise<void>;
   discard: () => void;
   /**
    * Applies a change that was already made on the server (an action that acts
@@ -102,6 +104,7 @@ export type DraftSnapshot<T> = Omit<
   | "setDraft"
   | "save"
   | "saveToLeave"
+  | "saveSettled"
   | "discard"
   | "applyToBoth"
   | "showProblem"
@@ -205,6 +208,9 @@ export function createDraftController<T extends object>(
       const stored = await (snapshot.saving ? running : controller.save());
       return stored && snapshot.changeCount === 0;
     },
+    async saveSettled(): Promise<void> {
+      if (snapshot.saving) await running;
+    },
     discard(): void {
       if (snapshot.saved !== undefined) {
         set({ draft: structuredClone(snapshot.saved), problem: "" });
@@ -264,6 +270,7 @@ export function useDraft<T extends object>(
     setDraft: controller.setDraft,
     save: controller.save,
     saveToLeave: controller.saveToLeave,
+    saveSettled: controller.saveSettled,
     discard: controller.discard,
     applyToBoth: controller.applyToBoth,
     showProblem: controller.showProblem,

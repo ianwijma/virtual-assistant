@@ -390,7 +390,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const featurePage = SHOWN_PAGES.find((page) => page.title === destination);
   // The open features page's draft, as it last reported it.
   const featureDraft = useRef<DraftActions | null>(null);
-  // Where to go once a features page's save has succeeded.
+  // Where to go once a features page's save has ended.
   const featureWaiting = useRef<{ go: () => void } | null>(null);
   // Leaving the assistant page with changes asks first: Save, Discard or Stay.
   // The same holds for Speech, AI providers and the features pages.
@@ -468,6 +468,51 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   else if (noList) columns = "grid-cols-[15rem_1fr]";
   else if (rail) columns = "grid-cols-[4rem_14rem_1fr]";
   else if (narrow || noList) columns = "grid-cols-[15rem_1fr]";
+
+  const leaveSheet = asking ? (
+    <LeaveSheetLayer
+      changes={[
+        destination === "Speech"
+          ? "Speech settings"
+          : destination === "AI providers"
+            ? "This provider"
+            : (featurePage?.title ?? "This assistant"),
+      ]}
+      onSave={() => {
+        setAsking(null);
+        if (featurePage) {
+          // Only the save's result goes on. When it failed, or an edit
+          // is left, the page stays.
+          featureWaiting.current = asking;
+          void featureDraft.current?.saveToLeave().then((clean) => {
+            if (clean && featureWaiting.current === asking) asking.go();
+          });
+        } else {
+          setAfterSave(asking);
+          setSaveRequest((now) => now + 1);
+        }
+      }}
+      onDiscard={() => {
+        setAsking(null);
+        if (featurePage) {
+          // The page may stay mounted (a phone's Back), so drop the draft. A
+          // save that still runs ends first: its answer changes what is saved.
+          featureWaiting.current = asking;
+          const draft = featureDraft.current;
+          void draft?.saveSettled().then(() => {
+            if (featureWaiting.current !== asking) return;
+            draft.discard();
+            setPageChanged(false);
+            asking.go();
+          });
+        } else {
+          setPageChanged(false);
+          asking.go();
+        }
+      }}
+      onStay={() => setAsking(null)}
+    />
+  ) : null;
 
   return (
     <Backdrop className={`grid h-screen gap-3 p-3 ${columns}`}>
@@ -636,175 +681,150 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           <p className="type-body px-3 text-text-2">{shown?.summary}</p>
         )}
       </div>
-      <main
-        className={`relative min-w-0 flex-col gap-4 overflow-y-auto p-6 ${showPage ? "flex" : "hidden"}`}
+      {/* The page scrolls inside this box, so the leave sheet over it does not. */}
+      <div
+        className={`relative min-h-[0] min-w-[0] flex-col ${showPage ? "flex" : "hidden"}`}
       >
-        {phone ? (
-          <BackLink
-            className="self-start"
-            onClick={() =>
-              leave(() => {
-                setLevel(noList ? "destinations" : "list");
-                setDeep(false);
-              })
-            }
-          >
-            Back
-          </BackLink>
-        ) : null}
-        {memberPage(destination) ? (
-          opened.person ? (
-            <MemberPage
-              bridge={bridge}
-              person={opened.person}
-              destination={destination}
+        <main className="relative flex min-h-[0] flex-1 flex-col gap-4 overflow-y-auto p-6">
+          {phone ? (
+            <BackLink
+              className="self-start"
+              onClick={() =>
+                leave(() => {
+                  setLevel(noList ? "destinations" : "list");
+                  setDeep(false);
+                })
+              }
+            >
+              Back
+            </BackLink>
+          ) : null}
+          {memberPage(destination) ? (
+            opened.person ? (
+              <MemberPage
+                bridge={bridge}
+                person={opened.person}
+                destination={destination}
+              />
+            ) : null
+          ) : destination === "Vault" ? (
+            <VaultPage api={vaultApi} />
+          ) : destination === "AI tools" ? (
+            <VendorToolsPage api={vendorToolsApi} />
+          ) : destination === "About" ? (
+            <Suspense fallback={null}>
+              <AboutPage />
+            </Suspense>
+          ) : logsView ? (
+            <LogsPage api={logsApi} view={logsView} />
+          ) : featurePage ? (
+            <featurePage.Page
+              features={features}
+              onUnsavedChanges={(changeCount, actions) => {
+                featureDraft.current = actions;
+                setPageChanged(changeCount > 0);
+              }}
             />
-          ) : null
-        ) : destination === "Vault" ? (
-          <VaultPage api={vaultApi} />
-        ) : destination === "AI tools" ? (
-          <VendorToolsPage api={vendorToolsApi} />
-        ) : destination === "About" ? (
-          <Suspense fallback={null}>
-            <AboutPage />
-          </Suspense>
-        ) : logsView ? (
-          <LogsPage api={logsApi} view={logsView} />
-        ) : featurePage ? (
-          <featurePage.Page
-            features={features}
-            onUnsavedChanges={(changeCount, actions) => {
-              featureDraft.current = actions;
-              setPageChanged(changeCount > 0);
-            }}
-          />
-        ) : destination === "AI providers" ? (
-          <AiProvidersPage
-            aiProvidersApi={assistants.apis.aiProvidersApi}
-            onChangedChange={setPageChanged}
-            saveRequest={saveRequest}
-          />
-        ) : destination === "Speech" ? (
-          <SpeechPage
-            speechApi={assistants.apis.speechApi}
-            bridge={member ? undefined : bridge}
-            onChangedChange={setPageChanged}
-            saveRequest={saveRequest}
-          />
-        ) : destination === "Assistants" && assistantOpen ? (
-          <AssistantPage
-            {...assistants.apis}
-            member={member}
-            assistant={assistants.adding ? null : (assistants.chosen ?? null)}
-            onChangedChange={setPageChanged}
-            saveRequest={saveRequest}
-            onSaved={(kept) => {
-              if (afterSave) {
-                setPageChanged(false);
-                afterSave.go();
-                setAfterSave(null);
-              } else {
-                assistants.setAdding(false);
-                assistants.setChosenId(kept.assistantId);
+          ) : destination === "AI providers" ? (
+            <AiProvidersPage
+              aiProvidersApi={assistants.apis.aiProvidersApi}
+              onChangedChange={setPageChanged}
+              saveRequest={saveRequest}
+            />
+          ) : destination === "Speech" ? (
+            <SpeechPage
+              speechApi={assistants.apis.speechApi}
+              bridge={member ? undefined : bridge}
+              onChangedChange={setPageChanged}
+              saveRequest={saveRequest}
+            />
+          ) : destination === "Assistants" && assistantOpen ? (
+            <AssistantPage
+              {...assistants.apis}
+              member={member}
+              assistant={assistants.adding ? null : (assistants.chosen ?? null)}
+              onChangedChange={setPageChanged}
+              saveRequest={saveRequest}
+              onSaved={(kept) => {
+                if (afterSave) {
+                  setPageChanged(false);
+                  afterSave.go();
+                  setAfterSave(null);
+                } else {
+                  assistants.setAdding(false);
+                  assistants.setChosenId(kept.assistantId);
+                }
+                assistants.reload().catch(() => {});
+              }}
+              onDiscarded={() => assistants.setAdding(false)}
+              onRemoved={(removedId) => {
+                assistants.setChosenId((now) =>
+                  now === removedId ? undefined : now,
+                );
+                assistants.reload().catch(() => {});
+              }}
+            />
+          ) : destination === "People" && onServer && person ? (
+            <PersonPage
+              key={person.id}
+              api={peopleApi}
+              person={person.id}
+              photo={peopleState.photos[person.id]}
+              onChanged={peopleState.reload}
+              onPhotoUploaded={peopleState.refreshPhoto}
+            />
+          ) : destination === "People" && mockPerson ? (
+            <>
+              <Path parts={["People", mockPerson.name]} />
+              <h1 className="type-title">{mockPerson.name}</h1>
+              <List kind="inset">
+                <Row title="Email" description={mockPerson.email} />
+                <Row title="Role" description={mockPerson.role} />
+                {mockPerson.assistantName ? (
+                  <Row
+                    title="Default assistant"
+                    description={mockPerson.assistantName}
+                  />
+                ) : null}
+              </List>
+            </>
+          ) : destination === "Devices" && waitingChosen ? (
+            <WaitingDevicePage
+              key={waitingChosen.device}
+              api={devicesApi}
+              waiting={waitingChosen}
+              onDecided={leaveDevice}
+            />
+          ) : destination === "Devices" && devicesState.chosen ? (
+            <DevicePage
+              key={devicesState.chosen}
+              api={devicesApi}
+              device={devicesState.chosen}
+              member={member}
+              connected={
+                devicesState.devices.find(
+                  (one) => one.device === devicesState.chosen,
+                )?.connected
               }
-              assistants.reload().catch(() => {});
-            }}
-            onDiscarded={() => assistants.setAdding(false)}
-            onRemoved={(removedId) => {
-              assistants.setChosenId((now) =>
-                now === removedId ? undefined : now,
-              );
-              assistants.reload().catch(() => {});
-            }}
-          />
-        ) : destination === "People" && onServer && person ? (
-          <PersonPage
-            key={person.id}
-            api={peopleApi}
-            person={person.id}
-            photo={peopleState.photos[person.id]}
-            onChanged={peopleState.reload}
-            onPhotoUploaded={peopleState.refreshPhoto}
-          />
-        ) : destination === "People" && mockPerson ? (
-          <>
-            <Path parts={["People", mockPerson.name]} />
-            <h1 className="type-title">{mockPerson.name}</h1>
-            <List kind="inset">
-              <Row title="Email" description={mockPerson.email} />
-              <Row title="Role" description={mockPerson.role} />
-              {mockPerson.assistantName ? (
-                <Row
-                  title="Default assistant"
-                  description={mockPerson.assistantName}
-                />
-              ) : null}
-            </List>
-          </>
-        ) : destination === "Devices" && waitingChosen ? (
-          <WaitingDevicePage
-            key={waitingChosen.device}
-            api={devicesApi}
-            waiting={waitingChosen}
-            onDecided={leaveDevice}
-          />
-        ) : destination === "Devices" && devicesState.chosen ? (
-          <DevicePage
-            key={devicesState.chosen}
-            api={devicesApi}
-            device={devicesState.chosen}
-            member={member}
-            connected={
-              devicesState.devices.find(
-                (one) => one.device === devicesState.chosen,
-              )?.connected
-            }
-            onChanged={devicesState.reload}
-            onRemoved={leaveDevice}
-          />
-        ) : (
-          <p className="type-body text-text-2">
-            {destination === "People"
-              ? "Choose a person to see their page."
-              : destination === "Devices"
-                ? "Choose a device to see its page."
-                : (shown?.summary ?? "")}
-          </p>
-        )}
-        {asking ? (
-          <LeaveSheetLayer
-            changes={[
-              destination === "Speech"
-                ? "Speech settings"
-                : destination === "AI providers"
-                  ? "This provider"
-                  : (featurePage?.title ?? "This assistant"),
-            ]}
-            onSave={() => {
-              setAsking(null);
-              if (featurePage) {
-                // Only the save's result goes on. When it failed, or an edit
-                // is left, the page stays.
-                featureWaiting.current = asking;
-                void featureDraft.current?.saveToLeave().then((clean) => {
-                  if (clean && featureWaiting.current === asking) asking.go();
-                });
-              } else {
-                setAfterSave(asking);
-                setSaveRequest((now) => now + 1);
-              }
-            }}
-            onDiscard={() => {
-              // The page may stay mounted (a phone's Back), so drop the draft.
-              if (featurePage) featureDraft.current?.discard();
-              setPageChanged(false);
-              asking.go();
-              setAsking(null);
-            }}
-            onStay={() => setAsking(null)}
-          />
-        ) : null}
-      </main>
+              onChanged={devicesState.reload}
+              onRemoved={leaveDevice}
+            />
+          ) : (
+            <p className="type-body text-text-2">
+              {destination === "People"
+                ? "Choose a person to see their page."
+                : destination === "Devices"
+                  ? "Choose a device to see its page."
+                  : (shown?.summary ?? "")}
+            </p>
+          )}
+        </main>
+        {showPage ? leaveSheet : null}
+      </div>
+      {/* A changed page that is hidden (a phone's list) cannot show the sheet. */}
+      {leaveSheet && !showPage ? (
+        <div className="fixed inset-[0px] z-[10]">{leaveSheet}</div>
+      ) : null}
       {sheet === "person" ? (
         <InviteSheet
           api={peopleApi}

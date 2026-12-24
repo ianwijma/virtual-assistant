@@ -30,7 +30,12 @@ vi.mock("../pages/features", async (importOriginal) => {
   };
 });
 
-afterEach(cleanup);
+let onPhone = false;
+
+afterEach(() => {
+  cleanup();
+  onPhone = false;
+});
 
 // jsdom has no matchMedia or ResizeObserver; the components ask for them.
 beforeAll(() => {
@@ -41,7 +46,7 @@ beforeAll(() => {
   };
   window.matchMedia = (query: string) =>
     ({
-      matches: false,
+      matches: onPhone && query === "(max-width: 599px)",
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -65,6 +70,15 @@ const pressOnSheet = (name: string) =>
     screen.getAllByRole("button", { name }).at(-1) as HTMLElement,
   );
 
+// jsdom has no styles, so the hidden column's Back is found too: the level on
+// screen is the one without the class "hidden" above it.
+const pressBack = () =>
+  userEvent.click(
+    screen
+      .getAllByRole("button", { name: "Back" })
+      .find((one) => one.closest(".hidden") === null) as HTMLElement,
+  );
+
 const heading = () => screen.getByRole("heading", { level: 2 }).textContent;
 
 /** Holds the server's answers back until the returned function is called. */
@@ -82,6 +96,8 @@ async function changedNotifications() {
       <Frame bridge={bridge} opened={{ householdName: "Home" }} />
     </ReducedMotionProvider>,
   );
+  // On a phone the panel opens on the list, one level under the destinations.
+  if (onPhone) await pressBack();
   await press(/^Notifications/);
   await userEvent.click(
     await screen.findByRole("button", { name: "Add a rule" }),
@@ -147,5 +163,41 @@ test("the sheet's Save waits for a save that already runs", async () => {
   await pressOnSheet("Save");
   expect(heading()).toBe("Notifications");
   await reply();
+  expect(heading()).toBe("Timers");
+});
+
+test("on a phone, Discard while a save runs leaves nothing changed", async () => {
+  server.refuses = false;
+  onPhone = true;
+  const reply = holdReply();
+  await changedNotifications();
+  await press("Save");
+  await pressBack();
+  await pressOnSheet("Discard");
+  // The page stays until the server has replied.
+  expect(screen.queryByRole("button", { name: /^Timers/ })).toBeNull();
+  await reply();
+  await press(/^Timers/);
+  expect(leaveSheet()).toBeNull();
+  expect(heading()).toBe("Timers");
+});
+
+test("on a phone, the sheet never opens inside the hidden page", async () => {
+  server.refuses = false;
+  onPhone = true;
+  const reply = holdReply();
+  await changedNotifications();
+  await press("Save");
+  // Undone while the save runs: nothing is unsaved until the server replies.
+  await userEvent.click(
+    screen
+      .getAllByRole("button", { name: "Remove the rule for Everything" })
+      .at(-1) as HTMLElement,
+  );
+  await pressBack();
+  await reply();
+  await press(/^Timers/);
+  expect(leaveSheet()?.closest(".hidden")).toBeNull();
+  await pressOnSheet("Discard");
   expect(heading()).toBe("Timers");
 });
