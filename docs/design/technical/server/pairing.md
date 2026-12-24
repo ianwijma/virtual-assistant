@@ -70,9 +70,9 @@ server already has their voice. It is not on a household device. See
   line. It offers to ask an admin for a new one, which is a code an admin
   issues.
 - **A sign-in code also confirms leaving kiosk mode on a household
-  tablet.** An admin enters their email address on the tablet, the server
-  mails the code, and the server checks it in a message of its own. Its
-  limit differs from a pairing code's: five wrong admin codes block the
+  tablet.** The tablet asks for no email address: the server mails the
+  code to every admin of the household, and checks it in a message of its
+  own. Its limit differs from a pairing code's: five wrong admin codes block the
   tablet for 10 minutes, where five wrong tries cancel a pairing code. See
   [household tablet](../clients/household-tablet.md#what-it-is).
   The same check stands behind the row "For an admin" in the tablet's
