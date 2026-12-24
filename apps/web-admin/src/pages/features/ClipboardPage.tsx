@@ -1,9 +1,9 @@
 import type { ClipboardHistoryLimit } from "@heem/bridge";
 import { Banner, Row, Select, SettingsGroup, SettingsLine } from "@heem/ui";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
 import type { ClipboardHistory, FeaturesInterface } from "./features";
-import { useDraft } from "./useDraft";
+import { PartialSaveError, useDraft } from "./useDraft";
 
 const HISTORY_OPTIONS = [
   { value: "forever", label: "Forever" },
@@ -84,14 +84,30 @@ export function ClipboardPage(props: PageProps<FeaturesInterface>) {
   // The counts are what the server last gave. They are not part of the draft,
   // so they never count as an unsaved change.
   const [kept, setKept] = useState({ keptItemCount: 0, keptTextBytes: 0 });
+  // The saved limit the page shows: the warning was judged against it.
+  const shownLimit = useRef<ClipboardHistoryLimit>(undefined);
   const limitOf = ({ historyLimit, ...counts }: ClipboardHistory) => {
     setKept(counts);
+    shownLimit.current = historyLimit;
     return { historyLimit };
   };
   const state = useDraft(
     async () => limitOf(await features.loadClipboard()),
-    async (limit) =>
-      limitOf(await features.saveClipboard({ ...limit, ...kept })),
+    async (limit) => {
+      // Another admin may have chosen a longer time since the page was read.
+      // Then this save removes history without a warning: show it first.
+      const now = await features.loadClipboard();
+      if (
+        now.historyLimit !== shownLimit.current &&
+        KEPT_DAYS[limit.historyLimit] < KEPT_DAYS[now.historyLimit]
+      ) {
+        throw new PartialSaveError(
+          "Someone else changed this. Read the warning, then save again.",
+          limitOf(now),
+        );
+      }
+      return limitOf(await features.saveClipboard({ ...limit, ...kept }));
+    },
   );
   return (
     <FeaturePage
