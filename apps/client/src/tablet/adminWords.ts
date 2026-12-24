@@ -8,6 +8,7 @@ export const adminWords = {
   mustConfirm:
     "An admin must confirm. We send a code to every admin of this household.",
   codeSent: "A code was sent to every admin. Enter it here.",
+  confirmAgainNothingSaved: "An admin has to confirm again. Nothing was saved.",
   wrong: "That is not an admin's code.",
   too_many_tries: "Too many wrong codes. Try again later.",
   unreachable: "Home cannot be reached. Try again.",

@@ -13,7 +13,12 @@ import {
   type SavedSetting,
   saveDeviceSetting,
 } from "../screens/usePinnedAreas";
-import { TabletAdminSection, type TabletReset } from "./TabletAdminSection";
+import { type TabletAccent, TabletAccentPage } from "./TabletAccentPage";
+import {
+  type AdminConfirmation,
+  TabletAdminSection,
+  type TabletReset,
+} from "./TabletAdminSection";
 
 /** How long a slider rests before its value is saved. */
 const SAVE_AFTER_MS = 400;
@@ -122,25 +127,31 @@ function comfortOf(reply: DeviceSettings): Comfort {
 
 /**
  * The tablet's own settings: the comfort settings anyone at the tablet may
- * change, and at the end what is for an admin. The comfort settings are read
- * from the device copy and saved to it, as every device setting is. The night
- * hours show when the tablet goes dark by time (set in the admin panel) and
- * are saved with the night screen.
+ * change, and at the end the tablet's accent and what is for an admin, both
+ * behind an admin's code. The comfort settings are read from the device copy
+ * and saved to it, as every device setting is. The night hours show when the
+ * tablet goes dark by time (set in the admin panel) and are saved with the
+ * night screen.
  */
 export function TabletSettings({
   bridge,
   reset,
+  accent,
   onAdminSheetOpenChange,
   onClose,
 }: {
   bridge: Bridge;
   /** What "Reset this app" and "Sign out" need. */
   reset: TabletReset;
-  /** Told when the sheet "For an admin" opens and closes. */
+  accent: TabletAccent;
+  /** Told when the sheet for an admin's code opens and closes. */
   onAdminSheetOpenChange?: (open: boolean) => void;
   onClose: () => void;
 }) {
   const [comfort, setComfort] = useState<Comfort | undefined>();
+  const [accentOpen, setAccentOpen] = useState(false);
+  const closeAccent = useCallback(() => setAccentOpen(false), []);
+  const [confirmation, setConfirmation] = useState<AdminConfirmation>();
   // The version and owner of each key, as the last read saw them.
   const saved = useRef<Record<string, SavedSetting>>({});
   const nightHours = useRef<Record<string, unknown>>({});
@@ -234,8 +245,11 @@ export function TabletSettings({
   );
 
   if (!comfort) return null;
-  return (
-    <div className="flex h-dvh w-full flex-col gap-6 overflow-y-auto p-6">
+  const page = (
+    // Hidden, not gone, under the accent's page: the confirmation stays.
+    <div
+      className={`${accentOpen ? "hidden" : "flex"} h-dvh w-full flex-col gap-6 overflow-y-auto p-6`}
+    >
       <PageHead title="Settings" sentence="How this tablet looks and sounds." />
       <SettingsField label="Volume">
         <Slider
@@ -314,10 +328,30 @@ export function TabletSettings({
         bridge={bridge}
         reset={reset}
         onSheetOpenChange={onAdminSheetOpenChange}
+        accent={accent}
+        accentPageOpen={accentOpen}
+        onOpenAccent={() => setAccentOpen(true)}
+        confirmation={confirmation}
+        onConfirmationChange={setConfirmation}
       />
       <div>
         <Button onClick={onClose}>Back</Button>
       </div>
     </div>
+  );
+  return (
+    <>
+      {page}
+      {accentOpen ? (
+        <TabletAccentPage
+          bridge={bridge}
+          signedIn={reset.signedIn}
+          accent={accent}
+          onAdminSheetOpenChange={onAdminSheetOpenChange}
+          onConfirmed={(seconds) => setConfirmation({ seconds })}
+          onClose={closeAccent}
+        />
+      ) : null}
+    </>
   );
 }
