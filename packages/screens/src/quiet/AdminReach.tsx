@@ -7,12 +7,45 @@ import {
   useRef,
   useState,
 } from "react";
-import { tryAgain } from "./quietState";
+import { isLocalMessage, tryAgain } from "./quietState";
+import { onWelcome } from "./welcome";
 
 /** Who the connection is signed in as. All absent before sign-in. */
 type SignedInAs = { device?: string; person?: string; role?: Role };
 
 const reloadPage = () => window.location.reload();
+
+const rejecters = new WeakMap<Bridge, () => void>();
+
+/**
+ * Makes every unanswered request to the server rejectable: the reply of one is
+ * lost with its connection, and a page that waits for it would wait for ever.
+ * Gives the function that rejects them.
+ */
+function rejectOnLoss(bridge: Bridge): () => void {
+  const known = rejecters.get(bridge);
+  if (known) return known;
+  const unanswered = new Set<(error: Error) => void>();
+  const request = bridge.request.bind(bridge);
+  bridge.request = (type, body) => {
+    // The page's own core answers these, connection or not.
+    if (isLocalMessage(type)) return request(type, body);
+    return new Promise((resolve, reject) => {
+      unanswered.add(reject);
+      request(type, body)
+        .then(resolve, reject)
+        .finally(() => unanswered.delete(reject));
+    });
+  };
+  const rejectAll = () => {
+    for (const reject of unanswered) {
+      reject(new Error("Home cannot be reached."));
+    }
+    unanswered.clear();
+  };
+  rejecters.set(bridge, rejectAll);
+  return rejectAll;
+}
 
 /**
  * Whether the server is gone. Any welcome ends it, one without a device too:
@@ -30,6 +63,8 @@ function useServerGone(
   const signedInAs = useRef<SignedInAs>({});
   const latest = useRef({ panelOpen, reload });
   latest.current = { panelOpen, reload };
+  // Wrapped on the first render: before any screen asks for anything.
+  const [rejectUnanswered] = useState(() => rejectOnLoss(bridge));
   useEffect(() => {
     let lost = false;
     const back = (now: SignedInAs) => {
@@ -41,8 +76,9 @@ function useServerGone(
       bridge.on("session.connect_failed", () => {
         lost = true;
         setGone(true);
+        rejectUnanswered();
       }),
-      bridge.on("session.welcome", ({ device, person, role }) => {
+      onWelcome(bridge, ({ device, person, role }) => {
         const before = signedInAs.current;
         const same =
           before.device === device &&
@@ -68,7 +104,7 @@ function useServerGone(
     return () => {
       for (const stop of stops) stop();
     };
-  }, [bridge, panel]);
+  }, [bridge, panel, rejectUnanswered]);
   return { gone, signedInAs };
 }
 

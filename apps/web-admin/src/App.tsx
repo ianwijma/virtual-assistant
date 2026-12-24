@@ -1,6 +1,6 @@
 import { SignOut as SignOutIcon } from "@heem/assets/icons";
 import type { Bridge, Role, SetupNeeded, Welcome } from "@heem/bridge";
-import { AdminReach } from "@heem/screens";
+import { AdminReach, onWelcome } from "@heem/screens";
 import { Banner, Button, OutOfReachBanner } from "@heem/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Frame } from "./frame/Frame";
@@ -154,7 +154,8 @@ function Screens(props: {
     const stopNeeded = bridge.on("setup.needed", (body) => {
       needed = body;
     });
-    const stopWelcome = bridge.on("session.welcome", (body) => {
+    // Shared with `AdminReach`, which listens after this.
+    const stopWelcome = onWelcome(bridge, (body) => {
       if (decided) return;
       decided = true;
       bridge
