@@ -22,8 +22,11 @@ run-name: Release ${{ inputs.version_bump }} ${{ inputs.release_type }}${{ input
 #    `server` builds the tag, 2 architectures, and packs THIRD-PARTY.txt next
 #    to the binary. `storybook` builds the Storybook. `android` builds the
 #    signed APK, with the licences.json of `licences` in its Licences screen.
+#    server.yml also builds and tests the server's container image of each
+#    architecture, and `image-push` pushes those to ghcr.io under the version.
 # 5. `publish` creates the GitHub release with the files.
-# 6. `pages` puts the Storybook on GitHub Pages, after `publish`.
+# 6. `image-latest` moves the image's `latest` tag (stable releases only), and
+#    `pages` puts the Storybook on GitHub Pages, both after `publish`.
 #
 # A dry run does everything except push and publish: `server` builds the
 # current commit with the new version applied, and uploads the files as
@@ -70,6 +73,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_NET_RETRY: 10
+  # The server's container image (decision 2170).
+  IMAGE: ghcr.io/ianwijma/heem-server
 
 jobs:
   plan:
@@ -337,11 +342,10 @@ jobs:
             target/licences/licences.json
           if-no-files-found: error
 
+  # The tarball, built, packed and checked by server.yml.
   server:
     name: Server (${{ matrix.arch }})
     needs: [plan, version, admin-panel, licences]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -352,74 +356,18 @@ jobs:
           - target: aarch64-unknown-linux-gnu
             arch: aarch64
             runner: ubuntu-24.04-arm # GitHub's ARM runner: native build
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # In a dry run the tag was never pushed: build this commit instead.
-          ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
-          persist-credentials: false
-
-      # The Rust version is not set here: rustup reads rust-toolchain.toml.
-      - name: Rust toolchain
-        run: rustup toolchain install
-
-      - name: Apply the new version (dry run only)
-        if: ${{ inputs.dry_run }}
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: scripts/release/set-version.sh "$VERSION"
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: ${{ matrix.target }}
-
-      - name: Build
-        run: cargo build --release --locked -p heem-server
-
-      - name: The release server holds no test settings
-        run: bash scripts/check-release-fakes.sh --server target/release/heem-server
-
-      # The admin panel, built once by `admin-panel`, goes in as `admin/`.
-      - uses: actions/download-artifact@v8
-        with:
-          name: admin-panel
-          path: admin-panel
-
-      # The notices of everything third party in the server, made by `licences`.
-      - uses: actions/download-artifact@v8
-        with:
-          name: licences
-          path: licences
-
-      - name: Pack
-        env:
-          TAG: ${{ needs.plan.outputs.tag }}
-          ARCH: ${{ matrix.arch }}
-        run: |
-          name="heem-server-${TAG}-${ARCH}-linux"
-          mkdir -p dist stage
-          cp target/release/heem-server LICENSE stage/
-          cp licences/THIRD-PARTY.txt stage/
-          cp -r admin-panel stage/admin
-          # espeak-ng (GPLv3): its built data goes next to the server, which
-          # points espeak-ng at it on start, and its 1.52.0 source archive
-          # ships too. Both come from the output folder of the heem-voice build
-          # script (the newest one, if the cache holds several). Decision 1052.
-          espeak_data="$(find target/release/build -type d -path '*/out/espeak-ng/share/espeak-ng-data' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
-          test -d "${espeak_data}"
-          espeak_out="$(dirname "$(dirname "$(dirname "${espeak_data}")")")"
-          test -f "${espeak_out}/espeak-ng-1.52.0.tar.gz"
-          cp -r "${espeak_data}" stage/espeak-ng-data
-          cp "${espeak_out}/espeak-ng-1.52.0.tar.gz" stage/
-          tar -czf "dist/${name}.tar.gz" -C stage heem-server LICENSE THIRD-PARTY.txt admin espeak-ng-data espeak-ng-1.52.0.tar.gz
-          (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
-          ls -l dist
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: server-${{ matrix.arch }}
-          path: dist/*
-          if-no-files-found: error
+    uses: ./.github/workflows/server.yml
+    permissions:
+      contents: read
+    with:
+      # In a dry run the tag was never pushed: build this commit instead.
+      ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
+      tag: ${{ needs.plan.outputs.tag }}
+      version: ${{ needs.plan.outputs.version }}
+      dry_run: ${{ inputs.dry_run }}
+      target: ${{ matrix.target }}
+      arch: ${{ matrix.arch }}
+      runner: ${{ matrix.runner }}
 
   # The universal APK, signed with the fixed, public sideload test key.
   android:
@@ -436,10 +384,24 @@ jobs:
       tag: ${{ needs.plan.outputs.tag }}
       version: ${{ needs.plan.outputs.version }}
 
+  # The desktop app, as a .deb and an AppImage.
+  desktop:
+    name: Desktop
+    needs: [plan, version, licences]
+    uses: ./.github/workflows/desktop.yml
+    permissions:
+      contents: read
+    with:
+      # The Licences screen ships the list of the `licences` job.
+      licences: true
+      # In a dry run the tag was never pushed: build this commit instead.
+      ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
+      tag: ${{ needs.plan.outputs.tag }}
+      version: ${{ needs.plan.outputs.version }}
+
   # Later packages add their jobs here, next to `server`, and list them in
   # the `needs` of `publish`:
-  #   - desktop app (tauri-action)       : S4 Desktop shell
-  #   - container image and signing      : Signed packages
+  #   - signing                          : Signed packages
 
   # The Storybook of @heem/ui, as a static site in an archive.
   storybook:
@@ -480,9 +442,42 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # The container images that server.yml built and tested, under the version's
+  # tag. It needs every package job, so no image is pushed for a release that
+  # cannot be made. Before `publish`: a failed push leaves no release without its
+  # image. `latest` moves after `publish`, in `image-latest`.
+  image-push:
+    name: Push the container image
+    needs: [plan, server, storybook, android, desktop]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ format('refs/tags/{0}', needs.plan.outputs.tag) }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: image-*
+          path: images
+          merge-multiple: true
+
+      - name: Push to ghcr.io
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          packaging/server/image-push.sh "$IMAGE" "$VERSION" images/*.tar
+
   publish:
     name: Publish ${{ needs.plan.outputs.prerelease == 'true' && 'pre-release' || 'release' }}
-    needs: [plan, server, storybook, android]
+    needs: [plan, server, storybook, android, desktop, image-push]
     # A dry run ends with the build: there is no tag to release.
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-24.04
@@ -506,6 +501,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: android
+          path: dist
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop
           path: dist
 
       - name: Create the release, or add the files to it
@@ -542,6 +542,24 @@ jobs:
               --title "$title" \
               --notes "$notes"
           fi
+
+  # `latest` names a released stable version only, so it moves after `publish`.
+  image-latest:
+    name: Move the latest image
+    needs: [plan, publish]
+    if: ${{ !inputs.dry_run && needs.plan.outputs.prerelease == 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - name: Tag the version as latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          skopeo copy --all "docker://${IMAGE}:${VERSION}" "docker://${IMAGE}:latest"
 
   # The Storybook as a live page, for every real release (not a dry run).
   # Two jobs: in v0.0.1-rc.0 the deploy step did not yet see the artifact that

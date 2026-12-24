@@ -15,6 +15,8 @@ mod applications;
 // "Open settings" on the phone: the app's page in the system settings.
 #[cfg(mobile)]
 mod app_settings;
+// What a program the app starts gets as environment, out of an AppImage too.
+mod child_environment;
 mod clipboard_contents;
 #[cfg(desktop)]
 mod clipboard_sources;
@@ -48,6 +50,8 @@ mod listening;
 // "Open in mail" on an email card.
 #[cfg(desktop)]
 mod mail_opener;
+// Opening the page a card in Chat points at.
+mod open_page;
 // Reset and sign out: the marker, and the wipe at the next start.
 mod reset;
 // The page's way to the server's media and to YouTube's player.
@@ -943,6 +947,7 @@ pub fn run() {
         applications::launcher_application_icons,
         applications::launcher_applications,
         mail_opener::open_email_in_mail,
+        open_page::open_page,
         launcher::launcher_action_scores,
         launcher::launcher_action_used,
         launcher::launcher_hide,
@@ -957,17 +962,10 @@ pub fn run() {
         reset::start_again,
         reset::reset_instead
     ]);
-    // The phone opens the admin panel's one-time link in its browser.
+    // The phone opens the admin panel's one-time link in its browser. The
+    // desktop opens its links itself (`open_page`).
     #[cfg(target_os = "android")]
     let builder = builder.plugin(tauri_plugin_opener::init());
-    // The desktop opens the page a card in Chat points at. Only our own code
-    // asks for it: the plugin does not act on links by itself.
-    #[cfg(desktop)]
-    let builder = builder.plugin(
-        tauri_plugin_opener::Builder::new()
-            .open_js_links_on_click(false)
-            .build(),
-    );
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![
         heem_bridge::tauri::bridge_send,
@@ -982,6 +980,7 @@ pub fn run() {
         closed_cards::closed_wake_word_phrases,
         closed_cards::wake_word_card_close,
         app_settings::open_app_settings,
+        open_page::open_page,
         kiosk_exit::leave_kiosk,
         stated_capabilities::device_capabilities,
         app_log_lines::app_log_lines_keep,

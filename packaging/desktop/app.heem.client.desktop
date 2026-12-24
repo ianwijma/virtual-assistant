@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Heem
+Exec=/usr/bin/heem-client
+Terminal=false
+NoDisplay=true

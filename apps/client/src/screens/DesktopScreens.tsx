@@ -57,7 +57,6 @@ import {
   useMusicPlayer,
 } from "@heem/ui";
 import { invoke } from "@tauri-apps/api/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { unreachableWords, useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "./AssistantFigure";
@@ -146,7 +145,7 @@ function accentOf(value: unknown): SideBarPerson["accent"] {
 // A page a card points at. The address may be private, so a failure is told
 // without it.
 function openPage(address: string) {
-  openUrl(address).catch(() =>
+  invoke("open_page", { url: address }).catch(() =>
     console.warn("the page a card points at could not be opened"),
   );
 }
