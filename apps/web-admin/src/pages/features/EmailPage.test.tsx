@@ -3,7 +3,7 @@
 import { HeemIconProvider } from "@heem/assets/icons";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, expect, it } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { EmailPage } from "./EmailPage";
 import { createFakeFeaturesInterface } from "./features";
 import { PartialSaveError } from "./useDraft";
@@ -66,6 +66,25 @@ it("asks before another mailbox drops the changes", async () => {
   await waitFor(() =>
     expect(screen.getByLabelText("App password")).toHaveProperty("value", ""),
   );
+});
+
+it("asks before the model button leaves an unsaved household time", async () => {
+  const open = vi.fn();
+  render(
+    <HeemIconProvider>
+      <EmailPage
+        features={createFakeFeaturesInterface()}
+        onOpenAiProviders={open}
+      />
+    </HeemIconProvider>,
+  );
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("combobox"));
+  await user.click(await screen.findByRole("option", { name: "1 month" }));
+  await user.click(screen.getByRole("button", { name: "Set a model" }));
+  expect(open).not.toHaveBeenCalled();
+  await user.click(await screen.findByRole("button", { name: "Discard" }));
+  expect(open).toHaveBeenCalledOnce();
 });
 
 it("a stored time that is not a choice is shown as it is", async () => {

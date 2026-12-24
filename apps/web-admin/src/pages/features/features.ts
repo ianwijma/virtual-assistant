@@ -216,7 +216,15 @@ export type WatchedMailboxes = {
     removed?: boolean;
   }[];
   /** Without a model for background work no summary is made. */
-  hasBackgroundModel: boolean;
+  backgroundModel: MailboxesModel | null;
+};
+
+/** The household's model for background work, as the Email page says it. */
+export type MailboxesModel = {
+  providerTitle: string;
+  modelName: string;
+  /** False when the provider is no longer set up: nothing is sent to it. */
+  providerAskable: boolean;
 };
 
 const TEXT_FIELDS = [
@@ -595,7 +603,7 @@ const SEED_MAILBOXES: WatchedMailboxes = {
     { personId: "person-1", personName: "Alex", notificationName: "Alex" },
     { personId: "person-2", personName: "Sam", notificationName: "Sam" },
   ],
-  hasBackgroundModel: false,
+  backgroundModel: null,
 };
 
 const SEED_CLIPBOARD: ClipboardHistory = {

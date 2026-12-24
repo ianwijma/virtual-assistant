@@ -1,5 +1,4 @@
 import type {
-  BackgroundModelState,
   Bridge,
   EmailMailboxes,
   EmailMailboxSet,
@@ -8,6 +7,7 @@ import type {
   RemovedPeopleListed,
 } from "@heem/bridge";
 import { listPeopleOnServer } from "../../setup/firstRun";
+import { canBeAsked, createServerAiProvidersApi } from "../ai/api";
 import { nameOf } from "../member/memberCalls";
 import { ask } from "./ask";
 import {
@@ -140,8 +140,23 @@ export function createMailboxes(bridge: Bridge) {
   // A change answers with the mailboxes only: the rest is as last read.
   let around: Omit<WatchedMailboxes, "mailboxes"> = {
     people: [],
-    hasBackgroundModel: false,
+    backgroundModel: null,
   };
+  const aiProviders = createServerAiProvidersApi(bridge);
+
+  /** The model for background work, with its provider's name and state. */
+  async function loadBackgroundModel() {
+    const model = await aiProviders.backgroundModel();
+    if (model === null) return null;
+    const provider = (await aiProviders.list()).find(
+      (one) => one.providerName === model.providerName,
+    );
+    return {
+      providerTitle: provider?.title ?? model.providerName,
+      modelName: model.modelName,
+      providerAskable: canBeAsked(provider),
+    };
+  }
 
   async function send(
     type: "email.mailboxes.list" | "email.mailbox.set" | "email.mailbox.remove",
@@ -158,13 +173,13 @@ export function createMailboxes(bridge: Bridge) {
 
   return {
     async loadMailboxes(): Promise<WatchedMailboxes> {
-      const [mailboxes, background] = await Promise.all([
+      const [mailboxes, backgroundModel] = await Promise.all([
         send("email.mailboxes.list", {}),
-        ask(bridge, "background_model.get", {}, "background_model"),
+        loadBackgroundModel(),
       ]);
       around = {
         people: await peopleFor(bridge, mailboxes),
-        hasBackgroundModel: (background as BackgroundModelState).model !== null,
+        backgroundModel,
       };
       return withAround(mailboxes);
     },

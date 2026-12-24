@@ -3,12 +3,14 @@ import type { EmailNotificationLevel, SmtpSecurity } from "@heem/bridge";
 import {
   Avatar,
   Banner,
+  Button,
   DangerSection,
   EmptyLine,
   Field,
   Icon,
   IconBox,
   ListColumn,
+  Row,
   Segmented,
   Select,
   SettingsField,
@@ -19,6 +21,7 @@ import {
 } from "@heem/ui";
 import { useEffect, useState } from "react";
 import { PHONE_QUERY, useMedia } from "../../frame/useMedia";
+import { emailTextLine, NO_BACKGROUND_MODEL } from "../ai/api";
 import {
   FeaturePage,
   type PageProps,
@@ -352,6 +355,43 @@ function householdKeptOf({ mailboxes }: WatchedMailboxes): HouseholdKept {
   };
 }
 
+/** How the model for background work stands. It is set on the AI providers page. */
+function BackgroundModelStatus({
+  model,
+  onOpen,
+}: {
+  model: WatchedMailboxes["backgroundModel"];
+  onOpen: () => void;
+}) {
+  return (
+    <SettingsGroup heading="Summaries and login codes">
+      <Row
+        title="Model for background work"
+        description={
+          model ? (
+            <span className="flex flex-col whitespace-normal">
+              <span>
+                {model.providerTitle} · {model.modelName}
+              </span>
+              <span>
+                {emailTextLine(model.providerTitle, model.providerAskable)}
+              </span>
+            </span>
+          ) : (
+            NO_BACKGROUND_MODEL
+          )
+        }
+        wrapDescription
+        end={
+          <Button size="small" onClick={onOpen}>
+            {model ? "Change" : "Set a model"}
+          </Button>
+        }
+      />
+    </SettingsGroup>
+  );
+}
+
 /** The kept time of every household mailbox at once (decision 1696). */
 function HouseholdKeptGroup({
   draft,
@@ -437,6 +477,7 @@ type EmailDraft = MailboxDraft | HouseholdKept;
 /** The mailboxes, and one mailbox or the household's kept time. */
 export function EmailPage(props: PageProps<FeaturesInterface>) {
   const { features, onUnsavedChanges, innerBack, askToLeave } = props;
+  const { onOpenAiProviders } = props;
   const phone = useMedia(PHONE_QUERY);
   // The list is what the server last gave: it is not part of the draft.
   const [watched, setWatched] = useState<WatchedMailboxes>();
@@ -577,6 +618,12 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
           "householdKeptForDays" in draft ? (
             <>
               {phone ? column : null}
+              {watched ? (
+                <BackgroundModelStatus
+                  model={watched.backgroundModel}
+                  onOpen={() => guard.request(() => onOpenAiProviders?.())}
+                />
+              ) : null}
               {empty ? (
                 <Surface>
                   <EmptyLine>No mailbox yet. Heem reads no email.</EmptyLine>
@@ -607,7 +654,7 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
                 }
                 onChange={onChange}
                 people={watched?.people ?? []}
-                hasBackgroundModel={watched?.hasBackgroundModel ?? false}
+                hasBackgroundModel={!!watched?.backgroundModel}
                 removing={removingKey === draft.mailboxKey}
                 onRemove={() => {
                   if (draft.mailboxKey !== undefined) remove(draft.mailboxKey);
