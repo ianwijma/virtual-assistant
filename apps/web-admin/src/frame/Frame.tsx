@@ -261,9 +261,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       : createFakeVaultApi(["openrouter_api_key"]),
   );
   const [householdAccentApi] = useState(() =>
-    onServer
-      ? createServerHouseholdAccentApi(bridge)
-      : createFakeHouseholdAccentApi(),
+    import.meta.env.DEV
+      ? createFakeHouseholdAccentApi()
+      : createServerHouseholdAccentApi(bridge),
   );
   const [vendorToolsApi] = useState(() =>
     onServer ? createServerVendorToolsApi(bridge) : createFakeVendorToolsApi(),
