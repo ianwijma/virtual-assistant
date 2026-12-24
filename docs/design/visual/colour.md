@@ -150,4 +150,14 @@ tokens.
   Reading: no. Nobody is signed in on a household tablet, so the
   recognised person's accent still shows there while the conversation
   lasts, also when the tablet has an accent of its own. (To confirm.)
+- What happens when an own accent is readable under text, but hard to
+  read as text itself? Words such as the chosen row of the side bar are
+  drawn in the accent. A ready pair has one colour for light and dark,
+  and each of the 12 pairs is below 4.5 to 1 as text on the page in light
+  or in dark (10 of them in dark), while the picker says "Checked: text
+  stays readable". Options: (a) draw such words in a lighter or darker
+  form of the accent that reads well, and keep the pairs; (b) show the
+  warning, which then comes with every ready pair; (c) give the ready
+  pairs a light and a dark colour each, and warn only for the rest.
+  (GitHub issue #745)
 

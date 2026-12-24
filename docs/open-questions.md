@@ -471,6 +471,16 @@ detail.
 
 ### The colours
 
+37. What happens when an own accent is readable under text, but hard to
+    read as text itself? Words such as the chosen row of the side bar are
+    drawn in the accent. A ready pair has one colour for light and dark,
+    and each of the 12 pairs is below 4.5 to 1 as text on the page in
+    light or in dark (10 of them in dark), while the picker says
+    "Checked: text stays readable". Options: (a) draw such words in a
+    lighter or darker form of the accent that reads well, and keep the
+    pairs; (b) show the warning, which then comes with every ready pair;
+    (c) give the ready pairs a light and a dark colour each, and warn
+    only for the rest. (GitHub issue #745) [colour]
 
 ### Typography
 
@@ -480,7 +490,7 @@ detail.
 
 ### Motion and sound
 
-37. How does a sheet close: which duration and which easing? The approved
+38. How does a sheet close: which duration and which easing? The approved
     sheet page says it shrinks back into what opened it, and with reduced
     motion only fades, but gives no duration or easing for closing. The
     motion page lists Slow (420 ms) for a sheet and says sheets end with
@@ -492,7 +502,7 @@ detail.
 
 ### Tokens and components
 
-38. Should a bar over text be more solid where glass cannot be blurred?
+39. Should a bar over text be more solid where glass cannot be blurred?
     Drawn: the usual flat glass, through which the settings under the bar
     show faintly. Note: the tab bar page says without blur the bar is
     "flat, almost solid glass", but its style sets a solid ground. Built
@@ -505,7 +515,7 @@ detail.
 
 ### The clients
 
-39. How does a person reach the settings of the voice page, which has no
+40. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
 
 ### The mockups
