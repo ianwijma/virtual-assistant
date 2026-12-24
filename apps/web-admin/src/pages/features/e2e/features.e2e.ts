@@ -661,6 +661,47 @@ test("the features pages show and save on a real server", async ({
       page.getByText("No mailbox yet. Heem reads no email."),
     ).toBeVisible();
     await shot(page, "email-empty");
+
+    // The model for background work: the Email page says how it stands, and it
+    // is set on AI providers. The test server reaches no network, so the model
+    // is named by hand.
+    const notSet = page.getByText("Not set. No email text goes to an AI.");
+    const sentTo = page.getByText(
+      "The text of new emails is sent to OpenRouter.",
+    );
+    const modelField = page.getByRole("button", { name: "Model", exact: true });
+    const saveModel = async () => {
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
+    };
+    await expect(notSet).toBeVisible();
+    await page.getByRole("button", { name: "Set a model" }).click();
+    await expect(notSet).toBeVisible();
+    await modelField.click();
+    const popup = page.getByRole("dialog", { name: "Choose a model" });
+    await popup.getByRole("button", { name: /OpenRouter/ }).click();
+    await popup.getByRole("button", { name: /^Use a model by name/ }).click();
+    await popup
+      .getByRole("textbox", { name: "Use a model by name" })
+      .fill("google/gemini-2.5-flash");
+    await popup.getByRole("button", { name: "Use", exact: true }).click();
+    await expect(sentTo).toBeVisible();
+    await saveModel();
+    await page.reload();
+    await openPage(page, "AI providers");
+    await expect(modelField).toContainText("google/gemini-2.5-flash");
+    await expect(sentTo).toBeVisible();
+    await openPage(page, "Email");
+    await expect(
+      page.getByText("OpenRouter · google/gemini-2.5-flash"),
+    ).toBeVisible();
+    await expect(sentTo).toBeVisible();
+    await page.getByRole("button", { name: "Change" }).click();
+    await page.getByRole("button", { name: "Use no model" }).click();
+    await saveModel();
+    await openPage(page, "Email");
+    await expect(notSet).toBeVisible();
+
     const mailboxRow = (address: string) =>
       page.getByRole("button", { name: new RegExp(address) });
     const fillMailbox = async (address: string) => {
