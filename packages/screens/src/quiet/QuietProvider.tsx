@@ -53,8 +53,13 @@ export function QuietProvider({
   bannerElsewhere?: boolean;
   children: ReactNode;
 }) {
-  const { reach, copyUpToDateAt, waitingChanges, markedChangeIds } =
-    useQuietState(bridge);
+  const {
+    reach,
+    copyUpToDateAt,
+    waitingChanges,
+    markedChangeIds,
+    serverWaiting,
+  } = useQuietState(bridge);
   const quiet = useMemo<Quiet>(() => {
     const marked = waitingChanges.filter((change) =>
       markedChangeIds.has(change.change_id),
@@ -67,7 +72,8 @@ export function QuietProvider({
       bannerShown: away && !bannerElsewhere,
       savedAt:
         copyUpToDateAt === undefined ? undefined : clockWords(copyUpToDateAt),
-      waitLineShown: sending || reach === "unknown",
+      waitLineShown:
+        !away && (sending || serverWaiting || reach === "unknown"),
       waitingCount: bannerElsewhere || counted === 0 ? undefined : counted,
       isWaiting: (recordKeyTest) =>
         marked.some(
@@ -83,6 +89,7 @@ export function QuietProvider({
     copyUpToDateAt,
     waitingChanges,
     markedChangeIds,
+    serverWaiting,
   ]);
   return (
     <QuietContext.Provider value={quiet}>{children}</QuietContext.Provider>

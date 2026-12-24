@@ -16,7 +16,12 @@ export type QuietState = {
   waitingChanges: readonly DeviceWaitingChange[];
   /** The changes that are marked "Waiting to send". */
   markedChangeIds: ReadonlySet<string>;
+  /** Something asked of the server is not answered yet. */
+  serverWaiting: boolean;
 };
+
+/** What the page's own core answers, without the server. */
+const localMessages = ["device_copy.", "clipboard.device_", "session."];
 
 /** What the device puts in the outbox by itself. */
 const ownEventKinds = new Set(["clipboard.copied", "timer.rang_on_device"]);
@@ -49,6 +54,62 @@ type QuietStore = {
 const stores = new WeakMap<Bridge, QuietStore>();
 
 /**
+ * Follows what waits for the server, by wrapping the bridge: every request the
+ * server answers, until its reply, and a typed line, until the assistant
+ * answers it. A lost connection ends every wait.
+ */
+function watchServerWaits(
+  bridge: Bridge,
+  changed: (serverWaiting: boolean) => void,
+) {
+  const waits = new Set<object>();
+  let typedEnd: (() => void) | undefined;
+  let typedId: number | undefined;
+  const begin = () => {
+    const wait = {};
+    waits.add(wait);
+    changed(true);
+    return () => {
+      waits.delete(wait);
+      changed(waits.size > 0);
+    };
+  };
+  const answered = () => {
+    typedEnd?.();
+    typedEnd = undefined;
+  };
+  const request = bridge.request.bind(bridge);
+  bridge.request = (type, body) => {
+    const reply = request(type, body);
+    if (localMessages.some((start) => type.startsWith(start))) return reply;
+    return reply.finally(begin());
+  };
+  const send = bridge.send.bind(bridge);
+  bridge.send = (type, body, options) => {
+    const id = send(type, body, options);
+    if (type === "voice.typed") {
+      answered();
+      typedId = id;
+      typedEnd = begin();
+    }
+    return id;
+  };
+  bridge.on("voice.text", (line) => {
+    if (line.from === "assistant") answered();
+  });
+  bridge.on("a2ui.card", answered);
+  bridge.on("voice.closed", answered);
+  bridge.on("error", (_, envelope) => {
+    if (envelope.re === typedId) answered();
+  });
+  bridge.on("session.connect_failed", () => {
+    typedEnd = undefined;
+    waits.clear();
+    changed(false);
+  });
+}
+
+/**
  * Listen for the whole run of the page. Call it where the bridge is opened, as
  * `watchSession`: the session's messages come before any screen has mounted.
  */
@@ -60,6 +121,7 @@ export function watchQuietState(bridge: Bridge): QuietStore {
       reach: "unknown",
       waitingChanges: [],
       markedChangeIds: new Set(),
+      serverWaiting: false,
     },
     listeners: new Set(),
   };
@@ -111,6 +173,11 @@ export function watchQuietState(bridge: Bridge): QuietStore {
   });
   bridge.on("signin.granted", () => reached("home"));
   bridge.on("session.connect_failed", () => reached("away"));
+  watchServerWaits(bridge, (serverWaiting) => {
+    if (store.state.serverWaiting !== serverWaiting) {
+      update({ serverWaiting });
+    }
+  });
   read();
   return store;
 }

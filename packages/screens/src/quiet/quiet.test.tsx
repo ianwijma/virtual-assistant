@@ -151,6 +151,28 @@ test("a change made during a read is read again after it", async () => {
   expect(screen.getByTestId("list").textContent).toBe("marked");
 });
 
+test("the wait line shows while the server has not answered", async () => {
+  let answer: () => void = () => {};
+  const core = fakeCore();
+  core.bridge.request = () =>
+    new Promise((resolve) => {
+      answer = () => resolve({ type: "email", id: 1, body: {} });
+    });
+  render(
+    <QuietProvider bridge={core.bridge}>
+      <Probe />
+    </QuietProvider>,
+  );
+  await core.start();
+  // The half second is the line's own.
+  await act(async () => {
+    void core.bridge.request("email.get", { email: "e1" } as never);
+  });
+  expect(await screen.findByRole("progressbar")).toBeTruthy();
+  await act(async () => answer());
+  expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
 test("Try again sends session.retry", async () => {
   const core = fakeCore();
   render(
