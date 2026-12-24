@@ -312,19 +312,11 @@ export type Refused = {
  */
 reason: RefusedReason, };
 
-export type AdminConfirmationRequestCode = { 
-/**
- * The email address.
- */
-email: string, };
+export type AdminConfirmationRequestCode = Record<string, never>;
 
 export type AdminConfirmationCodeRequested = Record<string, never>;
 
 export type AdminConfirmationCheckCode = { 
-/**
- * The email address the code was sent to.
- */
-email: string, 
 /**
  * The code.
  */
