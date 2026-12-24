@@ -302,6 +302,56 @@ async function phoneShot(
   await expect(page.getByText(visibleText).first()).toBeVisible();
 }
 
+/** A screenshot in a window as tall as a long page, then back. */
+async function tallShot(page: Page, name: string, width = 1280, height = 1250) {
+  if (!SHOTS) return;
+  await page.setViewportSize({ width, height });
+  await shot(page, name);
+  await page.setViewportSize({ width, height: 800 });
+}
+
+/** Pictures of the Email page: only when they are asked for. Ends on the open page of bills@. */
+async function emailShots(
+  page: Page,
+  fillMailbox: (address: string) => Promise<void>,
+  save: () => Promise<void>,
+) {
+  const open = (address: string) =>
+    page.getByRole("button", { name: new RegExp(address) }).click();
+  await tallShot(page, "email-household-mailbox");
+  await fillMailbox("family@home.example");
+  await save();
+  await fillMailbox("alex@home.example");
+  await page.getByRole("combobox", { name: "Belongs to" }).click();
+  await page.getByRole("option").nth(1).click();
+  await save();
+  await page.reload();
+  await expect(page.getByText("Differs per mailbox")).toBeVisible();
+  await shot(page, "email-overview");
+
+  await open("alex@home.example");
+  await page.getByRole("radio", { name: "With summary" }).click();
+  await expect(page.getByText(/No model for background work/)).toBeVisible();
+  await tallShot(page, "email-mailbox");
+  await page.getByRole("button", { name: "Discard" }).click();
+  await page.getByLabel("Email address").fill("alex@new.example");
+  await expect(page.getByText("Type the app password again.")).toBeVisible();
+  await tallShot(page, "email-changed-address", 1280, 1300);
+  await page.getByRole("button", { name: "Discard" }).click();
+
+  // On a phone the list and a mailbox are two levels.
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByText("Differs per mailbox")).toBeVisible();
+  await tallShot(page, "email-list-375", 375, 1000);
+  await open("alex@home.example");
+  await page.getByRole("radio", { name: "With summary" }).click();
+  await tallShot(page, "email-mailbox-375", 375, 1600);
+  await page.getByRole("button", { name: "Discard" }).click();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open("bills@home.example");
+}
+
 const openPage = (page: Page, name: string) =>
   page
     .getByRole("button", { name: new RegExp(`^${name}`) })
@@ -602,6 +652,59 @@ test("the features pages show and save on a real server", async ({
     await page.reload();
     await expect(history).toContainText("One month");
     await expect(warning).toHaveCount(0);
+
+    // Email: a household mailbox is added, its kept time is changed with the
+    // save bar, and it is removed at once. Its mail server does not exist: the
+    // server cannot watch it, and the page does not need that.
+    await openPage(page, "Email");
+    await expect(
+      page.getByText("No mailbox yet. Heem reads no email."),
+    ).toBeVisible();
+    await shot(page, "email-empty");
+    const mailboxRow = (address: string) =>
+      page.getByRole("button", { name: new RegExp(address) });
+    const fillMailbox = async (address: string) => {
+      await page.getByRole("button", { name: "Add a mailbox" }).click();
+      await page.getByLabel("Email address").fill(address);
+      await page.getByLabel("Login name").fill(address);
+      await page.getByLabel("App password", { exact: true }).fill("abcd efgh");
+      await page.getByLabel("Server").first().fill("imap.home.example");
+      await page.getByLabel("Server").last().fill("smtp.home.example");
+    };
+    const keptFor = page.getByRole("combobox", { name: "Keep emails for" });
+    await fillMailbox("bills@home.example");
+    await tallShot(page, "email-adding");
+    await save();
+    await expect(
+      page.getByRole("heading", { name: "bills@home.example" }),
+    ).toBeVisible();
+    await expect(page.getByLabel("App password", { exact: true })).toHaveValue(
+      "",
+    );
+    await expect(keptFor).toContainText("1 week");
+    await keptFor.click();
+    await page.getByRole("option", { name: "3 months" }).click();
+    await save();
+    await page.reload();
+    await expect(mailboxRow("bills@home.example")).toContainText(
+      "Kept 3 months",
+    );
+    await mailboxRow("bills@home.example").click();
+    await expect(keptFor).toContainText("3 months");
+    if (SHOTS) await emailShots(page, fillMailbox, save);
+
+    const removeMailbox = page.getByRole("button", {
+      name: /^Remove this mailbox/,
+    });
+    await removeMailbox.click();
+    await page.getByLabel(/to confirm/).fill("Remove");
+    await removeMailbox.click();
+    await expect(mailboxRow("bills@home.example")).toHaveCount(0);
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: "Add a mailbox" }),
+    ).toBeVisible();
+    await expect(mailboxRow("bills@home.example")).toHaveCount(0);
   } finally {
     await server.stop();
   }
