@@ -523,8 +523,17 @@ export function WallpapersPage(props: PageProps<FeaturesInterface>) {
   // change the draft under it, and the old draft would stay, so a save starts
   // only when they are done.
   const removals = useRef<Promise<unknown>>(Promise.resolve());
-  const save = () => removals.current.then(state.save);
-  const saveToLeave = () => removals.current.then(state.saveToLeave);
+  // A removal that fails stops the saves that waited for it: a save would take
+  // its reason away, and a page that saves to leave would leave.
+  const failedRemovals = useRef(0);
+  const afterRemovals = (run: () => Promise<boolean>) => {
+    const failed = failedRemovals.current;
+    return removals.current.then(() =>
+      failed === failedRemovals.current ? run() : false,
+    );
+  };
+  const save = () => afterRemovals(state.save);
+  const saveToLeave = () => afterRemovals(state.saveToLeave);
   return (
     <FeaturePage
       path={["Wallpapers"]}
@@ -547,15 +556,16 @@ export function WallpapersPage(props: PageProps<FeaturesInterface>) {
             onRemoveGallery={(galleryKey) => {
               // Acts at once: the save bar does not count it.
               clearProblem();
-              const removal = features
-                .removeWallpaperGallery(galleryKey)
-                .then(
-                  () =>
-                    applyToBoth((value, saved) =>
-                      withoutGallery(value, saved, galleryKey),
-                    ),
-                  showProblem,
-                );
+              const removal = features.removeWallpaperGallery(galleryKey).then(
+                () =>
+                  applyToBoth((value, saved) =>
+                    withoutGallery(value, saved, galleryKey),
+                  ),
+                (error) => {
+                  failedRemovals.current += 1;
+                  showProblem(error);
+                },
+              );
               removals.current = Promise.all([removals.current, removal]);
             }}
           />

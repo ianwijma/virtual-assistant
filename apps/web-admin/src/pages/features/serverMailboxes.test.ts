@@ -197,6 +197,21 @@ it("a new mailbox is added with its password, and says what is missing", async (
   ]);
 });
 
+it("a mailbox that is already watched is not added again", async () => {
+  const server = mailServer([stored("bills")]);
+  const [bills] = (await server.features.loadMailboxes()).mailboxes;
+  // As the draft stays when the answer to its first save was lost.
+  const draft: MailboxDraft = {
+    ...(bills as Mailbox),
+    mailboxKey: undefined,
+    newAppPassword: "abcd",
+  };
+  await expect(server.features.saveMailbox(draft)).rejects.toThrow(
+    "This mailbox is already watched. Reload to see it.",
+  );
+  expect(server.sets).toEqual([]);
+});
+
 it("all household mailboxes: one save each, and a failure midway says what is left", async () => {
   const mailboxes = [
     stored("family"),

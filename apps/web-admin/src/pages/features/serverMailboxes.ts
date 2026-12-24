@@ -188,8 +188,14 @@ export function createMailboxes(bridge: Bridge) {
       const draft = trimmed(typed, saved);
       check(draft, saved);
       const before = await send("email.mailboxes.list", {});
-      const appPassword = draft.newAppPassword || null;
+      const appPassword = draft.newAppPassword.trim()
+        ? draft.newAppPassword
+        : null;
       if (!saved) {
+        // The answer to an earlier save can be lost after the server stored it.
+        if (before.some((one) => !isAnotherMailbox(one, draft))) {
+          throw new Error("This mailbox is already watched. Reload to see it.");
+        }
         const mailboxes = await send(
           "email.mailbox.set",
           settingOf(draft, draft.keptForDays, appPassword),
