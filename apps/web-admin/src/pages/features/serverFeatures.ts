@@ -1,5 +1,6 @@
 import type {
   Bridge,
+  ClipboardRetention,
   CopyRemoval,
   DatabaseCopies,
   DevicesListed,
@@ -12,7 +13,6 @@ import type {
   HouseholdTimers as ServerTimers,
   SettingsValues,
   SettingsWritten,
-  UpdateRefused,
   WallpaperGallerySaved,
   WallpaperPictureAdded,
   Weekday,
@@ -21,8 +21,10 @@ import { CONNECTION_LOST, unlessLost } from "../../models/modelStates";
 import { listPeopleOnServer } from "../../setup/firstRun";
 import { refusalLine } from "../member/memberCalls";
 import { keptCredential } from "../people/api";
+import { ask } from "./ask";
 import {
   type BackupCopies,
+  type ClipboardHistory,
   type FeaturesInterface,
   type FeedbackReport,
   type FeedbackReports,
@@ -37,30 +39,16 @@ import {
   type WallpaperGalleries,
   type WallpaperGallery,
 } from "./features";
+import { createMailboxes } from "./serverMailboxes";
 import { PartialSaveError } from "./useDraft";
+import {
+  hasOtherPictures,
+  isReordered,
+  withPicturesNow,
+} from "./wallpaperEdits";
 
 // The real-server features interface for routing, feedback, wallpapers, backups,
-// timers and lists. Email and clipboard load empty and cannot be saved.
-
-/** The answer's body, or a rejection with one line when it is another reply. */
-async function ask(
-  bridge: Bridge,
-  type: Parameters<Bridge["request"]>[0],
-  body: Parameters<Bridge["request"]>[1],
-  expected: string,
-): Promise<unknown> {
-  const answer: Envelope = await bridge.request(type, body);
-  if (answer.type !== expected) {
-    if (answer.type === "update.refused") {
-      const { reason } = answer.body as UpdateRefused;
-      throw new Error(`The server refused this: ${reason}.`);
-    }
-    throw new Error(
-      refusalLine(answer) ?? "The server did not answer as expected.",
-    );
-  }
-  return answer.body;
-}
+// timers, lists and the clipboard. Email is in `serverMailboxes.ts`.
 
 // Routing.
 
@@ -744,6 +732,42 @@ async function remove(
   );
 }
 
+const changedLine = (name: string) =>
+  `Someone else changed the gallery ${name}. This is how it is now.`;
+const removedLine = (name: string) =>
+  `Someone else removed the gallery ${name}.`;
+
+/** The server has other pictures in the gallery than the new order names. */
+class GalleryChangedError extends Error {
+  readonly galleryKey: string;
+  constructor(galleryKey: string) {
+    super("The gallery changed in the meantime.");
+    this.galleryKey = galleryKey;
+  }
+}
+
+/** Puts all the pictures of a gallery in this order. */
+async function reorder(
+  bridge: Bridge,
+  galleryKey: string,
+  pictureKeys: string[],
+): Promise<void> {
+  const answer: Envelope = await bridge.request("wallpapers.pictures_reorder", {
+    gallery_id: galleryKey,
+    picture_ids: pictureKeys,
+  });
+  if (answer.type === "wallpapers.pictures_reordered") return;
+  if (
+    answer.type === "admin.refused" &&
+    (answer.body as { reason: string }).reason === "gallery_changed"
+  ) {
+    throw new GalleryChangedError(galleryKey);
+  }
+  throw new Error(
+    refusalLine(answer) ?? "The server did not answer as expected.",
+  );
+}
+
 /**
  * How long an upload may stand still before it counts as failed. There is no
  * limit on the whole of it: a large photo over a slow line is fine.
@@ -888,6 +912,46 @@ function createWallpapers(bridge: Bridge) {
       stored.galleries.find((one) => one.galleryKey === key);
     const steps: SaveStep[] = [];
 
+    // A new order holds for the pictures the person saw. With others there now
+    // nothing of the save is sent.
+    const reordered = next.galleries.filter((gallery) =>
+      isReordered(
+        storedGallery(gallery.galleryKey)?.pictures ?? [],
+        gallery.pictures,
+      ),
+    );
+    let conflict: { saved: WallpaperGalleries; draft: WallpaperGalleries } = {
+      saved: stored,
+      draft: next,
+    };
+    const lines: string[] = [];
+    for (const { galleryKey, name, pictures } of reordered) {
+      const now = fresh.galleries.find((one) => one.galleryKey === galleryKey);
+      // One that is gone and that this page removes too is nobody else's
+      // change: an earlier save may have removed it and lost the answer.
+      const known = (storedGallery(galleryKey)?.pictures ?? []).filter(
+        ({ pictureKey }) =>
+          [pictures, now?.pictures ?? []].some((held) =>
+            held.some((one) => one.pictureKey === pictureKey),
+          ),
+      );
+      if (now && !hasOtherPictures(known, now.pictures)) continue;
+      conflict = withPicturesNow(
+        conflict.saved,
+        conflict.draft,
+        fresh,
+        galleryKey,
+      );
+      lines.push(now ? changedLine(name) : removedLine(name));
+    }
+    if (lines.length > 0) {
+      throw new PartialSaveError(
+        `Nothing was saved. ${lines.join(" ")}`,
+        conflict.saved,
+        conflict.draft,
+      );
+    }
+
     for (const gallery of next.galleries) {
       const was = base.galleries.find(
         (one) => one.galleryKey === gallery.galleryKey,
@@ -1013,7 +1077,7 @@ function createWallpapers(bridge: Bridge) {
       });
     }
 
-    // The uploads last: they are what most likely fails.
+    // The uploads after the rest: they are what most likely fails.
     for (const gallery of next.galleries) {
       for (const picture of gallery.pictures) {
         const { file, pictureKey } = picture;
@@ -1041,6 +1105,23 @@ function createWallpapers(bridge: Bridge) {
       }
     }
 
+    // The orders at the very end: they name every picture the gallery then has,
+    // and a new one has its key only after its upload.
+    for (const gallery of reordered) {
+      steps.push({
+        what: `the order of the pictures in ${gallery.name}`,
+        run: async () => {
+          await reorder(
+            bridge,
+            gallery.galleryKey,
+            gallery.pictures.map((one) => one.pictureKey),
+          );
+          const record = storedGallery(gallery.galleryKey);
+          if (record) record.pictures = [...gallery.pictures];
+        },
+      });
+    }
+
     let done = 0;
     try {
       for (const step of steps) {
@@ -1048,6 +1129,29 @@ function createWallpapers(bridge: Bridge) {
         done += 1;
       }
     } catch (error) {
+      if (error instanceof GalleryChangedError) {
+        // Somebody was in between the look at the start and now.
+        const { galleryKey } = error;
+        const now = await read().catch(() => undefined);
+        const { saved, draft: left } = now
+          ? withPicturesNow(stored, next, now, galleryKey)
+          : { saved: stored, draft: next };
+        const { name = "" } =
+          next.galleries.find((one) => one.galleryKey === galleryKey) ?? {};
+        const words =
+          done === 0
+            ? "Nothing was saved."
+            : `Saved: ${stepWords(steps.slice(0, done))}. Not saved: ${stepWords(steps.slice(done))}.`;
+        // Without a second look it is only known that it changed.
+        let why = `Someone else changed the gallery ${name}.`;
+        if (now) {
+          const isThere = now.galleries.some(
+            (one) => one.galleryKey === galleryKey,
+          );
+          why = isThere ? changedLine(name) : removedLine(name);
+        }
+        throw new PartialSaveError(`${words} ${why}`, saved, left);
+      }
       if (done === 0) throw error;
       const why = error instanceof Error ? error.message : String(error);
       throw new PartialSaveError(
@@ -1156,6 +1260,33 @@ function createBackups(bridge: Bridge) {
   };
 }
 
+// Clipboard.
+
+function createClipboard(bridge: Bridge) {
+  async function send(
+    type: "clipboard.retention_read" | "clipboard.retention_write",
+    body: Parameters<Bridge["request"]>[1],
+  ): Promise<ClipboardHistory> {
+    const retention = (await ask(
+      bridge,
+      type,
+      body,
+      "clipboard.retention",
+    )) as ClipboardRetention;
+    return {
+      historyLimit: retention.history_limit,
+      keptItemCount: Number(retention.kept_item_count),
+      keptTextBytes: Number(retention.kept_text_bytes),
+    };
+  }
+
+  return {
+    loadClipboard: () => send("clipboard.retention_read", {}),
+    saveClipboard: ({ historyLimit }: ClipboardHistory) =>
+      send("clipboard.retention_write", { history_limit: historyLimit }),
+  };
+}
+
 const NO_WRITE = "The server has no message to change this yet.";
 
 /** A lost change: the server may have stored it before the connection went. */
@@ -1182,8 +1313,8 @@ function changing<Args extends unknown[], T>(
 
 /**
  * The features of the real server: routing, feedback, wallpapers, backups,
- * timers and lists. The other pages load empty and cannot be saved. Timers and
- * lists are read-only: the server has no admin write message for them.
+ * timers, lists, email and the clipboard. Timers and lists are read-only: the
+ * server has no admin write message for them.
  */
 export function createServerFeaturesInterface(
   connection: Bridge,
@@ -1199,6 +1330,8 @@ export function createServerFeaturesInterface(
   const feedback = createFeedback(bridge);
   const wallpapers = createWallpapers(bridge);
   const backups = createBackups(bridge);
+  const mailboxes = createMailboxes(bridge);
+  const clipboard = createClipboard(bridge);
   return {
     canEdit: { timers: false, lists: false },
     ...routing,
@@ -1212,28 +1345,16 @@ export function createServerFeaturesInterface(
     saveBackups: changing(backups.saveBackups),
     removeBackupCopy: changing(backups.removeBackupCopy),
     ...household,
+    ...mailboxes,
+    saveMailbox: changing(mailboxes.saveMailbox),
+    saveHouseholdKeptDays: changing(mailboxes.saveHouseholdKeptDays),
+    removeMailbox: changing(mailboxes.removeMailbox),
+    ...clipboard,
+    saveClipboard: changing(clipboard.saveClipboard),
     async saveTimers() {
       throw new Error(NO_WRITE);
     },
     async saveLists() {
-      throw new Error(NO_WRITE);
-    },
-    // Email and clipboard are not wired yet: they load empty and cannot be
-    // saved.
-    async loadEmail() {
-      return { accountAddress: "", keepNewEmailsDays: 0 };
-    },
-    async saveEmail() {
-      throw new Error(NO_WRITE);
-    },
-    async loadClipboard() {
-      return {
-        historyLimit: "forever",
-        syncPasswordManagerCopies: false,
-        sizeLimitMegabytes: 0,
-      };
-    },
-    async saveClipboard() {
       throw new Error(NO_WRITE);
     },
   };

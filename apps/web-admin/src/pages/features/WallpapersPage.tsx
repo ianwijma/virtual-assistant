@@ -29,6 +29,7 @@ import {
 } from "./features";
 import { useDraft } from "./useDraft";
 import { usePictureUrls } from "./usePictureUrls";
+import { inOrder, withoutGallery } from "./wallpaperEdits";
 
 /** From 1 minute to 1 day. */
 const INTERVAL_OPTIONS = [
@@ -52,49 +53,6 @@ function newGallery(): WallpaperGallery {
     allHouseholdDevices: false,
     changeEveryMinutes: 5,
     membersMayAdd: false,
-  };
-}
-
-/**
- * `value` without a gallery that was removed at once. A device, or all
- * household devices, that was moved to it here and is not saved yet goes back
- * to the gallery `saved` has it in: the person did not take it from there.
- */
-export function withoutGallery(
-  value: WallpaperGalleries,
-  saved: WallpaperGalleries,
-  galleryKey: string,
-): WallpaperGalleries {
-  const removed = value.galleries.find((one) => one.galleryKey === galleryKey);
-  const galleries = value.galleries.filter(
-    (one) => one.galleryKey !== galleryKey,
-  );
-  if (!removed) return { ...value, galleries };
-  return {
-    ...value,
-    galleries: galleries.map((gallery) => {
-      const was = saved.galleries.find(
-        (one) => one.galleryKey === gallery.galleryKey,
-      );
-      if (!was) return gallery;
-      const allHouseholdDevices =
-        gallery.allHouseholdDevices ||
-        (removed.allHouseholdDevices && was.allHouseholdDevices);
-      const back = was.deviceKeys.filter((key) =>
-        removed.deviceKeys.includes(key),
-      );
-      if (back.length === 0) return { ...gallery, allHouseholdDevices };
-      const wanted = new Set([...gallery.deviceKeys, ...back]);
-      // In the saved order when that is all of them, so it counts as no change.
-      const asSaved = was.deviceKeys.filter((key) => wanted.has(key));
-      const deviceKeys =
-        asSaved.length === wanted.size
-          ? asSaved
-          : value.householdDevices
-              .map((device) => device.deviceKey)
-              .filter((key) => wanted.has(key));
-      return { ...gallery, deviceKeys, allHouseholdDevices };
-    }),
   };
 }
 
@@ -193,6 +151,17 @@ function GalleryEditor(props: {
     setNote(undefined);
   };
 
+  const reorder = (keys: string[]) =>
+    onChange({ ...gallery, pictures: inOrder(gallery.pictures, keys) });
+  const moveFirst = (pictureKey: string) =>
+    onChange({
+      ...gallery,
+      pictures: [
+        ...gallery.pictures.filter((one) => one.pictureKey === pictureKey),
+        ...gallery.pictures.filter((one) => one.pictureKey !== pictureKey),
+      ],
+    });
+
   /**
    * The tile of a new picture while a save runs, and of one that failed after
    * it. Nothing for the others: they show as ordinary pictures.
@@ -217,18 +186,17 @@ function GalleryEditor(props: {
     <>
       <SettingsGroup
         heading="Pictures"
-        sentence="JPEG, PNG or WebP photos of up to 20 MB each."
+        sentence="Devices show them in this order. JPEG, PNG or WebP photos of up to 20 MB each."
       >
         <ImageGallery
-          pictures={gallery.pictures.flatMap((picture, at) =>
-            uploadOf(picture)
-              ? []
-              : {
-                  key: picture.pictureKey,
-                  src: urlOf(picture),
-                  name: `Picture ${at + 1}`,
-                },
-          )}
+          // Numbered as the spoken places count them: without the uploads.
+          pictures={gallery.pictures
+            .filter((picture) => !uploadOf(picture))
+            .map((picture, at) => ({
+              key: picture.pictureKey,
+              src: urlOf(picture),
+              name: `Picture ${at + 1}`,
+            }))}
           uploads={gallery.pictures.flatMap((picture) => {
             const upload = uploadOf(picture);
             return upload
@@ -238,6 +206,9 @@ function GalleryEditor(props: {
           onUploadRetry={onTryAgain}
           onFilesAdd={addFiles}
           onPictureRemove={removePicture}
+          onPictureMoveFirst={moveFirst}
+          // A tile is no form control: the disabled fieldset does not stop it.
+          onPicturesReorder={saving ? undefined : reorder}
           menu={menu}
           onMenuChange={setMenu}
           note={removed && !stillGone ? undefined : note?.line}
@@ -523,8 +494,17 @@ export function WallpapersPage(props: PageProps<FeaturesInterface>) {
   // change the draft under it, and the old draft would stay, so a save starts
   // only when they are done.
   const removals = useRef<Promise<unknown>>(Promise.resolve());
-  const save = () => removals.current.then(state.save);
-  const saveToLeave = () => removals.current.then(state.saveToLeave);
+  // A removal that fails stops the saves that waited for it: a save would take
+  // its reason away, and a page that saves to leave would leave.
+  const failedRemovals = useRef(0);
+  const afterRemovals = (run: () => Promise<boolean>) => {
+    const failed = failedRemovals.current;
+    return removals.current.then(() =>
+      failed === failedRemovals.current ? run() : false,
+    );
+  };
+  const save = () => afterRemovals(state.save);
+  const saveToLeave = () => afterRemovals(state.saveToLeave);
   return (
     <FeaturePage
       path={["Wallpapers"]}
@@ -547,15 +527,16 @@ export function WallpapersPage(props: PageProps<FeaturesInterface>) {
             onRemoveGallery={(galleryKey) => {
               // Acts at once: the save bar does not count it.
               clearProblem();
-              const removal = features
-                .removeWallpaperGallery(galleryKey)
-                .then(
-                  () =>
-                    applyToBoth((value, saved) =>
-                      withoutGallery(value, saved, galleryKey),
-                    ),
-                  showProblem,
-                );
+              const removal = features.removeWallpaperGallery(galleryKey).then(
+                () =>
+                  applyToBoth((value, saved) =>
+                    withoutGallery(value, saved, galleryKey),
+                  ),
+                (error) => {
+                  failedRemovals.current += 1;
+                  showProblem(error);
+                },
+              );
               removals.current = Promise.all([removals.current, removal]);
             }}
           />

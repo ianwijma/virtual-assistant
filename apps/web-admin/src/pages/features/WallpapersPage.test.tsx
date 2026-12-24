@@ -16,7 +16,8 @@ import type { DraftActions } from "./FeaturePage";
 import { createFakeFeaturesInterface, type WallpaperGallery } from "./features";
 import { countChanges } from "./useDraft";
 import { usePictureUrls } from "./usePictureUrls";
-import { WallpapersPage, withoutGallery } from "./WallpapersPage";
+import { WallpapersPage } from "./WallpapersPage";
+import { inOrder, withoutGallery } from "./wallpaperEdits";
 
 // jsdom has no matchMedia and no ResizeObserver; the rows and the menu ask.
 beforeAll(() => {
@@ -171,6 +172,74 @@ it("a picture that could not be read is tried again, a few times only", async ()
   vi.useRealTimers();
 });
 
+it("Space and the arrows move a picture, Escape puts it back, and it is one change", async () => {
+  const fake = createFakeFeaturesInterface();
+  const saveWallpapers = vi.fn(fake.saveWallpapers);
+  render(
+    <HeemIconProvider>
+      <WallpapersPage features={{ ...fake, saveWallpapers }} />
+    </HeemIconProvider>,
+  );
+  const user = userEvent.setup();
+  const [first] = await screen.findAllByRole("group", { name: /^Picture \d$/ });
+  if (!first) throw new Error("no picture");
+  const before = (await fake.loadWallpapers()).galleries[0]?.pictures.map(
+    (one) => one.pictureKey,
+  );
+  const count = before?.length ?? 0;
+
+  first.focus();
+  await user.keyboard(" ");
+  expect(screen.getByText(/^Picture 1 picked up/)).toBeTruthy();
+  await user.keyboard("{ArrowRight}");
+  expect(screen.getByText(`Place 2 of ${count}.`)).toBeTruthy();
+  await user.keyboard("{Escape}");
+  expect(screen.getByText(/^Cancelled\./)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+
+  await user.keyboard(" {ArrowRight} ");
+  expect(screen.getByText("1 change")).toBeTruthy();
+  // The focus stays on the picture that moved.
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Picture 2");
+  await user.click(screen.getByRole("button", { name: "Discard" }));
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+
+  first.focus();
+  await user.keyboard(" {ArrowRight} ");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  const [sent] = saveWallpapers.mock.calls[0] ?? [];
+  expect(sent?.galleries[0]?.pictures.map((one) => one.pictureKey)).toEqual([
+    before?.[1],
+    before?.[0],
+    ...(before?.slice(2) ?? []),
+  ]);
+});
+
+it("a drag whose mouse button came up unseen is cancelled", async () => {
+  render(
+    <HeemIconProvider>
+      <WallpapersPage features={createFakeFeaturesInterface()} />
+    </HeemIconProvider>,
+  );
+  const [first] = await screen.findAllByRole("group", { name: /^Picture \d$/ });
+  if (!first) throw new Error("no picture");
+  const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true };
+
+  fireEvent.pointerDown(first, { ...mouse, button: 0 });
+  fireEvent.pointerMove(window, { ...mouse, buttons: 1, clientX: 20 });
+  fireEvent.pointerMove(window, { ...mouse, buttons: 0, clientX: 30 });
+  expect(screen.getByText(/^Cancelled\./)).toBeTruthy();
+});
+
+it("a new order leaves a picture that is not shown where it is", () => {
+  const pictures = ["1", "failed", "2", "3"].map((pictureKey) => ({
+    pictureKey,
+  }));
+  expect(
+    inOrder(pictures, ["3", "1", "2"]).map((one) => one.pictureKey),
+  ).toEqual(["3", "failed", "1", "2"]);
+});
+
 it("saving to leave waits for a gallery's removal that is on its way", async () => {
   const fake = createFakeFeaturesInterface();
   let finish: () => void = () => {};
@@ -214,6 +283,46 @@ it("saving to leave waits for a gallery's removal that is on its way", async () 
   await act(async () => expect(await left).toBe(true));
   const [stored] = saveWallpapers.mock.calls[0] ?? [];
   expect(stored?.galleries.map((one) => one.name)).toEqual(["Calm colours"]);
+});
+
+it("saving to leave stops, with the reason, when the removal it waits for fails", async () => {
+  const fake = createFakeFeaturesInterface();
+  let fail: (error: Error) => void = () => {};
+  const removing = new Promise<never>((_resolve, reject) => {
+    fail = reject;
+  });
+  const saveWallpapers = vi.fn(fake.saveWallpapers);
+  let leaving: DraftActions | undefined;
+  render(
+    <HeemIconProvider>
+      <WallpapersPage
+        features={{
+          ...fake,
+          saveWallpapers,
+          removeWallpaperGallery: () => removing,
+        }}
+        onUnsavedChanges={(_count, actions) => {
+          leaving = actions;
+        }}
+      />
+    </HeemIconProvider>,
+  );
+  const user = userEvent.setup();
+  const press = async (name: RegExp) =>
+    user.click(await screen.findByRole("button", { name }));
+  await press(/^Remove gallery/);
+  await user.type(screen.getByLabelText(/to confirm/), "Remove");
+  await press(/^Remove gallery/);
+  await press(/^Calm colours/);
+  await user.click(
+    screen.getByRole("switch", { name: "Members may add pictures" }),
+  );
+
+  const left = leaving?.saveToLeave();
+  fail(new Error("The gallery was not removed."));
+  await act(async () => expect(await left).toBe(false));
+  expect(saveWallpapers).not.toHaveBeenCalled();
+  expect(screen.getByText("The gallery was not removed.")).toBeTruthy();
 });
 
 it("no picture is removed while a save runs", async () => {
