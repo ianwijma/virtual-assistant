@@ -233,50 +233,18 @@ the owner.
 
 ### Signed packages
 
-21. Where does the private release key live, and who signs?
-    Suggested answer: in a GitHub environment secret that only runs from
-    `develop` can read, with an offline copy at the owner. Every
-    candidate is then signed by the release workflow. The owner makes the
-    key and the secret himself.
-    (from the Signed packages run) [repository]
-22. How does the server get the public release key and the address to
-    look for releases?
-    Suggested answer: both are built into release builds, and the two
-    environment variables can still replace them.
+21. What does an unsigned first release (decision 2163) mean for updates
+    from the admin panel?
+    Reading: the server keeps accepting only signed updates, so it does
+    not look for updates in the first release. An admin replaces the
+    program by hand until a release is signed.
     (from the Signed packages run) [server]
-23. Which key signs the APK? Decision 1322 keeps the public test key
-    until a store release; the package says every package is signed with
-    the release key.
-    Suggested answer: the test key for the candidates before it, and a
-    secret Android key from the final candidate on. Everyone reinstalls
-    the app once.
+22. Which key signs the APK of the first release? The owner said "For
+    now, Android apps are unsigned." Android does not install an APK
+    without any signature.
+    Reading: there is no secret key for now. The APK keeps the public
+    test key, as decision 1322 says.
     (from the Signed packages run) [mobile]
-24. Where is the container image published? The design names only the
-    releases page.
-    Suggested answer: on GitHub's container registry (`ghcr.io`).
-    (from the Signed packages run) [repository]
-25. Does a server in a container tell the admins about a new version? It
-    cannot install one, so Accept in the notice would fail.
-    Suggested answer: no, the check is off in the image for the first
-    release.
-    (from the Signed packages run) [server]
-26. Where is the server unpacked, and as which user does it run?
-    Suggested answer: in `/opt/heem`, as a fixed user `heem`, with its
-    data in `/var/lib/heem`.
-    (from the Signed packages run) [repository]
-27. Is the desktop app also built for ARM64?
-    Suggested answer: no, only for x86-64 in the first release.
-    (from the Signed packages run) [repository]
-28. The AppImage carries system libraries (WebKitGTK, GStreamer) that
-    the licence list does not name. How are their notices given?
-    Suggested answer: a notices file inside the AppImage, made from the
-    packages used in the build, with links to their sources.
-    (from the Signed packages run) [licensing]
-29. Is a server that runs a stable release offered release candidates?
-    Today it is offered the newest of both.
-    Suggested answer: no, only a server that runs a candidate is offered
-    candidates.
-    (from the Signed packages run) [server]
 
 ## 1. Now
 
@@ -421,6 +389,9 @@ the owner.
 27. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
+40. After the first release: where does the private release key live, and
+    who signs? Feedback (25 December 2026): "For the first release it's
+    okay to not sign it." [repository]
 
 ## 4. Proposals to review
 

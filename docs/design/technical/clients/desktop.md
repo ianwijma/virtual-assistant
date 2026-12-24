@@ -430,10 +430,14 @@ screen that holds the pointer. On Wayland each is different:
   row keeps the suggested key as its identity and stores the system's
   key beside it (`push_to_talk_shortcuts.system_key_description`).
 - **The app writes its own desktop file.** The GlobalShortcuts portal on
-  GNOME only accepts an app that it finds by its desktop file. Until
-  packaging installs it, the app writes
+  GNOME only accepts an app that it finds by its desktop file. The `.deb`
+  installs one. Without it, as with the AppImage, the app writes
   `~/.local/share/applications/app.heem.client.desktop` at start-up when
-  it is missing.
+  it is missing. From an AppImage, that file names the AppImage itself.
+- **A left-over desktop file of the app is put right.** When the file in
+  the person's folder is exactly as the app wrote it and its program is
+  gone, the app removes it if the `.deb` installed one, and writes it
+  again if not. A file that a person changed stays.
 
 ## Requirements
 

@@ -2245,14 +2245,14 @@ A building thread.
 
 - The server for x86-64 and ARM64 with a systemd unit, and its container image.
 - The desktop app as an AppImage and a `.deb`; the Android app as an APK.
-- The release key, and every package signed with it.
+- No release key and no signatures in the first release (decision 2163).
 - The final candidate is built only when every row of the first release table works. Your run on real hardware is recorded against that commit.
 
 Owns: The release job in `.github/workflows`, `packaging/`.
 
 Needs: Every building package of milestones 1 to 3.
 
-Done when: Each package installs from GitHub's releases page, signed with the release key, and the final candidate's commit is named; and no fake, mock or fixture is constructed by a shipped program outside tests, stories and the demo, checked against every row of [the fake inventory](#the-fake-inventory) in the final candidate.
+Done when: Each package installs from GitHub's releases page, the container image from GitHub's registry, and the final candidate's commit is named; and no fake, mock or fixture is constructed by a shipped program outside tests, stories and the demo, checked against every row of [the fake inventory](#the-fake-inventory) in the final candidate.
 
 Design: [implementation-plan](implementation-plan.md), [first release](design/technical/README.md#first-release), [repository](design/technical/repository.md#packaging).
 

@@ -212,6 +212,13 @@ not shipped in the release.
   file is seen early.
 - The release ships a plain-text `THIRD-PARTY.txt` next to the server,
   made from the same generator output.
+- The AppImage of the desktop app carries system libraries, such as
+  WebKitGTK, that the generator does not list. A notices file inside the
+  AppImage names them. It is made during the build from the packages
+  used, with links to their sources.
+- The AppImage carries FFmpeg, so that video and AAC sound play. Some of
+  its codecs are covered by patents. The `.deb` does not carry it: it uses
+  the system's own.
 
 ## Open questions
 
@@ -228,7 +235,3 @@ not shipped in the release.
   plain ElevenLabs website without the mark; the mark shows as soon as
   the address is a referral address. With the plain address the two pull
   requests may be merged.
-- The AppImage carries system libraries (WebKitGTK, GStreamer) that the
-  licence list does not name. How are their notices given?
-  Suggested answer: a notices file inside the AppImage, made from the
-  packages used in the build, with links to their sources.
