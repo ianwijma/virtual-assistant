@@ -81,8 +81,11 @@ async fn a_bug_report_from_a_device_reaches_every_admin_with_both_sets_of_log_li
     assert!(!filed.report_key.is_empty());
     assert_eq!(filed.device_report_key, report.device_report_key);
 
+    // The notification of this report, as each admin got it.
+    let mut first_report_ids = Vec::new();
     for admin in [&mut first_admin, &mut second_admin] {
         let (delivered, _) = admin.expect::<NotificationDelivered>().await;
+        first_report_ids.push(delivered.notification.notification_id.clone());
         assert!(
             delivered
                 .notification
@@ -129,16 +132,38 @@ async fn a_bug_report_from_a_device_reaches_every_admin_with_both_sets_of_log_li
     // A resend is the same report; the same key from another device is not.
     let again: FeedbackFiled = filing_device.ask(&report).await;
     assert_eq!(again.report_key, filed.report_key);
-    let other: FeedbackFiled = second_admin
-        .ask(&FileFeedback {
+    second_admin
+        .send(&FileFeedback {
             words: "The same key, another device.".to_string(),
             ..report
         })
         .await;
+    // Up to the second report's notification, each admin gets no other one for
+    // the first: the resend told nobody. The same one may be delivered again.
+    let mut other = None;
+    for (admin, first_id) in [&mut first_admin, &mut second_admin]
+        .into_iter()
+        .zip(&first_report_ids)
+    {
+        loop {
+            let envelope = admin.next_envelope().await.expect("still connected");
+            if let Some(answer) = envelope.decode::<FeedbackFiled>() {
+                other = Some(answer.unwrap());
+            }
+            if let Some(delivered) = envelope.decode::<NotificationDelivered>() {
+                let notification = delivered.unwrap().notification;
+                if notification.body == "The same key, another device." {
+                    break;
+                }
+                assert_eq!(&notification.notification_id, first_id);
+            }
+        }
+    }
+    let other = match other {
+        Some(answer) => answer,
+        None => second_admin.expect::<FeedbackFiled>().await.0,
+    };
     assert_ne!(other.report_key, filed.report_key);
-    // The next notification is about the second report: the resend told nobody.
-    let (delivered, _) = first_admin.expect::<NotificationDelivered>().await;
-    assert_eq!(delivered.notification.body, "The same key, another device.");
     let listed: ReportsListed = first_admin.ask(&ListReports {}).await;
     assert_eq!(listed.reports.len(), 2);
     server.shutdown().await;

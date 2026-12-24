@@ -17,8 +17,8 @@ use serde_json::json;
 
 use super::{
     AppReport, CreateIssueError, DEVICE_TYPE_FACT_LABEL, FeedbackError, FeedbackService,
-    GitHubIssues, IssueTracker, LogRemoval, ReportAttachments, ReportNotifier, ReportStatus,
-    SentIssue, StoredAttachment,
+    GitHubIssues, IssueTracker, KeepReport, LogRemoval, ReportAttachments, ReportNotifier,
+    ReportStatus, SentIssue, StoredAttachment,
 };
 use crate::db::Database;
 use crate::identity::Identity;
@@ -101,10 +101,23 @@ impl ReportAttachments for FakeAttachments {
     }
 }
 
-struct NoNotifier;
+/// Stores the report and tells nobody.
+struct NoNotifier(Database);
 
 impl ReportNotifier for NoNotifier {
-    fn report_filed(&self, _title: &str, _body: &str, _report_key: &str) {}
+    fn report_filed(
+        &self,
+        _title: &str,
+        _body: &str,
+        _report_key: &str,
+        keep: &mut KeepReport<'_>,
+    ) -> Result<(), PortError> {
+        self.0.with(|connection| {
+            let transaction = connection.transaction()?;
+            keep(&transaction)?;
+            transaction.commit()
+        })
+    }
 }
 
 #[derive(Default)]
@@ -200,10 +213,11 @@ fn filed_report_reaches_every_admin() {
             Some(person("sam")),
             true,
         );
+    let db = Database::open_in_memory().unwrap();
     let inboxes = Arc::new(Inboxes::default());
     let notifications = Arc::new(
         NotificationService::new(
-            Database::open_in_memory().unwrap(),
+            db.clone(),
             Arc::new(FakeClock::new(Timestamp(1_000_000))),
             Arc::new(directory),
             Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
@@ -216,7 +230,7 @@ fn filed_report_reaches_every_admin() {
     }
     let vault_dir = tempfile::tempdir().unwrap();
     let feedback = Arc::new(service(
-        Database::open_in_memory().unwrap(),
+        db,
         notifications,
         Arc::new(RecordingTracker::default()),
         &vault_dir,
@@ -267,10 +281,11 @@ fn report_from_app_keeps_facts_and_both_log_sets() {
             Some(person("ana")),
             true,
         );
+    let db = Database::open_in_memory().unwrap();
     let inboxes = Arc::new(Inboxes::default());
     let notifications = Arc::new(
         NotificationService::new(
-            Database::open_in_memory().unwrap(),
+            db.clone(),
             Arc::new(FakeClock::new(Timestamp(1_000_000))),
             Arc::new(directory),
             Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
@@ -283,7 +298,7 @@ fn report_from_app_keeps_facts_and_both_log_sets() {
     }
     let vault_dir = tempfile::tempdir().unwrap();
     let feedback = service(
-        Database::open_in_memory().unwrap(),
+        db,
         notifications,
         Arc::new(RecordingTracker::default()),
         &vault_dir,
@@ -327,6 +342,67 @@ fn report_from_app_keeps_facts_and_both_log_sets() {
     }
 }
 
+#[test]
+fn a_report_whose_notification_cannot_be_stored_is_not_kept() {
+    let directory = MemoryDirectory::new()
+        .add_person(person("ian"), "Ian", true)
+        .add_device(
+            device("ian-phone"),
+            "Ian's phone",
+            Some(person("ian")),
+            true,
+        );
+    let db = Database::open_in_memory().unwrap();
+    let inboxes = Arc::new(Inboxes::default());
+    let notifications = Arc::new(
+        NotificationService::new(
+            db.clone(),
+            Arc::new(FakeClock::new(Timestamp(1_000_000))),
+            Arc::new(directory),
+            Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
+            inboxes.clone(),
+        )
+        .unwrap(),
+    );
+    notifications.device_connected(&device("ian-phone"));
+    let vault_dir = tempfile::tempdir().unwrap();
+    let feedback = service(
+        db.clone(),
+        notifications,
+        Arc::new(RecordingTracker::default()),
+        &vault_dir,
+    );
+    let run = |statement: &str| {
+        db.with(|connection| connection.execute_batch(statement))
+            .unwrap();
+    };
+    let report = || AppReport {
+        device_report_key: "one-report".to_owned(),
+        kind: ReportKind::BugReport,
+        words: "The lights stay on".to_owned(),
+        app_version: "1.2.3".to_owned(),
+        platform: "linux".to_owned(),
+        device_type: "Desktop".to_owned(),
+        app_log_lines: Vec::new(),
+    };
+    let guest = actor("tablet", None, None);
+
+    run(
+        "CREATE TRIGGER no_notifications BEFORE INSERT ON notifications \
+         BEGIN SELECT RAISE(ABORT, 'no'); END",
+    );
+    assert!(feedback.file_from_app(&guest, report()).is_err());
+    assert!(feedback.reports(&admin()).unwrap().is_empty());
+    assert!(inboxes.delivered("ian-phone").is_empty());
+
+    // The resend files it afresh, and one more resend tells nobody.
+    run("DROP TRIGGER no_notifications");
+    let key = feedback.file_from_app(&guest, report()).unwrap();
+    assert_eq!(feedback.file_from_app(&guest, report()).unwrap(), key);
+    assert_eq!(feedback.reports(&admin()).unwrap().len(), 1);
+    assert_eq!(inboxes.delivered("ian-phone").len(), 1);
+}
+
 /// File a report through the module tool, and return its key.
 fn file_through_tool(feedback: &Arc<FeedbackService>, filer: &Actor, title: &str) -> String {
     let tools = feedback_tools(feedback.clone());
@@ -363,8 +439,8 @@ fn send_creates_issue_equal_to_preview() {
     let db = Database::open_in_memory().unwrap();
     let sam = sam(&db);
     let feedback = Arc::new(service(
-        db,
-        Arc::new(NoNotifier),
+        db.clone(),
+        Arc::new(NoNotifier(db)),
         tracker.clone(),
         &vault_dir,
     ));
@@ -478,8 +554,8 @@ fn a_change_from_an_older_preview_changes_nothing() {
     let db = Database::open_in_memory().unwrap();
     let sam = sam(&db);
     let feedback = Arc::new(service(
-        db,
-        Arc::new(NoNotifier),
+        db.clone(),
+        Arc::new(NoNotifier(db)),
         Arc::new(RecordingTracker::default()),
         &vault_dir,
     ));
@@ -514,8 +590,8 @@ fn only_an_admin_may_undo_or_preview() {
     let db = Database::open_in_memory().unwrap();
     let sam = sam(&db);
     let feedback = Arc::new(service(
-        db,
-        Arc::new(NoNotifier),
+        db.clone(),
+        Arc::new(NoNotifier(db)),
         Arc::new(RecordingTracker::default()),
         &vault_dir,
     ));
@@ -541,8 +617,8 @@ fn remove_all_logs_is_undone_in_one_step() {
     let db = Database::open_in_memory().unwrap();
     let sam = sam(&db);
     let feedback = Arc::new(service(
-        db,
-        Arc::new(NoNotifier),
+        db.clone(),
+        Arc::new(NoNotifier(db)),
         Arc::new(RecordingTracker::default()),
         &vault_dir,
     ));
@@ -571,8 +647,8 @@ fn undo_remove_all_logs_keeps_a_line_removed_earlier() {
     let db = Database::open_in_memory().unwrap();
     let sam = sam(&db);
     let feedback = Arc::new(service(
-        db,
-        Arc::new(NoNotifier),
+        db.clone(),
+        Arc::new(NoNotifier(db)),
         Arc::new(RecordingTracker::default()),
         &vault_dir,
     ));
@@ -605,8 +681,8 @@ fn a_send_with_a_lost_answer_is_not_sent_again() {
     let db = Database::open_in_memory().unwrap();
     let sam = sam(&db);
     let feedback = Arc::new(service(
-        db,
-        Arc::new(NoNotifier),
+        db.clone(),
+        Arc::new(NoNotifier(db)),
         tracker.clone(),
         &vault_dir,
     ));
@@ -640,8 +716,8 @@ async fn live_send_creates_and_closes_a_github_issue() {
     let db = Database::open_in_memory().unwrap();
     let sam = sam(&db);
     let feedback = Arc::new(service(
-        db,
-        Arc::new(NoNotifier),
+        db.clone(),
+        Arc::new(NoNotifier(db)),
         github.clone(),
         &vault_dir,
     ));

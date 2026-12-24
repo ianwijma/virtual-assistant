@@ -2,7 +2,7 @@
 
 use heem_core::ports::PortError;
 use heem_modules::feedback::ReportKind;
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{OptionalExtension, Row, Transaction, params};
 
 use crate::db::Database;
 
@@ -165,50 +165,47 @@ impl SqliteFeedbackStore {
         Self { db }
     }
 
-    /// Store a report with its attachments, waiting for review. A report whose
-    /// key is already stored is left as it is. Says whether it was new.
-    pub fn insert(
-        &self,
+    /// Store a report with its attachments, waiting for review, in the caller's
+    /// transaction. A report whose key is already stored is left as it is. Says
+    /// whether it was new.
+    pub fn insert_report(
+        transaction: &Transaction<'_>,
         report: &NewReport<'_>,
         attachments: &[AttachmentContent],
-    ) -> Result<bool, PortError> {
-        self.db.with(|connection| {
-            let transaction = connection.transaction()?;
-            let added = transaction.execute(
-                "INSERT INTO feedback_reports \
-                 (report_key, report_kind, title, words, filed_by_person_key, filed_by_name, \
-                  filed_from_device_key, filed_at, report_status) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'waiting_for_review') \
-                 ON CONFLICT (report_key) DO NOTHING",
-                params![
-                    report.report_key,
-                    kind_column(report.kind),
-                    report.title,
-                    report.words,
-                    report.filed_by_person_key,
-                    report.filed_by_name,
-                    report.filed_from_device_key,
-                    report.filed_at,
-                ],
+    ) -> rusqlite::Result<bool> {
+        let added = transaction.execute(
+            "INSERT INTO feedback_reports \
+             (report_key, report_kind, title, words, filed_by_person_key, filed_by_name, \
+              filed_from_device_key, filed_at, report_status) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'waiting_for_review') \
+             ON CONFLICT (report_key) DO NOTHING",
+            params![
+                report.report_key,
+                kind_column(report.kind),
+                report.title,
+                report.words,
+                report.filed_by_person_key,
+                report.filed_by_name,
+                report.filed_from_device_key,
+                report.filed_at,
+            ],
+        )?;
+        if added == 0 {
+            return Ok(false);
+        }
+        for (position, attachment) in attachments.iter().enumerate() {
+            let (kind, label, text) = match attachment {
+                AttachmentContent::Fact { label, value } => ("fact", Some(label), value),
+                AttachmentContent::LogLine(line) => ("log_line", None, line),
+            };
+            transaction.execute(
+                "INSERT INTO feedback_attachments \
+                 (report_key, attachment_position, attachment_kind, fact_label, attachment_text) \
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![report.report_key, position as i64, kind, label, text],
             )?;
-            if added == 0 {
-                return Ok(false);
-            }
-            for (position, attachment) in attachments.iter().enumerate() {
-                let (kind, label, text) = match attachment {
-                    AttachmentContent::Fact { label, value } => ("fact", Some(label), value),
-                    AttachmentContent::LogLine(line) => ("log_line", None, line),
-                };
-                transaction.execute(
-                    "INSERT INTO feedback_attachments \
-                     (report_key, attachment_position, attachment_kind, fact_label, attachment_text) \
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
-                    params![report.report_key, position as i64, kind, label, text],
-                )?;
-            }
-            transaction.commit()?;
-            Ok(true)
-        })
+        }
+        Ok(true)
     }
 
     /// Every report, the newest first.

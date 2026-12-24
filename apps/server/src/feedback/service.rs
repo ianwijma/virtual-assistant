@@ -9,6 +9,7 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::{FEEDBACK_REPOSITORY, SettingOwner};
 use heem_modules::feedback::{FeedbackFiler, FiledReport, ReportKey, ReportKind};
+use rusqlite::Transaction;
 use sha2::{Digest, Sha256};
 
 use super::github::{CreateIssueError, IssueTracker};
@@ -69,16 +70,32 @@ pub struct AppReport {
     pub app_log_lines: Vec<String>,
 }
 
+/// Stores a report in the transaction it is given, and says whether it was new.
+pub type KeepReport<'a> = dyn FnMut(&Transaction<'_>) -> rusqlite::Result<bool> + 'a;
+
 /// Tells the admins that a report waits for them.
 pub trait ReportNotifier: Send + Sync {
-    /// Post a notification for the household about the report. It reaches
-    /// every admin.
-    fn report_filed(&self, title: &str, body: &str, report_key: &str);
+    /// Store the report with `keep` and post a notification for the household
+    /// about it, which reaches every admin: both are stored, or neither. A
+    /// report that `keep` finds already stored tells nobody.
+    fn report_filed(
+        &self,
+        title: &str,
+        body: &str,
+        report_key: &str,
+        keep: &mut KeepReport<'_>,
+    ) -> Result<(), PortError>;
 }
 
 impl ReportNotifier for NotificationService {
-    fn report_filed(&self, title: &str, body: &str, report_key: &str) {
-        self.post_feedback_report(title, body, report_key);
+    fn report_filed(
+        &self,
+        title: &str,
+        body: &str,
+        report_key: &str,
+        keep: &mut KeepReport<'_>,
+    ) -> Result<(), PortError> {
+        self.post_feedback_report(title, body, report_key, keep)
     }
 }
 
@@ -525,27 +542,24 @@ impl FeedbackService {
         attachments.extend(self.attachments.recent_logs(actor).into_iter().map(|line| {
             AttachmentContent::LogLine(format!("[server] {}", cut_chars(&line, LOG_LINE_CHARS_MAX)))
         }));
-        let is_new = self.store.insert(
-            &NewReport {
-                report_key: &report_key,
-                kind,
-                title,
-                words,
-                filed_by_person_key: actor.person.as_ref().map(|person| person.0.as_str()),
-                filed_by_name: &name,
-                filed_from_device_key: &actor.device.0,
-                filed_at: self.clock.now().0,
-            },
-            &attachments,
-        )?;
-        if !is_new {
-            return Ok(ReportKey(report_key));
-        }
+        let new_report = NewReport {
+            report_key: &report_key,
+            kind,
+            title,
+            words,
+            filed_by_person_key: actor.person.as_ref().map(|person| person.0.as_str()),
+            filed_by_name: &name,
+            filed_from_device_key: &actor.device.0,
+            filed_at: self.clock.now().0,
+        };
         let heading = match kind {
             ReportKind::BugReport => format!("Bug report from {name}"),
             ReportKind::Suggestion => format!("Suggestion from {name}"),
         };
-        self.notifier.report_filed(&heading, title, &report_key);
+        self.notifier
+            .report_filed(&heading, title, &report_key, &mut |transaction| {
+                SqliteFeedbackStore::insert_report(transaction, &new_report, &attachments)
+            })?;
         Ok(ReportKey(report_key))
     }
 }
