@@ -3,24 +3,26 @@
 //! `heem_protocol::admin_confirmation`.
 //!
 //! Kept in memory, forgotten on restart: per household device at most one asked
-//! code, the wrong tries and the block. A restart only means asking for a new
-//! code. A confirmation lives in its connection's session. These codes have
-//! nothing to do with the sign-in codes.
+//! code, the time of the last mailing, the wrong tries and the block. A restart
+//! only means asking for a new code. A confirmation lives in its connection's
+//! session. These codes have nothing to do with the sign-in codes.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_protocol::admin_confirmation::AdminConfirmationRefusedReason;
-use heem_protocol::ids::DeviceId;
+use heem_protocol::ids::{DeviceId, PersonId};
 use heem_protocol::people::Role;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
+use tokio::task::JoinSet;
 
 use crate::bootstrap::AppState;
 use crate::identity::secrets::six_digits;
-use crate::identity::{Identity, normalize_email};
+use crate::identity::{Identity, Person};
 use crate::mail::{MailAccount, MailError, send_confirmation_code};
 
 /// How long a confirmation holds, in seconds.
@@ -34,6 +36,10 @@ const CODE_VALID_MS: u64 = 10 * 60 * 1000;
 
 /// How long a block lasts, and how long a wrong try counts: the life of a code.
 const BLOCK_MS: u64 = CODE_VALID_MS;
+
+/// A device gets at most one mailing in this time. A mail that takes longer
+/// has failed, so an older code never arrives after a newer one was made.
+const MAILING_GAP_MS: u64 = 60 * 1000;
 
 /// An admin confirmed on this connection: for which device, and until when.
 pub(super) struct Confirmation {
@@ -57,22 +63,33 @@ impl Confirmation {
 
 /// The code a device asked for.
 struct AskedCode {
-    /// Normalized.
-    email: String,
+    /// The admins it was mailed to.
+    admins: Vec<PersonId>,
     code_hash: [u8; 32],
     /// On the clock's monotonic time.
     end_ms: u64,
+}
+
+/// The last mailing of a device. It outlives a code that was used.
+struct LastMailing {
+    /// On the clock's monotonic time.
+    at_ms: u64,
     /// Names this issuance, so an older task never touches a newer code.
     number: u64,
+}
+
+impl LastMailing {
+    /// Whether it still holds off the next one.
+    fn is_recent(&self, now: u64) -> bool {
+        now.saturating_sub(self.at_ms) < MAILING_GAP_MS
+    }
 }
 
 /// What is kept of one device.
 #[derive(Default)]
 struct DeviceEntry {
     asked: Option<AskedCode>,
-    /// The number of the issuance whose mail task still runs. It outlives a
-    /// code that was used.
-    sending_number: Option<u64>,
+    last_mailing: Option<LastMailing>,
     /// When each wrong try that may still count was made.
     wrong_at_ms: Vec<u64>,
     blocked_until_ms: Option<u64>,
@@ -82,7 +99,10 @@ impl DeviceEntry {
     /// Whether anything of it still matters.
     fn holds_something(&self, now: u64) -> bool {
         self.asked.as_ref().is_some_and(|asked| now < asked.end_ms)
-            || self.sending_number.is_some()
+            || self
+                .last_mailing
+                .as_ref()
+                .is_some_and(|mailing| mailing.is_recent(now))
             || self
                 .wrong_at_ms
                 .iter()
@@ -103,38 +123,28 @@ pub struct ConfirmationCodes {
     kept: Mutex<Kept>,
 }
 
-/// A new code on its way. Dropping it ends the device's "mail on its way" mark,
-/// however the task that holds it ends.
-pub(super) struct Mailing {
+/// A new code to be mailed.
+struct Mailing {
     codes: Arc<ConfirmationCodes>,
     device: DeviceId,
     number: u64,
-    email: String,
+    addresses: Vec<String>,
     code: String,
 }
 
 impl Mailing {
-    /// The mail failed: drop this issuance, and no newer one.
+    /// No mail went out: drop this issuance, and no newer one. The device may
+    /// ask again at once.
     fn failed(&self) {
         let mut kept = self.codes.kept();
         if let Some(entry) = kept.devices.get_mut(&self.device)
             && entry
-                .asked
+                .last_mailing
                 .as_ref()
-                .is_some_and(|asked| asked.number == self.number)
+                .is_some_and(|mailing| mailing.number == self.number)
         {
             entry.asked = None;
-        }
-    }
-}
-
-impl Drop for Mailing {
-    fn drop(&mut self) {
-        let mut kept = self.codes.kept();
-        if let Some(entry) = kept.devices.get_mut(&self.device)
-            && entry.sending_number == Some(self.number)
-        {
-            entry.sending_number = None;
+            entry.last_mailing = None;
         }
     }
 }
@@ -166,60 +176,64 @@ impl ConfirmationCodes {
             .is_some_and(|until| now < until)
     }
 
-    /// Keep a new code for the device, replacing its old one. `None` while a
-    /// mail of this device is still on its way, for whatever address: then
-    /// nothing changes. The work is the same for every address. Adding a code
-    /// also drops the devices that hold nothing any more.
-    pub(super) fn ask(self: &Arc<Self>, device: &DeviceId, email: &str) -> Option<Mailing> {
-        let email = normalize_email(email);
+    /// Keep a new code for the device and these admins, replacing its old one.
+    /// `None` when the device had a mailing a moment ago: then nothing changes.
+    /// Adding a code also drops the devices that hold nothing any more.
+    fn ask(self: &Arc<Self>, device: &DeviceId, admins: Vec<Person>) -> Option<Mailing> {
         let code = six_digits();
-        let code_hash = hash_code(&code);
         let now = self.clock.monotonic_ms();
         let mut kept = self.kept();
         let number = kept.last_number + 1;
         let entry = kept.devices.entry(device.clone()).or_default();
-        if entry.sending_number.is_some() {
+        if entry
+            .last_mailing
+            .as_ref()
+            .is_some_and(|mailing| mailing.is_recent(now))
+        {
             return None;
         }
+        let (ids, addresses) = admins
+            .into_iter()
+            .map(|admin| (admin.id, admin.email))
+            .unzip();
         entry.asked = Some(AskedCode {
-            email: email.clone(),
-            code_hash,
+            admins: ids,
+            code_hash: hash_code(&code),
             end_ms: now + CODE_VALID_MS,
-            number,
         });
-        entry.sending_number = Some(number);
+        entry.last_mailing = Some(LastMailing { at_ms: now, number });
         kept.last_number = number;
         kept.devices.retain(|_, entry| entry.holds_something(now));
         Some(Mailing {
             codes: self.clone(),
             device: device.clone(),
             number,
-            email,
+            addresses,
             code,
         })
     }
 
-    /// Try a code. It is right when it is this device's kept code for the
-    /// address, has not run out and `is_admin` holds: then it is used up and the
-    /// tries are cleared. Anything else counts one wrong try. `is_admin` is
-    /// asked only for a code that matched.
+    /// Try a code. It is right when it is this device's kept code, has not run
+    /// out and `still_admins` holds for those it was mailed to: then it is used
+    /// up and the tries are cleared. Anything else counts one wrong try.
+    /// `still_admins` is asked only for a code that matched.
     fn try_code(
         &self,
         device: &DeviceId,
-        email: &str,
         code: &str,
-        is_admin: impl FnOnce() -> Result<bool, PortError>,
+        still_admins: impl FnOnce(&[PersonId]) -> Result<bool, PortError>,
     ) -> Result<Result<(), AdminConfirmationRefusedReason>, PortError> {
         let code_hash = hash_code(code);
         let now = self.clock.monotonic_ms();
         let mut kept = self.kept();
         let entry = kept.devices.entry(device.clone()).or_default();
-        let matches = entry.asked.as_ref().is_some_and(|asked| {
-            (asked.email == email)
-                & bool::from(asked.code_hash.ct_eq(&code_hash))
-                & (now < asked.end_ms)
-        });
-        if matches && is_admin()? {
+        let right = match &entry.asked {
+            Some(asked) if bool::from(asked.code_hash.ct_eq(&code_hash)) && now < asked.end_ms => {
+                still_admins(&asked.admins)?
+            }
+            _ => false,
+        };
+        if right {
             entry.asked = None;
             entry.wrong_at_ms.clear();
             entry.blocked_until_ms = None;
@@ -244,11 +258,11 @@ impl ConfirmationCodes {
     }
 }
 
-/// Whether the address is that of an admin who is not removed.
-fn is_admin(identity: &Identity, email: &str) -> Result<bool, PortError> {
-    Ok(identity
-        .person_by_email(email)?
-        .is_some_and(|person| !person.removed && person.role == Role::Admin))
+/// The people who are an admin and not removed.
+fn admins(identity: &Identity) -> Result<Vec<Person>, PortError> {
+    let mut people = identity.list_people()?;
+    people.retain(|person| person.role == Role::Admin);
+    Ok(people)
 }
 
 /// What may be logged of a mail error: its text can hold an address.
@@ -260,55 +274,76 @@ fn category(error: &MailError) -> &'static str {
     }
 }
 
-/// Mail the code when its address is an admin's. All of it happens in a task of
-/// its own, so the caller's answer and its timing tell nothing about the
-/// address. For any other address the kept code never reaches anyone.
-pub(super) fn mail_code(state: &AppState, mailing: Mailing) {
-    let state = state.clone();
-    tokio::spawn(async move {
-        match is_admin(&state.identity, &mailing.email) {
-            Ok(true) => {}
-            Ok(false) => return,
-            Err(_) => {
-                tracing::warn!(
-                    "a confirmation code could not be mailed: the address could not be looked up"
-                );
-                mailing.failed();
-                return;
+/// Mail the code to every address at once, so that one does not hold up or stop
+/// another. Gives whether any mail went out.
+async fn send_to_each(account: MailAccount, addresses: Vec<String>, code: &str) -> bool {
+    let mut sends = JoinSet::new();
+    for address in addresses {
+        let (account, code) = (account.clone(), code.to_string());
+        sends.spawn(async move {
+            let send = send_confirmation_code(&account, &address, &code);
+            tokio::time::timeout(Duration::from_millis(MAILING_GAP_MS), send).await
+        });
+    }
+    let mut any_sent = false;
+    while let Some(sent) = sends.join_next().await {
+        let category = match sent {
+            Ok(Ok(Ok(()))) => {
+                any_sent = true;
+                continue;
             }
-        }
-        let Some(account) = MailAccount::load(&state.vault).ok().flatten() else {
+            Ok(Ok(Err(error))) => category(&error),
+            Ok(Err(_)) => "timeout",
+            Err(_) => "task",
+        };
+        tracing::warn!(category, "a confirmation code could not be mailed");
+    }
+    any_sent
+}
+
+/// Make a code for the device and mail it to every admin, in a task of its own.
+/// Does nothing when the device had a mailing a moment ago. Call it with the
+/// write lock held, so that the admins are those of this moment.
+pub(super) fn request_code(state: &AppState, device: &DeviceId) -> Result<(), PortError> {
+    let admins = admins(&state.identity)?;
+    if admins.is_empty() {
+        tracing::warn!("a confirmation code could not be mailed: no admin");
+        return Ok(());
+    }
+    let Some(mailing) = state.confirmation_codes.ask(device, admins) else {
+        return Ok(());
+    };
+    let vault = state.vault.clone();
+    tokio::spawn(async move {
+        let Some(account) = MailAccount::load(&vault).ok().flatten() else {
             tracing::warn!("a confirmation code could not be mailed: no mail account");
             mailing.failed();
             return;
         };
-        if let Err(error) = send_confirmation_code(&account, &mailing.email, &mailing.code).await {
-            tracing::warn!(
-                category = category(&error),
-                "a confirmation code could not be mailed"
-            );
+        if !send_to_each(account, mailing.addresses.clone(), &mailing.code).await {
             mailing.failed();
         }
     });
+    Ok(())
 }
 
 /// Check the code a device gives. Call it with the write lock held, so that the
-/// person's role is that of this moment and no two tries pass the block at once.
-///
-/// The role is looked up only after the device's kept code matched the address,
-/// so every failed check does the same work whatever the address.
+/// roles are those of this moment and no two tries pass the block at once.
 pub(super) fn check_code(
     state: &AppState,
     device: &DeviceId,
-    email: &str,
     code: &str,
 ) -> Result<Result<(), AdminConfirmationRefusedReason>, PortError> {
     let codes = &state.confirmation_codes;
     if codes.is_blocked(device) {
         return Ok(Err(AdminConfirmationRefusedReason::TooManyTries));
     }
-    let email = normalize_email(email);
-    codes.try_code(device, &email, code, || is_admin(&state.identity, &email))
+    codes.try_code(device, code, |mailed_to| {
+        let admins = admins(&state.identity)?;
+        Ok(mailed_to
+            .iter()
+            .all(|id| admins.iter().any(|admin| admin.id == *id)))
+    })
 }
 
 #[cfg(test)]
@@ -332,26 +367,34 @@ mod tests {
         assert!(!confirmation.holds(&tablet(), &clock));
     }
 
-    const ADMIN: &str = "admin@example.org";
-
     fn codes() -> (Arc<FakeClock>, Arc<ConfirmationCodes>) {
         let clock = Arc::new(FakeClock::new(Timestamp(1_000)));
         (clock.clone(), Arc::new(ConfirmationCodes::new(clock)))
     }
 
-    /// Try a code at the tablet, for an address that is an admin's.
-    fn try_admin(
+    /// Ask for a code at the tablet, with one admin.
+    fn ask(codes: &Arc<ConfirmationCodes>) -> Option<Mailing> {
+        let admin = Person {
+            id: PersonId("admin".to_string()),
+            email: "admin@example.org".to_string(),
+            role: Role::Admin,
+            removed: false,
+        };
+        codes.ask(&tablet(), vec![admin])
+    }
+
+    /// Try a code at the tablet, while its admin still is one.
+    fn try_code(
         codes: &ConfirmationCodes,
-        email: &str,
         code: &str,
     ) -> Result<(), AdminConfirmationRefusedReason> {
-        codes.try_code(&tablet(), email, code, || Ok(true)).unwrap()
+        codes.try_code(&tablet(), code, |_| Ok(true)).unwrap()
     }
 
     #[test]
     fn a_block_ends_after_ten_minutes() {
         let (clock, codes) = codes();
-        let wrong = || try_admin(&codes, ADMIN, "x");
+        let wrong = || try_code(&codes, "x");
         for _ in 0..4 {
             assert_eq!(wrong(), Err(AdminConfirmationRefusedReason::Wrong));
         }
@@ -368,29 +411,45 @@ mod tests {
     fn a_code_runs_out_after_ten_minutes() {
         let (clock, codes) = codes();
         for (wait_ms, right) in [(10 * 60 * 1000 - 1, true), (10 * 60 * 1000, false)] {
-            let mailing = codes.ask(&tablet(), ADMIN).unwrap();
+            let mailing = ask(&codes).unwrap();
             clock.advance(wait_ms);
-            let tried = try_admin(&codes, ADMIN, &mailing.code);
-            assert_eq!(tried.is_ok(), right);
+            assert_eq!(try_code(&codes, &mailing.code).is_ok(), right);
         }
     }
 
     #[test]
-    fn a_second_request_makes_no_new_code_while_the_first_is_being_sent() {
-        let (_, codes) = codes();
-        let first = codes.ask(&tablet(), ADMIN).unwrap();
-        assert!(codes.ask(&tablet(), " Admin@Example.org ").is_none());
-        // Another address gets none either.
-        assert!(codes.ask(&tablet(), "other@example.org").is_none());
-        let code = first.code.clone();
-        drop(first);
-        assert!(try_admin(&codes, ADMIN, &code).is_ok());
+    fn a_new_code_is_made_only_after_a_minute() {
+        let (clock, codes) = codes();
+        let first = ask(&codes).unwrap();
+        assert!(try_code(&codes, &first.code).is_ok());
+        // A used code does not end the minute.
+        clock.advance(60 * 1000 - 1);
+        assert!(ask(&codes).is_none());
+        clock.advance(1);
+        let second = ask(&codes).unwrap();
 
-        // A late failure of a forgotten mail leaves the newer code.
-        let older = codes.ask(&tablet(), ADMIN).unwrap();
+        clock.advance(60 * 1000);
+        let third = ask(&codes).unwrap();
+        // Two random codes can be equal.
+        if second.code != third.code {
+            assert!(try_code(&codes, &second.code).is_err());
+        }
+        assert!(try_code(&codes, &third.code).is_ok());
+    }
+
+    #[test]
+    fn a_mailing_that_failed_allows_a_new_request_at_once() {
+        let (_, codes) = codes();
+        let first = ask(&codes).unwrap();
+        first.failed();
+        assert!(try_code(&codes, &first.code).is_err());
+        let older = ask(&codes).unwrap();
+
+        // A late failure of a forgotten mailing leaves the newer code.
         codes.forget(&tablet());
-        let newer = codes.ask(&tablet(), "other@example.org").unwrap();
+        let newer = ask(&codes).unwrap();
         older.failed();
-        assert!(try_admin(&codes, "other@example.org", &newer.code).is_ok());
+        assert!(ask(&codes).is_none());
+        assert!(try_code(&codes, &newer.code).is_ok());
     }
 }
