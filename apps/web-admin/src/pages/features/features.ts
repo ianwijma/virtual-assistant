@@ -206,11 +206,35 @@ export type MailboxDraft = Mailbox & {
 
 export type WatchedMailboxes = {
   mailboxes: Mailbox[];
-  /** Who a mailbox can belong to. */
-  people: { personId: string; personName: string }[];
+  /** Who a mailbox belongs to or can belong to. */
+  people: {
+    personId: string;
+    personName: string;
+    /** The name the server calls them by in a notification. None: not set. */
+    notificationName?: string;
+    /** Removed from the household: no mailbox is moved to them. */
+    removed?: boolean;
+  }[];
   /** Without a model for background work no summary is made. */
   hasBackgroundModel: boolean;
 };
+
+const TEXT_FIELDS = [
+  "emailAddress",
+  "loginName",
+  "imapHost",
+  "smtpHost",
+] as const;
+
+/** The draft as it is sent: without the spaces around what was typed. */
+export function trimmed(draft: MailboxDraft, saved?: Mailbox): MailboxDraft {
+  const next = { ...draft };
+  for (const field of TEXT_FIELDS) {
+    // What was not edited stays exactly as stored, or it would be a change.
+    if (draft[field] !== saved?.[field]) next[field] = draft[field].trim();
+  }
+  return next;
+}
 
 /**
  * Whether the server takes the edited mailbox for another one: it deletes the
@@ -568,8 +592,8 @@ const SEED_MAILBOXES: WatchedMailboxes = {
     seedMailbox("mailbox-3", "person-1", "alex@home.example", 7),
   ],
   people: [
-    { personId: "person-1", personName: "Alex" },
-    { personId: "person-2", personName: "Sam" },
+    { personId: "person-1", personName: "Alex", notificationName: "Alex" },
+    { personId: "person-2", personName: "Sam", notificationName: "Sam" },
   ],
   hasBackgroundModel: false,
 };

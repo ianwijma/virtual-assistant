@@ -27,11 +27,20 @@ const stored = (
 /** A server that keeps mailboxes, and refuses a change of those in `refuses`. */
 function mailServer(mailboxes: MailboxSettings[], refuses: string[] = []) {
   const sets: EmailMailboxSet[] = [];
+  /** What happens on the server right after the next change. */
+  let meanwhile: (() => void) | undefined;
   const list = () => ({ type: "email.mailboxes", body: { mailboxes } });
   const bridge = {
     async request(type: string, body: unknown) {
       if (type === "people.list") {
         return { type: "people.listed", body: { people: [] } };
+      }
+      if (type === "people.household_read") {
+        return { type: "people.household", body: { people: [] } };
+      }
+      if (type === "people.list_removed") {
+        const robin = { person: "p9", email: "r@home.example", name: "Robin" };
+        return { type: "people.removed_list", body: { people: [robin] } };
       }
       if (type === "background_model.get") {
         return { type: "background_model", body: { model: null } };
@@ -53,6 +62,8 @@ function mailServer(mailboxes: MailboxSettings[], refuses: string[] = []) {
         mailboxes = old
           ? mailboxes.map((one) => (one === old ? next : one))
           : [...mailboxes, next];
+        meanwhile?.();
+        meanwhile = undefined;
       }
       return list();
     },
@@ -64,8 +75,41 @@ function mailServer(mailboxes: MailboxSettings[], refuses: string[] = []) {
     change: (next: MailboxSettings[]) => {
       mailboxes = next;
     },
+    afterNextSet: (change: () => void) => {
+      meanwhile = change;
+    },
   };
 }
+
+it("all household mailboxes: each is sent as it is by then, and one that is gone is not", async () => {
+  const server = mailServer([
+    stored("family"),
+    stored("bills"),
+    stored("club"),
+  ]);
+  server.afterNextSet(() =>
+    server.change([
+      stored("family", { kept_for_days: 30 }),
+      stored("bills", { smtp_port: 587 }),
+    ]),
+  );
+  await server.features.saveHouseholdKeptDays(30);
+  expect(server.sets).toMatchObject([
+    { mailbox_id: "family" },
+    { mailbox_id: "bills", smtp_port: 587 },
+  ]);
+  expect(server.sets).toHaveLength(2);
+});
+
+it("a removed person's mailbox has their name, and stays theirs", async () => {
+  const owner = { type: "person", person_id: "p9" } as const;
+  const server = mailServer([stored("robin", { owner })]);
+  expect((await server.features.loadMailboxes()).people).toMatchObject([
+    { personId: "p9", personName: "Robin", removed: true },
+  ]);
+  await (await edit(server, { smtpPort: 587 }))();
+  expect(server.sets).toMatchObject([{ owner }]);
+});
 
 async function edit(
   server: ReturnType<typeof mailServer>,

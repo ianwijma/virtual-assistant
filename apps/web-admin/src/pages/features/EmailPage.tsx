@@ -30,6 +30,7 @@ import {
   isAnotherMailbox,
   type Mailbox,
   type MailboxDraft,
+  trimmed,
   type WatchedMailboxes,
 } from "./features";
 import { type DraftState, PartialSaveError, useDraft } from "./useDraft";
@@ -64,8 +65,13 @@ const LEVEL_OPTIONS = [
   { value: "summary", label: "With summary" },
 ];
 
-function levelHint(level: EmailNotificationLevel, ownerName: string): string {
-  if (level === "least") return `“${ownerName}, you have a new email”.`;
+/** `name`: what the server calls the owner. None: it names nobody. */
+function levelHint(level: EmailNotificationLevel, name?: string): string {
+  if (level === "least") {
+    return name
+      ? `“${name}, you have a new email”.`
+      : "“You have a new email”.";
+  }
   return level === "title"
     ? "Who it is from and the subject."
     : "A summary of the text, made by AI.";
@@ -97,7 +103,25 @@ const NEW_MAILBOX: MailboxDraft = {
 function ownerName(people: WatchedMailboxes["people"], id: string | null) {
   return id === null
     ? "Household"
-    : (people.find((one) => one.personId === id)?.personName ?? id);
+    : (people.find((one) => one.personId === id)?.personName ??
+        "Removed person");
+}
+
+/** Who "Belongs to" offers: a removed person only for what is already theirs. */
+function ownerOptions(
+  people: WatchedMailboxes["people"],
+  savedId?: string | null,
+  draftId?: string | null,
+) {
+  const options = people
+    .filter((one) => !one.removed || one.personId === savedId)
+    .map((one) => ({ value: one.personId, label: one.personName }));
+  for (const id of new Set([savedId, draftId])) {
+    if (id != null && !options.some((one) => one.value === id)) {
+      options.push({ value: id, label: ownerName(people, id) });
+    }
+  }
+  return [{ value: HOUSEHOLD, label: "Household" }, ...options];
 }
 
 /** One mailbox: its account, its servers, and what happens with a new email. */
@@ -118,7 +142,8 @@ export function MailboxView({
   onRemove?: () => void;
   removing?: boolean;
 }) {
-  const another = saved !== undefined && isAnotherMailbox(saved, draft);
+  const another =
+    saved !== undefined && isAnotherMailbox(saved, trimmed(draft, saved));
   const changed = (field: keyof Mailbox) =>
     saved !== undefined && saved[field] !== draft[field];
   /** The props of a text field that edits `field`. */
@@ -153,13 +178,11 @@ export function MailboxView({
           <Select
             label="Belongs to"
             changed={changed("ownerPersonId")}
-            options={[
-              { value: HOUSEHOLD, label: "Household" },
-              ...people.map((one) => ({
-                value: one.personId,
-                label: one.personName,
-              })),
-            ]}
+            options={ownerOptions(
+              people,
+              saved?.ownerPersonId,
+              draft.ownerPersonId,
+            )}
             value={draft.ownerPersonId ?? HOUSEHOLD}
             onValueChange={(value) =>
               onChange({
@@ -266,7 +289,8 @@ export function MailboxView({
                 <span className="type-label text-text-2">
                   {levelHint(
                     draft.notificationLevel,
-                    ownerName(people, draft.ownerPersonId),
+                    people.find((one) => one.personId === draft.ownerPersonId)
+                      ?.notificationName,
                   )}
                 </span>
               </>

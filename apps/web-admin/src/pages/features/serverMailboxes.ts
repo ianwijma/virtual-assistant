@@ -3,14 +3,18 @@ import type {
   Bridge,
   EmailMailboxes,
   EmailMailboxSet,
+  HouseholdPeople,
   MailboxSettings,
+  RemovedPeopleListed,
 } from "@heem/bridge";
 import { listPeopleOnServer } from "../../setup/firstRun";
+import { nameOf } from "../member/memberCalls";
 import { ask } from "./ask";
 import {
   isAnotherMailbox,
   type Mailbox,
   type MailboxDraft,
+  trimmed,
   type WatchedMailboxes,
 } from "./features";
 import { PartialSaveError } from "./useDraft";
@@ -62,23 +66,6 @@ function settingOf(
   };
 }
 
-const TEXT_FIELDS = [
-  "emailAddress",
-  "loginName",
-  "imapHost",
-  "smtpHost",
-] as const;
-
-/** The draft without the spaces around what was typed. */
-function trimmed(draft: MailboxDraft, saved?: Mailbox): MailboxDraft {
-  const next = { ...draft };
-  for (const field of TEXT_FIELDS) {
-    // What was not edited stays exactly as stored, or it would be a change.
-    if (draft[field] !== saved?.[field]) next[field] = draft[field].trim();
-  }
-  return next;
-}
-
 /** Throws one line when the server would refuse the mailbox. */
 function check(draft: MailboxDraft, saved?: Mailbox): void {
   const missing = [
@@ -105,6 +92,50 @@ function check(draft: MailboxDraft, saved?: Mailbox): void {
   }
 }
 
+/**
+ * Who the mailboxes belong to or can belong to. `people.list` has no names and
+ * leaves out removed people, whose mailboxes stay.
+ */
+async function peopleFor(
+  bridge: Bridge,
+  mailboxes: Mailbox[],
+): Promise<WatchedMailboxes["people"]> {
+  const [listed, household] = await Promise.all([
+    listPeopleOnServer(bridge),
+    ask(bridge, "people.household_read", {}, "people.household"),
+  ]);
+  const names = new Map(
+    (household as HouseholdPeople).people.map((one) => [one.person, one.name]),
+  );
+  const people: WatchedMailboxes["people"] = listed.flatMap(({ id, name }) =>
+    id === undefined
+      ? []
+      : [{ personId: id, personName: name, notificationName: names.get(id) }],
+  );
+  const unlisted = mailboxes.some(
+    (mailbox) =>
+      mailbox.ownerPersonId !== null &&
+      !people.some((one) => one.personId === mailbox.ownerPersonId),
+  );
+  if (!unlisted) return people;
+  // Only asked when needed: the server logs the reading of each removed person.
+  const removed = (await ask(
+    bridge,
+    "people.list_removed",
+    {},
+    "people.removed_list",
+  )) as RemovedPeopleListed;
+  return [
+    ...people,
+    ...removed.people.map((one) => ({
+      personId: one.person,
+      personName: one.name ?? nameOf(one),
+      notificationName: one.name,
+      removed: true,
+    })),
+  ];
+}
+
 export function createMailboxes(bridge: Bridge) {
   // A change answers with the mailboxes only: the rest is as last read.
   let around: Omit<WatchedMailboxes, "mailboxes"> = {
@@ -127,15 +158,12 @@ export function createMailboxes(bridge: Bridge) {
 
   return {
     async loadMailboxes(): Promise<WatchedMailboxes> {
-      const [mailboxes, people, background] = await Promise.all([
+      const [mailboxes, background] = await Promise.all([
         send("email.mailboxes.list", {}),
-        listPeopleOnServer(bridge),
         ask(bridge, "background_model.get", {}, "background_model"),
       ]);
       around = {
-        people: people.flatMap(({ id, name }) =>
-          id === undefined ? [] : [{ personId: id, personName: name }],
-        ),
+        people: await peopleFor(bridge, mailboxes),
         hasBackgroundModel: (background as BackgroundModelState).model !== null,
       };
       return withAround(mailboxes);
@@ -201,17 +229,23 @@ export function createMailboxes(bridge: Bridge) {
       );
       const addresses = (some: Mailbox[]) =>
         some.map((one) => one.emailAddress).join(", ");
-      for (const [done, mailbox] of waiting.entries()) {
+      const done: Mailbox[] = [];
+      for (const [index, { mailboxKey }] of waiting.entries()) {
+        // As the last answer has it: another admin may have changed it since.
+        const mailbox = mailboxes.find((one) => one.mailboxKey === mailboxKey);
+        // Gone, or no longer a household mailbox.
+        if (!mailbox || mailbox.ownerPersonId !== null) continue;
         try {
           mailboxes = await send(
             "email.mailbox.set",
             settingOf(mailbox, keptForDays, null),
           );
+          done.push(mailbox);
         } catch (error) {
-          if (done === 0) throw error;
+          if (done.length === 0) throw error;
           const why = error instanceof Error ? error.message : String(error);
           throw new PartialSaveError(
-            `Saved: ${addresses(waiting.slice(0, done))}. Not saved: ${addresses(waiting.slice(done))}. ${why}`,
+            `Saved: ${addresses(done)}. Not saved: ${addresses(waiting.slice(index))}. ${why}`,
             withAround(mailboxes),
           );
         }
