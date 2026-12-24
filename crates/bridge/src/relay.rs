@@ -24,9 +24,11 @@ use heem_core::ports::network::{Connection, Frame, Network};
 use heem_core::ports::storage::{KeptSignIn, LastPageStore, SignInStore};
 use heem_core::ports::{SendOutsideWasm, SyncOutsideWasm};
 use heem_core::sync::SyncClient;
+use heem_protocol::admin_confirmation::AdminConfirmationNeeded;
 use heem_protocol::device_copy::{DeviceEnrolment, DeviceEnrolmentChanged, DeviceEnrolmentRead};
+use heem_protocol::devices::{DeviceDone, RevokeDevice};
 use heem_protocol::enrolment::EnrolmentState;
-use heem_protocol::ids::{ChangeId, Credential};
+use heem_protocol::ids::{ChangeId, Credential, DeviceId};
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationAnswerNotSent, NotificationsReceived,
 };
@@ -201,6 +203,11 @@ struct State {
     /// The last `enrolment.state` the server sent. Kept in memory only; the
     /// server sends it again on connect. Forgotten with the sign-in.
     enrolment: Option<EnrolmentState>,
+    /// The device the open connection is signed in as.
+    own_device: Option<DeviceId>,
+    /// The wire id of a `devices.revoke` for that device that waits for its
+    /// answer. Both are forgotten when the connection ends.
+    own_revoke: Option<MessageId>,
 }
 
 /// The kept voice state is changed and read only under the `state` lock, and
@@ -208,6 +215,12 @@ struct State {
 /// reading and their notices keep one order. The lock is short and never
 /// held across an await or the listener; the caller calls `Ui::flush` after.
 impl State {
+    /// The connection ended or was replaced: its answers will not come.
+    fn forget_own_device(&mut self) {
+        self.own_device = None;
+        self.own_revoke = None;
+    }
+
     /// Keep a newer voice state, queue its frame and the notice.
     fn keep_enrolment(&mut self, enrolment: EnrolmentState, frame: &Envelope, ui: &Ui) {
         self.enrolment = Some(enrolment);
@@ -242,12 +255,15 @@ fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
     state.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// True when the server signed this device in: a welcome that names the
-/// device, or the sign-in grant.
-fn is_sign_in(envelope: &Envelope) -> bool {
+/// The device the server signed in: of a welcome that names it, or of the
+/// sign-in grant. None for any other message.
+fn signed_in_device(envelope: &Envelope) -> Option<DeviceId> {
     match envelope.decode::<Welcome>() {
-        Some(Ok(welcome)) => welcome.device.is_some(),
-        _ => matches!(envelope.decode::<Granted>(), Some(Ok(_))),
+        Some(Ok(welcome)) => welcome.device,
+        _ => match envelope.decode::<Granted>() {
+            Some(Ok(granted)) => Some(granted.device),
+            _ => None,
+        },
     }
 }
 
@@ -280,6 +296,8 @@ pub struct RelayCore {
     binary_observer: Option<BinaryObserver>,
     /// Told when a connection that was opened has ended.
     session_observer: Option<SessionObserver>,
+    /// Told what the server answered to this device's own removal.
+    removal_observer: Option<RemovalObserver>,
     /// What the hello says this device can do.
     capabilities: Capabilities,
     /// Adjusts the capabilities each time a hello is sent, from the host's
@@ -302,6 +320,40 @@ type BinaryObserver = Arc<dyn Fn(Vec<u8>) + Send + Sync>;
 
 /// What the host does when a connection ends.
 type SessionObserver = Arc<dyn Fn(SessionEvent) + Send + Sync>;
+
+/// What the host does with what the server answered to this device's removal.
+type RemovalObserver = Arc<dyn Fn(OwnRemoval) + Send + Sync>;
+
+/// What the server answered to this device's own `devices.revoke`. A reply is
+/// an answer only when it is one of the types below and its body decodes.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum OwnRemoval {
+    /// No answer: the device signed in, a removal was just sent, or the reply
+    /// to it was of another type or had a broken body.
+    #[default]
+    Unanswered,
+    /// `devices.done`.
+    Removed,
+    /// `admin_confirmation.needed`: nothing was done.
+    ConfirmationNeeded,
+    /// `permission.denied`.
+    Refused,
+}
+
+impl OwnRemoval {
+    /// The answer a reply to the removal carries, if it is one.
+    fn of_reply(reply: &Envelope) -> Option<Self> {
+        if let Some(Ok(_)) = reply.decode::<DeviceDone>() {
+            Some(Self::Removed)
+        } else if let Some(Ok(_)) = reply.decode::<AdminConfirmationNeeded>() {
+            Some(Self::ConfirmationNeeded)
+        } else if let Some(Ok(_)) = reply.decode::<PermissionDenied>() {
+            Some(Self::Refused)
+        } else {
+            None
+        }
+    }
+}
 
 /// The number the relay gives each connection it opens. It is new on every
 /// connection, so a host can tell an old connection's items from a new one's.
@@ -452,6 +504,7 @@ impl RelayCore {
             server_message_observer: None,
             binary_observer: None,
             session_observer: None,
+            removal_observer: None,
             capabilities: Capabilities {
                 screen: true,
                 text_input: true,
@@ -530,6 +583,24 @@ impl RelayCore {
     ) -> Self {
         self.session_observer = Some(Arc::new(observer));
         self
+    }
+
+    /// Call `observer` with what the server answers to a `devices.revoke` of
+    /// this very device, on the connection that sent it, and with
+    /// [`OwnRemoval::Unanswered`] at each sign-in and as such a removal is
+    /// sent. It must not block.
+    pub fn with_removal_observer(
+        mut self,
+        observer: impl Fn(OwnRemoval) + Send + Sync + 'static,
+    ) -> Self {
+        self.removal_observer = Some(Arc::new(observer));
+        self
+    }
+
+    fn tell_removal(&self, removal: OwnRemoval) {
+        if let Some(observer) = &self.removal_observer {
+            observer(removal);
+        }
     }
 
     /// Tell the host what happened to a connection.
@@ -695,6 +766,7 @@ impl RelayCore {
             state.ready = None;
             state.session = None;
             state.signed_in = false;
+            state.forget_own_device();
             state.connecting = false;
             state.waiting.clear();
             state.ui_ids.clear();
@@ -907,11 +979,14 @@ impl RelayCore {
                     Some(self.number(&mut state, envelope))
                 }
             };
-            let Some(next) = next else {
+            let Some((next, own_removal)) = next else {
                 self.tell_host(SessionEvent::Ended(session_id));
                 connection.close().await;
                 return None;
             };
+            if own_removal {
+                self.tell_removal(OwnRemoval::Unanswered);
+            }
             if let Some(text) = next
                 && connection.send(Frame::Text(text)).await.is_err()
             {
@@ -990,8 +1065,8 @@ impl RelayCore {
                     }
                     ui.flush();
                 }
-                if is_sign_in(&envelope) {
-                    let signed_in = {
+                if let Some(device) = signed_in_device(&envelope) {
+                    let (open, first) = {
                         let mut state = lock(&self.state);
                         // Only while this connection is the open one.
                         let open = state.attempt == attempt
@@ -1004,10 +1079,15 @@ impl RelayCore {
                             state.signed_in = true;
                             state.retry_url = Some(url.to_owned());
                             state.was_signed_in = true;
+                            state.own_device = Some(device);
+                            state.own_revoke = None;
                         }
-                        first
+                        (open, first)
                     };
-                    if signed_in {
+                    if open {
+                        self.tell_removal(OwnRemoval::Unanswered);
+                    }
+                    if first {
                         self.tell_host(SessionEvent::SignedIn(session_id));
                     }
                 }
@@ -1041,14 +1121,30 @@ impl RelayCore {
                 // Sync needs the server's `re` (the wire id of the relay's own push).
                 let wire_re = envelope.re;
                 if let Some(wire) = wire_re {
-                    // `signin.waiting` is not the last answer to a `signin.register`:
-                    // the grant or refusal follows, so the mapping stays for it.
-                    let mut state = lock(&self.state);
-                    envelope.re = if envelope.is::<WaitingForApproval>() {
-                        state.ui_ids.get(&wire).copied()
-                    } else {
-                        state.ui_ids.remove(&wire)
+                    let answer = {
+                        // `signin.waiting` is not the last answer to a `signin.register`:
+                        // the grant or refusal follows, so the mapping stays for it.
+                        let mut state = lock(&self.state);
+                        envelope.re = if envelope.is::<WaitingForApproval>() {
+                            state.ui_ids.get(&wire).copied()
+                        } else {
+                            state.ui_ids.remove(&wire)
+                        };
+                        let own = state.attempt == attempt
+                            && state
+                                .ready
+                                .as_ref()
+                                .is_some_and(|ready| Arc::ptr_eq(ready, &connection))
+                            && state.own_revoke == Some(wire);
+                        if own {
+                            state.own_revoke = None;
+                        }
+                        own.then(|| OwnRemoval::of_reply(&envelope)).flatten()
                     };
+                    // Before the UI hears the answer and acts on it.
+                    if let Some(answer) = answer {
+                        self.tell_removal(answer);
+                    }
                 }
                 if let Some(Ok(enrolment)) = envelope.decode::<EnrolmentState>() {
                     // Checked, kept and queued under the lock a sign-out and a
@@ -1093,6 +1189,7 @@ impl RelayCore {
                 state.ready = None;
                 state.session = None;
                 state.signed_in = false;
+                state.forget_own_device();
                 state.ui_ids.clear();
             }
             // The host hears of the end first: closing may take long.
@@ -1100,11 +1197,29 @@ impl RelayCore {
             close_in_time(&*connection).await;
             return Some(target);
         }
+        // The frames that arrived during unfinished work go with the connection,
+        // but not the answer to this device's own removal: the server closes the
+        // connection right after it.
+        let own_revoke = {
+            let state = lock(&self.state);
+            state.own_revoke.filter(|_| state.attempt == attempt)
+        };
+        let answer = arrived.iter().find_map(|frame| match frame {
+            Frame::Text(text) => Envelope::from_json(text)
+                .ok()
+                .filter(|reply| own_revoke.is_some() && reply.re == own_revoke)
+                .and_then(|reply| OwnRemoval::of_reply(&reply)),
+            Frame::Binary(_) => None,
+        });
+        if let Some(answer) = answer {
+            self.tell_removal(answer);
+        }
         {
             // A replaced attempt may not touch the newer connection's state.
             let mut state = lock(&self.state);
             if state.attempt == attempt {
                 state.signed_in = false;
+                state.forget_own_device();
                 if state
                     .ready
                     .as_ref()
@@ -1151,7 +1266,7 @@ impl RelayCore {
             run.stopped = true;
             return;
         }
-        if is_sign_in(envelope) {
+        if signed_in_device(envelope).is_some() {
             if run.started {
                 return;
             }
@@ -1281,16 +1396,24 @@ impl RelayCore {
         Some(id)
     }
 
-    /// Give a UI envelope its wire id and note the UI's id. Gives the JSON text.
-    fn number(&self, state: &mut State, mut envelope: Envelope) -> Option<String> {
+    /// Give a UI envelope its wire id and note the UI's id. Gives the JSON
+    /// text, and whether it removes this very device.
+    fn number(&self, state: &mut State, mut envelope: Envelope) -> (Option<String>, bool) {
+        let mut own_removal = false;
         let wire = state.wire_ids.next();
         // A receipt gets no reply: no id to map back, so the map does not grow.
         if envelope.kind != NotificationsReceived::TYPE {
             state.ui_ids.insert(wire, envelope.id);
         }
+        if let Some(Ok(revoke)) = envelope.decode::<RevokeDevice>()
+            && state.own_device.as_ref() == Some(&revoke.device)
+        {
+            state.own_revoke = Some(wire);
+            own_removal = true;
+        }
         envelope.id = wire;
         // A UI reply to a server message keeps its `re`: it is a server id.
-        envelope.to_json().ok()
+        (envelope.to_json().ok(), own_removal)
     }
 }
 
@@ -1418,6 +1541,7 @@ impl Core for RelayCore {
                     state.ready = None;
                     state.session = None;
                     state.signed_in = false;
+                    state.forget_own_device();
                     state.retry_url = None;
                     state.connecting = true;
                     state.attempt += 1;
@@ -1465,7 +1589,11 @@ impl Core for RelayCore {
         let nothing_left = match outgoing {
             // A write can fail after the frame reached the server, so what
             // came of it is unknown: nothing is said.
-            Some((connection, Some(text))) => {
+            Some((connection, (Some(text), own_removal))) => {
+                // Before the send, so before the answer.
+                if own_removal {
+                    self.tell_removal(OwnRemoval::Unanswered);
+                }
                 let _ = connection.send(Frame::Text(text)).await;
                 false
             }
@@ -1485,10 +1613,9 @@ mod tests {
     use std::sync::Mutex;
 
     use futures::executor::block_on;
-    use heem_core::fakes::FakeNetwork;
+    use heem_core::fakes::{FakeNetwork, ServerEnd};
     use heem_protocol::Message;
     use heem_protocol::health::{Ping, Pong};
-    use heem_protocol::ids::DeviceId;
 
     use super::*;
     use crate::Bridge;
@@ -2095,6 +2222,49 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_to_the_own_removal_counts_when_the_connection_ends_during_a_sync() {
+        let network = Arc::new(StuckSendNetwork {
+            inner: FakeNetwork::new(),
+        });
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&heard);
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection")
+                .with_sync(SyncClient::new(heem_core::fakes::memory_sync_stores()))
+                .with_removal_observer(move |answer| sink.lock().unwrap().push(answer)),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let _got = collect(&bridge);
+
+        block_on(async {
+            let script = async {
+                let mut server = network.inner.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                // The grant starts sync, whose first send never completes.
+                server.send(Frame::Text(granted_json())).unwrap();
+                wait_until(|| lock(&relay.state).signed_in).await;
+                let revoke = RevokeDevice {
+                    device: DeviceId("device-1".into()),
+                };
+                let revoke = Envelope::new(MessageId(7), &revoke).unwrap();
+                let revoke = revoke.to_json().unwrap();
+                // This send never completes either, but the removal is noted.
+                let sent = std::pin::pin!(bridge.send(&revoke));
+                let noted = std::pin::pin!(wait_until(|| lock(&relay.state).own_revoke.is_some()));
+                select(sent, noted).await;
+                let wire = lock(&relay.state).own_revoke.unwrap();
+                let done = Envelope::reply(MessageId(2), wire, &DeviceDone {}).unwrap();
+                server.send(Frame::Text(done.to_json().unwrap())).unwrap();
+                network.inner.cut();
+                wait_until(|| lock(&relay.state).ready.is_none()).await;
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+
+        assert_eq!(heard.lock().unwrap().last(), Some(&OwnRemoval::Removed));
+    }
+
+    #[test]
     fn a_send_through_a_dead_session_handle_fails() {
         let network = Arc::new(FakeNetwork::new());
         let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
@@ -2172,6 +2342,84 @@ mod tests {
             seen.get() > count
         })
         .await;
+    }
+
+    #[test]
+    fn the_removal_observer_hears_the_answers_to_the_own_devices_revoke_only() {
+        let network = Arc::new(FakeNetwork::new());
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&heard);
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection")
+                .with_removal_observer(move |removed| sink.lock().unwrap().push(removed)),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                text(server.recv().await);
+                server.send(Frame::Text(granted_json())).unwrap();
+                wait_until(|| !heard.lock().unwrap().is_empty()).await;
+                let revoke = async |server: &mut ServerEnd, device: &str| {
+                    let revoke = RevokeDevice {
+                        device: DeviceId(device.into()),
+                    };
+                    let asked = Envelope::new(MessageId(7), &revoke).unwrap();
+                    bridge.send(&asked.to_json().unwrap()).await.unwrap();
+                    text(server.recv().await).id
+                };
+                let answer = async |server: &mut ServerEnd, answer: Envelope| {
+                    let seen = count_of(&got, &answer.kind);
+                    server.send(Frame::Text(answer.to_json().unwrap())).unwrap();
+                    wait_until(|| count_of(&got, &answer.kind) > seen).await;
+                };
+                let done = |wire| Envelope::reply(MessageId(2), wire, &DeviceDone {}).unwrap();
+
+                let other = revoke(&mut server, "device-2").await;
+                answer(&mut server, done(other)).await;
+                let wire = revoke(&mut server, "device-1").await;
+                let needed =
+                    Envelope::reply(MessageId(2), wire, &AdminConfirmationNeeded {}).unwrap();
+                answer(&mut server, needed).await;
+                let wire = revoke(&mut server, "device-1").await;
+                let denied = PermissionDenied {
+                    reason: "no".to_owned(),
+                };
+                let denied = Envelope::reply(MessageId(2), wire, &denied).unwrap();
+                answer(&mut server, denied).await;
+                // A broken body and an unexpected type are no answer.
+                let wire = revoke(&mut server, "device-1").await;
+                let mut broken = done(wire);
+                broken.body = "broken".into();
+                answer(&mut server, broken).await;
+                let wire = revoke(&mut server, "device-1").await;
+                let unexpected = DeviceEnrolmentChanged {};
+                let unexpected = Envelope::reply(MessageId(2), wire, &unexpected).unwrap();
+                answer(&mut server, unexpected).await;
+                let wire = revoke(&mut server, "device-1").await;
+                answer(&mut server, done(wire)).await;
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+
+        // The sign-in, then each own removal and its answer.
+        use OwnRemoval::{ConfirmationNeeded, Refused, Removed, Unanswered};
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [
+                Unanswered,
+                Unanswered,
+                ConfirmationNeeded,
+                Unanswered,
+                Refused,
+                Unanswered,
+                Unanswered,
+                Unanswered,
+                Removed
+            ]
+        );
     }
 
     #[test]

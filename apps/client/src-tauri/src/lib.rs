@@ -45,6 +45,8 @@ mod listening;
 // "Open in mail" on an email card.
 #[cfg(desktop)]
 mod mail_opener;
+// Reset and sign out: the marker, and the wipe at the next start.
+mod reset;
 // The page's way to the server's media and to YouTube's player.
 #[cfg(desktop)]
 mod media_relay;
@@ -118,6 +120,11 @@ fn build_main_window(manager: &impl Manager<tauri::Wry>, page: &str) -> tauri::R
         .title("Heem")
         .inner_size(960.0, 640.0)
         .decorations(true);
+    // After a wipe, the page storage is cleared too.
+    let window = match manager.try_state::<reset::PageStorageToken>() {
+        Some(token) => window.initialization_script(token.page_storage_script()),
+        None => window,
+    };
     window.build()?;
     Ok(())
 }
@@ -209,6 +216,10 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let taps = android_voice_taps();
     #[cfg(all(not(desktop), not(target_os = "android")))]
     let taps = VoiceTaps::default();
+    // What the server answers to this device's removal decides what may be
+    // cleared.
+    let removal = app.state::<reset::ServerRemoval>().inner().clone();
+    let taps = feed_removal(taps, removal.clone());
     let (core, store, copy) = relay_core_with_copy(&app.path().app_data_dir()?, taps)?;
     // Pairing states the same capabilities as connecting.
     app.manage(stated_capabilities::StatedCapabilities::of(&core));
@@ -246,7 +257,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     });
     #[cfg(all(not(desktop), not(target_os = "android")))]
     drop(store);
-    let core = Arc::new(core);
+    let core = Arc::new(core.with_removal_observer(move |answer| removal.set(answer)));
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
         // A new microphone choice reopens an open microphone through the switch.
@@ -389,6 +400,20 @@ struct VoiceTaps {
 type TextTap = Box<dyn Fn(&str, bool) + Send + Sync>;
 type BinaryTap = Box<dyn Fn(Vec<u8>) + Send + Sync>;
 type SessionTap = Box<dyn Fn(SessionEvent) + Send + Sync>;
+
+/// The session's tap, which also tells the reset that a connection ended.
+fn feed_removal(mut taps: VoiceTaps, removal: reset::ServerRemoval) -> VoiceTaps {
+    let session = taps.session.take();
+    taps.session = Some(Box::new(move |event| {
+        if matches!(event, SessionEvent::Ended(_)) {
+            removal.connection_ended();
+        }
+        if let Some(session) = &session {
+            session(event);
+        }
+    }));
+    taps
+}
 
 /// On Android the voice service also hears the server: notifications and
 /// speech frames go to it (see `relay_bridge` for the way back out).
@@ -723,6 +748,7 @@ pub fn run() {
     // The enrolment recorder ends when the page that started it goes away.
     let builder = tauri::Builder::default()
         .manage(enrolment::EnrolmentOwner::default())
+        .manage(reset::ServerRemoval::default())
         .on_page_load(|webview, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
                 enrolment::page_gone(webview.app_handle(), webview.label());
@@ -753,6 +779,12 @@ pub fn run() {
     let builder = builder
         .plugin(heem_bridge::tauri::plugin())
         .setup(move |app| {
+            // The data folder's lock, and a reset or sign out left to do, come
+            // before anything opens the device store. The fake core has none.
+            if !fake && let Err(page) = reset::before_the_store(app, &app.path().app_data_dir()?) {
+                build_main_window(app, page)?;
+                return Ok(());
+            }
             #[cfg(debug_assertions)]
             let bridge = if fake {
                 fake_bridge()
@@ -760,11 +792,8 @@ pub fn run() {
                 relay_bridge(app)?
             };
             #[cfg(not(debug_assertions))]
-            let bridge = {
-                // `fake` is false in a release: no fake core is built.
-                let _ = fake;
-                relay_bridge(app)?
-            };
+            // `fake` is false in a release: no fake core is built.
+            let bridge = relay_bridge(app)?;
             // Hand the toggles counted so far (the first start's own flag too)
             // to the controller. With no controller they stay counted.
             #[cfg(desktop)]
@@ -829,7 +858,11 @@ pub fn run() {
         media_relay::media_relay_address,
         media_relay::media_relay_youtube_address,
         stated_capabilities::device_capabilities,
-        app_log_lines::app_log_lines_keep
+        app_log_lines::app_log_lines_keep,
+        reset::reset_begin,
+        reset::reset_restart,
+        reset::start_again,
+        reset::reset_instead
     ]);
     // The phone opens the admin panel's one-time link in its browser.
     #[cfg(target_os = "android")]
@@ -857,7 +890,11 @@ pub fn run() {
         closed_cards::wake_word_card_close,
         app_settings::open_app_settings,
         stated_capabilities::device_capabilities,
-        app_log_lines::app_log_lines_keep
+        app_log_lines::app_log_lines_keep,
+        reset::reset_begin,
+        reset::reset_restart,
+        reset::start_again,
+        reset::reset_instead
     ]);
     builder
         .run(tauri::generate_context!())
