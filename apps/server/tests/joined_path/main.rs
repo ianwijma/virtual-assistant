@@ -180,6 +180,24 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
         )
         .await;
     assert_eq!(refused.reason, SetupRefusedReason::ProviderNotSupported);
+    // Claude Code and Codex are set up from their own page: a key sent with
+    // them is refused and is not kept as OpenRouter's.
+    for vendor_tool in ["claude_code", "codex"] {
+        let refused: SetupRefused = panel
+            .ask(
+                "setup.ai_provider",
+                json!({
+                    "assistant_name": "Heem",
+                    "language": "en",
+                    "provider_name": vendor_tool,
+                    "model_name": "sonnet",
+                    "api_key": "sk-vendor-key",
+                }),
+            )
+            .await;
+        assert_eq!(refused.reason, SetupRefusedReason::ProviderNotSupported);
+        assert_eq!(server.state.vault.get(OPENROUTER_VAULT_SECRET_NAME), None);
+    }
     // OpenRouter without a key, and none in the vault, is refused.
     let refused: SetupRefused = panel
         .ask(

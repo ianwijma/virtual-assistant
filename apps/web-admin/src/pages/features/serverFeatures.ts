@@ -1,5 +1,7 @@
 import type {
   Bridge,
+  CopyRemoval,
+  DatabaseCopies,
   DevicesListed,
   Envelope,
   ListedDevice,
@@ -9,11 +11,13 @@ import type {
   HouseholdTimers as ServerTimers,
   SettingsValues,
   SettingsWritten,
+  UpdateRefused,
   Weekday,
 } from "@heem/bridge";
 import { listPeopleOnServer } from "../../setup/firstRun";
 import { refusalLine } from "../member/memberCalls";
 import type {
+  BackupCopies,
   FeaturesInterface,
   FeedbackReport,
   FeedbackReports,
@@ -27,8 +31,8 @@ import type {
 } from "./features";
 import { PartialSaveError } from "./useDraft";
 
-// The real-server features interface for routing, feedback, timers and lists.
-// Wallpapers, backups, email and clipboard load empty and cannot be saved.
+// The real-server features interface for routing, feedback, backups, timers and
+// lists. Wallpapers, email and clipboard load empty and cannot be saved.
 
 /** The answer's body, or a rejection with one line when it is another reply. */
 async function ask(
@@ -39,6 +43,10 @@ async function ask(
 ): Promise<unknown> {
   const answer: Envelope = await bridge.request(type, body);
   if (answer.type !== expected) {
+    if (answer.type === "update.refused") {
+      const { reason } = answer.body as UpdateRefused;
+      throw new Error(`The server refused this: ${reason}.`);
+    }
     throw new Error(
       refusalLine(answer) ?? "The server did not answer as expected.",
     );
@@ -669,12 +677,82 @@ function createHousehold(bridge: Bridge) {
   };
 }
 
+// Backups.
+
+/**
+ * The local day and time of a timestamp, as "2026-12-01 14:05": two copies of
+ * one day are told apart by the time.
+ */
+function dayAndTimeOf(timestamp: number): string {
+  const moment = new Date(timestamp);
+  const two = (value: number) => String(value).padStart(2, "0");
+  const day = `${moment.getFullYear()}-${two(moment.getMonth() + 1)}-${two(moment.getDate())}`;
+  return `${day} ${two(moment.getHours())}:${two(moment.getMinutes())}`;
+}
+
+function createBackups(bridge: Bridge) {
+  // The period the server last gave: a removal answers with the copies only.
+  let removalAfterDays: number | null = null;
+
+  const copiesOf = (body: unknown): BackupCopies => ({
+    copies: (body as DatabaseCopies).copies.map((copy) => ({
+      copyKey: copy.file_name,
+      madeOn: dayAndTimeOf(copy.made_at),
+      version: copy.version,
+      sizeBytes: Number(copy.size_bytes),
+    })),
+    autoRemoveAfterDays: removalAfterDays,
+  });
+
+  async function load(): Promise<BackupCopies> {
+    const removal = (await ask(
+      bridge,
+      "update.copy_removal.get",
+      {},
+      "update.copy_removal",
+    )) as CopyRemoval;
+    removalAfterDays = removal.removal_after_days;
+    return copiesOf(
+      await ask(
+        bridge,
+        "update.database_copies.list",
+        {},
+        "update.database_copies",
+      ),
+    );
+  }
+
+  return {
+    loadBackups: load,
+    // The period is all a save changes: copies are removed one by one.
+    async saveBackups(backups: BackupCopies) {
+      await ask(
+        bridge,
+        "update.copy_removal.set",
+        { removal_after_days: backups.autoRemoveAfterDays },
+        "update.copy_removal",
+      );
+      return load();
+    },
+    async removeBackupCopy(copyKey: string) {
+      return copiesOf(
+        await ask(
+          bridge,
+          "update.database_copies.remove",
+          { file_name: copyKey },
+          "update.database_copies",
+        ),
+      );
+    },
+  };
+}
+
 const NO_WRITE = "The server has no message to change this yet.";
 
 /**
- * The features of the real server: routing, feedback, timers and lists. The
- * other pages load empty and cannot be saved. Timers and lists are read-only:
- * the server has no admin write message for them.
+ * The features of the real server: routing, feedback, backups, timers and
+ * lists. The other pages load empty and cannot be saved. Timers and lists are
+ * read-only: the server has no admin write message for them.
  */
 export function createServerFeaturesInterface(
   bridge: Bridge,
@@ -684,6 +762,7 @@ export function createServerFeaturesInterface(
     canEdit: { timers: false, lists: false },
     ...createRouting(bridge),
     ...createFeedback(bridge),
+    ...createBackups(bridge),
     ...household,
     async saveTimers() {
       throw new Error(NO_WRITE);
@@ -691,8 +770,8 @@ export function createServerFeaturesInterface(
     async saveLists() {
       throw new Error(NO_WRITE);
     },
-    // Wallpapers, backups, email and clipboard have no server message yet:
-    // they load empty and cannot be saved.
+    // Wallpapers, email and clipboard are not wired yet: they load empty and
+    // cannot be saved.
     async loadWallpapers() {
       return { galleries: [], householdDeviceNames: [] };
     },
@@ -700,15 +779,6 @@ export function createServerFeaturesInterface(
       throw new Error(NO_WRITE);
     },
     async removeWallpaperGallery() {
-      throw new Error(NO_WRITE);
-    },
-    async loadBackups() {
-      return { copies: [], autoRemoveAfterDays: null };
-    },
-    async saveBackups() {
-      throw new Error(NO_WRITE);
-    },
-    async removeBackupCopy() {
       throw new Error(NO_WRITE);
     },
     async loadEmail() {

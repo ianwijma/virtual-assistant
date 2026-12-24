@@ -14,6 +14,11 @@ mod store;
 #[cfg(test)]
 mod tests;
 
+/// For the drives of `scripts/`: a stand-in for GitHub on this machine. A
+/// release build does not read it.
+#[cfg(debug_assertions)]
+pub(crate) const TEST_GITHUB_URL_VARIABLE: &str = "HEEM_TEST_GITHUB_URL";
+
 pub use github::{CreateIssueError, GitHubIssue, GitHubIssues, IssueTracker};
 pub use preview::{DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview};
 pub use server_log_lines::{

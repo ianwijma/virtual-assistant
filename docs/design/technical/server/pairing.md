@@ -73,6 +73,9 @@ server already has their voice. It is not on a household device. See
   mails the code, and the server checks it in a message of its own, with
   the same limits (five wrong tries block it). See
   [household tablet](../clients/household-tablet.md#what-it-is).
+  The same check stands behind the row "For an admin" in the tablet's
+  settings. See
+  [reset and sign out](../clients/household-tablet.md#reset-and-sign-out).
 - The flows below say what happens behind these panes.
 
 On the desktop:
@@ -208,6 +211,12 @@ screen in a browser, and it is set up like any other device.
 ## Removing a device
 
 - A person can remove their own devices. An admin can remove any device.
+- A household tablet can remove itself, and no other device, for 5
+  minutes after an admin's code was accepted on its connection, on that
+  connection only. See
+  [reset and sign out](../clients/household-tablet.md#reset-and-sign-out).
+  While home cannot be reached, a reset clears the tablet without asking
+  the server, and the record stays until an admin removes it.
 - Removing a device cancels its credential at once. The device returns to
   its first-run screen the next time it connects.
 

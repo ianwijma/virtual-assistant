@@ -60,14 +60,14 @@ const SECURITY_OPTIONS: { value: MailSecurity; label: string }[] = [
 ];
 
 // The default model of each provider is an open question, so none is filled in.
+// Claude Code and Codex are not offered here: the server does not save them in
+// the first-run set-up. They are set up from the AI providers page.
 const PROVIDERS = [
-  { value: "claude_code", title: "Claude Code" },
-  { value: "codex", title: "Codex" },
   { value: "openrouter", title: "OpenRouter" },
   { value: "ollama", title: "Ollama" },
 ];
 
-// OpenRouter is chosen first until the other providers run on the server.
+// OpenRouter is chosen first.
 const DEFAULT_PROVIDER = "openrouter";
 
 // The providers that need an API key; the key field is hidden for the rest.
@@ -470,7 +470,6 @@ function ProviderPane(props: {
   const action = useAction();
 
   const choose = props.onProviderChange;
-  const subscription = provider === "claude_code" || provider === "codex";
   const needsKey = PROVIDERS_WITH_KEY.includes(provider);
 
   return (
@@ -505,15 +504,6 @@ function ProviderPane(props: {
           value={apiKey}
           onValueChange={props.onApiKeyChange}
         />
-      ) : null}
-      {subscription ? (
-        <Banner kind="warning">
-          Using one subscription for the whole household may get the account
-          closed.
-          {provider === "claude_code"
-            ? " Anthropic's terms do not allow another application to offer the Claude sign-in."
-            : ""}
-        </Banner>
       ) : null}
       {action.problem ? <Banner kind="error">{action.problem}</Banner> : null}
     </SetupPane>

@@ -312,6 +312,41 @@ export type Refused = {
  */
 reason: RefusedReason, };
 
+export type AdminConfirmationRequestCode = { 
+/**
+ * The email address.
+ */
+email: string, };
+
+export type AdminConfirmationCodeRequested = Record<string, never>;
+
+export type AdminConfirmationCheckCode = { 
+/**
+ * The email address the code was sent to.
+ */
+email: string, 
+/**
+ * The code.
+ */
+code: string, };
+
+export type AdminConfirmationAccepted = { 
+/**
+ * How long this connection may remove its own device, in seconds. A
+ * duration, since the tablet's clock may be off.
+ */
+valid_for_seconds: number, };
+
+export type AdminConfirmationRefusedReason = "wrong" | "too_many_tries";
+
+export type AdminConfirmationRefused = { 
+/**
+ * Why it was refused.
+ */
+reason: AdminConfirmationRefusedReason, };
+
+export type AdminConfirmationNeeded = Record<string, never>;
+
 export type MailSecurity = "tls" | "start_tls" | "none";
 
 export type SetupNeeded = { 
@@ -5435,6 +5470,12 @@ export type Messages = {
   "signin.waiting": WaitingForApproval,
   "signin.granted": Granted,
   "signin.refused": Refused,
+  "admin_confirmation.request_code": AdminConfirmationRequestCode,
+  "admin_confirmation.code_requested": AdminConfirmationCodeRequested,
+  "admin_confirmation.check_code": AdminConfirmationCheckCode,
+  "admin_confirmation.accepted": AdminConfirmationAccepted,
+  "admin_confirmation.refused": AdminConfirmationRefused,
+  "admin_confirmation.needed": AdminConfirmationNeeded,
   "setup.needed": SetupNeeded,
   "setup.mail_account": SetupMailAccount,
   "setup.household": SetupHousehold,

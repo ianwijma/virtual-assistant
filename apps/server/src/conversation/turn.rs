@@ -218,8 +218,18 @@ impl Conversations {
         }
         let mut messages = vec![chat(ChatRole::System, &system)];
         messages.extend(self.store.messages(&saved.conversation)?);
-        self.run_steps(from, &assistant, &saved.conversation, messages, false, out)
-            .await
+        // The saved answer, the last entry, is what this turn adds.
+        let fresh = (messages.len() - 1, saved.earlier_saved_until);
+        self.run_steps(
+            from,
+            &assistant,
+            &saved.conversation,
+            messages,
+            fresh,
+            false,
+            out,
+        )
+        .await
     }
 
     /// Run the turn that follows a settled approval, in the conversation it was asked in.
@@ -368,6 +378,7 @@ impl Conversations {
         out.state(DeviceState::Thinking);
 
         let remembered = self.store.messages(&conversation)?;
+        let earlier_saved_until = self.store.last_entry_at(&conversation)?;
         let mut entries = vec![entry(from, ChatRole::User, words.told_text.clone())];
         // The calls and results that follow the person's words.
         let mut reading = Vec::new();
@@ -414,6 +425,7 @@ impl Conversations {
         }
         let mut messages = vec![chat(ChatRole::System, &system)];
         messages.extend(remembered);
+        let fresh = (messages.len(), earlier_saved_until);
         messages.push(chat(ChatRole::User, &words.told_text));
         messages.extend(reading);
         // The server's own words, never saved as the person's.
@@ -425,8 +437,16 @@ impl Conversations {
             messages.push(chat(ChatRole::System, note));
         }
         let read_outside = !outside.is_empty();
-        self.run_steps(from, &assistant, &conversation, messages, read_outside, out)
-            .await
+        self.run_steps(
+            from,
+            &assistant,
+            &conversation,
+            messages,
+            fresh,
+            read_outside,
+            out,
+        )
+        .await
     }
 
     /// The turn after a settled approval: the model is told how it ended, the
@@ -448,11 +468,13 @@ impl Conversations {
         *saved_in = Some(conversation.to_string());
 
         let remembered = self.store.messages(conversation)?;
+        let earlier_saved_until = self.store.last_entry_at(conversation)?;
         let mut messages = vec![chat(
             ChatRole::System,
             &instructions(&assistant, &from.capabilities),
         )];
         messages.extend(remembered);
+        let fresh_from = messages.len();
         // The note is not kept in the conversation: only this turn tells the model.
         messages.push(chat(ChatRole::System, &settlement_note(settled)));
 
@@ -508,8 +530,17 @@ impl Conversations {
             // The tool may have stored events, such as a new list item.
             out.events_changed();
         }
-        self.run_steps(from, &assistant, conversation, messages, read_outside, out)
-            .await
+        let fresh = (fresh_from, earlier_saved_until);
+        self.run_steps(
+            from,
+            &assistant,
+            conversation,
+            messages,
+            fresh,
+            read_outside,
+            out,
+        )
+        .await
     }
 
     /// Whether an entry of the conversation is marked: it holds text from
@@ -522,31 +553,28 @@ impl Conversations {
     }
 
     /// The model loop that typed turns and approval turns share. `messages` holds
-    /// the system prompt, what is remembered and what this turn adds.
-    /// `read_outside` is set when the turn already read outside text.
+    /// the system prompt, what is remembered and, from `fresh_from` on, what this
+    /// turn adds, and when the newest entry before this turn was saved.
+    /// `read_outside` is set when the turn already read outside text. A vendor's
+    /// tool runs its own loop instead.
+    #[allow(clippy::too_many_arguments)]
     async fn run_steps(
         &self,
         from: &TurnOrigin,
         assistant: &Assistant,
         conversation: &str,
         mut messages: Vec<ChatMessage>,
+        (fresh_from, earlier_saved_until): (usize, Option<i64>),
         read_outside: bool,
         out: &mut Output,
     ) -> Result<(), PortError> {
-        let provider = self
-            .providers
-            .get(&assistant.provider_name)
-            .ok_or_else(|| {
-                PortError::unavailable(format!(
-                    "no AI provider is set up for {}",
-                    assistant.provider_name
-                ))
-            })?;
         let mut caller = caller_for(from, assistant);
         // A turn starts marked when an entry it loads is marked.
         caller.turn_read_outside = read_outside || self.conversation_is_marked(conversation)?;
         let tools = self.gateway.tools_for(&caller).await;
         // Tells the watcher that the turn is over, also when it is cancelled.
+        // Registered before a vendor's turn too: `screen.show` finds its
+        // conversation through it.
         let watched = self.tool_input_watcher.get().map(|watcher| {
             let turn_id = new_id();
             watcher.turn_started(WatchedTurn {
@@ -563,6 +591,33 @@ impl Conversations {
                 turn_id,
             }
         });
+        if let Some(vendor) = self.vendor_turns.get()
+            && vendor.handles(&assistant.provider_name)
+        {
+            return self
+                .run_vendor_turn(
+                    vendor.as_ref(),
+                    from,
+                    assistant,
+                    conversation,
+                    &messages,
+                    fresh_from,
+                    earlier_saved_until,
+                    caller,
+                    tools,
+                    out,
+                )
+                .await;
+        }
+        let provider = self
+            .providers
+            .get(&assistant.provider_name)
+            .ok_or_else(|| {
+                PortError::unavailable(format!(
+                    "no AI provider is set up for {}",
+                    assistant.provider_name
+                ))
+            })?;
         // Set once a call asked for an approval: the next request has no tools, so
         // the assistant says that it asked, and the turn ends (decision 970).
         let mut tools_off = false;
