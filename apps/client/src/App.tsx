@@ -4,6 +4,7 @@ import { usePlayback } from "@heem/screens";
 import { type AllAreasLink, PlayingRow, useMusicPlayer } from "@heem/ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useShownAccent } from "./accent/useShownAccent";
 import { openBridge } from "./bridge";
 import { watchAssignedAssistant } from "./chat/conversation";
 import { devNotificationFeed } from "./devFeed";
@@ -293,6 +294,13 @@ export function App(props: { walk?: boolean }) {
     identityKnown &&
     !unauthenticated &&
     isHouseholdTablet(form, personId);
+  // The household tablet keeps a person's accent for a conversation only
+  // (TabletRoot), so the page's root leaves it out there.
+  const { householdAccent, accentWhenFollowing } = useShownAccent(
+    bridge,
+    deviceOwner,
+    kiosk,
+  );
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminError, setAdminError] = useState<string>();
   const adminLink: AllAreasLink = {
@@ -401,6 +409,20 @@ export function App(props: { walk?: boolean }) {
             leaveGate={leaveGate}
             listeningApi={listeningApi}
             microphoneApi={microphoneApi}
+            // The household tablet has settings of its own, without an accent.
+            accent={
+              kiosk
+                ? undefined
+                : {
+                    device: !phone
+                      ? "desktop"
+                      : form === "tablet"
+                        ? "tablet"
+                        : "phone",
+                    householdAccent,
+                    accentWhenFollowing,
+                  }
+            }
             initialListeningDraft={
               import.meta.env.DEV && inMock ? listeningPreview.draft : undefined
             }

@@ -230,11 +230,16 @@ Mute, Chat, End and the field to type. See
 - **Everything else is for an admin,** and is changed in the admin panel
   only, except the lists on the glance bars, which a recognised
   household member may also change, by voice or in the tablet's
-  settings. Beyond that, the tablet's own settings hold the comfort
-  settings, the row "For an admin" and the dangerous section (see
-  [reset and sign out](#reset-and-sign-out)), and nothing else. The
-  tablet has no sign-in of its own. A voice match is a convenience, not
-  security.
+  settings, and the tablet's accent, which an admin changes in the
+  tablet's settings (decision 1626). Beyond that, the tablet's own
+  settings hold the comfort settings, the row "For an admin" and the
+  dangerous section (see [reset and sign out](#reset-and-sign-out)), and
+  nothing else. The tablet has no sign-in of its own. A voice match is a
+  convenience, not security.
+- **An admin saves the tablet's accent with an emailed code.** The tablet
+  sends the change together with a code as for leaving kiosk mode
+  (decision 1825), and the server checks it before it saves (decision
+  2100).
 - **When home cannot be reached,** a bar across the top says so. See
   [the clients](README.md).
 

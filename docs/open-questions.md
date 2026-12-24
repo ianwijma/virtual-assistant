@@ -190,6 +190,16 @@ the owner.
     otherwise.
     (from the Updates and backups run) [described screens]
 
+### Accents of the household and a device
+
+14. A device's own accent is shown also when the signed-in person has an
+    accent of their own (decision 2101). Does that hold on a household
+    tablet too, when it recognises a person's voice?
+    Reading: no. Nobody is signed in on a household tablet, so the
+    recognised person's accent still shows there while the conversation
+    lasts, also when the tablet has an accent of its own.
+    (from decision 2101) [colour]
+
 ## 1. Now
 
 ## 2. Next
