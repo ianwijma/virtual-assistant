@@ -386,7 +386,7 @@ None of this holds stages 1 to 3, except the first item.
   ElevenLabs, Cartesia, a Gmail account, the feedback repository and
   Tailscale are set and tested on
   [the development machine](development-machine.md).
-- A key to sign releases, made in stage 6.
+- A key to sign releases, after the first release (decision 2163).
 
 ## Left out of the first release
 

@@ -1982,7 +1982,7 @@ A building thread.
 - The database copies are files in the data folder, and their list (date, version, size) is read from the folder, not stored. An ignored version is a setting.
 - Rolling back the program and the database when the new version fails to start.
 - The notice that an update is ready (decision 1618): a notification to every admin, through Notifications and routing, with the actions Accept and "Skip this version"; skipping sets the ignored version.
-- Tested with a test signing key and two throwaway signed candidates. The real release key comes in Signed packages.
+- Tested with a test signing key and two throwaway signed candidates. The real release key comes after the first release (decision 2163).
 - The admin messages the backup page of Admin pages: features of milestone 3 needs: the list of database copies, and the removal settings of the copies, in a file of their own (`crates/protocol/src/update.rs`) with the update's own messages. Handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 
 Owns: `apps/server/src/update`, `crates/protocol/src/update.rs`, `apps/server/src/connection` (the update dispatch only).
