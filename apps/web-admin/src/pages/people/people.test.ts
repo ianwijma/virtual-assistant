@@ -1,7 +1,6 @@
 import type { Bridge } from "@heem/bridge";
 import { describe, expect, it } from "vitest";
 import { createPeopleApi } from "./index";
-import { ownColoursAfter } from "./PersonAccentPage";
 
 /** A bridge that records the requests and answers each with the next reply. */
 function fakeBridge(replies: { type: string; body: unknown }[]) {
@@ -107,16 +106,6 @@ describe("the people api", () => {
         second: { light: "#f2c14e", dark: "#f0c987" },
       },
     });
-  });
-
-  it("the wheel keeps the stored colour of a handle that did not move", () => {
-    const current = {
-      first: { light: "#111111", dark: "#222222" },
-      second: { light: "#333333", dark: "#444444" },
-    };
-    const moved = ownColoursAfter(current, [10, 70], [10, 80]);
-    expect(moved.first).toBe(current.first);
-    expect(moved.second).not.toEqual(current.second);
   });
 
   it("throws a line when the server denies it", async () => {

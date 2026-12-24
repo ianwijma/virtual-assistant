@@ -190,9 +190,19 @@ the owner.
     otherwise.
     (from the Updates and backups run) [described screens]
 
+### Accents of the household and a device
+
+14. A device's own accent is shown also when the signed-in person has an
+    accent of their own (decision 2101). Does that hold on a household
+    tablet too, when it recognises a person's voice?
+    Reading: no. Nobody is signed in on a household tablet, so the
+    recognised person's accent still shows there while the conversation
+    lasts, also when the tablet has an accent of its own.
+    (from decision 2101) [colour]
+
 ### Reset and sign out on the clients
 
-14. Does a refusal for a missing admin code count as a server error on the
+15. Does a refusal for a missing admin code count as a server error on the
     household tablet?
     Reading: on the household tablet, a refusal because there is no valid
     admin code is not such an error. The tablet then clears nothing and
