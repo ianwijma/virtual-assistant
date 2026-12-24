@@ -1,6 +1,7 @@
 import { HandWaving, HardDrives, Users } from "@heem/assets/icons";
 import type { Bridge, DeviceKind, Granted, MessageId } from "@heem/bridge";
 import {
+  deviceWords,
   EnrolmentArea,
   EnrolmentSetupStep,
   type WakeWordName,
@@ -66,9 +67,10 @@ export function SetupScreen(props: {
   onGranted: (granted: Granted) => void;
 }) {
   const { bridge, walk, onGranted } = props;
-  // Only a tablet is asked whose it is. A phone may not be a household device
-  // (decision 1828), and it is off for desktops for now, by decision 2076.
-  const offersKind = deviceForm() === "tablet";
+  // A tablet and a phone are asked whose they are. A desktop may be a household
+  // device too, but is not offered it yet (decision 2180).
+  const form = deviceForm();
+  const offersKind = form !== "desktop";
   // Welcome, server, sign-in and device, the kind where it is asked, and the
   // voice step.
   const steps = offersKind ? 6 : 5;
@@ -189,6 +191,7 @@ export function SetupScreen(props: {
         steps={steps}
         walk={walk}
         kind={kind}
+        device={deviceWords[form]}
         onKindChange={setKind}
         onBack={() => setPane("server")}
         onContinue={() => setPane("signin")}
@@ -399,11 +402,13 @@ function ServerPane(props: {
   );
 }
 
-/** Pane three, on a tablet: a personal or a household device. */
+/** Pane three, on a tablet or a phone: a personal or a household device. */
 function KindPane(props: {
   steps: number;
   walk: boolean;
   kind: DeviceKind;
+  /** What the device is called in the texts (decision 2185). */
+  device: string;
   onKindChange: (kind: DeviceKind) => void;
   onBack: () => void;
   onContinue: () => void;
@@ -428,7 +433,7 @@ function KindPane(props: {
         <ChoiceCard
           value="personal"
           title="Personal"
-          description="My phone. My notifications and assistants."
+          description={`My ${props.device}. My notifications and assistants.`}
         />
         <ChoiceCard
           value="household"

@@ -1,4 +1,5 @@
 import type { Bridge, DeviceSettings } from "@heem/bridge";
+import { deviceWords } from "@heem/screens";
 import {
   Button,
   PageHead,
@@ -13,6 +14,7 @@ import {
   type SavedSetting,
   saveDeviceSetting,
 } from "../screens/usePinnedAreas";
+import { deviceForm } from "../setup/device-form";
 import { type TabletAccent, TabletAccentPage } from "./TabletAccentPage";
 import {
   type AdminConfirmation,
@@ -250,7 +252,10 @@ export function TabletSettings({
     <div
       className={`${accentOpen ? "hidden" : "flex"} h-dvh w-full flex-col gap-6 overflow-y-auto p-6`}
     >
-      <PageHead title="Settings" sentence="How this tablet looks and sounds." />
+      <PageHead
+        title="Settings"
+        sentence={`How this ${deviceWords[deviceForm()]} looks and sounds.`}
+      />
       <SettingsField label="Volume">
         <Slider
           aria-label="Volume"

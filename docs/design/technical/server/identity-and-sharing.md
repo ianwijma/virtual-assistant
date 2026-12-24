@@ -115,8 +115,9 @@ There are two kinds of device:
   set it up as a personal device or as a household device. Each choice has
   its own sign-in flow.
 - A personal device is paired to one person.
-- **A phone is always a personal device.** Household is offered only on
-  a tablet. See [pairing](pairing.md).
+- **A household device is usually a tablet.** A phone and a desktop may
+  be one too. The set-up does not offer it on a desktop yet. See
+  [pairing](pairing.md).
 - **A device's kind cannot change** after it was set up. The device is
   set up again, since personal and household devices follow different
   logs.

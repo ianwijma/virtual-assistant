@@ -73,7 +73,7 @@ mod windows;
 
 use std::error::Error;
 use std::path::Path;
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "android"))]
 use std::sync::OnceLock;
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -220,7 +220,13 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     #[cfg(desktop)]
     let taps = feed_sounds(taps, sounds_slot.clone());
     #[cfg(target_os = "android")]
-    let taps = android_voice_taps();
+    let kiosk_store: Arc<OnceLock<Arc<DeviceStore>>> = Arc::default();
+    #[cfg(target_os = "android")]
+    let taps = feed_kiosk_release(
+        android_voice_taps(),
+        app.handle().clone(),
+        kiosk_store.clone(),
+    );
     #[cfg(all(not(desktop), not(target_os = "android")))]
     let taps = VoiceTaps::default();
     // What the server answers to this device's removal decides what may be
@@ -239,7 +245,9 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let timers_notice = copy.timers_notice();
     // A reset waits on a household tablet, which the kept sign-in tells.
     let kept = store.clone();
-    removal.read_kept_sign_in_with(move || signed_in_without_person(&kept));
+    removal.read_kept_sign_in_with(move || signed_in_as_household(&kept));
+    #[cfg(target_os = "android")]
+    let _ = kiosk_store.set(store.clone());
     // A desktop rings its own timers from its copy, also without the server.
     // A phone does not ring: the server rings its timers. It still keeps the
     // copy up to date, which the Timers area reads.
@@ -468,6 +476,34 @@ fn feed_kiosk_exit(mut taps: VoiceTaps, exit: kiosk_exit::KioskExit) -> VoiceTap
     taps
 }
 
+/// Lets a pinned screen go when the server says that this device is no
+/// household device: it was removed, or it is a person's. The page cannot ask
+/// for that itself.
+#[cfg(target_os = "android")]
+fn feed_kiosk_release(
+    mut taps: VoiceTaps,
+    app: tauri::AppHandle,
+    store: Arc<OnceLock<Arc<DeviceStore>>>,
+) -> VoiceTaps {
+    if let Some(text) = taps.text.take() {
+        taps.text = Some(Box::new(move |message, stored| {
+            text(message, stored);
+            let signed_in = || {
+                store
+                    .get()
+                    .is_some_and(|store| store.signed_in_generation().ok().flatten().is_some())
+            };
+            if kiosk_exit::ends_kiosk(message, signed_in)
+                && let Some(window) = tauri::Manager::get_webview_window(&app, "main")
+                && let Err(error) = app_settings::call_activity(&window, "leaveKiosk")
+            {
+                eprintln!("heem: could not leave kiosk mode: {error}");
+            }
+        }));
+    }
+    taps
+}
+
 /// On Android the voice service also hears the server: notifications and
 /// speech frames go to it (see `relay_bridge` for the way back out).
 #[cfg(target_os = "android")]
@@ -494,22 +530,23 @@ fn android_voice_taps() -> VoiceTaps {
     }
 }
 
-/// Whether the sign-in kept on this device names no person.
-fn signed_in_without_person(store: &DeviceStore) -> bool {
+/// Whether the sign-in kept on this device is a household one, as the server
+/// said. A missing person alone does not say so.
+fn signed_in_as_household(store: &DeviceStore) -> bool {
     store.signed_in_generation().ok().flatten().is_some()
-        && store.signed_in_person().ok().flatten().is_none()
+        && store.signed_in_household().unwrap_or(false)
 }
 
-/// A signed-in Android device with no person is a household device: the tablet
-/// on the wall. It shows the idle screen, and the server sends glance bars only
-/// to a device that announces one. A personal device must not announce it, as
-/// the model is told what the device can do.
+/// An Android household device is a tablet or a phone (decision 2180). It shows
+/// the idle screen, and the server sends glance bars only to a device that
+/// announces one. A personal device must not announce it, as the model is told
+/// what the device can do.
 #[cfg(target_os = "android")]
 fn with_idle_screen_if_household(
     mut capabilities: Capabilities,
     store: &DeviceStore,
 ) -> Capabilities {
-    if signed_in_without_person(store) {
+    if signed_in_as_household(store) {
         capabilities.always_on = true;
         capabilities.idle_screen = true;
     }

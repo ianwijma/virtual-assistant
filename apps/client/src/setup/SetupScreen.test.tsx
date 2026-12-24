@@ -36,7 +36,7 @@ beforeAll(() => {
 });
 
 /** Start the set-up on such a device and go on from the server pane. */
-function pastServerPane(form: "desktop" | "tablet") {
+function pastServerPane(form: "desktop" | "tablet" | "phone") {
   vi.mocked(deviceForm).mockReturnValue(form);
   const bridge = { send: () => "m1", on: () => () => {} } as unknown as Bridge;
   render(<SetupScreen bridge={bridge} walk={false} onGranted={() => {}} />);
@@ -55,7 +55,11 @@ test("a desktop goes from the server to the sign-in, and back", () => {
   expect(screen.getByLabelText("Server address")).toBeTruthy();
 });
 
-test("a tablet is asked whose it is", () => {
-  pastServerPane("tablet");
+test.each(["tablet", "phone"] as const)("a %s is asked whose it is", (form) => {
+  pastServerPane(form);
   expect(screen.getByRole("radio", { name: /Household/ })).toBeTruthy();
+  expect(
+    screen.getByRole("radio", { name: /Personal/, checked: true }),
+  ).toBeTruthy();
+  expect(screen.getByText(new RegExp(`My ${form}\\.`))).toBeTruthy();
 });

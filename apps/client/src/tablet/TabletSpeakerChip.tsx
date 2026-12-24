@@ -1,3 +1,4 @@
+import { useWidthClass } from "@heem/screens";
 import { CallPersonChip } from "@heem/ui";
 import { accentNameOf, type SpeakerChipState } from "./useSpeakerChip";
 
@@ -13,11 +14,13 @@ export function TabletSpeakerChip({
   chip: SpeakerChipState;
   onWrongMatch: () => void;
 }) {
+  // Narrow, the chip is centred, and so is its menu.
+  const menuAt = useWidthClass() === "narrow" ? "centre" : "start";
   if (chip.kind === "guest") return <CallPersonChip guest />;
   const accentName = accentNameOf(chip.accent);
   return (
     <CallPersonChip
-      menuAt="start"
+      menuAt={menuAt}
       person={{
         name: chip.name,
         initial: chip.name.trim().slice(0, 1).toUpperCase(),

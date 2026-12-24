@@ -626,12 +626,17 @@ export function DesktopScreens({
         <TimelineScreen entries={entries} widthClass={widthClass} now={now} />
       ) : openKey === "assistant" ? (
         live && widthClass === "narrow" ? (
-          <CallScreen {...callProps} onChat={() => setOpenKey("chat")} />
+          <CallScreen
+            {...callProps}
+            speakerChip={speakerChip}
+            onChat={() => setOpenKey("chat")}
+          />
         ) : (
           <AssistantScreen
             assistantName={assistantName}
             assistantId={assistantId}
-            avatar={avatar}
+            // A household device has no person of its own.
+            avatar={householdDevice ? undefined : avatar}
             figure={figure}
             belowFigure={
               onOpenYourVoice ? (

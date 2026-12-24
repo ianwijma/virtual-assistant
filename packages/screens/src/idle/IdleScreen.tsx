@@ -124,38 +124,55 @@ export function IdleScreen({
           opacity: photoOpacity[shown],
         }}
       />
-      <div
-        className="pointer-events-none absolute top-[var(--s-8)] left-[var(--s-12)] flex flex-col transition-[opacity,transform] duration-slow ease-standard"
-        style={{
-          opacity: clockOpacity[shown],
-          transform: `translate(${shift.x}px, ${shift.y}px)`,
-        }}
-      >
-        <time dateTime={now.toISOString()} className="type-display-xl">
-          {timeFormat.format(now)}
-        </time>
-        <span className="type-title text-text-2">{dateFormat.format(now)}</span>
+      {/* Narrow: the clock, the figure and the shelf are one column. The figure
+          stands on the shelf and takes the room left under the clock, so it
+          never covers it. Wider: no box of its own. Everything keeps clear of
+          the system bars and cutouts. */}
+      <div className="pointer-events-none contents max-[600px]:absolute max-[600px]:top-[calc(var(--s-8)+var(--safe-top,0px))] max-[600px]:right-[calc(var(--s-6)+var(--safe-right,0px))] max-[600px]:bottom-[calc(var(--s-6)+var(--safe-bottom,0px))] max-[600px]:left-[calc(var(--s-6)+var(--safe-left,0px))] max-[600px]:flex max-[600px]:flex-col max-[600px]:items-center max-[600px]:gap-3">
+        <div
+          className="pointer-events-none absolute top-[calc(var(--s-8)+var(--safe-top,0px))] left-[calc(var(--s-12)+var(--safe-left,0px))] flex flex-col transition-[opacity,transform] duration-slow ease-standard max-[600px]:static max-[600px]:flex-none max-[600px]:self-start max-[600px]:pl-[var(--s-6)]"
+          style={{
+            opacity: clockOpacity[shown],
+            transform: `translate(${shift.x}px, ${shift.y}px)`,
+          }}
+        >
+          <time
+            dateTime={now.toISOString()}
+            // A 12-hour time is longer: smaller on a phone, to stay on a line.
+            className={`type-display-xl whitespace-nowrap ${
+              timeFormat.format(now).length > 5
+                ? "max-[600px]:text-[length:17vw]!"
+                : ""
+            }`}
+          >
+            {timeFormat.format(now)}
+          </time>
+          <span className="type-title text-text-2">
+            {dateFormat.format(now)}
+          </span>
+        </div>
+        <div
+          // Low: at the right, clear of the clock.
+          className="pointer-events-none absolute bottom-[calc(var(--s-3)+var(--s-16)*2+var(--safe-bottom,0px))] left-[calc(var(--s-6)+var(--safe-left,0px))] flex transition-opacity duration-slow ease-standard max-[600px]:static max-[600px]:min-h-[0] max-[600px]:w-full max-[600px]:flex-1 max-[600px]:items-end max-[600px]:justify-center max-[600px]:[container-type:size] max-[600px]:[&>*]:h-[min(40dvh,320px,100cqh,100cqw)]! [@media(max-height:500px)]:right-[calc(var(--s-6)+var(--safe-right,0px))] [@media(max-height:500px)]:left-auto"
+          style={{ opacity: figureOpacity[shown] }}
+        >
+          {figure}
+        </div>
+        <IdleShelf
+          // A bar with no action of its own passes the touch on: the areas open.
+          bars={bars.map((bar) => ({
+            ...bar,
+            onOpen: bar.onOpen ?? onTouch,
+          }))}
+          assistants={assistants}
+          activeAssistant={activeAssistant}
+          onSelectAssistant={onSelectAssistant}
+          room={shown}
+          // Inert shelf space lets a touch through to the idle action; the dots,
+          // the bars and Stop are buttons and stay interactive.
+          className="pointer-events-none absolute right-[calc(var(--s-6)+var(--safe-right,0px))] bottom-[calc(var(--s-6)+var(--safe-bottom,0px))] left-[calc(var(--s-6)+var(--safe-left,0px))] max-[600px]:static max-[600px]:flex-none max-[600px]:self-stretch [&_button]:pointer-events-auto"
+        />
       </div>
-      <div
-        className="pointer-events-none absolute bottom-[calc(var(--s-3)+var(--s-16)*2)] left-[var(--s-6)] flex transition-opacity duration-slow ease-standard"
-        style={{ opacity: figureOpacity[shown] }}
-      >
-        {figure}
-      </div>
-      <IdleShelf
-        // A bar with no action of its own passes the touch on: the areas open.
-        bars={bars.map((bar) => ({
-          ...bar,
-          onOpen: bar.onOpen ?? onTouch,
-        }))}
-        assistants={assistants}
-        activeAssistant={activeAssistant}
-        onSelectAssistant={onSelectAssistant}
-        room={shown}
-        // Inert shelf space lets a touch through to the idle action; the dots,
-        // the bars and Stop are buttons and stay interactive.
-        className="pointer-events-none absolute right-[var(--s-6)] bottom-[var(--s-6)] left-[var(--s-6)] [&_button]:pointer-events-auto"
-      />
     </div>
   );
 }

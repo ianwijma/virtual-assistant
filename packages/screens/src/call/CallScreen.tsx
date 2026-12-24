@@ -17,6 +17,8 @@ export type CallScreenProps = {
   time?: string;
   /** The recognised person, for the chip in the header. */
   person?: CallPerson;
+  /** A chip of the caller's own under the header, on a household device. */
+  speakerChip?: ReactNode;
   muted: boolean;
   captionsOn?: boolean;
   /** The words of the moment, shown when captions are on. */
@@ -38,6 +40,7 @@ export function CallScreen({
   state,
   time,
   person,
+  speakerChip,
   muted,
   captionsOn,
   caption,
@@ -49,13 +52,17 @@ export function CallScreen({
   const figureRef = useUnfold<HTMLDivElement>();
   return (
     <div className="absolute inset-[0px] flex flex-col pt-4 pb-[calc(var(--s-16)+var(--s-8))]">
-      <div className="relative flex-none px-3">
+      {/* Above the figure, so that the chip's menu lies over it. */}
+      <div className="relative z-10 flex-none px-3">
         <CallHeader
           name={assistantName}
           state={muted ? "muted" : state}
           time={time}
           person={person}
         />
+        {speakerChip ? (
+          <div className="mt-2 flex justify-center">{speakerChip}</div>
+        ) : null}
         <div className="absolute top-[0px] right-3">
           <CallCaptionsButton on={captionsOn} onClick={onToggleCaptions} />
         </div>

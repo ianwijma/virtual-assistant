@@ -11,7 +11,7 @@ is planned for from the start.
 | Use | Device | What it does |
 |---|---|---|
 | Personal | A person's phone | Their notifications, shared clipboard and assistants. It also receives household events, such as a broadcast, and can be targeted directly |
-| Household | A tablet in a room, in kiosk mode | A voice device for everyone, with a screen. See [household tablet](household-tablet.md) |
+| Household | A tablet or a phone in a room, in kiosk mode | A voice device for everyone, with a screen. See [household tablet](household-tablet.md) |
 
 It is one app. When it is installed, the person chooses to set it up as a
 personal device or as a household device, and each choice has its own

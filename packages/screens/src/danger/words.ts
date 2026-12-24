@@ -1,5 +1,7 @@
 // Every word of the section "Dangerous actions".
 
+import type { DeviceForm } from "@heem/bridge";
+
 export const sectionWords = {
   heading: "Dangerous actions",
   sentence: "These cannot be undone.",
@@ -24,8 +26,20 @@ export const actionWords = {
   },
 };
 
-/** The summary of "Sign out" on a household tablet. */
-export const signOutSummaryOnTablet = "Removes this tablet from the household.";
+/** What each form of device is called in the texts (decision 2185). */
+export const deviceWords: Record<DeviceForm, string> = {
+  phone: "phone",
+  tablet: "tablet",
+  desktop: "computer",
+};
+
+/** The summary of "Sign out" on a household device. */
+export const signOutSummaryOnHousehold = (form: DeviceForm) =>
+  `Removes this ${deviceWords[form]} from the household.`;
+
+/** A reset that waits for home's answer. */
+export const resetWaitingWords = (device: string) =>
+  `Home has not answered yet. This ${device} resets when it does.`;
 
 /** The second line of an action that waits for home to be reached. */
 export const needsHomeSummary = "Needs home";
@@ -33,9 +47,9 @@ export const needsHomeSummary = "Needs home";
 export const failureWords = {
   home_unreachable: "Home cannot be reached. Nothing was cleared.",
   no_answer: "Home has not answered yet. This app signs out when it does.",
-  // Only a household tablet asks home before it resets.
-  no_answer_reset:
-    "Home has not answered yet. This tablet resets when it does.",
+  // Only a household device asks home before it resets. `DangerSettings`
+  // names the form it runs on.
+  no_answer_reset: resetWaitingWords("device"),
   confirmation_needed: "An admin has to confirm again. Nothing was cleared.",
   could_not_begin: "This app could not be cleared. Try again.",
   could_not_restart: "The app could not restart. Close it and open it again.",

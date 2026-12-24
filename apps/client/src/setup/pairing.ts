@@ -67,13 +67,14 @@ export async function register(
 ): Promise<Registered> {
   const capabilities = await deviceCapabilities();
   const form = deviceForm();
-  const onTheWall = entry.kind === "household" && form === "tablet";
+  // A household phone declares what a household tablet does (decision 2182).
+  const onTheWall = entry.kind === "household" && form !== "desktop";
   const answer = await bridge.request("signin.register", {
     kind: entry.kind,
     form,
     name: entry.deviceName,
     ...(entry.room ? { room: entry.room } : {}),
-    // The tablet on the wall shows the idle screen and the glance bars. The app
+    // A household device shows the idle screen and the glance bars. The app
     // states these two itself only once it is signed in as a household device.
     capabilities: onTheWall
       ? { ...capabilities, always_on: true, idle_screen: true }

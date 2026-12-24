@@ -45,7 +45,7 @@ import {
 } from "./settings";
 import { deviceForm } from "./setup/device-form";
 import { SetupScreen } from "./setup/SetupScreen";
-import { isHouseholdTablet } from "./tablet/isHouseholdTablet";
+import { isHouseholdDevice } from "./tablet/isHouseholdDevice";
 import { TabletRoot } from "./tablet/TabletRoot";
 
 type Screen = "setup" | "main" | "settings";
@@ -293,9 +293,8 @@ export function App(props: { walk?: boolean }) {
 
   // The phone's All sheet has a tile that opens the admin panel signed in,
   // for a person (a household device has none, and gets no tile).
-  const { personId, signedIn, identityKnown, unauthenticated } = useSession(
-    notificationHub.bridge,
-  );
+  const { personId, household, signedIn, identityKnown, unauthenticated } =
+    useSession(notificationHub.bridge);
   // This device's own id, for "Dangerous actions" in the settings.
   const [ownDeviceId, setOwnDeviceId] = useState<string>();
   useEffect(() => {
@@ -307,15 +306,17 @@ export function App(props: { walk?: boolean }) {
     deviceId: ownDeviceId,
     signedIn,
   };
-  // The kiosk is asked for only once the stored identity says no person.
+  // The kiosk is asked for only once the server or the stored identity says
+  // that this is a household device.
   const form = deviceForm();
   const awaitingIdentity =
-    screen !== "setup" && form === "tablet" && !identityKnown;
+    screen !== "setup" && form !== "desktop" && !identityKnown;
+  // A household phone does all that a household tablet does (decision 2182).
   const kiosk =
     screen !== "setup" &&
     identityKnown &&
     !unauthenticated &&
-    isHouseholdTablet(form, personId);
+    isHouseholdDevice(form, household);
   // The household tablet keeps a person's accent for a conversation only
   // (TabletRoot), so the page's root leaves it out there.
   const { householdAccent, accentWhenFollowing } = useShownAccent(

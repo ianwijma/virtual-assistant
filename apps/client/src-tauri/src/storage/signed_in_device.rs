@@ -34,28 +34,46 @@ impl DeviceStore {
             .map_err(port_error)
     }
 
-    /// Keep the person this device is signed in as, or none for a household
-    /// device.
+    /// Keep who the server said this device is signed in as: the person, or
+    /// none for a household device. None is kept as an empty id, so that a
+    /// device with nothing kept is never taken for a household device.
     pub fn keep_signed_in_person(&self, person: Option<&PersonId>) -> Result<(), PortError> {
-        let connection = self.lock()?;
-        match person {
-            Some(person) => connection.execute(
+        self.lock()?
+            .execute(
                 "INSERT OR REPLACE INTO signed_in_person (id, person_id) VALUES (1, ?1)",
-                params![person.0],
-            ),
-            None => connection.execute("DELETE FROM signed_in_person", []),
-        }
-        .map(|_| ())
-        .map_err(port_error)
+                params![person.map_or("", |person| person.0.as_str())],
+            )
+            .map(|_| ())
+            .map_err(port_error)
+    }
+
+    /// Keep nothing about whose this device is.
+    pub fn forget_signed_in_person(&self) -> Result<(), PortError> {
+        self.lock()?
+            .execute("DELETE FROM signed_in_person", [])
+            .map(|_| ())
+            .map_err(port_error)
     }
 
     /// The kept person of this device.
     pub fn signed_in_person(&self) -> Result<Option<PersonId>, PortError> {
+        Ok(self
+            .kept_person_id()?
+            .filter(|id| !id.is_empty())
+            .map(PersonId))
+    }
+
+    /// Whether the server said that this device is a household device.
+    pub fn signed_in_household(&self) -> Result<bool, PortError> {
+        Ok(self.kept_person_id()?.is_some_and(|id| id.is_empty()))
+    }
+
+    fn kept_person_id(&self) -> Result<Option<String>, PortError> {
         self.lock()?
             .query_row(
                 "SELECT person_id FROM signed_in_person WHERE id = 1",
                 [],
-                |row| Ok(PersonId(row.get(0)?)),
+                |row| row.get(0),
             )
             .optional()
             .map_err(port_error)

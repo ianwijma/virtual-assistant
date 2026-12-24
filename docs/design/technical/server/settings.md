@@ -120,7 +120,7 @@ stored, at which scope and what it starts as.
 | Setting | Scope | Starts as | Notes |
 |---|---|---|---|
 | Accent | Household, device, person | Tide, for a new household | One of the seven built in, or an own accent: a pair of colours, each stored as a light and a dark colour. The household, a device and a person can each have an own accent (decision 2102). A warning for a colour that is hard to read does not stop it. See [colour](../../visual/colour.md) |
-| Light and dark | Device | Phone and desktop: follow the device. Household tablet: the light in the room, or the time of day where it cannot measure light | Follow the device, always light, always dark, by the time of day, or by the light in the room |
+| Light and dark | Device | Personal device: follow the device. Household tablet or phone: the light in the room, or the time of day where it cannot measure light | Follow the device, always light, always dark, by the time of day, or by the light in the room |
 | How dark a tablet gets, and its hours | Device | | Holds which of the two night screens is used and the hours. See [household tablet](../clients/household-tablet.md) |
 | Density | Device | Compact on the desktop and the admin panel, roomy on a phone and a tablet | Changed on the device or in the admin panel. On a household tablet it is changed in the admin panel only, as it is not a comfort setting |
 | Glass level | Device | Clear | Clear, thicker or solid. See [glass](../../visual/glass.md) |
@@ -393,7 +393,7 @@ section, on every client including the voice page. It clears what the
 device holds and returns it to its first-run screen. On a household
 device it is for an admin, except while home cannot be reached: then
 anyone at the device can reset it after typing the word. A desktop set up
-as a household device, which the set-up does not offer for now, is an
+as a household device, which the set-up does not offer yet, is an
 exception too: anyone who types the word can reset it, and it has no Sign
 out row. A reset asks the server to remove
 the device, and a device that is reset is set up again as new. If home

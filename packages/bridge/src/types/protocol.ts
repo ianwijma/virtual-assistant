@@ -4158,7 +4158,7 @@ person_id?: PersonId,
 /**
  * The assistant assigned to the device.
  */
-assistant_id?: AssistantId, };
+assistant_id?: AssistantId, household?: boolean, };
 
 export type DeviceSettingValue = { 
 /**

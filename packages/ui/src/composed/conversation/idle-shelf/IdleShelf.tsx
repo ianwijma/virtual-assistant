@@ -128,7 +128,8 @@ export function GlanceBar({
               kind="primary"
               size="small"
               onClick={onStop}
-              className="pointer-events-auto"
+              // A full touch target where the screen is narrow or low.
+              className="pointer-events-auto max-[600px]:h-control [@media(max-height:500px)]:h-control"
             >
               Stop
             </Button>
@@ -185,6 +186,8 @@ export function IdleShelf({
       fallback={fallback}
       className={cx(
         "flex min-h-[calc(var(--row-h)+var(--s-3)*2)] items-center gap-3 rounded-xl! p-3",
+        // Narrow: the dots on a row of their own, the bars under each other.
+        "max-[600px]:flex-col max-[600px]:items-stretch max-[600px]:gap-2",
         // Visibility is part of the transition: it flips to hidden only at its end.
         "transition-[opacity,visibility] duration-slow ease-standard",
         roomSteps[room],
@@ -195,7 +198,8 @@ export function IdleShelf({
       {...rest}
     >
       {stand ? (
-        <div className="flex w-[calc(var(--s-16)*3)] flex-none items-center justify-center self-stretch">
+        // Narrow or low: only as wide as the dots, and gone without any.
+        <div className="flex w-[calc(var(--s-16)*3)] flex-none items-center justify-center self-stretch max-[600px]:w-auto max-[600px]:empty:hidden [@media(max-height:500px)]:w-auto [@media(max-height:500px)]:empty:hidden">
           {assistants.length > 1 ? (
             <div className="flex items-center">
               {assistants.map((assistant, index) => (
@@ -206,7 +210,7 @@ export function IdleShelf({
                   aria-label={assistant.name}
                   aria-current={index === activeAssistant || undefined}
                   onClick={() => onSelectAssistant?.(index)}
-                  className="group grid h-control w-control-sm cursor-pointer place-items-center rounded-full outline-solid outline-transparent outline-focus focus-visible:outline-accent"
+                  className="group grid h-control w-control-sm cursor-pointer place-items-center rounded-full outline-solid outline-transparent outline-focus focus-visible:outline-accent max-[600px]:w-control [@media(max-height:500px)]:w-control"
                 >
                   <span
                     className={cx(
@@ -222,7 +226,7 @@ export function IdleShelf({
           ) : null}
         </div>
       ) : null}
-      <div className="flex min-w-[0] flex-1 justify-end gap-2">
+      <div className="flex min-w-[0] flex-1 justify-end gap-2 max-[600px]:flex-none max-[600px]:flex-col max-[600px]:empty:hidden max-[600px]:[&>*]:flex-none">
         {bars.slice(0, maxGlanceBars).map((bar, index) => (
           <GlanceBar key={`${index}-${String(bar.title)}`} {...bar} />
         ))}

@@ -1,7 +1,9 @@
 import type { Bridge } from "@heem/bridge";
+import { deviceWords } from "@heem/screens";
 import { useRef } from "react";
+import { deviceForm } from "../setup/device-form";
 import { AdminCodeSheet } from "./AdminCodeSheet";
-import { adminWords } from "./adminWords";
+import { couldNotLeaveWords } from "./adminWords";
 import { leaveKiosk } from "./kiosk";
 import { useAdminCodeCheck } from "./useAdminCodeCheck";
 
@@ -39,7 +41,8 @@ export function LeaveKioskSheet({
           try {
             await leaveKiosk();
           } catch {
-            return { problem: adminWords.could_not_leave, codeUsed: true };
+            const problem = couldNotLeaveWords(deviceWords[deviceForm()]);
+            return { problem, codeUsed: true };
           }
         }
         return { accept: () => {} };

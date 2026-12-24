@@ -14,6 +14,8 @@ import { bridgeSettingsStore } from "../settings/bridgeStore";
 import type { SettingsStore } from "../settings/store";
 import { TabletSettings } from "./TabletSettings";
 
+vi.mock("../setup/device-form", () => ({ deviceForm: () => "tablet" }));
+
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
