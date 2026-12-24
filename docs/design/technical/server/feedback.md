@@ -81,17 +81,42 @@ release.
   ("Something does not work") and "Suggest a feature" ("Something you
   would like"). Each row opens its own page, like the other pages of the
   settings (decision 2140).
+- **The search of the settings finds both rows,** on their title and
+  description (decision 2150).
 - **The page** has one field for the person's words, the line "Sends the
   app version, platform, device type and recent logs. An admin looks at
-  it before it leaves home." and Send.
+  it before it leaves home." and Send. The field says "What went wrong?"
+  for a bug and "What would you like?" for a suggestion (decision 2147).
+- **A title that does not fit in the middle of a phone's top bar** moves
+  into the empty space at its right, such as "Suggest a feature"
+  (decision 2147).
+- **Typed words stay while the settings are open** when a person goes back
+  without sending, and nothing is asked. Leaving the settings clears them
+  (decision 2149).
 - **After Send the page closes,** and a line in the settings says "Bug
-  report sent. An admin looks at it first." (decision 2141).
+  report sent. An admin looks at it first." (decision 2141) or "Suggestion
+  sent. An admin looks at it first." (decision 2147). It stays until the
+  person opens another page or leaves the settings (decision 2151).
+- **When home refuses a report** the page stays open with the words, and
+  says "The report was not sent. Try again." or "The suggestion was not
+  sent. Try again." (decision 2148).
 - **When home cannot be reached the page works as usual.** After Send the
   row says "Waiting to send", and the report goes out when home is back
-  (decision 2142).
+  (decision 2142). Then only the "Waiting to send" goes; no line shows
+  (decision 2151). When home refuses a report that waited, it keeps
+  waiting and is tried again on the next connection (decision 2152).
+- **The table `waiting_feedback_reports` on the device** holds one row for
+  each report that waits, with exactly the columns `device_report_key`,
+  `report_kind`, `words`, `app_version`, `device_type` and
+  `written_at_ms`. A row is deleted once home has the report, and at a
+  sign out or a reset (decision 2145).
 - **The app keeps its last 200 log lines in memory only,** forgotten when
   the app restarts. After a crash the lines from before it are gone
-  (decision 2143).
+  (decision 2143). The one exception is a report that waits for home: its
+  lines are stored with it, in the table
+  `waiting_feedback_report_log_lines` with exactly the columns
+  `device_report_key`, `line_position` and `log_line`, and are deleted
+  with it (decision 2146).
 - **The app's log lines are not scrubbed or filtered,** as the server's
   are not (decision 2144).
 - **Trimming the preview is saved with the save bar.** An admin removes
@@ -123,31 +148,4 @@ Its repository name is hard-coded. Here it is a setting with a default.
 
 ## Open questions
 
-1. Which table on the device holds a report that waits for home (decision
-   2142)?
-   Suggested answer: `waiting_feedback_reports`, a row per report, with
-   the columns `device_report_key`, `report_kind`, `words`,
-   `app_version`, `device_type` and `written_at_ms`.
-2. What happens to the app's log lines of a report that waits for home?
-   Decision 2143 keeps the lines in memory only.
-   Suggested answer: they are stored with the waiting report and deleted
-   once home has it, in the table `waiting_feedback_report_log_lines`
-   with the columns `device_report_key`, `line_position` and `log_line`.
-3. What do the page and the line of a suggestion say?
-   Suggested answer: the field says "What would you like?" and the line
-   "Suggestion sent. An admin looks at it first."
-4. What does the page say when home refuses a report?
-   Suggested answer: "The report was not sent. Try again.", or "The
-   suggestion was not sent. Try again." The words stay in the field.
-5. What happens to typed words when a person goes back without sending?
-   Suggested answer: they stay while the settings are open, and nothing
-   is asked.
-6. Does the search of the settings find the two rows?
-   Suggested answer: yes, on their title and description.
-7. How long does the line "Bug report sent" stay?
-   Suggested answer: until the person opens another page or leaves the
-   settings. A report that goes out later shows no line; only its
-   "Waiting to send" goes.
-8. What happens when home refuses a report that waited?
-   Suggested answer: it keeps waiting and is tried again on the next
-   connection.
+None at the moment.
