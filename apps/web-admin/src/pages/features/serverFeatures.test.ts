@@ -1102,6 +1102,25 @@ describe("wallpapers on the server", () => {
     });
   });
 
+  it("keeps the new order when a picture it removes is gone already", async () => {
+    const { features, saved, gallery, sentSince, edited } =
+      await withStoredGallery();
+    const first = await features.saveWallpapers(
+      edited([p1, p2, added()]),
+      saved,
+    );
+    // An earlier save removed p1, and its answer was lost.
+    gallery.pictures = gallery.pictures.filter(
+      (one) => one.picture_id !== "p1",
+    );
+    const p3 = { pictureKey: "p3" };
+    await features.saveWallpapers(edited([p3, p2]), first);
+    expect(sentSince().at(-1)).toEqual({
+      type: "wallpapers.pictures_reorder",
+      body: { gallery_id: "g1", picture_ids: ["p3", "p2"] },
+    });
+  });
+
   it("says what was saved when the gallery changes during the save", async () => {
     const { features, saved, server, gallery, edited } =
       await withStoredGallery();

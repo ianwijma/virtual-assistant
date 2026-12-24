@@ -925,9 +925,16 @@ function createWallpapers(bridge: Bridge) {
       draft: next,
     };
     const lines: string[] = [];
-    for (const { galleryKey, name } of reordered) {
+    for (const { galleryKey, name, pictures } of reordered) {
       const now = fresh.galleries.find((one) => one.galleryKey === galleryKey);
-      const known = storedGallery(galleryKey)?.pictures ?? [];
+      // One that is gone and that this page removes too is nobody else's
+      // change: an earlier save may have removed it and lost the answer.
+      const known = (storedGallery(galleryKey)?.pictures ?? []).filter(
+        ({ pictureKey }) =>
+          [pictures, now?.pictures ?? []].some((held) =>
+            held.some((one) => one.pictureKey === pictureKey),
+          ),
+      );
       if (now && !hasOtherPictures(known, now.pictures)) continue;
       conflict = withPicturesNow(
         conflict.saved,
@@ -1135,11 +1142,15 @@ function createWallpapers(bridge: Bridge) {
           done === 0
             ? "Nothing was saved."
             : `Saved: ${stepWords(steps.slice(0, done))}. Not saved: ${stepWords(steps.slice(done))}.`;
-        throw new PartialSaveError(
-          `${words} ${now ? changedLine(name) : `Someone else changed the gallery ${name}.`}`,
-          saved,
-          left,
-        );
+        // Without a second look it is only known that it changed.
+        let why = `Someone else changed the gallery ${name}.`;
+        if (now) {
+          const isThere = now.galleries.some(
+            (one) => one.galleryKey === galleryKey,
+          );
+          why = isThere ? changedLine(name) : removedLine(name);
+        }
+        throw new PartialSaveError(`${words} ${why}`, saved, left);
       }
       if (done === 0) throw error;
       const why = error instanceof Error ? error.message : String(error);

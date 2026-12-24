@@ -215,6 +215,22 @@ it("Space and the arrows move a picture, Escape puts it back, and it is one chan
   ]);
 });
 
+it("a drag whose mouse button came up unseen is cancelled", async () => {
+  render(
+    <HeemIconProvider>
+      <WallpapersPage features={createFakeFeaturesInterface()} />
+    </HeemIconProvider>,
+  );
+  const [first] = await screen.findAllByRole("group", { name: /^Picture \d$/ });
+  if (!first) throw new Error("no picture");
+  const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true };
+
+  fireEvent.pointerDown(first, { ...mouse, button: 0 });
+  fireEvent.pointerMove(window, { ...mouse, buttons: 1, clientX: 20 });
+  fireEvent.pointerMove(window, { ...mouse, buttons: 0, clientX: 30 });
+  expect(screen.getByText(/^Cancelled\./)).toBeTruthy();
+});
+
 it("a new order leaves a picture that is not shown where it is", () => {
   const pictures = ["1", "failed", "2", "3"].map((pictureKey) => ({
     pictureKey,

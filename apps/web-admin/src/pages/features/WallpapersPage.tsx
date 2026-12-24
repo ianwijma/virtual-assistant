@@ -189,15 +189,14 @@ function GalleryEditor(props: {
         sentence="Devices show them in this order. JPEG, PNG or WebP photos of up to 20 MB each."
       >
         <ImageGallery
-          pictures={gallery.pictures.flatMap((picture, at) =>
-            uploadOf(picture)
-              ? []
-              : {
-                  key: picture.pictureKey,
-                  src: urlOf(picture),
-                  name: `Picture ${at + 1}`,
-                },
-          )}
+          // Numbered as the spoken places count them: without the uploads.
+          pictures={gallery.pictures
+            .filter((picture) => !uploadOf(picture))
+            .map((picture, at) => ({
+              key: picture.pictureKey,
+              src: urlOf(picture),
+              name: `Picture ${at + 1}`,
+            }))}
           uploads={gallery.pictures.flatMap((picture) => {
             const upload = uploadOf(picture);
             return upload

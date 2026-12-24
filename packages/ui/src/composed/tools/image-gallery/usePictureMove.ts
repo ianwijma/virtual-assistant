@@ -356,6 +356,11 @@ export function usePictureMove({
       "pointermove",
       (one) => {
         if (!mine(one)) return;
+        // The button came up without a word, such as behind a locked screen.
+        if (!touch && one.buttons === 0) {
+          cancel();
+          return;
+        }
         held.x = one.clientX;
         held.y = one.clientY;
         const far =
@@ -393,6 +398,7 @@ export function usePictureMove({
       },
       { signal },
     );
+    window.addEventListener("blur", cancel, { signal });
     window.addEventListener("scroll", follow, { signal, capture: true });
     window.addEventListener(
       "keydown",
@@ -422,6 +428,8 @@ export function usePictureMove({
     }
     // Tab goes on, and leaving the picture cancels.
     if (now.by !== "keys" || event.key === "Tab") return;
+    // The shortcuts of the browser and of the system go on.
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
     if (event.key === " ") {
       if (!event.repeat) drop();
