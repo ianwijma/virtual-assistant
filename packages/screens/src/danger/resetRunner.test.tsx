@@ -59,8 +59,8 @@ function setUp({
   } as unknown as Bridge;
   const runner = createResetRunner({
     bridge,
-    begin: async () => {
-      calls.push("begin");
+    begin: async (_kind, options) => {
+      calls.push(options?.needsAnswer ? "begin if answered" : "begin");
       if (refusal) throw refusal;
       if (!rustAccepts) throw new Error("refused");
     },
@@ -178,14 +178,23 @@ test("a sign out goes on when the app's side accepts after a lost connection", a
 });
 
 test("a reset an admin confirms clears nothing without an answer", async () => {
-  for (const [server, failure] of [
-    ["silent", "no_answer_reset"],
-    ["drops", "home_unreachable"],
-  ] as const) {
-    const { calls, run } = setUp({ server });
-    expect(await run("reset", { adminConfirms: true })).toBe(failure);
-    expect(calls).toEqual(["devices.revoke"]);
-  }
+  const silent = setUp({ server: "silent" });
+  expect(await silent.run("reset", { adminConfirms: true })).toBe(
+    "no_answer_reset",
+  );
+  expect(silent.calls).toEqual(["devices.revoke"]);
+  // Lost before the answer: the app's side holds no yes.
+  const lost = setUp({ server: "drops", rustAccepts: false });
+  expect(await lost.run("reset", { adminConfirms: true })).toBe(
+    "home_unreachable",
+  );
+  expect(lost.calls).toEqual(["devices.revoke", "begin if answered"]);
+});
+
+test("a reset goes on when the app's side saw the yes before the loss", async () => {
+  const { calls, run } = setUp({ server: "drops" });
+  expect(await run("reset", { adminConfirms: true })).toBeUndefined();
+  expect(calls).toEqual(["devices.revoke", "begin if answered", ...cleared]);
 });
 
 // jsdom has no matchMedia; the rows ask for it.

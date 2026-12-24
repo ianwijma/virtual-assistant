@@ -22,14 +22,18 @@ export type BeginRefusal = {
   message: string;
 };
 
+export type BeginOptions = { needsAnswer?: boolean };
+
 export type ResetDependencies = {
   bridge: Pick<Bridge, "on" | "request">;
   /**
    * Note what the next start clears. Rejects when it may not or cannot, with a
    * `BeginRefusal` where the reason is known. On a household tablet without a
-   * session it first waits for one, so a reset can take 10 seconds.
+   * session it first has the app try to connect, so a reset can take a while.
+   * With `needsAnswer` it never waits, and rejects unless the app's side saw
+   * an answer of the server that allows it.
    */
-  begin: (kind: ResetKind) => Promise<void>;
+  begin: (kind: ResetKind, options?: BeginOptions) => Promise<void>;
   restart: () => Promise<void>;
   /** The time limits, in milliseconds. */
   waitMs?: { removal?: number; forget?: number };
@@ -176,9 +180,10 @@ export function createResetRunner({
   /** Gives nothing when noted, or else why not. */
   const noteToClear = async (
     kind: ResetKind,
+    options?: BeginOptions,
   ): Promise<"confirmation_needed" | "could_not_begin" | undefined> => {
     try {
-      await begin(kind);
+      await begin(kind, options);
     } catch (refusal) {
       return (refusal as Partial<BeginRefusal> | undefined)?.kind ===
         "confirmation_needed"
@@ -237,9 +242,14 @@ export function createResetRunner({
   const resetAfter = async (
     ended: Removal,
   ): Promise<ResetFailure | undefined> => {
-    if (ended === "lost") return "home_unreachable";
     if (ended === "confirmation_needed") return "confirmation_needed";
-    return (await noteToClear("reset")) ?? forgetAndRestart();
+    // Lost before the answer: it goes on only if the app's side saw the yes,
+    // never because home is now out of reach.
+    const needsAnswer = ended === "lost";
+    const refused = await noteToClear("reset", { needsAnswer });
+    if (!refused) return forgetAndRestart();
+    if (refused === "confirmation_needed") return refused;
+    return needsAnswer ? "home_unreachable" : refused;
   };
 
   const signOutAfter = async (

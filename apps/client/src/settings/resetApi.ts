@@ -7,16 +7,16 @@ export interface ResetApi {
    * Note what the next start clears. Rejects when it may not or cannot; the
    * app's command rejects with a `BeginRefusal` of `@heem/screens`.
    */
-  begin(kind: ResetKind): Promise<void>;
+  begin(kind: ResetKind, options?: { needsAnswer?: boolean }): Promise<void>;
   restart(): Promise<void>;
 }
 
 /** The commands of the app. */
 export function tauriResetApi(): ResetApi {
   return {
-    async begin(kind) {
+    async begin(kind, options) {
       const { invoke } = await import("@tauri-apps/api/core");
-      await invoke("reset_begin", { kind });
+      await invoke("reset_begin", { kind, needsAnswer: options?.needsAnswer });
     },
     async restart() {
       const { invoke } = await import("@tauri-apps/api/core");
@@ -31,8 +31,8 @@ export function tauriResetApi(): ResetApi {
  */
 export function fakeResetApi(): ResetApi {
   return {
-    async begin(kind) {
-      if (kind === "sign_out")
+    async begin(kind, options) {
+      if (kind === "sign_out" || options?.needsAnswer)
         throw new Error("The server has not removed this device.");
     },
     async restart() {},

@@ -13,8 +13,8 @@ import { adminWords } from "./adminWords";
 import { useAdminCodeCheck } from "./useAdminCodeCheck";
 
 /**
- * How long without a session before home counts as out of reach. The same limit
- * as a reset waits in the app's side.
+ * How long without a session before the page shows home as out of reach. A
+ * reset asks anew in the app's side.
  */
 const OUT_OF_REACH_AFTER_MS = 10_000;
 

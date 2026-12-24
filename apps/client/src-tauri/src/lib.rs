@@ -270,6 +270,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     #[cfg(all(not(desktop), not(target_os = "android")))]
     drop(store);
     let signed_in = removal.clone();
+    let paused = removal.clone();
+    let retrying = removal.clone();
     #[cfg(mobile)]
     let core = {
         let checked = kiosk_exit.clone();
@@ -283,8 +285,12 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
             kiosk_exit.drop_permission();
             signed_in.signed_in(person);
         })
-        .with_removal_observer(move |answer| removal.set(answer)),
+        .with_removal_observer(move |answer| removal.set(answer))
+        .with_pause_observer(move || paused.relay_paused()),
     );
+    // Weak: the relay's observers hold the removal.
+    let relay = Arc::downgrade(&core);
+    retrying.retry_connection_with(move || relay.upgrade().is_some_and(|relay| relay.retry_now()));
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
         // A new microphone choice reopens an open microphone through the switch.

@@ -317,6 +317,11 @@ pub struct RelayCore {
     sign_in_observer: Option<SignInObserver>,
     /// Told of this app's checks of an admin's code and of an accepted one.
     code_check_observer: Option<CodeCheckObserver>,
+    /// Told each time a pause before the next try begins.
+    pause_observer: Option<PauseObserver>,
+    /// Held while a pause is set up and told, and by `retry_now`: a pause is
+    /// told before it can be ended.
+    pause_told: Mutex<()>,
     /// What the hello says this device can do.
     capabilities: Capabilities,
     /// Adjusts the capabilities each time a hello is sent, from the host's
@@ -348,6 +353,9 @@ type SignInObserver = Arc<dyn Fn(bool) + Send + Sync>;
 
 /// What the host does with this app's checks of an admin's code.
 type CodeCheckObserver = Arc<dyn Fn(OwnCodeCheck) + Send + Sync>;
+
+/// What the host does when a pause before the next try begins.
+type PauseObserver = Arc<dyn Fn() + Send + Sync>;
 
 /// What happened with this app's own `admin_confirmation.check_code`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -542,6 +550,8 @@ impl RelayCore {
             removal_observer: None,
             sign_in_observer: None,
             code_check_observer: None,
+            pause_observer: None,
+            pause_told: Mutex::new(()),
             capabilities: Capabilities {
                 screen: true,
                 text_input: true,
@@ -653,6 +663,22 @@ impl RelayCore {
     ) -> Self {
         self.code_check_observer = Some(Arc::new(observer));
         self
+    }
+
+    /// Call `observer` each time a pause before the next try begins: an
+    /// attempt has failed or a connection was lost. [`retry_now`](Self::retry_now)
+    /// can end that pause by then. It must not block, nor call `retry_now`.
+    pub fn with_pause_observer(mut self, observer: impl Fn() + Send + Sync + 'static) -> Self {
+        self.pause_observer = Some(Arc::new(observer));
+        self
+    }
+
+    /// End the pause before the next try, so that a new attempt starts at
+    /// once. True only when there was a pause to end.
+    pub fn retry_now(&self) -> bool {
+        let _told = lock(&self.pause_told);
+        let retry_now = lock(&self.state).retry_now.take();
+        retry_now.is_some_and(|retry_now| retry_now.send(()).is_ok())
     }
 
     fn tell_code_check(&self, check: OwnCodeCheck) {
@@ -901,7 +927,13 @@ impl RelayCore {
                     continue;
                 }
                 let (retry_now, retry_asked) = oneshot::channel();
-                lock(&self.state).retry_now = Some(retry_now);
+                {
+                    let _telling = lock(&self.pause_told);
+                    lock(&self.state).retry_now = Some(retry_now);
+                    if let Some(observer) = &self.pause_observer {
+                        observer();
+                    }
+                }
                 let waited = select(Delay::new(wait), retry_asked);
                 let woken = select(waited, inbox.next()).await;
                 lock(&self.state).retry_now = None;
@@ -1550,9 +1582,7 @@ impl Core for RelayCore {
         // `session.page_location`, `session.retry` and `session.forget_sign_in`
         // are between the UI and its own core and never go to the server.
         if envelope.is::<SessionRetry>() {
-            if let Some(retry_now) = lock(&self.state).retry_now.take() {
-                let _ = retry_now.send(());
-            }
+            self.retry_now();
             return;
         }
         if let Some(Ok(page)) = envelope.decode::<PageLocation>() {
