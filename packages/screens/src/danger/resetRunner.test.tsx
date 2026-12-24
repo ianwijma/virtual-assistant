@@ -119,6 +119,15 @@ test("pressing again sends nothing new, and a late yes finishes a sign out", asy
   expect(runner.getSnapshot()).toMatchObject({ working: "sign_out" });
 });
 
+test("a late error answer clears nothing and no longer promises a sign out", async () => {
+  const { calls, run, runner, answer } = setUp({ server: "silent" });
+  expect(await run("sign_out")).toBe("no_answer");
+  answer("permission.denied");
+  await settled();
+  expect(calls).toEqual(["devices.revoke"]);
+  expect(runner.getSnapshot().failed?.failure).toBe("could_not_begin");
+});
+
 test("a lost connection ends the open request, and the next press sends a new one", async () => {
   const { calls, run, runner, lose } = setUp({
     server: "silent",

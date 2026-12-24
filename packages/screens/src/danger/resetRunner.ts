@@ -200,8 +200,15 @@ export function createResetRunner({
     // A run that is open and waits for this answer handles it itself.
     if (!kind || state.working) return;
     late = undefined;
-    // An error answer that nobody waits for changes nothing.
-    if (ended === "error" || ended === "confirmation_needed") return;
+    // An error answer that nobody waits for clears nothing. The line on screen
+    // may no longer say that a sign out follows.
+    if (ended === "error" || ended === "confirmation_needed") {
+      const failure =
+        ended === "error" ? "could_not_begin" : "confirmation_needed";
+      if (state.failed)
+        set({ failed: { kind, failure }, restartDue: state.restartDue });
+      return;
+    }
     if (kind === "reset" && ended === "lost") {
       set({
         failed: { kind, failure: "home_unreachable" },
