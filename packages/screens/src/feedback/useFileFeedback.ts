@@ -114,9 +114,15 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
       }
       // The next Send is a new report, so a late drop cannot touch it.
       delete keys.current[kind];
-      // A page that was left shows nothing, and the core keeps its report.
+      // A page that was left shows nothing. The core keeps its report, so the
+      // words go from the form; words changed since stay.
       if (sentFrom !== visit.current) {
-        change(kind, { words });
+        setDrafts((before) => ({
+          ...before,
+          [kind]: {
+            words: before[kind].words === words ? "" : before[kind].words,
+          },
+        }));
         return false;
       }
       change(kind, { words, failure: "refused" });

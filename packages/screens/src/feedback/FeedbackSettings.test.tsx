@@ -138,7 +138,8 @@ test("a page that was left shows no refusal and sends no drop", async () => {
 
   expect(screen.queryByRole("alert")).toBeNull();
   const words = screen.getByRole<HTMLTextAreaElement>("textbox");
-  expect(words.value).toBe("It stops");
+  // The core has the report, so the form is empty again.
+  expect(words.value).toBe("");
   expect(words.disabled).toBe(false);
   expect(sent).not.toContain("device_copy.feedback_drop");
 });
