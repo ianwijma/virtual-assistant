@@ -389,8 +389,8 @@ cleared all the same, and the record stays until an admin removes it. The
 server refuses such a desktop's own removal, so the record of a household
 desktop always stays until an admin removes it.
 
-**Reset and Sign out on the desktop and the phone.** Both remove the
-device at the server and clear everything of the person and the
+**Reset and Sign out on a personal desktop and the phone.** Both remove
+the device at the server and clear everything of the person and the
 household.
 
 - **Sign out** keeps this computer's own choices: listening mode,
