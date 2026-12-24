@@ -136,7 +136,8 @@ pub struct ServerRemoval {
     android: bool,
     /// Reads whether the sign-in kept on this device names no person.
     kept_without_person: Arc<OnceLock<Box<dyn Fn() -> bool + Send + Sync>>>,
-    /// Ends the relay's pause before its next try; true when there was one.
+    /// Has the relay start a new attempt at once, in place of its pause or of
+    /// an attempt that has not signed in; true when it does.
     retry_connection: Arc<OnceLock<Box<dyn Fn() -> bool + Send + Sync>>>,
     /// How often the relay has begun such a pause: an attempt failed or a
     /// connection was lost. Wakes a reset that waits.
@@ -198,8 +199,8 @@ impl ServerRemoval {
     }
 
     /// Before a reset on a household tablet without a session: have the relay
-    /// try at once, and wait until it signs in, or until an attempt that began
-    /// after this call fails or takes longer than `limit`. Gives the count of
+    /// try afresh at once, and wait until it signs in, or until that attempt
+    /// fails or takes longer than `limit`. Gives the count of
     /// sign-ins before the wait, or nothing when there was nothing to wait for.
     async fn wait_for_sign_in(&self, kind: ResetKind, limit: Duration) -> Option<u64> {
         let household_tablet =
@@ -228,7 +229,8 @@ impl ServerRemoval {
             let signed_in = pin!(sign_ins.changed());
             let paused = pin!(pauses.changed());
             match tokio::time::timeout(limit, select(signed_in, paused)).await {
-                // An older attempt failed: the next one counts.
+                // The relay was between two steps and started none: the
+                // attempt before this call failed, and the next one counts.
                 Ok(Either::Right((Ok(()), _))) if !fresh => {
                     self.retry_connection();
                     fresh = true;
@@ -714,15 +716,19 @@ mod tests {
         }
     }
 
+    async fn next_connection(home: &Home) -> ServerEnd {
+        loop {
+            if let Some(server) = home.network.take_server_end() {
+                return server;
+            }
+            tokio::task::yield_now().await;
+        }
+    }
+
     /// Take the next connection and sign it in as a household tablet. The
     /// server's end is given back, as dropping it closes the connection.
     async fn sign_in(home: &Home) -> ServerEnd {
-        let mut server = loop {
-            if let Some(server) = home.network.take_server_end() {
-                break server;
-            }
-            tokio::task::yield_now().await;
-        };
+        let mut server = next_connection(home).await;
         server.recv().await.expect("a hello");
         let granted = Granted {
             credential: Credential("kept".into()),
@@ -738,7 +744,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_reset_in_the_relays_pause_has_it_dial_at_once() {
+    async fn a_reset_tries_home_afresh_in_the_relays_pause_and_when_a_sign_in_hangs() {
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path();
         let held = lock::lock_data_folder(dir, Duration::ZERO).unwrap();
@@ -757,7 +763,9 @@ mod tests {
                 .with_pause_observer(move || paused.relay_paused()),
         );
         let weak = Arc::downgrade(&relay);
-        tablet.retry_connection_with(move || weak.upgrade().is_some_and(|relay| relay.retry_now()));
+        tablet.retry_connection_with(move || {
+            weak.upgrade().is_some_and(|relay| relay.start_afresh())
+        });
         let bridge = Bridge::new(relay.clone());
         let pauses = || *tablet.pauses.borrow();
         // Shorter than the relay's own pause of one second.
@@ -787,10 +795,29 @@ mod tests {
             assert_eq!(refusal.kind, RefusalKind::ConfirmationNeeded);
             assert!(matches!(read_marker(dir), Ok(Marker::Missing)));
 
+            // An attempt hangs in its sign-in: a new one takes its place.
+            home.network.cut();
+            until(|| pauses() == 3).await;
+            assert!(relay.retry_now());
+            let mut silent = next_connection(&home).await;
+            silent.recv().await.expect("a hello");
+            let asked = Instant::now();
+            let (waited_since, _server) = tokio::join!(
+                tablet.wait_for_sign_in(ResetKind::Reset, limit),
+                sign_in(&home),
+            );
+            assert!(asked.elapsed() < at_once);
+            let refusal =
+                begin(&held, dir, &tablet, ResetKind::Reset, false, waited_since).unwrap_err();
+            assert_eq!(refusal.kind, RefusalKind::ConfirmationNeeded);
+            assert!(matches!(read_marker(dir), Ok(Marker::Missing)));
+            // A signed-in connection is never dropped.
+            assert!(!relay.start_afresh());
+
             // Home stays away: the attempt after the press fails.
             home.away.store(true, Ordering::SeqCst);
             home.network.cut();
-            until(|| pauses() == 3).await;
+            until(|| pauses() == 4).await;
             let asked = Instant::now();
             let waited_since = tablet.wait_for_sign_in(ResetKind::Reset, limit).await;
             assert!(asked.elapsed() < at_once);

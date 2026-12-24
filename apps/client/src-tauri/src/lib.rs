@@ -290,7 +290,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     );
     // Weak: the relay's observers hold the removal.
     let relay = Arc::downgrade(&core);
-    retrying.retry_connection_with(move || relay.upgrade().is_some_and(|relay| relay.retry_now()));
+    retrying
+        .retry_connection_with(move || relay.upgrade().is_some_and(|relay| relay.start_afresh()));
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
         // A new microphone choice reopens an open microphone through the switch.

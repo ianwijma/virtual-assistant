@@ -14,10 +14,10 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures::channel::oneshot;
 use futures::future::{Either, select};
+use futures::{FutureExt, StreamExt};
 use futures_timer::Delay;
 use heem_core::ports::Stream;
 use heem_core::ports::network::{Connection, Frame, Network};
@@ -174,6 +174,8 @@ struct State {
     /// Ends the wait before the next try. It is there only while `run` waits,
     /// so a `session.retry` at any other time does nothing and is not kept.
     retry_now: Option<oneshot::Sender<()>>,
+    /// Has `run` drop the attempt it is busy with for a new one, once.
+    drop_attempt: Option<oneshot::Sender<()>>,
     /// How many session numbers were issued: the next one is this plus one.
     sessions_issued: u64,
     /// The server signed this device in since `run` last looked: it resets
@@ -712,6 +714,80 @@ impl RelayCore {
         retry_now.is_some_and(|retry_now| retry_now.send(()).is_ok())
     }
 
+    /// Start a new attempt at once: end the pause, or drop the attempt that
+    /// has not signed in yet, such as one that hangs. A connection that is
+    /// signed in, also one that signs in just now, stays. True when a new
+    /// attempt was asked for.
+    pub fn start_afresh(&self) -> bool {
+        if self.retry_now() {
+            return true;
+        }
+        let drop_attempt = {
+            let mut state = lock(&self.state);
+            if state.signed_in {
+                return false;
+            }
+            state.drop_attempt.take()
+        };
+        drop_attempt.is_some_and(|drop_attempt| drop_attempt.send(()).is_ok())
+    }
+
+    /// Whether this attempt is still the newest and has not signed in.
+    fn may_drop(&self, attempt: u64) -> bool {
+        let state = lock(&self.state);
+        state.attempt == attempt && !state.signed_in
+    }
+
+    /// One attempt as [`session`](Self::session), which `start_afresh` can end.
+    /// Then it gives the same server again, for the new attempt.
+    async fn session_or_afresh(
+        &self,
+        target: Target,
+        ui: &Ui,
+        inbox: &mut UnboundedReceiver<Request>,
+    ) -> Option<Target> {
+        let (url, connect_id, attempt) = target.clone();
+        let (drop_attempt, mut drop_asked) = oneshot::channel();
+        lock(&self.state).drop_attempt = Some(drop_attempt);
+        let ended = {
+            let session = std::pin::pin!(self.session(target, ui, inbox));
+            match select(session, &mut drop_asked).await {
+                Either::Left((next, _)) => Some(next),
+                Either::Right((Ok(()), _)) if self.may_drop(attempt) => None,
+                // It signed in just now, or was replaced: it goes on.
+                Either::Right((_, session)) => Some(session.await),
+            }
+        };
+        lock(&self.state).drop_attempt = None;
+        match ended {
+            // It failed by itself just as a new one was asked for.
+            Some(None) if matches!(drop_asked.try_recv(), Ok(Some(()))) => {}
+            Some(next) => return next,
+            None => {
+                let (session, connection) = {
+                    let mut state = lock(&self.state);
+                    (state.session.take(), state.ready.take())
+                };
+                if let Some(session) = session {
+                    self.tell_host(SessionEvent::Ended(session));
+                }
+                if let Some(connection) = connection {
+                    // The first poll sends the close; the new attempt does not
+                    // wait for the rest.
+                    let _ = connection.close().now_or_never();
+                }
+                let reason = "a new attempt was started".to_owned();
+                self.connect_failed(ui, connect_id, attempt, reason);
+            }
+        }
+        let mut state = lock(&self.state);
+        if state.attempt != attempt {
+            return None;
+        }
+        state.connecting = true;
+        Some((url, None, attempt))
+    }
+
     fn tell_code_check(&self, check: OwnCodeCheck) {
         if let Some(observer) = &self.code_check_observer {
             observer(check);
@@ -943,7 +1019,7 @@ impl RelayCore {
                     None => break,
                 },
             };
-            next = self.session(target, &ui, &mut inbox).await;
+            next = self.session_or_afresh(target, &ui, &mut inbox).await;
             if next.is_none() {
                 // The connection ended. Go to the server the UI has asked
                 // for, else try the last signed-in server again after a wait.
