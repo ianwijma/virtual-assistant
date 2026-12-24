@@ -607,6 +607,12 @@ async fn a_household_computer_listens_always_and_has_no_keys_whatever_is_stored(
     let setting = control.setting();
     assert!(setting.always_listening_on);
     assert!(setting.push_to_talk_keys.is_empty());
+
+    // It was removed from the household: the microphone closes at once.
+    control.on_lock_changed(false);
+    assert!(control.state().microphone_on);
+    control.set_household(false);
+    assert!(!control.state().microphone_on);
     desk.server.shutdown().await;
 }
 

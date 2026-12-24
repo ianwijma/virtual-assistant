@@ -228,9 +228,9 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     #[cfg(desktop)]
     let taps = feed_sounds(taps, sounds_slot.clone());
     #[cfg(desktop)]
-    let household_start_store: Arc<OnceLock<Arc<DeviceStore>>> = Arc::default();
+    let kind_at_start: Arc<OnceLock<(Arc<DeviceStore>, bool)>> = Arc::default();
     #[cfg(desktop)]
-    let taps = feed_household_start(taps, app.handle().clone(), household_start_store.clone());
+    let taps = feed_desktop_kind(taps, app.handle().clone(), kind_at_start.clone());
     #[cfg(target_os = "android")]
     let kiosk_store: Arc<OnceLock<Arc<DeviceStore>>> = Arc::default();
     #[cfg(target_os = "android")]
@@ -269,9 +269,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     #[cfg(desktop)]
     let household = signed_in_as_household(&store);
     #[cfg(desktop)]
-    if !household {
-        let _ = household_start_store.set(store.clone());
-    }
+    let _ = kind_at_start.set((store.clone(), household));
     #[cfg(desktop)]
     {
         timers::start(app.handle(), store.clone(), timers_notice.clone(), true)?;
@@ -578,15 +576,20 @@ fn with_idle_screen_if_household(
     capabilities
 }
 
-/// Restarts the app once when a run that started otherwise becomes a household
-/// computer, so that it starts without the personal desktop parts. `store` is
-/// filled only for such a run. The store it asks is the one the next start
-/// reads too, so that start is a household one and cannot restart again.
+/// Acts on what the server says this desktop is. `at_start` holds the store and
+/// whether the run started as a household computer.
+///
+/// A run that started otherwise and becomes a household computer restarts the
+/// app once, so that it starts without the personal desktop parts. The store it
+/// asks is the one the next start reads too, so that start is a household one
+/// and cannot restart again. One that is a person's gets the GNOME extension.
+///
+/// A household computer that was removed stops listening at once.
 #[cfg(desktop)]
-fn feed_household_start(
+fn feed_desktop_kind(
     mut taps: VoiceTaps,
     app: tauri::AppHandle,
-    store: Arc<OnceLock<Arc<DeviceStore>>>,
+    at_start: Arc<OnceLock<(Arc<DeviceStore>, bool)>>,
 ) -> VoiceTaps {
     let text = taps.text.take();
     let restarted = AtomicBool::new(false);
@@ -595,11 +598,21 @@ fn feed_household_start(
             text(message, stored);
         }
         // The copy has kept who this device is by now.
-        if (message.contains(HouseholdPeople::TYPE) || message.contains("session.welcome"))
-            && let Some(store) = store.get()
-            && signed_in_as_household(store)
-            && !restarted.swap(true, Ordering::Relaxed)
-        {
+        if !message.contains(HouseholdPeople::TYPE) && !message.contains("session.welcome") {
+            return;
+        }
+        let Some((store, started_as_household)) = at_start.get() else {
+            return;
+        };
+        let household = signed_in_as_household(store);
+        if *started_as_household {
+            if let Some(control) = app.try_state::<listening::ListeningControl>() {
+                control.set_household(household);
+            }
+        } else if household {
+            if restarted.swap(true, Ordering::Relaxed) {
+                return;
+            }
             // The next start opens on the main screens. The page says so itself
             // when the set-up ends, but the restart may come before that.
             let main = LastPageStore::keep(&**store, "main".to_owned());
@@ -607,9 +620,20 @@ fn feed_household_start(
                 eprintln!("heem: could not keep the last page: {error}");
             }
             app.request_restart();
+        } else {
+            #[cfg(target_os = "linux")]
+            install_extension_for_person(store);
         }
     }));
     taps
+}
+
+/// The GNOME extension is only for a desktop that is known to be a person's.
+#[cfg(target_os = "linux")]
+fn install_extension_for_person(store: &DeviceStore) {
+    if store.signed_in_person().ok().flatten().is_some() {
+        linux::gnome_extension::install_for_person();
+    }
 }
 
 /// The voice's taps, which also tell the own sounds (once they exist) about
@@ -969,13 +993,18 @@ pub fn run() {
                     linux::launcher_shortcut::start(app.handle());
                     linux::tray::build_tray(app.handle());
                     linux::notifications::start();
-                    linux::gnome_extension::install_at_start();
+                    if let Some(store) = app.try_state::<Arc<DeviceStore>>() {
+                        install_extension_for_person(&store);
+                    }
                 }
             }
             build_main_window(app, &page)?;
             #[cfg(target_os = "linux")]
-            if household && let Some(window) = app.get_webview_window("main") {
-                linux::keep_awake::start(&window);
+            if household {
+                linux::gnome_extension::remove_for_household();
+                if let Some(window) = app.get_webview_window("main") {
+                    linux::keep_awake::start(&window);
+                }
             }
             // The launcher's own window, hidden, so its page listens from the start.
             #[cfg(desktop)]

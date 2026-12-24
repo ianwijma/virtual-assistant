@@ -229,6 +229,14 @@ impl ListeningControl {
         self.notify(&mut state);
     }
 
+    /// Whether a household computer still is one: once it was removed, it does
+    /// not listen, and the microphone closes at once. Nothing is kept.
+    pub fn set_household(&self, household: bool) {
+        let mut state = self.state();
+        state.always_listening_on = household;
+        self.apply(&mut state, PushToTalkChange::Released);
+    }
+
     fn set_key_choice(&self, key_choice: KeyChoice) {
         let mut state = self.state();
         state.key_choice = key_choice;

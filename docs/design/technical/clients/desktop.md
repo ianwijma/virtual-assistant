@@ -366,8 +366,9 @@ screen that holds the pointer. On Wayland each is different:
   app unpacks the fitting build into the person's extensions folder,
   enables it, and asks the person to log out once, which Wayland needs.
   The extension and the app talk over D-Bus. On GNOME the app installs
-  and enables the extension at start when it is missing or older than the
-  app's own build. The settings page shows a short notice asking the
+  and enables the extension when it is missing or older than the app's own
+  build: at start, or when the set-up ends, and only on a personal desktop.
+  An app that starts as a household device disables and removes it. The settings page shows a short notice asking the
   person to log out once; the notice is work for the settings page's
   thread (decision 1797).
 - **Until the extension is there,** GNOME shows the system's own
