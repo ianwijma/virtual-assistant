@@ -60,7 +60,7 @@ const stores = new WeakMap<Bridge, QuietStore>();
 /**
  * Follows what waits for the server, by wrapping the bridge: every request the
  * server answers, until its reply, a typed line, until the assistant answers
- * it, and a press on Summarise, until its turn starts. A lost connection ends
+ * it, and a press on Summarise, until its turn answers. A lost connection ends
  * every wait, and what is asked before it is back starts none: the core drops
  * it.
  */
@@ -72,7 +72,7 @@ function watchServerWaits(
   let typedEnd: (() => void) | undefined;
   let typedId: number | undefined;
   /** The presses on Summarise that are not answered, by message id. */
-  const summaries = new Map<number, () => void>();
+  const summaries = new Map<number, { end: () => void; started: boolean }>();
   let lost = false;
   const begin = () => {
     if (lost) return () => {};
@@ -88,6 +88,15 @@ function watchServerWaits(
     typedEnd?.();
     typedEnd = undefined;
   };
+  // Output of the assistant: it also ends the summaries whose turn has started.
+  const output = () => {
+    answered();
+    for (const [id, summary] of summaries) {
+      if (!summary.started) continue;
+      summary.end();
+      summaries.delete(id);
+    }
+  };
   const request = bridge.request.bind(bridge);
   bridge.request = (type, body) => {
     const reply = request(type, body);
@@ -102,30 +111,34 @@ function watchServerWaits(
       typedId = id;
       typedEnd = begin();
     }
-    if (type === "email.summarise") summaries.set(id, begin());
+    if (type === "email.summarise") {
+      summaries.set(id, { end: begin(), started: false });
+    }
     return id;
   };
   bridge.on("voice.text", (line) => {
-    if (line.from === "assistant") answered();
+    if (line.from === "assistant") output();
   });
-  bridge.on("a2ui.card", answered);
-  bridge.on("voice.closed", answered);
-  // A refused line. `error` is not one of the typed messages. `subscribe` would
-  // take the messages that are kept for later listeners.
-  bridge.on("error" as keyof Messages, (_, envelope) => {
-    if (envelope.re === typedId) answered();
-  });
+  bridge.on("a2ui.card", output);
+  bridge.on("voice.closed", output);
   const settle = (re: number | undefined) => {
     if (re === undefined) return;
     if (re === typedId) answered();
-    summaries.get(re)?.();
+    summaries.get(re)?.end();
     summaries.delete(re);
   };
+  // A refused line or press. `error` is not one of the typed messages.
+  // `subscribe` would take the messages that are kept for later listeners.
+  bridge.on("error" as keyof Messages, (_, envelope) => settle(envelope.re));
   bridge.on("email.email", (body, envelope) => {
     if (!body.email) settle(envelope.re);
   });
   bridge.on("email.turn_busy", (_, envelope) => settle(envelope.re));
-  bridge.on("email.summary_started", (_, envelope) => settle(envelope.re));
+  // The turn starts: the wait lasts until its first output.
+  bridge.on("email.summary_started", (_, envelope) => {
+    const summary = summaries.get(envelope.re ?? -1);
+    if (summary) summary.started = true;
+  });
   bridge.on("session.welcome", () => {
     lost = false;
   });

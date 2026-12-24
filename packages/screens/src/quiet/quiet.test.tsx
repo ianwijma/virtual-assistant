@@ -176,6 +176,33 @@ test("the wait line shows while the server has not answered", async () => {
   expect(screen.queryByRole("progressbar")).toBeNull();
 });
 
+test("Summarise is waited for until its turn answers", async () => {
+  let receive: (text: string) => void = () => {};
+  const bridge = createBridge({
+    post: () => {},
+    start: (to) => {
+      receive = to;
+    },
+    close: () => {},
+  });
+  const say = (type: string, body: object, re?: number) =>
+    act(async () => receive(JSON.stringify({ type, id: 9, re, body })));
+  render(
+    <QuietProvider bridge={bridge}>
+      <Probe />
+    </QuietProvider>,
+  );
+  await say("session.welcome", { device: "d1", household_name: "Home" });
+  let press = 0;
+  await act(async () => {
+    press = bridge.send("email.summarise", {} as never);
+  });
+  await say("email.summary_started", {}, press);
+  expect(await screen.findByRole("progressbar")).toBeTruthy();
+  await say("voice.text", { line: 1, from: "assistant", append: "It" });
+  expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
 test("a welcome that came early is known to the web admin", async () => {
   let receive: (text: string) => void = () => {};
   const bridge = createBridge({

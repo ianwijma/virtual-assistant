@@ -661,6 +661,7 @@ export function DesktopScreens({
           entries={conversation.entries}
           widthClass={widthClass}
           conversations={[]}
+          unreachable={!session.signedIn}
           onSend={emailWords.send}
           about={emailWords.about}
           onDropAbout={emailWords.drop}
