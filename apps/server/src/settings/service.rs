@@ -7,8 +7,8 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::{
-    COMFORT_KEYS, GLANCE_BAR_LISTS, SETTING_CHANGED, SettingChanged, SettingOwner, definition,
-    record_key,
+    ACCENT, COMFORT_KEYS, GLANCE_BAR_LISTS, SETTING_CHANGED, SettingChanged, SettingOwner,
+    definition, record_key,
 };
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, Seq, Version};
 use serde_json::Value;
@@ -187,12 +187,14 @@ impl SettingsService {
     /// The log a value goes to, when the actor may change it.
     ///
     /// On a household device an admin may change everything. Anyone on the device itself
-    /// may change its comfort keys, and any identified person its glance bar lists.
+    /// may change its comfort keys, and any identified person its glance bar lists. While
+    /// an admin's confirmation holds there (`admin_confirmed`), its accent too.
     fn log_if_allowed(
         &self,
         actor: &Actor,
         owner: &SettingOwner,
         setting_key: &str,
+        admin_confirmed: bool,
     ) -> Option<LogId> {
         // A wallpaper gallery follows the wallpapers' own rule, for a sync write too.
         if setting_key == "wallpaper_gallery_id" {
@@ -218,6 +220,7 @@ impl SettingsService {
                 log => {
                     let at_the_device = &actor.device == device;
                     let open = (at_the_device && COMFORT_KEYS.contains(&setting_key))
+                        || (at_the_device && admin_confirmed && setting_key == ACCENT)
                         || (setting_key == GLANCE_BAR_LISTS && actor.person.is_some());
                     (Self::is_admin(actor) || open).then_some(log)
                 }
@@ -287,9 +290,22 @@ impl SettingsService {
         actor: &Actor,
         writes: Vec<SettingWrite>,
     ) -> Result<SaveOutcome, PortError> {
+        self.save_at_device(actor, writes, false).await
+    }
+
+    /// [`Self::save`] for a device's own connection. `admin_confirmed` says that an
+    /// admin's confirmation holds on it for the actor's device, a household device.
+    pub async fn save_at_device(
+        &self,
+        actor: &Actor,
+        writes: Vec<SettingWrite>,
+        admin_confirmed: bool,
+    ) -> Result<SaveOutcome, PortError> {
         let mut outcome = SaveOutcome::default();
         for write in writes {
-            let Some(log) = self.log_if_allowed(actor, &write.owner, &write.setting_key) else {
+            let Some(log) =
+                self.log_if_allowed(actor, &write.owner, &write.setting_key, admin_confirmed)
+            else {
                 outcome.denied.push(write.change);
                 continue;
             };
@@ -396,7 +412,7 @@ impl SettingsService {
             return Err(UndoError::NotUndoable("no earlier value".to_owned()));
         };
         // The actor must also be allowed to change the setting now.
-        let Some(log) = self.log_if_allowed(actor, &entry.owner, &entry.setting_key) else {
+        let Some(log) = self.log_if_allowed(actor, &entry.owner, &entry.setting_key, false) else {
             return Err(UndoError::Denied);
         };
         if self.audit.is_undone(setting_change_id)? {

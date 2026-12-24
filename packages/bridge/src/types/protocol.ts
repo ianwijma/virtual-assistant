@@ -326,8 +326,9 @@ code: string, };
 
 export type AdminConfirmationAccepted = { 
 /**
- * How long this connection may remove its own device, in seconds. A
- * duration, since the tablet's clock may be off.
+ * How long the confirmation holds, in seconds: this connection may remove
+ * its own device and save its own accent. A duration, since the tablet's
+ * clock may be off.
  */
 valid_for_seconds: number, };
 

@@ -374,6 +374,36 @@ fn household_device_settings_follow_the_comfort_and_glance_bar_rules() {
             .await
             .unwrap();
         assert_eq!(guest_lists.denied.len(), 1);
+
+        // Its own accent needs an admin's confirmation.
+        let unconfirmed = service
+            .save(&guest_at_tablet, vec![on_tablet("accent", "c6")])
+            .await
+            .unwrap();
+        assert_eq!(unconfirmed.denied.len(), 1);
+        let confirmed = service
+            .save_at_device(&guest_at_tablet, vec![on_tablet("accent", "c7")], true)
+            .await
+            .unwrap();
+        assert_eq!(confirmed.applied.len(), 1);
+        // The confirmation opens nothing else: not another device's accent, the
+        // household's, or another key.
+        let others = vec![
+            SettingWrite {
+                owner: SettingOwner::Device(DeviceId("other".to_string())),
+                ..on_tablet("accent", "c8")
+            },
+            SettingWrite {
+                owner: SettingOwner::Household,
+                ..on_tablet("accent", "c9")
+            },
+            on_tablet("pinned_glance_bar", "c10"),
+        ];
+        let denied = service
+            .save_at_device(&guest_at_tablet, others, true)
+            .await
+            .unwrap();
+        assert_eq!(denied.denied.len(), 3);
     });
 }
 

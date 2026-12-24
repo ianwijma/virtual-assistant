@@ -2539,11 +2539,7 @@ impl Session {
             // A household device may remove itself, and only itself, while an
             // admin's confirmation holds. Checked here, under the write lock.
             let own = self.household_device()?.filter(|own| *own == revoke.device);
-            let confirmed_self = own.as_ref().is_some_and(|own| {
-                self.admin_confirmation
-                    .as_ref()
-                    .is_some_and(|confirmation| confirmation.holds(own, &*self.state.clock))
-            });
+            let confirmed_self = own.as_ref().is_some_and(|own| self.admin_confirmed(own));
             if !confirmed_self
                 && let Decision::Deny { reason } =
                     self.decide("devices", Risk::Change, owner).await?
@@ -2606,6 +2602,14 @@ impl Session {
             );
         }
         Ok(())
+    }
+
+    /// Whether an admin's confirmation holds on this connection for `own`, its own
+    /// household device.
+    fn admin_confirmed(&self, own: &DeviceId) -> bool {
+        self.admin_confirmation
+            .as_ref()
+            .is_some_and(|confirmation| confirmation.holds(own, &*self.state.clock))
     }
 
     /// Take the write lock, then check that this connection's device is still
@@ -2739,6 +2743,10 @@ impl Session {
                     return Ok(());
                 }
             }
+            // For this tablet's own accent. Checked here, under the write lock.
+            let admin_confirmed = self
+                .household_device()?
+                .is_some_and(|own| self.admin_confirmed(&own));
             let Some(sync) = self.sync.as_mut() else {
                 self.deny(re, NOT_SIGNED_IN);
                 return Ok(());
@@ -2769,7 +2777,11 @@ impl Session {
                     Err(_) => result.refused.push(refused),
                 }
             }
-            let outcome = self.state.settings.save(&actor, writes).await?;
+            let outcome = self
+                .state
+                .settings
+                .save_at_device(&actor, writes, admin_confirmed)
+                .await?;
             for (change, seq) in outcome.applied {
                 result.accepted.push(Accepted { change, seq });
             }
