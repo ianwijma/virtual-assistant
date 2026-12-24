@@ -37,8 +37,8 @@ const CODE_VALID_MS: u64 = 10 * 60 * 1000;
 /// How long a block lasts, and how long a wrong try counts: the life of a code.
 const BLOCK_MS: u64 = CODE_VALID_MS;
 
-/// A device gets at most one mailing in this time. A mail that takes longer
-/// has failed, so an older code never arrives after a newer one was made.
+/// A device gets at most one mailing in this time while its code works. A mail
+/// that takes longer has failed.
 const MAILING_GAP_MS: u64 = 60 * 1000;
 
 /// An admin confirmed on this connection: for which device, and until when.
@@ -70,7 +70,16 @@ struct AskedCode {
     end_ms: u64,
 }
 
-/// The last mailing of a device. It outlives a code that was used.
+impl AskedCode {
+    /// Whether everyone it was mailed to is among the admins of this moment.
+    fn all_among(&self, admins: &[Person]) -> bool {
+        self.admins
+            .iter()
+            .all(|id| admins.iter().any(|admin| admin.id == *id))
+    }
+}
+
+/// The last mailing of a device.
 struct LastMailing {
     /// On the clock's monotonic time.
     at_ms: u64,
@@ -177,7 +186,9 @@ impl ConfirmationCodes {
     }
 
     /// Keep a new code for the device and these admins, replacing its old one.
-    /// `None` when the device had a mailing a moment ago: then nothing changes.
+    /// `None` when the device had a mailing a moment ago and its code still
+    /// works: then nothing changes. A code that was used, or that died with the
+    /// role of one of its admins, does not hold off a new one.
     /// Adding a code also drops the devices that hold nothing any more.
     fn ask(self: &Arc<Self>, device: &DeviceId, admins: Vec<Person>) -> Option<Mailing> {
         let code = six_digits();
@@ -185,10 +196,15 @@ impl ConfirmationCodes {
         let mut kept = self.kept();
         let number = kept.last_number + 1;
         let entry = kept.devices.entry(device.clone()).or_default();
-        if entry
-            .last_mailing
+        let code_works = entry
+            .asked
             .as_ref()
-            .is_some_and(|mailing| mailing.is_recent(now))
+            .is_some_and(|asked| now < asked.end_ms && asked.all_among(&admins));
+        if code_works
+            && entry
+                .last_mailing
+                .as_ref()
+                .is_some_and(|mailing| mailing.is_recent(now))
         {
             return None;
         }
@@ -221,7 +237,7 @@ impl ConfirmationCodes {
         &self,
         device: &DeviceId,
         code: &str,
-        still_admins: impl FnOnce(&[PersonId]) -> Result<bool, PortError>,
+        still_admins: impl FnOnce(&AskedCode) -> Result<bool, PortError>,
     ) -> Result<Result<(), AdminConfirmationRefusedReason>, PortError> {
         let code_hash = hash_code(code);
         let now = self.clock.monotonic_ms();
@@ -229,7 +245,7 @@ impl ConfirmationCodes {
         let entry = kept.devices.entry(device.clone()).or_default();
         let right = match &entry.asked {
             Some(asked) if bool::from(asked.code_hash.ct_eq(&code_hash)) && now < asked.end_ms => {
-                still_admins(&asked.admins)?
+                still_admins(asked)?
             }
             _ => false,
         };
@@ -302,7 +318,7 @@ async fn send_to_each(account: MailAccount, addresses: Vec<String>, code: &str) 
 }
 
 /// Make a code for the device and mail it to every admin, in a task of its own.
-/// Does nothing when the device had a mailing a moment ago. Call it with the
+/// Does nothing when the code of a moment ago still works. Call it with the
 /// write lock held, so that the admins are those of this moment.
 pub(super) fn request_code(state: &AppState, device: &DeviceId) -> Result<(), PortError> {
     let admins = admins(&state.identity)?;
@@ -338,11 +354,8 @@ pub(super) fn check_code(
     if codes.is_blocked(device) {
         return Ok(Err(AdminConfirmationRefusedReason::TooManyTries));
     }
-    codes.try_code(device, code, |mailed_to| {
-        let admins = admins(&state.identity)?;
-        Ok(mailed_to
-            .iter()
-            .all(|id| admins.iter().any(|admin| admin.id == *id)))
+    codes.try_code(device, code, |asked| {
+        Ok(asked.all_among(&admins(&state.identity)?))
     })
 }
 
@@ -418,11 +431,12 @@ mod tests {
     }
 
     #[test]
-    fn a_new_code_is_made_only_after_a_minute() {
+    fn a_new_code_is_made_only_after_a_minute_or_once_the_old_one_is_used() {
         let (clock, codes) = codes();
         let first = ask(&codes).unwrap();
         assert!(try_code(&codes, &first.code).is_ok());
-        // A used code does not end the minute.
+        // A used code ends the minute.
+        ask(&codes).unwrap();
         clock.advance(60 * 1000 - 1);
         assert!(ask(&codes).is_none());
         clock.advance(1);
