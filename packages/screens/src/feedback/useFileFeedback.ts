@@ -69,6 +69,9 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
   const busy = useRef(new Set<FeedbackKind>());
   // Goes up on a reset, so a late answer changes nothing.
   const round = useRef(0);
+  // Goes up when the person leaves a page: the sent line is only for the
+  // visit that sent the report.
+  const visit = useRef(0);
 
   const change = useCallback((kind: FeedbackKind, draft: ReportDraft) => {
     setDrafts((before) => ({ ...before, [kind]: draft }));
@@ -85,6 +88,7 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
         keys.current[kind] = kept;
       }
       const started = round.current;
+      const sentFrom = visit.current;
       setSent(undefined);
       change(kind, { words, sending: true });
       const outcome = await ask(bridge, deviceForm, kind, words, kept.key);
@@ -94,7 +98,9 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
         delete keys.current[kind];
         change(kind, { words: "" });
         // A report that waits shows no line; its row says so.
-        if (outcome.type === "sent") setSent(kind);
+        if (outcome.type === "sent" && sentFrom === visit.current) {
+          setSent(kind);
+        }
         return true;
       }
       change(kind, {
@@ -106,7 +112,11 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
     [bridge, deviceForm, change],
   );
 
-  const clearSent = useCallback(() => setSent(undefined), []);
+  /** A page is left or another one shows. */
+  const clearSent = useCallback(() => {
+    visit.current += 1;
+    setSent(undefined);
+  }, []);
 
   /** Forget everything: the person left the settings. */
   const reset = useCallback(() => {

@@ -398,6 +398,37 @@ impl SessionSender {
         self.send_message_with_id(message).await.is_some()
     }
 
+    /// The connection this handle is bound to, as [`SessionEvent::Ended`]
+    /// names it.
+    pub fn session(&self) -> SessionId {
+        self.session
+    }
+
+    /// Send a message only when the device is signed in on this connection.
+    /// `before_send` gets its wire id before it goes out, so no answer (its
+    /// `re`) can come before the caller notes it. False when nothing was sent.
+    pub async fn send_signed_in<M: Message>(
+        &self,
+        message: &M,
+        before_send: impl FnOnce(MessageId),
+    ) -> bool {
+        let id = {
+            let mut state = lock(&self.state);
+            if !state.signed_in || !self.is_ready(&state) {
+                return false;
+            }
+            state.wire_ids.next()
+        };
+        let Some(text) = Envelope::new(id, message)
+            .ok()
+            .and_then(|e| e.to_json().ok())
+        else {
+            return false;
+        };
+        before_send(id);
+        self.connection.send(Frame::Text(text)).await.is_ok()
+    }
+
     /// Like [`Self::send_message`], and the wire id the message went out with,
     /// so the answer (its `re`) can be matched to it. None when it was not sent.
     pub async fn send_message_with_id<M: Message>(&self, message: &M) -> Option<MessageId> {

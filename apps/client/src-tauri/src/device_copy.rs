@@ -364,6 +364,7 @@ impl DeviceCopy {
             SessionEvent::Started(sender) => *lock(&self.session) = Some(sender.clone()),
             SessionEvent::Ended(session) => {
                 *lock(&self.session) = None;
+                self.feedback_connection_ended(*session);
                 let was_signed_in = lock(&self.last_up_to_date).ended(*session);
                 if was_signed_in {
                     self.keep_up_to_date_time();
