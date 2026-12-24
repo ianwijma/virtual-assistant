@@ -29,10 +29,12 @@ it("compares accents by value", () => {
   expect(isSameAccent({ name: "moss" }, undefined)).toBe(false);
 });
 
-it("says when white text on the first colour is readable", () => {
+it("says when white or near-black text on the first colour is readable", () => {
   expect(isReadableAccent({ name: "tide" })).toBe(true);
   expect(isReadableAccent(own("#0F7B8A"))).toBe(true);
-  expect(isReadableAccent(own("#E0457B"))).toBe(false);
+  expect(isReadableAccent(own("#E0457B"))).toBe(true);
+  // Neither reaches 4.5 to 1 here.
+  expect(isReadableAccent(own("#D1495B"))).toBe(false);
 });
 
 it("keeps the stored colour of a wheel handle that did not move", () => {

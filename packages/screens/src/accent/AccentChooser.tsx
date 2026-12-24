@@ -36,8 +36,6 @@ export type AccentChooserProps = Pick<
   household?: StoredAccent;
   /** What the preview draws while following. The household's accent by default. */
   previewWhenFollowing?: StoredAccent;
-  /** Text stays readable. By default this is worked out for what is previewed. */
-  readable?: boolean;
 };
 
 // The colours of an accent of one's own, not of a ready pair.
@@ -70,9 +68,6 @@ export function AccentChooser({
   previewWhenFollowing,
   following = false,
   onFollowingChange,
-  readable = isReadableAccent(
-    (following && (previewWhenFollowing ?? household)) || value,
-  ),
   ...pickerProps
 }: AccentChooserProps) {
   const [pairs, setPairs] = useState(readyPairs);
@@ -123,7 +118,10 @@ export function AccentChooser({
           keepOwn();
           onFollowingChange?.(next);
         }}
-        readable={readable}
+        // About the accent that the preview shows.
+        readable={isReadableAccent(
+          (following && (previewWhenFollowing ?? household)) || value,
+        )}
         pairs={pairs}
         ownColors={ownColours ? cssOf(ownColours) : undefined}
         onShuffle={() => setPairs(shuffled(readyPairs))}

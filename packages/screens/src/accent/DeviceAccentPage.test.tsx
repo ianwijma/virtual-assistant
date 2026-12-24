@@ -109,9 +109,15 @@ test("the wheel opens on the colours taken over from the household", () => {
 
 test("the readable line is about the accent the preview shows", () => {
   const warning = /Text may be hard to read/;
-  render(<Host household={{ name: "moss" }} person={wheelMade} />);
+  // Neither white nor near-black reads well on this red.
+  const red = { light: "#d1495b", dark: "#d1495b" };
+  const hardToRead: StoredAccent = {
+    name: "own",
+    colours: { first: red, second: red },
+  };
+  render(<Host household={{ name: "moss" }} person={hardToRead} />);
   expect(screen.getByText(warning)).toBeTruthy();
   cleanup();
-  render(<Host household={wheelMade} person={{ name: "cherry" }} />);
+  render(<Host household={hardToRead} person={{ name: "cherry" }} />);
   expect(screen.queryByText(warning)).toBeNull();
 });

@@ -3,11 +3,13 @@
 import {
   type AccentChoice,
   type AccentColours,
+  contrastOf,
   hueOfHex,
   isSamePair,
   type LightAndDarkColour,
   lightDarkCss,
   mainColourPair,
+  onAccentColour,
   readyPairs,
   secondColourPair,
 } from "@heem/ui";
@@ -83,27 +85,16 @@ export function isSameAccent(
   return JSON.stringify(accentToWire(a)) === JSON.stringify(accentToWire(b));
 }
 
-// The WCAG relative luminance of `#rrggbb`.
-function luminanceOf(hex: string) {
-  const [r, g, b] = [1, 3, 5].map((at) => {
-    const channel = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
-    return channel <= 0.04045
-      ? channel / 12.92
-      : ((channel + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
 /**
  * Text stays readable on the accent (docs/design/visual/tokens.md "Accents").
- * The built-in ones are made so. An own one carries white text, which has to
- * reach 4.5 to 1 on the first colour in light and in dark.
+ * The built-in ones are made so. On an own one the text that reads better has
+ * to reach 4.5 to 1 on the first colour, in light and in dark.
  */
 export function isReadableAccent(accent: StoredAccent): boolean {
   if (accent.name !== "own" || !accent.colours) return true;
   const { light, dark } = accent.colours.first;
   return [light, dark].every(
-    (colour) => 1.05 / (luminanceOf(colour) + 0.05) >= 4.5,
+    (colour) => contrastOf(colour, onAccentColour(colour)) >= 4.5,
   );
 }
 
