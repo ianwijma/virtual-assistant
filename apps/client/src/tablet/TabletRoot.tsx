@@ -275,7 +275,7 @@ export function TabletRoot({
           <div
             // The settings are as high as the window by themselves: here they
             // take the room under the bar.
-            className="absolute inset-0 z-20 bg-bg text-text [&>*]:h-full!"
+            className="absolute inset-[0] z-20 bg-bg text-text [&>*]:h-full!"
             onPointerDownCapture={armReturn}
             onChangeCapture={armReturn}
             onInputCapture={armReturn}
