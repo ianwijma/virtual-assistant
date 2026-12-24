@@ -18,6 +18,7 @@ const REFUSALS: Record<AdminRefusedReason, string> = {
   invalid_value: "The server did not accept that value.",
   already_sent: "That was already sent.",
   report_changed: "The report changed in the meantime.",
+  gallery_changed: "The gallery changed in the meantime.",
   no_git_hub_token: "No GitHub token is set up.",
   service_failed: "The server could not do that now.",
   link_not_valid: "The link is not valid.",

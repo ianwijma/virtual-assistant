@@ -190,9 +190,19 @@ the owner.
     otherwise.
     (from the Updates and backups run) [described screens]
 
+### Accents of the household and a device
+
+14. A device's own accent is shown also when the signed-in person has an
+    accent of their own (decision 2101). Does that hold on a household
+    tablet too, when it recognises a person's voice?
+    Reading: no. Nobody is signed in on a household tablet, so the
+    recognised person's accent still shows there while the conversation
+    lasts, also when the tablet has an accent of its own.
+    (from decision 2101) [colour]
+
 ### Reset and sign out on the clients
 
-14. Does a refusal for a missing admin code count as a server error on the
+15. Does a refusal for a missing admin code count as a server error on the
     household tablet?
     Reading: on the household tablet, a refusal because there is no valid
     admin code is not such an error. The tablet then clears nothing and
@@ -200,30 +210,30 @@ the owner.
 
 ### Admin pages: features of milestone 3
 
-15. How does an admin get from an open mailbox back to the page with the
+16. How does an admin get from an open mailbox back to the page with the
     household's choices, on a wide screen?
     Reading: by pressing "Email" in the side bar again.
     (from the Admin pages: features of milestone 3 run) [admin panel]
-16. What does the page say when the model for background work belongs to
+17. What does the page say when the model for background work belongs to
     a provider that is no longer set up?
     Reading: "<Provider> is not set up. No email text goes to an AI."
     (from the Admin pages: features of milestone 3 run) [admin panel]
-17. What does the leave sheet call a changed model for background work?
+18. What does the leave sheet call a changed model for background work?
     Reading: "This provider", as for the other changes of the AI
     providers page.
     (from the Admin pages: features of milestone 3 run) [admin panel]
-18. Two admins put the same pictures of a gallery in another order. Which
+19. Two admins put the same pictures of a gallery in another order. Which
     order holds (decision 2091 covers added and removed pictures only)?
     Reading: the one of the last admin to save.
     (from the Admin pages: features of milestone 3 run) [wallpapers]
-19. Which providers does the selector of the model for background work
+20. Which providers does the selector of the model for background work
     list (decision 2087 says those that are set up)? The server can use
     only OpenRouter and Ollama for background work, and refuses Claude and
     Codex.
     Reading: only those that are set up and that the server can use for
     background work, so not Claude and Codex.
     (from the Admin pages: features of milestone 3 run) [admin panel]
-20. When Save stops because somebody else changed the gallery (decision
+21. When Save stops because somebody else changed the gallery (decision
     2091), what happens to the page's other unsaved changes?
     Reading: only the new order is dropped. Other changes stay on the
     page, unsaved, also a picture added or removed in that gallery.
