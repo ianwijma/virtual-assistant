@@ -351,7 +351,9 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 - **Save sends the changed fields of the page together as one batch.**
   Discard throws them away. Leaving a page or closing a sheet with
   unsaved changes asks first. This is the same on every client: the
-  admin panel, the desktop settings and the app.
+  admin panel, the desktop settings and the app. "Report a bug" and
+  "Suggest a feature" are no settings: they have Send, and leaving asks
+  nothing. See [feedback](feedback.md).
 - **The list of unsaved changes,** each with its value before and after,
   comes after the first designs, possibly before the first release. The
   client has what it needs, since it holds the saved value.
