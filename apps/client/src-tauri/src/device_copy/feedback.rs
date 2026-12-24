@@ -94,6 +94,14 @@ fn device_type(form: DeviceForm) -> &'static str {
     }
 }
 
+/// The person's words as the server keeps them (decision 1963): trimmed, then
+/// cut to this many characters. Longer ones could be too big for a message.
+const WORDS_CHARS_MAX: usize = 4_000;
+
+fn cut_words(words: &str) -> String {
+    words.trim().chars().take(WORDS_CHARS_MAX).collect()
+}
+
 /// The message a kept report is sent as. The platform is not kept: it cannot
 /// change on a device.
 fn message_of(report: WaitingFeedbackReport) -> FileFeedback {
@@ -122,22 +130,23 @@ async fn send_rows<F, Fut>(
     Fut: Future<Output = bool>,
 {
     loop {
-        // Read right before each send, so a row that is gone does not go.
-        let reports = store.waiting_feedback_reports().unwrap_or_else(|error| {
-            eprintln!("heem: the waiting reports were not read: {error}");
-            Vec::new()
-        });
-        // Looked at after the read: rows read after a reset are not this
-        // session's to send.
-        if store.reset_generation() != reset_generation {
-            return;
-        }
+        // A row is read and marked as sent under the one lock the answers are
+        // handled under, so no answer deletes it in between. The lock is free
+        // again before the send.
         let next = {
             let mut feedback = lock(&feedback);
             let Some(running) = feedback.running.as_mut().filter(|r| r.session == session) else {
                 return;
             };
-            // Noted as sent before it goes, so no answer is missed.
+            let reports = store.waiting_feedback_reports().unwrap_or_else(|error| {
+                eprintln!("heem: the waiting reports were not read: {error}");
+                Vec::new()
+            });
+            // Looked at after the read: rows read after a reset are not this
+            // session's to send.
+            if store.reset_generation() != reset_generation {
+                return;
+            }
             reports
                 .into_iter()
                 .find(|report| running.sent.insert(report.device_report_key.clone()))
@@ -170,7 +179,7 @@ impl DeviceCopy {
         let report = WaitingFeedbackReport {
             device_report_key: file.device_report_key,
             kind: file.kind,
-            words: file.words,
+            words: cut_words(&file.words),
             app_version: APP_VERSION.to_owned(),
             device_form: file.device_form,
             written_at: crate::timers::now(),
@@ -223,6 +232,14 @@ impl DeviceCopy {
             self.sync_state_notice.fire(());
         }
         outcome
+    }
+
+    /// The page no longer listens for this report: its wait ends as `Waiting`,
+    /// and a refusal that comes now keeps the row.
+    pub(super) fn give_up_feedback(&self, device_report_key: &str) {
+        lock(&self.feedback)
+            .waiters
+            .retain(|waiter| waiter.device_report_key != device_report_key);
     }
 
     /// The server's answer to a report the running sender sent.
@@ -351,19 +368,23 @@ mod tests {
         .await
         .unwrap();
         for (written_at, key) in (1..).zip(keys) {
-            let report = WaitingFeedbackReport {
-                device_report_key: (*key).to_owned(),
-                kind: FeedbackKind::BugReport,
-                words: "It stops.".to_owned(),
-                app_version: "0.0.1".to_owned(),
-                device_form: DeviceForm::Desktop,
-                written_at: Timestamp(written_at),
-                app_log_lines: Vec::new(),
-            };
-            assert!(store.keep_waiting_feedback_report(&report).unwrap());
+            add_report(&store, key, written_at);
         }
         let copy = DeviceCopy::new(store.clone(), Arc::new(|| None));
         (Arc::new(copy), store, dir)
+    }
+
+    fn add_report(store: &DeviceStore, key: &str, written_at: i64) {
+        let report = WaitingFeedbackReport {
+            device_report_key: key.to_owned(),
+            kind: FeedbackKind::BugReport,
+            words: "It stops.".to_owned(),
+            app_version: "0.0.1".to_owned(),
+            device_form: DeviceForm::Desktop,
+            written_at: Timestamp(written_at),
+            app_log_lines: Vec::new(),
+        };
+        assert!(store.keep_waiting_feedback_report(&report).unwrap());
     }
 
     /// A sender for `session`: the keys it sends, each held until `gate` opens.
@@ -412,6 +433,48 @@ mod tests {
         };
         copy.feedback_answered(&Envelope::reply(MessageId(9), MessageId(1), &filed).unwrap());
         assert!(store.waiting_feedback_reports().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_row_deleted_under_the_lock_is_not_sent() {
+        let (copy, store, _dir) = copy_with(&[]).await;
+        let mut sent = sender(&copy, 1, open_gate());
+        {
+            let feedback = lock(&copy.feedback);
+            add_report(&store, "one", 1);
+            let running = feedback.running.as_ref().unwrap();
+            running.wake.unbounded_send(()).unwrap();
+            // Time for the sender to read, if it did so without the lock.
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            store.delete_waiting_feedback_report("one").unwrap();
+        }
+        copy.stop_feedback_sender();
+        assert_eq!(sent.recv().await, None);
+    }
+
+    #[tokio::test]
+    async fn a_refusal_after_the_page_gave_up_keeps_the_row() {
+        let (copy, store, _dir) = copy_with(&["one"]).await;
+        let mut sent = sender(&copy, 1, open_gate());
+        assert_eq!(sent.recv().await.as_deref(), Some("one"));
+        let (answer, _answered) = oneshot::channel();
+        lock(&copy.feedback).waiters.push(Waiter {
+            device_report_key: "one".to_owned(),
+            answer,
+        });
+        copy.give_up_feedback("one");
+        let refused = FeedbackRefused {
+            device_report_key: "one".to_owned(),
+            reason: "no".to_owned(),
+        };
+        copy.feedback_answered(&Envelope::reply(MessageId(9), MessageId(1), &refused).unwrap());
+        assert_eq!(store.waiting_feedback_reports().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn words_are_cut_by_characters() {
+        let long = format!("  {}", "é".repeat(WORDS_CHARS_MAX + 1));
+        assert_eq!(cut_words(&long), "é".repeat(WORDS_CHARS_MAX));
     }
 
     #[tokio::test]

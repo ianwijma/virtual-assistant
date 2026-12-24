@@ -34,10 +34,13 @@ export function FeedbackSettings({
   open = true,
   active = true,
 }: FeedbackSettingsProps) {
-  const { drafts, sent, change, send, clearSent, reset } = useFileFeedback(
-    bridge,
-    deviceForm,
-  );
+  const { drafts, sent, change, send, clearSent, reset, giveUp } =
+    useFileFeedback(bridge, deviceForm);
+  // However the page is left, its Send is no longer listened for.
+  useEffect(() => {
+    if (!page) return;
+    return () => giveUp(page);
+  }, [page, giveUp]);
   // Read straight from the core, so it also holds in the launcher.
   const { waitingChanges } = useQuietState(bridge);
   const waiting = feedbackRows

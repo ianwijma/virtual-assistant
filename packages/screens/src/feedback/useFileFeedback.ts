@@ -66,7 +66,8 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
   const keys = useRef<
     Partial<Record<FeedbackKind, { words: string; key: string }>>
   >({});
-  const busy = useRef(new Set<FeedbackKind>());
+  /** The report key of each kind that is being sent. */
+  const busy = useRef(new Map<FeedbackKind, string>());
   // Goes up on a reset, so a late answer changes nothing.
   const round = useRef(0);
   // Goes up when the person leaves a page: the sent line is only for the
@@ -81,12 +82,12 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
   const send = useCallback(
     async (kind: FeedbackKind, words: string): Promise<boolean> => {
       if (busy.current.has(kind) || !words.trim()) return false;
-      busy.current.add(kind);
       let kept = keys.current[kind];
       if (kept?.words !== words) {
         kept = { words, key: crypto.randomUUID() };
         keys.current[kind] = kept;
       }
+      busy.current.set(kind, kept.key);
       const started = round.current;
       const sentFrom = visit.current;
       setSent(undefined);
@@ -123,14 +124,29 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
     setSent(undefined);
   }, []);
 
+  /**
+   * The page of a report that is being sent is left: nobody listens any more,
+   * so the core keeps it until home has it, also when home refuses it.
+   */
+  const giveUp = useCallback(
+    (kind: FeedbackKind) => {
+      const key = busy.current.get(kind);
+      if (key) {
+        bridge.send("device_copy.feedback_give_up", { device_report_key: key });
+      }
+    },
+    [bridge],
+  );
+
   /** Forget everything: the person left the settings. */
   const reset = useCallback(() => {
+    for (const kind of busy.current.keys()) giveUp(kind);
     round.current += 1;
     keys.current = {};
     busy.current.clear();
     setDrafts(noDrafts);
     setSent(undefined);
-  }, []);
+  }, [giveUp]);
 
-  return { drafts, sent, change, send, clearSent, reset };
+  return { drafts, sent, change, send, clearSent, reset, giveUp };
 }
