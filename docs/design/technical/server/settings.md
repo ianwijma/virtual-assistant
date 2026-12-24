@@ -87,7 +87,7 @@ A setting is kept at one or more of three scopes:
   object whose fields are its column names: `accent`, `night_screen`,
   `archive_old_conversations`, `pinned_glance_bar` and
   `interruption_numbers`. The accent is saved as `accent` at every
-  level, an object with `accent_name`, and for a person also
+  level, an object with `accent_name`, and for an own accent also
   `accent_own_first_light_colour`, `accent_own_first_dark_colour`,
   `accent_own_second_light_colour` and `accent_own_second_dark_colour`.
   Each is `#RRGGBB`. A ready pair stores the same colour as light and
@@ -118,7 +118,7 @@ stored, at which scope and what it starts as.
 
 | Setting | Scope | Starts as | Notes |
 |---|---|---|---|
-| Accent | Household, device, person | Tide, for a new household | One of the seven built in, or an own accent: a pair of colours, each stored as a light and a dark colour. The household and a device may have an own accent too (decision 2102); until its storage is approved and built, the server takes only a built-in name there. A warning for a colour that is hard to read does not stop it. See [colour](../../visual/colour.md) |
+| Accent | Household, device, person | Tide, for a new household | One of the seven built in, or an own accent: a pair of colours, each stored as a light and a dark colour. The household, a device and a person can each have an own accent (decision 2102). A warning for a colour that is hard to read does not stop it. See [colour](../../visual/colour.md) |
 | Light and dark | Device | Phone and desktop: follow the device. Household tablet: the light in the room, or the time of day where it cannot measure light | Follow the device, always light, always dark, by the time of day, or by the light in the room |
 | How dark a tablet gets, and its hours | Device | | Holds which of the two night screens is used and the hours. See [household tablet](../clients/household-tablet.md) |
 | Density | Device | Compact on the desktop and the admin panel, roomy on a phone and a tablet | Changed on the device or in the admin panel. On a household tablet it is changed in the admin panel only, as it is not a comfort setting |
@@ -242,7 +242,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 
 | Setting | Table | Column | Type |
 |---|---|---|---|
-| Accent | household, device; person | `accent_name`; in person only also `accent_own_first_light_colour`, `accent_own_first_dark_colour`, `accent_own_second_light_colour`, `accent_own_second_dark_colour` | household and device: `TEXT`, one of the seven built-in names; person: `TEXT`, one of the seven or `own`, and `TEXT` `#RRGGBB` for each of the four own colours (a ready pair stores the same colour as light and dark; a wheel colour outside sRGB is fitted into hex by lowering its chroma) |
+| Accent | household, device, person | `accent_name`; `accent_own_first_light_colour`, `accent_own_first_dark_colour`, `accent_own_second_light_colour`, `accent_own_second_dark_colour` | `TEXT`, one of the seven built-in names or `own`; `TEXT` `#RRGGBB` for each of the four own colours (a ready pair stores the same colour as light and dark; a wheel colour outside sRGB is fitted into hex by lowering its chroma) |
 | Light and dark | device | `light_and_dark` | `TEXT`: `follow_device`, `light`, `dark`, `time_of_day`, `room_light` |
 | How dark a tablet gets, and its hours | device | `night_screen`; `night_starts_at`, `night_ends_at` | `TEXT`: `clock`, `figure_asleep`; `TEXT` `HH:MM` each |
 | Density | device | `density` | `TEXT`: `compact`, `roomy` |
