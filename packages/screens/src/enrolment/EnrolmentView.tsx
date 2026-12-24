@@ -147,7 +147,7 @@ export function EnrolmentView({
   const spacer = <span className="min-h-0 flex-1" />;
 
   const centre = (children: ReactNode) => (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-center">
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
       {children}
     </div>
   );
@@ -192,7 +192,7 @@ export function EnrolmentView({
   const root = (children: ReactNode) => (
     <div
       // Not positioned: a sheet fills the page the app puts this area in.
-      className={`flex h-full min-h-0 flex-col ${phone ? "gap-2" : "gap-3"} [&>*]:min-w-0`}
+      className={`flex h-full flex-col ${phone ? "gap-2" : "gap-3"} [&>*]:min-w-0`}
     >
       {children}
     </div>
@@ -293,7 +293,8 @@ export function EnrolmentView({
             ? stage(screen.figure.assistantName, screen.figure.pose, 120, 150)
             : stage(screen.figure.assistantName, screen.figure.pose, 130, 160);
       const middle = (
-        <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-evenly gap-2 text-center">
+        // As high as what it holds: in a short window the page scrolls.
+        <div className="flex w-full flex-1 flex-col items-center justify-evenly gap-2 text-center">
           {figureOnStage}
           {paused ? (
             <CaptionCard

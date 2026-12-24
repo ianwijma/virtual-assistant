@@ -487,7 +487,7 @@ export function ClipboardLauncherView({
                 title="Copied HTML"
                 sandbox=""
                 srcDoc={previewDocument(current.cleaned_html)}
-                className="mx-3 mt-3 h-[112px] w-[calc(100%-1.5rem)] rounded-md border border-line border-solid"
+                className="mx-3 mt-3 w-[calc(100%-1.5rem)] rounded-md border border-line border-solid"
               />
             ) : null}
             <ClipboardPreview
