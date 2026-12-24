@@ -68,7 +68,7 @@ pub fn rows(src: &Source) -> Result<Vec<Row>, String> {
             let accent_color = color("accent")?;
             add("text on accent", color("on-accent")?, &[accent_color]);
             add("accent on bg", accent_color, &[bg]);
-            // The page, a chip on it, and the chosen row, also under the pointer.
+            // The page, a chip on it, and the chosen row.
             // Rounded to 8 bits as drawn, like `accentTextColour` in `@heem/ui`.
             let drawn = |share: f64, under: &Color| Color {
                 rgb: accent_color
@@ -79,12 +79,7 @@ pub fn rows(src: &Source) -> Result<Vec<Row>, String> {
             };
             let glass = color("glass-solid")?;
             let page = drawn(0.0, &bg);
-            let word_grounds = [
-                page,
-                drawn(0.14, &page),
-                drawn(0.14, &glass),
-                drawn(0.22, &glass),
-            ];
+            let word_grounds = [page, drawn(0.14, &page), drawn(0.14, &glass)];
             add("words in the accent", color("accent-text")?, &word_grounds);
             add("text on bg", color("text")?, &[bg]);
             add("text-2 on bg", color("text-2")?, &[bg]);

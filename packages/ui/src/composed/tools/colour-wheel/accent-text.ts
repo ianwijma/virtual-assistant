@@ -25,19 +25,13 @@ function mixed(over: string, share: number, under: string) {
 
 /**
  * The colour of words drawn in the accent `main`: `main` itself when it has
- * 4.5 to 1 on the page, on a chip and on the chosen row, also under the
- * pointer (22%), else its lightness stepped down (in light) or up (in dark)
- * until it has.
+ * 4.5 to 1 on the page, on a chip and on the chosen row, else its lightness
+ * stepped down (in light) or up (in dark) until it has.
  */
 export function accentTextColour(main: string, mode: "light" | "dark"): string {
   const { bg, glass } = surfaces[mode];
   const page = mixed(main, 0.03, bg);
-  const grounds = [
-    page,
-    mixed(main, 0.14, page),
-    mixed(main, 0.14, glass),
-    mixed(main, 0.22, glass),
-  ];
+  const grounds = [page, mixed(main, 0.14, page), mixed(main, 0.14, glass)];
   const reads = (colour: string) =>
     grounds.every((ground) => contrastOf(colour, ground) >= 4.5);
   const { lightness, chroma, hue } = oklchOfHex(main);

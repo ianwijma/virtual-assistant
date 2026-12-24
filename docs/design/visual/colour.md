@@ -84,8 +84,7 @@ focus. It also colours our own [backdrop](glass.md).
   dots and buttons keep the exact colour.
   The hue stays, and only the lightness changes: darker in light, lighter
   in dark, in small steps, until the word has 4.5 to 1 on the page, on a
-  chip and on the chosen row, also under the pointer. A colour that
-  already has it is not changed.
+  chip and on the chosen row. A colour that already has it is not changed.
 - **A colour that makes text hard to read gives a warning, and is
   allowed.** The person can keep it.
 - **Choosing an accent shows a quick preview.** In the admin panel, the

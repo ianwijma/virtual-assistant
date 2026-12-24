@@ -87,11 +87,11 @@ built-in accent it is a value of its own:
 
 | Accent | Words, light | Words, dark |
 |---|---|---|
-| Tide | `#0063A0` | `#57B7FF` |
-| Ember | `#B13104` | `#FF9064` |
-| Blossom | `#B21F62` | `#FF8CB3` |
-| Cherry | `#BB1B2B` | `#FF8587` |
-| Aurora | `#5B43E0` | `#B1A5FF` |
+| Tide | `#0063A0` | `#4DB4FF` |
+| Ember | `#B13104` | `#FF8A5C` |
+| Blossom | `#B21F62` | `#FF86B0` |
+| Cherry | `#BB1B2B` | `#FF7277` |
+| Aurora | `#5B43E0` | `#A594FF` |
 | Moss | `#336D39` | `#86CF94` |
 | Graphite | `#1B1D21` | `#F2F4F7` |
 
