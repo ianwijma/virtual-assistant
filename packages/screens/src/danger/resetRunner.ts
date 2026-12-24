@@ -1,0 +1,298 @@
+// The order of a reset and of a sign out on a client: the server is asked to
+// remove the device, the app's own side notes what to clear, and a restart
+// clears it. One runner lives for the whole run of the app, outside the
+// screens, so leaving the settings loses nothing.
+
+import type { Bridge } from "@heem/bridge";
+
+export type ResetKind = "reset" | "sign_out";
+
+/** Why it did not work. `words.ts` has a line for each. */
+export type ResetFailure =
+  | "home_unreachable"
+  | "no_answer"
+  | "no_answer_reset"
+  | "confirmation_needed"
+  | "could_not_begin"
+  | "could_not_restart";
+
+export type ResetDependencies = {
+  bridge: Pick<Bridge, "on" | "request">;
+  /** Note what the next start clears. Rejects when it may not or cannot. */
+  begin: (kind: ResetKind) => Promise<void>;
+  restart: () => Promise<void>;
+  /** The time limits, in milliseconds. */
+  waitMs?: { removal?: number; forget?: number };
+};
+
+/** How this device stands at the moment of a press. */
+export type ResetPress = {
+  /** This device's own id, when it is known. */
+  deviceId?: string;
+  signedIn: boolean;
+  /**
+   * A household tablet, whose reset an admin confirms: while signed in, the
+   * server is asked before anything is noted to be cleared.
+   */
+  adminConfirms?: boolean;
+};
+
+export type ResetState = {
+  /** What runs now. */
+  working?: ResetKind;
+  /** The last try that did not work, until it is dismissed or tried again. */
+  failed?: { kind: ResetKind; failure: ResetFailure };
+  /** Everything else is done for this one: only the restart is left. */
+  restartDue?: ResetKind;
+};
+
+export type ResetRunner = {
+  subscribe: (listener: () => void) => () => void;
+  getSnapshot: () => ResetState;
+  /** Does nothing while a run is open. */
+  run: (kind: ResetKind, press: ResetPress) => Promise<void>;
+  /** Forget the last failure. */
+  dismiss: () => void;
+};
+
+const REMOVAL_WAIT_MS = 10_000;
+const FORGET_WAIT_MS = 5_000;
+
+/** How a removal ended; "lost" is a connection lost before the answer. */
+type Removal = "done" | "error" | "confirmation_needed" | "lost";
+
+/** A removal the server was asked for and has not answered. */
+type OpenRemoval = { answer: Promise<Removal>; followed: boolean };
+
+/** Ask the server to remove this device. It waits as long as it takes. */
+async function removeDevice(
+  bridge: ResetDependencies["bridge"],
+  device: string,
+): Promise<Removal> {
+  let stop: (() => void) | undefined;
+  const lost = new Promise<Removal>((resolve) => {
+    // A message kept from before is handed over inside `on`: not a new loss.
+    let armed = false;
+    stop = bridge.on("session.connect_failed", () => {
+      if (armed) resolve("lost");
+    });
+    armed = true;
+  });
+  const answered = bridge.request("devices.revoke", { device }).then(
+    (answer): Removal => {
+      if (answer.type === "devices.done") return "done";
+      return answer.type === "admin_confirmation.needed"
+        ? "confirmation_needed"
+        : "error";
+    },
+    (): Removal => "lost",
+  );
+  try {
+    return await Promise.race([answered, lost]);
+  } finally {
+    stop?.();
+  }
+}
+
+/** The result of `promise`, or `late` once the time is over. */
+async function within<T, L>(
+  promise: Promise<T>,
+  waitMs: number,
+  late: L,
+): Promise<T | L> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<L>((resolve) => {
+        timer = setTimeout(() => resolve(late), waitMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function accepted(step: () => Promise<void>): Promise<boolean> {
+  try {
+    await step();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function createResetRunner({
+  bridge,
+  begin,
+  restart,
+  waitMs,
+}: ResetDependencies): ResetRunner {
+  const removalWait = waitMs?.removal ?? REMOVAL_WAIT_MS;
+  const forgetWait = waitMs?.forget ?? FORGET_WAIT_MS;
+  let state: ResetState = {};
+  const listeners = new Set<() => void>();
+  // At most one removal is open at a time.
+  let open: OpenRemoval | undefined;
+  // What a yes that comes after the time limit still finishes.
+  let late: ResetKind | undefined;
+
+  const set = (next: ResetState) => {
+    state = next;
+    for (const listener of listeners) listener();
+  };
+
+  /** The open removal, or else a new one for this device. */
+  const removal = (device: string | undefined): OpenRemoval | undefined => {
+    if (open || device === undefined) return open;
+    open = {
+      followed: false,
+      answer: removeDevice(bridge, device).then((ended) => {
+        open = undefined;
+        return ended;
+      }),
+    };
+    return open;
+  };
+
+  const answerOf = (request: OpenRemoval) =>
+    within(request.answer, removalWait, "no_answer" as const);
+
+  const noteToClear = async (kind: ResetKind) => {
+    const noted = await accepted(() => begin(kind));
+    if (noted) late = undefined;
+    return noted;
+  };
+
+  const restartNow = async (): Promise<ResetFailure | undefined> =>
+    (await accepted(restart)) ? undefined : "could_not_restart";
+
+  const forgetAndRestart = async () => {
+    // A failure does not matter: the restart clears the sign-in too.
+    await accepted(async () => {
+      await within(
+        bridge.request("session.forget_sign_in", {}),
+        forgetWait,
+        undefined,
+      );
+    });
+    return restartNow();
+  };
+
+  /** Show `kind` as working while `flow` runs, then what went wrong. */
+  const work = async (
+    kind: ResetKind,
+    flow: () => Promise<ResetFailure | undefined>,
+  ) => {
+    set({ working: kind, restartDue: state.restartDue });
+    const failure = await flow();
+    // It works until the app is gone.
+    if (failure === undefined) return;
+    set({
+      failed: { kind, failure },
+      restartDue: failure === "could_not_restart" ? kind : state.restartDue,
+    });
+  };
+
+  /** The answer came after the time limit. */
+  const finishLate = (ended: Removal) => {
+    const kind = late;
+    // A run that is open and waits for this answer handles it itself.
+    if (!kind || state.working) return;
+    late = undefined;
+    // An error answer that nobody waits for changes nothing.
+    if (ended === "error" || ended === "confirmation_needed") return;
+    if (kind === "reset" && ended === "lost") {
+      set({
+        failed: { kind, failure: "home_unreachable" },
+        restartDue: state.restartDue,
+      });
+      return;
+    }
+    // A yes, or a sign out whose connection is lost: the app's own side may
+    // have seen the yes, and decides.
+    void work(kind, async () => {
+      if (await noteToClear(kind)) return forgetAndRestart();
+      return ended === "lost" ? "home_unreachable" : "could_not_begin";
+    });
+  };
+
+  const followUp = (request: OpenRemoval, kind: ResetKind) => {
+    late = kind;
+    if (request.followed) return;
+    request.followed = true;
+    void request.answer.then(finishLate);
+  };
+
+  const reset = async ({
+    deviceId,
+    signedIn,
+    adminConfirms,
+  }: ResetPress): Promise<ResetFailure | undefined> => {
+    // Send nothing without a connection: the core queues messages while it
+    // connects, and a queued removal would run after we said it did not.
+    const device = signedIn ? deviceId : undefined;
+    // A reset goes on whatever the server says, except that an admin has to
+    // confirm first. Where that can happen, the server is asked first.
+    const asked = adminConfirms ? removal(device) : undefined;
+    if (asked) {
+      const ended = await answerOf(asked);
+      if (ended === "no_answer") {
+        followUp(asked, "reset");
+        return "no_answer_reset";
+      }
+      if (ended === "lost") return "home_unreachable";
+      if (ended === "confirmation_needed") return "confirmation_needed";
+    }
+    if (!(await noteToClear("reset"))) return "could_not_begin";
+    if (!asked) {
+      const request = removal(device);
+      if (request) await answerOf(request);
+    }
+    return forgetAndRestart();
+  };
+
+  const signOut = async ({
+    deviceId,
+    signedIn,
+  }: ResetPress): Promise<ResetFailure | undefined> => {
+    const request = removal(signedIn ? deviceId : undefined);
+    if (!request) {
+      // Accepted only when the app's side saw the server's answer before, on
+      // a try that failed after it.
+      return (await noteToClear("sign_out"))
+        ? forgetAndRestart()
+        : "home_unreachable";
+    }
+    const ended = await answerOf(request);
+    if (ended === "no_answer") {
+      followUp(request, "sign_out");
+      return "no_answer";
+    }
+    // Always asked: the app's own side saw the server's answer and decides.
+    if (await noteToClear("sign_out")) return forgetAndRestart();
+    if (ended === "confirmation_needed") return "confirmation_needed";
+    return ended === "lost" ? "home_unreachable" : "could_not_begin";
+  };
+
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getSnapshot: () => state,
+    run: async (kind, press) => {
+      if (state.working) return;
+      await work(kind, () => {
+        // Everything else is done: only the restart is tried again.
+        if (state.restartDue === kind) return restartNow();
+        return kind === "reset" ? reset(press) : signOut(press);
+      });
+    },
+    dismiss: () => {
+      if (state.failed) set({ restartDue: state.restartDue });
+    },
+  };
+}
