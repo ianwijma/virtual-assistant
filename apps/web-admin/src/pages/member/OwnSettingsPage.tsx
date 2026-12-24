@@ -140,7 +140,7 @@ export function OwnSettingsPage(props: { bridge: Bridge; person: string }) {
         )}
       </SettingsGroup>
       <SaveBar
-        className="sticky bottom-0"
+        className="sticky bottom-0 z-[2]"
         changeCount={changes.length}
         saving={saving}
         onDiscard={() => {

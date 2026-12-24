@@ -110,6 +110,8 @@ The typeface is Inter. The scale is in [typography](typography.md).
 ## Space
 
 Spacing goes in steps of 4: 4, 8, 12, 16, 20, 24, 32, 40, 48 and 64.
+There is also a step 0. Another size is written out in the class, such as
+`pb-[96px]`: a step the scale lacks makes no style rule.
 
 ## Shape
 

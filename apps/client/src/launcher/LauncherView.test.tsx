@@ -90,3 +90,77 @@ test("an approval that is read back has Approve and Deny, no reply field", async
   expect(page.querySelector("[data-reply]")).toBeNull();
   await act(async () => root.unmount());
 });
+
+test("Ctrl K in the clipboard opens the item's actions and no other panel", async () => {
+  const bridge = {
+    send: () => 1,
+    request: async (type: string) =>
+      type === "clipboard.device_history_read"
+        ? {
+            type: "clipboard.device_history",
+            id: 1,
+            body: {
+              clipboard_items: [
+                {
+                  clipboard_item_id: "c1",
+                  content_kind: "text",
+                  plain_text: "Oat milk",
+                  copied_at: Date.now(),
+                  pinned: false,
+                  local_only: false,
+                  from_password_manager: false,
+                  source_device_id: "d1",
+                },
+              ],
+            },
+          }
+        : { type: "none", id: 1, body: {} },
+    on: () => () => {},
+    subscribe: () => () => {},
+  } as unknown as Bridge;
+  const page = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(page);
+  const usage = { scores: async () => new Map(), used: async () => {} };
+  const show = (active: boolean) =>
+    act(async () =>
+      root.render(
+        <ReducedMotionProvider reduced>
+          <LauncherView
+            bridge={bridge}
+            usage={usage}
+            active={active}
+            assistantName="Juno"
+            personName="Ada"
+            onOpenArea={() => {}}
+            onOpenSettings={() => {}}
+            onClose={() => {}}
+          />
+        </ReducedMotionProvider>,
+      ),
+    );
+  await show(true);
+  const title = [...page.querySelectorAll<HTMLElement>("*")].find(
+    (element) =>
+      element.children.length === 0 && element.textContent === "Clipboard",
+  );
+  expect(title).toBeTruthy();
+  await act(async () => title?.click());
+  await act(async () => {
+    page.querySelector("[data-launcher-head] input")?.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "k",
+        ctrlKey: true,
+        bubbles: true,
+      }),
+    );
+  });
+  const panels = page.querySelectorAll("[data-action-panel]");
+  expect(panels).toHaveLength(1);
+  expect(panels[0]?.textContent).toContain("Delete");
+  // Hidden and shown again, the panel kept open takes the keyboard back.
+  await show(false);
+  (document.activeElement as HTMLElement).blur();
+  await show(true);
+  expect(panels[0]?.contains(document.activeElement)).toBe(true);
+  await act(async () => root.unmount());
+});

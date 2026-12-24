@@ -19,7 +19,7 @@ export type NewMenuProps = {
 };
 
 // The floating pill is taller than a control, as the board draws it.
-const pill = "h-control-lg! px-7! type-heading!";
+const pill = "h-control-lg! px-[28px]! type-heading!";
 const quietPill = `${pill} border-glass-edge! bg-glass! text-text! hover:bg-glass-thick! active:bg-glass-thick!`;
 
 /** The one "New" button with its small menu: Timer, Alarm and Reminder. */

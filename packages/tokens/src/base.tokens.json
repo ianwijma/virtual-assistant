@@ -143,6 +143,10 @@
   "space": {
     "$type": "dimension",
     "$description": "Space: steps of 4",
+    "0": {
+      "$value": { "value": 0, "unit": "px" },
+      "$extensions": { "heem": { "css": "s-0", "tw": "spacing-0" } }
+    },
     "1": {
       "$value": { "value": 4, "unit": "px" },
       "$extensions": { "heem": { "css": "s-1", "tw": "spacing-1" } }

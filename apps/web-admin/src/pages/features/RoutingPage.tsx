@@ -188,7 +188,7 @@ function RoutingBody(
     // At the width of a phone (the frame's 599 px) the list stacks above the page.
     <div className="relative flex min-w-0 gap-4 max-[599px]:flex-col">
       <ListColumn
-        className="max-[599px]:max-h-60 max-[599px]:w-full"
+        className="max-[599px]:max-h-[240px] max-[599px]:w-full"
         title="People"
         groups={[
           {

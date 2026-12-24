@@ -94,7 +94,7 @@ export function PersonAccentPage(props: {
         />
       </SettingsGroup>
       <SaveBar
-        className="sticky bottom-0"
+        className="sticky bottom-0 z-[2]"
         changeCount={changed ? 1 : 0}
         saving={saving}
         onDiscard={() => {
