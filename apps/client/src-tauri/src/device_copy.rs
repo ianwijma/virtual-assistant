@@ -394,7 +394,7 @@ impl DeviceCopy {
 
     /// When the copy was last up to date, and every change that waits.
     async fn sync_state(&self) -> Result<DeviceSyncState, PortError> {
-        let waiting_changes = self
+        let mut waiting_changes: Vec<_> = self
             .sync
             .waiting()
             .await?
@@ -405,6 +405,7 @@ impl DeviceCopy {
                 record_key: waiting.record_key,
             })
             .collect();
+        waiting_changes.extend(self.waiting_feedback_changes()?);
         let signed_in = lock(&self.last_up_to_date).is_signed_in();
         let copy_up_to_date_at = if signed_in {
             Some(crate::timers::now())
@@ -1459,6 +1460,7 @@ impl DeviceCopyHost for DeviceCopy {
         // A reconnect with no new events sends no page: reconcile here, and
         // retry the downloads the previous connection left marked.
         self.wallpaper_connection_started();
+        self.send_waiting_feedback();
         self.keep_wallpaper_pictures().await;
     }
 
@@ -1739,6 +1741,7 @@ mod tests {
     use crate::discovery::joined::{SmtpSink, Ui};
     use crate::timers::{DesktopTimers, RingSink, Ringing};
 
+    mod feedback_waits;
     mod list_moves;
 
     struct Silent;

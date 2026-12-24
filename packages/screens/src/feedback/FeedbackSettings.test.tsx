@@ -45,7 +45,13 @@ test("refused keeps the words and their key; new words get a new key", async () 
   const keys: string[] = [];
   let outcome: FeedbackOutcome = { type: "refused", reason: "no" };
   const bridge = {
-    request: async (_type: string, body: { device_report_key: string }) => {
+    send: () => 0,
+    on: () => () => {},
+    request: async (type: string, body: { device_report_key: string }) => {
+      // The rows also read what waits for home.
+      if (type !== "device_copy.feedback_file") {
+        return { type: "none", id: 1, body: {} };
+      }
       keys.push(body.device_report_key);
       return {
         type: "device_copy.feedback_outcome",

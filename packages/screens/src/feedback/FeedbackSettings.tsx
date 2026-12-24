@@ -1,6 +1,7 @@
 import type { Bridge, DeviceForm, FeedbackKind } from "@heem/bridge";
 import { BackLink, Banner, PageHead, TopBar, TopDock, TopRoom } from "@heem/ui";
 import { useEffect, useRef } from "react";
+import { useQuietState } from "../quiet/quietState";
 import { FeedbackRows, feedbackRows, sentWords } from "./FeedbackRows";
 import { ReportForm } from "./ReportForm";
 import { useFileFeedback } from "./useFileFeedback";
@@ -37,6 +38,13 @@ export function FeedbackSettings({
     bridge,
     deviceForm,
   );
+  // Read straight from the core, so it also holds in the launcher.
+  const { waitingChanges } = useQuietState(bridge);
+  const waiting = feedbackRows
+    .map((row) => row.kind)
+    .filter((kind) =>
+      waitingChanges.some((change) => change.event_kind === `feedback.${kind}`),
+    );
   const pageNow = useRef(page);
   pageNow.current = page;
   const title = feedbackRows.find((row) => row.kind === page)?.title;
@@ -107,7 +115,7 @@ export function FeedbackSettings({
         ) : null}
       </div>
       {!page ? (
-        <FeedbackRows onOpen={openPage} shown={shown} />
+        <FeedbackRows onOpen={openPage} waiting={waiting} shown={shown} />
       ) : deviceForm === "desktop" ? (
         <div className="flex w-full flex-col gap-6">
           <BackLink className="self-start" onClick={() => openPage(undefined)}>
