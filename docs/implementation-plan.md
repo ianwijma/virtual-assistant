@@ -420,4 +420,13 @@ Assumed:
 
 ## Open questions
 
-None at the moment.
+- What must M3 show instead of "a wallpaper assigned to the desktop"
+  (decisions 315 and 2076)?
+  Suggested answer: a wallpaper assigned to the household tablet shows
+  on it.
+- Does M3 build the spoken notification (decision 1519, issue 513)?
+  Suggested answer: no. It stays issue 513 with a thread of its own,
+  before Signed packages, and M3 leaves the inventory row open.
+- Does M3 take the glass trial out of the release workflow?
+  Suggested answer: yes, only its job in the release workflow. Removing
+  the trial itself stays issue 30.
