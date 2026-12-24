@@ -5,6 +5,8 @@ import { ReducedMotionProvider } from "@heem/ui";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test } from "vitest";
 import { bundledLayouts } from "../../layouts";
+import { fakeCore } from "../quiet/fakeCore";
+import { QuietProvider } from "../quiet/QuietProvider";
 import { ListsArea } from "./ListsArea";
 
 afterEach(cleanup);
@@ -30,6 +32,44 @@ const groceries = {
     { item_id: "i2", item_text: "Bread", ticked: true, added_at: 0 },
   ],
 };
+
+test("an empty checklist says so, and a waiting note has its mark", async () => {
+  const empty = { ...groceries, lines: [] };
+  const note = {
+    ...groceries,
+    list_id: "n",
+    list_name: "Wifi",
+    list_kind: "note",
+  };
+  const core = fakeCore({
+    "device_copy.layout_read": (body) =>
+      bundledLayouts[(body as { screen: string }).screen],
+    "device_copy.lists_read": () => ({ lists: [empty, note] }),
+    "device_copy.people_read": () => ({ people: [] }),
+  });
+  const area = (openListId: string) => (
+    <ReducedMotionProvider reduced>
+      <QuietProvider bridge={core.bridge}>
+        <ListsArea
+          key={openListId}
+          bridge={core.bridge}
+          now={0}
+          widthClass="narrow"
+          onPin={() => {}}
+          openListId={openListId}
+        />
+      </QuietProvider>
+    </ReducedMotionProvider>
+  );
+  const view = render(area("g"));
+  await waitFor(() =>
+    expect(screen.getByText("Nothing on this list yet.")).toBeTruthy(),
+  );
+  view.rerender(area("n"));
+  await core.stop();
+  await core.keep("list:n/item:i1");
+  await waitFor(() => expect(screen.getByText("Waiting to send")).toBeTruthy());
+});
 
 test("ticking an item sends the change with the item's id", async () => {
   const sent: [string, unknown][] = [];

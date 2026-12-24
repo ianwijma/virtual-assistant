@@ -5,6 +5,7 @@ import { Button } from "../../../core/button/Button";
 import { Chip } from "../../../core/chip/Chip";
 import { Icon } from "../../../core/icon/Icon";
 import { cx } from "../../../core/shared/hooks";
+import { waitingWords } from "../../frames/page-head/PageHead";
 
 // The quiet states add no component of their own: waiting is the core wait
 // line, nothing in it is the core empty line. These are the three parts that
@@ -54,7 +55,7 @@ export function WaitingCount({
       {form === "number"
         ? count
         : form === "wide"
-          ? `${count} changes waiting`
+          ? waitingWords(count)
           : `${count} waiting`}
     </Chip>
   );

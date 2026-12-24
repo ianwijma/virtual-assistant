@@ -1,0 +1,269 @@
+// @vitest-environment jsdom
+
+import { createBridge } from "@heem/bridge";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { useEffect } from "react";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { AdminReach } from "./AdminReach";
+import { AwayFrame } from "./AwayFrame";
+import { fakeCore } from "./fakeCore";
+import { QuietProvider, useQuiet } from "./QuietProvider";
+import { QuietTop } from "./QuietTop";
+import { onWelcome } from "./welcome";
+
+afterEach(cleanup);
+
+// jsdom has no matchMedia; the components ask for it.
+beforeAll(() => {
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }) as unknown as MediaQueryList;
+});
+
+function Probe() {
+  const quiet = useQuiet();
+  return (
+    <>
+      <QuietTop />
+      <output data-testid="count">{quiet.waitingCount ?? "none"}</output>
+      <output data-testid="list">
+        {quiet.isWaiting((key) => key === "list:g") ? "marked" : "unmarked"}
+      </output>
+    </>
+  );
+}
+
+test("a change made while home is reached is never marked", async () => {
+  const core = fakeCore();
+  render(
+    <QuietProvider bridge={core.bridge}>
+      <Probe />
+    </QuietProvider>,
+  );
+  await core.start();
+  await core.keep("list:g");
+  expect(screen.getByTestId("list").textContent).toBe("unmarked");
+  expect(screen.getByTestId("count").textContent).toBe("none");
+  expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
+test("what the device does by itself is not counted", async () => {
+  const core = fakeCore();
+  render(
+    <QuietProvider bridge={core.bridge}>
+      <Probe />
+    </QuietProvider>,
+  );
+  await core.stop();
+  await core.keep("clipboard:c", "clipboard.copied");
+  await core.keep("timer:t", "timer.rang_on_device");
+  expect(screen.getByTestId("count").textContent).toBe("none");
+  await core.keep("list:g");
+  expect(screen.getByTestId("count").textContent).toBe("1");
+});
+
+test("the household tablet has the bar outside the areas and no count", async () => {
+  const core = fakeCore();
+  render(
+    <AwayFrame bridge={core.bridge}>
+      <QuietProvider bridge={core.bridge} bannerElsewhere>
+        <div data-testid="areas">
+          <input aria-label="Draft" />
+          <Probe />
+        </div>
+      </QuietProvider>
+    </AwayFrame>,
+  );
+  await core.start();
+  const draft = screen.getByLabelText("Draft");
+  await core.stop(new Date(2026, 0, 1, 14, 2).getTime());
+  await core.keep("list:g");
+  const banner = screen.getByText(
+    "Home cannot be reached. Showing the copy from 14:02.",
+  );
+  expect(screen.getAllByRole("status").length).toBeGreaterThan(0);
+  expect(screen.getByTestId("areas").contains(banner)).toBe(false);
+  expect(screen.getByTestId("count").textContent).toBe("none");
+  expect(screen.getByTestId("list").textContent).toBe("marked");
+  // The areas were not mounted again.
+  expect(screen.getByLabelText("Draft")).toBe(draft);
+});
+
+test("the web admin says it, shows no panel and comes back with the draft", async () => {
+  const core = fakeCore();
+  const reload = vi.fn();
+  render(
+    <AdminReach bridge={core.bridge} reload={reload}>
+      <input aria-label="Draft" />
+      {/* The mark of a draft that is not saved. */}
+      <div data-save-bar="" />
+    </AdminReach>,
+  );
+  await core.start();
+  fireEvent.change(screen.getByLabelText("Draft"), {
+    target: { value: "kept" },
+  });
+  await core.stop();
+  expect(screen.getByText("Home cannot be reached.")).toBeTruthy();
+  expect(screen.getByLabelText("Draft").closest("[hidden]")).not.toBeNull();
+  await core.start();
+  expect(screen.queryByText("Home cannot be reached.")).toBeNull();
+  const draft = screen.getByLabelText("Draft") as HTMLInputElement;
+  expect(draft.closest("[hidden]")).toBeNull();
+  expect(draft.value).toBe("kept");
+  expect(reload).not.toHaveBeenCalled();
+  // Signed out elsewhere meanwhile: the page is loaded again, draft or not,
+  // and the old panel is not shown.
+  await core.stop();
+  await core.start(null);
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(draft.closest("[hidden]")).not.toBeNull();
+});
+
+test("a change made during a read is read again after it", async () => {
+  const core = fakeCore();
+  // The replies are held back, to be given by hand.
+  const replies: (() => void)[] = [];
+  const request = core.bridge.request;
+  core.bridge.request = (type, body) =>
+    new Promise((resolve) => {
+      replies.push(() => resolve(request(type, body)));
+    });
+  render(
+    <QuietProvider bridge={core.bridge}>
+      <Probe />
+    </QuietProvider>,
+  );
+  await core.stop();
+  await core.keep("list:g");
+  // One read in flight, however much changed meanwhile.
+  expect(replies).toHaveLength(1);
+  await act(async () => replies[0]?.());
+  expect(replies).toHaveLength(2);
+  await act(async () => replies[1]?.());
+  expect(screen.getByTestId("list").textContent).toBe("marked");
+});
+
+test("the wait line shows while the server has not answered", async () => {
+  let answer: () => void = () => {};
+  const core = fakeCore();
+  core.bridge.request = () =>
+    new Promise((resolve) => {
+      answer = () => resolve({ type: "email", id: 1, body: {} });
+    });
+  render(
+    <QuietProvider bridge={core.bridge}>
+      <Probe />
+    </QuietProvider>,
+  );
+  await core.start();
+  // The half second is the line's own.
+  await act(async () => {
+    void core.bridge.request("email.get", { email: "e1" } as never);
+  });
+  expect(await screen.findByRole("progressbar")).toBeTruthy();
+  await act(async () => answer());
+  expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
+test("Summarise is waited for until its turn answers", async () => {
+  let receive: (text: string) => void = () => {};
+  const bridge = createBridge({
+    post: () => {},
+    start: (to) => {
+      receive = to;
+    },
+    close: () => {},
+  });
+  const say = (type: string, body: object, re?: number) =>
+    act(async () => receive(JSON.stringify({ type, id: 9, re, body })));
+  render(
+    <QuietProvider bridge={bridge}>
+      <Probe />
+    </QuietProvider>,
+  );
+  await say("session.welcome", { device: "d1", household_name: "Home" });
+  let press = 0;
+  await act(async () => {
+    press = bridge.send("email.summarise", {} as never);
+  });
+  await say("email.summary_started", {}, press);
+  expect(await screen.findByRole("progressbar")).toBeTruthy();
+  await say("voice.text", { line: 1, from: "assistant", append: "It" });
+  expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
+test("a welcome that came early is known to the web admin", async () => {
+  let receive: (text: string) => void = () => {};
+  const bridge = createBridge({
+    post: () => {},
+    start: (to) => {
+      receive = to;
+    },
+    close: () => {},
+  });
+  const say = (type: string, id: number) =>
+    act(async () =>
+      receive(
+        JSON.stringify({
+          type,
+          id,
+          body: { device: "d1", household_name: "Home" },
+        }),
+      ),
+    );
+  await say("session.welcome", 1);
+  // As the start-up screens: a child, whose effect runs first.
+  function StartUp() {
+    useEffect(() => onWelcome(bridge, () => {}), []);
+    return null;
+  }
+  const reload = vi.fn();
+  render(
+    <AdminReach bridge={bridge} reload={reload}>
+      <StartUp />
+      <div data-save-bar="" />
+    </AdminReach>,
+  );
+  await say("session.connect_failed", 2);
+  await say("session.welcome", 3);
+  expect(reload).not.toHaveBeenCalled();
+});
+
+test("an unanswered request of the web admin ends with the connection", async () => {
+  const core = fakeCore();
+  core.bridge.request = () => new Promise(() => {});
+  render(
+    <AdminReach bridge={core.bridge}>
+      <div />
+    </AdminReach>,
+  );
+  await core.start();
+  const save = expect(
+    core.bridge.request("settings.write", {} as never),
+  ).rejects.toThrow("Home cannot be reached.");
+  await core.stop();
+  await save;
+});
+
+test("Try again sends session.retry", async () => {
+  const core = fakeCore();
+  render(
+    <QuietProvider bridge={core.bridge}>
+      <Probe />
+    </QuietProvider>,
+  );
+  await core.stop();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(core.sent).toContainEqual(["session.retry", {}]);
+});

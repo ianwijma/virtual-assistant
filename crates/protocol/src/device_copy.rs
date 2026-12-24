@@ -11,7 +11,8 @@ use crate::admin::SettingOwner;
 use crate::enrolment::EnrolmentState;
 use crate::envelope::Message;
 use crate::ids::{
-    AssistantId, DeviceId, GalleryId, ListId, PersonId, PictureId, TimerId, Timestamp, Version,
+    AssistantId, ChangeId, DeviceId, GalleryId, ListId, PersonId, PictureId, TimerId, Timestamp,
+    Version,
 };
 use crate::lists::HouseholdList;
 use crate::notifications::Notification;
@@ -448,6 +449,61 @@ pub struct DeviceListsChanged {}
 
 impl Message for DeviceListsChanged {
     const TYPE: &'static str = "device_copy.lists_changed";
+}
+
+// ---------------------------------------------------------------------------
+// Sync state.
+// ---------------------------------------------------------------------------
+
+/// Page to core: read when the copy was last up to date and which changes
+/// still wait to be sent.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceSyncStateRead {}
+
+impl Message for DeviceSyncStateRead {
+    const TYPE: &'static str = "device_copy.sync_state_read";
+}
+
+/// One change the device made that the server has not settled yet.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceWaitingChange {
+    /// The change.
+    pub change_id: ChangeId,
+    /// The kind of the event the change makes.
+    pub event_kind: String,
+    /// The record the change is about, when it is about one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub record_key: Option<String>,
+}
+
+/// Core to page: how far behind the copy may be. Answers
+/// `device_copy.sync_state_read`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceSyncState {
+    /// When the copy was last up to date: now while signed in on a live
+    /// connection, the moment that connection ended after it. Absent when the
+    /// device has not signed in since the app started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub copy_up_to_date_at: Option<Timestamp>,
+    /// Every change that waits to be sent, oldest first.
+    pub waiting_changes: Vec<DeviceWaitingChange>,
+}
+
+impl Message for DeviceSyncState {
+    const TYPE: &'static str = "device_copy.sync_state";
+}
+
+/// Core to page: a change was added to or left the outbox, or the connection
+/// ended. Read the sync state again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceSyncStateChanged {}
+
+impl Message for DeviceSyncStateChanged {
+    const TYPE: &'static str = "device_copy.sync_state_changed";
 }
 
 // ---------------------------------------------------------------------------

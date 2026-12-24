@@ -32,7 +32,7 @@ use heem_protocol::enrolment::{
     Delete as WireDelete, Done as WireDone, EnrolmentRefused as WireRefused,
     RecordingKind as WireRecordingKind, Submit as WireSubmit,
 };
-use heem_protocol::feedback::{FeedbackFiled, FeedbackKind, FileFeedback};
+use heem_protocol::feedback::{FeedbackFiled, FeedbackKind, FeedbackRefused, FileFeedback};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{AssistantId, CardId, DeviceId, ListId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
@@ -1128,10 +1128,12 @@ impl Session {
             .identity
             .actor(&principal.device, principal.person.as_ref())
         else {
-            self.deny(re, "the report cannot be filed");
+            self.refuse_feedback(re, feedback.device_report_key, "the report cannot be filed");
             return;
         };
+        let device_report_key = feedback.device_report_key;
         let report = AppReport {
+            device_report_key: device_report_key.clone(),
             kind: match feedback.kind {
                 FeedbackKind::BugReport => ReportKind::BugReport,
                 FeedbackKind::Suggestion => ReportKind::Suggestion,
@@ -1147,14 +1149,28 @@ impl Session {
                 re,
                 &FeedbackFiled {
                     report_key: report_key.0,
+                    device_report_key,
                 },
             ),
-            Err(FeedbackError::NoWords) => self.deny(re, "the report has no words"),
+            Err(error @ (FeedbackError::NoWords | FeedbackError::BadDeviceReportKey)) => {
+                self.refuse_feedback(re, device_report_key, &error.to_string());
+            }
             Err(error) => {
                 tracing::warn!("a report from a device was not kept: {error}");
-                self.deny(re, "the report cannot be filed");
+                self.refuse_feedback(re, device_report_key, "the report cannot be filed");
             }
         }
+    }
+
+    /// Answer `feedback.file` with why the report is not kept.
+    fn refuse_feedback(&mut self, re: MessageId, device_report_key: String, reason: &str) {
+        self.reply(
+            re,
+            &FeedbackRefused {
+                device_report_key,
+                reason: reason.to_string(),
+            },
+        );
     }
 
     /// The asking device's actor and the list, when the actor may see the list.
