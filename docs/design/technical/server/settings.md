@@ -385,18 +385,24 @@ Resetting an app or a device is in its settings, in the dangerous
 section, on every client including the voice page. It clears what the
 device holds and returns it to its first-run screen. On a household
 device it is for an admin, except while home cannot be reached: then
-anyone at the device can reset it after typing the word. A reset asks the
-server to remove the device, and a device that is reset is set up again
-as new. If home cannot be reached, or the server answers with an error,
-the device is cleared all the same, and the record stays until an admin
-removes it.
+anyone at the device can reset it after typing the word. A desktop set up
+as a household device is an exception too: anyone who types the word can
+reset it, and it has no Sign out row. A reset asks the server to remove
+the device, and a device that is reset is set up again as new. If home
+cannot be reached, or the server answers with an error, the device is
+cleared all the same, and the record stays until an admin removes it. The
+server refuses such a desktop's own removal, so its record always
+stays.
 
 **Reset and Sign out on the desktop and the phone.** Both remove the
 device at the server and clear everything of the person and the
 household.
 
 - **Sign out** keeps this computer's own choices: listening mode,
-  push-to-talk keys and microphone. It needs home.
+  push-to-talk keys and microphone. It needs home: without home it does
+  nothing. When the server answers with an error, the device is signed
+  out and cleared all the same, and its record stays until an admin
+  removes it, as with a reset.
 - **Reset** clears those choices too, and also works without home.
 
 The phone has none of those three choices, so there the only difference
@@ -404,6 +410,13 @@ is that Reset works without home.
 
 **The note of an unfinished reset** is a small file, `pending_reset.json`,
 next to `server.json`, not a database table.
+
+**When a device cannot be cleared,** Heem does not start. The page says
+"This device could not be cleared", with "Some of what it held is still
+here, so Heem did not start. Try again, or close Heem and open it again."
+and a button "Try again". When a Sign out cannot finish because the
+stored data is damaged, the page also has a button "Reset this app",
+which clears everything, including the three choices.
 
 **Place and words on the desktop and the phone.** A last group,
 "Dangerous actions", comes after About and holds both:
@@ -419,7 +432,8 @@ desktop app and the phone app, with the danger section component and
 `devices.revoke` (decision 1617). The voice page gets it with its own
 package. The same package builds it for the household tablet too, with
 both Reset and Sign out, for an admin (decision 1626), except that while
-home cannot be reached anyone can reset it after typing the word. See
+home cannot be reached anyone can reset it after typing the word, and
+Sign out is greyed out. See
 [household tablet](../clients/household-tablet.md#reset-and-sign-out).
 
 ## The audit log
@@ -454,6 +468,4 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- What does Sign out do when the server answers with an error?
-  Suggested answer: it stops, shows the error and clears nothing, since
-  Sign out needs home.
+None at the moment.
