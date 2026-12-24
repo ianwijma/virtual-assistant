@@ -9,6 +9,7 @@ import {
   timersDataModel,
 } from "../../layouts";
 import { isSnoozed } from "../overview/sections";
+import { useQuiet } from "../quiet/QuietProvider";
 import type { TimerSheetAction } from "./TimerSheet";
 import type { TimersCopy } from "./useTimersCopy";
 
@@ -79,6 +80,7 @@ export function useTimerRows(
     [copy.deviceId, deviceNames],
   );
 
+  const { isWaiting } = useQuiet();
   const model = useMemo(() => {
     const ringing = new Set<string>();
     for (const entry of rings) {
@@ -86,16 +88,26 @@ export function useTimerRows(
       if (id && byId.get(id)?.timer.kind === "reminder") ringing.add(id);
     }
     const built = timersDataModel(copy.timers, now, ringing);
+    const marked = (rows: TimerRowData[]) =>
+      rows.map((row) => ({
+        ...row,
+        waiting: isWaiting((key) => key === `timer:${row.timer_id}`),
+      }));
     const placed = (rows: TimerRowData[]) =>
-      rows.map((row) => ({ ...row, place: placeOf(byId.get(row.timer_id)) }));
+      marked(rows).map((row) => ({
+        ...row,
+        place: placeOf(byId.get(row.timer_id)),
+      }));
     return {
       ...built,
       ringing_timers: placed(built.ringing_timers),
       ringing_alarms: placed(built.ringing_alarms),
+      ringing_reminders: marked(built.ringing_reminders),
       timers: placed(built.timers),
       alarms: placed(built.alarms),
+      reminders: marked(built.reminders),
     };
-  }, [copy.timers, now, rings, byId, placeOf]);
+  }, [copy.timers, now, rings, byId, placeOf, isWaiting]);
 
   return { model, byId, rings };
 }

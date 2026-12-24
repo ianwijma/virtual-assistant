@@ -9,6 +9,7 @@ import {
   TabBar,
 } from "@heem/ui";
 import { type ReactNode, useEffect, useState } from "react";
+import { QuietTop } from "../quiet/QuietTop";
 import { placeInSlot } from "./areas";
 import { useWidthClass, type WidthClass } from "./width";
 
@@ -143,7 +144,7 @@ export function AppLayout({
       dot: dotKeys.includes(area.key) && area.key !== openKey,
     }));
     return (
-      <Backdrop className="relative h-dvh overflow-hidden [--bar-safe:var(--safe-bottom,0px)]">
+      <Backdrop className="relative h-[calc(100dvh-var(--away-bar-h,0px))] overflow-hidden [--bar-safe:var(--safe-bottom,0px)]">
         <div
           className={`absolute inset-[0px] overflow-y-auto ${
             // Every narrow page keeps clear of the system bar by this one
@@ -216,7 +217,7 @@ export function AppLayout({
   });
   const rest = areas.filter((area) => !barKeys.includes(area.key));
   return (
-    <Backdrop className="flex h-dvh gap-3 overflow-hidden pt-[calc(0.75rem+var(--safe-top,0px))] pr-[calc(0.75rem+var(--safe-right,0px))] pb-[calc(0.75rem+var(--safe-bottom,0px))] pl-[calc(0.75rem+var(--safe-left,0px))]">
+    <Backdrop className="flex h-[calc(100dvh-var(--away-bar-h,0px))] gap-3overflow-hidden pt-[calc(0.75rem+var(--safe-top,0px))] pr-[calc(0.75rem+var(--safe-right,0px))] pb-[calc(0.75rem+var(--safe-bottom,0px))] pl-[calc(0.75rem+var(--safe-left,0px))]">
       <SideBar
         rail={width === "rail"}
         className="h-full"
@@ -258,6 +259,7 @@ export function AppLayout({
         }}
       />
       <div className="flex min-w-[0] flex-1 flex-col gap-3">
+        <QuietTop />
         <div className="min-h-[0] flex-1 overflow-y-auto rounded-lg bg-bg">
           {children}
         </div>

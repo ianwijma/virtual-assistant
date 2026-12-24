@@ -10,6 +10,7 @@ import {
 } from "../../layouts";
 import { NarrowPage } from "../layout/NarrowPage";
 import type { WidthClass } from "../layout/width";
+import { useQuiet } from "../quiet/QuietProvider";
 import { columnGroups } from "./columnGroups";
 import {
   AnchoredMenu,
@@ -73,6 +74,7 @@ export function ListsArea({
   const [entryContent, setEntryContent] = useState<HTMLDivElement | null>(null);
 
   const wide = widthClass === "wide";
+  const { isWaiting, waitingCount } = useQuiet();
   const byId = useMemo(() => peopleById(people, photos), [people, photos]);
   const household = useMemo(() => peopleData(people, photos), [people, photos]);
   const shownId = wide ? (openId ?? lists[0]?.list_id) : openId;
@@ -230,7 +232,7 @@ export function ListsArea({
     <OpenEntry
       bridge={bridge}
       list={open}
-      dataModel={{ ...listDataModel(open, byId) }}
+      dataModel={{ ...listDataModel(open, byId, isWaiting) }}
       onAction={act}
       menu={menuItems(open, wide ? "full" : "entry")}
       wide={wide}
@@ -244,7 +246,7 @@ export function ListsArea({
       <div className="relative flex h-full min-h-[0] gap-3 p-3">
         <ListColumn
           title="Lists"
-          groups={columnGroups(lists, household)}
+          groups={columnGroups(lists, household, isWaiting)}
           selectedId={shownId}
           onSelect={setOpenId}
           addLabel="New list"
@@ -261,12 +263,12 @@ export function ListsArea({
   return (
     <div className="absolute inset-[0px]">
       {entry ?? (
-        <NarrowPage bar={<TopBar title="Lists" />}>
+        <NarrowPage bar={<TopBar title="Lists" waitingCount={waitingCount} />}>
           <div ref={setListsContent} className="relative">
             <BundledLayoutScreen
               screen="lists"
               bridge={bridge}
-              dataModel={{ ...listsDataModel(lists, household) }}
+              dataModel={{ ...listsDataModel(lists, household, isWaiting) }}
               onAction={act}
             />
           </div>
