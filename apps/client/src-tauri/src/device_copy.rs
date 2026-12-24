@@ -378,7 +378,7 @@ impl DeviceCopy {
     /// Keep that time once a minute while signed in, for an app that is killed.
     pub async fn keep_up_to_date_time_each_minute(&self) {
         loop {
-            tokio::time::sleep(UP_TO_DATE_KEEP_EVERY).await;
+            Delay::new(UP_TO_DATE_KEEP_EVERY).await;
             let signed_in = lock(&self.last_up_to_date).is_signed_in();
             if signed_in {
                 self.keep_up_to_date_time();
