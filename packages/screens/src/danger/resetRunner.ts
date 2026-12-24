@@ -134,7 +134,7 @@ export function createResetRunner({
   const listeners = new Set<() => void>();
   // At most one removal is open at a time.
   let open: OpenRemoval | undefined;
-  // What a yes that comes after the time limit still finishes.
+  // What an answer that comes after the time limit still finishes.
   let late: ResetKind | undefined;
 
   const set = (next: ResetState) => {
@@ -194,34 +194,39 @@ export function createResetRunner({
     });
   };
 
-  /** The answer came after the time limit. */
+  /**
+   * The answer came after the time limit. It counts as a prompt one does,
+   * whatever became of the line on screen: `dismiss` leaves `late` alone. What
+   * "Keep" should do to an open request is decided here and there only.
+   */
   const finishLate = (ended: Removal) => {
     const kind = late;
     // A run that is open and waits for this answer handles it itself.
     if (!kind || state.working) return;
     late = undefined;
-    // An error answer that nobody waits for clears nothing. The line on screen
-    // may no longer say that a sign out follows.
-    if (ended === "error" || ended === "confirmation_needed") {
-      const failure =
-        ended === "error" ? "could_not_begin" : "confirmation_needed";
-      if (state.failed)
-        set({ failed: { kind, failure }, restartDue: state.restartDue });
-      return;
-    }
-    if (kind === "reset" && ended === "lost") {
-      set({
-        failed: { kind, failure: "home_unreachable" },
-        restartDue: state.restartDue,
-      });
-      return;
-    }
-    // A yes, or a sign out whose connection is lost: the app's own side may
-    // have seen the yes, and decides.
-    void work(kind, async () => {
-      if (await noteToClear(kind)) return forgetAndRestart();
-      return ended === "lost" ? "home_unreachable" : "could_not_begin";
-    });
+    void work(kind, () =>
+      kind === "reset" ? resetAfter(ended) : signOutAfter(ended),
+    );
+  };
+
+  /** Go on with a reset that asked the server first. */
+  const resetAfter = async (
+    ended: Removal,
+  ): Promise<ResetFailure | undefined> => {
+    if (ended === "lost") return "home_unreachable";
+    if (ended === "confirmation_needed") return "confirmation_needed";
+    return (await noteToClear("reset"))
+      ? forgetAndRestart()
+      : "could_not_begin";
+  };
+
+  const signOutAfter = async (
+    ended: Removal,
+  ): Promise<ResetFailure | undefined> => {
+    // Always asked: the app's own side saw the server's answer and decides.
+    if (await noteToClear("sign_out")) return forgetAndRestart();
+    if (ended === "confirmation_needed") return "confirmation_needed";
+    return ended === "lost" ? "home_unreachable" : "could_not_begin";
   };
 
   const followUp = (request: OpenRemoval, kind: ResetKind) => {
@@ -248,14 +253,11 @@ export function createResetRunner({
         followUp(asked, "reset");
         return "no_answer_reset";
       }
-      if (ended === "lost") return "home_unreachable";
-      if (ended === "confirmation_needed") return "confirmation_needed";
+      return resetAfter(ended);
     }
     if (!(await noteToClear("reset"))) return "could_not_begin";
-    if (!asked) {
-      const request = removal(device);
-      if (request) await answerOf(request);
-    }
+    const request = removal(device);
+    if (request) await answerOf(request);
     return forgetAndRestart();
   };
 
@@ -276,10 +278,7 @@ export function createResetRunner({
       followUp(request, "sign_out");
       return "no_answer";
     }
-    // Always asked: the app's own side saw the server's answer and decides.
-    if (await noteToClear("sign_out")) return forgetAndRestart();
-    if (ended === "confirmation_needed") return "confirmation_needed";
-    return ended === "lost" ? "home_unreachable" : "could_not_begin";
+    return signOutAfter(ended);
   };
 
   return {
