@@ -1,5 +1,4 @@
 import type { Bridge, DeviceSettings } from "@heem/bridge";
-import type { ResetDependencies } from "@heem/screens";
 import {
   Button,
   PageHead,
@@ -14,7 +13,7 @@ import {
   type SavedSetting,
   saveDeviceSetting,
 } from "../screens/usePinnedAreas";
-import { TabletAdminSection } from "./TabletAdminSection";
+import { TabletAdminSection, type TabletReset } from "./TabletAdminSection";
 
 /** How long a slider rests before its value is saved. */
 const SAVE_AFTER_MS = 400;
@@ -136,7 +135,7 @@ export function TabletSettings({
 }: {
   bridge: Bridge;
   /** What "Reset this app" and "Sign out" need. */
-  reset: ResetDependencies;
+  reset: TabletReset;
   /** Told when the sheet "For an admin" opens and closes. */
   onAdminSheetOpenChange?: (open: boolean) => void;
   onClose: () => void;
@@ -312,6 +311,7 @@ export function TabletSettings({
         </>
       ) : null}
       <TabletAdminSection
+        bridge={bridge}
         reset={reset}
         onSheetOpenChange={onAdminSheetOpenChange}
       />

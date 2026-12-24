@@ -253,7 +253,11 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     });
     #[cfg(all(not(desktop), not(target_os = "android")))]
     drop(store);
-    let core = Arc::new(core.with_removal_observer(move |answer| removal.set(answer)));
+    let signed_in = removal.clone();
+    let core = Arc::new(
+        core.with_sign_in_observer(move |person| signed_in.signed_in(person))
+            .with_removal_observer(move |answer| removal.set(answer)),
+    );
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
         // A new microphone choice reopens an open microphone through the switch.
@@ -734,7 +738,8 @@ pub fn run() {
     // The enrolment recorder ends when the page that started it goes away.
     let builder = tauri::Builder::default()
         .manage(enrolment::EnrolmentOwner::default())
-        .manage(reset::ServerRemoval::default())
+        // The one place that says where a household tablet can be.
+        .manage(reset::ServerRemoval::new(cfg!(target_os = "android")))
         .on_page_load(|webview, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
                 enrolment::page_gone(webview.app_handle(), webview.label());

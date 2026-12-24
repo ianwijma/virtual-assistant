@@ -6,8 +6,9 @@
 //! asked (`ServerRemoval`).
 //!
 //! A reset needs no answer, so it works without the server; a crash after its
-//! marker is written finishes it. It is refused only when the server said that
-//! an admin has to confirm: a household tablet then clears nothing. A sign-out
+//! marker is written finishes it. It is refused when the server said that an
+//! admin has to confirm: a household tablet then clears nothing. A household
+//! tablet that is signed in also waits for the server's answer. A sign-out
 //! needs an answer: the removal is done, or the server refused it, and then the
 //! server keeps the device until an admin removes it. A crash before the marker
 //! is written leaves the data here, and a reset still works from there. When a
@@ -114,29 +115,55 @@ enum Marker {
     Pending(ResetKind),
 }
 
-/// What the server answered to this device's own removal. An answer stays
-/// until a new removal or a sign-in replaces it, or a marker is written for it.
-/// The lock is also held while a marker is checked and written.
+/// What the server answered to this device's own removal, and whether a
+/// household tablet is signed in. An answer stays until a new removal or a
+/// sign-in replaces it, or a marker is written for it. The lock is also held
+/// while a marker is checked and written.
 #[derive(Clone, Default)]
-pub struct ServerRemoval(Arc<Mutex<OwnRemoval>>);
+pub struct ServerRemoval {
+    state: Arc<Mutex<Removal>>,
+    /// Whether this is the Android app. A phone can never be a household
+    /// device, so a sign-in without a person there is a household tablet.
+    android: bool,
+}
+
+#[derive(Default)]
+struct Removal {
+    answer: OwnRemoval,
+    /// The open connection has signed in a household tablet.
+    household_tablet_signed_in: bool,
+}
 
 impl ServerRemoval {
+    pub fn new(android: bool) -> Self {
+        Self {
+            android,
+            ..Self::default()
+        }
+    }
+
     pub fn set(&self, answer: OwnRemoval) {
-        *self.lock() = answer;
+        self.lock().answer = answer;
+    }
+
+    /// The server signed this device in, with a person or without one.
+    pub fn signed_in(&self, person: bool) {
+        self.lock().household_tablet_signed_in = self.android && !person;
     }
 
     /// A needed confirmation holds for its connection only: it never allows
     /// anything, and without home a household tablet may be reset by anyone.
     /// The other answers stay, as the connection may end right after them.
     pub fn connection_ended(&self) {
-        let mut answer = self.lock();
-        if *answer == OwnRemoval::ConfirmationNeeded {
-            *answer = OwnRemoval::Unanswered;
+        let mut removal = self.lock();
+        removal.household_tablet_signed_in = false;
+        if removal.answer == OwnRemoval::ConfirmationNeeded {
+            removal.answer = OwnRemoval::Unanswered;
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, OwnRemoval> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    fn lock(&self) -> MutexGuard<'_, Removal> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -205,14 +232,18 @@ fn begin(
     removal: &ServerRemoval,
     kind: ResetKind,
 ) -> Result<(), String> {
-    let mut answer = removal.lock();
+    let mut removal = removal.lock();
     match read_marker(data_dir).map_err(|error| error.to_string())? {
         // Asked again, such as after a restart that failed.
         Marker::Pending(pending) if pending == kind => return Ok(()),
         Marker::Pending(_) => return Err("Another reset is waiting for a restart.".to_owned()),
         Marker::Missing | Marker::Damaged(_) => {}
     }
-    let refusal = match (kind, *answer) {
+    let refusal = match (kind, removal.answer) {
+        // With home in reach, a household tablet's reset waits for its answer.
+        (ResetKind::Reset, OwnRemoval::Unanswered) if removal.household_tablet_signed_in => {
+            Some("The server has not answered the removal of this device.")
+        }
         (ResetKind::SignOut, OwnRemoval::Unanswered) => {
             Some("The server has not answered the removal of this device.")
         }
@@ -229,7 +260,7 @@ fn begin(
     }
     write_marker(data_dir, kind).map_err(|error| error.to_string())?;
     // The marker has used the answer up.
-    *answer = OwnRemoval::Unanswered;
+    removal.answer = OwnRemoval::Unanswered;
     Ok(())
 }
 
@@ -364,7 +395,7 @@ mod tests {
         // An answer is used up once its marker is written.
         removal.set(Removed);
         ask(ResetKind::SignOut).unwrap();
-        assert_eq!(*removal.lock(), Unanswered);
+        assert_eq!(removal.lock().answer, Unanswered);
 
         // The answer, then whether a sign-out and a reset may begin.
         for (answer, sign_out, reset) in [
@@ -403,7 +434,41 @@ mod tests {
         ] {
             removal.set(answer);
             removal.connection_ended();
-            assert_eq!(*removal.lock(), kept);
+            assert_eq!(removal.lock().answer, kept);
         }
+    }
+
+    #[test]
+    fn a_signed_in_household_tablet_is_reset_only_after_an_answer() {
+        use OwnRemoval::{ConfirmationNeeded, Refused, Removed, Unanswered};
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let held = lock::lock_data_folder(dir, Duration::ZERO).unwrap();
+
+        // Household tablet, signed in, answer, then whether a reset may begin.
+        for (household, signed_in, answer, allowed) in [
+            (true, true, Unanswered, false),
+            (true, true, Removed, true),
+            (true, true, Refused, true),
+            (true, true, ConfirmationNeeded, false),
+            (true, false, Unanswered, true),
+            (false, true, Unanswered, true),
+        ] {
+            let removal = ServerRemoval::new(true);
+            // A signed-in device with a person is no household tablet.
+            removal.signed_in(!household);
+            if !signed_in {
+                removal.connection_ended();
+            }
+            removal.set(answer);
+            let began = begin(&held, dir, &removal, ResetKind::Reset);
+            assert_eq!(began.is_ok(), allowed, "{household} {signed_in} {answer:?}");
+            let _ = std::fs::remove_file(marker_path(dir));
+        }
+
+        // A desktop without a person keeps writing the marker first.
+        let desktop = ServerRemoval::new(false);
+        desktop.signed_in(false);
+        begin(&held, dir, &desktop, ResetKind::Reset).unwrap();
     }
 }

@@ -23,7 +23,9 @@ use heem_core::ports::network::{Connection, Frame, Network};
 use heem_core::ports::storage::{KeptSignIn, LastPageStore, SignInStore};
 use heem_core::ports::{SendOutsideWasm, SyncOutsideWasm};
 use heem_core::sync::SyncClient;
-use heem_protocol::admin_confirmation::AdminConfirmationNeeded;
+use heem_protocol::admin_confirmation::{
+    AdminConfirmationCheckCode, AdminConfirmationNeeded, AdminConfirmationRequestCode,
+};
 use heem_protocol::device_copy::{DeviceEnrolment, DeviceEnrolmentChanged, DeviceEnrolmentRead};
 use heem_protocol::devices::{DeviceDone, RevokeDevice};
 use heem_protocol::enrolment::EnrolmentState;
@@ -263,6 +265,14 @@ fn signed_in_device(envelope: &Envelope) -> Option<DeviceId> {
     }
 }
 
+/// Whether a welcome or sign-in grant names a person. A household device has none.
+fn names_a_person(envelope: &Envelope) -> bool {
+    match envelope.decode::<Welcome>() {
+        Some(Ok(welcome)) => welcome.person.is_some(),
+        _ => matches!(envelope.decode::<Granted>(), Some(Ok(granted)) if granted.person.is_some()),
+    }
+}
+
 /// The `wss` URL of a server address: a host, or host and port.
 /// The port is 443 when there is none.
 pub fn connection_url(address: &str) -> String {
@@ -294,6 +304,8 @@ pub struct RelayCore {
     session_observer: Option<SessionObserver>,
     /// Told what the server answered to this device's own removal.
     removal_observer: Option<RemovalObserver>,
+    /// Told whether the device the server signed in has a person.
+    sign_in_observer: Option<SignInObserver>,
     /// What the hello says this device can do.
     capabilities: Capabilities,
     /// Adjusts the capabilities each time a hello is sent, from the host's
@@ -319,6 +331,9 @@ type SessionObserver = Arc<dyn Fn(SessionEvent) + Send + Sync>;
 
 /// What the host does with what the server answered to this device's removal.
 type RemovalObserver = Arc<dyn Fn(OwnRemoval) + Send + Sync>;
+
+/// What the host does with whether a signed-in device has a person.
+type SignInObserver = Arc<dyn Fn(bool) + Send + Sync>;
 
 /// What the server answered to this device's own `devices.revoke`. A reply is
 /// an answer only when it is one of the types below and its body decodes.
@@ -501,6 +516,7 @@ impl RelayCore {
             binary_observer: None,
             session_observer: None,
             removal_observer: None,
+            sign_in_observer: None,
             capabilities: Capabilities {
                 screen: true,
                 text_input: true,
@@ -590,6 +606,16 @@ impl RelayCore {
         observer: impl Fn(OwnRemoval) + Send + Sync + 'static,
     ) -> Self {
         self.removal_observer = Some(Arc::new(observer));
+        self
+    }
+
+    /// Call `observer` at each welcome or grant that signs this device in,
+    /// before the UI hears it, with whether it names a person. It must not block.
+    pub fn with_sign_in_observer(
+        mut self,
+        observer: impl Fn(bool) + Send + Sync + 'static,
+    ) -> Self {
+        self.sign_in_observer = Some(Arc::new(observer));
         self
     }
 
@@ -1073,6 +1099,9 @@ impl RelayCore {
                     };
                     if open {
                         self.tell_removal(OwnRemoval::Unanswered);
+                        if let Some(observer) = &self.sign_in_observer {
+                            observer(names_a_person(&envelope));
+                        }
                     }
                     if first {
                         self.tell_host(SessionEvent::SignedIn(session_id));
@@ -1535,14 +1564,21 @@ impl Core for RelayCore {
                     NotificationAction::Approve | NotificationAction::Refuse
                 )
             });
+        // An admin's address and code go out on the signed-in connection now or
+        // not at all: one that waited could leave after its sheet was closed.
+        let admin_code = envelope.is::<AdminConfirmationRequestCode>()
+            || envelope.is::<AdminConfirmationCheckCode>();
         let asked = envelope.id;
         let outgoing = {
             let mut state = lock(&self.state);
             match state.ready.clone() {
-                Some(connection) => Some((connection, self.number(&mut state, envelope))),
+                Some(connection) if !admin_code || state.signed_in => {
+                    Some((connection, self.number(&mut state, envelope)))
+                }
+                Some(_) => None,
                 None => {
                     // With no connection and none under way, answer nothing and drop it.
-                    if state.connecting && !approval_answer {
+                    if state.connecting && !approval_answer && !admin_code {
                         state.waiting.push(envelope);
                     }
                     None
@@ -2871,6 +2907,30 @@ mod tests {
         assert_eq!(got[0].kind, NotificationAnswerNotSent::TYPE);
         assert_eq!(got[0].re, Some(MessageId(5)));
         assert!(lock(&relay.state).waiting.is_empty());
+    }
+
+    #[test]
+    fn an_admins_code_never_waits_for_a_connection() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+
+        block_on(async {
+            for message in [
+                r#"{"type":"admin_confirmation.request_code","id":1,"body":{"email":"a@b.c"}}"#,
+                r#"{"type":"admin_confirmation.check_code","id":2,"body":{"email":"a@b.c","code":"123456"}}"#,
+                r#"{"type":"health.ping","id":3,"body":{}}"#,
+            ] {
+                bridge.send(message).await.unwrap();
+            }
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                // The queue keeps its order: the two before it did not wait.
+                assert_eq!(text(server.recv().await).kind, "health.ping");
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
     }
 
     /// A connection whose every write fails, maybe after the frame left.

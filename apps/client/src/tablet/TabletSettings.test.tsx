@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import type { Bridge } from "@heem/bridge";
+import { createResetRunner, type ResetRunner } from "@heem/screens";
 import {
   act,
   cleanup,
@@ -68,23 +69,30 @@ function fakeBridge(validForSeconds = 300, removal = "devices.done") {
       };
     return { body: { results: [] } };
   });
-  const bridge = { request, on: () => () => {} } as unknown as Bridge;
-  return { bridge, request };
+  const listeners: [string, () => void][] = [];
+  const on = (type: string, listener: () => void) => {
+    listeners.push([type, listener]);
+    return () => {};
+  };
+  /** Hands the page a message the server sends by itself. */
+  const emit = (type: string) =>
+    act(() => {
+      for (const [heard, listener] of listeners) if (heard === type) listener();
+    });
+  const bridge = { request, on } as unknown as Bridge;
+  return { bridge, request, emit };
 }
 
-/** The settings with what a reset needs; by default `begin` never ends. */
+/** A runner as the app keeps one; by default `begin` never ends. */
+const runnerFor = (bridge: Bridge, begin = () => new Promise<void>(() => {})) =>
+  createResetRunner({ bridge, begin, restart: async () => {} });
+
 function settings(
   bridge: Bridge,
   signedIn = true,
-  begin = () => new Promise<void>(() => {}),
+  runner: ResetRunner = runnerFor(bridge),
 ) {
-  const reset = {
-    bridge,
-    deviceId: "d1",
-    signedIn,
-    begin,
-    restart: async () => {},
-  };
+  const reset = { runner, deviceId: "d1", signedIn };
   return <TabletSettings bridge={bridge} reset={reset} onClose={() => {}} />;
 }
 
@@ -144,7 +152,8 @@ test.each([
 ])("%s: an admin has to confirm again", async (title, word) => {
   const { bridge } = fakeBridge(300, "admin_confirmation.needed");
   // The app's side may not clear anything after that answer.
-  render(settings(bridge, true, () => Promise.reject(new Error("no"))));
+  const refusing = runnerFor(bridge, () => Promise.reject(new Error("no")));
+  render(settings(bridge, true, refusing));
   await confirmAsAdmin();
   fireEvent.click(
     await screen.findByRole("button", { name: new RegExp(title) }),
@@ -163,7 +172,8 @@ test.each([
 
 test("the section stays while an action works, without a connection too", async () => {
   const { bridge } = fakeBridge();
-  const view = render(settings(bridge));
+  const runner = runnerFor(bridge);
+  const view = render(settings(bridge, true, runner));
   await confirmAsAdmin();
   fireEvent.click(
     await screen.findByRole("button", { name: /Reset this app/ }),
@@ -174,11 +184,36 @@ test("the section stays while an action works, without a connection too", async 
   fireEvent.click(screen.getByRole("button", { name: "Reset this app" }));
 
   vi.useFakeTimers();
-  view.rerender(settings(bridge, false));
+  view.rerender(settings(bridge, false, runner));
   await act(() => vi.advanceTimersByTimeAsync(5_000));
   expect(screen.queryByText(/Resetting this app/)).not.toBeNull();
   expect(screen.queryByText("Sign out")).not.toBeNull();
   expect(row()).toBeNull();
+});
+
+test("a reconnect drops the confirmation, and a code answer from before it", async () => {
+  const { bridge, request, emit } = fakeBridge();
+  render(settings(bridge));
+  await confirmAsAdmin();
+  await screen.findByRole("button", { name: /Reset this app/ });
+  // The page never saw the connection go: only the new welcome.
+  await emit("session.welcome");
+  expect(action(/Reset this app/)).toBeNull();
+
+  const answered = request.getMockImplementation();
+  let answer = () => {};
+  request.mockImplementation(async (type, body) => {
+    if (type === "admin_confirmation.check_code")
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+    return answered?.(type, body) as never;
+  });
+  await confirmAsAdmin();
+  await emit("session.welcome");
+  await act(async () => answer());
+  expect(action(/Reset this app/)).toBeNull();
+  expect(row()).not.toBeNull();
 });
 
 test("picking the dark and light hours saves them with the night screen", async () => {

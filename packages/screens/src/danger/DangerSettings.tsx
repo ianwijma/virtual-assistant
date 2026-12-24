@@ -2,7 +2,12 @@ import { ArrowCounterClockwise, SignOut } from "@heem/assets/icons";
 import { DangerSection, Icon } from "@heem/ui";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ResetKind, ResetPress, ResetRunner } from "./resetRunner";
-import { actionWords, failureWords, sectionWords } from "./words";
+import {
+  actionWords,
+  failureWords,
+  needsHomeSummary,
+  sectionWords,
+} from "./words";
 
 export type DangerSettingsProps = ResetPress & {
   /** The app's one runner: it keeps what runs and what failed. */
@@ -11,6 +16,8 @@ export type DangerSettingsProps = ResetPress & {
   actions?: readonly ResetKind[];
   /** Another summary for "Sign out". */
   signOutSummary?: string;
+  /** "Sign out" is greyed, stays closed and says that it needs home. */
+  signOutNeedsHome?: boolean;
   /** False while the section is out of sight: what is at rest then closes. */
   shown?: boolean;
 };
@@ -42,6 +49,7 @@ export function DangerSettings({
   runner,
   actions = allActions,
   signOutSummary,
+  signOutNeedsHome,
   shown = true,
   deviceId,
   signedIn,
@@ -75,15 +83,21 @@ export function DangerSettings({
           adminConfirms,
         })
       }
-      actions={actions.map((kind) => ({
-        ...actionWords[kind],
-        id: kind,
-        icon: <Icon icon={icons[kind]} />,
-        summary: summaryOf(kind, signOutSummary),
-        status: working === kind ? "working" : undefined,
-        errorLine:
-          failed?.kind === kind ? failureWords[failed.failure] : undefined,
-      }))}
+      actions={actions.map((kind) => {
+        const needsHome = kind === "sign_out" && signOutNeedsHome;
+        return {
+          ...actionWords[kind],
+          id: kind,
+          icon: <Icon icon={icons[kind]} />,
+          disabled: needsHome,
+          summary: needsHome
+            ? needsHomeSummary
+            : summaryOf(kind, signOutSummary),
+          status: working === kind ? "working" : undefined,
+          errorLine:
+            failed?.kind === kind ? failureWords[failed.failure] : undefined,
+        };
+      })}
     />
   );
 }

@@ -1,5 +1,5 @@
 import type { Bridge, ComposedCard } from "@heem/bridge";
-import { IdleScreen, type ResetDependencies } from "@heem/screens";
+import { IdleScreen } from "@heem/screens";
 import type { MediaPlayback } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AssistantFigure } from "../screens/AssistantFigure";
@@ -8,6 +8,7 @@ import { useSession } from "../screens/useSession";
 import { type AdminCodeCheck, adminCodeCheckForBuild } from "./adminCodeCheck";
 import { enterKiosk, leaveKiosk } from "./kiosk";
 import { LeaveKioskSheet } from "./LeaveKioskSheet";
+import type { TabletReset } from "./TabletAdminSection";
 import { TabletSettings } from "./TabletSettings";
 import { TabletSpeakerChip } from "./TabletSpeakerChip";
 import { useComfortSettings } from "./useComfortSettings";
@@ -61,7 +62,7 @@ export function TabletRoot({
 }: {
   bridge: Bridge;
   /** What "Reset this app" and "Sign out" in the settings need. */
-  reset: ResetDependencies;
+  reset: TabletReset;
   /** The one playback of the app, kept above every page. */
   playback: MediaPlayback;
   /** Called for each card that arrives. */
