@@ -43,6 +43,26 @@ it("sends one call at a time and keeps the newest 200 waiting lines", async () =
   expect(lines.at(-1)).toBe("[page] 201");
 });
 
+it("goes on after a call that never settles, and stops after five", async () => {
+  vi.useFakeTimers();
+  for (let number = 1; number <= 5; number++) {
+    console.warn(number);
+    await vi.advanceTimersByTimeAsync(10_000);
+  }
+  expect(invoke).toHaveBeenCalledTimes(5);
+
+  console.warn(6);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(invoke).toHaveBeenCalledTimes(5);
+
+  // The last call settles late: sending goes on.
+  answer();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(invoke).toHaveBeenCalledTimes(6);
+  expect(sent().at(-1)).toBe("[page] 6");
+  vi.useRealTimers();
+});
+
 it("replaces half an emoji and leaves a whole one", () => {
   console.warn("\uD83D 😀");
   expect(sent()).toEqual(["[page] \uFFFD 😀"]);

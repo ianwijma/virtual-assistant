@@ -4,6 +4,18 @@ import { invoke } from "@tauri-apps/api/core";
 
 /** As many lines as the core keeps: older waiting ones would be dropped there. */
 const LINES_WAITING_MAX = 200;
+/** The most characters the core keeps of one line. */
+const LINE_CHARS_MAX = 180;
+/** How long one call may take before the next lines are sent. */
+const CALL_WAIT_MS = 10_000;
+/** A call cannot be cancelled: with this many never settled, sending stops. */
+const CALLS_UNSETTLED_MAX = 5;
+
+/** The first characters of a line, as code points, in a string of its own. */
+const cut = (line: string): string =>
+  Array.from(line.slice(0, 2 * LINE_CHARS_MAX))
+    .slice(0, LINE_CHARS_MAX)
+    .join("");
 
 /** A value as text. Never throws. */
 function describe(value: unknown): string {
@@ -28,16 +40,43 @@ export function keepPageLogLines(): void {
   let describing = false;
   let lastLine = "";
 
+  let unsettled = 0;
+
+  /** One call, waited for no longer than `CALL_WAIT_MS`. */
+  const call = async (lines: string[]) => {
+    let late = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const settled = invoke("app_log_lines_keep", { lines })
+      // A failed send is never logged, or it would loop.
+      .then(
+        () => true,
+        () => false,
+      )
+      .then((taken) => {
+        if (late) {
+          unsettled--;
+          void send();
+        }
+        return taken;
+      });
+    const givenUp = new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => {
+        late = true;
+        unsettled++;
+        resolve(false);
+      }, CALL_WAIT_MS);
+    });
+    const taken = await Promise.race([settled, givenUp]);
+    clearTimeout(timer);
+    // The line did not arrive: a repeat of it is sent again.
+    if (!taken) lastLine = "";
+  };
   // One call at a time, so a stalled core does not pile up calls.
   const send = async () => {
     if (sending) return;
     sending = true;
-    while (waiting.length > 0) {
-      try {
-        await invoke("app_log_lines_keep", { lines: waiting.splice(0) });
-      } catch {
-        // A failed send is never logged, or it would loop.
-      }
+    while (waiting.length > 0 && unsettled < CALLS_UNSETTLED_MAX) {
+      await call(waiting.splice(0));
     }
     sending = false;
   };
@@ -51,10 +90,13 @@ export function keepPageLogLines(): void {
       "\uFFFD",
     );
     describing = false;
-    if (line === lastLine) return;
-    lastLine = line;
-    waiting.push(line);
-    if (waiting.length > LINES_WAITING_MAX) waiting.shift();
+    // Cut before waiting, so large values are not held while a call stalls.
+    const lines = line.split(/\r?\n/).slice(-LINES_WAITING_MAX).map(cut);
+    const kept = lines.join("\n");
+    if (kept === lastLine) return;
+    lastLine = kept;
+    waiting.push(...lines);
+    waiting.splice(0, waiting.length - LINES_WAITING_MAX);
     void send();
   };
 
