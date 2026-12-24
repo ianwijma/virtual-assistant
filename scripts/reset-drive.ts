@@ -436,9 +436,8 @@ async function startServer() {
   await waitFor("the server to be up", serverUp, 60);
 }
 
-/** The admin device approves the waiting household device. */
-async function approve(name: string) {
-  const admin = JSON.parse(readFileSync(ADMIN_FILE, "utf8"));
+/** A connection of the drive's own, signed in with a device's credential. */
+async function signedInSocket(deviceCredential: string) {
   const socket = new WebSocket(`wss://localhost:${HTTPS_PORT}/connection`, {
     tls: { rejectUnauthorized: false },
   } as unknown as string[]);
@@ -448,7 +447,7 @@ async function approve(name: string) {
     body: Record<string, unknown>;
   }[] = [];
   socket.onmessage = (event) => inbox.push(JSON.parse(String(event.data)));
-  await waitFor("the admin's socket", () => socket.readyState === 1);
+  await waitFor("the drive's socket", () => socket.readyState === 1);
   let id = 0;
   const ask = async (type: string, body: unknown, answer: string) => {
     const sent = ++id;
@@ -459,16 +458,25 @@ async function approve(name: string) {
     check(reply.type === answer, `${type}: got ${reply.type}`);
     return reply.body;
   };
-  await ask(
+  const welcome = await ask(
     "session.hello",
     {
       version: { major: 1, minor: 0 },
       app_version: "proof",
-      credential: admin.credential,
+      credential: deviceCredential,
       capabilities: {},
     },
     "session.welcome",
   );
+  return { ask, welcome, close: () => socket.close() };
+}
+
+const adminSocket = () =>
+  signedInSocket(JSON.parse(readFileSync(ADMIN_FILE, "utf8")).credential);
+
+/** The admin device approves the waiting household device. */
+async function approve(name: string) {
+  const { ask, close } = await adminSocket();
   const device = await waitFor("the waiting device", async () => {
     const list = await ask("devices.list_waiting", {}, "devices.waiting_list");
     return (list.devices as { device: string; name: string }[]).find(
@@ -476,7 +484,7 @@ async function approve(name: string) {
     )?.device;
   });
   await ask("devices.approve", { device }, "devices.done");
-  socket.close();
+  close();
 }
 
 // ---- The device's data folder
@@ -552,7 +560,11 @@ function checkCleared(old: string): string {
 // ---- Steps in the app
 
 /** From the first-run screen to the main screens, as a new device. */
-async function setUp(kind: "personal" | "household", name: string) {
+async function setUp(
+  kind: "personal" | "household",
+  name: string,
+  email = EMAIL,
+) {
   await click("Get started");
   // The link shows while servers are searched; with no search, the field does.
   await waitFor("the server pane", async () => {
@@ -570,7 +582,7 @@ async function setUp(kind: "personal" | "household", name: string) {
   const mails = () =>
     readdirSync(MAIL_DIR).filter((file) => file.startsWith("mail-")).length;
   const before = mails();
-  await typeInto("Email", EMAIL);
+  await typeInto("Email", email);
   await click("Continue");
   const code = await waitFor(
     "the sign-in mail",
@@ -812,28 +824,18 @@ async function main() {
     return `${restarted}; data cleared; ${notes}; ${seen}; row of ${name} still not revoked 15 s after the server is back`;
   });
 
-  await clause("5. server answers with an error (household)", async () => {
+  await clause("5. a household desktop", async () => {
     await openApp();
     await setUp("household", "reset-household");
     const old = credential();
-    const signIn = signInNow();
-    const pid = await appPid();
     await openDanger();
-    await press(await arm("Sign out", "Sign out"));
-    await waitText(
-      "The server did not remove this device. Nothing was cleared.",
-      30,
-    );
-    await screenshot("05-sign-out-refused");
-    await sleep(3000);
-    check((await appPid()) === pid, "the app restarted");
-    check(signInNow() === signIn, "the sign-in or the token changed");
+    await element(clickable("Reset this app"));
     check(
-      !existsSync(join(APP_DIR, "pending_reset.json")),
-      "a marker is there",
+      (await first(clickable("Sign out"))) === null &&
+        !(await bodyText()).includes("Sign out"),
+      "the section offers Sign out",
     );
-    check(revokedAt("reset-household") === null, "the row is revoked");
-    await click("Keep");
+    await screenshot("05-household-section");
     plantSentinels();
     const restarted = await pressAndRestart(
       await arm("Reset this app", "Reset"),
@@ -841,7 +843,7 @@ async function main() {
     const seen = await showsFirstRun("05-restarted");
     const notes = checkCleared(old);
     check(revokedAt("reset-household") === null, "the row is revoked");
-    return `sign out: the line shows, nothing changed; reset: ${restarted}, cleared; ${notes}; ${seen}, row not revoked`;
+    return `no Sign out in the section; reset: ${restarted}, cleared; ${notes}; ${seen}, row not revoked`;
   });
 
   // 7 before 6: the sign out that follows proves the device is still signed in.
@@ -904,7 +906,68 @@ async function main() {
     return `row revoked; ${restarted}; cleared; ${notes}; ${seen}; the three tables keep their rows (put in by SQL with the app stopped)`;
   });
 
-  await clause("8. the failure page", async () => {
+  await clause("6b. sign out when the server answers an error", async () => {
+    const email = "reset-member@example.com";
+    const admin = await adminSocket();
+    await admin.ask(
+      "people.invite",
+      { email, role: "member" },
+      "people.invited",
+    );
+    admin.close();
+    await openApp();
+    await setUp("personal", "reset-member", email);
+    const old = credential();
+    const pid = await appPid();
+    plantSentinels();
+    await openDanger();
+    const button = await arm("Sign out", "Sign out");
+
+    // The device's own credential, on a second connection made while the row
+    // is still the member's: what it is answered, the app is answered.
+    const second = await signedInSocket(old);
+    const { device, person } = second.welcome;
+    const [member] = serverRows(
+      "select person_id, role from people where email = ?",
+      email,
+    );
+    check(member?.role === "member", `the role is ${member?.role}`);
+    check(person === member.person_id, "the welcome names another person");
+    const db = new Database(DB);
+    try {
+      db.run("pragma busy_timeout = 5000");
+      const { changes } = db.run(
+        `update devices set person_id = (select person_id from people where email = ?)
+           where device_id = ?`,
+        [EMAIL, String(device)],
+      );
+      check(changes === 1, `${changes} rows given away`);
+    } finally {
+      db.close();
+    }
+    const denied = await second.ask(
+      "devices.revoke",
+      { device },
+      "permission.denied",
+    );
+    second.close();
+    check(
+      denied.reason === "this belongs to another person",
+      `the reason is ${denied.reason}`,
+    );
+    check(revokedAt("reset-member") === null, "the row is revoked");
+    check((await appPid()) === pid && connected(pid), "the app lost its link");
+
+    const restarted = await pressAndRestart(button);
+    const seen = await showsFirstRun("06b-restarted");
+    const notes = checkCleared(old);
+    check(revokedAt("reset-member") === null, "the row is revoked");
+    const after = keptRows();
+    check(after === chosen, `choices were ${chosen}, are ${after}`);
+    return `member's device given to the admin by SQL; devices.revoke with its credential answers permission.denied "${denied.reason}"; sign out: ${restarted}, cleared; ${notes}; ${seen}; the three choices kept; row not revoked`;
+  });
+
+  await clause("8. the failure page of a reset", async () => {
     await openApp();
     await setUp("personal", "reset-failure");
     await closeSession();
@@ -923,7 +986,12 @@ async function main() {
     const before = files();
     await openApp();
     await waitText("This device could not be cleared");
-    failurePicture = await screenshot("08-failure-page");
+    await screenshot("08-failure-page");
+    await element(clickable("Try again"));
+    check(
+      (await first(clickable("Reset this app"))) === null,
+      "the page of a reset offers Reset this app",
+    );
     const pid = await appPid();
     for (let i = 0; i < 40; i++) {
       check(!connected(pid), "the app connected to the server");
@@ -939,7 +1007,74 @@ async function main() {
     );
     const seen = await showsFirstRun("08-restarted");
     const notes = checkCleared(old);
-    return `page shows; for 8 s no connection and no open database, files unchanged; Try again: ${restarted}, cleared; ${notes}; ${seen}`;
+    return `page shows, with Try again and no Reset this app; for 8 s no connection and no open database, files unchanged; Try again: ${restarted}, cleared; ${notes}; ${seen}`;
+  });
+
+  await clause("8b. the failure page of a sign out", async () => {
+    await openApp();
+    await setUp("personal", "reset-broken");
+    await closeSession();
+    const old = credential();
+    // With the app stopped: the other two choices, and a sign out whose copy
+    // cannot be made, as one of the three tables is gone.
+    for (const table of KEPT_TABLES) deviceQuery(`delete from ${table}`);
+    deviceQuery("insert into listening_setting values (1, 0, 5)");
+    deviceQuery(
+      "insert into push_to_talk_shortcuts values ('Control+Shift+F9', 5, 'Ctrl Shift F9')",
+    );
+    const others = KEPT_TABLES.filter(
+      (table) => table !== "chosen_microphones",
+    );
+    const planted = others.map((table) =>
+      JSON.stringify(deviceQuery(`select * from ${table}`)[0]),
+    );
+    deviceQuery("drop table chosen_microphones");
+    const marker = join(APP_DIR, "pending_reset.json");
+    writeFileSync(marker, '{"kind":"sign_out"}');
+    plantSentinels();
+
+    // The page as a restarted app shows it: its own window, with no driver.
+    startDirect(APP_HOME);
+    await appPid();
+    const page = await painted("08b-reference-page");
+    await killApps();
+    const apart = likeness(page, reference);
+    check(apart < SAME_SCREEN_DB - 5, `the page scores ${apart} dB`);
+
+    await openApp();
+    await waitText("This device could not be cleared");
+    await element(clickable("Try again"));
+    await element(clickable("Reset this app"));
+    failurePicture = await screenshot("08b-failure-page-both");
+    const tried = await pressAndRestart(await element(clickable("Try again")));
+    await sleep(3000);
+    let score = 0;
+    await waitFor("the same page again", () => {
+      score = likeness(grab("08b-after-try-again"), page);
+      return score >= 40;
+    });
+    check(
+      readFileSync(marker, "utf8").includes("sign_out"),
+      "the marker changed",
+    );
+
+    // The restarted app is not the driver's: a fresh session meets the page.
+    await openApp();
+    await waitText("This device could not be cleared");
+    const restarted = await pressAndRestart(
+      await element(clickable("Reset this app")),
+    );
+    const seen = await showsFirstRun("08b-restarted");
+    const notes = checkCleared(old);
+    others.forEach((table, i) => {
+      const rows = deviceQuery(`select * from ${table}`).map((row) =>
+        JSON.stringify(row),
+      );
+      check(!rows.includes(planted[i]), `${table} keeps the planted row`);
+    });
+    const microphones = deviceQuery("select * from chosen_microphones");
+    check(microphones.length === 0, "chosen_microphones has a row");
+    return `both buttons; Try again: ${tried}, the same page (psnr ${score.toFixed(1)} dB), marker still sign_out; Reset this app: ${restarted}, cleared; ${notes}; ${seen}; the other two choices gone too, the dropped table is there again, empty`;
   });
 
   await clause("9. the lock", async () => {
@@ -974,7 +1109,7 @@ function composite() {
   const panels = [
     [settingsPicture, "Settings: Dangerous actions", "iw:ih:0:0"],
     [firstRunPicture, "First run after the reset", "960:640:0:0"],
-    [failurePicture, "The failure page", "iw:ih:0:0"],
+    [failurePicture, "A sign out that did not finish", "iw:ih:0:0"],
   ];
   if (panels.some(([file]) => !file)) return;
   const filters = panels.map(
