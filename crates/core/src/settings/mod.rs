@@ -20,6 +20,9 @@ pub const SETTING_CHANGED: &str = "setting.changed";
 /// Guests are refused where the household or the device does not allow them.
 pub const GUESTS_ALLOWED: &str = "guests_allowed";
 
+/// The accent: a device's own wins over the signed-in person's.
+pub const ACCENT: &str = "accent";
+
 /// The main action of a notification: a device's value wins over the person's.
 pub const NOTIFICATION_MAIN_ACTION: &str = "notification_main_action";
 
@@ -121,9 +124,10 @@ pub struct SettingChanged {
 
 /// The value that applies, from what is kept at each scope.
 ///
-/// The most specific wins: person, then device, then household. Three keys
+/// The most specific wins: person, then device, then household. Four keys
 /// differ: [`GUESTS_ALLOWED`] (a refusal at the household or the device
-/// wins), [`NOTIFICATION_MAIN_ACTION`] (device, then person; it has no
+/// wins), [`ACCENT`] (device, person, household),
+/// [`NOTIFICATION_MAIN_ACTION`] (device, then person; it has no
 /// household value, so that scope is never looked at) and
 /// [`CONVERSATION_MEMORY_SECONDS`] (person, household; a device value is
 /// never used).
@@ -144,6 +148,7 @@ pub fn resolve(
                 None
             }
         }
+        ACCENT => device.or(person).or(household).cloned(),
         NOTIFICATION_MAIN_ACTION => device.or(person).cloned(),
         CONVERSATION_MEMORY_SECONDS => person.or(household).cloned(),
         _ => person.or(device).or(household).cloned(),
@@ -157,12 +162,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_most_specific_value_wins() {
+    fn a_devices_accent_wins_then_the_persons_then_the_households() {
         let (h, d, p) = (json!("h"), json!("d"), json!("p"));
-        assert_eq!(resolve("accent", Some(&h), Some(&d), Some(&p)), Some(p));
-        assert_eq!(resolve("accent", Some(&h), Some(&d), None), Some(d));
-        assert_eq!(resolve("accent", Some(&h), None, None), Some(h));
-        assert_eq!(resolve("accent", None, None, None), None);
+        assert_eq!(resolve(ACCENT, Some(&h), Some(&d), Some(&p)), Some(d));
+        assert_eq!(resolve(ACCENT, Some(&h), None, Some(&p)), Some(p));
+        assert_eq!(resolve(ACCENT, Some(&h), None, None), Some(h));
+        assert_eq!(resolve(ACCENT, None, None, None), None);
     }
 
     #[test]

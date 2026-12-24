@@ -8,6 +8,13 @@ import { useEffect, useState } from "react";
 /** The wallpaper the idle screen shows. */
 export type Wallpaper = { url?: string };
 
+/** The picture on show, and when it appeared on the page's own clock. */
+type PictureOnShow = { pictureId: string; since: number };
+
+function showNow(pictureId: string): PictureOnShow {
+  return { pictureId, since: performance.now() };
+}
+
 function pictureUrlOf(body: DeviceWallpaperPictureBytes): string | undefined {
   if (body.picture_base64 === undefined) return undefined;
   const text = atob(body.picture_base64);
@@ -22,12 +29,13 @@ function pictureUrlOf(body: DeviceWallpaperPictureBytes): string | undefined {
  * The wallpaper assigned to this tablet. The gallery is read from the core
  * (`device_copy.wallpaper_read`) and read again on
  * `device_copy.wallpaper_changed`. The picture changes every
- * `change_every_minutes`, in the order of the gallery. A picture address is an
- * object URL, freed when the picture is replaced or the hook ends.
+ * `change_every_minutes`, in the order of the gallery. A new order leaves the
+ * picture on show until its time is up. A picture address is an object URL,
+ * freed when the picture is replaced or the hook ends.
  */
 export function useWallpaper(bridge: Bridge): Wallpaper {
   const [gallery, setGallery] = useState<DeviceWallpaper["gallery"]>();
-  const [turn, setTurn] = useState(0);
+  const [onShow, setOnShow] = useState<PictureOnShow>();
   const [url, setUrl] = useState<string>();
 
   useEffect(() => {
@@ -46,25 +54,37 @@ export function useWallpaper(bridge: Bridge): Wallpaper {
     };
   }, [bridge]);
 
-  const galleryId = gallery?.gallery_id;
-  const everyMinutes = gallery?.change_every_minutes ?? 0;
-  const pictureCount = gallery?.pictures.length ?? 0;
+  // A new version of the gallery: the picture on show stays, with its time, when
+  // it is still there. Otherwise the first one shows from now.
   useEffect(() => {
-    setTurn(0);
-    if (galleryId === undefined || pictureCount < 2 || everyMinutes <= 0) {
-      return;
-    }
-    const timer = setInterval(
-      () => setTurn((turnNow) => turnNow + 1),
-      everyMinutes * 60_000,
-    );
-    return () => clearInterval(timer);
-  }, [galleryId, everyMinutes, pictureCount]);
+    const pictures = gallery?.pictures ?? [];
+    setOnShow((now) => {
+      if (pictures.some((picture) => picture.picture_id === now?.pictureId)) {
+        return now;
+      }
+      const first = pictures[0];
+      return first && showNow(first.picture_id);
+    });
+  }, [gallery]);
 
-  const pictureId =
-    gallery && gallery.pictures.length > 0
-      ? gallery.pictures[turn % gallery.pictures.length]?.picture_id
-      : undefined;
+  // When its time is up, the picture after it in the order of now follows.
+  useEffect(() => {
+    const pictures = gallery?.pictures ?? [];
+    const everyMinutes = gallery?.change_every_minutes ?? 0;
+    if (!onShow || pictures.length < 2 || everyMinutes <= 0) return;
+    const place = pictures.findIndex(
+      (picture) => picture.picture_id === onShow.pictureId,
+    );
+    const next = pictures[(place + 1) % pictures.length];
+    if (place < 0 || !next) return;
+    const timer = setTimeout(
+      () => setOnShow(showNow(next.picture_id)),
+      Math.max(0, onShow.since + everyMinutes * 60_000 - performance.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [gallery, onShow]);
+
+  const pictureId = onShow?.pictureId;
   useEffect(() => {
     if (pictureId === undefined) {
       setUrl(undefined);

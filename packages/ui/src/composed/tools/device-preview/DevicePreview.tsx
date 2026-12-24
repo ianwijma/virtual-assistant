@@ -6,6 +6,7 @@ import {
   useContext,
 } from "react";
 import { cx } from "../../../core/shared/hooks";
+import { onAccentCss } from "../../../core/shared/on-accent";
 import {
   Backdrop,
   Glass as CoreGlass,
@@ -289,7 +290,7 @@ function accentStyle({
     ? ({
         "--accent": colors[0],
         "--accent-2": colors[1],
-        "--on-accent": "#fff",
+        "--on-accent": onAccentCss(colors[0]),
         "--backdrop-a": "var(--accent)",
       } as CSSProperties)
     : undefined;

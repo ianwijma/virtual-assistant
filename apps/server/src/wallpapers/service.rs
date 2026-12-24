@@ -14,19 +14,21 @@ use heem_protocol::ids::{ChangeId, DeviceId, GalleryId, PersonId, PictureId};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::signin::DeviceKind;
 use heem_protocol::wallpapers::{
-    GALLERY_PICTURE_ADDED, GALLERY_PICTURE_REMOVED, GALLERY_REMOVED, GALLERY_SAVED,
-    GalleryPictureAddedEvent, GalleryPictureRemovedEvent, GalleryRemovedEvent, GallerySavedEvent,
-    HouseholdDeviceName, WALLPAPER_CHANGE_STEPS_MINUTES, WALLPAPER_PICTURE_MAX_BYTES,
-    WallpaperAssign, WallpaperAssigned, WallpaperGalleries, WallpaperGalleriesRead,
-    WallpaperGallery, WallpaperGalleryRemove, WallpaperGalleryRemoved, WallpaperGallerySave,
-    WallpaperGallerySaved, WallpaperPicture, WallpaperPictureRemove, WallpaperPictureRemoved,
-    gallery_key, gallery_picture_key, wallpaper_picture_path,
+    GALLERY_PICTURE_ADDED, GALLERY_PICTURE_REMOVED, GALLERY_PICTURES_REORDERED, GALLERY_REMOVED,
+    GALLERY_SAVED, GalleryPictureAddedEvent, GalleryPictureRemovedEvent,
+    GalleryPicturesReorderedEvent, GalleryRemovedEvent, GallerySavedEvent, HouseholdDeviceName,
+    WALLPAPER_CHANGE_STEPS_MINUTES, WALLPAPER_PICTURE_MAX_BYTES, WallpaperAssign,
+    WallpaperAssigned, WallpaperGalleries, WallpaperGalleriesRead, WallpaperGallery,
+    WallpaperGalleryRemove, WallpaperGalleryRemoved, WallpaperGallerySave, WallpaperGallerySaved,
+    WallpaperPicture, WallpaperPictureRemove, WallpaperPictureRemoved, WallpaperPicturesReorder,
+    WallpaperPicturesReordered, gallery_key, gallery_order_key, gallery_picture_key,
+    wallpaper_picture_path,
 };
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use serde::Serialize;
 use serde_json::Value;
 
-use super::store::{GalleryRow, PictureRow, WallpaperStore};
+use super::store::{GalleryRow, PictureRow, ReorderOutcome, WallpaperStore};
 use crate::access_log::AccessLog;
 use crate::admin::permit::admin_only;
 use crate::admin::photos::extension_of;
@@ -153,6 +155,13 @@ impl WallpaperService {
             WallpaperPictureRemove::TYPE => {
                 if let Some(message) = self.decode::<WallpaperPictureRemove>(envelope) {
                     self.remove_picture(actor, re, message.picture_id)?;
+                }
+            }
+            WallpaperPicturesReorder::TYPE => {
+                if let Some(message) =
+                    self.admin_message::<WallpaperPicturesReorder>(actor, envelope)
+                {
+                    self.reorder_pictures(actor, re, message)?;
                 }
             }
             WallpaperAssign::TYPE => {
@@ -483,6 +492,56 @@ impl WallpaperService {
         }
         self.wake_followers();
         self.reply(actor, re, &WallpaperPictureRemoved { picture_id });
+        Ok(())
+    }
+
+    fn reorder_pictures(
+        &self,
+        actor: &Actor,
+        re: MessageId,
+        message: WallpaperPicturesReorder,
+    ) -> Result<(), PortError> {
+        let WallpaperPicturesReorder {
+            gallery_id,
+            picture_ids,
+        } = message;
+        let event = Self::log_event(
+            GALLERY_PICTURES_REORDERED,
+            gallery_order_key(&gallery_id),
+            actor.person.clone(),
+            &GalleryPicturesReorderedEvent {
+                gallery_id: gallery_id.clone(),
+                picture_ids: picture_ids.clone(),
+            },
+        );
+        match self
+            .store
+            .reorder_pictures(&gallery_id, &picture_ids, self.clock.now(), &event)?
+        {
+            ReorderOutcome::Saved => self.wake_followers(),
+            ReorderOutcome::SameOrder => {}
+            ReorderOutcome::OtherPictures => {
+                self.refuse(
+                    actor,
+                    re,
+                    AdminRefusedReason::GalleryChanged,
+                    "these are not the pictures the gallery has now",
+                );
+                return Ok(());
+            }
+            ReorderOutcome::NoGallery => {
+                self.refuse(actor, re, AdminRefusedReason::NotFound, "no such gallery");
+                return Ok(());
+            }
+        }
+        self.reply(
+            actor,
+            re,
+            &WallpaperPicturesReordered {
+                gallery_id,
+                picture_ids,
+            },
+        );
         Ok(())
     }
 

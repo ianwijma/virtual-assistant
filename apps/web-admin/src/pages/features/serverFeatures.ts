@@ -14,6 +14,7 @@ import type {
   UpdateRefused,
   Weekday,
 } from "@heem/bridge";
+import { CONNECTION_LOST, unlessLost } from "../../models/modelStates";
 import { listPeopleOnServer } from "../../setup/firstRun";
 import { refusalLine } from "../member/memberCalls";
 import type {
@@ -749,20 +750,54 @@ function createBackups(bridge: Bridge) {
 
 const NO_WRITE = "The server has no message to change this yet.";
 
+/** A lost change: the server may have stored it before the connection went. */
+export const CHANGE_LOST =
+  "The connection to the server was lost. Your change may have been saved. Reload the page to check.";
+
+/** `change`, with {@link CHANGE_LOST} as its line when the connection was lost. */
+function changing<Args extends unknown[], T>(
+  change: (...args: Args) => Promise<T>,
+) {
+  return async (...args: Args): Promise<T> => {
+    try {
+      return await change(...args);
+    } catch (error) {
+      // The same error: a partly stored save carries what was stored.
+      if (error instanceof Error && error.message === CONNECTION_LOST) {
+        error.message = CHANGE_LOST;
+      }
+      throw error;
+    }
+  };
+}
+
 /**
  * The features of the real server: routing, feedback, backups, timers and
  * lists. The other pages load empty and cannot be saved. Timers and lists are
  * read-only: the server has no admin write message for them.
  */
 export function createServerFeaturesInterface(
-  bridge: Bridge,
+  connection: Bridge,
 ): FeaturesInterface {
+  // Every request ends, also when the connection drops before the answer.
+  const bridge: Bridge = {
+    ...connection,
+    request: (type, body) =>
+      unlessLost(connection, connection.request(type, body)),
+  };
   const household = createHousehold(bridge);
+  const routing = createRouting(bridge);
+  const feedback = createFeedback(bridge);
+  const backups = createBackups(bridge);
   return {
     canEdit: { timers: false, lists: false },
-    ...createRouting(bridge),
-    ...createFeedback(bridge),
-    ...createBackups(bridge),
+    ...routing,
+    saveRouting: changing(routing.saveRouting),
+    ...feedback,
+    saveFeedback: changing(feedback.saveFeedback),
+    ...backups,
+    saveBackups: changing(backups.saveBackups),
+    removeBackupCopy: changing(backups.removeBackupCopy),
     ...household,
     async saveTimers() {
       throw new Error(NO_WRITE);
