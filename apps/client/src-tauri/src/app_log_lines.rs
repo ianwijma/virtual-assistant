@@ -42,8 +42,6 @@ pub fn keep(text: &str) {
 }
 
 /// The kept lines, the oldest first.
-// Filing a report from the settings reads them; it is not built yet.
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn recent() -> Vec<String> {
     let lines = LINES.lock().unwrap_or_else(|e| e.into_inner());
     lines.iter().cloned().collect()

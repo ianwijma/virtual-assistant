@@ -830,7 +830,7 @@ impl RelayCore {
                     id,
                     &Hello {
                         version: PROTOCOL_VERSION,
-                        app_version: env!("CARGO_PKG_VERSION").to_owned(),
+                        app_version: crate::APP_VERSION.to_owned(),
                         // Only the credential of this very server and key.
                         credential: state
                             .credentials

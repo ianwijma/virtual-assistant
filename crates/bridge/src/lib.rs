@@ -31,6 +31,9 @@ use heem_core::ports::{SendOutsideWasm, SyncOutsideWasm};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
+/// The version of the apps: the workspace's.
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
 /// What sits behind the bridge: it gets every message from the UI.
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]

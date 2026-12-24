@@ -64,6 +64,7 @@ use heem_protocol::device_copy::{
     DeviceSettingsSave, DeviceSettingsSaved, DeviceTimers, DeviceTimersRead, DeviceWallpaper,
     DeviceWallpaperPictureBytes, DeviceWallpaperPictureRead, DeviceWallpaperRead,
 };
+use heem_protocol::feedback::DeviceFeedbackFile;
 use heem_protocol::ids::{
     AssistantId, ChangeId, DeviceId, LogId, PersonId, PictureId, Seq, Version,
 };
@@ -87,6 +88,8 @@ use crate::figures::{ConnectionSource, SnapshotFetcher};
 use crate::storage::DeviceStore;
 use crate::storage::signed_in_device::SignedInGeneration;
 
+/// Filing a bug report or a suggestion.
+mod feedback;
 /// The wallpaper gallery assigned to this device.
 mod wallpaper;
 use wallpaper as device_wallpaper;
@@ -234,6 +237,8 @@ pub struct DeviceCopy {
     session: Mutex<Option<SessionSender>>,
     /// How long a save waits for the server; [`SAVE_WAIT`] but in tests.
     save_wait: Duration,
+    /// Reports that wait for the server's answer.
+    feedback_waiting: Mutex<feedback::FeedbackWaiting>,
     timers_notice: Arc<TimersNotice>,
     settings_notice: Arc<Notice<Vec<DeviceSettingResult>>>,
     figure_notice: Arc<Notice<AssistantId>>,
@@ -269,6 +274,7 @@ impl DeviceCopy {
             people_waiting: Mutex::new(PeopleWaiting::default()),
             session: Mutex::new(None),
             save_wait: SAVE_WAIT,
+            feedback_waiting: Mutex::default(),
             timers_notice: Arc::new(TimersNotice::default()),
             settings_notice: Arc::new(Notice::default()),
             figure_notice: Arc::new(Notice::default()),
@@ -356,6 +362,11 @@ impl DeviceCopy {
 
     /// A message from the server that is not about a notification.
     fn on_other_text(&self, text: &str) {
+        if text.contains("feedback.")
+            && let Ok(envelope) = Envelope::from_json(text)
+        {
+            self.feedback_answered(&envelope);
+        }
         let wanted = ["session.welcome", "signin.granted"]
             .iter()
             .chain(&[HouseholdPeople::TYPE, LayoutUpdate::TYPE])
@@ -1245,6 +1256,9 @@ impl DeviceCopyHost for DeviceCopy {
         }
         if let Some(Ok(save)) = message.decode::<DeviceSettingsSave>() {
             return DeviceCopyReply::of(&self.save(save).await);
+        }
+        if let Some(Ok(file)) = message.decode::<DeviceFeedbackFile>() {
+            return DeviceCopyReply::of(&self.file_feedback(file).await);
         }
         if message.is::<DeviceTimersRead>() {
             return match self.timers() {
