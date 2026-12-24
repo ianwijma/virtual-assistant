@@ -231,6 +231,30 @@ async fn a_confirmation_counts_for_its_connection_and_its_device_only() {
 }
 
 #[tokio::test]
+async fn a_household_device_without_a_known_form_is_asked_for_a_code() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut admin = first_admin(&server, &sink).await;
+    let (mut unknown, own) = household_device(&server, &mut admin, DeviceForm::Desktop).await;
+    server
+        .state
+        .database
+        .with(|c| {
+            c.execute(
+                "DELETE FROM device_forms WHERE device_id = ?1",
+                [&own.device.0],
+            )
+        })
+        .unwrap();
+
+    // A denial would make the app clear itself without a code.
+    confirmation_needed(&mut unknown, &own.device).await;
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
 async fn five_wrong_tries_block_the_tablet_for_any_address() {
     let folder = tempfile::tempdir().unwrap();
     let server = start_server(folder.path()).await;
