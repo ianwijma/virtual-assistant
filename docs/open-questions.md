@@ -231,6 +231,42 @@ the owner.
     page, unsaved, also a picture added or removed in that gallery.
     (from the Admin pages: features of milestone 3 run) [wallpapers]
 
+### Report a bug from the apps
+
+21. Which table on the device holds a report that waits for home (decision
+    2142)?
+    Suggested answer: `waiting_feedback_reports`, a row per report, with
+    the columns `device_report_key`, `report_kind`, `words`,
+    `app_version`, `device_type` and `written_at_ms`.
+    (from 6. Visual design) [feedback]
+22. What happens to the app's log lines of a report that waits for home?
+    Decision 2143 keeps the lines in memory only.
+    Suggested answer: they are stored with the waiting report and deleted
+    once home has it, in the table `waiting_feedback_report_log_lines`
+    with the columns `device_report_key`, `line_position` and `log_line`.
+    (from 6. Visual design) [feedback]
+23. What do the page and the line of a suggestion say?
+    Suggested answer: the field says "What would you like?" and the line
+    "Suggestion sent. An admin looks at it first."
+    (from 6. Visual design) [feedback]
+24. What does the page say when home refuses a report?
+    Suggested answer: "The report was not sent. Try again.", or "The
+    suggestion was not sent. Try again." The words stay in the field.
+    (from 6. Visual design) [feedback]
+25. What happens to typed words when a person goes back without sending?
+    Suggested answer: they stay while the settings are open, and nothing
+    is asked. (from 6. Visual design) [feedback]
+26. Does the search of the settings find the two rows?
+    Suggested answer: yes, on their title and description.
+    (from 6. Visual design) [feedback]
+27. How long does the line "Bug report sent" stay?
+    Suggested answer: until the person opens another page or leaves the
+    settings. A report that goes out later shows no line; only its
+    "Waiting to send" goes. (from 6. Visual design) [feedback]
+28. What happens when home refuses a report that waited?
+    Suggested answer: it keeps waiting and is tried again on the next
+    connection. (from 6. Visual design) [feedback]
+
 ## 1. Now
 
 ## 2. Next
@@ -506,11 +542,6 @@ detail.
 
 38. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-39. Which table on the device holds a report that waits for home, with
-    which columns, and does it hold the app's log lines? Decision 2143
-    keeps the app's lines in memory only, so a report that waits either
-    writes its lines to the disk or takes them when it is sent.
-    [feedback]
 
 ### The mockups
 
