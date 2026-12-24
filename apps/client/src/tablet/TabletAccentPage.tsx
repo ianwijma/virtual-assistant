@@ -52,18 +52,37 @@ export function TabletAccentRow({
   onOpen: () => void;
 }) {
   const settings = useSettingsDraft(accent.store, undefined, active);
+  const { notSaved, dismissOne } = settings;
+  // The page handles its own denial: it must not show here after Back.
+  useEffect(() => {
+    if (active) return;
+    if (notSaved.some((entry) => entry.change.setting_key === "accent"))
+      dismissOne("accent");
+  }, [active, notSaved, dismissOne]);
   if (settings.loading) return null;
   return (
-    <Surface className="overflow-hidden">
-      <List>
-        <AccentRow
-          value={savedAccentOf(settings.saved)}
-          householdAccent={accent.householdAccent}
-          changed={false}
-          onClick={onOpen}
+    <>
+      {/* A save still kept when the page closed. Only denials: "Use mine" of a
+          refusal would put a draft in the row, which has no Save bar. */}
+      {active ? (
+        <SettingNotices
+          settings={{
+            ...settings,
+            notSaved: notSaved.filter((entry) => entry.kind === "denied"),
+          }}
         />
-      </List>
-    </Surface>
+      ) : null}
+      <Surface className="overflow-hidden">
+        <List>
+          <AccentRow
+            value={savedAccentOf(settings.saved)}
+            householdAccent={accent.householdAccent}
+            changed={false}
+            onClick={onOpen}
+          />
+        </List>
+      </Surface>
+    </>
   );
 }
 

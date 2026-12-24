@@ -94,16 +94,18 @@ export function TabletAdminSection({
   );
 
   // The server wants an admin to confirm again. The runner keeps the failure, so
-  // one that came while the settings were closed is seen at the next opening.
+  // one that came while the settings were closed, or hidden behind the accent's
+  // page, is seen when they show again.
   const confirmAgain = failed?.failure === "confirmation_needed";
   useEffect(() => {
-    if (!confirmAgain) return;
+    // The sheet would open unseen behind the accent's page.
+    if (!confirmAgain || accentPageOpen) return;
     onConfirmationChange(undefined);
     setAskingAgain(true);
     setAskingForAccent(false);
     setAsking(true);
     runner.dismiss();
-  }, [confirmAgain, runner, onConfirmationChange]);
+  }, [confirmAgain, accentPageOpen, runner, onConfirmationChange]);
 
   // It ends by itself.
   useEffect(() => {

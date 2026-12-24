@@ -252,6 +252,82 @@ test("a denied save asks for a code, and then saves again", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
   await screen.findByRole("button", { name: /^Accent/ });
   expect(row()).toBeNull();
+  // The page handled the denial: the row says nothing about it.
+  expect(screen.queryByText(/Accent was not changed/)).toBeNull();
+});
+
+test("a kept save left behind shows by the row, and so does its denial", async () => {
+  const { bridge, request, emit } = fakeBridge();
+  const answered = request.getMockImplementation();
+  // What the core keeps until the server answers.
+  let kept: unknown[] = [];
+  request.mockImplementation(async (type, body) => {
+    if (type === "device_copy.settings_save") {
+      kept = [
+        {
+          owner: { type: "device", device: "d1" },
+          setting_key: "accent",
+          value: { accent_name: "ember" },
+        },
+      ];
+      return {
+        body: {
+          results: [{ setting_key: "accent", outcome: { type: "waiting" } }],
+        },
+      } as never;
+    }
+    if (type === "device_copy.settings_read")
+      return { body: { settings: [], waiting_changes: kept } } as never;
+    return answered?.(type, body) as never;
+  });
+  render(settings(bridge));
+  await openAccentAfterCode();
+  fireEvent.click(await screen.findByRole("radio", { name: /Ember/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  const saves = await screen.findAllByRole("button", { name: "Save" });
+  fireEvent.click(saves.at(-1) as HTMLElement);
+  await vi.waitFor(() => expect(savesOf(request).length).toBe(1));
+  await act(async () => {});
+
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  await vi.waitFor(() => expect(ember()).toBeNull());
+  await screen.findByText(/Waiting to send/);
+
+  kept = [];
+  await emit("device_copy.settings_changed", {
+    results: [{ setting_key: "accent", outcome: { type: "denied" } }],
+  });
+  await screen.findByText(/Accent was not changed/);
+});
+
+test("a confirmation wanted again waits until the accent page closes", async () => {
+  const { bridge } = fakeBridge();
+  let snapshot = runnerFor(bridge).getSnapshot();
+  const listeners = new Set<() => void>();
+  const runner: ResetRunner = {
+    ...runnerFor(bridge),
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getSnapshot: () => snapshot,
+    dismiss: () => {},
+  };
+  render(settings(bridge, true, runner));
+  await openAccentAfterCode();
+  await screen.findByRole("radio", { name: /Ember/ });
+
+  act(() => {
+    snapshot = {
+      ...snapshot,
+      failed: { kind: "sign_out", failure: "confirmation_needed" },
+    };
+    for (const listener of listeners) listener();
+  });
+  expect(sendCodeButton()).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  await vi.waitFor(() => expect(sendCodeButton()).not.toBeNull());
 });
 
 test("a Save to leave stays while kept, and a later denial asks for a code", async () => {
