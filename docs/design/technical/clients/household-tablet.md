@@ -334,7 +334,7 @@ reconnect, and the server does not ring it again. See
 ## Open questions
 
 - How does a desktop set up as a household device show the household
-  screen (issue #773, decision 2170): full screen over everything, or in
+  screen (issue #773, decision 2180): full screen over everything, or in
   an ordinary window? And how does a person leave it?
 - Does a desktop set up as a household device keep the reset rule of
   decision 2073 (anyone who types the word can reset it, and it has no

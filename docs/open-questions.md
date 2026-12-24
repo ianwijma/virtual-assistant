@@ -234,7 +234,7 @@ the owner.
 ## 1. Now
 
 1. How does a desktop set up as a household device show the household
-   screen (issue #773, decision 2170): full screen over everything, or in
+   screen (issue #773, decision 2180): full screen over everything, or in
    an ordinary window? And how does a person leave it?
    [household device](design/technical/clients/household-tablet.md)
 2. Does a desktop set up as a household device keep the reset rule of
