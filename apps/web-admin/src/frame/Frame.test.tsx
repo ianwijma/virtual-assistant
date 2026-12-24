@@ -270,6 +270,20 @@ test("on a phone, Back from a changed mailbox asks first", async () => {
   expect(heading()).toBe("Timers");
 });
 
+test("Set a model asks once, then opens AI providers", async () => {
+  showFrame();
+  await press(/^Email/);
+  await userEvent.click(await screen.findByRole("combobox"));
+  await userEvent.click(await screen.findByRole("option", { name: "1 month" }));
+  await press("Set a model");
+  expect(screen.getAllByText("Save your changes?")).toHaveLength(1);
+  await pressOnSheet("Discard");
+  await screen.findByText("Not set. No email text goes to an AI.");
+  expect(leaveSheet()).toBeNull();
+  expect(screen.queryByText("Household mailboxes")).toBeNull();
+  await screen.findByText("OpenRouter");
+});
+
 test("leaving Wallpapers and Clipboard with changes asks first", async () => {
   showFrame();
   await press(/^Wallpapers/);

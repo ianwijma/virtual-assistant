@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 
 import { HeemIconProvider } from "@heem/assets/icons";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { EmailPage } from "./EmailPage";
@@ -83,7 +89,9 @@ it("asks before the model button leaves an unsaved household time", async () => 
   await user.click(await screen.findByRole("option", { name: "1 month" }));
   await user.click(screen.getByRole("button", { name: "Set a model" }));
   expect(open).not.toHaveBeenCalled();
-  await user.click(await screen.findByRole("button", { name: "Discard" }));
+  // The save bar has a Discard too.
+  const sheet = within(await screen.findByRole("dialog"));
+  await user.click(sheet.getByRole("button", { name: "Discard" }));
   expect(open).toHaveBeenCalledOnce();
 });
 
