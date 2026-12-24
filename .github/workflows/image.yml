@@ -1,0 +1,88 @@
+name: Container image
+
+# Builds the server's container image from the server tarballs of this run
+# (packaging/server/Containerfile) and checks the x86_64 one
+# (packaging/server/image-smoke.sh). It pushes nothing.
+#
+# Called by release.yml, which builds both architectures and pushes the image
+# itself, and by server.yml on a pull request, which builds x86_64 only.
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit or tag to build
+        type: string
+        required: true
+      version:
+        description: >-
+          The release version. Empty on a pull request: x86_64 only, and no
+          artifact
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Empty on a pull request: the default is the pull request's commit.
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: server-*
+          path: dist
+          merge-multiple: true
+
+      - name: Build context
+        run: packaging/server/image.sh "$RUNNER_TEMP/context" dist/*.tar.gz
+
+      # Only for the package install of the ARM64 image: nothing is compiled.
+      - uses: docker/setup-qemu-action@v4
+        if: ${{ inputs.version != '' }}
+        with:
+          platforms: arm64
+
+      # The default builder cannot build for two architectures.
+      - name: Builder
+        run: docker buildx create --use --driver docker-container
+
+      - name: Build the x86_64 image
+        env:
+          VERSION: ${{ inputs.version || '0.0.0' }}
+        run: |
+          build=(docker buildx build -f packaging/server/Containerfile
+            --build-arg "VERSION=${VERSION}"
+            --build-arg "REVISION=$(git rev-parse HEAD)"
+            --build-arg "SOURCE=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+            --provenance=false)
+          declare -p build > "$RUNNER_TEMP/build.sh"
+          "${build[@]}" --platform linux/amd64 --load -t heem-server:test "$RUNNER_TEMP/context"
+
+      - name: Test the x86_64 image
+        run: packaging/server/image-smoke.sh heem-server:test
+
+      # The x86_64 layers come from the builder's cache: the tested ones.
+      - name: Build both architectures
+        if: ${{ inputs.version != '' }}
+        run: |
+          source "$RUNNER_TEMP/build.sh"
+          "${build[@]}" --platform linux/amd64,linux/arm64 \
+            --output "type=oci,dest=heem-server-image.tar" "$RUNNER_TEMP/context"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ inputs.version != '' }}
+        with:
+          name: image
+          path: heem-server-image.tar
+          if-no-files-found: error

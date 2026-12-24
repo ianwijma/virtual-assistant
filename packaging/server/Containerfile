@@ -1,0 +1,49 @@
+# The server's container image, for x86-64 and ARM64. It holds the same files as
+# the server tarball, in /opt/heem. packaging/server/image.sh makes its build
+# context: one unpacked tarball per architecture, in `amd64/` and `arm64/`.
+#
+#   docker run -d --name heem -p 443:443 -p 80:80 -v heem-data:/var/lib/heem <image>
+#
+# The server runs as the user `heem` (10001), and keeps everything in
+# /var/lib/heem. A folder of the host mounted there must belong to 10001.
+# It runs without `supervise`, so it installs no update by itself: the container
+# is updated with the admin's own container tools.
+#
+# The program may bind ports below 1024 through a file capability, so a
+# container that drops all capabilities must add NET_BIND_SERVICE back, or the
+# program does not start.
+
+# Runs on the build machine: setting a capability does not run the program.
+FROM --platform=$BUILDPLATFORM docker.io/library/debian:12-slim AS files
+ARG TARGETARCH
+RUN apt-get update && apt-get install -y --no-install-recommends libcap2-bin
+COPY ${TARGETARCH}/ /opt/heem/
+RUN setcap cap_net_bind_service=+ep /opt/heem/heem-server
+
+FROM docker.io/library/debian:12-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates libstdc++6 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 heem \
+    && useradd --uid 10001 --gid heem --home-dir /var/lib/heem --no-create-home \
+        --shell /usr/sbin/nologin heem \
+    && install -d -o heem -g heem -m 0700 /var/lib/heem
+COPY --from=files /opt/heem /opt/heem
+
+ARG VERSION=0.0.0
+ARG REVISION=unknown
+ARG SOURCE=https://github.com/ianwijma/virtual-assistant
+LABEL org.opencontainers.image.title="Heem server" \
+      org.opencontainers.image.source="${SOURCE}" \
+      org.opencontainers.image.licenses="GPL-3.0-or-later" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}"
+
+VOLUME /var/lib/heem
+EXPOSE 443/tcp 80/tcp 5353/udp
+USER 10001:10001
+WORKDIR /var/lib/heem
+# The server stops cleanly on an interrupt. As the container's first process it
+# would ignore the default SIGTERM, and be killed after the timeout.
+STOPSIGNAL SIGINT
+ENTRYPOINT ["/opt/heem/heem-server"]

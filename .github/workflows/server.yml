@@ -17,6 +17,7 @@ on:
     paths:
       - packaging/server/**
       - .github/workflows/server.yml
+      - .github/workflows/image.yml
   workflow_call:
     inputs:
       ref:
@@ -167,3 +168,16 @@ jobs:
           name: server-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
+
+  # A pull request also checks the container image made from the tarball. In a
+  # release, release.yml does that itself, with both architectures.
+  image:
+    name: Container image
+    if: ${{ inputs.tag == '' }}
+    needs: server
+    uses: ./.github/workflows/image.yml
+    permissions:
+      contents: read
+    with:
+      ref: ''
+      version: ''

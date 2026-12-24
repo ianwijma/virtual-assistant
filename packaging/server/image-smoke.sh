@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Checks a server image of this machine's architecture: on a fresh volume it
+# runs as the user `heem`, binds 443 and 80 and serves the admin panel; it stops
+# quickly; and a new container on the same volume keeps the data.
+# Needs docker and curl.
+#
+#   packaging/server/image-smoke.sh <image>
+set -euo pipefail
+
+image="${1:?usage: image-smoke.sh <image>}"
+name="heem-smoke-$$"
+tmp="$(mktemp -d)"
+cleanup() {
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "--- server log" >&2
+    docker logs --tail 50 "$name" >&2 || true
+  fi
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  docker volume rm "$name" >/dev/null 2>&1 || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+# The sysctl keeps ports below 1024 closed to ordinary users, which Docker does
+# not do by itself: without it the program's capability goes untested.
+start() {
+  docker run -d --name "$name" --sysctl net.ipv4.ip_unprivileged_port_start=1024 \
+    -p 127.0.0.1::443 -p 127.0.0.1::80 -v "$name:/var/lib/heem" "$image" >/dev/null
+  https="$(docker port "$name" 443/tcp)"
+  http="$(docker port "$name" 80/tcp)"
+  https="https://localhost:${https##*:}/"
+  http="http://localhost:${http##*:}/"
+}
+
+# Waits for an HTTP 200 and writes the body to $tmp/body. The arguments go to
+# curl.
+wait_for() {
+  for _ in $(seq 60); do
+    [ "$(docker inspect -f '{{.State.Running}}' "$name")" = true ] ||
+      { echo "the container ended" >&2; return 1; }
+    code="$(curl -s --max-time 5 -o "$tmp/body" -w '%{http_code}' "$@")" || true
+    [ "$code" = 200 ] && return 0
+    sleep 1
+  done
+  echo "no HTTP 200 from $*" >&2
+  return 1
+}
+
+stop() {
+  before="$(date +%s)"
+  docker stop --time 30 "$name" >/dev/null
+  took=$(($(date +%s) - before))
+  code="$(docker inspect -f '{{.State.ExitCode}}' "$name")"
+  if [ "$took" -gt 8 ] || [ "$code" != 0 ]; then
+    echo "stopping took ${took}s and ended with ${code}" >&2
+    return 1
+  fi
+}
+
+start
+wait_for "$http"
+wait_for -k "$https"
+docker cp "$name:/opt/heem/admin/index.html" "$tmp/index.html"
+cmp "$tmp/body" "$tmp/index.html" ||
+  { echo "HTTPS does not serve admin/index.html" >&2; exit 1; }
+uid="$(docker exec "$name" awk '/^Uid:/ {print $2}' /proc/1/status)"
+[ "$uid" = 10001 ] || { echo "the server runs as user ${uid}" >&2; exit 1; }
+docker cp "$name:/var/lib/heem/ca.crt" "$tmp/ca.crt"
+stop
+
+# The same certificate authority serves the new container.
+docker rm "$name" >/dev/null
+start
+wait_for --cacert "$tmp/ca.crt" "$https"
+stop
+echo "the image serves the admin panel as heem and keeps its data"
