@@ -608,9 +608,11 @@ async fn a_household_computer_listens_always_and_has_no_keys_whatever_is_stored(
     assert!(setting.always_listening_on);
     assert!(setting.push_to_talk_keys.is_empty());
 
-    // It was removed from the household: the microphone closes at once.
+    // It was removed from the household: the microphone closes at once, also
+    // when the toggle command had opened it.
     control.on_lock_changed(false);
-    assert!(control.state().microphone_on);
+    control.toggle_microphone();
+    assert!(control.state().microphone_on && control.state().toggled_open);
     control.set_household(false);
     assert!(!control.state().microphone_on);
     desk.server.shutdown().await;

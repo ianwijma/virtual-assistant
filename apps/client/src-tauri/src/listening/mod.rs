@@ -234,6 +234,10 @@ impl ListeningControl {
     pub fn set_household(&self, household: bool) {
         let mut state = self.state();
         state.always_listening_on = household;
+        if !household {
+            state.toggled_open = false;
+            state.pending_toggle = false;
+        }
         self.apply(&mut state, PushToTalkChange::Released);
     }
 
