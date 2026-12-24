@@ -9,8 +9,10 @@ import {
   SettingsGroup,
   SettingsLine,
 } from "@heem/ui";
+import { useState } from "react";
+import { formatSize } from "../../models/ModelRows";
 import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
-import type { BackupCopies, FeaturesInterface } from "./features";
+import type { BackupCopies, BackupCopy, FeaturesInterface } from "./features";
 import { useDraft } from "./useDraft";
 
 const AUTO_REMOVE_OPTIONS = [
@@ -28,9 +30,12 @@ export function BackupsView({
   draft,
   onChange,
   onRemoveCopy,
+  removingKey,
 }: ViewProps<BackupCopies> & {
   /** Removing a copy acts at once: it is not an edit of the draft. */
   onRemoveCopy?: (copyKey: string) => void;
+  /** The copy whose removal is running. */
+  removingKey?: string;
 }) {
   return (
     <>
@@ -48,7 +53,7 @@ export function BackupsView({
               <Row
                 key={copy.copyKey}
                 title={`${copy.madeOn}, version ${copy.version}`}
-                end={<RowValue>{`${copy.sizeMegabytes} MB`}</RowValue>}
+                end={<RowValue>{formatSize(copy.sizeBytes)}</RowValue>}
               />
             ))}
           </List>
@@ -80,9 +85,10 @@ export function BackupsView({
             id: `${REMOVE_PREFIX}${copy.copyKey}`,
             icon: <Icon icon={Trash} />,
             title: `Remove the copy of ${copy.madeOn}`,
-            summary: `Removes the ${copy.sizeMegabytes} MB copy made before version ${copy.version}.`,
+            summary: `Removes the ${formatSize(copy.sizeBytes)} copy of version ${copy.version}.`,
             consequence: `The copy of ${copy.madeOn} is removed at once. You cannot go back to it.`,
             word: "Remove",
+            status: copy.copyKey === removingKey ? "working" : undefined,
           }))}
           onConfirm={(id) => onRemoveCopy?.(id.slice(REMOVE_PREFIX.length))}
         />
@@ -93,11 +99,20 @@ export function BackupsView({
 
 export function BackupsPage(props: PageProps<FeaturesInterface>) {
   const { features, onUnsavedChanges } = props;
+  // The list is what the server last gave. It is not part of the draft, so it
+  // never counts as an unsaved change.
+  const [copies, setCopies] = useState<BackupCopy[]>([]);
+  const [removing, setRemoving] = useState<string>();
+  const periodOf = (backups: BackupCopies) => {
+    setCopies(backups.copies);
+    return { autoRemoveAfterDays: backups.autoRemoveAfterDays };
+  };
   const state = useDraft(
-    () => features.loadBackups(),
-    (backups) => features.saveBackups(backups),
+    async () => periodOf(await features.loadBackups()),
+    async (period) =>
+      periodOf(await features.saveBackups({ ...period, copies })),
   );
-  const { applyToBoth, showProblem } = state;
+  const { showProblem, clearProblem } = state;
   return (
     <FeaturePage
       path={["Backups"]}
@@ -108,19 +123,18 @@ export function BackupsPage(props: PageProps<FeaturesInterface>) {
     >
       {(draft, onChange) => (
         <BackupsView
-          draft={draft}
-          onChange={onChange}
+          draft={{ ...draft, copies }}
+          onChange={({ autoRemoveAfterDays }) =>
+            onChange({ autoRemoveAfterDays })
+          }
+          removingKey={removing}
           onRemoveCopy={(copyKey) => {
-            features.removeBackupCopy(copyKey).then(
-              () =>
-                applyToBoth((value) => ({
-                  ...value,
-                  copies: value.copies.filter(
-                    (copy) => copy.copyKey !== copyKey,
-                  ),
-                })),
-              showProblem,
-            );
+            setRemoving(copyKey);
+            clearProblem();
+            features
+              .removeBackupCopy(copyKey)
+              .then((backups) => setCopies(backups.copies), showProblem)
+              .finally(() => setRemoving(undefined));
           }}
         />
       )}
