@@ -2,6 +2,7 @@ import { MagnifyingGlass } from "@heem/assets/icons";
 import {
   DangerSettings,
   type DangerSettingsProps,
+  dangerSearchTexts,
   type EnrolmentScreen,
 } from "@heem/screens";
 import {
@@ -344,7 +345,11 @@ export function SettingsView({
   // A hidden page, or settings that are not active, must not keep recording.
   const yourVoiceActive = active && voiceShown && voicePage === "your_voice";
   const aboutShown = !search.trim() && chosenGroupId === "about";
-  const dangerShown = !search.trim() && chosenGroupId === "danger";
+  // A search finds "Dangerous actions" by its name and by what it offers here.
+  const dangerFound =
+    !!dangerous &&
+    dangerSearchTexts(dangerous).some((text) => matches(text, search));
+  const dangerShown = search.trim() ? dangerFound : chosenGroupId === "danger";
 
   // A search filters on the label and the sentence of a setting.
   const found = useMemo(
@@ -368,15 +373,15 @@ export function SettingsView({
     !!microphoneApi &&
     !hideDesktopOnly &&
     (!search.trim() || matches("Microphone", search));
-  // Voice holds the listening page, About the licences and Dangerous actions
-  // its own section; a search does not look through any of them.
+  // Voice holds the listening page and About the licences; a search does not
+  // look through either.
   const visibleGroups = settingsGroups.filter((group) =>
     group.group_id === "voice"
       ? voiceGroupShown && !search.trim()
       : group.group_id === "about"
         ? !search.trim()
         : group.group_id === "danger"
-          ? !!dangerous && !search.trim()
+          ? dangerFound
           : found.some(
               (definition) => definition.group_id === group.group_id,
             ) ||

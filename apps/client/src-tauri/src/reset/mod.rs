@@ -10,9 +10,9 @@
 //! an admin has to confirm: a household tablet then clears nothing. A sign-out
 //! needs an answer: the removal is done, or the server refused it, and then the
 //! server keeps the device until an admin removes it. A crash before the marker
-//! is written leaves the data here, and a reset still works from there. When
-//! the wipe of a sign-out fails, the failure page can make a reset of it, which
-//! needs no copy of the old database.
+//! is written leaves the data here, and a reset still works from there. When a
+//! sign-out cannot keep the computer's choices, the failure page can make a
+//! reset of it, which needs no copy of the old database.
 
 mod lock;
 mod wipe;
@@ -29,26 +29,33 @@ use tauri::Manager;
 use crate::stored_server;
 
 use lock::DataFolderLock;
-use wipe::finish_pending;
+use wipe::{WipeError, finish_pending};
 
 /// The page the app shows, and does nothing else, when a wipe did not finish.
 const FAILED_PAGE: &str = "start-failed.html";
 /// The same page, saying that another process still holds the data folder.
 const STILL_RUNNING_PAGE: &str = "start-failed.html?reason=still_running";
-/// The same page for a sign-out that did not finish, which offers a reset too.
+/// The same page for a sign-out that could not keep the computer's choices,
+/// which offers a reset too.
 const SIGN_OUT_PAGE: &str = "start-failed.html?reason=sign_out";
 /// How long a start waits for another process to let the data folder go.
 const LOCK_WAIT: Duration = Duration::from_secs(5);
 
 /// In the app's state when this process showed that page and started nothing.
-struct StartFailed;
+struct StartFailed {
+    /// A sign-out could not keep the computer's choices: a reset may take its
+    /// place.
+    choices_not_kept: bool,
+}
 
 /// What has to happen before anything opens the device store: this process
 /// takes the data folder, then finishes a wipe left to do. On an error, gives
 /// the page that says so, and nothing else may start.
 pub fn before_the_store(app: &tauri::App, data_dir: &Path) -> Result<(), &'static str> {
     let failed = |page| {
-        app.manage(StartFailed);
+        app.manage(StartFailed {
+            choices_not_kept: page == SIGN_OUT_PAGE,
+        });
         Err(page)
     };
     match lock::lock_data_folder(data_dir, LOCK_WAIT) {
@@ -74,9 +81,9 @@ pub fn before_the_store(app: &tauri::App, data_dir: &Path) -> Result<(), &'stati
         // Old data is still there.
         Err(error) => {
             eprintln!("heem: could not finish the reset: {error}");
-            failed(match read_marker(data_dir) {
-                Ok(Marker::Pending(ResetKind::SignOut)) => SIGN_OUT_PAGE,
-                _ => FAILED_PAGE,
+            failed(match error {
+                WipeError::KeepChoices(_) => SIGN_OUT_PAGE,
+                WipeError::Other(_) => FAILED_PAGE,
             })
         }
     }
@@ -107,8 +114,9 @@ enum Marker {
     Pending(ResetKind),
 }
 
-/// What the server last answered to this device's own removal. The lock is
-/// also held while a marker is checked and written.
+/// What the server answered to this device's own removal. An answer stays
+/// until a new removal or a sign-in replaces it, or a marker is written for it.
+/// The lock is also held while a marker is checked and written.
 #[derive(Clone, Default)]
 pub struct ServerRemoval(Arc<Mutex<OwnRemoval>>);
 
@@ -117,11 +125,12 @@ impl ServerRemoval {
         *self.lock() = answer;
     }
 
-    /// An answer holds for its connection only. A removal stays done: the
-    /// server closes the connection right after it.
+    /// A needed confirmation holds for its connection only: it never allows
+    /// anything, and without home a household tablet may be reset by anyone.
+    /// The other answers stay, as the connection may end right after them.
     pub fn connection_ended(&self) {
         let mut answer = self.lock();
-        if *answer != OwnRemoval::Removed {
+        if *answer == OwnRemoval::ConfirmationNeeded {
             *answer = OwnRemoval::Unanswered;
         }
     }
@@ -196,7 +205,7 @@ fn begin(
     removal: &ServerRemoval,
     kind: ResetKind,
 ) -> Result<(), String> {
-    let answer = removal.lock();
+    let mut answer = removal.lock();
     match read_marker(data_dir).map_err(|error| error.to_string())? {
         // Asked again, such as after a restart that failed.
         Marker::Pending(pending) if pending == kind => return Ok(()),
@@ -215,10 +224,13 @@ fn begin(
         }
         _ => None,
     };
-    match refusal {
-        Some(refusal) => Err(refusal.to_owned()),
-        None => write_marker(data_dir, kind).map_err(|error| error.to_string()),
+    if let Some(refusal) = refusal {
+        return Err(refusal.to_owned());
     }
+    write_marker(data_dir, kind).map_err(|error| error.to_string())?;
+    // The marker has used the answer up.
+    *answer = OwnRemoval::Unanswered;
+    Ok(())
 }
 
 /// Make a reset of the sign-out that waits: the next start then clears
@@ -299,12 +311,15 @@ pub fn start_again(window: tauri::WebviewWindow) -> Result<(), String> {
 }
 
 /// The failure page's "Reset this app": clear everything instead of the
-/// sign-out that did not finish, then restart.
+/// sign-out that could not keep the computer's choices, then restart.
 #[tauri::command]
 pub fn reset_instead(window: tauri::WebviewWindow) -> Result<(), String> {
     let data_dir = data_dir_for(&window)?;
-    if window.try_state::<StartFailed>().is_none() {
+    let Some(failed) = window.try_state::<StartFailed>() else {
         return Err("Heem did not fail to start.".to_owned());
+    };
+    if !failed.choices_not_kept {
+        return Err("A reset is not offered for this failure.".to_owned());
     }
     let Some(held) = window.try_state::<DataFolderLock>() else {
         return Err("Another Heem holds the data folder.".to_owned());
@@ -346,6 +361,11 @@ mod tests {
         let held = lock::lock_data_folder(dir, Duration::ZERO).unwrap();
         let ask = |kind| begin(&held, dir, &removal, kind);
 
+        // An answer is used up once its marker is written.
+        removal.set(Removed);
+        ask(ResetKind::SignOut).unwrap();
+        assert_eq!(*removal.lock(), Unanswered);
+
         // The answer, then whether a sign-out and a reset may begin.
         for (answer, sign_out, reset) in [
             (Unanswered, false, true),
@@ -353,8 +373,8 @@ mod tests {
             (ConfirmationNeeded, false, false),
             (Refused, true, true),
         ] {
-            removal.set(answer);
             for (kind, allowed) in [(ResetKind::SignOut, sign_out), (ResetKind::Reset, reset)] {
+                removal.set(answer);
                 std::fs::write(marker_path(dir), "not a marker").unwrap();
                 assert_eq!(ask(kind).is_ok(), allowed, "{answer:?} {kind:?}");
             }
@@ -364,7 +384,6 @@ mod tests {
         std::fs::remove_file(marker_path(dir)).unwrap();
         removal.set(Removed);
         ask(ResetKind::SignOut).unwrap();
-        removal.set(Unanswered);
         ask(ResetKind::SignOut).unwrap();
         assert!(ask(ResetKind::Reset).is_err());
         assert!(matches!(
@@ -374,11 +393,11 @@ mod tests {
     }
 
     #[test]
-    fn only_a_done_removal_outlives_its_connection() {
+    fn only_a_needed_confirmation_ends_with_its_connection() {
         use OwnRemoval::{ConfirmationNeeded, Refused, Removed, Unanswered};
         let removal = ServerRemoval::default();
         for (answer, kept) in [
-            (Refused, Unanswered),
+            (Refused, Refused),
             (ConfirmationNeeded, Unanswered),
             (Removed, Removed),
         ] {

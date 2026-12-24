@@ -1,123 +1,89 @@
 import { ArrowCounterClockwise, SignOut } from "@heem/assets/icons";
 import { DangerSection, Icon } from "@heem/ui";
-import { useEffect, useRef, useState } from "react";
-import {
-  type ResetDependencies,
-  type ResetFailure,
-  type ResetKind,
-  runReset,
-} from "./runReset";
-import {
-  actionWords,
-  failureWords,
-  needsHomeSummary,
-  sectionWords,
-} from "./words";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import type { ResetKind, ResetPress, ResetRunner } from "./resetRunner";
+import { actionWords, failureWords, sectionWords } from "./words";
 
-export type DangerSettingsProps = ResetDependencies & {
+export type DangerSettingsProps = ResetPress & {
+  /** The app's one runner: it keeps what runs and what failed. */
+  runner: ResetRunner;
   /** The actions to offer, in order. */
   actions?: readonly ResetKind[];
   /** Another summary for "Sign out". */
   signOutSummary?: string;
-  /** "Sign out" is greyed, stays closed and says that it needs home. */
-  signOutNeedsHome?: boolean;
-  /** Called when the server says that an admin has to confirm first. */
-  onConfirmationNeeded?: () => void;
   /** False while the section is out of sight: what is at rest then closes. */
   shown?: boolean;
-  /**
-   * Called when an action starts to work, and when it stops without the app
-   * restarting. A parent keeps the section on screen in between.
-   */
-  onWorkingChange?: (working: boolean) => void;
 };
 
 const icons = { reset: ArrowCounterClockwise, sign_out: SignOut };
+const allActions: readonly ResetKind[] = ["reset", "sign_out"];
+
+const summaryOf = (kind: ResetKind, signOutSummary?: string) =>
+  kind === "sign_out" && signOutSummary
+    ? signOutSummary
+    : actionWords[kind].summary;
+
+/** The words a search of the settings finds the section by. */
+export function dangerSearchTexts({
+  actions = allActions,
+  signOutSummary,
+}: Pick<DangerSettingsProps, "actions" | "signOutSummary">): string[] {
+  return [
+    sectionWords.heading,
+    ...actions.flatMap((kind) => [
+      actionWords[kind].title,
+      summaryOf(kind, signOutSummary),
+    ]),
+  ];
+}
 
 /** The section "Dangerous actions" of the settings, with what its rows do. */
 export function DangerSettings({
-  actions = ["reset", "sign_out"],
+  runner,
+  actions = allActions,
   signOutSummary,
-  signOutNeedsHome,
-  onConfirmationNeeded,
   shown = true,
-  onWorkingChange,
-  ...dependencies
+  deviceId,
+  signedIn,
+  adminConfirms,
 }: DangerSettingsProps) {
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [working, setWorking] = useState<ResetKind>();
-  const [failed, setFailed] = useState<{
-    kind: ResetKind;
-    failure: ResetFailure;
-  }>();
-  // Held outside the render, so a second press cannot start a second run.
-  const running = useRef(false);
-  // What is cleared at the next start, once only the restart failed.
-  const restartDue = useRef<ResetKind>(undefined);
-  // The actions stay as they were while one works, whatever the parent offers.
-  const offered = useRef(actions);
-  if (!working) offered.current = actions;
+  const { working, failed } = useSyncExternalStore(
+    runner.subscribe,
+    runner.getSnapshot,
+  );
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  // What runs or failed keeps its action open.
+  const held = working ?? failed?.kind;
 
   useEffect(() => {
-    if (shown || working) return;
-    setOpenId(null);
-    setFailed(undefined);
-  }, [shown, working]);
-
-  const run = async (kind: ResetKind) => {
-    if (running.current) return;
-    running.current = true;
-    setWorking(kind);
-    onWorkingChange?.(true);
-    setFailed(undefined);
-    let failure: ResetFailure | undefined;
-    if (restartDue.current === kind) {
-      // Everything else is done: only the restart is tried again.
-      failure = await dependencies.restart().then(
-        () => undefined,
-        () => "could_not_restart" as const,
-      );
-    } else {
-      failure = await runReset(kind, dependencies);
-    }
-    // It works until the app is gone.
-    if (failure === undefined) return;
-    if (failure === "could_not_restart") restartDue.current = kind;
-    running.current = false;
-    setWorking(undefined);
-    onWorkingChange?.(false);
-    setFailed({ kind, failure });
-    if (failure === "confirmation_needed") onConfirmationNeeded?.();
-  };
+    if (!shown && !held) setChosenId(null);
+  }, [shown, held]);
 
   return (
     <DangerSection
       heading={sectionWords.heading}
       sentence={sectionWords.sentence}
-      openId={openId}
+      openId={held ?? chosenId}
       onOpenChange={(next) => {
-        setOpenId(next);
-        setFailed(undefined);
+        setChosenId(next);
+        runner.dismiss();
       }}
-      onConfirm={(id) => void run(id as ResetKind)}
-      actions={offered.current.map((kind) => {
-        const words = actionWords[kind];
-        const needsHome = kind === "sign_out" && signOutNeedsHome;
-        return {
-          ...words,
-          id: kind,
-          icon: <Icon icon={icons[kind]} />,
-          disabled: needsHome,
-          summary: needsHome
-            ? needsHomeSummary
-            : kind === "sign_out" && signOutSummary
-              ? signOutSummary
-              : words.summary,
-          status: working === kind ? "working" : undefined,
-          errorLine:
-            failed?.kind === kind ? failureWords[failed.failure] : undefined,
-        };
-      })}
+      onConfirm={(id) =>
+        void runner.run(id as ResetKind, {
+          deviceId,
+          signedIn,
+          adminConfirms,
+        })
+      }
+      actions={actions.map((kind) => ({
+        ...actionWords[kind],
+        id: kind,
+        icon: <Icon icon={icons[kind]} />,
+        summary: summaryOf(kind, signOutSummary),
+        status: working === kind ? "working" : undefined,
+        errorLine:
+          failed?.kind === kind ? failureWords[failed.failure] : undefined,
+      }))}
     />
   );
 }

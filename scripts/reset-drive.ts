@@ -409,8 +409,27 @@ const serverUp = () =>
     socket.on("error", () => resolve(false));
   });
 
+/**
+ * The server's process id from its file, only when it names this run's server:
+ * anything else is an error, so nothing is signalled (0 would be the group).
+ */
+function serverPid(): number {
+  const text = readFileSync(SERVER_PID_FILE, "utf8").trim();
+  check(/^[1-9]\d*$/.test(text), `no process id in the server file: "${text}"`);
+  check(
+    readlinkSync(`/proc/${text}/exe`) ===
+      realpathSync(join(REPO, "target/debug/heem-server")),
+    `process ${text} is not this run's heem-server`,
+  );
+  check(
+    readFileSync(`/proc/${text}/cmdline`, "utf8").split("\0").includes(DATA),
+    `process ${text} does not run on this run's data folder`,
+  );
+  return Number(text);
+}
+
 async function stopServer() {
-  const pid = Number(readFileSync(SERVER_PID_FILE, "utf8").trim());
+  const pid = serverPid();
   process.kill(pid, "SIGTERM");
   for (let i = 0; i < 100 && alive(pid); i++) await sleep(100);
   if (alive(pid)) process.kill(pid, "SIGKILL");
@@ -1101,6 +1120,49 @@ async function main() {
     check(holdsDatabase(holder), "the first app lost its store");
     await screenshot("09-still-running");
     return `second app (own run, first one on its own session bus) shows the page after ${seconds.toFixed(1)} s and has no database open`;
+  });
+
+  await clause("10. revoked while the answer was lost", async () => {
+    await openApp();
+    // Clause 9 leaves a device that is set up; this one starts from first run.
+    if (!(await first(clickable("Get started")))) {
+      await openDanger();
+      await pressAndRestart(await arm("Reset this app", "Reset"));
+      await openApp();
+    }
+    await setUp("personal", "reset-lost");
+    await closeSession();
+    const old = credential();
+    // With the app stopped: the row as a removal leaves it whose answer never
+    // reached the device.
+    const db = new Database(DB);
+    try {
+      db.run("pragma busy_timeout = 5000");
+      const { changes } = db.run(
+        "update devices set revoked_at = ? where device_name = ?",
+        [Date.now(), "reset-lost"],
+      );
+      check(changes === 1, `${changes} rows revoked`);
+    } finally {
+      db.close();
+    }
+    plantSentinels();
+    await openApp();
+    await sleep(5000);
+    const opensOn = (await first(clickable("Get started")))
+      ? "first run"
+      : (await first(clickable("Overview")))
+        ? "the main screens"
+        : `another screen: ${(await bodyText()).slice(0, 120)}`;
+    await screenshot("10-revoked-start");
+    await openDanger();
+    await screenshot("10-revoked-danger");
+    const restarted = await pressAndRestart(
+      await arm("Reset this app", "Reset"),
+    );
+    const seen = await showsFirstRun("10-restarted");
+    const notes = checkCleared(old);
+    return `opens on ${opensOn}; Dangerous actions reached; Reset: ${restarted}, cleared; ${notes}; ${seen}`;
   });
 }
 

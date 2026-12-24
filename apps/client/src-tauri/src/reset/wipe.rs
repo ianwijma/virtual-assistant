@@ -50,7 +50,33 @@ struct Attempt<'a> {
     leftovers: PathBuf,
 }
 
-type Step = fn(&Attempt) -> io::Result<()>;
+/// Why a wipe did not finish.
+#[derive(Debug)]
+pub enum WipeError {
+    /// A sign-out could not copy the computer's own choices; nothing was moved.
+    KeepChoices(String),
+    /// Anything else.
+    Other(io::Error),
+}
+
+impl From<io::Error> for WipeError {
+    fn from(error: io::Error) -> Self {
+        Self::Other(error)
+    }
+}
+
+impl std::fmt::Display for WipeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::KeepChoices(error) => {
+                write!(f, "could not keep this computer's choices: {error}")
+            }
+            Self::Other(error) => error.fmt(f),
+        }
+    }
+}
+
+type Step = fn(&Attempt) -> Result<(), WipeError>;
 
 /// What a pending marker takes, in order. The marker goes last.
 const STEPS: [Step; 6] = [
@@ -66,14 +92,14 @@ const STEPS: [Step; 6] = [
 /// Gives the token of the last wipe, if there ever was one. On an error the
 /// marker stays and the device store must not be opened. A marker that cannot
 /// be read is such an error.
-pub fn finish_pending(data_dir: &Path) -> io::Result<Option<PageStorageToken>> {
+pub fn finish_pending(data_dir: &Path) -> Result<Option<PageStorageToken>, WipeError> {
     run_steps(data_dir, STEPS.len())?;
     delete_leftovers(data_dir);
     Ok(PageStorageToken::read(data_dir))
 }
 
 /// The first `count` steps of a pending wipe; all of them but in a test.
-fn run_steps(data_dir: &Path, count: usize) -> io::Result<()> {
+fn run_steps(data_dir: &Path, count: usize) -> Result<(), WipeError> {
     let kind = match read_marker(data_dir)? {
         Marker::Missing => return Ok(()),
         Marker::Damaged(reason) => {
@@ -96,13 +122,13 @@ fn run_steps(data_dir: &Path, count: usize) -> io::Result<()> {
     STEPS.iter().take(count).try_for_each(|step| step(&attempt))
 }
 
-fn make_leftovers_folder(attempt: &Attempt) -> io::Result<()> {
-    std::fs::create_dir_all(&attempt.leftovers)
+fn make_leftovers_folder(attempt: &Attempt) -> Result<(), WipeError> {
+    Ok(std::fs::create_dir_all(&attempt.leftovers)?)
 }
 
 /// For a sign-out, while the old database is still there: a new one with the
 /// kept tables. A copy that fails stops the sign-out: nothing is moved.
-fn build_new_database(attempt: &Attempt) -> io::Result<()> {
+fn build_new_database(attempt: &Attempt) -> Result<(), WipeError> {
     let old = attempt.data_dir.join(DATABASE);
     if attempt.kind != ResetKind::SignOut || !old.try_exists()? {
         return Ok(());
@@ -112,14 +138,12 @@ fn build_new_database(attempt: &Attempt) -> io::Result<()> {
     if let Err(error) = copy_kept_tables(&old, &attempt.data_dir.join(NEW_DATABASE)) {
         // Left behind, it would count as complete once the old one is gone.
         remove_new_database(attempt.data_dir)?;
-        return Err(io::Error::other(format!(
-            "could not keep this computer's choices: {error}"
-        )));
+        return Err(WipeError::KeepChoices(error));
     }
     Ok(())
 }
 
-fn move_aside(attempt: &Attempt) -> io::Result<()> {
+fn move_aside(attempt: &Attempt) -> Result<(), WipeError> {
     let stray: &[&str] = match attempt.kind {
         ResetKind::Reset => &NEW_DATABASE_FILES,
         ResetKind::SignOut => &[],
@@ -134,11 +158,12 @@ fn move_aside(attempt: &Attempt) -> io::Result<()> {
                 attempt.data_dir.join(name),
                 attempt.leftovers.join(name),
             ))
-        })
+        })?;
+    Ok(())
 }
 
 /// Only Android keeps which notifications were shown outside the database.
-fn check_notifications(attempt: &Attempt) -> io::Result<()> {
+fn check_notifications(attempt: &Attempt) -> Result<(), WipeError> {
     if cfg!(target_os = "android") {
         notifications_gone(attempt.data_dir)?;
     }
@@ -157,18 +182,18 @@ fn notifications_gone(data_dir: &Path) -> io::Result<()> {
 }
 
 /// Give the new database its place, and the page storage a new token.
-fn put_in_place(attempt: &Attempt) -> io::Result<()> {
+fn put_in_place(attempt: &Attempt) -> Result<(), WipeError> {
     let new = attempt.data_dir.join(NEW_DATABASE);
     if attempt.kind == ResetKind::SignOut && new.try_exists()? {
         std::fs::rename(new, attempt.data_dir.join(DATABASE))?;
     }
     PageStorageToken::write_new(attempt.data_dir)?;
-    sync_folder(attempt.data_dir)
+    Ok(sync_folder(attempt.data_dir)?)
 }
 
-fn remove_marker(attempt: &Attempt) -> io::Result<()> {
+fn remove_marker(attempt: &Attempt) -> Result<(), WipeError> {
     std::fs::remove_file(marker_path(attempt.data_dir))?;
-    sync_folder(attempt.data_dir)
+    Ok(sync_folder(attempt.data_dir)?)
 }
 
 /// A failure is only logged: every later start tries again.
@@ -348,7 +373,7 @@ mod tests {
         std::fs::write(dir.join(LEFTOVERS), "in the way").unwrap();
         let database = std::fs::read(dir.join(DATABASE)).unwrap();
 
-        assert!(finish_pending(dir).is_err());
+        assert!(matches!(finish_pending(dir), Err(WipeError::Other(_))));
 
         assert!(marker_path(dir).exists());
         assert_eq!(std::fs::read(dir.join(DATABASE)).unwrap(), database);
@@ -425,7 +450,10 @@ mod tests {
             .unwrap();
         write_marker(dir, ResetKind::SignOut).unwrap();
 
-        assert!(finish_pending(dir).is_err());
+        assert!(matches!(
+            finish_pending(dir),
+            Err(WipeError::KeepChoices(_))
+        ));
 
         assert!(marker_path(dir).exists());
         for name in NEW_DATABASE_FILES {

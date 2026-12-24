@@ -1,0 +1,177 @@
+// @vitest-environment jsdom
+
+import type { Bridge, Envelope } from "@heem/bridge";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, test } from "vitest";
+import { DangerSettings } from "./DangerSettings";
+import { createResetRunner, type ResetKind } from "./resetRunner";
+import { failureWords } from "./words";
+
+type Server = "done" | "errors" | "needs_admin" | "silent" | "drops";
+
+afterEach(cleanup);
+
+/** A runner against a server of one kind; `calls` is what was done, in order. */
+function setUp({
+  server = "done",
+  rustAccepts = true,
+}: {
+  server?: Server;
+  rustAccepts?: boolean;
+} = {}) {
+  const calls: string[] = [];
+  const listeners = new Set<() => void>();
+  let reply: (type: string) => void = () => {};
+  const envelope = (type: string): Envelope => ({ type, id: 1, body: {} });
+  const lose = () => {
+    for (const listener of [...listeners]) listener();
+  };
+  const bridge = {
+    request: (type: string) => {
+      calls.push(type);
+      if (type !== "devices.revoke")
+        return Promise.resolve(envelope("session.done"));
+      const answer = new Promise<Envelope>((resolve) => {
+        reply = (answered) => resolve(envelope(answered));
+      });
+      if (server === "done") reply("devices.done");
+      if (server === "errors") reply("permission.denied");
+      if (server === "needs_admin") reply("admin_confirmation.needed");
+      if (server === "drops") queueMicrotask(lose);
+      return answer;
+    },
+    on: (_type: string, listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  } as unknown as Bridge;
+  const runner = createResetRunner({
+    bridge,
+    begin: async () => {
+      calls.push("begin");
+      if (!rustAccepts) throw new Error("refused");
+    },
+    restart: async () => {
+      calls.push("restart");
+    },
+    waitMs: { removal: 5, forget: 5 },
+  });
+  const run = async (
+    kind: ResetKind,
+    { signedIn = true, adminConfirms = false } = {},
+  ) => {
+    await runner.run(kind, { deviceId: "device-1", signedIn, adminConfirms });
+    return runner.getSnapshot().failed?.failure;
+  };
+  return {
+    calls,
+    runner,
+    run,
+    lose,
+    answer: (type: string) => reply(type),
+  };
+}
+
+const cleared = ["session.forget_sign_in", "restart"];
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test("a reset goes on after a time-out, a refusal and while not signed in", async () => {
+  for (const server of ["silent", "errors"] as const) {
+    const { calls, run } = setUp({ server });
+    expect(await run("reset")).toBeUndefined();
+    expect(calls).toEqual(["begin", "devices.revoke", ...cleared]);
+  }
+  const { calls, run } = setUp();
+  expect(await run("reset", { signedIn: false })).toBeUndefined();
+  expect(calls).toEqual(["begin", ...cleared]);
+});
+
+test("a sign out goes on after an error answer, and not while signed out and refused", async () => {
+  const refused = setUp({ server: "errors" });
+  expect(await refused.run("sign_out")).toBeUndefined();
+  expect(refused.calls).toEqual(["devices.revoke", "begin", ...cleared]);
+  const offline = setUp({ rustAccepts: false });
+  expect(await offline.run("sign_out", { signedIn: false })).toBe(
+    "home_unreachable",
+  );
+  expect(offline.calls).toEqual(["begin"]);
+});
+
+test("both stop when an admin has to confirm", async () => {
+  const signOut = setUp({ server: "needs_admin", rustAccepts: false });
+  expect(await signOut.run("sign_out")).toBe("confirmation_needed");
+  expect(signOut.calls).toEqual(["devices.revoke", "begin"]);
+  const reset = setUp({ server: "needs_admin" });
+  expect(await reset.run("reset", { adminConfirms: true })).toBe(
+    "confirmation_needed",
+  );
+  expect(reset.calls).toEqual(["devices.revoke"]);
+});
+
+test("pressing again sends nothing new, and a late yes finishes a sign out", async () => {
+  const { calls, run, runner, answer } = setUp({ server: "silent" });
+  expect(await run("sign_out")).toBe("no_answer");
+  expect(await run("sign_out")).toBe("no_answer");
+  expect(calls).toEqual(["devices.revoke"]);
+  answer("devices.done");
+  await settled();
+  expect(calls).toEqual(["devices.revoke", "begin", ...cleared]);
+  expect(runner.getSnapshot()).toMatchObject({ working: "sign_out" });
+});
+
+test("a late error answer clears nothing and no longer promises a sign out", async () => {
+  const { calls, run, runner, answer } = setUp({ server: "silent" });
+  expect(await run("sign_out")).toBe("no_answer");
+  answer("permission.denied");
+  await settled();
+  expect(calls).toEqual(["devices.revoke"]);
+  expect(runner.getSnapshot().failed?.failure).toBe("could_not_begin");
+});
+
+test("a lost connection ends the open request, and the next press sends a new one", async () => {
+  const { calls, run, runner, lose } = setUp({
+    server: "silent",
+    rustAccepts: false,
+  });
+  expect(await run("sign_out")).toBe("no_answer");
+  lose();
+  await settled();
+  expect(runner.getSnapshot().failed?.failure).toBe("home_unreachable");
+  expect(await run("sign_out")).toBe("no_answer");
+  expect(calls).toEqual(["devices.revoke", "begin", "devices.revoke"]);
+});
+
+test("a sign out goes on when the app's side accepts after a lost connection", async () => {
+  const { calls, run } = setUp({ server: "drops" });
+  expect(await run("sign_out")).toBeUndefined();
+  expect(calls).toEqual(["devices.revoke", "begin", ...cleared]);
+});
+
+test("a reset an admin confirms clears nothing without an answer", async () => {
+  for (const [server, failure] of [
+    ["silent", "no_answer_reset"],
+    ["drops", "home_unreachable"],
+  ] as const) {
+    const { calls, run } = setUp({ server });
+    expect(await run("reset", { adminConfirms: true })).toBe(failure);
+    expect(calls).toEqual(["devices.revoke"]);
+  }
+});
+
+test("a failure is still there when the section is mounted again", async () => {
+  const { run, runner } = setUp({ server: "silent" });
+  // jsdom has no matchMedia; the rows ask for it.
+  window.matchMedia = () =>
+    ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }) as unknown as MediaQueryList;
+  const section = <DangerSettings runner={runner} signedIn />;
+  const first = render(section);
+  first.unmount();
+  await run("sign_out");
+  render(section).unmount();
+  render(section);
+  expect(screen.getByText(failureWords.no_answer)).toBeTruthy();
+});

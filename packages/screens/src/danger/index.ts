@@ -1,8 +1,15 @@
-export { DangerSettings, type DangerSettingsProps } from "./DangerSettings";
 export {
+  DangerSettings,
+  type DangerSettingsProps,
+  dangerSearchTexts,
+} from "./DangerSettings";
+export {
+  createResetRunner,
   type ResetDependencies,
   type ResetFailure,
   type ResetKind,
-  runReset,
-} from "./runReset";
-export { failureWords, signOutSummaryOnTablet } from "./words";
+  type ResetPress,
+  type ResetRunner,
+  type ResetState,
+} from "./resetRunner";
+export { signOutSummaryOnTablet } from "./words";

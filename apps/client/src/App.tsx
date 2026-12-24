@@ -1,6 +1,6 @@
 import { Monitor } from "@heem/assets/icons";
 import type { NotificationDelivered } from "@heem/bridge";
-import { usePlayback } from "@heem/screens";
+import { createResetRunner, usePlayback } from "@heem/screens";
 import { type AllAreasLink, PlayingRow, useMusicPlayer } from "@heem/ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -91,6 +91,13 @@ const microphoneApi =
   import.meta.env.DEV && inMock ? fakeMicrophoneApi() : tauriMicrophoneApi();
 const resetApi =
   import.meta.env.DEV && inMock ? fakeResetApi() : tauriResetApi();
+// One for the whole run, so leaving the settings loses nothing of a reset or a
+// sign out.
+const resetRunner = createResetRunner({
+  bridge: notificationHub.bridge,
+  begin: resetApi.begin,
+  restart: resetApi.restart,
+});
 // The recorder of the page "Your voice" in the settings.
 const enrolmentRecorder = tauriEnrolmentRecorder();
 // `?settings=voice/listening` opens the Voice group.
@@ -295,11 +302,9 @@ export function App(props: { walk?: boolean }) {
   }, []);
   // What "Reset this app" and "Sign out" need, in every kind of settings.
   const dangerous = {
-    bridge: notificationHub.bridge,
+    runner: resetRunner,
     deviceId: ownDeviceId,
     signedIn,
-    begin: resetApi.begin,
-    restart: resetApi.restart,
   };
   // The kiosk is asked for only once the stored identity says no person.
   const form = deviceForm();
