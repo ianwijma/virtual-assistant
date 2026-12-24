@@ -231,6 +231,19 @@ the owner.
     page, unsaved, also a picture added or removed in that gallery.
     (from the Admin pages: features of milestone 3 run) [wallpapers]
 
+### Report a bug from the apps
+
+21. Where does an app keep its last 200 log lines (decision 1961)? The
+    apps write their messages to the terminal or Android's log today and
+    keep none.
+    Suggested answer: in memory, forgotten when the app restarts, as the
+    server does. After a crash the lines from before it are gone.
+    (from 2. Next) [feedback]
+22. Are an app's log lines scrubbed or filtered before they are sent?
+    Suggested answer: no, as for the server's lines (decision 1962). The
+    admin reviews them in the preview and removes what should not go out.
+    (from 2. Next) [feedback]
+
 ## 1. Now
 
 ## 2. Next
@@ -506,6 +519,14 @@ detail.
 
 38. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
+39. Where do "Report a bug" and "Suggest a feature" sit in the settings
+    of the desktop app and the phone app, and how does the form open?
+    [feedback]
+40. What does a person see after sending a report or a suggestion?
+    [feedback]
+41. What happens to "Report a bug" and "Suggest a feature" when home
+    cannot be reached: greyed out, sent later, or a form that waits with
+    Send off? Sending later needs a table on the device. [feedback]
 
 ### The mockups
 

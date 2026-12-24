@@ -105,4 +105,17 @@ Its repository name is hard-coded. Here it is a setting with a default.
 
 ## Open questions
 
-None at the moment.
+1. Where does an app keep its last 200 log lines (decision 1961)? The
+   apps write their messages to the terminal or Android's log today and
+   keep none.
+   Suggested answer: in memory, forgotten when the app restarts, as the
+   server does. After a crash the lines from before it are gone.
+2. Are an app's log lines scrubbed or filtered before they are sent?
+   Suggested answer: no, as for the server's lines (decision 1962). The
+   admin reviews them in the preview and removes what should not go out.
+3. Where do "Report a bug" and "Suggest a feature" sit in the settings of
+   the desktop app and the phone app, and how does the form open?
+4. What does a person see after sending a report or a suggestion?
+5. What happens to "Report a bug" and "Suggest a feature" when home
+   cannot be reached: greyed out, sent later, or a form that waits with
+   Send off? Sending later needs a table on the device.
