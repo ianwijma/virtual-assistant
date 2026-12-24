@@ -108,8 +108,8 @@ export function hexOfOklch(lightness: number, chroma: number, hue: number) {
   return `#${linearOfOklch(lightness, fitted, hue).map(encodeChannel).join("")}`;
 }
 
-/** The hue of a `#rrggbb` colour in OKLCH, in whole degrees from 0 up to 359. */
-export function hueOfHex(hex: string) {
+/** A `#rrggbb` colour in OKLCH: lightness, chroma and the hue in degrees, not rounded. */
+export function oklchOfHex(hex: string) {
   const [r, g, b] = [1, 3, 5].map((at) => {
     const channel = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
     return channel <= 0.04045
@@ -121,7 +121,16 @@ export function hueOfHex(hex: string) {
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
   const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
   const second = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
-  return wrapHue((Math.atan2(second, a) * 180) / Math.PI);
+  return {
+    lightness: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    chroma: Math.hypot(a, second),
+    hue: (Math.atan2(second, a) * 180) / Math.PI,
+  };
+}
+
+/** The hue of a `#rrggbb` colour in OKLCH, in whole degrees from 0 up to 359. */
+export function hueOfHex(hex: string) {
+  return wrapHue(oklchOfHex(hex).hue);
 }
 
 /** The main colour made from a hue: light and dark each have their own lightness and strength. */

@@ -274,7 +274,7 @@ function WideScreen({ children }: { children: ReactNode }) {
               key={name}
               className={
                 index === 0
-                  ? "rounded-sm bg-accent-soft p-2 text-accent"
+                  ? "rounded-sm bg-accent-soft p-2 text-accent-text"
                   : "rounded-sm p-2"
               }
             >

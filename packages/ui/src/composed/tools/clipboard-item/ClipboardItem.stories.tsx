@@ -95,7 +95,7 @@ function Phone({
           </span>
         ))}
         <span className="my-2 mx-1 w-px flex-none bg-line" />
-        <span className="type-caption flex flex-1 flex-col items-center gap-1 px-1 py-2 text-accent [font-weight:600] tracking-[0]!">
+        <span className="type-caption flex flex-1 flex-col items-center gap-1 px-1 py-2 text-accent-text [font-weight:600] tracking-[0]!">
           <SquaresFour />
           All
         </span>

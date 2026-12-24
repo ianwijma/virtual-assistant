@@ -64,7 +64,7 @@ export function SetupPane(props: {
         {/* The tokens reset Tailwind's spacing scale, so the width is given in px. */}
         <Glass thick className="flex w-[320px] max-w-full flex-col gap-4 p-6">
           {props.top ?? (
-            <span className="flex size-12 items-center justify-center self-center rounded-full bg-accent-soft text-accent">
+            <span className="flex size-12 items-center justify-center self-center rounded-full bg-accent-soft text-accent-text">
               <Icon icon={props.symbol} />
             </span>
           )}

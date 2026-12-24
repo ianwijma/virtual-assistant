@@ -12,6 +12,7 @@ export * from "./approval-view/ApprovalView";
 export * from "./audit-log/AuditLog";
 export * from "./character-card/CharacterCard";
 export * from "./clipboard-item/ClipboardItem";
+export { accentTextCss } from "./colour-wheel/accent-text";
 export * from "./colour-wheel/ColourWheel";
 export {
   hueOfHex,

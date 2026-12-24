@@ -253,6 +253,13 @@
           "hex": "#0772B6"
         }
       },
+      "text": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0, 0.3882, 0.6275],
+          "hex": "#0063A0"
+        }
+      },
       "second": {
         "$value": {
           "colorSpace": "srgb",
@@ -276,6 +283,13 @@
           "hex": "#C2421D"
         }
       },
+      "text": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.6941, 0.1922, 0.0157],
+          "hex": "#B13104"
+        }
+      },
       "second": {
         "$value": {
           "colorSpace": "srgb",
@@ -293,6 +307,13 @@
     },
     "aurora": {
       "main": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.3569, 0.2627, 0.8784],
+          "hex": "#5B43E0"
+        }
+      },
+      "text": {
         "$value": {
           "colorSpace": "srgb",
           "components": [0.3569, 0.2627, 0.8784],
@@ -322,6 +343,13 @@
           "hex": "#39733F"
         }
       },
+      "text": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.2, 0.4275, 0.2235],
+          "hex": "#336D39"
+        }
+      },
       "second": {
         "$value": {
           "colorSpace": "srgb",
@@ -343,6 +371,13 @@
           "colorSpace": "srgb",
           "components": [0.7686, 0.2, 0.4392],
           "hex": "#C43370"
+        }
+      },
+      "text": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.698, 0.1216, 0.3843],
+          "hex": "#B21F62"
         }
       },
       "second": {
@@ -368,6 +403,13 @@
           "hex": "#CD313A"
         }
       },
+      "text": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.7333, 0.1059, 0.1686],
+          "hex": "#BB1B2B"
+        }
+      },
       "second": {
         "$value": {
           "colorSpace": "srgb",
@@ -385,6 +427,13 @@
     },
     "graphite": {
       "main": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.1059, 0.1137, 0.1294],
+          "hex": "#1B1D21"
+        }
+      },
+      "text": {
         "$value": {
           "colorSpace": "srgb",
           "components": [0.1059, 0.1137, 0.1294],

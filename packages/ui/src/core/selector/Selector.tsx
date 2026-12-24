@@ -306,7 +306,7 @@ function EntryRow({
           ) : null}
           <span
             aria-hidden="true"
-            className="flex text-accent [&>svg]:size-icon-sm!"
+            className="flex text-accent-text [&>svg]:size-icon-sm!"
           >
             {chosen ? <Check weight="bold" /> : null}
           </span>

@@ -19,6 +19,13 @@
       "$value": "{accent.main}",
       "$description": "the colour the backdrop is drawn from",
       "$extensions": { "heem": { "css": "backdrop-a" } }
+    },
+    "text": {
+      "$value": "{accents.moss.text}",
+      "$description": "words and icons drawn in the accent: a readable form of it",
+      "$extensions": {
+        "heem": { "css": "accent-text", "tw": "color-accent-text" }
+      }
     }
   }
 }

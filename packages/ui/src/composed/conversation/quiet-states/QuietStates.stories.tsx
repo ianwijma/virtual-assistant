@@ -235,7 +235,7 @@ function WideThree({
               key={item}
               className={cx(
                 "rounded-sm p-2",
-                item === "Timers" && "bg-accent-soft text-accent",
+                item === "Timers" && "bg-accent-soft text-accent-text",
               )}
             >
               {item}

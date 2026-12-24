@@ -77,6 +77,14 @@ focus. It also colours our own [backdrop](glass.md).
 - **Text and icons on an own accent are white or near-black,** whichever
   reads better on that colour, chosen for light and for dark each
   (decision 2105). See [tokens](tokens.md#accents).
+- **Words drawn in an accent take a readable form of it,** such as
+  the chosen row of the side bar and the chip "2 changes waiting". This
+  holds for an own accent (decision 2110) and a built-in one (decision
+  2111). The pairs stay as they are, and there is no new warning. Fills,
+  dots and buttons keep the exact colour.
+  The hue stays, and only the lightness changes: darker in light, lighter
+  in dark, in small steps, until the word has 4.5 to 1 on the page, on a
+  chip and on the chosen row. A colour that already has it is not changed.
 - **A colour that makes text hard to read gives a warning, and is
   allowed.** The person can keep it.
 - **Choosing an accent shows a quick preview.** In the admin panel, the

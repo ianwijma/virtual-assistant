@@ -231,7 +231,7 @@ function TabBar() {
               key={name}
               className={cx(
                 "type-caption flex h-[calc(var(--s-12)+var(--s-1))] min-w-[0] flex-1 flex-col items-center justify-center gap-1 tracking-[0]! normal-case",
-                name === "Timeline" ? "text-accent" : "text-text-2",
+                name === "Timeline" ? "text-accent-text" : "text-text-2",
               )}
             >
               <Icon icon={glyph} />

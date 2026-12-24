@@ -95,7 +95,7 @@ export function GlanceBar({
         <span
           className={cx(
             "flex flex-none items-center",
-            accented ? "text-accent" : "text-text-2",
+            accented ? "text-accent-text" : "text-text-2",
           )}
         >
           {icon}

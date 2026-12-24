@@ -210,7 +210,7 @@ export function GalleryAddTile({
           "[transition:background_var(--t-fast)_var(--ease),color_var(--t-fast)_var(--ease)]",
           "[&>svg]:size-icon!",
           dropping
-            ? "border-2 border-accent border-dashed bg-accent-soft text-accent [box-shadow:none]"
+            ? "border-2 border-accent border-dashed bg-accent-soft text-accent-text [box-shadow:none]"
             : "border border-text-3 border-dashed bg-control text-text-2 [box-shadow:none] hover:bg-control-hover hover:text-text",
           ring,
           className,

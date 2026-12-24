@@ -90,7 +90,7 @@ export function RequestRow({
           {composed ? (
             <span
               title="Composed a screen"
-              className="flex flex-none self-center text-accent [&>svg]:size-icon-sm!"
+              className="flex flex-none self-center text-accent-text [&>svg]:size-icon-sm!"
             >
               <Sparkle aria-label="Composed a screen" />
             </span>
@@ -251,7 +251,7 @@ function Step({
           <span
             className={cx(
               "flex flex-none [&>svg]:size-icon-sm!",
-              step.noteFailed ? "text-danger" : "text-accent",
+              step.noteFailed ? "text-danger" : "text-accent-text",
             )}
           >
             {step.noteIcon}

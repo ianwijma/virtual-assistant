@@ -76,6 +76,14 @@ export type AccentPickerProps = {
 
 const previewWords = "A quick preview. The change is kept when you save.";
 
+// A warning only: the colours can be kept. The word and the mark carry it.
+const warningLine = (
+  <span className="flex items-start gap-2 text-text [font-weight:600]!">
+    <Warning className="mt-[1px] size-icon-sm flex-none text-warning" />
+    <span>Text may be hard to read in these colours. You can keep them.</span>
+  </span>
+);
+
 // The colours the preview draws an accent in.
 function previewColours(shown: AccentChoice) {
   return shown.kind === "accent"
@@ -258,20 +266,20 @@ export function AccentPicker({
             onShuffle={onShuffle}
             onMakeOwn={onMakeOwn}
           />
-          {readable ? (
-            <NoteOk>Checked: text stays readable</NoteOk>
-          ) : (
-            // A warning only: the colours can be kept. The word and the mark carry it.
-            <p
-              role="status"
-              className="m-[0] flex items-start gap-2 type-label text-text [font-weight:600]!"
-            >
-              <Warning className="mt-[1px] size-icon-sm flex-none text-warning" />
-              <span>
-                Text may be hard to read in these colours. You can keep them.
-              </span>
-            </p>
-          )}
+          {/* The hidden warning, the longer line, holds the height, so the page does not move during a drag. */}
+          <p role="status" className="relative m-[0] type-label">
+            <span aria-hidden="true" className="invisible block">
+              {warningLine}
+            </span>
+            <span className="absolute inset-[0]">
+              {readable ? (
+                // biome-ignore lint/a11y/useValidAriaRole: takes NoteOk's own status off; the paragraph is the status.
+                <NoteOk role={undefined}>Checked: text stays readable</NoteOk>
+              ) : (
+                warningLine
+              )}
+            </span>
+          </p>
         </div>
         <div className="flex min-w-[0] flex-col gap-2 @min-[620px]:flex-none">
           <span className="type-label text-text-2">{previewLabel}</span>

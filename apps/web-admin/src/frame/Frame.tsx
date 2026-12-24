@@ -119,6 +119,7 @@ import {
   createMemberSpeechApi,
 } from "./memberApis";
 import { PHONE_QUERY, useMedia } from "./useMedia";
+import { useShownAccent } from "./useShownAccent";
 
 // About is its own chunk: the licence list is large and is read only there.
 const AboutPage = lazy(() =>
@@ -262,6 +263,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   );
   const [devicesApi] = useState(() => createDevicesApi(bridge));
   const member = opened.role === "member";
+  useShownAccent(bridge, opened.person, member);
   // Only an admin on the real server asks for the people and devices.
   const peopleState = usePeople(peopleApi, onServer && !member);
   const [sheet, setSheet] = useState<"person" | "device">();

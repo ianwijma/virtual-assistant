@@ -227,7 +227,7 @@ function ApprovalValues({
       {cut || open ? (
         <button
           type="button"
-          className="type-label cursor-pointer border-0 bg-transparent p-0 font-semibold text-accent"
+          className="type-label cursor-pointer border-0 bg-transparent p-0 font-semibold text-accent-text"
           onClick={() => setOpen(!open)}
         >
           {open ? "Show less" : "Show more"}

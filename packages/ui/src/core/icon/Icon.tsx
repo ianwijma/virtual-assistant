@@ -22,7 +22,7 @@ export type IconProps = Omit<
 };
 
 const tones: Record<IconTone, string> = {
-  accent: "text-accent",
+  accent: "text-accent-text",
   success: "text-success",
   warning: "text-warning",
   danger: "text-danger",
@@ -82,7 +82,7 @@ export function IconBox({
           : "size-control-sm rounded-sm [&>svg]:size-icon-sm!",
         accent
           ? // On glass the soft ground is laid on solid, as a chip is.
-            "bg-accent-soft text-accent in-[[data-glass]]:[background:linear-gradient(var(--accent-soft),var(--accent-soft)),var(--glass-solid)]"
+            "bg-accent-soft text-accent-text in-[[data-glass]]:[background:linear-gradient(var(--accent-soft),var(--accent-soft)),var(--glass-solid)]"
           : "bg-control text-text-2",
         selected && "outline-solid outline-focus outline-accent",
         className,
@@ -107,7 +107,7 @@ export function IconSymbol({ className, children, ...rest }: IconSymbolProps) {
     <span
       className={join(
         "grid size-[calc(var(--s-12)+var(--s-2))] flex-none place-items-center rounded-full",
-        "bg-accent-soft text-accent",
+        "bg-accent-soft text-accent-text",
         "in-[[data-glass]]:[background:linear-gradient(var(--accent-soft),var(--accent-soft)),var(--glass-solid)]",
         className,
       )}

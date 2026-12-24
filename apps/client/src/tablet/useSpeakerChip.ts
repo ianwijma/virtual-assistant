@@ -1,5 +1,5 @@
 import type { Bridge, DevicePersonPhoto, SpeakerChipId } from "@heem/bridge";
-import { lightDarkCss, onAccentCss } from "@heem/ui";
+import { accentTextCss, lightDarkCss, onAccentCss } from "@heem/ui";
 import {
   type CSSProperties,
   useCallback,
@@ -75,6 +75,7 @@ export function ownAccentStyleOf(accent: unknown): CSSProperties | undefined {
     "--accent": main,
     "--accent-2": lightDarkCss({ light: secondLight, dark: secondDark }),
     "--on-accent": onAccentCss(main),
+    "--accent-text": accentTextCss(main),
     "--backdrop-a": "var(--accent)",
   } as CSSProperties;
 }

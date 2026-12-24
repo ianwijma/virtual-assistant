@@ -106,7 +106,7 @@ export function PersonMenu({
           <MenuItem className="gap-3" onSelect={onChooseGuest}>
             <Avatar
               size={24}
-              className="[--accent-soft:var(--control)] [--accent:var(--text-2)]"
+              className="[--accent-soft:var(--control)] [--accent-text:var(--text-2)] [--accent:var(--text-2)]"
             >
               <Icon icon={UserCircle} small />
             </Avatar>

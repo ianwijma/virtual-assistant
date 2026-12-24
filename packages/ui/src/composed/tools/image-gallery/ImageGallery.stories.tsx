@@ -366,7 +366,7 @@ export const OnTheAdminPage: Story = {
       <Surface className="w-fit max-w-full p-4">
         <div className="flex w-[458px] max-w-full flex-col gap-4">
           <div className="flex items-start gap-3">
-            <span className="grid size-12 flex-none place-items-center rounded-lg bg-accent-soft text-accent [&>svg]:size-icon">
+            <span className="grid size-12 flex-none place-items-center rounded-lg bg-accent-soft text-accent-text [&>svg]:size-icon">
               <Images />
             </span>
             <div className="flex min-w-[0] flex-col gap-1">

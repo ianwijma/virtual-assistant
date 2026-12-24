@@ -19,6 +19,13 @@
       "$value": "{accent.second}",
       "$description": "Graphite's backdrop is drawn from its grey, so text on glass stays readable",
       "$extensions": { "heem": { "css": "backdrop-a" } }
+    },
+    "text": {
+      "$value": "{accents.graphite.text}",
+      "$description": "words and icons drawn in the accent: a readable form of it",
+      "$extensions": {
+        "heem": { "css": "accent-text", "tw": "color-accent-text" }
+      }
     }
   }
 }
