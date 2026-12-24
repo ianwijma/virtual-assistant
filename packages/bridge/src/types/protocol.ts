@@ -5435,6 +5435,11 @@ export type ModelsStates = { models: Array<ModelState>, };
 
 export type FileFeedback = { 
 /**
+ * A random UUID made by the app, the same on every resend of one report, so
+ * that the server keeps it once.
+ */
+device_report_key: string, 
+/**
  * A bug report or a suggestion.
  */
 kind: FeedbackKind, 
@@ -5463,7 +5468,51 @@ export type FeedbackFiled = {
 /**
  * The key of the kept report.
  */
-report_key: string, };
+report_key: string, 
+/**
+ * The key the app gave the report in `feedback.file`.
+ */
+device_report_key: string, };
+
+export type FeedbackRefused = { 
+/**
+ * The key the app gave the report in `feedback.file`.
+ */
+device_report_key: string, 
+/**
+ * Why it is not kept.
+ */
+reason: string, };
+
+export type DeviceFeedbackFile = { 
+/**
+ * A random UUID made by the app, the same on every resend of one report.
+ */
+device_report_key: string, 
+/**
+ * A bug report or a suggestion.
+ */
+kind: FeedbackKind, 
+/**
+ * What the person wrote.
+ */
+words: string, 
+/**
+ * Phone, tablet or desktop.
+ */
+device_form: DeviceForm, };
+
+export type FeedbackOutcome = { "type": "sent" } | { "type": "waiting" } | { "type": "not_sent" } | { "type": "refused", 
+/**
+ * Why.
+ */
+reason: string, };
+
+export type DeviceFeedbackOutcome = { 
+/**
+ * Sent, waiting, not sent or refused.
+ */
+outcome: FeedbackOutcome, };
 
 export type ComposedCard = { 
 /**
@@ -5855,6 +5904,9 @@ export type Messages = {
   "models.states": ModelsStates,
   "feedback.file": FileFeedback,
   "feedback.filed": FeedbackFiled,
+  "feedback.refused": FeedbackRefused,
+  "device_copy.feedback_file": DeviceFeedbackFile,
+  "device_copy.feedback_outcome": DeviceFeedbackOutcome,
   "a2ui.card": ComposedCard,
   "a2ui.answer": CardAnswer,
   "a2ui.answer_result": CardAnswerResult,
