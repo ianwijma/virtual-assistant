@@ -235,14 +235,27 @@ Mute, Chat, End and the field to type. See
   household member may also change, by voice or in the tablet's
   settings, and the tablet's accent, which an admin changes in the
   tablet's settings (decision 1626). Beyond that, the tablet's own
-  settings hold the comfort settings, the row "For an admin" and the
-  dangerous section (see [reset and sign out](#reset-and-sign-out)), and
-  nothing else. The tablet has no sign-in of its own. A voice match is a
-  convenience, not security.
+  settings hold the comfort settings, the row "Accent", the row "For an
+  admin" and the dangerous section (see
+  [reset and sign out](#reset-and-sign-out)), and nothing else. The tablet
+  has no sign-in of its own. A voice match is a convenience, not security.
 - **An admin saves the tablet's accent with an emailed code.** The tablet
   sends the change together with a code as for leaving kiosk mode
   (decision 1825), and the server checks it before it saves (decision
   2100).
+- **The row "Accent" is always shown,** above the row "For an admin", with
+  the current value on the right, such as "Follows the household (Tide)".
+  Opening it asks for the admin's code first, unless a confirmation still
+  holds. Cancelling the code leaves the settings as they were (decision
+  2106).
+- **One admin's code covers both the accent and the dangerous section,**
+  for 5 minutes, on that connection (decision 2107).
+- **An accent that is chosen but not saved is dropped** when the tablet
+  goes back to its idle screen (decision 2108).
+- **When the confirmation has run out at the moment of saving,** the sheet
+  "For an admin" opens over the Accent page and says "An admin has to
+  confirm again. Nothing was saved." The choice stays, and is saved once a
+  new code is accepted (decision 2109).
 - **When home cannot be reached,** a bar across the top says so. See
   [the clients](README.md).
 
@@ -297,18 +310,4 @@ reconnect, and the server does not ring it again. See
 
 ## Open questions
 
-- In the tablet's settings, is the "Accent" row shown only after an admin
-  has confirmed with the code (under "For an admin"), or always, asking
-  for the code when it is opened?
-  Suggested answer: only after the code, as built.
-- Does one admin confirmation on the tablet cover both the accent and the
-  reset for its five minutes on that connection, or does each need a code
-  of its own?
-  Suggested answer: one confirmation covers both, as built.
-- When the tablet goes back to its idle screen with an accent chosen but
-  not saved, is the unsaved choice dropped?
-  Suggested answer: yes, dropped, as built.
-- When the confirmation has run out at the moment of saving, the sheet
-  "For an admin" opens over the Accent page with a new line: "An admin has
-  to confirm again. Nothing was saved." Is that wording right?
-  Suggested answer: approve this wording.
+None at the moment.

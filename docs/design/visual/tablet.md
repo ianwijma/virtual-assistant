@@ -131,6 +131,9 @@ Status: agreed.
   recognised household member, not a guest, can also choose which
   household lists the glance bars show, by voice or in settings.
   Everything else is for an admin.
+- **The row "Accent" in the tablet's settings is always shown,** above the
+  row "For an admin", with the current value on the right (decision 2106).
+  See [household tablet](../technical/clients/household-tablet.md#areas-and-settings).
 - **The shelf has the dots that switch between the figures at its left and
   up to three glance bars at its right.** A glance bar is a small flat
   card with an icon and two lines. When there are fewer pressing things
