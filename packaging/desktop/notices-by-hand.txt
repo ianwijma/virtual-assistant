@@ -3,7 +3,8 @@
 -- Tauri's GStreamer plugin (usr/lib/gstreamer-1.0/libgsttauriasset.so)
 Version: gst-plugin-tauri-v0.0.2. Licence: MIT OR Apache-2.0; used under MIT.
 Source: https://github.com/tauri-apps/tauri-gstreamer-plugin/tree/gst-plugin-tauri-v0.0.2
-Copyright (c) 2017 - Present Tauri Apps Contributors
+The crates built into it, their licences and their texts are in
+GSTREAMER-PLUGIN-NOTICES.txt, beside this file.
 
 -- AppRun, from AppImageKit (AppRun.wrapped)
 Licence: MIT.

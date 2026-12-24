@@ -4,8 +4,8 @@
 # its copyright text. Run it where the AppImage was built: the packages are
 # looked up in this system's dpkg.
 #
-# It fails when a bundled library belongs to no package and is not listed by
-# hand (notices-by-hand.txt).
+# It fails when a bundled file belongs to no package and is neither Heem's
+# own, made by the build, nor listed by hand (notices-by-hand.txt).
 #
 # Usage: appimage-notices.sh <AppDir> <output file>
 set -euo pipefail
@@ -24,10 +24,27 @@ build_id() {
 
 # The package that the bundled file $1 (a path inside the AppDir) comes from.
 package_of() {
-  local name="${1##*/}" found path id
-  # Lines of `dpkg -S` are "package[:arch][, package]: path".
-  found="$(dpkg -S "*/$name" 2>/dev/null |
-    grep -E ': /(usr/)?(lib|libexec|bin)/' || true)"
+  local name="${1##*/}" found path id documented
+  # A copyright file that the bundler copied, named after its package. Its
+  # folder can be a link, which `dpkg -S` does not follow.
+  if [[ "$1" == usr/share/doc/*/copyright ]]; then
+    documented="${1%/copyright}"
+    documented="${documented##*/}"
+    if dpkg-query -W "$documented" >/dev/null 2>&1; then
+      echo "$documented"
+      return
+    fi
+  fi
+  # Lines of `dpkg -S` are "package[:arch][, package]: path". First the same
+  # place as in the AppImage, with and without /usr.
+  found="$(dpkg -S "/$1" "/${1#usr/}" 2>/dev/null | grep -v '^diversion' || true)"
+  # A library may have moved: then its name is looked for. Not for a data
+  # file, whose name says too little.
+  if [ -z "$found" ] &&
+    { [[ "$1" == *.typelib ]] || [ "$(head -c 4 "$appdir/$1" | tail -c 3)" = ELF ]; }; then
+    found="$(dpkg -S "*/$name" 2>/dev/null |
+      grep -E ': /(usr/)?(lib|libexec|bin)/' || true)"
+  fi
   if [ "$(cut -d: -f1 <<<"$found" | sort -u | wc -l)" -gt 1 ]; then
     # Several packages have a file of this name: take the one at the same
     # place, else the one with the same build id.
@@ -54,10 +71,14 @@ missing=0
 while IFS= read -r file; do
   relative="${file#"$appdir"/}"
   case "$relative" in
-    # Heem itself, and what notices-by-hand.txt covers.
-    usr/bin/heem-client | AppRun.wrapped | usr/lib/gstreamer-1.0/libgsttauriasset.so) continue ;;
-    usr/bin/* | *.typelib) ;;
-    *) [ "$(head -c 4 "$file" | tail -c 3)" = ELF ] || continue ;;
+    # Heem itself.
+    usr/bin/heem-client | usr/share/doc/heem/* | Heem.desktop | Heem.png | heem-client.png) continue ;;
+    usr/share/applications/Heem.desktop | usr/share/icons/*/heem-client.png) continue ;;
+    # What notices-by-hand.txt covers.
+    AppRun | AppRun.wrapped | apprun-hooks/* | usr/lib/gstreamer-1.0/libgsttauriasset.so) continue ;;
+    # Caches the build makes from files that are listed.
+    usr/lib/gdk-pixbuf-2.0/*/loaders.cache | usr/lib/gio/modules/giomodule.cache) continue ;;
+    usr/lib/gtk-3.0/*/immodules.cache | usr/share/glib-2.0/schemas/gschemas.compiled) continue ;;
   esac
   package="$(package_of "$relative")"
   if [ -z "$package" ]; then
@@ -73,10 +94,12 @@ sort -o "$work/files" "$work/files"
 
 {
   cat <<'END'
-Notices for the system libraries inside the Heem AppImage.
+Notices for the system libraries inside the Heem AppImage, and the other files
+of the system in it.
 
 The files below come unchanged, apart from their library search paths, from
 packages of Ubuntu. Each source link holds the exact source of that version.
+The cache files the build made from them are not listed.
 The licences of the parts built into Heem itself are in THIRD-PARTY.txt.
 
 END

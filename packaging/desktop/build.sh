@@ -13,7 +13,16 @@ appdir="$root/apps/client/src-tauri/target/release/bundle/appimage/Heem.AppDir"
 notices="$root/target/notices/APPIMAGE-NOTICES.txt"
 cd "$root/apps/client"
 
+# Both packages carry the notices of Tauri's GStreamer plugin.
+bun "$root/packaging/desktop/gst-plugin-notices.ts" \
+  "$root/target/notices/GSTREAMER-PLUGIN-NOTICES.txt"
+
 bun run tauri build --ci --config "{\"version\":\"$version\"}"
+
+# Those notices are of one release of the plugin: the .deb holds it unchanged.
+plugin="$(find "$root/apps/client/src-tauri/target/release/bundle/deb" -name libgsttauriasset.so)"
+echo "7e94585bd146e20022df4fee574f10967840bae9ded3b5099a13b182cdb0d2f8  $plugin" | sha256sum -c
+
 "$root/packaging/desktop/appimage-notices.sh" "$appdir" "$notices"
 
 # The path of the file is taken from src-tauri.

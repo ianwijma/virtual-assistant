@@ -14,7 +14,8 @@
         "files": {
           "/usr/share/doc/heem/LICENSE": "../../../LICENSE",
           "/usr/share/doc/heem/THIRD-PARTY.txt": "../../../target/licences/THIRD-PARTY.txt",
-          "/usr/share/doc/heem/copyright": "../../../packaging/desktop/copyright"
+          "/usr/share/doc/heem/copyright": "../../../packaging/desktop/copyright",
+          "/usr/share/doc/heem/GSTREAMER-PLUGIN-NOTICES.txt": "../../../target/notices/GSTREAMER-PLUGIN-NOTICES.txt"
         }
       },
       "deb": {
@@ -28,7 +29,8 @@
           "libglib2.0-0t64 | libglib2.0-0",
           "libjavascriptcoregtk-4.1-0",
           "libsoup-3.0-0",
-          "libstdc++6"
+          "libstdc++6",
+          "xdg-utils"
         ],
         "recommends": [
           "gstreamer1.0-plugins-base",
@@ -39,7 +41,8 @@
           "/usr/share/applications/app.heem.client.desktop": "../../../packaging/desktop/app.heem.client.desktop",
           "/usr/share/doc/heem/LICENSE": "../../../LICENSE",
           "/usr/share/doc/heem/THIRD-PARTY.txt": "../../../target/licences/THIRD-PARTY.txt",
-          "/usr/share/doc/heem/copyright": "../../../packaging/desktop/copyright"
+          "/usr/share/doc/heem/copyright": "../../../packaging/desktop/copyright",
+          "/usr/share/doc/heem/GSTREAMER-PLUGIN-NOTICES.txt": "../../../target/notices/GSTREAMER-PLUGIN-NOTICES.txt"
         }
       }
     }
