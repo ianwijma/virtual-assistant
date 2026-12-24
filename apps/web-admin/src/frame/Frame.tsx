@@ -6,6 +6,7 @@ import {
   Key,
   ListMagnifyingGlass,
   Microphone,
+  Palette,
   Plus,
   Receipt,
   Robot,
@@ -66,6 +67,11 @@ import {
 } from "../pages/features";
 import type { DraftActions } from "../pages/features/FeaturePage";
 import {
+  createFakeHouseholdAccentApi,
+  createServerHouseholdAccentApi,
+} from "../pages/household/api";
+import { HouseholdAppearancePage } from "../pages/household/HouseholdAppearancePage";
+import {
   createFakeLogsApi,
   createServerLogsApi,
   LogsPage,
@@ -123,6 +129,7 @@ const DESTINATIONS = [
   { name: "People", icon: Users, summary: "The people of your household." },
   { name: "Assistants", icon: Robot, summary: "The assistants you made." },
   { name: "Devices", icon: Desktop, summary: "The devices signed in." },
+  { name: "Appearance", icon: Palette, summary: "How every device looks." },
   {
     name: "AI providers",
     icon: Cpu,
@@ -238,6 +245,11 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     onServer
       ? createServerVaultApi(bridge)
       : createFakeVaultApi(["openrouter_api_key"]),
+  );
+  const [householdAccentApi] = useState(() =>
+    import.meta.env.DEV
+      ? createFakeHouseholdAccentApi()
+      : createServerHouseholdAccentApi(bridge),
   );
   const [vendorToolsApi] = useState(() =>
     onServer ? createServerVendorToolsApi(bridge) : createFakeVendorToolsApi(),
@@ -377,6 +389,8 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   // Where to go once the Save pressed on the leave sheet has finished.
   const [afterSave, setAfterSave] = useState<{ go: () => void } | null>(null);
   const [saveRequest, setSaveRequest] = useState(0);
+  // Goes up on Discard: the page starts again, also where it stays mounted.
+  const [discardCount, setDiscardCount] = useState(0);
   // A features page brings its own list: the frame shows it in one wide column.
   const featurePage = SHOWN_PAGES.find((page) => page.title === destination);
   // The open features page's draft, as it last reported it.
@@ -390,6 +404,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       destination === "Assistants" ||
       destination === "Speech" ||
       destination === "AI providers" ||
+      destination === "Appearance" ||
       featurePage !== undefined;
     // A newer way out replaces one that still waits for its save.
     featureWaiting.current = null;
@@ -436,6 +451,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     memberPage(destination) ||
     destination === "AI providers" ||
     destination === "Speech" ||
+    destination === "Appearance" ||
     destination === "Vault" ||
     destination === "AI tools" ||
     destination === "About" ||
@@ -468,7 +484,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             ? "Speech settings"
             : destination === "AI providers"
               ? "This provider"
-              : (featurePage?.title ?? "This assistant"),
+              : destination === "Appearance"
+                ? "Household accent"
+                : (featurePage?.title ?? "This assistant"),
         ]
       }
       onSave={() => {
@@ -500,6 +518,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           });
         } else {
           setPageChanged(false);
+          setDiscardCount((now) => now + 1);
           asking.go();
         }
       }}
@@ -733,6 +752,14 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
                 setPageChanged(changeCount > 0);
               }}
             />
+          ) : destination === "Appearance" ? (
+            <HouseholdAppearancePage
+              key={discardCount}
+              api={householdAccentApi}
+              onChangedChange={setPageChanged}
+              saveRequest={saveRequest}
+              onSaveFailed={() => setAfterSave(null)}
+            />
           ) : destination === "AI providers" ? (
             <AiProvidersPage
               aiProvidersApi={assistants.apis.aiProvidersApi}
@@ -742,6 +769,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             />
           ) : destination === "Speech" ? (
             <SpeechPage
+              key={discardCount}
               speechApi={assistants.apis.speechApi}
               bridge={member ? undefined : bridge}
               onChangedChange={setPageChanged}
