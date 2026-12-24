@@ -1,5 +1,5 @@
 import type { Bridge, ComposedCard } from "@heem/bridge";
-import { IdleScreen } from "@heem/screens";
+import { AwayFrame, IdleScreen } from "@heem/screens";
 import type { MediaPlayback } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AssistantFigure } from "../screens/AssistantFigure";
@@ -202,7 +202,7 @@ export function TabletRoot({
   ) : (
     // A touch anywhere in the areas starts the wait again.
     <div
-      className="h-dvh w-full"
+      className="h-full w-full"
       onPointerDownCapture={armReturn}
       onChangeCapture={armReturn}
       onInputCapture={armReturn}
@@ -244,32 +244,37 @@ export function TabletRoot({
       ? ownAccentStyleOf(chip.accent)
       : undefined;
   return (
-    <div
-      className={`relative h-dvh w-full ${personAccent ? `accent-${personAccent}` : ""}`}
-      style={ownAccentStyle}
-    >
-      {screen}
-      {settingsOpen && screenShown ? (
-        <div
-          className="absolute inset-0 z-20 bg-bg text-text"
-          onPointerDownCapture={armReturn}
-          onChangeCapture={armReturn}
-          onInputCapture={armReturn}
-          onFocusCapture={armReturn}
-          onKeyDownCapture={armReturn}
-        >
-          <TabletSettings
-            bridge={bridge}
-            onClose={() => setSettingsOpen(false)}
-          />
-        </div>
-      ) : null}
-      <LeaveKioskSheet
-        open={leaving}
-        check={adminCodeCheck}
-        onLeave={leaveKiosk}
-        onClose={() => setLeaving(false)}
-      />
-    </div>
+    // While home cannot be reached its bar lies across the top of everything.
+    <AwayFrame bridge={bridge}>
+      <div
+        className={`relative h-full w-full ${personAccent ? `accent-${personAccent}` : ""}`}
+        style={ownAccentStyle}
+      >
+        {screen}
+        {settingsOpen && screenShown ? (
+          <div
+            // The settings are as high as the window by themselves: here they
+            // take the room under the bar.
+            className="absolute inset-0 z-20 bg-bg text-text [&>*]:h-full!"
+            onPointerDownCapture={armReturn}
+            onChangeCapture={armReturn}
+            onInputCapture={armReturn}
+            onFocusCapture={armReturn}
+            onKeyDownCapture={armReturn}
+          >
+            <TabletSettings
+              bridge={bridge}
+              onClose={() => setSettingsOpen(false)}
+            />
+          </div>
+        ) : null}
+        <LeaveKioskSheet
+          open={leaving}
+          check={adminCodeCheck}
+          onLeave={leaveKiosk}
+          onClose={() => setLeaving(false)}
+        />
+      </div>
+    </AwayFrame>
   );
 }
