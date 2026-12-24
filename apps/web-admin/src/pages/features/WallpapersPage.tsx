@@ -524,12 +524,13 @@ export function WallpapersPage(props: PageProps<FeaturesInterface>) {
   // only when they are done.
   const removals = useRef<Promise<unknown>>(Promise.resolve());
   const save = () => removals.current.then(state.save);
+  const saveToLeave = () => removals.current.then(state.saveToLeave);
   return (
     <FeaturePage
       path={["Wallpapers"]}
       title="Wallpapers"
       sentence="Galleries of pictures, and the devices that show them."
-      state={{ ...state, save }}
+      state={{ ...state, save, saveToLeave }}
       onUnsavedChanges={onUnsavedChanges}
     >
       {(draft, onChange) => (

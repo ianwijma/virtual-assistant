@@ -12,6 +12,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import type { DraftActions } from "./FeaturePage";
 import { createFakeFeaturesInterface, type WallpaperGallery } from "./features";
 import { countChanges } from "./useDraft";
 import { usePictureUrls } from "./usePictureUrls";
@@ -168,6 +169,51 @@ it("a picture that could not be read is tried again, a few times only", async ()
   for (let at = 0; at < 6; at += 1) await later();
   expect(never).toHaveBeenCalledTimes(4);
   vi.useRealTimers();
+});
+
+it("saving to leave waits for a gallery's removal that is on its way", async () => {
+  const fake = createFakeFeaturesInterface();
+  let finish: () => void = () => {};
+  const removing = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const saveWallpapers = vi.fn(fake.saveWallpapers);
+  let leaving: DraftActions | undefined;
+  render(
+    <HeemIconProvider>
+      <WallpapersPage
+        features={{
+          ...fake,
+          saveWallpapers,
+          removeWallpaperGallery: async (galleryKey) => {
+            await removing;
+            return fake.removeWallpaperGallery(galleryKey);
+          },
+        }}
+        onUnsavedChanges={(_count, actions) => {
+          leaving = actions;
+        }}
+      />
+    </HeemIconProvider>,
+  );
+  const user = userEvent.setup();
+  const press = async (name: RegExp) =>
+    user.click(await screen.findByRole("button", { name }));
+  await press(/^Remove gallery/);
+  await user.type(screen.getByLabelText(/to confirm/), "Remove");
+  await press(/^Remove gallery/);
+  await press(/^Calm colours/);
+  await user.click(
+    screen.getByRole("switch", { name: "Members may add pictures" }),
+  );
+
+  const left = leaving?.saveToLeave();
+  await act(async () => {});
+  expect(saveWallpapers).not.toHaveBeenCalled();
+  finish();
+  await act(async () => expect(await left).toBe(true));
+  const [stored] = saveWallpapers.mock.calls[0] ?? [];
+  expect(stored?.galleries.map((one) => one.name)).toEqual(["Calm colours"]);
 });
 
 it("no picture is removed while a save runs", async () => {
