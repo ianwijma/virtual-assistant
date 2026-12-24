@@ -2200,7 +2200,7 @@ Owns: `apps/server/tests/joined_release`.
 
 Needs: M2 The joined voice path, M2 The joined screens, Media sources, Clipboard, New-email notifications, Wallpapers, Glance bars, Device control, Household tablet, Linux glue, Cards an assistant composes, Claude Code and Codex, Cloud speech, Tailscale, Updates and backups, Models and notices, Admin pages: features of milestone 3, Voice enrolment: what is recorded, Voice enrolment screens, Launcher: applications, Report a bug from the apps, Reset and sign out on the clients, Push-to-talk message, Accents of the household and a device, Quiet states in the apps, Sounds and vibration.
 
-Done when: With a test server started on an empty database: text copied on the desktop is found in the launcher and sent to a second device; an email to the test mail server arrives as a notification; a wallpaper assigned to the desktop shows; the idle tablet shows the next alarm on its glance bars; "open the settings" said to the desktop opens its settings; a card an assistant composes draws in Chat and sends what a person enters back; and no fake, mock or fixture is constructed by a shipped program outside tests, stories and the demo, checked against every row of [the fake inventory](#the-fake-inventory).
+Done when: With a test server started on an empty database: text copied on the desktop is found in the launcher and sent to a second device; an email to the test mail server arrives as a notification; a wallpaper assigned to the household tablet shows; the idle tablet shows the next alarm on its glance bars; "open the settings" said to the desktop opens its settings; a card an assistant composes draws in Chat and sends what a person enters back; and no fake, mock or fixture is constructed by a shipped program outside tests, stories and the demo, checked against every row of [the fake inventory](#the-fake-inventory).
 
 Design: [implementation-plan](implementation-plan.md), [first release](design/technical/README.md#first-release).
 
@@ -2222,7 +2222,7 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | No microphone or speaker in the desktop app (`device-sound` of `crates/voice` unused) | `apps/client/src-tauri` | Desktop voice |
 | No stored listening setting, push-to-talk key or lock check in the desktop app (decision 1469) | `apps/client/src-tauri` | Desktop listening setting |
 | No microphone or speaker on the phone and the tablet | `apps/client/src-tauri/gen/android` | Android voice service (done) |
-| A notification that arrives spoken is shown on the phone and not spoken (decision 1519) | `apps/client/src-tauri/gen/android` (`VoiceNotifications`), `apps/server/src/notifications` | Notifications wired in the server |
+| A notification that arrives spoken is shown on the phone and not spoken (decision 1519) | `apps/client/src-tauri/gen/android` (`VoiceNotifications`), `apps/server/src/notifications` | Still open: GitHub issue 513, in a thread of its own before Signed packages (decision 2154) |
 | Household devices waiting for approval held only in memory | `apps/server/src/bootstrap/state.rs` (`WaitingDevices`) | Sign-in codes kept |
 | Sign-in codes held only in memory | `apps/server/src/pairing/codes.rs` | Sign-in codes kept |
 | Fake core and reference conversation behind `HEEM_CLIENT_FAKE` and `HEEM_CLIENT_WALK` | `apps/client/src-tauri/src/fake_core.rs`, `main.rs`; `crates/core/src/fakes/reference.rs` | Shared screens in the desktop app (done: compiled only in debug builds, `cargo check --release` in CI) |
@@ -2231,7 +2231,7 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Fixed server list in place of mDNS | `apps/client/src/setup/serverSearch.ts` | Desktop set-up on the real server (done: mDNS in the app; the fixed list stays in development builds only) |
 | Local room list | `apps/client/src/setup/rooms.ts` | Desktop set-up on the real server, with Rooms list message (done: the server's `rooms.list`; the fixed list stays in the development fake cores only) |
 | Drawn photo stand-in for every person | `packages/ui/src/core/avatar/Avatar.tsx` | Admin backend (photos) and Shared screens in the desktop app |
-| Glass trial app with generated rows | `apps/glass-trial` | Not part of the release; issue 30 tracks its removal |
+| Glass trial app with generated rows | `apps/glass-trial` | Not part of the release: its release job is gone (decision 2155); issue 30 tracks the rest |
 
 ## Stage 6: Release
 

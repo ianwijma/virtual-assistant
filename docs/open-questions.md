@@ -231,28 +231,6 @@ the owner.
     page, unsaved, also a picture added or removed in that gallery.
     (from the Admin pages: features of milestone 3 run) [wallpapers]
 
-### The joined release path
-
-21. "Done when" of M3 The joined release path asks for "a wallpaper
-    assigned to the desktop shows". Only household devices show a
-    wallpaper (decision 315) and a desktop is not one (decision 2076).
-    What must M3 show instead?
-    Suggested answer: a wallpaper assigned to the household tablet shows
-    on it.
-    (from the M3 The joined release path run) [plan]
-22. Does M3 build the spoken notification (decision 1519, issue 513)? It
-    is the one row of the fake inventory that is still open: the phone
-    shows such a notification and nothing speaks it.
-    Suggested answer: no. It stays issue 513 with a thread of its own,
-    before Signed packages, and M3 leaves the row open.
-    (from the M3 The joined release path run) [plan]
-23. Does M3 take the glass trial out of the release workflow? The fake
-    inventory says it is not part of the release, but every release
-    candidate still carries it until issue 30 is done.
-    Suggested answer: yes, only its job in the release workflow. Removing
-    the trial itself stays issue 30.
-    (from the M3 The joined release path run) [plan]
-
 ## 1. Now
 
 ## 2. Next
