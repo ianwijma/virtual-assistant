@@ -443,7 +443,12 @@ export function App(props: { walk?: boolean }) {
               connected: signedIn,
               onOpenSystemSettings: phone ? openAppSettings : undefined,
             }}
-            dangerous={dangerous}
+            dangerous={{
+              ...dangerous,
+              // A household device has no person to sign out.
+              actions:
+                personId === undefined ? ["reset"] : ["reset", "sign_out"],
+            }}
             hideDesktopOnly={phone}
             showOpeningScreen={phone}
             showVibration={phone && deviceForm() === "phone"}

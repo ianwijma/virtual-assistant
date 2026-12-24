@@ -18,6 +18,13 @@ case "$*" in
   *stall-input*)
     exec sleep 60
     ;;
+  # What Claude Code 2.1.348 writes at its start when it is asked to resume a
+  # session it does not know. It then waits until its input closes.
+  *'--resume unknown-session'*)
+    echo 'No conversation found with session ID: unknown-session' >&2
+    echo '{"type":"result","subtype":"error_during_execution","duration_ms":0,"duration_api_ms":0,"is_error":true,"num_turns":0,"stop_reason":null,"session_id":"unknown-session","total_cost_usd":0,"usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0},"modelUsage":{},"permission_denials":[],"errors":["No conversation found with session ID: unknown-session"],"startup_failure_reason":"resume_target_not_found","result_index":0}'
+    exec cat > /dev/null
+    ;;
 esac
 
 while IFS= read -r line; do

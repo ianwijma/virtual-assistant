@@ -13,7 +13,7 @@ use std::io::Write as _;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -24,7 +24,7 @@ use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
 
-use super::wire::{Input, control_answer_of_line, events_of_line};
+use super::wire::{Input, control_answer_of_line, events_of_line, refuses_resume};
 
 /// The name of our tool server in the tool's own list of servers.
 const TOOL_SERVER_NAME: &str = "heem";
@@ -158,6 +158,10 @@ pub(super) struct Process {
     /// How many turns the conversation has, the earlier processes' included.
     turn_count: Arc<AtomicU32>,
     reaped: watch::Receiver<bool>,
+    /// Started to resume a session.
+    resumes: bool,
+    /// The tool refused to resume the session: it does not know it.
+    refused_resume: Arc<AtomicBool>,
 }
 
 /// The turn that is running, and where its events go.
@@ -312,6 +316,8 @@ impl Process {
         let session_id = Arc::new(Mutex::new(launch.resume_session.clone()));
         let (reaped_sender, reaped) = watch::channel(false);
         let running_turn = Arc::new(AtomicU64::new(0));
+        let resumes = launch.resume_session.is_some();
+        let refused_resume = Arc::new(AtomicBool::new(false));
         let turn_count = Arc::new(AtomicU32::new(launch.first_turn_index));
         tokio::spawn(own_child(Owned {
             child,
@@ -320,6 +326,7 @@ impl Process {
             requests: request_receiver,
             session_id: session_id.clone(),
             running_turn: running_turn.clone(),
+            refused_resume: refused_resume.clone(),
             first_turn_index: launch.first_turn_index,
             turn_count: turn_count.clone(),
             idle_timeout: launch.idle_timeout,
@@ -335,7 +342,19 @@ impl Process {
             running_turn,
             turn_count,
             reaped,
+            resumes,
+            refused_resume,
         }))
+    }
+
+    /// Whether the process was started to resume a session.
+    pub fn resumes(&self) -> bool {
+        self.resumes
+    }
+
+    /// Whether the tool refused to resume the session, as it does not know it.
+    pub fn refused_resume(&self) -> bool {
+        self.refused_resume.load(Ordering::SeqCst)
     }
 
     /// How many turns the conversation has, the earlier processes' included.
@@ -432,6 +451,7 @@ struct Owned {
     requests: mpsc::UnboundedReceiver<Request>,
     session_id: Arc<Mutex<Option<String>>>,
     running_turn: Arc<AtomicU64>,
+    refused_resume: Arc<AtomicBool>,
     first_turn_index: u32,
     turn_count: Arc<AtomicU32>,
     idle_timeout: Duration,
@@ -459,6 +479,7 @@ async fn own_child(owned: Owned) {
         mut requests,
         session_id,
         running_turn,
+        refused_resume,
         first_turn_index,
         turn_count,
         idle_timeout,
@@ -468,6 +489,12 @@ async fn own_child(owned: Owned) {
         slot,
         mcp_file,
     } = owned;
+    // Each line the tool writes: a refusal to resume is noted.
+    let note_refusal = |line: &str| {
+        if refuses_resume(line) {
+            refused_resume.store(true, Ordering::SeqCst);
+        }
+    };
     let mut output = BufReader::new(stdout).lines();
     let mut turn: Option<RunningTurn> = None;
     let mut last_activity = Instant::now();
@@ -501,6 +528,7 @@ async fn own_child(owned: Owned) {
             line = output.next_line() => match line {
                 Ok(Some(line)) => {
                     last_activity = Instant::now();
+                    note_refusal(&line);
                     answer_rewind(&line, &mut rewind, &mut turn_messages, &turn_count, first_turn_index);
                     let held = hand_on(&line, &mut turn, &session_id, &running_turn, rewind.is_some());
                     if let Some(waiting) = rewind.as_mut()
@@ -621,6 +649,7 @@ async fn own_child(owned: Owned) {
             // of the turn.
             let _ = tokio::time::timeout(DRAIN_LIMIT, async {
                 while let Ok(Some(line)) = output.next_line().await {
+                    note_refusal(&line);
                     answer_rewind(
                         &line,
                         &mut rewind,

@@ -29,7 +29,7 @@ export const signOutSummaryOnTablet = "Removes this tablet from the household.";
 
 export const failureWords = {
   home_unreachable: "Home cannot be reached. Nothing was cleared.",
-  server_refused: "The server did not remove this device. Nothing was cleared.",
+  confirmation_needed: "An admin has to confirm again. Nothing was cleared.",
   could_not_begin: "This app could not be cleared. Try again.",
   could_not_restart: "The app could not restart. Close it and open it again.",
 };

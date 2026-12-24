@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use super::CardService;
 
-pub(super) const SHOW_TOOL: &str = "screen.show";
+pub(crate) const SHOW_TOOL: &str = "screen.show";
 
 /// The catalogue version a device needs to draw composed cards.
 const CARD_CATALOGUE_VERSION: u32 = 2;
