@@ -16,9 +16,19 @@ export type ResetFailure =
   | "could_not_begin"
   | "could_not_restart";
 
+/** What `begin` may reject with, to say why. */
+export type BeginRefusal = {
+  kind: "confirmation_needed" | "other";
+  message: string;
+};
+
 export type ResetDependencies = {
   bridge: Pick<Bridge, "on" | "request">;
-  /** Note what the next start clears. Rejects when it may not or cannot. */
+  /**
+   * Note what the next start clears. Rejects when it may not or cannot, with a
+   * `BeginRefusal` where the reason is known. On a household tablet without a
+   * session it first waits for one, so a reset can take 10 seconds.
+   */
   begin: (kind: ResetKind) => Promise<void>;
   restart: () => Promise<void>;
   /** The time limits, in milliseconds. */
@@ -158,10 +168,20 @@ export function createResetRunner({
   const answerOf = (request: OpenRemoval) =>
     within(request.answer, removalWait, "no_answer" as const);
 
-  const noteToClear = async (kind: ResetKind) => {
-    const noted = await accepted(() => begin(kind));
-    if (noted) late = undefined;
-    return noted;
+  /** Gives nothing when noted, or else why not. */
+  const noteToClear = async (
+    kind: ResetKind,
+  ): Promise<"confirmation_needed" | "could_not_begin" | undefined> => {
+    try {
+      await begin(kind);
+    } catch (refusal) {
+      return (refusal as Partial<BeginRefusal> | undefined)?.kind ===
+        "confirmation_needed"
+        ? "confirmation_needed"
+        : "could_not_begin";
+    }
+    late = undefined;
+    return undefined;
   };
 
   const restartNow = async (): Promise<ResetFailure | undefined> =>
@@ -215,18 +235,18 @@ export function createResetRunner({
   ): Promise<ResetFailure | undefined> => {
     if (ended === "lost") return "home_unreachable";
     if (ended === "confirmation_needed") return "confirmation_needed";
-    return (await noteToClear("reset"))
-      ? forgetAndRestart()
-      : "could_not_begin";
+    return (await noteToClear("reset")) ?? forgetAndRestart();
   };
 
   const signOutAfter = async (
     ended: Removal,
   ): Promise<ResetFailure | undefined> => {
     // Always asked: the app's own side saw the server's answer and decides.
-    if (await noteToClear("sign_out")) return forgetAndRestart();
+    const refused = await noteToClear("sign_out");
+    if (!refused) return forgetAndRestart();
     if (ended === "confirmation_needed") return "confirmation_needed";
-    return ended === "lost" ? "home_unreachable" : "could_not_begin";
+    if (refused === "confirmation_needed") return refused;
+    return ended === "lost" ? "home_unreachable" : refused;
   };
 
   const followUp = (request: OpenRemoval, kind: ResetKind) => {
@@ -255,7 +275,8 @@ export function createResetRunner({
       }
       return resetAfter(ended);
     }
-    if (!(await noteToClear("reset"))) return "could_not_begin";
+    const refused = await noteToClear("reset");
+    if (refused) return refused;
     const request = removal(device);
     if (request) await answerOf(request);
     return forgetAndRestart();
@@ -269,9 +290,9 @@ export function createResetRunner({
     if (!request) {
       // Accepted only when the app's side saw the server's answer before, on
       // a try that failed after it.
-      return (await noteToClear("sign_out"))
-        ? forgetAndRestart()
-        : "home_unreachable";
+      const refused = await noteToClear("sign_out");
+      if (!refused) return forgetAndRestart();
+      return refused === "confirmation_needed" ? refused : "home_unreachable";
     }
     const ended = await answerOf(request);
     if (ended === "no_answer") {

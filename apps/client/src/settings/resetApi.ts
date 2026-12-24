@@ -3,7 +3,10 @@
 import type { ResetKind } from "@heem/screens";
 
 export interface ResetApi {
-  /** Note what the next start clears. Rejects when it may not or cannot. */
+  /**
+   * Note what the next start clears. Rejects when it may not or cannot; the
+   * app's command rejects with a `BeginRefusal` of `@heem/screens`.
+   */
   begin(kind: ResetKind): Promise<void>;
   restart(): Promise<void>;
 }

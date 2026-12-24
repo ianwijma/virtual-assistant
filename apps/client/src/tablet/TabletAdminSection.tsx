@@ -12,8 +12,11 @@ import { AdminCodeSheet } from "./AdminCodeSheet";
 import { adminWords } from "./adminWords";
 import { useAdminCodeCheck } from "./useAdminCodeCheck";
 
-/** How long without a session before home counts as out of reach. */
-const OUT_OF_REACH_AFTER_MS = 3_000;
+/**
+ * How long without a session before home counts as out of reach. The same limit
+ * as a reset waits in the app's side.
+ */
+const OUT_OF_REACH_AFTER_MS = 10_000;
 
 /** What the tablet's "Reset this app" and "Sign out" need. */
 export type TabletReset = Pick<
@@ -24,8 +27,9 @@ export type TabletReset = Pick<
 /**
  * The end of the tablet's settings. Within reach of home it is the row "For an
  * admin", and after an admin's code the dangerous actions, until that
- * confirmation ends. Out of reach, anyone may reset the tablet; "Sign out" shows
- * greyed. When the server wants an admin to confirm again, the sheet opens.
+ * confirmation ends. Out of reach, after 10 seconds without a session, anyone may
+ * reset the tablet; "Sign out" shows greyed. When the server wants an admin to
+ * confirm again, the sheet opens.
  */
 export function TabletAdminSection({
   bridge,

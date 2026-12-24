@@ -4,7 +4,11 @@ import type { Bridge, Envelope } from "@heem/bridge";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { DangerSettings } from "./DangerSettings";
-import { createResetRunner, type ResetKind } from "./resetRunner";
+import {
+  type BeginRefusal,
+  createResetRunner,
+  type ResetKind,
+} from "./resetRunner";
 import { failureWords } from "./words";
 
 type Server = "done" | "errors" | "needs_admin" | "silent" | "drops";
@@ -15,9 +19,11 @@ afterEach(cleanup);
 function setUp({
   server = "done",
   rustAccepts = true,
+  refusal,
 }: {
   server?: Server;
   rustAccepts?: boolean;
+  refusal?: BeginRefusal;
 } = {}) {
   const calls: string[] = [];
   const listeners = new Set<() => void>();
@@ -49,6 +55,7 @@ function setUp({
     bridge,
     begin: async () => {
       calls.push("begin");
+      if (refusal) throw refusal;
       if (!rustAccepts) throw new Error("refused");
     },
     restart: async () => {
@@ -106,6 +113,14 @@ test("both stop when an admin has to confirm", async () => {
     "confirmation_needed",
   );
   expect(reset.calls).toEqual(["devices.revoke"]);
+  // Home came back while the app's side waited.
+  const reconnected = setUp({
+    refusal: { kind: "confirmation_needed", message: "" },
+  });
+  expect(await reconnected.run("reset", { signedIn: false })).toBe(
+    "confirmation_needed",
+  );
+  expect(reconnected.calls).toEqual(["begin"]);
 });
 
 test("pressing again sends nothing new, and a late yes finishes a sign out", async () => {

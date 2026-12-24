@@ -229,6 +229,9 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     // Pairing states the same capabilities as connecting.
     app.manage(stated_capabilities::StatedCapabilities::of(&core));
     let timers_notice = copy.timers_notice();
+    // A reset waits on a household tablet, which the kept sign-in tells.
+    let kept = store.clone();
+    removal.read_kept_sign_in_with(move || signed_in_without_person(&kept));
     // A desktop rings its own timers from its copy, also without the server.
     // A phone does not ring: the server rings its timers. It still keeps the
     // copy up to date, which the Timers area reads.
@@ -471,6 +474,12 @@ fn android_voice_taps() -> VoiceTaps {
     }
 }
 
+/// Whether the sign-in kept on this device names no person.
+fn signed_in_without_person(store: &DeviceStore) -> bool {
+    store.signed_in_generation().ok().flatten().is_some()
+        && store.signed_in_person().ok().flatten().is_none()
+}
+
 /// A signed-in Android device with no person is a household device: the tablet
 /// on the wall. It shows the idle screen, and the server sends glance bars only
 /// to a device that announces one. A personal device must not announce it, as
@@ -480,9 +489,7 @@ fn with_idle_screen_if_household(
     mut capabilities: Capabilities,
     store: &DeviceStore,
 ) -> Capabilities {
-    if store.signed_in_generation().ok().flatten().is_some()
-        && store.signed_in_person().ok().flatten().is_none()
-    {
+    if signed_in_without_person(store) {
         capabilities.always_on = true;
         capabilities.idle_screen = true;
     }

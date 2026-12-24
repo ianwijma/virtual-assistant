@@ -4,6 +4,7 @@ export {
   dangerSearchTexts,
 } from "./DangerSettings";
 export {
+  type BeginRefusal,
   createResetRunner,
   type ResetDependencies,
   type ResetFailure,

@@ -8,7 +8,9 @@
 //! A reset needs no answer, so it works without the server; a crash after its
 //! marker is written finishes it. It is refused when the server said that an
 //! admin has to confirm: a household tablet then clears nothing. A household
-//! tablet that is signed in also waits for the server's answer. A sign-out
+//! tablet that is signed in also waits for the server's answer. One without a
+//! session first waits up to 10 seconds to sign in, and only then is home out of
+//! reach. A sign-out
 //! needs an answer: the removal is done, or the server refused it, and then the
 //! server keeps the device until an admin removes it. A crash before the marker
 //! is written leaves the data here, and a reset still works from there. When a
@@ -20,12 +22,13 @@ mod wipe;
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use heem_bridge::relay::OwnRemoval;
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
+use tokio::sync::watch;
 
 use crate::stored_server;
 
@@ -41,6 +44,9 @@ const STILL_RUNNING_PAGE: &str = "start-failed.html?reason=still_running";
 const SIGN_OUT_PAGE: &str = "start-failed.html?reason=sign_out";
 /// How long a start waits for another process to let the data folder go.
 const LOCK_WAIT: Duration = Duration::from_secs(5);
+/// How long a household tablet without a session waits to sign in before home
+/// counts as out of reach. The page's settings use the same limit.
+const SIGN_IN_WAIT: Duration = Duration::from_secs(10);
 
 /// In the app's state when this process showed that page and started nothing.
 struct StartFailed {
@@ -125,6 +131,8 @@ pub struct ServerRemoval {
     /// Whether this is the Android app. A phone can never be a household
     /// device, so a sign-in without a person there is a household tablet.
     android: bool,
+    /// Reads whether the sign-in kept on this device names no person.
+    kept_without_person: Arc<OnceLock<Box<dyn Fn() -> bool + Send + Sync>>>,
 }
 
 #[derive(Default)]
@@ -132,6 +140,8 @@ struct Removal {
     answer: OwnRemoval,
     /// The open connection has signed in a household tablet.
     household_tablet_signed_in: bool,
+    /// How often a household tablet has signed in; wakes a reset that waits.
+    household_sign_ins: watch::Sender<u64>,
 }
 
 impl ServerRemoval {
@@ -148,7 +158,45 @@ impl ServerRemoval {
 
     /// The server signed this device in, with a person or without one.
     pub fn signed_in(&self, person: bool) {
-        self.lock().household_tablet_signed_in = self.android && !person;
+        let household_tablet = self.android && !person;
+        let mut removal = self.lock();
+        removal.household_tablet_signed_in = household_tablet;
+        if household_tablet {
+            removal.household_sign_ins.send_modify(|count| *count += 1);
+        }
+    }
+
+    /// Where the kept sign-in is read from, which tells a household tablet also
+    /// before its first sign-in of this run.
+    pub fn read_kept_sign_in_with(
+        &self,
+        without_person: impl Fn() -> bool + Send + Sync + 'static,
+    ) {
+        let _ = self.kept_without_person.set(Box::new(without_person));
+    }
+
+    /// Before a reset on a household tablet without a session: wait for it to
+    /// sign in, at most `limit`. Gives the count of sign-ins before the wait, or
+    /// nothing when there was nothing to wait for.
+    async fn wait_for_sign_in(&self, kind: ResetKind, limit: Duration) -> Option<u64> {
+        let household_tablet =
+            self.android && self.kept_without_person.get().is_some_and(|read| read());
+        if kind != ResetKind::Reset || !household_tablet {
+            return None;
+        }
+        let (mut sign_ins, before) = {
+            let removal = self.lock();
+            // An answer of the server stands without a new session.
+            if removal.household_tablet_signed_in || removal.answer != OwnRemoval::Unanswered {
+                return None;
+            }
+            let sign_ins = removal.household_sign_ins.subscribe();
+            let before = *sign_ins.borrow();
+            (sign_ins, before)
+        };
+        // Whether it signed in is decided under the lock, by the count.
+        let _ = tokio::time::timeout(limit, sign_ins.changed()).await;
+        Some(before)
     }
 
     /// A needed confirmation holds for its connection only: it never allows
@@ -224,41 +272,86 @@ fn write_marker(data_dir: &Path, kind: ResetKind) -> io::Result<()> {
     Ok(())
 }
 
+/// Why `reset_begin` did not note anything, as the page tells them apart.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RefusalKind {
+    /// An admin has to confirm first.
+    ConfirmationNeeded,
+    Other,
+}
+
+/// What `reset_begin` rejects with.
+#[derive(Debug, Serialize)]
+pub struct BeginRefusal {
+    kind: RefusalKind,
+    message: String,
+}
+
+impl BeginRefusal {
+    fn confirmation_needed(message: &str) -> Self {
+        Self {
+            kind: RefusalKind::ConfirmationNeeded,
+            message: message.to_owned(),
+        }
+    }
+
+    fn other(message: impl ToString) -> Self {
+        Self {
+            kind: RefusalKind::Other,
+            message: message.to_string(),
+        }
+    }
+}
+
+const RESET_NEEDS_ADMIN: &str = "An admin has to confirm before this device can be reset.";
+
 /// Keep what is to be cleared, unless that may not be asked now. Only the
 /// process that holds the data folder may: the lock is asked for as proof.
+/// `waited_since` is what `wait_for_sign_in` gave.
 fn begin(
     _held: &DataFolderLock,
     data_dir: &Path,
     removal: &ServerRemoval,
     kind: ResetKind,
-) -> Result<(), String> {
+    waited_since: Option<u64>,
+) -> Result<(), BeginRefusal> {
     let mut removal = removal.lock();
-    match read_marker(data_dir).map_err(|error| error.to_string())? {
+    match read_marker(data_dir).map_err(BeginRefusal::other)? {
         // Asked again, such as after a restart that failed.
         Marker::Pending(pending) if pending == kind => return Ok(()),
-        Marker::Pending(_) => return Err("Another reset is waiting for a restart.".to_owned()),
+        Marker::Pending(_) => {
+            return Err(BeginRefusal::other(
+                "Another reset is waiting for a restart.",
+            ));
+        }
         Marker::Missing | Marker::Damaged(_) => {}
     }
+    // It signed in while the reset waited: home is in reach.
+    if waited_since.is_some_and(|before| *removal.household_sign_ins.borrow() != before) {
+        return Err(BeginRefusal::confirmation_needed(RESET_NEEDS_ADMIN));
+    }
+    let unanswered = "The server has not answered the removal of this device.";
     let refusal = match (kind, removal.answer) {
         // With home in reach, a household tablet's reset waits for its answer.
         (ResetKind::Reset, OwnRemoval::Unanswered) if removal.household_tablet_signed_in => {
-            Some("The server has not answered the removal of this device.")
+            Some(BeginRefusal::other(unanswered))
         }
-        (ResetKind::SignOut, OwnRemoval::Unanswered) => {
-            Some("The server has not answered the removal of this device.")
-        }
+        (ResetKind::SignOut, OwnRemoval::Unanswered) => Some(BeginRefusal::other(unanswered)),
         (ResetKind::SignOut, OwnRemoval::ConfirmationNeeded) => {
-            Some("An admin has to confirm before this device can be signed out.")
+            Some(BeginRefusal::confirmation_needed(
+                "An admin has to confirm before this device can be signed out.",
+            ))
         }
         (ResetKind::Reset, OwnRemoval::ConfirmationNeeded) => {
-            Some("An admin has to confirm before this device can be reset.")
+            Some(BeginRefusal::confirmation_needed(RESET_NEEDS_ADMIN))
         }
         _ => None,
     };
     if let Some(refusal) = refusal {
-        return Err(refusal.to_owned());
+        return Err(refusal);
     }
-    write_marker(data_dir, kind).map_err(|error| error.to_string())?;
+    write_marker(data_dir, kind).map_err(BeginRefusal::other)?;
     // The marker has used the answer up.
     removal.answer = OwnRemoval::Unanswered;
     Ok(())
@@ -295,16 +388,18 @@ fn data_dir_for(window: &tauri::WebviewWindow) -> Result<PathBuf, String> {
 
 /// Keep that the device is to be cleared at the next start.
 #[tauri::command]
-pub fn reset_begin(
+pub async fn reset_begin(
     window: tauri::WebviewWindow,
     removal: tauri::State<'_, ServerRemoval>,
     kind: ResetKind,
-) -> Result<(), String> {
-    let data_dir = data_dir_for(&window)?;
-    match window.try_state::<DataFolderLock>() {
-        Some(held) => begin(&held, &data_dir, &removal, kind),
-        None => simulated(&window, kind),
+) -> Result<(), BeginRefusal> {
+    let data_dir = data_dir_for(&window).map_err(BeginRefusal::other)?;
+    if window.try_state::<DataFolderLock>().is_none() {
+        return simulated(&window, kind).map_err(BeginRefusal::other);
     }
+    let waited_since = removal.wait_for_sign_in(kind, SIGN_IN_WAIT).await;
+    let held = window.state::<DataFolderLock>();
+    begin(&held, &data_dir, &removal, kind, waited_since)
 }
 
 /// The fake core takes no lock, and the data folder may be a developer's own:
@@ -390,7 +485,7 @@ mod tests {
         let dir = dir.path();
         let removal = ServerRemoval::default();
         let held = lock::lock_data_folder(dir, Duration::ZERO).unwrap();
-        let ask = |kind| begin(&held, dir, &removal, kind);
+        let ask = |kind| begin(&held, dir, &removal, kind, None);
 
         // An answer is used up once its marker is written.
         removal.set(Removed);
@@ -461,7 +556,7 @@ mod tests {
                 removal.connection_ended();
             }
             removal.set(answer);
-            let began = begin(&held, dir, &removal, ResetKind::Reset);
+            let began = begin(&held, dir, &removal, ResetKind::Reset, None);
             assert_eq!(began.is_ok(), allowed, "{household} {signed_in} {answer:?}");
             let _ = std::fs::remove_file(marker_path(dir));
         }
@@ -469,6 +564,36 @@ mod tests {
         // A desktop without a person keeps writing the marker first.
         let desktop = ServerRemoval::new(false);
         desktop.signed_in(false);
-        begin(&held, dir, &desktop, ResetKind::Reset).unwrap();
+        begin(&held, dir, &desktop, ResetKind::Reset, None).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_household_tablet_without_a_session_waits_to_sign_in_before_a_reset() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let held = lock::lock_data_folder(dir, Duration::ZERO).unwrap();
+        let tablet = ServerRemoval::new(true);
+        tablet.read_kept_sign_in_with(|| true);
+
+        // It signs in during the wait, which ends it: nothing is written.
+        let (waited_since, ()) = tokio::join!(
+            tablet.wait_for_sign_in(ResetKind::Reset, Duration::from_secs(60)),
+            async { tablet.signed_in(false) },
+        );
+        let refusal = begin(&held, dir, &tablet, ResetKind::Reset, waited_since).unwrap_err();
+        assert_eq!(refusal.kind, RefusalKind::ConfirmationNeeded);
+        assert!(matches!(read_marker(dir), Ok(Marker::Missing)));
+
+        // No sign-in within the limit: home is out of reach.
+        tablet.connection_ended();
+        let limit = Duration::from_millis(10);
+        let waited_since = tablet.wait_for_sign_in(ResetKind::Reset, limit).await;
+        assert!(waited_since.is_some());
+        begin(&held, dir, &tablet, ResetKind::Reset, waited_since).unwrap();
+
+        let desktop = ServerRemoval::new(false);
+        desktop.read_kept_sign_in_with(|| true);
+        let waited_since = desktop.wait_for_sign_in(ResetKind::Reset, limit).await;
+        assert_eq!(waited_since, None);
     }
 }

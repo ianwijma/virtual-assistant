@@ -128,13 +128,13 @@ test("without a code there is only the row, and the actions end with the confirm
   expect(action(/Reset this app/)).toBeNull();
 });
 
-test("out of reach for 3 seconds shows both actions, sign out closed", async () => {
+test("out of reach for 10 seconds shows both actions, sign out closed", async () => {
   vi.useFakeTimers();
   const { bridge } = fakeBridge();
   render(settings(bridge, false));
   // The settings are read first; the wait starts when they show.
   await act(() => vi.advanceTimersByTimeAsync(0));
-  await act(() => vi.advanceTimersByTimeAsync(2_900));
+  await act(() => vi.advanceTimersByTimeAsync(9_900));
   expect(row()).not.toBeNull();
   expect(action(/Reset this app/)).toBeNull();
   await act(() => vi.advanceTimersByTimeAsync(200));
