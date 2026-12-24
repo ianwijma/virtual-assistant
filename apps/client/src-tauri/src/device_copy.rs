@@ -2757,7 +2757,7 @@ mod tests {
             .ui
             .ask("device_copy.layout_read", json!({ "screen": "timers" }))
             .await;
-        assert_eq!(layout.layout_version, 2);
+        assert_eq!(layout.layout_version, 3);
 
         // The server stops: both reads still answer from the device.
         server.shutdown().await;
@@ -2767,7 +2767,7 @@ mod tests {
             .ui
             .ask("device_copy.layout_read", json!({ "screen": "timers" }))
             .await;
-        assert_eq!(layout.layout_version, 2);
+        assert_eq!(layout.layout_version, 3);
 
         // The server comes back on the same data with a newer layout. The
         // device reconnects, tells what it holds and keeps the newer one.
@@ -2788,7 +2788,7 @@ mod tests {
             min_a2ui_catalog: file["min_a2ui_catalog"].as_u64().unwrap() as u32,
             a2ui_layout: file["a2ui_layout"].clone(),
         };
-        assert_eq!(fixture.layout_version, 3);
+        assert_eq!(fixture.layout_version, 4);
         let layout_two = fixture.a2ui_layout.clone();
         let published = server.state.layouts.publish(fixture).unwrap();
         assert!(published);
@@ -2807,11 +2807,11 @@ mod tests {
             .ui
             .ask("device_copy.layout_read", json!({ "screen": "timers" }))
             .await;
-        assert_eq!(layout.layout_version, 3);
+        assert_eq!(layout.layout_version, 4);
         assert_eq!(layout.a2ui_layout, layout_two);
 
         // The client restarts on the same device store file, with the server
-        // down: the kept layout is still version 3, and it is what is held.
+        // down: the kept layout is still version 4, and it is what is held.
         server.shutdown().await;
         let Device {
             ui,
@@ -2827,11 +2827,11 @@ mod tests {
         let layout: DeviceLayout = ui
             .ask("device_copy.layout_read", json!({ "screen": "timers" }))
             .await;
-        assert_eq!(layout.layout_version, 3);
+        assert_eq!(layout.layout_version, 4);
         assert_eq!(layout.a2ui_layout, layout_two);
         let held = copy.layouts.held_message();
         let timers_held = held.layouts.iter().find(|held| held.screen == "timers");
-        assert_eq!(timers_held.map(|held| held.layout_version), Some(3));
+        assert_eq!(timers_held.map(|held| held.layout_version), Some(4));
     }
 
     /// A server with the mail account set up and one signed-in device of this form.

@@ -8,6 +8,7 @@ import { List, Row } from "../../../core/row/Row";
 import { Highlight } from "../../../core/search/Search";
 import { cx } from "../../../core/shared/hooks";
 import { Surface } from "../../../core/surface/Surface";
+import { WaitingToSendMark } from "../../conversation/quiet-states/QuietStates";
 
 /** A pointer or key state, drawn as a still for the stories. */
 export type ListColumnState = "hover" | "pressed" | "focus";
@@ -18,6 +19,8 @@ export type ListColumnItem = {
   title: string;
   /** The second line. A status word leads it: "Online · Household tablet". */
   description?: string;
+  /** A change waits to be sent: the mark takes the second line. */
+  waiting?: boolean;
   /** The leading part: an `IconBox` or an `Avatar`, or nothing. */
   lead?: ReactNode;
   /** The end: a status `Dot`, a `Chip` or a `Count`. */
@@ -152,7 +155,7 @@ function ListColumnRow({
       data-state={entry.state}
       leading={entry.lead}
       title={entry.title}
-      description={entry.description}
+      description={entry.waiting ? <WaitingToSendMark /> : entry.description}
       end={end}
       // The focus ring is drawn on the row's button: it takes the row's corner.
       className={cx(

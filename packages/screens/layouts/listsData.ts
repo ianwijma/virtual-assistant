@@ -12,7 +12,14 @@ export type ListRowData = {
   text: string;
   changed: string;
   is_private: boolean;
+  /** The list or one of its items waits to be sent. */
+  waiting: boolean;
 };
+
+/** Whether a marked change is about a record whose key passes the test. */
+export type IsWaiting = (
+  recordKeyTest: (recordKey: string) => boolean,
+) => boolean;
 
 /** One person of the household, drawn as an avatar (`/people`). */
 export type PersonData = {
@@ -60,9 +67,13 @@ export function peopleById(
   return byId;
 }
 
-function rowOf(list: HouseholdList): ListRowData {
+function rowOf(list: HouseholdList, isWaiting: IsWaiting): ListRowData {
+  const key = `list:${list.list_id}`;
   const base = {
     list_id: list.list_id,
+    waiting: isWaiting(
+      (recordKey) => recordKey === key || recordKey.startsWith(`${key}/`),
+    ),
     kind: list.list_kind === "note" ? "note" : "checklist",
     title: list.list_name,
     is_private: list.owner !== undefined,
@@ -89,12 +100,14 @@ function rowOf(list: HouseholdList): ListRowData {
 export function listsDataModel(
   lists: readonly HouseholdList[],
   people: readonly PersonData[] = [],
+  isWaiting: IsWaiting = () => false,
 ): ListsData {
+  const row = (list: HouseholdList) => rowOf(list, isWaiting);
   return {
     people: [...people],
     lists: {
-      household: lists.filter((list) => list.owner === undefined).map(rowOf),
-      private: lists.filter((list) => list.owner !== undefined).map(rowOf),
+      household: lists.filter((list) => list.owner === undefined).map(row),
+      private: lists.filter((list) => list.owner !== undefined).map(row),
     },
     empty_line: lists.length === 0 ? [{ text: "No lists yet." }] : [],
   };
