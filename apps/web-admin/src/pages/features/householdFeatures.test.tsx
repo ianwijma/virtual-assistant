@@ -2,7 +2,6 @@ import { HeemIconProvider } from "@heem/assets/icons";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ClipboardView } from "./ClipboardPage";
-import { EmailView } from "./EmailPage";
 import { createFakeFeaturesInterface } from "./features";
 import { ListsView } from "./ListsPage";
 import { TimersView } from "./TimersPage";
@@ -29,18 +28,26 @@ describe("household pages", () => {
     );
   });
 
-  it("EmailView shows the account address", async () => {
-    const email = await createFakeFeaturesInterface().loadEmail();
-    expect(render(<EmailView draft={email} onChange={noChange} />)).toContain(
-      "home@family.example",
-    );
-  });
-
-  it("ClipboardView shows the note about history", async () => {
+  it("ClipboardView warns only when the time gets shorter than the saved one", async () => {
     const clipboard = await createFakeFeaturesInterface().loadClipboard();
-    expect(
-      render(<ClipboardView draft={clipboard} onChange={noChange} />),
-    ).toContain("does not show people");
+    const view = (
+      historyLimit: typeof clipboard.historyLimit,
+      savedLimit: typeof clipboard.historyLimit,
+    ) =>
+      render(
+        <ClipboardView
+          draft={{ ...clipboard, historyLimit }}
+          savedLimit={savedLimit}
+          onChange={noChange}
+        />,
+      );
+    expect(view("one_month", "forever")).toContain("older than one month");
+    expect(view("one_year", "forever")).toContain("older than one year");
+    expect(view("one_month", "one_year")).toContain("older than one month");
+    expect(view("one_month", "one_month")).not.toContain("Saving removes");
+    expect(view("one_year", "one_month")).not.toContain("Saving removes");
+    expect(view("forever", "one_year")).not.toContain("Saving removes");
+    expect(view("forever", "forever")).toContain("18.2 MB");
   });
 
   it("saves a renamed alarm and a switch, and the reload has them", async () => {

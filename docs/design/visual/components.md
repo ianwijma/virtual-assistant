@@ -741,11 +741,14 @@ Drawn on [the approval view page](components/composed/approval-view.html).
 - **The image gallery is a grid of pictures with an add tile at its
   end.** The devices that use the gallery show as chips. Removing a
   gallery is among the dangerous actions at the end of its page.
-- **A picture is removed or put first with a small remove button on its
-  corner when pointed at or focused,** and on touch by holding it, which
-  opens a small menu: Move first, Remove. Removing asks no question: the
-  picture goes at once and a line under the grid offers Undo. There is no
-  drag to reorder, since the pictures change by themselves.
+- **A picture is removed with a small remove button on its corner when
+  pointed at or focused,** and on touch by holding it and letting go,
+  which opens a small menu: Move first, Remove. Removing asks no question:
+  the picture goes at once and a line under the grid offers Undo.
+- **A picture is dragged to its new place.** The dragged picture is
+  lifted and slightly turned, and a dashed tile shows where it lands. On
+  touch, holding and then moving drags. With the keyboard, Space picks
+  the picture up, the arrows move it, Space drops it and Escape cancels.
 - **An upload shows as a tile of its own after the pictures and before the
   add tile,** with the picture dimmed, the word "Adding" and the thin line
   filling as it goes. A picture that fails stays as a tile that says "Could
