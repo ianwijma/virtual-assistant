@@ -48,9 +48,11 @@ export type AccentPickerProps = {
    */
   household?: AccentChoice;
   /**
-   * The household and a device keep a built-in accent only: no pairs, no
-   * Shuffle and no colour wheel.
+   * What the preview draws while following. The household's accent by default;
+   * a device whose person has an accent of their own shows that one.
    */
+  previewWhenFollowing?: AccentChoice;
+  /** Offers the built-in accents only: no pairs, no Shuffle, no colour wheel. */
   builtInOnly?: boolean;
   /** Follow the household is chosen. The swatches show its accent, dimmed. */
   following?: boolean;
@@ -76,7 +78,7 @@ export type AccentPickerProps = {
 
 const previewWords = "A quick preview. The change is kept when you save.";
 
-// The preview in the chosen colours; while following, in the household's.
+// The colours the preview draws an accent in.
 function previewColours(shown: AccentChoice) {
   return shown.kind === "accent"
     ? { accent: shown.accent }
@@ -129,6 +131,7 @@ export function AccentPicker({
   onShuffle,
   onMakeOwn,
   household,
+  previewWhenFollowing,
   builtInOnly = false,
   following = false,
   onFollowingChange,
@@ -145,6 +148,9 @@ export function AccentPicker({
   const labelId = useId();
   const dimmed = following && household !== undefined;
   const shown: AccentChoice = dimmed ? household : value;
+  const previewed = previewColours(
+    dimmed ? (previewWhenFollowing ?? household) : value,
+  );
   // Touching a swatch while following chooses "Its own".
   const choose = (next: AccentChoice) => {
     if (dimmed) onFollowingChange?.(false);
@@ -281,7 +287,7 @@ export function AccentPicker({
               device={single}
               title={previewTitle}
               fallback={previewFallback}
-              {...previewColours(shown)}
+              {...previewed}
             >
               {previewWords}
             </DevicePreviewOne>
@@ -290,7 +296,7 @@ export function AccentPicker({
               <DevicePreview
                 devices={previewDevices}
                 fallback={previewFallback}
-                {...previewColours(shown)}
+                {...previewed}
               />
               <span className="type-caption tracking-[0]! text-text-2">
                 {previewWords}

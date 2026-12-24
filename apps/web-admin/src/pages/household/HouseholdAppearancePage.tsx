@@ -20,8 +20,10 @@ export function HouseholdAppearancePage(props: {
   onChangedChange?: (changed: boolean) => void;
   /** The host asks for a save by raising this number. */
   saveRequest?: number;
+  /** A save failed: the change is still on the page. */
+  onSaveFailed?: () => void;
 }) {
-  const { api, onChangedChange } = props;
+  const { api, onChangedChange, onSaveFailed } = props;
   // Undefined until the stored accent is read.
   const [saved, setSaved] = useState<string | undefined>();
   const [draft, setDraft] = useState("tide");
@@ -30,18 +32,29 @@ export function HouseholdAppearancePage(props: {
 
   useEffect(() => {
     let current = true;
-    api.readAccentName().then(
-      (found) => {
-        if (!current) return;
-        setSaved(found ?? "tide");
-        setDraft(found ?? "tide");
-      },
-      (error: unknown) => {
-        if (current) setProblem(problemOf(error));
-      },
-    );
+    let loaded = false;
+    const read = () =>
+      api.readAccentName().then(
+        (found) => {
+          // A first answer that came already keeps the draft over it.
+          if (!current || loaded) return;
+          loaded = true;
+          setSaved(found ?? "tide");
+          setDraft(found ?? "tide");
+          setProblem("");
+        },
+        (error: unknown) => {
+          if (current && !loaded) setProblem(problemOf(error));
+        },
+      );
+    // A first read that failed is tried again once the server is back.
+    const stopReconnect = api.onReconnect(() => {
+      if (!loaded) void read();
+    });
+    void read();
     return () => {
       current = false;
+      stopReconnect();
     };
   }, [api]);
 
@@ -64,6 +77,7 @@ export function HouseholdAppearancePage(props: {
       setSaved(draft);
     } catch (error) {
       setProblem(problemOf(error));
+      onSaveFailed?.();
     } finally {
       setSaving(false);
     }

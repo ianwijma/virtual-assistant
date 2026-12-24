@@ -8,15 +8,30 @@ import type {
   DeviceSettingValue,
   SettingOwner,
 } from "@heem/bridge";
+import type { AccentChoice } from "@heem/ui";
 import { type CSSProperties, useEffect, useState } from "react";
 import { accentNameOf, ownAccentStyleOf } from "../tablet/useSpeakerChip";
 
-export type ShownAccent = {
+/** What the Accent page needs to know beside the device's own accent. */
+export type FollowedAccent = {
+  householdAccentName: string;
+  /**
+   * What the device shows while it follows the household: the signed-in
+   * person's accent when they have one, else the household's.
+   */
+  accentWhenFollowing: AccentChoice;
+};
+
+export type ShownAccent = FollowedAccent & {
   /** The class of a built-in accent, such as `accent-ember`. */
   className?: string;
   /** The colours of an accent of the person's own. */
   style?: CSSProperties;
-  householdAccentName: string;
+};
+
+const startingAccent: FollowedAccent = {
+  householdAccentName: "tide",
+  accentWhenFollowing: { kind: "accent", accent: "tide" },
 };
 
 export function shownAccentOf(
@@ -25,11 +40,11 @@ export function shownAccentOf(
   deviceId: string,
   householdDevice: boolean,
 ): ShownAccent {
-  // A waiting change wins over the stored value, also when it clears it.
+  // The newest waiting change wins over the stored value, also when it clears it.
   const accentOf = (isOwner: (owner: SettingOwner) => boolean): unknown => {
     const matches = (kept: { owner: SettingOwner; setting_key: string }) =>
       kept.setting_key === "accent" && isOwner(kept.owner);
-    const waiting = waitingChanges.find(matches);
+    const waiting = waitingChanges.filter(matches).at(-1);
     return waiting ? waiting.value : settings.find(matches)?.value;
   };
   const person = householdDevice
@@ -43,11 +58,26 @@ export function shownAccentOf(
   );
   const householdAccentName = household ?? "tide";
   const deviceAccentName = accentNameOf(device);
-  // Colours of one's own exist for a person only.
-  const style = deviceAccentName ? undefined : ownAccentStyleOf(person);
-  if (style) return { style, householdAccentName };
-  const name = deviceAccentName ?? accentNameOf(person) ?? householdAccentName;
-  return { className: `accent-${name}`, householdAccentName };
+  const personStyle = ownAccentStyleOf(person);
+  const nameWhenFollowing = accentNameOf(person) ?? householdAccentName;
+  const followed: FollowedAccent = {
+    householdAccentName,
+    accentWhenFollowing: personStyle
+      ? { kind: "own", colors: coloursOf(personStyle) }
+      : { kind: "accent", accent: nameWhenFollowing },
+  };
+  if (personStyle && !deviceAccentName)
+    return { ...followed, style: personStyle };
+  return {
+    ...followed,
+    className: `accent-${deviceAccentName ?? nameWhenFollowing}`,
+  };
+}
+
+/** The two colours that `ownAccentStyleOf` set. */
+function coloursOf(style: CSSProperties): [string, string] {
+  const properties = style as Record<string, string>;
+  return [properties["--accent"], properties["--accent-2"]];
 }
 
 /** Puts the accent on the root element. Gives a function that takes it off. */
@@ -65,14 +95,14 @@ function putOnRoot({ className, style }: ShownAccent): () => void {
 
 /**
  * Shows the accent of this device on the page, and gives the household's
- * accent. It reads the settings at start, when the server changed one, and
+ * accent and what the device shows while it follows. It reads the settings at start, when the server changed one, and
  * when a save of this page is answered.
  */
 export function useShownAccent(
   bridge: Bridge,
   deviceOwner: Promise<{ device: string }>,
   householdDevice: boolean,
-): string {
+): FollowedAccent {
   const [shown, setShown] = useState<ShownAccent>();
   useEffect(() => {
     let current = true;
@@ -107,5 +137,5 @@ export function useShownAccent(
     };
   }, [bridge, deviceOwner, householdDevice]);
   useEffect(() => (shown ? putOnRoot(shown) : undefined), [shown]);
-  return shown?.householdAccentName ?? "tide";
+  return shown ?? startingAccent;
 }
