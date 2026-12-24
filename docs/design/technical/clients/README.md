@@ -153,13 +153,17 @@ The same three states look the same in every client. See
   smaller.
 - **Changes wait to be sent.** A client with local storage keeps a
   change made while home cannot be reached and marks it "Waiting to
-  send". The top bar counts them. A timer runs on the device and is sent when home is back. When
+  send". The top bar counts them. The count holds only a person's
+  changes: automatic clipboard copies (`clipboard.copied`) and timer rings
+  (`timer.rang_on_device`) are left out. A timer runs on the device and is sent when home is back. When
   they have been sent, the marks and the count go away. If someone else
   changed the same thing first, the first change stands and the second
   person is told. See [data and sync](../server/data-and-sync.md).
 - **The package "Quiet states in the apps" of stage 5 puts these states
   into the screens** of the desktop app, the phone app, the household
-  tablet and the admin panel (decision 1623).
+  tablet and the admin panel (decision 1623). The Settings pages get them
+  in a small follow-up pull request from that package, once the other
+  Settings changes are merged.
 
 ## Saving settings
 
@@ -245,23 +249,4 @@ component library are untouched.
 
 ## Open questions
 
-- Do changes the device makes by itself count in the number of waiting
-  changes? `clipboard.copied` (each copied item) and
-  `timer.rang_on_device` go through the outbox too. (Built: they count.)
-  Suggested answer: no. Both are left out, so the count is what a person
-  changed.
-- A waiting alarm loses its time, as its time is on the second line, which
-  the "Waiting to send" mark takes. Is that right? (Built: the mark takes
-  the second line.)
-  Suggested answer: no. An alarm keeps its time and shows the mark after
-  it.
-- From 600 wide, where does the Lists area show the count of waiting
-  changes when there are no lists at all? (The first list is always opened,
-  and the count sits beside its title. With no lists, for example when the
-  last list was removed while home could not be reached, no count shows.)
-  Suggested answer: beside the title "Lists" of the list column.
-- Who brings the quiet states to the settings pages? (They show no bar and
-  no count, and the desktop settings still say "Waiting to send: ..." in
-  one banner instead of a mark per setting. They were left alone, as other
-  threads change those screens now.)
-  Suggested answer: a small follow-up, once those threads are merged.
+None at the moment.

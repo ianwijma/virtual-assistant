@@ -162,7 +162,8 @@ drawn in
   cloud and the words "Waiting to send",** on rows and on settings alike.
   On a setting it takes the place of the setting's second line while it
   waits. This is option B of question 6 on
-  [the second composed board](examples/composed-2-board.html).
+  [the second composed board](examples/composed-2-board.html). A waiting
+  alarm shows the mark only, in place of its time.
 - **The checklist's sheet ends with a row "Add an item".** It has no
   button under the list, and there is no "Clear ticked" for now.
 - **The four cards of the catalog that had no design (email, note,
@@ -293,7 +294,9 @@ rules above hold for all of them. Each is drawn on its page in
 - **On medium and wide screens there is no floating top bar.** The wait
   line, the banner and the count of waiting changes sit at the top of the
   page column, the count beside the page title. This is "A" of question 9
-  on [the first composed board](examples/composed-1-board.html).
+  on [the first composed board](examples/composed-1-board.html). In the
+  Lists area with no lists, the count sits beside the title "Lists" of the
+  list column.
 - **On a narrow screen the title of the top bar is centred,** and the back
   link names the level above. This is "A" of question 10 on [the first composed board](examples/composed-1-board.html).
 - **When a person has drilled in, the end of the top bar holds one small
@@ -1196,16 +1199,6 @@ dark, built from [components.css](examples/components.css).
 - Where does a sender's address that is too long for its line start
   (decision 2059)? Reading: at its end, as the domain that counts stands
   there. An edge where the line goes on is faded.
-- A waiting alarm loses its time, as its time is on the second line, which
-  the "Waiting to send" mark takes. Is that right? (Built: the mark takes
-  the second line.)
-  Suggested answer: no. An alarm keeps its time and shows the mark after
-  it.
-- From 600 wide, where does the Lists area show the count of waiting
-  changes when there are no lists at all? (The first list is always opened,
-  and the count sits beside its title. With no lists, for example when the
-  last list was removed while home could not be reached, no count shows.)
-  Suggested answer: beside the title "Lists" of the list column.
 
 ### Work for the components thread
 

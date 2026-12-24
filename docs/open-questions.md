@@ -208,56 +208,6 @@ the owner.
     admin code is not such an error. The tablet then clears nothing and
     asks for the code again. [household tablet]
 
-### Quiet states in the apps
-
-16. In the package "Quiet states in the apps": which table holds the time
-    the saved copy was last brought up to date? (The design says the copy
-    knows that time. No table holds it. Built now: it is kept in memory
-    only, so after an app restart with home out of reach the banner says
-    "Home cannot be reached." without a time.)
-    Suggested answer: a new table in the device store, in device migration
-    31, the next free number:
-    `saved_copy_freshness (id INTEGER PRIMARY KEY CHECK (id = 1),
-    up_to_date_at_ms INTEGER NOT NULL)`. It holds at most one row, so it
-    has no index. It is written when a signed-in connection ends, and once
-    a minute while connected, for an app that is killed. It is emptied
-    together with the sync state.
-    (from 2. Next, Clients) [data and sync]
-17. In the package "Quiet states in the apps": where is the time a waiting
-    change was made kept? (Decision 936 puts a waiting change on the
-    Timeline at the time it was made. The outbox holds no time. Not built.)
-    Suggested answer: a new column `outbox_changes.made_at_ms INTEGER NOT
-    NULL`, in the same device migration 31. Existing rows are dropped, or
-    the table is made again, as nothing is kept compatible before the first
-    release. The words of such a Timeline row are not decided by this.
-    (from 2. Next, Clients) [data and sync]
-18. Do changes the device makes by itself count in the number of waiting
-    changes? `clipboard.copied` (each copied item) and
-    `timer.rang_on_device` go through the outbox too. (Built: they count,
-    as the design says the top bar counts the changes that wait.)
-    Suggested answer: no. Both are left out, so the count is what a person
-    changed.
-    (from 2. Next, Clients) [clients]
-19. A waiting alarm loses its time, as its time is on the second line, which
-    the "Waiting to send" mark takes. Is that right? (Built: as the design
-    says, the mark takes the second line.)
-    Suggested answer: no. An alarm keeps its time and shows the mark after
-    it.
-    (from 2. Next, Clients) [clients] [components]
-20. From 600 wide, where does the Lists area show the count of waiting
-    changes when there are no lists at all? (The first list is always
-    opened, and the count sits beside its title. With no lists, for example
-    when the last list was removed while home could not be reached, no
-    count shows.)
-    Suggested answer: beside the title "Lists" of the list column.
-    (from 2. Next, Clients) [clients] [components]
-21. Who brings the quiet states to the settings pages? (They show no bar and
-    no count, and the desktop settings still say "Waiting to send: ..." in
-    one banner instead of a mark per setting. They were left alone, as
-    other threads change those screens now.)
-    Suggested answer: a small follow-up, once those threads are merged.
-    (from 2. Next, Clients) [clients]
-
 ## 1. Now
 
 ## 2. Next
@@ -408,19 +358,20 @@ the owner.
     go-librespot? The user adds the client; Heem ships only its own
     side. See [media sources](design/technical/media-sources.md#spotify).
     [a2ui]
+27. What does the Timeline row of a waiting change say? [visual phone]
 
 ### Described screens, tokens and the repository
 
-27. Where the translations live, when a second language is added. English
+28. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-28. Which web address does the project use? heem.com, heem.app, heem.nl
+29. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-29. How does the core wait, for a time-out or the next ping, without a
+30. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -455,7 +406,7 @@ product, not a complete study.
 
 ### Data and settings
 
-30. Whether audio on the same connection is fast enough, or needs a
+31. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -468,7 +419,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-31. Which small model finds the wake word in a stream, after the first
+32. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -479,27 +430,27 @@ product, not a complete study.
 
 ### The harness
 
-32. How a local model on a small box fares with our own loop, and whether
+33. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-33. Which share of what a household says the fast path can handle. Home
+34. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-34. How fast a small box reads the kept memories at the start of a
+35. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
 
 ### Described screens, tokens and the repository
 
-35. Can a model repair a screen well enough from one mistake per round,
+36. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? The cards are built, and
     were tried with recorded replies only. It is still to be tried with a
     real model. The table `request_timeline_screens` then gives the
     number of rounds. [a2ui]
-36. Do passkeys work with the server's own certificate? They need a secure
+37. Do passkeys work with the server's own certificate? They need a secure
     page and a domain name in the browser. The owner does not want this
     worked out now. [repository]
-37. What does the renderer cost in time against plain React? It is built,
+38. What does the renderer cost in time against plain React? It is built,
     and this is not measured yet. [a2ui]
 
 ## 6. Visual design
@@ -515,7 +466,7 @@ detail.
 
 ### The glass
 
-38. Can the launcher find out how bright the windows behind it are? This
+39. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -529,7 +480,7 @@ detail.
 
 ### Motion and sound
 
-39. How does a sheet close: which duration and which easing? The approved
+40. How does a sheet close: which duration and which easing? The approved
     sheet page says it shrinks back into what opened it, and with reduced
     motion only fades, but gives no duration or easing for closing. The
     motion page lists Slow (420 ms) for a sheet and says sheets end with
@@ -541,7 +492,7 @@ detail.
 
 ### Tokens and components
 
-40. Should a bar over text be more solid where glass cannot be blurred?
+41. Should a bar over text be more solid where glass cannot be blurred?
     Drawn: the usual flat glass, through which the settings under the bar
     show faintly. Note: the tab bar page says without blur the bar is
     "flat, almost solid glass", but its style sets a solid ground. Built
@@ -554,7 +505,7 @@ detail.
 
 ### The clients
 
-41. How does a person reach the settings of the voice page, which has no
+42. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
 
 ### The mockups

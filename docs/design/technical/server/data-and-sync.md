@@ -43,6 +43,16 @@ bar. See [settings](settings.md).
 that copy was last brought up to date. The client works from it while
 home cannot be reached.
 
+**That time is kept in the device store,** in the table
+`saved_copy_freshness` (`id INTEGER PRIMARY KEY CHECK (id = 1)`,
+`up_to_date_at_ms INTEGER NOT NULL`), which holds at most one row. It is
+written when the connection ends, and once a minute while connected, for
+an app that is killed. It is emptied together with the sync state.
+
+**The outbox keeps when each change was made,** in the column
+`outbox_changes.made_at_ms INTEGER NOT NULL`. Rows from before the column
+are dropped.
+
 On the Tauri clients the saved copy, the outbox and the read positions are
 kept in the device store (SQLite, `apps/client/src-tauri/src/storage`),
 which the app opens in its data folder at start. The app builds its core
@@ -275,21 +285,4 @@ own. See [timers](timers.md).
 
 ## Open questions
 
-- In the package "Quiet states in the apps": which table holds the time
-  the saved copy was last brought up to date? (No table holds it. Built
-  now: it is kept in memory only, so after an app restart with home out of
-  reach the banner says "Home cannot be reached." without a time.)
-  Suggested answer: a new table in the device store, in device migration
-  31, the next free number:
-  `saved_copy_freshness (id INTEGER PRIMARY KEY CHECK (id = 1),
-  up_to_date_at_ms INTEGER NOT NULL)`. It holds at most one row, so it has
-  no index. It is written when a signed-in connection ends, and once a
-  minute while connected, for an app that is killed. It is emptied
-  together with the sync state.
-- In the package "Quiet states in the apps": where is the time a waiting
-  change was made kept? (Decision 936 puts a waiting change on the
-  Timeline at the time it was made. The outbox holds no time. Not built.)
-  Suggested answer: a new column `outbox_changes.made_at_ms INTEGER NOT
-  NULL`, in the same device migration 31. Existing rows are dropped, or
-  the table is made again, as nothing is kept compatible before the first
-  release. The words of such a Timeline row are not decided by this.
+None at the moment.
