@@ -47,6 +47,14 @@ impl DeviceStore {
             .map_err(port_error)
     }
 
+    /// Keep nothing about whose this device is.
+    pub fn forget_signed_in_person(&self) -> Result<(), PortError> {
+        self.lock()?
+            .execute("DELETE FROM signed_in_person", [])
+            .map(|_| ())
+            .map_err(port_error)
+    }
+
     /// The kept person of this device.
     pub fn signed_in_person(&self) -> Result<Option<PersonId>, PortError> {
         Ok(self

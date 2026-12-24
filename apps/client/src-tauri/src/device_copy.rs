@@ -489,11 +489,16 @@ impl DeviceCopy {
         }
         // The person of this device, for the people list (kept in memory: the
         // device store has no place for it). A sign-in without a person
-        // clears it, and what was cached of the household goes with it. A
-        // welcome that does not know the device (before sign-in, or after its
-        // removal) says nothing about whose it is.
+        // clears it, and what was cached of the household goes with it.
         let signed_in = match (envelope.decode::<Welcome>(), envelope.decode::<Granted>()) {
-            (Some(Ok(welcome)), _) if welcome.device.is_some() => Some(welcome.person),
+            // A welcome that does not know the device (before sign-in, or
+            // after its removal): no person is kept, and nothing says that
+            // the device is the household's.
+            (Some(Ok(welcome)), _) if welcome.device.is_none() => {
+                self.forget_person();
+                None
+            }
+            (Some(Ok(welcome)), _) => Some(welcome.person),
             (_, Some(Ok(granted))) => Some(granted.person),
             _ => None,
         };
@@ -620,6 +625,16 @@ impl DeviceCopy {
         let person = lock(&self.own_person).clone();
         if let Err(error) = self.store.keep_signed_in_person(person.as_ref()) {
             eprintln!("heem: could not keep the person: {error}");
+        }
+    }
+
+    /// Drop the own person, the kept row and what was cached of the household.
+    fn forget_person(&self) {
+        *lock(&self.own_person) = None;
+        *lock(&self.household) = None;
+        *lock(&self.person_unkept) = false;
+        if let Err(error) = self.store.forget_signed_in_person() {
+            eprintln!("heem: could not forget the person: {error}");
         }
     }
 
@@ -2545,7 +2560,9 @@ mod tests {
         assert!(!store.signed_in_household().unwrap());
         copy.on_server_text(&welcome(Some("d1"), Some("p1")));
         copy.on_server_text(&welcome(None, None));
+        assert_eq!(store.signed_in_person().unwrap(), None);
         assert!(!store.signed_in_household().unwrap());
+        assert_eq!(copy.identity().unwrap().person_id, None);
         assert_eq!(copy.identity().unwrap().household, None);
         copy.on_server_text(&welcome(Some("d1"), None));
         assert!(store.signed_in_household().unwrap());

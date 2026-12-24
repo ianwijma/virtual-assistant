@@ -10,17 +10,27 @@ use std::time::{Duration, Instant};
 use heem_bridge::relay::OwnCodeCheck;
 use heem_protocol::Envelope;
 use heem_protocol::session::Welcome;
+use heem_protocol::signin::Granted;
 
-/// Whether this server message is a welcome to something else than a
-/// household device: it does not know the device, or it names a person.
+/// Whether this server message says that the device is not a household one: a
+/// grant that names a person, or a welcome that does not know the device or
+/// names a person. A welcome counts only with a kept sign-in: a locked tablet
+/// that was reset stays held through its new set-up.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-pub fn ends_kiosk(message: &str) -> bool {
-    message.contains("session.welcome")
-        && Envelope::from_json(message)
-            .ok()
-            .and_then(|envelope| envelope.decode::<Welcome>())
-            .and_then(Result::ok)
-            .is_some_and(|welcome| welcome.device.is_none() || welcome.person.is_some())
+pub fn ends_kiosk(message: &str, signed_in: impl FnOnce() -> bool) -> bool {
+    if !message.contains("session.welcome") && !message.contains("signin.granted") {
+        return false;
+    }
+    let Ok(envelope) = Envelope::from_json(message) else {
+        return false;
+    };
+    if let Some(Ok(granted)) = envelope.decode::<Granted>() {
+        return granted.person.is_some();
+    }
+    matches!(
+        envelope.decode::<Welcome>(),
+        Some(Ok(welcome)) if welcome.device.is_none() || welcome.person.is_some()
+    ) && signed_in()
 }
 
 /// How long a yes of the server holds: the page asks to leave at once.

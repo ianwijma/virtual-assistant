@@ -39,6 +39,9 @@ tablet.
   Android's own unpin gesture then leaves it too.
 - **A household phone is in kiosk mode as a tablet is:** pinned, and left
   by a swipe down from the top edge and an admin's emailed code.
+- **A household device that an admin removed leaves kiosk mode by itself,**
+  as soon as it hears from home that it was removed. Without that it would
+  stay pinned with no household screen to leave it from.
 - **Leaving kiosk mode is made easy, in two ways.** On the tablet, a swipe
   down from the top edge shows a small sheet "Leave kiosk mode" with an
   admin's sign-in code in six boxes, as at sign-in, with Leave and Cancel.

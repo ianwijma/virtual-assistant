@@ -472,9 +472,9 @@ fn feed_kiosk_exit(mut taps: VoiceTaps, exit: kiosk_exit::KioskExit) -> VoiceTap
     taps
 }
 
-/// Lets a pinned screen go when the server says that this signed-in device is
-/// no household device: it was removed, or it is a person's. The page cannot
-/// ask for that itself.
+/// Lets a pinned screen go when the server says that this device is no
+/// household device: it was removed, or it is a person's. The page cannot ask
+/// for that itself.
 #[cfg(target_os = "android")]
 fn feed_kiosk_release(
     mut taps: VoiceTaps,
@@ -484,12 +484,12 @@ fn feed_kiosk_release(
     if let Some(text) = taps.text.take() {
         taps.text = Some(Box::new(move |message, stored| {
             text(message, stored);
-            // Before a sign-in nothing is released: a locked tablet that was
-            // reset stays held through its new set-up.
-            if kiosk_exit::ends_kiosk(message)
-                && store
+            let signed_in = || {
+                store
                     .get()
                     .is_some_and(|store| store.signed_in_generation().ok().flatten().is_some())
+            };
+            if kiosk_exit::ends_kiosk(message, signed_in)
                 && let Some(window) = tauri::Manager::get_webview_window(&app, "main")
                 && let Err(error) = app_settings::call_activity(&window, "leaveKiosk")
             {
