@@ -471,12 +471,6 @@ detail.
 
 ### The colours
 
-37. Do the built-in accents take a readable form for words too, as an
-    own accent does (decision 2110)? They have 4.5 to 1 on the page, but
-    Tide, Ember, Blossom and Cherry have about 4.2 on the chosen row in
-    light, and Cherry 4.4 in dark. Options: (a) the same rule for the
-    built-in accents: those words get a little darker or lighter;
-    (b) leave them as they are. Built for now: (b). [colour]
 
 ### Typography
 
@@ -486,7 +480,7 @@ detail.
 
 ### Motion and sound
 
-38. How does a sheet close: which duration and which easing? The approved
+37. How does a sheet close: which duration and which easing? The approved
     sheet page says it shrinks back into what opened it, and with reduced
     motion only fades, but gives no duration or easing for closing. The
     motion page lists Slow (420 ms) for a sheet and says sheets end with
@@ -498,7 +492,7 @@ detail.
 
 ### Tokens and components
 
-39. Should a bar over text be more solid where glass cannot be blurred?
+38. Should a bar over text be more solid where glass cannot be blurred?
     Drawn: the usual flat glass, through which the settings under the bar
     show faintly. Note: the tab bar page says without blur the bar is
     "flat, almost solid glass", but its style sets a solid ground. Built
@@ -511,7 +505,7 @@ detail.
 
 ### The clients
 
-40. How does a person reach the settings of the voice page, which has no
+39. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
 
 ### The mockups

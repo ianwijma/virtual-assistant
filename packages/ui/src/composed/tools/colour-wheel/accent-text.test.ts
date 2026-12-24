@@ -17,11 +17,16 @@ function mixed(over: string, share: number, under: string) {
     .join("")}`;
 }
 
-// The page, a chip and the chosen row under the accent `main`.
+// The page, a chip and the chosen row, also under the pointer, for the accent `main`.
 function grounds(main: string, mode: "light" | "dark") {
   const page = mixed(main, 0.03, mode === "light" ? "#F4F5F7" : "#0B0D10");
   const glass = mode === "light" ? "#FFFFFF" : "#23262E";
-  return [page, mixed(main, 0.14, page), mixed(main, 0.14, glass)];
+  return [
+    page,
+    mixed(main, 0.14, page),
+    mixed(main, 0.14, glass),
+    mixed(main, 0.22, glass),
+  ];
 }
 
 const worst = (main: string, mode: "light" | "dark") =>
@@ -51,14 +56,14 @@ describe("accentTextColour", () => {
   });
 
   it("leaves a colour that already reads", () => {
-    expect(accentTextColour("#A594FF", "dark")).toBe("#A594FF");
+    expect(accentTextColour("#86CF94", "dark")).toBe("#86CF94");
   });
 });
 
 describe("accentTextCss", () => {
   it("gives light-dark(), and nothing for another notation", () => {
-    expect(accentTextCss("light-dark(#3B4CCA, #A594FF)")).toBe(
-      `light-dark(${accentTextColour("#3B4CCA", "light")}, #A594FF)`,
+    expect(accentTextCss("light-dark(#3B4CCA, #86CF94)")).toBe(
+      `light-dark(${accentTextColour("#3B4CCA", "light")}, #86CF94)`,
     );
     expect(accentTextCss("oklch(.58 .19 5)")).toBeUndefined();
   });

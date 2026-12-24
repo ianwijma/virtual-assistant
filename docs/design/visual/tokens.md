@@ -80,9 +80,20 @@ Text and icons on an own accent, a pair or one made on the wheel, are
 white or `#0E1014`: for light and for dark each, whichever has the higher
 contrast on the main colour (decision 2105).
 
-Words and icons drawn in the accent take `accent-text`. For a built-in
-accent it is the main colour. For an own accent it is the readable form
-of the main colour (decision 2110). See [colour](colour.md#the-accent).
+Words and icons drawn in the accent take `accent-text`, the readable form
+of the main colour (decisions 2110 and 2111). See
+[colour](colour.md#the-accent). For an own accent it is worked out; for a
+built-in accent it is a value of its own:
+
+| Accent | Words, light | Words, dark |
+|---|---|---|
+| Tide | `#0063A0` | `#57B7FF` |
+| Ember | `#B13104` | `#FF9064` |
+| Blossom | `#B21F62` | `#FF8CB3` |
+| Cherry | `#BB1B2B` | `#FF8587` |
+| Aurora | `#5B43E0` | `#B1A5FF` |
+| Moss | `#336D39` | `#86CF94` |
+| Graphite | `#1B1D21` | `#F2F4F7` |
 
 ## Status
 

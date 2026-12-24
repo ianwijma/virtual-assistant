@@ -21,8 +21,8 @@
       "$extensions": { "heem": { "css": "backdrop-a" } }
     },
     "text": {
-      "$value": "{accent.main}",
-      "$description": "words and icons drawn in the accent; an own accent gives a readable form",
+      "$value": "{accents.cherry.text}",
+      "$description": "words and icons drawn in the accent: a readable form of it",
       "$extensions": {
         "heem": { "css": "accent-text", "tw": "color-accent-text" }
       }
