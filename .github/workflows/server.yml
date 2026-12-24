@@ -5,9 +5,9 @@ name: Server package
 #
 # Called by release.yml, once per architecture, which publishes the files with
 # the release. It also runs on a pull request that changes packaging/server or
-# this file, so a broken package is seen before a release. There it builds
-# x86_64 only, with stand-ins for the admin panel and the licence list, and
-# publishes nothing.
+# this file, so a broken package is seen before a release pushes its tag. There
+# it builds both x86_64 and aarch64, with stand-ins for the admin panel and the
+# licence list, and publishes nothing.
 #
 # It builds in Ubuntu 22.04, so the program needs no newer glibc than 2.35 and
 # runs on Debian 12 and Ubuntu 22.04 or later.
@@ -57,9 +57,19 @@ env:
 
 jobs:
   server:
-    name: Server tarball (${{ inputs.arch || 'x86_64' }})
-    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
+    name: Server tarball (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    # A call builds the one architecture it asks for; a pull request has no
+    # inputs and builds both.
+    strategy:
+      fail-fast: false
+      matrix:
+        include: >-
+          ${{ fromJSON(inputs.target
+          && format('[{{"arch":"{0}","target":"{1}","runner":"{2}"}}]', inputs.arch, inputs.target, inputs.runner)
+          || '[{"arch":"x86_64","target":"x86_64-unknown-linux-gnu","runner":"ubuntu-24.04"},
+          {"arch":"aarch64","target":"aarch64-unknown-linux-gnu","runner":"ubuntu-24.04-arm"}]') }}
     permissions:
       contents: read
     container: ubuntu:22.04
@@ -101,7 +111,7 @@ jobs:
       # not run in this container.
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ inputs.target || 'x86_64-unknown-linux-gnu' }}-jammy
+          key: ${{ matrix.target }}-jammy
 
       # As in ci.yml: rust-cache drops the sherpa-onnx libraries but keeps the
       # directory and the build script's output, so nothing downloads them
@@ -144,7 +154,7 @@ jobs:
       - name: Pack
         env:
           TAG: ${{ inputs.tag || 'pr' }}
-          ARCH: ${{ inputs.arch || 'x86_64' }}
+          ARCH: ${{ matrix.arch }}
         run: |
           packaging/server/pack.sh target/release/heem-server admin-panel \
             licences/THIRD-PARTY.txt "$TAG" "$ARCH"
@@ -154,6 +164,6 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: server-${{ inputs.arch || 'x86_64' }}
+          name: server-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
