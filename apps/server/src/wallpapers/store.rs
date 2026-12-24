@@ -30,6 +30,19 @@ pub struct PictureRow {
     pub added_by: PersonId,
 }
 
+/// What came of putting the pictures of a gallery in an order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReorderOutcome {
+    /// The new order is stored and logged.
+    Saved,
+    /// The gallery had this order already. Nothing was written.
+    SameOrder,
+    /// These are not exactly the pictures the gallery has now. Nothing was written.
+    OtherPictures,
+    /// There is no such gallery.
+    NoGallery,
+}
+
 /// The wallpaper tables.
 #[derive(Clone)]
 pub struct WallpaperStore {
@@ -259,6 +272,65 @@ impl WallpaperStore {
             append_in(&tx, &LogId::Household, added_at, event)?;
             tx.commit()?;
             Ok(true)
+        })
+    }
+
+    /// Put the pictures of a gallery in this order, and log the event in the same
+    /// transaction. `picture_ids` must be exactly the pictures the gallery has in that
+    /// transaction, each once; otherwise nothing changes.
+    pub fn reorder_pictures(
+        &self,
+        gallery: &GalleryId,
+        picture_ids: &[PictureId],
+        at: Timestamp,
+        event: &NewEvent,
+    ) -> Result<ReorderOutcome, PortError> {
+        self.db.with(|c| {
+            let tx = c.transaction()?;
+            let exists: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM wallpaper_galleries WHERE gallery_id = ?1)",
+                [&gallery.0],
+                |row| row.get(0),
+            )?;
+            if !exists {
+                return Ok(ReorderOutcome::NoGallery);
+            }
+            let current = tx
+                .prepare(
+                    "SELECT picture_id FROM wallpaper_pictures
+                     WHERE gallery_id = ?1 ORDER BY picture_position",
+                )?
+                .query_map([&gallery.0], |row| row.get(0).map(PictureId))?
+                .collect::<rusqlite::Result<Vec<PictureId>>>()?;
+            if current == picture_ids {
+                return Ok(ReorderOutcome::SameOrder);
+            }
+            // Sorted lists are equal only when each picture is in both equally often.
+            let sorted = |ids: &[PictureId]| {
+                let mut ids: Vec<String> = ids.iter().map(|id| id.0.clone()).collect();
+                ids.sort_unstable();
+                ids
+            };
+            if sorted(&current) != sorted(picture_ids) {
+                return Ok(ReorderOutcome::OtherPictures);
+            }
+            {
+                // Each picture goes after all the others in turn, so every number is new and
+                // no two rows share one midway.
+                let mut move_last = tx.prepare(
+                    "UPDATE wallpaper_pictures
+                     SET picture_position =
+                         (SELECT MAX(picture_position) + 1
+                          FROM wallpaper_pictures WHERE gallery_id = ?1)
+                     WHERE gallery_id = ?1 AND picture_id = ?2",
+                )?;
+                for picture_id in picture_ids {
+                    move_last.execute([&gallery.0, &picture_id.0])?;
+                }
+            }
+            append_in(&tx, &LogId::Household, at, event)?;
+            tx.commit()?;
+            Ok(ReorderOutcome::Saved)
         })
     }
 

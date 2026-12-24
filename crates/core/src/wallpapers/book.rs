@@ -1,14 +1,17 @@
 //! The galleries of the household, folded from the `gallery.*` events of its log.
 
-use heem_protocol::ids::GalleryId;
+use std::collections::HashMap;
+
+use heem_protocol::ids::{GalleryId, PictureId};
 use heem_protocol::sync::LogEvent;
 use heem_protocol::wallpapers::{
     DeviceGallery, DeviceWallpaperPicture, GALLERY_PICTURE_ADDED, GALLERY_PICTURE_REMOVED,
-    GALLERY_REMOVED, GALLERY_SAVED, GalleryPictureAddedEvent, GalleryPictureRemovedEvent,
-    GalleryRemovedEvent, GallerySavedEvent,
+    GALLERY_PICTURES_REORDERED, GALLERY_REMOVED, GALLERY_SAVED, GalleryPictureAddedEvent,
+    GalleryPictureRemovedEvent, GalleryPicturesReorderedEvent, GalleryRemovedEvent,
+    GallerySavedEvent,
 };
 
-/// The galleries of the household log, with their pictures in the order they were added.
+/// The galleries of the household log, with their pictures in the order they are shown.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WallpaperBook {
     galleries: Vec<DeviceGallery>,
@@ -79,6 +82,28 @@ impl WallpaperBook {
                     gallery
                         .pictures
                         .retain(|picture| picture.picture_id != removed.picture_id);
+                }
+            }
+            GALLERY_PICTURES_REORDERED => {
+                let Ok(reordered) =
+                    serde_json::from_value::<GalleryPicturesReorderedEvent>(event.data.clone())
+                else {
+                    return;
+                };
+                if let Some(gallery) = self.gallery_mut(&reordered.gallery_id) {
+                    // The event names every picture the gallery has at this point of the log.
+                    let places: HashMap<&PictureId, usize> = reordered
+                        .picture_ids
+                        .iter()
+                        .enumerate()
+                        .map(|(place, picture_id)| (picture_id, place))
+                        .collect();
+                    gallery.pictures.sort_by_key(|picture| {
+                        places
+                            .get(&picture.picture_id)
+                            .copied()
+                            .unwrap_or(usize::MAX)
+                    });
                 }
             }
             _ => {}
@@ -167,6 +192,37 @@ mod tests {
         let b = book.gallery_for(None, Some(&id("b"))).unwrap();
         assert_eq!(b.pictures.len(), 1);
         assert_eq!(book.gallery_for(None, None), None);
+    }
+
+    #[test]
+    fn a_new_order_is_followed_and_so_is_what_comes_after_it() {
+        let shown = |book: &WallpaperBook| -> Vec<String> {
+            book.gallery_for(Some(&id("a")), None)
+                .unwrap()
+                .pictures
+                .into_iter()
+                .map(|picture| picture.picture_id.0)
+                .collect()
+        };
+        let mut book = WallpaperBook::from_events([
+            saved(1, "a", 1),
+            added(2, "a", "p1"),
+            added(3, "a", "p2"),
+            added(4, "a", "p3"),
+            event(
+                5,
+                GALLERY_PICTURES_REORDERED,
+                json!({ "gallery_id": "a", "picture_ids": ["p3", "p1", "p2"] }),
+            ),
+        ]);
+        assert_eq!(shown(&book), ["p3", "p1", "p2"]);
+        book.apply(&added(6, "a", "p4"));
+        book.apply(&event(
+            7,
+            GALLERY_PICTURE_REMOVED,
+            json!({ "picture_id": "p1", "gallery_id": "a" }),
+        ));
+        assert_eq!(shown(&book), ["p3", "p2", "p4"]);
     }
 
     #[test]
