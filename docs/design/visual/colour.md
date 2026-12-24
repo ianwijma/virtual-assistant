@@ -68,6 +68,9 @@ focus. It also colours our own [backdrop](glass.md).
   the colour only; how light and how strong it is, is ours to set. These are
   "Pairs that go together" and the wheel of "A two-handle colour wheel"
   on [the accent picker board](examples/accent-picker-board.html).
+- **The household and a device can have such an accent too:** a pair, or
+  one made with "Make your own", chosen on their own accent pages
+  (decision 2102).
 - **Blossom and Cherry are "Blossom" and "Cherry" on**
   [the pink and red board](examples/pink-red-board.html). A danger
   button keeps its own red beside Cherry.
@@ -77,18 +80,22 @@ focus. It also colours our own [backdrop](glass.md).
   accent of the household is previewed on all four devices: the phone
   app, the tablet, the desktop and the admin panel. The accent of one
   device is previewed on that device only.
-- **It can be set in three places,** and the most specific one wins:
+- **It can be set in three places,** and a device's own accent wins
+  (decision 2101):
 
 | Set on | Applies to | Wins over |
 |---|---|---|
-| The household | Every device, unless something more specific is set | Nothing |
-| A device | That device | The household's |
-| A person | Wherever that person is the one using the device | The device's and the household's |
+| The household | Every device, unless something else is set | Nothing |
+| A person | Wherever that person is the one using the device | The household's |
+| A device | That device | The signed-in person's and the household's |
 
-- **On a personal device** the person's accent is shown, since the device
-  is theirs.
+- **On a personal device** the device's own accent is shown when it has
+  one, also when the person has an accent of their own. A device that
+  follows the household shows the person's accent, and the household's
+  when the person has none.
 - **On a household device** the accent changes to a person's own when an
-  assistant recognises their voice, and returns to the device's or the
+  assistant recognises their voice, also when the device has an accent of
+  its own, and returns to the device's or the
   household's when the conversation ends. An unrecognised voice changes
   nothing.
 - **A recognised person is named in a chip.** While the conversation
@@ -134,4 +141,16 @@ tokens.
 
 ## Open questions
 
+- A device's own accent is shown also when the signed-in person has an
+  accent of their own (decision 2101). Does that hold on a household
+  tablet too, when it recognises a person's voice?
+  Reading: no. Nobody is signed in on a household tablet, so the
+  recognised person's accent still shows there while the conversation
+  lasts, also when the tablet has an accent of its own. (To confirm.)
+- Which colour do text and icons on an own accent get? Today they are
+  white, and on the dark form of a wheel colour that is hard to read, so
+  every wheel accent shows the warning.
+  Suggested answer: per form, whichever of white and `#0E1014` reads
+  better on that colour; 281 of the 360 wheel hues then pass the check,
+  against none now. (from the review of the Accent pages)
 

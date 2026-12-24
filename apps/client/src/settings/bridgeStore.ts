@@ -9,7 +9,9 @@ import type {
   DeviceSettingsSaved,
   SettingOwner,
 } from "@heem/bridge";
+import { builtInAccents } from "@heem/ui";
 import {
+  followHousehold,
   overlayOnDefaults,
   type SavedSetting,
   type SaveOutcome,
@@ -19,8 +21,27 @@ import {
   type SettledSettings,
 } from "./store";
 
-function isSettingValue(value: unknown): value is SettingValue {
-  return typeof value === "boolean" || typeof value === "string";
+/**
+ * The value the page works with, from the one on the wire. The accent is one
+ * word on the page: `{ accent_name }` on the wire, and null for following the
+ * household. Undefined for a value the page cannot show.
+ */
+function fromWire(
+  settingKey: string,
+  value: unknown,
+): SettingValue | undefined {
+  if (settingKey !== "accent")
+    return typeof value === "boolean" || typeof value === "string"
+      ? value
+      : undefined;
+  if (value === null) return followHousehold;
+  const name = (value as { accent_name?: unknown } | undefined)?.accent_name;
+  return builtInAccents.find((accent) => accent === name);
+}
+
+function toWire(settingKey: string, value: SettingValue): unknown {
+  if (settingKey !== "accent") return value;
+  return value === followHousehold ? null : { accent_name: value };
 }
 
 type DeviceOwner = Extract<SettingOwner, { type: "device" }>;
@@ -52,10 +73,11 @@ export function bridgeSettingsStore(
     for (const setting of settings) {
       if (setting.owner.type !== "device") continue;
       if (setting.owner.device !== owner.device) continue;
-      if (!isSettingValue(setting.value)) continue;
+      const value = fromWire(setting.setting_key, setting.value);
+      if (value === undefined) continue;
       saved.push({
         setting_key: setting.setting_key,
-        value: setting.value,
+        value,
         version: setting.version,
       });
     }
@@ -63,11 +85,12 @@ export function bridgeSettingsStore(
     for (const kept of waiting_changes) {
       if (kept.owner.type !== "device" || kept.owner.device !== owner.device)
         continue;
-      if (!isSettingValue(kept.value)) continue;
+      const value = fromWire(kept.setting_key, kept.value);
+      if (value === undefined) continue;
       pending.set(kept.setting_key, {
         change: `waiting:${kept.setting_key}`,
         setting_key: kept.setting_key,
-        value: kept.value,
+        value,
         based_on: kept.based_on_version,
       });
     }
@@ -110,9 +133,7 @@ export function bridgeSettingsStore(
               if (outcome.type === "stale")
                 settled.refused.push({
                   change,
-                  current: isSettingValue(outcome.current_value)
-                    ? outcome.current_value
-                    : undefined,
+                  current: fromWire(setting_key, outcome.current_value),
                   version: outcome.current_version,
                 });
               else if (outcome.type === "denied") settled.denied.push(change);
@@ -135,7 +156,7 @@ export function bridgeSettingsStore(
           changes: changes.map((change) => ({
             owner,
             setting_key: change.setting_key,
-            value: change.value,
+            value: toWire(change.setting_key, change.value),
             based_on_version: change.based_on,
           })),
         });
@@ -178,9 +199,7 @@ export function bridgeSettingsStore(
         } else if (result.type === "stale") {
           outcome.refused.push({
             change: change.change,
-            current: isSettingValue(result.current_value)
-              ? result.current_value
-              : undefined,
+            current: fromWire(change.setting_key, result.current_value),
             version: result.current_version,
           });
         } else if (result.type === "invalid") {

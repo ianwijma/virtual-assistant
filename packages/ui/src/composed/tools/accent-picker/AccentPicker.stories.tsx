@@ -156,6 +156,19 @@ export const ThePickerWideOnAnAdminPage: Story = {
   ),
 };
 
+export const BuiltInAccentsOnly: Story = {
+  name: "Built-in accents only",
+  render: () => (
+    <OnBackdrop align="top">
+      <Cell caption="For the household or a device" width={360}>
+        <PlainBox>
+          <Picker builtInOnly />
+        </PlainBox>
+      </Cell>
+    </OnBackdrop>
+  ),
+};
+
 export const WhatIsChosen: Story = {
   name: "What is chosen",
   render: () => (

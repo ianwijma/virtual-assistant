@@ -4,6 +4,8 @@
 // outcome follow SettingWrite, RefusedSetting and SaveOutcome in
 // apps/server/src/settings/service.rs.
 
+import { accentName, builtInAccents } from "@heem/ui";
+
 /** A setting's value: a switch is a boolean, a choice is the word chosen. */
 export type SettingValue = boolean | string;
 
@@ -103,8 +105,26 @@ export const settingsGroups: SettingsGroupDefinition[] = [
   { group_id: "about", label: "About" },
 ];
 
+/** The word for "no accent of its own" in the draft; on the wire it is null. */
+export const followHousehold = "follow_household";
+
 /** The desktop settings of the device table in settings.md. */
 export const settingDefinitions: SettingDefinition[] = [
+  {
+    // The view shows this one as a row that opens a page (DeviceAccentPage).
+    setting_key: "accent",
+    label: "Accent",
+    description: "The colours of this device.",
+    group_id: "look",
+    choices: [
+      { value: followHousehold, label: "Follow the household" },
+      ...builtInAccents.map((accent) => ({
+        value: accent,
+        label: accentName(accent),
+      })),
+    ],
+    starts_as: followHousehold,
+  },
   {
     setting_key: "light_and_dark",
     label: "Light and dark",

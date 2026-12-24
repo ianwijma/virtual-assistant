@@ -47,6 +47,13 @@ export type AccentPickerProps = {
    * shows above the swatches.
    */
   household?: AccentChoice;
+  /**
+   * What the preview draws while following. The household's accent by default;
+   * a device whose person has an accent of their own shows that one.
+   */
+  previewWhenFollowing?: AccentChoice;
+  /** Offers the built-in accents only: no pairs, no Shuffle, no colour wheel. */
+  builtInOnly?: boolean;
   /** Follow the household is chosen. The swatches show its accent, dimmed. */
   following?: boolean;
   onFollowingChange?: (following: boolean) => void;
@@ -71,7 +78,7 @@ export type AccentPickerProps = {
 
 const previewWords = "A quick preview. The change is kept when you save.";
 
-// The preview in the chosen colours; while following, in the household's.
+// The colours the preview draws an accent in.
 function previewColours(shown: AccentChoice) {
   return shown.kind === "accent"
     ? { accent: shown.accent }
@@ -124,6 +131,8 @@ export function AccentPicker({
   onShuffle,
   onMakeOwn,
   household,
+  previewWhenFollowing,
+  builtInOnly = false,
   following = false,
   onFollowingChange,
   ownDescription = "Set for this device",
@@ -139,6 +148,9 @@ export function AccentPicker({
   const labelId = useId();
   const dimmed = following && household !== undefined;
   const shown: AccentChoice = dimmed ? household : value;
+  const previewed = previewColours(
+    dimmed ? (previewWhenFollowing ?? household) : value,
+  );
   // Touching a swatch while following chooses "Its own".
   const choose = (next: AccentChoice) => {
     if (dimmed) onFollowingChange?.(false);
@@ -216,36 +228,43 @@ export function AccentPicker({
               ) : null}
             </SwatchRow>
           </div>
-          <div
-            className={cx("flex min-w-[0] flex-col", dimmed && "opacity-50")}
-          >
-            <Label kind="section" className="px-[0]!">
-              Pairs that go together
-            </Label>
-            <SwatchPairs
-              aria-label="Pairs that go together"
-              className="px-[0]!"
-            >
-              {pairs.map((pair) => (
-                <Swatch
-                  key={pair.join("-")}
-                  colors={pair}
-                  size="pair"
-                  ground={ground}
-                  aria-label={`${pair[0]} and ${pair[1]}`}
-                  chosen={
-                    shown.kind === "pair" && isSamePair(shown.colors, pair)
-                  }
-                  onClick={() => choose({ kind: "pair", colors: pair })}
-                />
-              ))}
-            </SwatchPairs>
-          </div>
-          <AccentPickerActions
-            own={ownColors !== undefined}
-            onShuffle={onShuffle}
-            onMakeOwn={onMakeOwn}
-          />
+          {builtInOnly ? null : (
+            <>
+              <div
+                className={cx(
+                  "flex min-w-[0] flex-col",
+                  dimmed && "opacity-50",
+                )}
+              >
+                <Label kind="section" className="px-[0]!">
+                  Pairs that go together
+                </Label>
+                <SwatchPairs
+                  aria-label="Pairs that go together"
+                  className="px-[0]!"
+                >
+                  {pairs.map((pair) => (
+                    <Swatch
+                      key={pair.join("-")}
+                      colors={pair}
+                      size="pair"
+                      ground={ground}
+                      aria-label={`${pair[0]} and ${pair[1]}`}
+                      chosen={
+                        shown.kind === "pair" && isSamePair(shown.colors, pair)
+                      }
+                      onClick={() => choose({ kind: "pair", colors: pair })}
+                    />
+                  ))}
+                </SwatchPairs>
+              </div>
+              <AccentPickerActions
+                own={ownColors !== undefined}
+                onShuffle={onShuffle}
+                onMakeOwn={onMakeOwn}
+              />
+            </>
+          )}
           {readable ? (
             <NoteOk>Checked: text stays readable</NoteOk>
           ) : (
@@ -268,7 +287,7 @@ export function AccentPicker({
               device={single}
               title={previewTitle}
               fallback={previewFallback}
-              {...previewColours(shown)}
+              {...previewed}
             >
               {previewWords}
             </DevicePreviewOne>
@@ -277,7 +296,7 @@ export function AccentPicker({
               <DevicePreview
                 devices={previewDevices}
                 fallback={previewFallback}
-                {...previewColours(shown)}
+                {...previewed}
               />
               <span className="type-caption tracking-[0]! text-text-2">
                 {previewWords}
