@@ -199,23 +199,30 @@ the owner.
     recognised person's accent still shows there while the conversation
     lasts, also when the tablet has an accent of its own.
     (from decision 2101) [colour]
+15. Which colour do text and icons on an own accent get? Today they are
+    white, and on the dark form of a wheel colour that is hard to read, so
+    every wheel accent shows the warning.
+    Suggested answer: per form, whichever of white and `#0E1014` reads
+    better on that colour; 281 of the 360 wheel hues then pass the check,
+    against none now.
+    (from the review of the Accent pages) [colour]
 
 ### Reset and sign out on the clients
 
-15. When does the household tablet show the dangerous section?
+16. When does the household tablet show the dangerous section?
     Reading: while home cannot be reached, the tablet shows the section
     to everyone, with Reset only, because Sign out needs home. While home
     can be reached, it shows only after an admin's code.
     [household tablet]
-16. How does Sign out on the household tablet differ from Reset?
+17. How does Sign out on the household tablet differ from Reset?
     Reading: Sign out on the tablet needs the admin's code as Reset does,
     and removes and clears the tablet in the same way. The three kept
     choices do not exist there, so the difference is that Sign out needs
     home. [household tablet]
-17. What does Sign out do when the server answers with an error?
+18. What does Sign out do when the server answers with an error?
     Suggested answer: it stops, shows the error and clears nothing, since
     Sign out needs home. [settings]
-18. What does the Sign out row say on the household tablet, where nobody
+19. What does the Sign out row say on the household tablet, where nobody
     is signed in?
     Suggested answer: "Removes this tablet from the household."
     [household tablet]
