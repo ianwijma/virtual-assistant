@@ -87,8 +87,7 @@ export function QuietProvider({
       bannerShown: away && !bannerElsewhere,
       savedAt:
         copyUpToDateAt === undefined ? undefined : clockWords(copyUpToDateAt),
-      waitLineShown:
-        !away && (sending || serverWaiting || reach === "unknown"),
+      waitLineShown: !away && (sending || serverWaiting || reach === "unknown"),
       waitingCount: bannerElsewhere || counted === 0 ? undefined : counted,
       isWaiting: (recordKeyTest) =>
         marked.some(

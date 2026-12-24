@@ -1,4 +1,4 @@
-import type { Bridge, DeviceWaitingChange } from "@heem/bridge";
+import type { Bridge, DeviceWaitingChange, Messages } from "@heem/bridge";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -99,7 +99,9 @@ function watchServerWaits(
   });
   bridge.on("a2ui.card", answered);
   bridge.on("voice.closed", answered);
-  bridge.on("error", (_, envelope) => {
+  // A refused line. `error` is not one of the typed messages. `subscribe` would
+  // take the messages that are kept for later listeners.
+  bridge.on("error" as keyof Messages, (_, envelope) => {
     if (envelope.re === typedId) answered();
   });
   bridge.on("session.connect_failed", () => {
