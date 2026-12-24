@@ -8,6 +8,7 @@ import type {
 } from "react";
 import { useLayoutEffect, useRef } from "react";
 import { cx } from "../shared/hooks";
+import { onAccentCss } from "../shared/on-accent";
 import { radioKeyTarget, radioTabStop } from "../shared/radio-group";
 
 export type SwatchSize = "regular" | "small" | "dot" | "pair";
@@ -90,7 +91,11 @@ export function Swatch({
   ...rest
 }: SwatchProps) {
   const colourStyle: CSSProperties | undefined = colors
-    ? ({ "--accent": colors[0], "--accent-2": colors[1] } as CSSProperties)
+    ? ({
+        "--accent": colors[0],
+        "--accent-2": colors[1],
+        "--on-accent": onAccentCss(colors[0]),
+      } as CSSProperties)
     : undefined;
   const classes = cx(
     sizes[size],
