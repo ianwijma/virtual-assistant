@@ -247,29 +247,21 @@ the owner.
    reworked after the design is approved. This is design work for a
    design thread the owner starts.
    [lists]
-4. The Email admin page is not designed. A page built on a reading
-   stays in pull request #168 as a placeholder: the household's sending
-   mail account, read-only, and how long new emails of the household's
-   accounts are kept: 1 day, 1 week (the default), 1 month or 3 months.
-   Feedback (owner, 2026-12-09): design it before implementing, using
-   existing components and existing views as examples. The page is
-   reworked after the design is approved. This is design work for a
-   design thread the owner starts.
-   [email]
-5. The household model for background work (decision 1710) has no
-   control on an admin page yet. The server keeps it and has the admin
-   messages to set, clear and read it. This is design work for a design
-   thread the owner starts.
+4. How does an admin go back to no model for background work, now that
+   the provider and the model are chosen with one selector (decision
+   2083)? Asked with pictures in the thread of "Admin pages: features of
+   milestone 3".
    [email] [admin panel]
-6. The Clipboard admin page is not designed. A page built on a reading
-   stays in pull request #168 as a placeholder: household defaults only.
-   The history limit is forever (the default), 1 month or 1 year. The size
-   limit is 50 MB. No one's history is shown.
-   Feedback (owner, 2026-12-09): design it before implementing, using
-   existing components and existing views as examples. The page is
-   reworked after the design is approved. This is design work for a
-   design thread the owner starts.
-   [clipboard]
+5. How are the pictures of a wallpaper gallery put in another order
+   (decision 2086): by dragging, with entries in the menu of a picture,
+   or in another way? Asked with pictures in the thread of "Admin pages:
+   features of milestone 3".
+   [wallpapers] [components]
+6. Which package builds the order of the pictures (decision 2086)? It
+   needs a database change, a new message and an update of the tablets,
+   and "Admin pages: features of milestone 3" writes no protocol or
+   server code.
+   [wallpapers]
 7. Which component is the assistant's card on top of the Overview? The
    phone design and the components page show it, but no component is
    named for it. The screens package draws it with a notification row for

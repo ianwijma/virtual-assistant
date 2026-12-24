@@ -207,6 +207,42 @@ Status: agreed.
   picture is a change saved with the save bar. The interval at which the
   pictures change has the steps 1, 5 (the default), 15 and 30 minutes,
   1, 6 and 12 hours, and 1 day.
+  An added picture waits for Save too: it is in the grid at once, counts
+  as a change, and its tile says "Adding" while the save runs. The
+  pictures of a gallery can be put in any order.
+- **The Email page has the list of mailboxes beside the page of the
+  chosen one,** as on the page for notifications; on a phone one level
+  shows at a time. The list has the household's mailboxes and then those
+  of people. A mailbox's page holds whom it belongs to, its address, its
+  login name, its app password (never shown back), the incoming and the
+  outgoing server, what a notification shows, and how long emails are
+  kept: 1 day, 1 week (the default), 1 month or 3 months. It is saved
+  with the save bar. "Remove this mailbox" is a dangerous action at the
+  end.
+  - A household mailbox has no choice for what a notification shows, only
+    the line that it says "New email".
+  - "With summary" warns when no model for background work is set, since
+    only the subject is shown then.
+  - Another owner, address, incoming server or login name makes it a new
+    mailbox. The page warns that the kept emails are deleted, and asks
+    for the app password again.
+  - Before a mailbox is chosen, the page shows the model for background
+    work, with a button that leads to where it is set, and one choice
+    that sets the kept time on every household mailbox.
+  - The account that sends the sign-in codes is not on this page.
+- **The model for background work is set on the AI providers page** and
+  shown on the Email page. It is chosen with the selector that already
+  combines the provider and the model, and saved with that page's save
+  bar. While none is set the page says "Not set. No email text goes to
+  an AI."; with one set it says to which provider the text of new emails
+  is sent.
+- **The Clipboard page holds one choice, "Keep history":** forever (the
+  default), one year or one month, saved with the save bar. A shorter
+  time than the saved one shows a warning under the choice: saving
+  removes everything older from everyone's history, pinned items stay,
+  and it cannot be undone. Below it stand the number of items and the
+  size of the text kept, for everyone together. No one's history is
+  shown.
 - **Leaving a page with unsaved changes asks first.** A page tells the
   frame of its unsaved changes through its `onUnsavedChanges` prop. The
   frame (S6 Admin panel) shows the leave sheet before it switches to

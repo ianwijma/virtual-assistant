@@ -744,8 +744,9 @@ Drawn on [the approval view page](components/composed/approval-view.html).
 - **A picture is removed or put first with a small remove button on its
   corner when pointed at or focused,** and on touch by holding it, which
   opens a small menu: Move first, Remove. Removing asks no question: the
-  picture goes at once and a line under the grid offers Undo. There is no
-  drag to reorder, since the pictures change by themselves.
+  picture goes at once and a line under the grid offers Undo. The pictures
+  can be put in any order (decision 2086); how is an open question of
+  [wallpapers](../technical/server/wallpapers.md#open-questions).
 - **An upload shows as a tile of its own after the pictures and before the
   add tile,** with the picture dimmed, the word "Adding" and the thin line
   filling as it goes. A picture that fails stays as a tile that says "Could

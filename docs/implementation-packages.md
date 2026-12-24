@@ -2016,7 +2016,8 @@ A building thread. Follow-up to Admin pages: features, for the pages whose backe
 - The wallpaper galleries.
 - The backup overview of the copies made before updates, read from the list of database copies of Updates and backups.
 - The email and clipboard pages.
-- The control for the household model for background work, on the admin messages New-email notifications adds, once its design is approved (decision 1710).
+- The control for the household model for background work, on the AI providers page, on the admin messages New-email notifications adds (decisions 1710, 2082 and 2083). The Email page shows the model with a button that leads there.
+- The email and clipboard pages and that control are designed in this thread (decision 2080).
 - Each page on the real server, on the admin messages its backend package adds: Wallpapers, Updates and backups, New-email notifications and Clipboard. This package writes no protocol or server code.
 
 Owns: `apps/web-admin/src/pages/features`, after Admin pages: features is merged.

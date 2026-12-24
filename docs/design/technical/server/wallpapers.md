@@ -53,6 +53,13 @@ Status: draft. How a wallpaper looks is in
   Guests cannot add pictures. This comes close to the first release; the
   first release has galleries made by an admin.
 
+- **An admin can put the pictures of a gallery in any order,** and the
+  devices show them in that order. Today the server keeps only the order
+  in which they were added.
+
 ## Open questions
 
-None at the moment.
+- How are the pictures of a gallery put in another order (decision 2086):
+  by dragging, with entries in the menu of a picture, or in another way?
+- Which package builds the order of the pictures (decision 2086)? It
+  needs a database change, a new message and an update of the tablets.

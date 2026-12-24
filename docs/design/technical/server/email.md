@@ -256,8 +256,9 @@ assistant cannot open another email, and it cannot send a reply.
   one.
 - The server part is built in New-email notifications: the stored
   setting, the admin messages to set, clear and read it, and its use for
-  summaries and login codes. The control on an admin page comes later,
-  after a design.
+  summaries and login codes. An admin sets it on the AI providers page,
+  and the Email page shows it. See
+  [the admin panel](../../visual/admin-panel.md).
 - **A touch on the notification opens the email card's sheet** on the
   person's own devices. The sheet's last row, "Open in mail", uses the
   system's default mail opener, which can be an application or Gmail. A
@@ -317,17 +318,8 @@ requires Modern Authentication (OAuth2) for IMAP.
 
 ## Open questions
 
-- The Email admin page is not designed. A page built on a reading stays
-  in pull request #168 as a placeholder: the household's sending mail
-  account, read-only, and how long new emails of the household's accounts
-  are kept: 1 day, 1 week (the default), 1 month or 3 months.
-  Feedback (owner, 2026-12-09): design it before implementing, using
-  existing components and existing views as examples. The page is
-  reworked after the design is approved. This is design work for a design
-  thread the owner starts.
-- The household model for background work has no control on an admin
-  page yet. The server keeps it and has the admin messages to set, clear
-  and read it. This is design work for a design thread the owner starts.
+- How does an admin go back to no model for background work, now that the
+  provider and the model are chosen with one selector (decision 2083)?
 - How does "Open in mail" on the desktop use the default mail opener
   (decision 2050)?
   Reading: the desktop looks up the system's default handler for mail. An

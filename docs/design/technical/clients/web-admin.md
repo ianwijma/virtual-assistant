@@ -43,10 +43,10 @@ The feature pages land in two steps (decision 1202): routing, feedback,
 timers and lists in milestone 2; wallpapers, the backup overview, email
 and clipboard in milestone 3, once their backends are merged.
 
-- **The wallpaper, backup, email and clipboard page code stays in pull
-  request 168 on the typed fake and is not wired into the frame.** "Admin
-  pages: features of milestone 3" wires those pages to the real messages
-  (decision 1458).
+- **The wallpaper, backup, email and clipboard pages come with "Admin
+  pages: features of milestone 3",** on the real messages (decision
+  1458). How they look is in
+  [the visual design](../../visual/admin-panel.md).
 - **The timers and lists pages finish read-only in "Admin pages:
   features".** The real server has only the admin reads
   `timers.household_read` and `lists.household_read`. Admin writes for
