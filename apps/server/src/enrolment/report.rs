@@ -87,8 +87,6 @@ pub struct WrongMatchNotice {
 pub trait WrongMatchLog: Send + Sync {
     /// Record one report, with its snippet when one is kept.
     fn record(&self, entry: WrongMatchLogEntry) -> Result<WrongMatchReportId, PortError>;
-    /// Remove a report's snippet, when its notice is removed.
-    fn remove_snippet(&self, report: WrongMatchReportId) -> Result<(), PortError>;
     /// Every report, oldest first, with the snippets still kept.
     fn reports(&self) -> Result<Vec<(WrongMatchReportId, WrongMatchLogEntry)>, PortError>;
 }
@@ -106,6 +104,19 @@ impl DatabaseWrongMatchLog {
     pub fn new(db: Database, clock: Arc<dyn Clock>) -> Self {
         Self { db, clock }
     }
+}
+
+/// Remove a report's snippet, when its notice is removed. It takes a
+/// connection, so it can share the transaction that removes the notice.
+pub(crate) fn delete_snippet(
+    conn: &Connection,
+    report: WrongMatchReportId,
+) -> rusqlite::Result<()> {
+    conn.execute(
+        "DELETE FROM wrong_match_snippets WHERE report_id = ?1",
+        params![report.0],
+    )?;
+    Ok(())
 }
 
 fn delete_expired(conn: &Connection, now: Timestamp) -> rusqlite::Result<()> {
@@ -153,16 +164,6 @@ impl WrongMatchLog for DatabaseWrongMatchLog {
             }
             tx.commit()?;
             Ok(WrongMatchReportId(report_id))
-        })
-    }
-
-    fn remove_snippet(&self, report: WrongMatchReportId) -> Result<(), PortError> {
-        self.db.with(|conn| {
-            conn.execute(
-                "DELETE FROM wrong_match_snippets WHERE report_id = ?1",
-                params![report.0],
-            )?;
-            Ok(())
         })
     }
 

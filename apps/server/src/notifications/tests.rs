@@ -590,16 +590,18 @@ fn removing_a_wrong_match_notice_removes_the_snippet_only() {
         .add_device(device("ian-phone"), "Ian's phone", Some(ian()), true)
         .add_device(device("sam-phone"), "Sam's phone", Some(sam.clone()), true);
     let clock = Arc::new(FakeClock::new(Timestamp(START)));
-    let service = NotificationService::new(
-        db.clone(),
-        clock.clone(),
-        Arc::new(directory),
-        Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
-        Arc::new(Inboxes::default()),
-    )
-    .unwrap();
-    let log = Arc::new(DatabaseWrongMatchLog::new(db, clock));
-    service.set_wrong_match_log(log.clone());
+    let service_with = |directory: MemoryDirectory| {
+        NotificationService::new(
+            db.clone(),
+            clock.clone(),
+            Arc::new(directory),
+            Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
+            Arc::new(Inboxes::default()),
+        )
+        .unwrap()
+    };
+    let service = service_with(directory);
+    let log = Arc::new(DatabaseWrongMatchLog::new(db.clone(), clock.clone()));
     let report = log
         .record(WrongMatchLogEntry {
             at: Timestamp(START),
@@ -625,14 +627,30 @@ fn removing_a_wrong_match_notice_removes_the_snippet_only() {
     };
     assert!(service.handle(&sams_actor, &delete));
     assert!(has_snippet());
+    drop(service);
+
+    // Sam is no admin any more: only Sam's own notice goes.
+    let service = service_with(
+        MemoryDirectory::new()
+            .add_person(ian(), "Ian", true)
+            .add_person(sam.clone(), "Sam", false)
+            .add_device(device("ian-phone"), "Ian's phone", Some(ian()), true)
+            .add_device(device("sam-phone"), "Sam's phone", Some(sam.clone()), true),
+    );
+    let sams = NotificationOwner::Person {
+        person: sam.clone(),
+    };
+    let sams_notice = NotificationId(format!("voice-match-report:{}:sam", report.0));
+    assert!(service.handle(
+        &sams_actor,
+        &acted(&sams_notice, NotificationAction::Delete)
+    ));
+    assert!(service.list_for(&sams, Some(&sam)).is_empty());
+    assert!(has_snippet());
 
     assert!(service.handle(&actor("ian-phone"), &delete));
 
     assert!(!has_snippet());
     assert_eq!(log.reports().unwrap().len(), 1);
     assert!(service.list_for(&ian_owner(), Some(&ian())).is_empty());
-    let sams = NotificationOwner::Person {
-        person: sam.clone(),
-    };
-    assert_eq!(service.list_for(&sams, Some(&sam)).len(), 1);
 }

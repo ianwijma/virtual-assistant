@@ -24,6 +24,7 @@ use heem_protocol::audio::AudioFrame;
 use heem_protocol::ids::{PersonId, Timestamp};
 
 pub use queue::{Attempt, EnrolmentQueue};
+pub(crate) use report::delete_snippet;
 pub use report::{
     AdminNotices, DatabaseWrongMatchLog, RecordingAdminNotices, ReportedBy,
     SNIPPET_KEEP_MILLISECONDS, WrongMatchLog, WrongMatchLogEntry, WrongMatchNotice,

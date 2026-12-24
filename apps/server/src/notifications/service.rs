@@ -20,7 +20,7 @@ use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
 use super::store::SqliteNotificationStore;
 use crate::db::Database;
-use crate::enrolment::{WrongMatchLog, WrongMatchReportId};
+use crate::enrolment::{WrongMatchReportId, delete_snippet};
 use crate::identity::secrets::new_id;
 
 const VOICE_MATCH_REPORT_PREFIX: &str = "voice-match-report:";
@@ -76,8 +76,6 @@ pub struct NotificationService {
     /// hub locked: it must never call back into this service.
     /// Weak: the timers hold this service, so a strong link would be a cycle.
     ring_siblings: OnceLock<Weak<dyn RingSiblings>>,
-    /// Where the snippet of a removed wrong-match notice is removed.
-    wrong_match_log: OnceLock<Arc<dyn WrongMatchLog>>,
 }
 
 /// Finds the other open rings of the occurrence a timer ring rang for.
@@ -118,7 +116,6 @@ impl NotificationService {
             devices,
             message_ids: Mutex::new(MessageIds::new()),
             ring_siblings: OnceLock::new(),
-            wrong_match_log: OnceLock::new(),
         })
     }
 
@@ -201,13 +198,36 @@ impl NotificationService {
             match decoded {
                 Ok(message) => {
                     let now = self.clock.now();
-                    let order = self.send_order.lock().unwrap();
+                    let _order = self.send_order.lock().unwrap();
                     let mut hub = self.hub.lock().unwrap();
                     let snoozes = matches!(message.action, NotificationAction::Snooze { .. });
-                    // The hub lets only the notice's own admin delete it.
+                    // The snippet goes only with the notice of someone who is
+                    // an admin now; a former admin removes only the notice.
                     let removed_report = matches!(message.action, NotificationAction::Delete)
                         .then(|| voice_match_report_key(&message.notification_id))
-                        .flatten();
+                        .flatten()
+                        .filter(|_| {
+                            actor
+                                .person
+                                .as_ref()
+                                .is_some_and(|who| self.directory.admins().contains(who))
+                        });
+                    if let Some(report_key) = removed_report {
+                        let removed = self.remove_with_snippet(
+                            &hub,
+                            actor,
+                            &message.notification_id,
+                            report_key,
+                            now,
+                        );
+                        if let Err(error) = removed {
+                            // Both stay, so the admin can try again.
+                            tracing::error!(
+                                "cannot remove the notice and snippet of report {report_key}: {error}"
+                            );
+                            return true;
+                        }
+                    }
                     let result = hub.act(
                         &actor.device,
                         actor.person.as_ref(),
@@ -230,10 +250,6 @@ impl NotificationService {
                             self.save(&hub);
                             drop(hub);
                             self.send_envelopes(sends);
-                            drop(order);
-                            if let Some(report_key) = removed_report {
-                                self.remove_wrong_match_snippet(report_key);
-                            }
                         }
                         Err(error) => {
                             drop(hub);
@@ -249,23 +265,34 @@ impl NotificationService {
         false
     }
 
-    /// Say where the snippets of wrong-match reports are kept. Set once.
-    pub fn set_wrong_match_log(&self, log: Arc<dyn WrongMatchLog>) {
-        if self.wrong_match_log.set(log).is_err() {
-            tracing::warn!("the wrong-match log was already set");
+    /// Save the removal of a wrong-match notice and of its report's snippet in
+    /// one transaction. The log entry stays. The removal is made on a copy of
+    /// the hub, so a failed save leaves the notice where it was. Called with
+    /// the hub locked. A removal the hub refuses saves nothing.
+    fn remove_with_snippet(
+        &self,
+        hub: &NotificationHub,
+        actor: &Actor,
+        notice: &NotificationId,
+        report_key: i64,
+        now: Timestamp,
+    ) -> Result<(), PortError> {
+        let mut after =
+            NotificationHub::restore(self.directory.clone(), Box::new(new_id), hub.export());
+        let removed = after.act(
+            &actor.device,
+            actor.person.as_ref(),
+            notice,
+            NotificationAction::Delete,
+            now,
+            self.calendar.as_ref(),
+        );
+        if removed.is_err() {
+            return Ok(());
         }
-    }
-
-    /// Remove the snippet of a report whose notice an admin removed. The log
-    /// entry stays. A failure is logged: the notice stays removed.
-    fn remove_wrong_match_snippet(&self, report_key: i64) {
-        let Some(log) = self.wrong_match_log.get() else {
-            tracing::error!("no wrong-match log to remove a snippet from");
-            return;
-        };
-        if let Err(error) = log.remove_snippet(WrongMatchReportId(report_key)) {
-            tracing::error!("cannot remove the snippet of report {report_key}: {error}");
-        }
+        self.store.save_with(&after.export(), |transaction| {
+            delete_snippet(transaction, WrongMatchReportId(report_key))
+        })
     }
 
     /// Say how to find the other open rings of a ring's occurrence. Set once.
