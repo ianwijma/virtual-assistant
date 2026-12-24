@@ -126,17 +126,9 @@ const HOUSEHOLD_PERSON_DEVICE: &[SettingScope] = &[
 const HOUSEHOLD_PERSON: &[SettingScope] = &[SettingScope::Household, SettingScope::Person];
 const PERSON_DEVICE: &[SettingScope] = &[SettingScope::Person, SettingScope::Device];
 
-const BUILT_IN_ACCENTS: &[&str] = &[
-    "tide", "ember", "aurora", "moss", "blossom", "cherry", "graphite",
-];
-const PERSON_ACCENTS: &[&str] = &[
+const ACCENTS: &[&str] = &[
     "tide", "ember", "aurora", "moss", "blossom", "cherry", "graphite", "own",
 ];
-/// The accent at a household or a device: a built-in name only.
-const BUILT_IN_ACCENT_COLUMNS: &[SettingColumn] = &[SettingColumn {
-    name: "accent_name",
-    column_type: ColumnType::Choice(BUILT_IN_ACCENTS),
-}];
 const MINUTE_OF_DAY: ColumnType = ColumnType::Integer {
     min: 0,
     max: Some(1439),
@@ -189,7 +181,7 @@ pub const SETTINGS: &[SettingDefinition] = &[
         key: "accent",
         scopes: HOUSEHOLD_PERSON_DEVICE,
         shape: SettingShape::Columns(&[
-            column("accent_name", ColumnType::Choice(PERSON_ACCENTS)),
+            column("accent_name", ColumnType::Choice(ACCENTS)),
             column("accent_own_first_light_colour", ColumnType::Colour),
             column("accent_own_first_dark_colour", ColumnType::Colour),
             column("accent_own_second_light_colour", ColumnType::Colour),
@@ -635,14 +627,10 @@ fn check_accent_cells(cells: &[(&'static str, Cell)]) -> Result<(), String> {
 }
 
 impl SettingDefinition {
-    /// The columns this setting has at a scope, on the scope's table. Empty for
-    /// a setting kept in rows. The accent is the one setting whose columns differ
-    /// by scope: only a person may have an own accent.
-    pub fn columns_at(&self, scope: SettingScope) -> &'static [SettingColumn] {
+    /// The columns this setting has on a scope's table. Empty for a setting
+    /// kept in rows.
+    pub fn columns(&self) -> &'static [SettingColumn] {
         match self.shape {
-            SettingShape::Columns(_) if self.key == "accent" && scope != SettingScope::Person => {
-                BUILT_IN_ACCENT_COLUMNS
-            }
             SettingShape::Columns(columns) => columns,
             _ => &[],
         }
@@ -660,14 +648,13 @@ impl SettingDefinition {
             ));
         }
         match self.shape {
-            SettingShape::Columns(all_columns) => {
-                let columns = self.columns_at(scope);
+            SettingShape::Columns(columns) => {
                 if value.is_null() {
                     return Ok(SettingCells::Columns(
                         columns.iter().map(|c| (c.name, Cell::Null)).collect(),
                     ));
                 }
-                if let [only] = all_columns {
+                if let [only] = columns {
                     let cell = only.column_type.cell(self.key, value)?;
                     return Ok(SettingCells::Columns(vec![(only.name, cell)]));
                 }
@@ -973,7 +960,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_person_may_have_an_own_accent() {
+    fn every_scope_takes_an_own_accent_with_all_four_colours() {
         let own = json!({
             "accent_name": "own",
             "accent_own_first_light_colour": "#112233",
@@ -981,24 +968,26 @@ mod tests {
             "accent_own_second_light_colour": "#445566",
             "accent_own_second_dark_colour": "#556677"
         });
-        assert!(cells("accent", SettingScope::Person, own.clone()).is_ok());
-        let person = SettingScope::Person;
         let partial = json!({
             "accent_name": "own",
             "accent_own_first_light_colour": "#112233",
             "accent_own_first_dark_colour": null
         });
-        assert!(cells("accent", person, partial).is_err());
         let colours_only = json!({"accent_own_first_light_colour": "#112233"});
-        assert!(cells("accent", person, colours_only).is_err());
         let built_in_with_colour =
             json!({"accent_name": "moss", "accent_own_first_light_colour": "#112233"});
-        assert!(cells("accent", person, built_in_with_colour).is_err());
-        assert!(cells("accent", person, json!(null)).is_ok());
-        for scope in [SettingScope::Household, SettingScope::Device] {
+        for scope in [
+            SettingScope::Household,
+            SettingScope::Person,
+            SettingScope::Device,
+        ] {
+            assert!(cells("accent", scope, own.clone()).is_ok());
+            assert!(cells("accent", scope, partial.clone()).is_err());
             assert!(cells("accent", scope, json!({"accent_name": "own"})).is_err());
-            assert!(cells("accent", scope, own.clone()).is_err());
+            assert!(cells("accent", scope, colours_only.clone()).is_err());
+            assert!(cells("accent", scope, built_in_with_colour.clone()).is_err());
             assert!(cells("accent", scope, json!({"accent_name": "moss"})).is_ok());
+            assert!(cells("accent", scope, json!(null)).is_ok());
         }
     }
 
@@ -1092,7 +1081,7 @@ mod tests {
         ] {
             let mut names = Vec::new();
             for setting in SETTINGS.iter().filter(|s| s.scopes.contains(&scope)) {
-                names.extend(setting.columns_at(scope).iter().map(|c| c.name));
+                names.extend(setting.columns().iter().map(|c| c.name));
             }
             let count = names.len();
             names.sort_unstable();

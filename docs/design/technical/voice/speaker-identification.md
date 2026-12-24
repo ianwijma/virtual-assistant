@@ -197,7 +197,8 @@ Members missed in noise:
 - **The device takes the person's accent** while the conversation lasts,
   and returns to its own or the household's when it ends. An unrecognised
   voice changes nothing. This holds for a household device only; a
-  personal device shows its owner's accent.
+  personal device shows its own accent when it has one, and otherwise its
+  owner's (decision 2101).
 - **A wrong match is reported on the spot,** by a touch on the chip or by
   saying that the match is wrong. A report does not choose another
   person: nobody is given someone else's permissions by a touch or a

@@ -1,4 +1,5 @@
 import type { Bridge, DevicePersonPhoto, SpeakerChipId } from "@heem/bridge";
+import { lightDarkCss, onAccentCss } from "@heem/ui";
 import {
   type CSSProperties,
   useCallback,
@@ -69,10 +70,11 @@ export function ownAccentStyleOf(accent: unknown): CSSProperties | undefined {
   const secondDark = colour("accent_own_second_dark_colour");
   if (!firstLight || !firstDark || !secondLight || !secondDark)
     return undefined;
+  const main = lightDarkCss({ light: firstLight, dark: firstDark });
   return {
-    "--accent": `light-dark(${firstLight}, ${firstDark})`,
-    "--accent-2": `light-dark(${secondLight}, ${secondDark})`,
-    "--on-accent": "#fff",
+    "--accent": main,
+    "--accent-2": lightDarkCss({ light: secondLight, dark: secondDark }),
+    "--on-accent": onAccentCss(main),
     "--backdrop-a": "var(--accent)",
   } as CSSProperties;
 }

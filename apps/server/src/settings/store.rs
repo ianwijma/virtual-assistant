@@ -99,7 +99,7 @@ impl SqliteSettingStore {
         let (table, key_column, key) = scope_table(owner);
         let cells = match setting.shape {
             SettingShape::Columns(_) => {
-                let columns = setting.columns_at(owner.scope());
+                let columns = setting.columns();
                 let names: Vec<&str> = columns.iter().map(|column| column.name).collect();
                 let sql = format!(
                     "SELECT {} FROM {table} WHERE {key_column} = ?1",
@@ -239,7 +239,7 @@ impl SqliteSettingStore {
             return Ok(());
         }
         let (table, key_column, key) = scope_table(owner);
-        for column in setting.columns_at(owner.scope()) {
+        for column in setting.columns() {
             transaction.execute(
                 &format!(
                     "UPDATE {table} SET {} = NULL WHERE {key_column} = ?1",
@@ -262,8 +262,7 @@ impl SqliteSettingStore {
         let Some(setting) = definition(setting_key) else {
             return Ok(false);
         };
-        let columns = setting.columns_at(owner.scope());
-        let [column] = columns else {
+        let [column] = setting.columns() else {
             return Ok(false);
         };
         let (table, key_column, key) = scope_table(owner);
