@@ -8,6 +8,20 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use heem_bridge::relay::OwnCodeCheck;
+use heem_protocol::Envelope;
+use heem_protocol::session::Welcome;
+
+/// Whether this server message is a welcome to something else than a
+/// household device: it does not know the device, or it names a person.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn ends_kiosk(message: &str) -> bool {
+    message.contains("session.welcome")
+        && Envelope::from_json(message)
+            .ok()
+            .and_then(|envelope| envelope.decode::<Welcome>())
+            .and_then(Result::ok)
+            .is_some_and(|welcome| welcome.device.is_none() || welcome.person.is_some())
+}
 
 /// How long a yes of the server holds: the page asks to leave at once.
 const PERMISSION_LASTS: Duration = Duration::from_secs(10);

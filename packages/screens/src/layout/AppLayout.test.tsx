@@ -57,6 +57,27 @@ test("a controlled sheet follows the prop and only asks to change", () => {
   expect(screen.getByText("All areas")).toBeTruthy();
 });
 
+test("a narrow sheet has no Edit where the four cannot be changed", () => {
+  render(
+    <ReducedMotionProvider reduced>
+      <AppLayout
+        areas={areas}
+        barKeys={["overview"]}
+        openKey="overview"
+        onOpen={() => {}}
+        onBarChange={() => {}}
+        widthClass="narrow"
+        pinsChangeable={false}
+        startWithSheetOpen
+      >
+        <p>Page</p>
+      </AppLayout>
+    </ReducedMotionProvider>,
+  );
+  expect(screen.getByText("All areas")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+});
+
 test("closing the sheet from outside ends the changing of the bar", () => {
   const withPin = (sheetOpen: boolean) => (
     <ReducedMotionProvider reduced>

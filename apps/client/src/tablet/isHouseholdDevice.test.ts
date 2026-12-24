@@ -1,9 +1,10 @@
 import { expect, test } from "vitest";
 import { isHouseholdDevice } from "./isHouseholdDevice";
 
-test("a phone or tablet without a person is a household device", () => {
-  expect(isHouseholdDevice("phone", undefined)).toBe(true);
-  expect(isHouseholdDevice("tablet", undefined)).toBe(true);
-  expect(isHouseholdDevice("phone", "person-1")).toBe(false);
-  expect(isHouseholdDevice("desktop", undefined)).toBe(false);
+test("a phone or tablet the server calls the household's is one", () => {
+  expect(isHouseholdDevice("phone", true)).toBe(true);
+  expect(isHouseholdDevice("tablet", true)).toBe(true);
+  expect(isHouseholdDevice("phone", false)).toBe(false);
+  expect(isHouseholdDevice("phone", undefined)).toBe(false);
+  expect(isHouseholdDevice("desktop", true)).toBe(false);
 });

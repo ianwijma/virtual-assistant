@@ -134,6 +134,8 @@ export type AllAreasSheetProps = {
   /** The X, a touch on the dimmed area and Esc, while browsing. */
   onClose?: () => void;
   onEdit?: () => void;
+  /** False where the bar may not be changed: no Edit button. Default true. */
+  changeable?: boolean;
   onDone?: () => void;
   /** A touch on a tile: browsing opens the area, changing puts it in the slot. */
   onChoose?: (area: TabArea) => void;
@@ -167,6 +169,7 @@ export function AllAreasSheet({
   slotTitle = (slot) => `Slot ${slot}`,
   onClose,
   onEdit,
+  changeable = true,
   onDone,
   onChoose,
   open,
@@ -198,13 +201,15 @@ export function AllAreasSheet({
             <span className="type-heading min-w-[0] flex-1 truncate">
               {heading}
             </span>
-            <Button
-              kind="quiet"
-              size="small"
-              onClick={editing ? onDone : onEdit}
-            >
-              {editing ? doneLabel : editLabel}
-            </Button>
+            {changeable ? (
+              <Button
+                kind="quiet"
+                size="small"
+                onClick={editing ? onDone : onEdit}
+              >
+                {editing ? doneLabel : editLabel}
+              </Button>
+            ) : null}
           </span>
         }
       >

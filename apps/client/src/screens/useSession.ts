@@ -4,6 +4,12 @@ import { useSyncExternalStore } from "react";
 export type SessionFacts = {
   /** The signed-in person, from `session.welcome`. */
   personId?: string;
+  /**
+   * The server said that this is a household device: a welcome or grant that
+   * knows it and names no person, or the kept identity saying so. A missing
+   * person alone does not.
+   */
+  household?: boolean;
   /** This device's id, from `session.welcome` or the kept identity. */
   deviceId?: string;
   /** The first assistant of `assistants.assigned`. */
@@ -55,6 +61,7 @@ export function watchSession(bridge: Bridge): SessionStore {
       identityKnown: current.identityKnown || body.device_id !== undefined,
       deviceId: current.deviceId ?? body.device_id,
       personId: current.personId ?? body.person_id,
+      household: current.household ?? body.household,
       assistantId: current.assistantId ?? body.assistant_id,
     })),
   );
@@ -71,6 +78,7 @@ export function watchSession(bridge: Bridge): SessionStore {
         identityKnown: true,
         unauthenticated: false,
         personId: body.person,
+        household: body.person === undefined,
         deviceId: body.device,
         signedIn: true,
       };
@@ -88,6 +96,7 @@ export function watchSession(bridge: Bridge): SessionStore {
       identityKnown: true,
       unauthenticated: false,
       personId: body.person,
+      household: body.person === undefined,
       signedIn: true,
     })),
   );

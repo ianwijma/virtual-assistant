@@ -49,6 +49,11 @@ pub struct DeviceIdentity {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub assistant_id: Option<AssistantId>,
+    // The server said that this is a household device. A missing person
+    // alone does not say so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub household: Option<bool>,
 }
 
 impl Message for DeviceIdentity {
@@ -1262,6 +1267,7 @@ mod tests {
             device_id: Some(DeviceId("d1".into())),
             person_id: Some(PersonId("p1".into())),
             assistant_id: Some(AssistantId("a1".into())),
+            household: Some(true),
         });
         let none: DeviceIdentity = serde_json::from_str(r#"{"extra":1}"#).unwrap();
         assert_eq!(none.device_id, None);

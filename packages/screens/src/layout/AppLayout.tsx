@@ -50,8 +50,8 @@ export type AppLayoutProps = {
   /** The signed-in person, at the foot of the side bar and the rail. */
   person?: SideBarPerson;
   /**
-   * Whether the side bar shows the pencil that changes the pinned four.
-   * Default true. A household tablet has none: an admin sets its four.
+   * Whether the pinned four can be changed: the pencil of the side bar, or
+   * Edit in the sheet of all areas. Default true. A household tablet has none: an admin sets its four.
    */
   pinsChangeable?: boolean;
   /**
@@ -191,6 +191,7 @@ export function AppLayout({
               chosenSlot={chosenSlot}
               chosenKey={barKeys[chosenSlot - 1]}
               onClose={closeSheet}
+              changeable={pinsChangeable}
               onEdit={() => {
                 setChosenSlot(1);
                 setEditing(true);

@@ -489,9 +489,11 @@ impl DeviceCopy {
         }
         // The person of this device, for the people list (kept in memory: the
         // device store has no place for it). A sign-in without a person
-        // clears it, and what was cached of the household goes with it.
+        // clears it, and what was cached of the household goes with it. A
+        // welcome that does not know the device (before sign-in, or after its
+        // removal) says nothing about whose it is.
         let signed_in = match (envelope.decode::<Welcome>(), envelope.decode::<Granted>()) {
-            (Some(Ok(welcome)), _) => Some(welcome.person),
+            (Some(Ok(welcome)), _) if welcome.device.is_some() => Some(welcome.person),
             (_, Some(Ok(granted))) => Some(granted.person),
             _ => None,
         };
@@ -1245,6 +1247,7 @@ impl DeviceCopy {
                 device_id: None,
                 person_id: None,
                 assistant_id: None,
+                household: None,
             });
         }
         let device_id = self.store.signed_in_generation()?.map(|kept| kept.device);
@@ -1258,10 +1261,12 @@ impl DeviceCopy {
             .into_iter()
             .next()
             .map(|figure| figure.assistant_id);
+        let household = (person_id.is_none() && self.store.signed_in_household()?).then_some(true);
         Ok(DeviceIdentity {
             device_id,
             person_id,
             assistant_id,
+            household,
         })
     }
 }
@@ -1951,7 +1956,7 @@ mod tests {
             version: heem_protocol::session::PROTOCOL_VERSION,
             server_version: "1".into(),
             household_name: "Home".into(),
-            device: None,
+            device: Some(DeviceId("d1".into())),
             person: person.map(|id| PersonId(id.into())),
             role: None,
         };
@@ -2502,7 +2507,7 @@ mod tests {
             version: heem_protocol::session::PROTOCOL_VERSION,
             server_version: "1".into(),
             household_name: "Home".into(),
-            device: None,
+            device: Some(DeviceId("d1".into())),
             person: Some(PersonId("p1".into())),
             role: None,
         }));
@@ -2518,6 +2523,33 @@ mod tests {
             store.signed_in_person().unwrap(),
             Some(PersonId("p1".into()))
         );
+    }
+
+    #[tokio::test]
+    async fn a_removed_personal_device_is_not_taken_for_a_household_device() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(DeviceStore::open(dir.path().join("device.sqlite")).unwrap());
+        sign_in(&store, "credential");
+        let copy = DeviceCopy::new(store.clone(), Arc::new(|| None));
+        let welcome = |device: Option<&str>, person: Option<&str>| {
+            text_of(&Welcome {
+                version: heem_protocol::session::PROTOCOL_VERSION,
+                server_version: "1".into(),
+                household_name: "Home".into(),
+                device: device.map(|id| DeviceId(id.into())),
+                person: person.map(|id| PersonId(id.into())),
+                role: None,
+            })
+        };
+        // Nothing kept yet is not a household device.
+        assert!(!store.signed_in_household().unwrap());
+        copy.on_server_text(&welcome(Some("d1"), Some("p1")));
+        copy.on_server_text(&welcome(None, None));
+        assert!(!store.signed_in_household().unwrap());
+        assert_eq!(copy.identity().unwrap().household, None);
+        copy.on_server_text(&welcome(Some("d1"), None));
+        assert!(store.signed_in_household().unwrap());
+        assert_eq!(copy.identity().unwrap().household, Some(true));
     }
 
     #[tokio::test]

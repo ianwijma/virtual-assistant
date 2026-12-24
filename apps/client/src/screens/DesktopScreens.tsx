@@ -636,7 +636,8 @@ export function DesktopScreens({
           <AssistantScreen
             assistantName={assistantName}
             assistantId={assistantId}
-            avatar={avatar}
+            // A household device has no person of its own.
+            avatar={householdDevice ? undefined : avatar}
             figure={figure}
             belowFigure={
               onOpenYourVoice ? (

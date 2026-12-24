@@ -274,8 +274,8 @@ export function TabletRoot({
         {settingsOpen && screenShown ? (
           <div
             // The settings are as high as the window by themselves: here they
-            // take the room under the bar.
-            className="absolute inset-[0] z-20 bg-bg text-text [&>*]:h-full!"
+            // take the room under the bar, inside the system bars and cutouts.
+            className="absolute inset-[0] z-20 bg-bg pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[var(--safe-bottom,0px)] pl-[var(--safe-left,0px)] text-text [&>*]:h-full!"
             onPointerDownCapture={armReturn}
             onChangeCapture={armReturn}
             onInputCapture={armReturn}

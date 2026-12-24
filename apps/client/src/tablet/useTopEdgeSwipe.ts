@@ -1,13 +1,23 @@
 import { useEffect } from "react";
 
 /**
- * How near the top edge a touch must start, in CSS px. Android keeps the first
- * 24 px for its status bar, which takes a touch there before the page sees it,
- * so the band runs a little further down.
+ * How near the top a touch must start, in CSS px, counted from below the top
+ * safe-area inset: a status bar or cutout takes touches before the page does.
  */
 const EDGE_PX = 64;
 /** How far down it must travel, in CSS px. */
 const DISTANCE_PX = 80;
+
+/** The height of `--safe-top`, which only layout can resolve. */
+function safeTop(): number {
+  const probe = document.createElement("div");
+  probe.style.cssText =
+    "position:fixed;visibility:hidden;height:var(--safe-top,0px)";
+  document.body.append(probe);
+  const height = probe.offsetHeight;
+  probe.remove();
+  return height;
+}
 
 /** Calls `onSwipe` when a touch that starts at the top edge is dragged down. */
 export function useTopEdgeSwipe(onSwipe: () => void): void {
@@ -15,7 +25,10 @@ export function useTopEdgeSwipe(onSwipe: () => void): void {
     let startY: number | undefined;
     const start = (event: TouchEvent) => {
       const touch = event.touches[0];
-      startY = touch && touch.clientY <= EDGE_PX ? touch.clientY : undefined;
+      startY =
+        touch && touch.clientY <= safeTop() + EDGE_PX
+          ? touch.clientY
+          : undefined;
     };
     const move = (event: TouchEvent) => {
       const touch = event.touches[0];
