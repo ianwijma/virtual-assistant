@@ -424,6 +424,9 @@ impl DeviceStore {
             Ok(true)
         })();
         discard_staged_unless(staged, &kept);
+        if matches!(kept, Ok(true)) {
+            self.outbox_changed();
+        }
         kept
     }
 
@@ -464,6 +467,10 @@ impl DeviceStore {
             insert_outbox_change(&transaction, change)?;
         }
         transaction.commit().map_err(port_error)?;
+        drop(connection);
+        if !local_only {
+            self.outbox_changed();
+        }
         Ok(!local_only)
     }
 

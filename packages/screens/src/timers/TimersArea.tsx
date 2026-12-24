@@ -6,6 +6,7 @@ import { BundledLayoutScreen } from "../../layouts";
 import { NarrowPage } from "../layout/NarrowPage";
 import type { WidthClass } from "../layout/width";
 import { useNotifications } from "../overview/useNotifications";
+import { useQuiet } from "../quiet/QuietProvider";
 import { NewMenu } from "./NewMenu";
 import { type FormTarget, TimerForms } from "./TimerForms";
 import { TimerSheet, type TimerSheetAction } from "./TimerSheet";
@@ -38,6 +39,7 @@ export function TimersArea({
   const [sheetOpen, setSheetOpen] = useState(false);
   const [form, setForm] = useState<FormTarget | undefined>();
   const wide = widthClass === "wide";
+  const { waitingCount } = useQuiet();
 
   const { model, byId, rings } = useTimerRows(copy, now, notifications);
   const actions = useTimerActions(bridge, byId, rings);
@@ -132,6 +134,7 @@ export function TimersArea({
               }
               title="Timers"
               sentence="Timers, alarms and reminders of the household."
+              waitingCount={waitingCount}
             />
             <NewMenu
               wide
@@ -148,7 +151,9 @@ export function TimersArea({
 
   return (
     <div className="absolute inset-[0px]">
-      <NarrowPage bar={<TopBar title="Timers" />}>{screen}</NarrowPage>
+      <NarrowPage bar={<TopBar title="Timers" waitingCount={waitingCount} />}>
+        {screen}
+      </NarrowPage>
       <NewMenu
         quiet={anyRinging}
         onPick={(kind) => setForm({ kind })}

@@ -24,7 +24,7 @@ mod tests;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use heem_core::ports::PortError;
@@ -124,9 +124,25 @@ pub struct DeviceStore {
     /// Counts the resets of the sync state, so a fold that read events before
     /// a reset writes nothing after it.
     reset_generation: Arc<AtomicU64>,
+    /// Told after the outbox got or lost a change.
+    outbox_observer: Arc<OnceLock<OutboxObserver>>,
 }
 
+type OutboxObserver = Box<dyn Fn() + Send + Sync>;
+
 impl DeviceStore {
+    /// Call `observer` after each committed write that adds changes to the
+    /// outbox or takes them out. Only the first observer is kept.
+    pub fn observe_outbox(&self, observer: impl Fn() + Send + Sync + 'static) {
+        let _ = self.outbox_observer.set(Box::new(observer));
+    }
+
+    fn outbox_changed(&self) {
+        if let Some(observer) = self.outbox_observer.get() {
+            observer();
+        }
+    }
+
     /// The kept sign-in, read at once. `SignInStore::kept` is this, for code
     /// that is not async.
     pub fn kept_now(&self) -> Result<Option<KeptSignIn>, PortError> {
@@ -174,6 +190,7 @@ impl DeviceStore {
             wallpapers_folder: path.with_file_name("wallpapers"),
             clipboard_contents_folder: path.with_file_name("clipboard_contents"),
             reset_generation: Arc::new(AtomicU64::new(0)),
+            outbox_observer: Arc::default(),
         })
     }
 
@@ -246,8 +263,9 @@ fn insert_outbox_change(connection: &Connection, change: &Change) -> Result<(), 
 #[async_trait::async_trait]
 impl OutboxStore for DeviceStore {
     async fn add(&self, change: Change) -> Result<(), PortError> {
-        let connection = self.lock()?;
-        insert_outbox_change(&connection, &change)
+        insert_outbox_change(&*self.lock()?, &change)?;
+        self.outbox_changed();
+        Ok(())
     }
 
     async fn waiting(&self) -> Result<Vec<Change>, PortError> {
@@ -286,7 +304,10 @@ impl OutboxStore for DeviceStore {
                 )
                 .map_err(port_error)?;
         }
-        transaction.commit().map_err(port_error)
+        transaction.commit().map_err(port_error)?;
+        drop(connection);
+        self.outbox_changed();
+        Ok(())
     }
 
     /// The answered changes leave the outbox and the timers a refused cancel hid come
@@ -315,7 +336,10 @@ impl OutboxStore for DeviceStore {
                 )
                 .map_err(port_error)?;
         }
-        transaction.commit().map_err(port_error)
+        transaction.commit().map_err(port_error)?;
+        drop(connection);
+        self.outbox_changed();
+        Ok(())
     }
 }
 
@@ -496,7 +520,9 @@ impl SignInStore for DeviceStore {
             )
             .map_err(port_error)?;
         transaction.commit().map_err(port_error)?;
+        drop(connection);
         if switched {
+            self.outbox_changed();
             self.remove_person_photo_files();
             self.remove_wallpaper_picture_files();
             self.remove_clipboard_content_files();
@@ -516,6 +542,7 @@ impl SignInStore for DeviceStore {
             self.reset_generation.fetch_add(1, Ordering::SeqCst);
             transaction.commit().map_err(port_error)?;
         }
+        self.outbox_changed();
         self.remove_person_photo_files();
         self.remove_wallpaper_picture_files();
         self.remove_clipboard_content_files();

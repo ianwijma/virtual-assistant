@@ -43,6 +43,16 @@ bar. See [settings](settings.md).
 that copy was last brought up to date. The client works from it while
 home cannot be reached.
 
+**That time is kept in the device store,** in the table
+`saved_copy_freshness` (`id INTEGER PRIMARY KEY CHECK (id = 1)`,
+`up_to_date_at_ms INTEGER NOT NULL`), which holds at most one row. It is
+written when the connection ends, and once a minute while connected, for
+an app that is killed. It is emptied together with the sync state.
+
+**The outbox keeps when each change was made,** in the column
+`outbox_changes.made_at_ms INTEGER NOT NULL`. Rows from before the column
+are dropped.
+
 On the Tauri clients the saved copy, the outbox and the read positions are
 kept in the device store (SQLite, `apps/client/src-tauri/src/storage`),
 which the app opens in its data folder at start. The app builds its core
@@ -112,7 +122,9 @@ bridge and the admin panel stay.
   waited and the device reconnects, the refusal is also an item in
   Notifications under needs attention, with the person's own value and
   the one that stands. See
-  [notifications and routing](notifications-and-routing.md).
+  [notifications and routing](notifications-and-routing.md). A bug report
+  or a suggestion that waits is not a change to a record: when it is
+  refused it keeps waiting. See [feedback](feedback.md).
 - **One refused change does not stop the others of a batch.** The rest
   are applied and the refused one is reported. See
   [settings](settings.md).

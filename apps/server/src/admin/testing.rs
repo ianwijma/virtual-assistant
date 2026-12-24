@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use heem_core::fakes::FakeClock;
+use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Role};
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
@@ -16,7 +17,9 @@ use crate::connection::{Command, Registry};
 use crate::conversation::AiProviders;
 use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
-use crate::feedback::{FeedbackService, GitHubIssues, ReportAttachments, ReportNotifier};
+use crate::feedback::{
+    FeedbackService, GitHubIssues, KeepReport, ReportAttachments, ReportNotifier,
+};
 use crate::identity::Identity;
 use crate::pairing::{DeviceInvites, SignInCodes};
 use crate::settings::{DeviceAccessOwners, SettingsService};
@@ -34,10 +37,23 @@ impl ReportAttachments for NoReportAttachments {
     }
 }
 
-struct NoNotifier;
+/// Stores the report and tells nobody.
+struct NoNotifier(Database);
 
 impl ReportNotifier for NoNotifier {
-    fn report_filed(&self, _title: &str, _body: &str, _report_key: &str) {}
+    fn report_filed(
+        &self,
+        _title: &str,
+        _body: &str,
+        _report_key: &str,
+        keep: &mut KeepReport<'_>,
+    ) -> Result<(), PortError> {
+        self.0.with(|connection| {
+            let transaction = connection.transaction()?;
+            keep(&transaction)?;
+            transaction.commit()
+        })
+    }
 }
 
 /// An admin handler, and the device its replies go to.
@@ -87,7 +103,7 @@ impl Harness {
                 database.clone(),
                 clock.clone(),
                 Arc::new(NoReportAttachments),
-                Arc::new(NoNotifier),
+                Arc::new(NoNotifier(database.clone())),
                 vault,
                 Arc::new(GitHubIssues::default()),
             )),
