@@ -97,6 +97,12 @@ export type WallpaperGalleries = {
   householdDevices: { deviceKey: string; deviceName: string }[];
 };
 
+/**
+ * How far a new picture is: the percent of its file that is sent, then
+ * "stored" once the server has it, or "failed" when it did not get in.
+ */
+export type UploadProgress = number | "stored" | "failed";
+
 /** The largest picture file the server takes (`crates/protocol/src/wallpapers.rs`). */
 export const PICTURE_MAX_BYTES = 20 * 1024 * 1024;
 
@@ -200,13 +206,15 @@ export interface FeaturesInterface {
   saveWallpapers(
     wallpapers: WallpaperGalleries,
     /**
-     * Told how far each new picture is, by its key in `wallpapers`: the
-     * percent of its file that is sent, then "stored" once the server has it.
+     * The saved value of the page that saves. Only what differs from it is
+     * changed: never what another page or session read or stored since.
      */
-    onUpload?: (pictureKey: string, sent: number | "stored") => void,
+    base: WallpaperGalleries,
+    /** Told how far each new picture is, by its key in `wallpapers`. */
+    onUpload?: (pictureKey: string, progress: UploadProgress) => void,
   ): Promise<WallpaperGalleries>;
-  /** Acts at once, not with the save bar. Gives back what the server holds. */
-  removeWallpaperGallery(galleryKey: string): Promise<WallpaperGalleries>;
+  /** Acts at once, not with the save bar. */
+  removeWallpaperGallery(galleryKey: string): Promise<void>;
   /** The file of a stored picture, to show it. Undefined when there is none. */
   readWallpaperPicture(pictureKey: string): Promise<Blob | undefined>;
   loadBackups(): Promise<BackupCopies>;
@@ -560,13 +568,14 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
       }),
     // The fake's pictures have an address of their own.
     readWallpaperPicture: async () => undefined,
-    removeWallpaperGallery: (galleryKey) =>
-      wallpapers.change((current) => ({
+    async removeWallpaperGallery(galleryKey) {
+      await wallpapers.change((current) => ({
         ...current,
         galleries: current.galleries.filter(
           (gallery) => gallery.galleryKey !== galleryKey,
         ),
-      })),
+      }));
+    },
     loadBackups: backups.load,
     saveBackups: backups.save,
     removeBackupCopy: (copyKey) =>

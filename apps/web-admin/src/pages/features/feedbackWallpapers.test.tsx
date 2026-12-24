@@ -62,7 +62,7 @@ describe("WallpapersView", () => {
     }
     expect(countChanges(saved, draft)).toBe(1);
 
-    await features.saveWallpapers(draft);
+    await features.saveWallpapers(draft, saved);
     const reloaded = await features.loadWallpapers();
     expect(reloaded.galleries[0]?.changeEveryMinutes).toBe(1440);
     expect(reloaded.galleries[0]?.deviceKeys).toEqual(["device-1"]);

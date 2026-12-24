@@ -74,22 +74,27 @@ it("a removed gallery gives back what was moved to it and not saved", () => {
   expect(countChanges(withoutGallery(saved, saved, "b"), left)).toBe(1);
 });
 
-it("new pictures say Adding while the save runs, and stay when it fails", async () => {
+it("new pictures say Adding while the save runs; one that fails offers Try again", async () => {
   URL.createObjectURL = () => "blob:picture";
   URL.revokeObjectURL = () => {};
   let fail: () => void = () => {};
-  const failing = new Promise<never>((_, reject) => {
-    fail = () => reject(new Error("b.png was not added."));
-  });
+  let saves = 0;
   const { container } = render(
     <HeemIconProvider>
       <WallpapersPage
         features={{
           ...createFakeFeaturesInterface(),
-          saveWallpapers: (next, onUpload) => {
+          saveWallpapers: (next, _base, onUpload) => {
+            saves += 1;
             const added = next.galleries[0]?.pictures.find((one) => one.file);
-            onUpload?.(added?.pictureKey ?? "", 40);
-            return failing;
+            const key = added?.pictureKey ?? "";
+            onUpload?.(key, 40);
+            return new Promise((_, reject) => {
+              fail = () => {
+                onUpload?.(key, "failed");
+                reject(new Error("a.png was not added."));
+              };
+            });
           },
         }}
       />
@@ -120,10 +125,25 @@ it("new pictures say Adding while the save runs, and stay when it fails", async 
   expect(lines()).toEqual(["40", "0"]);
   expect(pictures()).toHaveLength(before);
 
+  // The one that failed says so; the one that waited is an ordinary picture.
   fail();
-  await screen.findByText("b.png was not added.");
+  await screen.findByText("a.png was not added.");
   expect(lines()).toEqual([]);
-  expect(pictures()).toHaveLength(before + 2);
+  expect(screen.getAllByText("Could not add it")).toHaveLength(1);
+  expect(pictures()).toHaveLength(before + 1);
+
+  // Try again saves the draft once more.
+  await user.click(screen.getByText("Try again"));
+  await waitFor(() => expect(lines()).toEqual(["40", "0"]));
+  expect(saves).toBe(2);
+  expect(screen.queryByText("Could not add it")).toBeNull();
+
+  // Discard takes both away.
+  fail();
+  await screen.findByText("Could not add it");
+  await user.click(screen.getByRole("button", { name: "Discard" }));
+  expect(screen.queryByText("Could not add it")).toBeNull();
+  expect(pictures()).toHaveLength(before);
 });
 
 it("a picture that could not be read is tried again, a few times only", async () => {
@@ -161,9 +181,9 @@ it("no picture is removed while a save runs", async () => {
       <WallpapersPage
         features={{
           ...fake,
-          saveWallpapers: async (next) => {
+          saveWallpapers: async (next, base) => {
             await saving;
-            return fake.saveWallpapers(next);
+            return fake.saveWallpapers(next, base);
           },
         }}
       />

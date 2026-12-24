@@ -744,9 +744,15 @@ async function remove(
   );
 }
 
+/**
+ * How long an upload may stand still before it counts as failed. There is no
+ * limit on the whole of it: a large photo over a slow line is fine.
+ */
+const UPLOAD_STALL_MS = 60_000;
+
 function createWallpapers(bridge: Bridge) {
-  // What the page last showed: the base of a save.
-  let shown: WallpaperGalleries | undefined;
+  // Settles when the save that runs is done, whichever page started it.
+  let running: Promise<unknown> = Promise.resolve();
   // The server's key of each gallery and picture stored from here, by the key
   // the page made. A draft that still has the old key is not stored twice.
   const storedKeys = new Map<string, string>();
@@ -786,9 +792,10 @@ function createWallpapers(bridge: Bridge) {
     };
   }
 
+  /** Waits for a save that still runs: no page opens on a half-done gallery. */
   async function load(): Promise<WallpaperGalleries> {
-    shown = await read();
-    return shown;
+    await running;
+    return read();
   }
 
   /** An XMLHttpRequest: `fetch` does not tell how far an upload is. */
@@ -799,19 +806,34 @@ function createWallpapers(bridge: Bridge) {
   ): Promise<XMLHttpRequest> {
     return new Promise((resolve, reject) => {
       const request = new XMLHttpRequest();
-      const unreachable = () =>
+      let stall: ReturnType<typeof setTimeout> | undefined;
+      const unreachable = () => {
+        clearTimeout(stall);
         reject(new Error("The server could not be reached."));
+      };
+      const moved = () => {
+        clearTimeout(stall);
+        stall = setTimeout(() => {
+          unreachable();
+          request.abort();
+        }, UPLOAD_STALL_MS);
+      };
       request.open("POST", path);
       const headers = { ...authorization(), "Content-Type": file.type };
       for (const [name, value] of Object.entries(headers)) {
         request.setRequestHeader(name, value);
       }
       request.upload.onprogress = ({ lengthComputable, loaded, total }) => {
+        moved();
         if (lengthComputable) onSent(Math.round((loaded / total) * 100));
       };
-      request.onload = () => resolve(request);
+      request.onload = () => {
+        clearTimeout(stall);
+        resolve(request);
+      };
       request.onerror = unreachable;
       request.onabort = unreachable;
+      moved();
       request.send(file);
     });
   }
@@ -837,11 +859,11 @@ function createWallpapers(bridge: Bridge) {
     return picture.picture_id;
   }
 
-  async function save(
+  async function store(
     draft: WallpaperGalleries,
-    onUpload?: Parameters<FeaturesInterface["saveWallpapers"]>[1],
+    base: WallpaperGalleries,
+    onUpload?: Parameters<FeaturesInterface["saveWallpapers"]>[2],
   ): Promise<WallpaperGalleries> {
-    const base = shown ?? (await load());
     if (draft.galleries.some((gallery) => gallery.name.trim() === "")) {
       throw new Error("A gallery needs a name.");
     }
@@ -1001,7 +1023,10 @@ function createWallpapers(bridge: Bridge) {
           run: async () => {
             const key = await upload(gallery.galleryKey, file, (percent) =>
               onUpload?.(pictureKey, percent),
-            );
+            ).catch((error: unknown) => {
+              onUpload?.(pictureKey, "failed");
+              throw error;
+            });
             onUpload?.(pictureKey, "stored");
             storedKeys.set(pictureKey, key);
             uploaded.set(key, file);
@@ -1024,7 +1049,6 @@ function createWallpapers(bridge: Bridge) {
       }
     } catch (error) {
       if (done === 0) throw error;
-      shown = stored;
       const why = error instanceof Error ? error.message : String(error);
       throw new PartialSaveError(
         `Saved: ${stepWords(steps.slice(0, done))}. Not saved: ${stepWords(steps.slice(done))}. ${why}`,
@@ -1033,27 +1057,20 @@ function createWallpapers(bridge: Bridge) {
       );
     }
     // All of it is stored, also when it cannot be read back now.
-    return load().catch(() => {
-      shown = stored;
-      return stored;
-    });
+    return read().catch(() => stored);
   }
 
   return {
     loadWallpapers: load,
-    saveWallpapers: save,
+    saveWallpapers(...save: Parameters<typeof store>) {
+      const saved = store(...save);
+      running = saved.catch(() => undefined);
+      return saved;
+    },
     async removeWallpaperGallery(galleryKey: string) {
       await remove(bridge, "wallpapers.gallery_remove", {
         gallery_id: galleryKey,
       });
-      const base = shown ?? (await load());
-      shown = {
-        ...base,
-        galleries: base.galleries.filter(
-          (one) => one.galleryKey !== galleryKey,
-        ),
-      };
-      return shown;
     },
     async readWallpaperPicture(pictureKey: string) {
       const file = uploaded.get(pictureKey);

@@ -798,15 +798,19 @@ function withNewGallery(loaded: WallpaperGalleries): WallpaperGalleries {
 }
 
 describe("wallpapers on the server", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
 
   it("makes a gallery, assigns it and uploads, and does none of it twice", async () => {
     const server = wallpaperServer();
     const features = createServerFeaturesInterface(server.bridge);
-    const draft = withNewGallery(await features.loadWallpapers());
+    const loaded = await features.loadWallpapers();
+    const draft = withNewGallery(loaded);
 
     const told: unknown[] = [];
-    const saved = await features.saveWallpapers(draft, (...progress) =>
+    const saved = await features.saveWallpapers(draft, loaded, (...progress) =>
       told.push(progress),
     );
     expect(told).toEqual([
@@ -833,7 +837,7 @@ describe("wallpapers on the server", () => {
     expect(server.uploads).toEqual(["a.png", "b.png"]);
 
     // A draft edited while the save ran still has the keys the page made.
-    await features.saveWallpapers(draft);
+    await features.saveWallpapers(draft, saved);
     expect(server.galleries).toHaveLength(1);
     expect(server.uploads).toEqual(["a.png", "b.png"]);
   });
@@ -842,8 +846,9 @@ describe("wallpapers on the server", () => {
     const server = wallpaperServer();
     server.refused.add("b.png");
     const features = createServerFeaturesInterface(server.bridge);
+    const loaded = await features.loadWallpapers();
     const error = await features
-      .saveWallpapers(withNewGallery(await features.loadWallpapers()))
+      .saveWallpapers(withNewGallery(loaded), loaded)
       .catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(PartialSaveError);
@@ -861,7 +866,7 @@ describe("wallpapers on the server", () => {
 
     server.refused.clear();
     const before = server.changes().length;
-    const saved = await features.saveWallpapers(partial.draft);
+    const saved = await features.saveWallpapers(partial.draft, partial.stored);
     expect(server.changes()).toHaveLength(before);
     expect(server.uploads).toEqual(["a.png", "b.png"]);
     expect(saved.galleries[0]?.pictures).toHaveLength(2);
@@ -870,14 +875,13 @@ describe("wallpapers on the server", () => {
   it("removes one picture with a save, moves a device, and removes a gallery at once", async () => {
     const server = wallpaperServer();
     const features = createServerFeaturesInterface(server.bridge);
-    const first = await features.saveWallpapers(
-      withNewGallery(await features.loadWallpapers()),
-    );
+    const loaded = await features.loadWallpapers();
+    const first = await features.saveWallpapers(withNewGallery(loaded), loaded);
     const trips = first.galleries[0];
     if (!trips) throw new Error("no gallery");
     const before = server.changes().length;
 
-    const saved = await features.saveWallpapers({
+    const draft = {
       ...first,
       galleries: [
         { ...trips, pictures: trips.pictures.slice(1), deviceKeys: [] },
@@ -889,7 +893,8 @@ describe("wallpapers on the server", () => {
           allHouseholdDevices: true,
         },
       ],
-    });
+    };
+    const saved = await features.saveWallpapers(draft, first);
     // The device moves with one assignment: nothing clears it first.
     expect(server.changes().slice(before)).toEqual([
       {
@@ -908,11 +913,99 @@ describe("wallpapers on the server", () => {
     ]);
     expect(saved.galleries.map((one) => one.deviceKeys)).toEqual([[], ["d1"]]);
 
-    const after = await features.removeWallpaperGallery("g1");
-    expect(after.galleries.map((one) => one.galleryKey)).toEqual(["g2"]);
+    await features.removeWallpaperGallery("g1");
+    expect(server.galleries.map((one) => one.gallery_id)).toEqual(["g2"]);
     expect(server.changes().at(-1)).toEqual({
       type: "wallpapers.gallery_remove",
       body: { gallery_id: "g1" },
     });
+  });
+
+  it("a page opened during a save waits for it, and a save undoes nothing its page did not know", async () => {
+    const server = wallpaperServer();
+    const features = createServerFeaturesInterface(server.bridge);
+    const loaded = await features.loadWallpapers();
+    const running = features.saveWallpapers(withNewGallery(loaded), loaded);
+    const reopened = await features.loadWallpapers();
+    expect(reopened.galleries[0]?.pictures).toHaveLength(2);
+    await running;
+
+    // Another session adds a picture and a device and changes the interval, and
+    // a later read here sees it. The page still has what it loaded.
+    const [gallery] = server.galleries;
+    if (!gallery) throw new Error("no gallery");
+    gallery.pictures.push({ picture_id: "p9", picture_path: "/p9" });
+    gallery.assigned_device_ids = ["d1", "d2"];
+    gallery.change_every_minutes = 60;
+    await features.loadWallpapers();
+    const before = server.changes().length;
+    await features.saveWallpapers(
+      {
+        ...reopened,
+        galleries: reopened.galleries.map((one) => ({ ...one, name: "Sea" })),
+      },
+      reopened,
+    );
+    expect(server.changes().slice(before)).toEqual([
+      {
+        type: "wallpapers.gallery_save",
+        body: {
+          gallery_id: "g1",
+          gallery_name: "Sea",
+          change_every_minutes: 60,
+          members_may_add: true,
+        },
+      },
+    ]);
+  });
+
+  it("an upload fails when it stands still, not when it is slow", async () => {
+    const server = wallpaperServer();
+    const features = createServerFeaturesInterface(server.bridge);
+    const loaded = await features.loadWallpapers();
+    let request: { upload: { onprogress?: (event: object) => void } } = {
+      upload: {},
+    };
+    const abort = vi.fn();
+    vi.stubGlobal(
+      "XMLHttpRequest",
+      class {
+        upload = {};
+        abort = abort;
+        open() {}
+        setRequestHeader() {}
+        send() {
+          request = this;
+        }
+      },
+    );
+    vi.useFakeTimers();
+    const told: unknown[] = [];
+    let error: unknown;
+    const saving = features
+      .saveWallpapers(withNewGallery(loaded), loaded, (...progress) =>
+        told.push(progress),
+      )
+      .catch((caught: unknown) => {
+        error = caught;
+      });
+    await vi.advanceTimersByTimeAsync(0);
+    // Five minutes, with some progress every 50 seconds.
+    for (let part = 1; part <= 6; part += 1) {
+      await vi.advanceTimersByTimeAsync(50_000);
+      request.upload.onprogress?.({
+        lengthComputable: true,
+        loaded: part,
+        total: 10,
+      });
+    }
+    expect(error).toBeUndefined();
+    expect(abort).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    await saving;
+    expect(abort).toHaveBeenCalledOnce();
+    expect(String(error)).toContain("The server could not be reached.");
+    expect(told.at(-1)).toEqual(["new-2", "failed"]);
   });
 });

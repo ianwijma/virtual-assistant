@@ -5,6 +5,7 @@ import {
   DangerSection,
   Field,
   type GalleryMenu,
+  type GalleryUpload,
   Icon,
   ImageGallery,
   ListColumn,
@@ -21,6 +22,7 @@ import {
   isNewKey,
   newKey,
   pictureRefusal,
+  type UploadProgress,
   type WallpaperGalleries,
   type WallpaperGallery,
   type WallpaperPicture,
@@ -102,8 +104,8 @@ type Note = {
   removed?: { picture: WallpaperPicture; at: number };
 };
 
-/** How far the new pictures of the running save are, by their key. */
-type Sent = Record<string, number | "stored">;
+/** How far the new pictures got in the running save or the last one, by key. */
+type Sent = Record<string, UploadProgress>;
 
 const NOTHING_SENT: Sent = {};
 
@@ -117,6 +119,7 @@ function GalleryEditor(props: {
   onNoteChange: (note: Note | undefined) => void;
   onChange: (next: WallpaperGallery) => void;
   onRemoveGallery: () => void;
+  onTryAgain: () => void;
 }) {
   const {
     gallery,
@@ -128,6 +131,7 @@ function GalleryEditor(props: {
     onNoteChange: setNote,
     onChange,
     onRemoveGallery,
+    onTryAgain,
   } = props;
   const [menu, setMenu] = useState<GalleryMenu | null>(null);
 
@@ -189,11 +193,25 @@ function GalleryEditor(props: {
     setNote(undefined);
   };
 
-  /** While a save runs, a new picture the server does not have yet. */
-  const onItsWay = (picture: WallpaperPicture) =>
-    saving &&
-    picture.file !== undefined &&
-    sent[picture.pictureKey] !== "stored";
+  /**
+   * The tile of a new picture while a save runs, and of one that failed after
+   * it. Nothing for the others: they show as ordinary pictures.
+   */
+  const uploadOf = ({
+    pictureKey: key,
+    file,
+  }: WallpaperPicture): Pick<GalleryUpload, "status" | "progress"> | null => {
+    const progress = sent[key];
+    if (file === undefined || progress === "stored") return null;
+    if (saving) {
+      // One that still waits for its turn has an empty line.
+      return {
+        status: "adding",
+        progress: typeof progress === "number" ? progress : 0,
+      };
+    }
+    return progress === "failed" ? { status: "failed" } : null;
+  };
 
   return (
     <>
@@ -203,7 +221,7 @@ function GalleryEditor(props: {
       >
         <ImageGallery
           pictures={gallery.pictures.flatMap((picture, at) =>
-            onItsWay(picture)
+            uploadOf(picture)
               ? []
               : {
                   key: picture.pictureKey,
@@ -211,13 +229,13 @@ function GalleryEditor(props: {
                   name: `Picture ${at + 1}`,
                 },
           )}
-          uploads={gallery.pictures.filter(onItsWay).map((picture) => ({
-            key: picture.pictureKey,
-            status: "adding",
-            // One that still waits for its turn has an empty line.
-            progress: Number(sent[picture.pictureKey] ?? 0),
-            src: urlOf(picture),
-          }))}
+          uploads={gallery.pictures.flatMap((picture) => {
+            const upload = uploadOf(picture);
+            return upload
+              ? { ...upload, key: picture.pictureKey, src: urlOf(picture) }
+              : [];
+          })}
+          onUploadRetry={onTryAgain}
           onFilesAdd={addFiles}
           onPictureRemove={removePicture}
           menu={menu}
@@ -353,6 +371,7 @@ function counted(amount: number, noun: string): string {
 }
 
 const noFile = async () => undefined;
+const doNothing = () => {};
 
 /** The galleries on the left, the chosen gallery's page on the right. */
 export function WallpapersView({
@@ -363,6 +382,7 @@ export function WallpapersView({
   sent = NOTHING_SENT,
   readPicture = noFile,
   onRemoveGallery,
+  onTryAgain = doNothing,
 }: ViewProps<WallpaperGalleries> & {
   /** What the server holds: Discard brings it back. */
   saved?: WallpaperGalleries;
@@ -372,6 +392,8 @@ export function WallpapersView({
   readPicture?: (pictureKey: string) => Promise<Blob | undefined>;
   /** Removing a gallery acts at once: it is not an edit of the draft. */
   onRemoveGallery?: (galleryKey: string) => void;
+  /** Try again on a picture that failed: it is an unsaved change, so it saves. */
+  onTryAgain?: () => void;
 }) {
   const [chosen, setChosen] = useState<{ key: string; at: number }>();
   // A gallery that was just saved has a new key: it keeps its place.
@@ -476,6 +498,7 @@ export function WallpapersView({
               setChosen(undefined);
               onRemoveGallery?.(gallery.galleryKey);
             }}
+            onTryAgain={onTryAgain}
           />
         </div>
       ) : null}
@@ -488,12 +511,12 @@ export function WallpapersPage(props: PageProps<FeaturesInterface>) {
   const [sent, setSent] = useState<Sent>(NOTHING_SENT);
   const state = useDraft(
     () => features.loadWallpapers(),
-    (wallpapers) => {
-      setSent(NOTHING_SENT);
-      return features.saveWallpapers(wallpapers, (pictureKey, value) =>
-        setSent((before) => ({ ...before, [pictureKey]: value })),
-      );
-    },
+    // A picture that failed stays marked until its next turn: a save can stop
+    // before it gets there.
+    (wallpapers, saved) =>
+      features.saveWallpapers(wallpapers, saved, (pictureKey, progress) =>
+        setSent((before) => ({ ...before, [pictureKey]: progress })),
+      ),
   );
   const { applyToBoth, showProblem, clearProblem, saving } = state;
   // The removals that are on their way. One that ended during a save would
@@ -519,6 +542,7 @@ export function WallpapersPage(props: PageProps<FeaturesInterface>) {
             saving={saving}
             sent={sent}
             readPicture={features.readWallpaperPicture}
+            onTryAgain={() => void save()}
             onRemoveGallery={(galleryKey) => {
               // Acts at once: the save bar does not count it.
               clearProblem();

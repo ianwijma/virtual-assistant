@@ -14,8 +14,9 @@ const nothingHeld = () => ({
 /**
  * The address of each of these pictures: its own, or an object URL of its
  * file, which `read` gets when the page does not have it. Empty until the file
- * is there; a read that gives none is tried a few times more. An object URL is revoked when its picture is no longer among
- * `kept`, the keys of those that can still be shown, and when the page closes.
+ * is there; a read that gives none is tried a few times more. An object URL is
+ * revoked when its picture is no longer among `kept`, the keys of those that
+ * can still be shown, and when the page closes.
  */
 export function usePictureUrls(
   pictures: WallpaperPicture[],

@@ -446,6 +446,26 @@ test("the features pages show and save on a real server", async ({
     await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
     await reloaded(3);
 
+    // An upload that fails stays as a tile, and Try again saves it.
+    await page.route(
+      /\/wallpapers\/galleries\/[^/]+\/pictures$/,
+      (route) => route.abort(),
+      { times: 1 },
+    );
+    await files.setInputFiles([
+      picture("rose.png", [240, 150, 170], [120, 40, 90]),
+      picture("moss.png", [150, 180, 110], [50, 70, 40]),
+    ]);
+    await expect(pictures).toHaveCount(5);
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Could not add it")).toBeVisible();
+    await expect(pictures).toHaveCount(4);
+    await shot(page, "adding-failed");
+    await page.getByText("Try again", { exact: true }).click();
+    await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
+    await expect(page.getByText("Could not add it")).toHaveCount(0);
+    await reloaded(5);
+
     // The tablet moves to a second gallery, which takes all household devices
     // too. Then that gallery goes, and the first one stays.
     const save = async () => {
