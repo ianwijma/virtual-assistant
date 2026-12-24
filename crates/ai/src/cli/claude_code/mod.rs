@@ -17,6 +17,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
+use futures::StreamExt as _;
 use heem_core::ports::conversation_backend::{
     BackendAbilities, BackendCheck, BackendConversationId, BackendEvent, BackendQuestionId,
     Compaction, ConversationBackend, LoopRunner, OpenConversation, ProcessShare, ThrowAway,
@@ -218,6 +219,11 @@ fn refusal(what: &str) -> PortError {
     PortError::refused(format!("Claude Code does not support {what} yet"))
 }
 
+/// The tool does not know the session it was started to resume.
+fn resume_refused() -> PortError {
+    PortError::not_found("Claude Code has no conversation with this session id")
+}
+
 #[derive(Deserialize)]
 struct AuthStatus {
     #[serde(rename = "loggedIn", default)]
@@ -287,27 +293,47 @@ impl ConversationBackend for ClaudeCodeBackend {
     ) -> Result<Stream<'static, BackendEvent>, PortError> {
         // A process that is closing takes no turn: the next one starts once
         // it is reaped.
-        let mut receiver = None;
+        let mut started = None;
         for _ in 0..3 {
             match self.process_for(conversation)? {
                 Found::Ready(process) => {
-                    receiver = process.start_turn(input.text.clone()).await?;
-                    if receiver.is_some() {
+                    if let Some(receiver) = process.start_turn(input.text.clone()).await? {
+                        started = Some((process, receiver));
                         break;
+                    }
+                    if process.resumes() && process.refused_resume() {
+                        return Err(resume_refused());
                     }
                     process.reaped().await;
                 }
                 Found::Closing(process) => process.reaped().await,
             }
         }
-        let receiver =
-            receiver.ok_or_else(|| PortError::unavailable("claude closed as the turn started"))?;
-        Ok(boxed(futures::stream::unfold(
-            receiver,
-            |mut receiver| async move {
+        let (process, mut receiver) =
+            started.ok_or_else(|| PortError::unavailable("claude closed as the turn started"))?;
+        // A process that resumes a session may refuse it at its start, before
+        // the turn's own output: that is told by kind, so the caller can start
+        // without the session. The refusal is noted before any later event.
+        let mut first_events = Vec::new();
+        if process.resumes() {
+            loop {
+                let event = receiver.recv().await;
+                if process.refused_resume() {
+                    return Err(resume_refused());
+                }
+                let Some(event) = event else { break };
+                let started = matches!(event, BackendEvent::TurnStarted);
+                first_events.push(event);
+                if !started {
+                    break;
+                }
+            }
+        }
+        Ok(boxed(futures::stream::iter(first_events).chain(
+            futures::stream::unfold(receiver, |mut receiver| async move {
                 let event = receiver.recv().await?;
                 Some((event, receiver))
-            },
+            }),
         )))
     }
 

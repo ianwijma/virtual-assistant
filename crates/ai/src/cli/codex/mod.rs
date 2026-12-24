@@ -55,6 +55,9 @@ const TURN_SILENCE_LIMIT: Duration = Duration::from_secs(5 * 60);
 const WORK_FOLDER: &str = "workspace";
 /// How long `--version` and `login status` may take.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
+/// What Codex 0.174 says when it refuses to resume a thread it has no
+/// record of: `no rollout found for thread id <id>`.
+const NO_THREAD: &str = "no rollout found for thread id";
 
 /// Where the tool is and where it keeps its sign-in. The backend does not
 /// look for either.
@@ -288,10 +291,17 @@ impl CodexBackend {
         let conversation = inner.conversations.get_mut(key).expect("checked above");
         if conversation.loaded_in != generation {
             // A new process starts with no thread loaded: it reads it from
-            // Codex's own home.
+            // Codex's own home. A thread Codex has no record of is `NotFound`,
+            // as at the open, so the caller can start anew.
             let params = ThreadParams::new(&conversation.open, Some(key), &work_dir);
-            let response: ThreadResponse =
-                parse(rpc.request("thread/resume", params).await?, "thread/resume")?;
+            let response = open_thread(
+                self.inner.clone(),
+                rpc.clone(),
+                generation,
+                "thread/resume",
+                params,
+            )
+            .await?;
             conversation.turn_ids = response
                 .thread
                 .turns
@@ -301,6 +311,21 @@ impl CodexBackend {
             conversation.loaded_in = generation;
         }
         Ok((rpc, generation))
+    }
+
+    /// End the shared process now, not after the idle time, and wait until it
+    /// is reaped: the server shuts down. Close the conversations first.
+    pub async fn shut_down(&self) {
+        let rpc = {
+            let mut inner = self.inner.lock().await;
+            let Some(server) = inner.server.as_mut() else {
+                return;
+            };
+            server.state = ServerState::Closing;
+            server.rpc.clone()
+        };
+        rpc.kill();
+        rpc.reaped().await;
     }
 }
 
@@ -347,6 +372,12 @@ async fn open_thread(
     tokio::spawn(async move {
         let outcome = match rpc.try_request(method, params).await {
             Ok(value) => parse::<ThreadResponse>(value, method).map_err(RequestFailure::Unknown),
+            // Codex has no record of the thread: the caller may start anew.
+            Err(RequestFailure::Refused(error))
+                if method == "thread/resume" && error.message.contains(NO_THREAD) =>
+            {
+                Err(RequestFailure::Refused(PortError::not_found(error.message)))
+            }
             Err(failure) => Err(failure),
         };
         let unknown = matches!(outcome, Err(RequestFailure::Unknown(_)));

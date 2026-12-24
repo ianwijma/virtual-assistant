@@ -305,7 +305,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | A personal device | The person it belongs to, and an admin. See [identity and sharing](identity-and-sharing.md) |
 | A household device: its comfort settings (`volume`, `brightness`, `chat_text_size`, `night_screen`) | Anyone at the tablet |
 | A household device: the lists on its glance bars (`glance_bar_lists`) | An admin, and any recognised household member, by voice or in the tablet's settings |
-| A household device: everything else | An admin, in the admin panel only. The tablet's own settings hold the comfort settings and the choice of glance bar lists, and nothing else. See [household tablet](../clients/household-tablet.md) |
+| A household device: everything else | An admin, in the admin panel only. Besides the comfort settings and the choice of glance bar lists, the tablet's own settings hold the row "For an admin" and the dangerous section. See [household tablet](../clients/household-tablet.md) |
 
 - **A tablet's comfort settings are** volume, brightness, the size of
   the chat's text, and how dark it gets: the keys `volume`, `brightness`,
@@ -379,16 +379,43 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 Resetting an app or a device is in its settings, in the dangerous
 section, on every client including the voice page. It clears what the
 device holds and returns it to its first-run screen. On a household
-device it is for an admin. A reset asks the server to remove the device,
-and a device that is reset is set up again as new. If home cannot be
-reached, the record stays until an admin removes it.
+device it is for an admin, except while home cannot be reached: then
+anyone at the device can reset it after typing the word. A reset asks the
+server to remove the device, and a device that is reset is set up again
+as new. If home cannot be reached, or the server answers with an error,
+the device is cleared all the same, and the record stays until an admin
+removes it.
+
+**Reset and Sign out on the desktop and the phone.** Both remove the
+device at the server and clear everything of the person and the
+household.
+
+- **Sign out** keeps this computer's own choices: listening mode,
+  push-to-talk keys and microphone. It needs home.
+- **Reset** clears those choices too, and also works without home.
+
+The phone has none of those three choices, so there the only difference
+is that Reset works without home.
+
+**The note of an unfinished reset** is a small file, `pending_reset.json`,
+next to `server.json`, not a database table.
+
+**Place and words on the desktop and the phone.** A last group,
+"Dangerous actions", comes after About and holds both:
+
+| Row | Under it | Opened | Word |
+|---|---|---|---|
+| "Reset this app" | "Erases its settings and sets it up again." | "This app forgets who you are, its settings and everything it keeps on this device. Changes still waiting to be sent are lost. It restarts and asks to be set up again. If home cannot be reached, an admin removes the device from the list." | Reset |
+| "Sign out" | "Removes you from this device." | "This device is removed from your household and forgets everything of yours. Changes still waiting to be sent are lost. It restarts and asks you to sign in again." | Sign out |
 
 The package "Reset and sign out on the clients" of stage 5 builds the
 dangerous section, with reset and signing out, in the settings of the
 desktop app and the phone app, with the danger section component and
 `devices.revoke` (decision 1617). The voice page gets it with its own
-package. The same package builds it for the household tablet too, where
-it is for an admin (decision 1626).
+package. The same package builds it for the household tablet too, with
+both Reset and Sign out, for an admin (decision 1626), except that while
+home cannot be reached anyone can reset it after typing the word. See
+[household tablet](../clients/household-tablet.md#reset-and-sign-out).
 
 ## The audit log
 
@@ -422,4 +449,6 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- What does Sign out do when the server answers with an error?
+  Suggested answer: it stops, shows the error and clears nothing, since
+  Sign out needs home.

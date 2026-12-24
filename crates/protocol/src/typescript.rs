@@ -7,11 +7,11 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    a2ui, admin, admin_logs, assistants, audio, call, character, clipboard, device_control,
-    device_copy, devices, email, enrolment, favourites, feedback, figure, figure_files, glance,
-    health, ids, layouts, lists, media, models, notifications, people, permission, pinned_areas,
-    push_to_talk, reference, rooms, session, setup, signin, speaker, sync, timer_commands, timers,
-    update, vendor_tools, voice, wallpapers,
+    a2ui, admin, admin_confirmation, admin_logs, assistants, audio, call, character, clipboard,
+    device_control, device_copy, devices, email, enrolment, favourites, feedback, figure,
+    figure_files, glance, health, ids, layouts, lists, media, models, notifications, people,
+    permission, pinned_areas, push_to_talk, reference, rooms, session, setup, signin, speaker,
+    sync, timer_commands, timers, update, vendor_tools, voice, wallpapers,
 };
 
 const HEADER: &str = "\
@@ -100,6 +100,14 @@ pub fn protocol_ts() -> String {
     o.message::<signin::Granted>();
     o.plain::<signin::RefusedReason>();
     o.message::<signin::Refused>();
+    // An admin confirms at a household device.
+    o.message::<admin_confirmation::AdminConfirmationRequestCode>();
+    o.message::<admin_confirmation::AdminConfirmationCodeRequested>();
+    o.message::<admin_confirmation::AdminConfirmationCheckCode>();
+    o.message::<admin_confirmation::AdminConfirmationAccepted>();
+    o.plain::<admin_confirmation::AdminConfirmationRefusedReason>();
+    o.message::<admin_confirmation::AdminConfirmationRefused>();
+    o.message::<admin_confirmation::AdminConfirmationNeeded>();
     // Set-up.
     o.plain::<setup::MailSecurity>();
     o.message::<setup::SetupNeeded>();

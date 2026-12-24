@@ -13,7 +13,9 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use super::Admin;
-use crate::conversation::providers::{LISTED_PROVIDERS, OPENROUTER, OPENROUTER_VAULT_SECRET_NAME};
+use crate::conversation::providers::{
+    LISTED_PROVIDERS, OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, vendor_models, vendor_tool,
+};
 
 /// The address of OpenRouter's API.
 const OPENROUTER_BASE_URL: &str = "https://openrouter.ai/api/v1/";
@@ -60,9 +62,19 @@ impl Admin {
             self.refuse(actor, re, AdminRefusedReason::InvalidValue, None);
             return Ok(());
         };
-        let set_up = self.providers.is_supported(&provider_name)
-            && (!needs_key || self.providers.has_key(&provider_name));
-        let outcome = if !set_up {
+        let outcome = if vendor_tool(&provider_name).is_some() {
+            // A fixed list, whether or not the tool is set up yet.
+            Ok(vendor_models(&provider_name)
+                .iter()
+                .map(|model_name| ListedModel {
+                    model_name: (*model_name).to_string(),
+                    display_name: (*model_name).to_string(),
+                    favourite: false,
+                })
+                .collect())
+        } else if !(self.providers.is_supported(&provider_name)
+            && (!needs_key || self.providers.has_key(&provider_name)))
+        {
             Err(format!("{provider_name} is not set up"))
         } else if provider_name == OPENROUTER {
             let api_key = self

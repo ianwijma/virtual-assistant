@@ -27,8 +27,14 @@ export {
 } from "./features";
 export { createServerFeaturesInterface } from "./serverFeatures";
 
-/** The pages the admin panel shows today (milestone 2); the rest wait for their packages. */
-const SHOWN_FEATURE_PAGES = ["routing", "feedback", "timers", "lists"];
+/** The pages the admin panel shows today; the rest wait until they are on the real server. */
+const SHOWN_FEATURE_PAGES = [
+  "routing",
+  "feedback",
+  "backups",
+  "timers",
+  "lists",
+];
 
 export type FeaturePageEntry = {
   /** The page's key, as in a kept page location. */
