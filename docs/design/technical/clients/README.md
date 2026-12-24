@@ -249,4 +249,11 @@ component library are untouched.
 
 ## Open questions
 
-None at the moment.
+- Where does the "Waiting to send" mark go in an open note that was
+  changed while home could not be reached? (In the list of entries the
+  mark is the second line. An open note has no second line.)
+  Suggested answer: under the note's title.
+- What does an empty checklist say? (An open checklist with no items shows
+  only "Add an item". The design asks for one sentence where a place is
+  empty, and records none for this place.)
+  Suggested answer: "Nothing on this list yet."

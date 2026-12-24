@@ -1199,6 +1199,14 @@ dark, built from [components.css](examples/components.css).
 - Where does a sender's address that is too long for its line start
   (decision 2059)? Reading: at its end, as the domain that counts stands
   there. An edge where the line goes on is faded.
+- Where does the "Waiting to send" mark go in an open note that was
+  changed while home could not be reached? (In the list of entries the
+  mark is the second line. An open note has no second line.)
+  Suggested answer: under the note's title.
+- What does an empty checklist say? (An open checklist with no items shows
+  only "Add an item". The design asks for one sentence where a place is
+  empty, and records none for this place.)
+  Suggested answer: "Nothing on this list yet."
 
 ### Work for the components thread
 
