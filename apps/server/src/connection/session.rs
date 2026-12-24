@@ -15,7 +15,8 @@ use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, CardAnswerResult};
 use heem_protocol::admin::SignInLink;
 use heem_protocol::admin_confirmation::{
     AdminConfirmationAccepted, AdminConfirmationCheckCode, AdminConfirmationCodeRequested,
-    AdminConfirmationRefused, AdminConfirmationRefusedReason, AdminConfirmationRequestCode,
+    AdminConfirmationNeeded, AdminConfirmationRefused, AdminConfirmationRefusedReason,
+    AdminConfirmationRequestCode,
 };
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::clipboard::{ClipboardSearch, ClipboardSendTargetsRead};
@@ -2528,18 +2529,29 @@ impl Session {
             };
             // A household device may remove itself, and only itself, while an
             // admin's confirmation holds. Checked here, under the write lock.
-            let confirmed_self = self.household_device()?.is_some_and(|own| {
-                own == revoke.device
-                    && self
-                        .admin_confirmation
-                        .as_ref()
-                        .is_some_and(|confirmation| confirmation.holds(&own, &*self.state.clock))
+            let own = self.household_device()?.filter(|own| *own == revoke.device);
+            let confirmed_self = own.as_ref().is_some_and(|own| {
+                self.admin_confirmation
+                    .as_ref()
+                    .is_some_and(|confirmation| confirmation.holds(own, &*self.state.clock))
             });
             if !confirmed_self
                 && let Decision::Deny { reason } =
                     self.decide("devices", Risk::Change, owner).await?
             {
-                self.deny(re, &reason);
+                // A tablet can ask an admin to confirm, so it is told that. A
+                // household desktop has no way to, and is denied like anyone.
+                let may_confirm = match &own {
+                    Some(own) => {
+                        self.state.identity.device_form(own)?.as_deref() != Some("desktop")
+                    }
+                    None => false,
+                };
+                if may_confirm {
+                    self.reply(re, &AdminConfirmationNeeded {});
+                } else {
+                    self.deny(re, &reason);
+                }
                 return Ok(());
             }
             if device.is_some() {

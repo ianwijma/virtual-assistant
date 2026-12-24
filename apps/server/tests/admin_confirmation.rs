@@ -10,7 +10,8 @@ use common::client::{TestClient, code_sent_to};
 use common::{SmtpSink, start_server};
 use heem_protocol::admin_confirmation::{
     AdminConfirmationAccepted, AdminConfirmationCheckCode, AdminConfirmationCodeRequested,
-    AdminConfirmationRefused, AdminConfirmationRefusedReason, AdminConfirmationRequestCode,
+    AdminConfirmationNeeded, AdminConfirmationRefused, AdminConfirmationRefusedReason,
+    AdminConfirmationRequestCode,
 };
 use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, RevokeDevice};
 use heem_protocol::ids::DeviceId;
@@ -38,12 +39,20 @@ async fn first_admin(server: &RunningServer, sink: &SmtpSink) -> TestClient {
 
 /// A household tablet the admin approved, on the connection it joined with.
 async fn tablet(server: &RunningServer, admin: &mut TestClient) -> (TestClient, Granted) {
+    household_device(server, admin, DeviceForm::Tablet).await
+}
+
+async fn household_device(
+    server: &RunningServer,
+    admin: &mut TestClient,
+    form: DeviceForm,
+) -> (TestClient, Granted) {
     let mut tablet = TestClient::connect(server).await;
     tablet.hello(None).await;
     let _: WaitingForApproval = tablet
         .ask(&Register {
             kind: DeviceKind::Household,
-            form: DeviceForm::Desktop,
+            form,
             name: "Tablet".to_string(),
             room: None,
             capabilities: Capabilities::default(),
@@ -156,6 +165,15 @@ async fn revoke_denied(client: &mut TestClient, device: &DeviceId) {
         .await;
 }
 
+/// Ask for this tablet's own removal and be told that an admin has to confirm.
+async fn confirmation_needed(client: &mut TestClient, device: &DeviceId) {
+    let _: AdminConfirmationNeeded = client
+        .ask(&RevokeDevice {
+            device: device.clone(),
+        })
+        .await;
+}
+
 #[tokio::test]
 async fn a_confirmed_tablet_removes_itself() {
     let folder = tempfile::tempdir().unwrap();
@@ -189,7 +207,10 @@ async fn a_confirmation_counts_for_its_connection_and_its_device_only() {
     let (_second, other) = tablet(&server, &mut admin).await;
 
     // Without a code.
-    revoke_denied(&mut first, &granted.device).await;
+    confirmation_needed(&mut first, &granted.device).await;
+    // A household desktop cannot ask for one: it is denied.
+    let (mut desktop, own) = household_device(&server, &mut admin, DeviceForm::Desktop).await;
+    revoke_denied(&mut desktop, &own.device).await;
     // A personal device may not ask an admin to confirm.
     let _: PermissionDenied = admin
         .ask(&AdminConfirmationRequestCode {
@@ -204,7 +225,7 @@ async fn a_confirmation_counts_for_its_connection_and_its_device_only() {
     // Another connection of the same tablet.
     let mut again = TestClient::connect(&server).await;
     again.hello(Some(&granted.credential)).await;
-    revoke_denied(&mut again, &granted.device).await;
+    confirmation_needed(&mut again, &granted.device).await;
 
     server.shutdown().await;
 }
