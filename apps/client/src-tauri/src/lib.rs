@@ -496,9 +496,9 @@ fn signed_in_without_person(store: &DeviceStore) -> bool {
         && store.signed_in_person().ok().flatten().is_none()
 }
 
-/// A signed-in Android device with no person is a household device: the tablet
-/// on the wall. It shows the idle screen, and the server sends glance bars only
-/// to a device that announces one. A personal device must not announce it, as
+/// A signed-in Android device with no person is a household device: a tablet or
+/// a phone (decision 2180). It shows the idle screen, and the server sends
+/// glance bars only to a device that announces one. A personal device must not announce it, as
 /// the model is told what the device can do.
 #[cfg(target_os = "android")]
 fn with_idle_screen_if_household(

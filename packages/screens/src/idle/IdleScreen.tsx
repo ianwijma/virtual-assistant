@@ -136,26 +136,31 @@ export function IdleScreen({
         </time>
         <span className="type-title text-text-2">{dateFormat.format(now)}</span>
       </div>
-      <div
-        className="pointer-events-none absolute bottom-[calc(var(--s-3)+var(--s-16)*2)] left-[var(--s-6)] flex transition-opacity duration-slow ease-standard"
-        style={{ opacity: figureOpacity[shown] }}
-      >
-        {figure}
+      {/* Narrow: the figure and the shelf are one column, so the figure stands
+          on the shelf however high the bars make it. Wider: no box of its own. */}
+      <div className="pointer-events-none contents max-[600px]:absolute max-[600px]:right-[var(--s-6)] max-[600px]:bottom-[var(--s-6)] max-[600px]:left-[var(--s-6)] max-[600px]:flex max-[600px]:flex-col max-[600px]:items-center max-[600px]:gap-3">
+        <div
+          // Low: at the right, clear of the clock.
+          className="pointer-events-none absolute bottom-[calc(var(--s-3)+var(--s-16)*2)] left-[var(--s-6)] flex transition-opacity duration-slow ease-standard max-[600px]:static [@media(max-height:500px)]:right-[var(--s-6)] [@media(max-height:500px)]:left-auto"
+          style={{ opacity: figureOpacity[shown] }}
+        >
+          {figure}
+        </div>
+        <IdleShelf
+          // A bar with no action of its own passes the touch on: the areas open.
+          bars={bars.map((bar) => ({
+            ...bar,
+            onOpen: bar.onOpen ?? onTouch,
+          }))}
+          assistants={assistants}
+          activeAssistant={activeAssistant}
+          onSelectAssistant={onSelectAssistant}
+          room={shown}
+          // Inert shelf space lets a touch through to the idle action; the dots,
+          // the bars and Stop are buttons and stay interactive.
+          className="pointer-events-none absolute right-[var(--s-6)] bottom-[var(--s-6)] left-[var(--s-6)] max-[600px]:static max-[600px]:self-stretch [&_button]:pointer-events-auto"
+        />
       </div>
-      <IdleShelf
-        // A bar with no action of its own passes the touch on: the areas open.
-        bars={bars.map((bar) => ({
-          ...bar,
-          onOpen: bar.onOpen ?? onTouch,
-        }))}
-        assistants={assistants}
-        activeAssistant={activeAssistant}
-        onSelectAssistant={onSelectAssistant}
-        room={shown}
-        // Inert shelf space lets a touch through to the idle action; the dots,
-        // the bars and Stop are buttons and stay interactive.
-        className="pointer-events-none absolute right-[var(--s-6)] bottom-[var(--s-6)] left-[var(--s-6)] [&_button]:pointer-events-auto"
-      />
     </div>
   );
 }

@@ -1,11 +1,14 @@
 import { ArrowCounterClockwise, SignOut } from "@heem/assets/icons";
+import type { DeviceForm } from "@heem/bridge";
 import { DangerSection, Icon } from "@heem/ui";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ResetKind, ResetPress, ResetRunner } from "./resetRunner";
 import {
   actionWords,
+  deviceWords,
   failureWords,
   needsHomeSummary,
+  resetWaitingWords,
   sectionWords,
 } from "./words";
 
@@ -20,6 +23,8 @@ export type DangerSettingsProps = ResetPress & {
   signOutNeedsHome?: boolean;
   /** False while the section is out of sight: what is at rest then closes. */
   shown?: boolean;
+  /** The form of a household device, to name it while a reset waits. */
+  form?: DeviceForm;
 };
 
 const icons = { reset: ArrowCounterClockwise, sign_out: SignOut };
@@ -54,6 +59,7 @@ export function DangerSettings({
   deviceId,
   signedIn,
   adminConfirms,
+  form,
 }: DangerSettingsProps) {
   const { working, failed, waiting } = useSyncExternalStore(
     runner.subscribe,
@@ -86,9 +92,13 @@ export function DangerSettings({
       actions={actions.map((kind) => {
         const needsHome = kind === "sign_out" && signOutNeedsHome;
         // A closed row says what still goes on.
+        const wordsFor = (failure: keyof typeof failureWords) =>
+          failure === "no_answer_reset" && form
+            ? resetWaitingWords(deviceWords[form])
+            : failureWords[failure];
         const atRest =
           waiting === kind
-            ? failureWords[kind === "reset" ? "no_answer_reset" : "no_answer"]
+            ? wordsFor(kind === "reset" ? "no_answer_reset" : "no_answer")
             : summaryOf(kind, signOutSummary);
         return {
           ...actionWords[kind],
@@ -98,7 +108,7 @@ export function DangerSettings({
           summary: needsHome ? needsHomeSummary : atRest,
           status: working === kind ? "working" : undefined,
           errorLine:
-            failed?.kind === kind ? failureWords[failed.failure] : undefined,
+            failed?.kind === kind ? wordsFor(failed.failure) : undefined,
         };
       })}
     />

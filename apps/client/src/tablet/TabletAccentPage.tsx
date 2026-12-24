@@ -24,6 +24,7 @@ import {
   type SettingValue,
 } from "../settings/store";
 import { useSettingsDraft } from "../settings/useSettingsDraft";
+import { deviceForm } from "../setup/device-form";
 import { AdminCodeSheet } from "./AdminCodeSheet";
 import { adminWords } from "./adminWords";
 import { useAdminCodeCheck } from "./useAdminCodeCheck";
@@ -201,7 +202,7 @@ export function TabletAccentPage({
         {settings.loading || settings.loadError ? null : (
           <DraftAccentPage
             key={discards}
-            device="tablet"
+            device={deviceForm()}
             followed={accent}
             value={settings.draft.accent ?? savedAccentOf(settings.saved)}
             changed={"accent" in settings.draft}

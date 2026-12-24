@@ -131,8 +131,9 @@ enum Marker {
 #[derive(Clone, Default)]
 pub struct ServerRemoval {
     state: Arc<Mutex<Removal>>,
-    /// Whether this is the Android app. A phone can never be a household
-    /// device, so a sign-in without a person there is a household tablet.
+    /// Whether this is the Android app. A sign-in without a person there is a
+    /// household device, a tablet or a phone (decision 2180); both are reset
+    /// by the rules called "household tablet" here (decision 2183).
     android: bool,
     /// Reads whether the sign-in kept on this device names no person.
     kept_without_person: Arc<OnceLock<Box<dyn Fn() -> bool + Send + Sync>>>,

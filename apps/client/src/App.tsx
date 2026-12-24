@@ -45,7 +45,7 @@ import {
 } from "./settings";
 import { deviceForm } from "./setup/device-form";
 import { SetupScreen } from "./setup/SetupScreen";
-import { isHouseholdTablet } from "./tablet/isHouseholdTablet";
+import { isHouseholdDevice } from "./tablet/isHouseholdDevice";
 import { TabletRoot } from "./tablet/TabletRoot";
 
 type Screen = "setup" | "main" | "settings";
@@ -310,12 +310,13 @@ export function App(props: { walk?: boolean }) {
   // The kiosk is asked for only once the stored identity says no person.
   const form = deviceForm();
   const awaitingIdentity =
-    screen !== "setup" && form === "tablet" && !identityKnown;
+    screen !== "setup" && form !== "desktop" && !identityKnown;
+  // A household phone does all that a household tablet does (decision 2182).
   const kiosk =
     screen !== "setup" &&
     identityKnown &&
     !unauthenticated &&
-    isHouseholdTablet(form, personId);
+    isHouseholdDevice(form, personId);
   // The household tablet keeps a person's accent for a conversation only
   // (TabletRoot), so the page's root leaves it out there.
   const { householdAccent, accentWhenFollowing } = useShownAccent(

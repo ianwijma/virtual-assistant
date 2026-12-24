@@ -4,10 +4,11 @@ import {
   DangerSettings,
   type DangerSettingsProps,
   failureWords,
-  signOutSummaryOnTablet,
+  signOutSummaryOnHousehold,
 } from "@heem/screens";
 import { Icon, List, Row, RowChevron, Surface } from "@heem/ui";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { deviceForm } from "../setup/device-form";
 import { AdminCodeSheet } from "./AdminCodeSheet";
 import { adminWords } from "./adminWords";
 import { type TabletAccent, TabletAccentRow } from "./TabletAccentPage";
@@ -137,7 +138,8 @@ export function TabletAdminSection({
           <DangerSettings
             {...reset}
             adminConfirms
-            signOutSummary={signOutSummaryOnTablet}
+            form={deviceForm()}
+            signOutSummary={signOutSummaryOnHousehold(deviceForm())}
             signOutNeedsHome={outOfReach}
           />
         ) : (

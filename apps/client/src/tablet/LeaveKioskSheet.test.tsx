@@ -13,6 +13,8 @@ import { LeaveKioskSheet } from "./LeaveKioskSheet";
 
 const invoke = vi.hoisted(() => vi.fn(async (_command: string) => {}));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+const deviceForm = vi.hoisted(() => vi.fn(() => "tablet"));
+vi.mock("../setup/device-form", () => ({ deviceForm }));
 
 afterEach(() => {
   cleanup();
@@ -83,11 +85,12 @@ test("an accepted code leaves kiosk mode at once", async () => {
   expect(onClose).toHaveBeenCalled();
 });
 
-test("the sheet stays with its line when the tablet cannot leave", async () => {
+test("the sheet stays with its line when the phone cannot leave", async () => {
+  deviceForm.mockReturnValueOnce("phone");
   invoke.mockRejectedValueOnce("no permission");
   const { onClose } = await enterCode(async () => accepted);
   expect(
-    screen.getByText("The tablet could not leave kiosk mode. Try again."),
+    screen.getByText("The phone could not leave kiosk mode. Try again."),
   ).toBeTruthy();
   // The code is used up: the sheet asks for a new one.
   expect(screen.getByRole("button", { name: "Send code" })).toBeTruthy();

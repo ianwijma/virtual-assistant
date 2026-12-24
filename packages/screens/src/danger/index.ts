@@ -13,4 +13,8 @@ export {
   type ResetRunner,
   type ResetState,
 } from "./resetRunner";
-export { failureWords, signOutSummaryOnTablet } from "./words";
+export {
+  deviceWords,
+  failureWords,
+  signOutSummaryOnHousehold,
+} from "./words";
