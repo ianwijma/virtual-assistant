@@ -2210,28 +2210,30 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 
 | Stand-in | Where | Replaced by |
 |---|---|---|
-| `FakeLists` in every server | `apps/server/src/bootstrap/state.rs` | Timer and list messages |
-| Timers service not hooked up | `apps/server/src/timers/mod.rs` | Timer and list messages |
-| Notifications service not hooked up | `apps/server/src/notifications/mod.rs` | Notifications wired in the server |
-| Approvals service not hooked up, with unused re-exported fakes | `apps/server/src/approvals/mod.rs`, `approvals/fakes.rs` | Notifications wired in the server |
-| Feedback service not hooked up | `apps/server/src/feedback/mod.rs` | Notifications wired in the server |
-| No speech engine (text to speech, speech to text) built in the running server | `apps/server/src/bootstrap/state.rs` | Speech engines in the server |
-| Summoner not built in the running server | `apps/server/src/summoning` | Voice parts wired with their stores |
-| Fixed model instructions (decision 1017) | `apps/server/src/conversation/turn.rs` | Harness instructions |
-| Voice session, reply tags and enrolment not built in the running server; no audio frames on the connection | `apps/server/src/bootstrap/state.rs`, `apps/server/src/connection/session.rs` | Voice wired in the server |
-| No microphone or speaker in the desktop app (`device-sound` of `crates/voice` unused) | `apps/client/src-tauri` | Desktop voice |
-| No stored listening setting, push-to-talk key or lock check in the desktop app (decision 1469) | `apps/client/src-tauri` | Desktop listening setting |
+| `FakeLists` in every server | `apps/server/src/bootstrap/state.rs` | Timer and list messages (done) |
+| Timers service not hooked up | `apps/server/src/timers/mod.rs` | Timer and list messages (done) |
+| Notifications service not hooked up | `apps/server/src/notifications/mod.rs` | Notifications wired in the server (done) |
+| Approvals service not hooked up, with unused re-exported fakes | `apps/server/src/approvals/mod.rs`, `approvals/fakes.rs` | Notifications wired in the server (done) |
+| Feedback service not hooked up | `apps/server/src/feedback/mod.rs` | Notifications wired in the server (done) |
+| No speech engine (text to speech, speech to text) built in the running server | `apps/server/src/bootstrap/state.rs` | Speech engines in the server (done) |
+| Summoner not built in the running server | `apps/server/src/summoning` | Voice parts wired with their stores (done) |
+| Fixed model instructions (decision 1017) | `apps/server/src/conversation/turn.rs` | Harness instructions (done) |
+| Voice session, reply tags and enrolment not built in the running server; no audio frames on the connection | `apps/server/src/bootstrap/state.rs`, `apps/server/src/connection/session.rs` | Voice wired in the server (done) |
+| No microphone or speaker in the desktop app (`device-sound` of `crates/voice` unused) | `apps/client/src-tauri` | Desktop voice (done) |
+| No stored listening setting, push-to-talk key or lock check in the desktop app (decision 1469) | `apps/client/src-tauri` | Desktop listening setting (done) |
 | No microphone or speaker on the phone and the tablet | `apps/client/src-tauri/gen/android` | Android voice service (done) |
 | A notification that arrives spoken is shown on the phone and not spoken (decision 1519) | `apps/client/src-tauri/gen/android` (`VoiceNotifications`), `apps/server/src/notifications` | Still open: GitHub issue 513, in a thread of its own before Signed packages (decision 2154) |
-| Household devices waiting for approval held only in memory | `apps/server/src/bootstrap/state.rs` (`WaitingDevices`) | Sign-in codes kept |
-| Sign-in codes held only in memory | `apps/server/src/pairing/codes.rs` | Sign-in codes kept |
+| Household devices waiting for approval held only in memory | `apps/server/src/bootstrap/state.rs` (`WaitingDevices`) | Sign-in codes kept (done) |
+| Sign-in codes held only in memory | `apps/server/src/pairing/codes.rs` | Sign-in codes kept (done) |
 | Fake core and reference conversation behind `HEEM_CLIENT_FAKE` and `HEEM_CLIENT_WALK` | `apps/client/src-tauri/src/fake_core.rs`, `main.rs`; `crates/core/src/fakes/reference.rs` | Shared screens in the desktop app (done: compiled only in debug builds, `cargo check --release` in CI) |
 | Browser run: fake core, fake feed, samples, recorded reference conversation | `apps/client/src/bridge.ts`, `fakeCore.ts`, `notifications/feed.ts`, `App.tsx`; `packages/bridge/src/types/reference-conversation.ts` | Shared screens in the desktop app (done: development builds only, `scripts/check-release-fakes.sh` in CI) |
 | Fake settings store | `apps/client/src/settings/store.ts` | Shared screens in the desktop app (done: the app uses `bridgeSettingsStore`; the fake stays for tests) |
 | Fixed server list in place of mDNS | `apps/client/src/setup/serverSearch.ts` | Desktop set-up on the real server (done: mDNS in the app; the fixed list stays in development builds only) |
 | Local room list | `apps/client/src/setup/rooms.ts` | Desktop set-up on the real server, with Rooms list message (done: the server's `rooms.list`; the fixed list stays in the development fake cores only) |
-| Drawn photo stand-in for every person | `packages/ui/src/core/avatar/Avatar.tsx` | Admin backend (photos) and Shared screens in the desktop app |
+| Drawn photo stand-in for every person | `packages/ui/src/core/avatar/Avatar.tsx` | Admin backend (photos) and Shared screens in the desktop app (done) |
 | Glass trial app with generated rows | `apps/glass-trial` | Not part of the release: its release job is gone (decision 2155); issue 30 tracks the rest |
+
+M3 checked every row on 25 December 2026. It also found and replaced one stand-in that was not in the table (`NoAdminNotices` in `apps/server/src/enrolment/report.rs`, issue 386), and took the fakes of three admin pages out of the release build.
 
 ## Stage 6: Release
 
