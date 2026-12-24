@@ -29,6 +29,7 @@ import { isPhone } from "../phone";
 import { MicrophoneSetting } from "../settings/MicrophoneSetting";
 import { tauriMicrophoneApi } from "../settings/microphone";
 import { DevicePane } from "./DevicePane";
+import { deviceForm } from "./device-form";
 import { PairingScreen } from "./PairingScreen";
 import { SetupPane } from "./Pane";
 import {
@@ -39,9 +40,6 @@ import {
 } from "./serverSearch";
 import { useWalk, walkVariant } from "./useWalk";
 import { readVoiceState, showsVoiceStep } from "./voiceStep";
-
-// Five panes, and the voice step after them for a person's own device.
-const STEPS = 6;
 
 // English is the only language at first.
 const LANGUAGES = [{ value: "en", label: "English" }];
@@ -68,6 +66,13 @@ export function SetupScreen(props: {
   onGranted: (granted: Granted) => void;
 }) {
   const { bridge, walk, onGranted } = props;
+  // Only a tablet is asked whose it is. A phone may not be a household device
+  // (decision 1828), and it is off for desktops for now, by decision 2076.
+  const offersKind = deviceForm() === "tablet";
+  // Welcome, server, sign-in and device, the kind where it is asked, and the
+  // voice step.
+  const steps = offersKind ? 6 : 5;
+  const signInStep = offersKind ? 3 : 2;
   const [pane, setPane] = useState<Pane>("welcome");
   const [language, setLanguage] = useState("en");
   const [serverAddress, setServerAddress] = useState("");
@@ -144,6 +149,7 @@ export function SetupScreen(props: {
   if (pane === "welcome") {
     return (
       <Welcome
+        steps={steps}
         language={language}
         onLanguageChange={setLanguage}
         walk={walk}
@@ -154,6 +160,7 @@ export function SetupScreen(props: {
   if (pane === "server") {
     return (
       <ServerPane
+        steps={steps}
         walk={walk}
         address={serverAddress}
         fingerprint={serverFingerprint}
@@ -171,7 +178,7 @@ export function SetupScreen(props: {
               ? { server_key_fingerprint: serverFingerprint }
               : {}),
           });
-          setPane("kind");
+          setPane(offersKind ? "kind" : "signin");
         }}
       />
     );
@@ -179,6 +186,7 @@ export function SetupScreen(props: {
   if (pane === "kind") {
     return (
       <KindPane
+        steps={steps}
         walk={walk}
         kind={kind}
         onKindChange={setKind}
@@ -191,12 +199,12 @@ export function SetupScreen(props: {
     return (
       <PairingScreen
         bridge={bridge}
-        step={3}
-        steps={STEPS}
+        step={signInStep}
+        steps={steps}
         walk={walk}
         email={email}
         onEmailChange={setEmail}
-        onBack={() => setPane("kind")}
+        onBack={() => setPane(offersKind ? "kind" : "server")}
         onSignedIn={() => setPane("device")}
       />
     );
@@ -206,8 +214,8 @@ export function SetupScreen(props: {
       <EnrolmentSetupStep
         assistantName={wakeWords[0]?.assistantName ?? "your assistant"}
         wakeWords={wakeWords}
-        stepCount={STEPS}
-        stepIndex={5}
+        stepCount={steps}
+        stepIndex={steps - 1}
         onStart={() => setPane("recording")}
         onNotNow={() => finish(grantedNow)}
       />
@@ -216,7 +224,7 @@ export function SetupScreen(props: {
   if (pane === "recording" && grantedNow) {
     return (
       <Backdrop className="flex min-h-screen flex-col">
-        <SetupTop stepCount={STEPS} step={5} />
+        <SetupTop stepCount={steps} step={steps - 1} />
         <div className="mx-auto flex min-h-0 w-full max-w-[480px] flex-1 flex-col p-3">
           <EnrolmentArea
             bridge={bridge}
@@ -238,8 +246,8 @@ export function SetupScreen(props: {
   return (
     <DevicePane
       bridge={bridge}
-      step={4}
-      steps={STEPS}
+      step={signInStep + 1}
+      steps={steps}
       walk={walk}
       kind={kind}
       onBack={() => setPane("signin")}
@@ -250,6 +258,7 @@ export function SetupScreen(props: {
 
 /** Pane one: a welcome, where the language is chosen. */
 function Welcome(props: {
+  steps: number;
   language: string;
   onLanguageChange: (language: string) => void;
   walk: boolean;
@@ -259,7 +268,7 @@ function Welcome(props: {
   return (
     <SetupPane
       step={0}
-      steps={STEPS}
+      steps={props.steps}
       symbol={HandWaving}
       title="Hello"
       lead="I am your home's assistant. Let us begin."
@@ -278,6 +287,7 @@ function Welcome(props: {
 
 /** Pane two: the servers found on the network, or a typed address. */
 function ServerPane(props: {
+  steps: number;
   walk: boolean;
   address: string;
   /** The fingerprint of the chosen found server; none for a typed address. */
@@ -335,7 +345,7 @@ function ServerPane(props: {
   return (
     <SetupPane
       step={1}
-      steps={STEPS}
+      steps={props.steps}
       symbol={HardDrives}
       title="Find your home server"
       lead="Choose the server this device joins."
@@ -389,8 +399,9 @@ function ServerPane(props: {
   );
 }
 
-/** Pane three: a personal or a household device. */
+/** Pane three, on a tablet: a personal or a household device. */
 function KindPane(props: {
+  steps: number;
   walk: boolean;
   kind: DeviceKind;
   onKindChange: (kind: DeviceKind) => void;
@@ -401,7 +412,7 @@ function KindPane(props: {
   return (
     <SetupPane
       step={2}
-      steps={STEPS}
+      steps={props.steps}
       symbol={Users}
       title="Whose device is this?"
       lead="You can change this later."

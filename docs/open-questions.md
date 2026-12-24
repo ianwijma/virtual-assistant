@@ -200,14 +200,6 @@ the owner.
     lasts, also when the tablet has an accent of its own.
     (from decision 2101) [colour]
 
-### Reset and sign out on the clients
-
-15. Does a refusal for a missing admin code count as a server error on the
-    household tablet?
-    Reading: on the household tablet, a refusal because there is no valid
-    admin code is not such an error. The tablet then clears nothing and
-    asks for the code again. [household tablet]
-
 ## 1. Now
 
 ## 2. Next
