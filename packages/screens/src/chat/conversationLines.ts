@@ -31,20 +31,29 @@ export function conversationOf(
 }
 
 /**
- * Adds the words to the line of that number in that conversation, or starts
- * a new line.
+ * Adds the words to the line of that number in that conversation while it is
+ * still being written, or starts a new line. A number can come again: spoken
+ * and typed turns are counted apart. A complete line gets no more words, and
+ * neither does an answer the person has spoken or typed after.
  */
 export function applyVoiceText(
   lines: ConversationLine[],
   message: VoiceText,
   conversation = 0,
 ): ConversationLine[] {
-  const same = (entry: ConversationLine) =>
-    entry.conversation === conversation && entry.line === message.line;
-  const known = lines.some(same);
-  if (known) {
+  const side = message.from === "assistant" ? "assistant" : "me";
+  const lastOfPerson = lines.map((entry) => entry.side).lastIndexOf("me");
+  const open = lines.find(
+    (entry, index) =>
+      index >= lastOfPerson &&
+      !entry.done &&
+      entry.side === side &&
+      entry.conversation === conversation &&
+      entry.line === message.line,
+  );
+  if (open) {
     return lines.map((entry) =>
-      same(entry)
+      entry === open
         ? {
             ...entry,
             text: entry.text + message.append,
@@ -58,7 +67,7 @@ export function applyVoiceText(
     {
       conversation,
       line: message.line,
-      side: message.from === "assistant" ? "assistant" : "me",
+      side,
       text: message.append,
       done: message.done,
     },
@@ -89,7 +98,8 @@ export function conversationEntries(
     ...lines.flatMap((entry, index): ConversationEntry[] => [
       {
         kind: "message",
-        id: `line-${entry.conversation}-${entry.line}`,
+        // Its place: lines are only added at the end, and a number can repeat.
+        id: `line-${index}`,
         side: entry.side,
         text: entry.text,
       },
