@@ -24,7 +24,10 @@ use heem_core::ports::network::{Connection, Frame, Network};
 use heem_core::ports::storage::{KeptSignIn, LastPageStore, SignInStore};
 use heem_core::ports::{SendOutsideWasm, SyncOutsideWasm};
 use heem_core::sync::SyncClient;
-use heem_protocol::admin_confirmation::AdminConfirmationNeeded;
+use heem_protocol::admin_confirmation::{
+    AdminConfirmationAccepted, AdminConfirmationCheckCode, AdminConfirmationNeeded,
+    AdminConfirmationRequestCode,
+};
 use heem_protocol::device_copy::{DeviceEnrolment, DeviceEnrolmentChanged, DeviceEnrolmentRead};
 use heem_protocol::devices::{DeviceDone, RevokeDevice};
 use heem_protocol::enrolment::EnrolmentState;
@@ -208,6 +211,9 @@ struct State {
     /// The wire id of a `devices.revoke` for that device that waits for its
     /// answer. Both are forgotten when the connection ends.
     own_revoke: Option<MessageId>,
+    /// The wire id of the newest `admin_confirmation.check_code` of this
+    /// connection that waits for its answer. Forgotten with the connection.
+    own_code_check: Option<MessageId>,
 }
 
 /// The kept voice state is changed and read only under the `state` lock, and
@@ -219,6 +225,7 @@ impl State {
     fn forget_own_device(&mut self) {
         self.own_device = None;
         self.own_revoke = None;
+        self.own_code_check = None;
     }
 
     /// Keep a newer voice state, queue its frame and the notice.
@@ -267,6 +274,14 @@ fn signed_in_device(envelope: &Envelope) -> Option<DeviceId> {
     }
 }
 
+/// Whether a welcome or sign-in grant names a person. A household device has none.
+fn names_a_person(envelope: &Envelope) -> bool {
+    match envelope.decode::<Welcome>() {
+        Some(Ok(welcome)) => welcome.person.is_some(),
+        _ => matches!(envelope.decode::<Granted>(), Some(Ok(granted)) if granted.person.is_some()),
+    }
+}
+
 /// The `wss` URL of a server address: a host, or host and port.
 /// The port is 443 when there is none.
 pub fn connection_url(address: &str) -> String {
@@ -298,6 +313,15 @@ pub struct RelayCore {
     session_observer: Option<SessionObserver>,
     /// Told what the server answered to this device's own removal.
     removal_observer: Option<RemovalObserver>,
+    /// Told whether the device the server signed in has a person.
+    sign_in_observer: Option<SignInObserver>,
+    /// Told of this app's checks of an admin's code and of an accepted one.
+    code_check_observer: Option<CodeCheckObserver>,
+    /// Told each time a pause before the next try begins.
+    pause_observer: Option<PauseObserver>,
+    /// Held while a pause is set up and told, and by `retry_now`: a pause is
+    /// told before it can be ended.
+    pause_told: Mutex<()>,
     /// What the hello says this device can do.
     capabilities: Capabilities,
     /// Adjusts the capabilities each time a hello is sent, from the host's
@@ -323,6 +347,25 @@ type SessionObserver = Arc<dyn Fn(SessionEvent) + Send + Sync>;
 
 /// What the host does with what the server answered to this device's removal.
 type RemovalObserver = Arc<dyn Fn(OwnRemoval) + Send + Sync>;
+
+/// What the host does with whether a signed-in device has a person.
+type SignInObserver = Arc<dyn Fn(bool) + Send + Sync>;
+
+/// What the host does with this app's checks of an admin's code.
+type CodeCheckObserver = Arc<dyn Fn(OwnCodeCheck) + Send + Sync>;
+
+/// What the host does when a pause before the next try begins.
+type PauseObserver = Arc<dyn Fn() + Send + Sync>;
+
+/// What happened with this app's own `admin_confirmation.check_code`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnCodeCheck {
+    /// A new check goes out: an earlier yes no longer counts.
+    Sent,
+    /// The server answered `admin_confirmation.accepted`, with a body that
+    /// decodes, to the newest check, on the connection that sent it.
+    Accepted,
+}
 
 /// What the server answered to this device's own `devices.revoke`. A reply is
 /// an answer only when it is one of the types below and its body decodes.
@@ -505,6 +548,10 @@ impl RelayCore {
             binary_observer: None,
             session_observer: None,
             removal_observer: None,
+            sign_in_observer: None,
+            code_check_observer: None,
+            pause_observer: None,
+            pause_told: Mutex::new(()),
             capabilities: Capabilities {
                 screen: true,
                 text_input: true,
@@ -595,6 +642,49 @@ impl RelayCore {
     ) -> Self {
         self.removal_observer = Some(Arc::new(observer));
         self
+    }
+
+    /// Call `observer` at each welcome or grant that signs this device in,
+    /// before the UI hears it, with whether it names a person. It must not block.
+    pub fn with_sign_in_observer(
+        mut self,
+        observer: impl Fn(bool) + Send + Sync + 'static,
+    ) -> Self {
+        self.sign_in_observer = Some(Arc::new(observer));
+        self
+    }
+
+    /// Call `observer` as this app sends a check of an admin's code, and when
+    /// the server accepts it. It runs under the relay's lock, so the two keep
+    /// their order: it must not block, nor call the relay.
+    pub fn with_code_check_observer(
+        mut self,
+        observer: impl Fn(OwnCodeCheck) + Send + Sync + 'static,
+    ) -> Self {
+        self.code_check_observer = Some(Arc::new(observer));
+        self
+    }
+
+    /// Call `observer` each time a pause before the next try begins: an
+    /// attempt has failed or a connection was lost. [`retry_now`](Self::retry_now)
+    /// can end that pause by then. It must not block, nor call `retry_now`.
+    pub fn with_pause_observer(mut self, observer: impl Fn() + Send + Sync + 'static) -> Self {
+        self.pause_observer = Some(Arc::new(observer));
+        self
+    }
+
+    /// End the pause before the next try, so that a new attempt starts at
+    /// once. True only when there was a pause to end.
+    pub fn retry_now(&self) -> bool {
+        let _told = lock(&self.pause_told);
+        let retry_now = lock(&self.state).retry_now.take();
+        retry_now.is_some_and(|retry_now| retry_now.send(()).is_ok())
+    }
+
+    fn tell_code_check(&self, check: OwnCodeCheck) {
+        if let Some(observer) = &self.code_check_observer {
+            observer(check);
+        }
     }
 
     fn tell_removal(&self, removal: OwnRemoval) {
@@ -837,7 +927,13 @@ impl RelayCore {
                     continue;
                 }
                 let (retry_now, retry_asked) = oneshot::channel();
-                lock(&self.state).retry_now = Some(retry_now);
+                {
+                    let _telling = lock(&self.pause_told);
+                    lock(&self.state).retry_now = Some(retry_now);
+                    if let Some(observer) = &self.pause_observer {
+                        observer();
+                    }
+                }
                 let waited = select(Delay::new(wait), retry_asked);
                 let woken = select(waited, inbox.next()).await;
                 lock(&self.state).retry_now = None;
@@ -1081,11 +1177,15 @@ impl RelayCore {
                             state.was_signed_in = true;
                             state.own_device = Some(device);
                             state.own_revoke = None;
+                            state.own_code_check = None;
                         }
                         (open, first)
                     };
                     if open {
                         self.tell_removal(OwnRemoval::Unanswered);
+                        if let Some(observer) = &self.sign_in_observer {
+                            observer(names_a_person(&envelope));
+                        }
                     }
                     if first {
                         self.tell_host(SessionEvent::SignedIn(session_id));
@@ -1138,6 +1238,19 @@ impl RelayCore {
                             && state.own_revoke == Some(wire);
                         if own {
                             state.own_revoke = None;
+                        }
+                        let own_check = state.attempt == attempt
+                            && state
+                                .ready
+                                .as_ref()
+                                .is_some_and(|ready| Arc::ptr_eq(ready, &connection))
+                            && state.own_code_check == Some(wire);
+                        if own_check {
+                            state.own_code_check = None;
+                            // Before the UI hears the answer and acts on it.
+                            if let Some(Ok(_)) = envelope.decode::<AdminConfirmationAccepted>() {
+                                self.tell_code_check(OwnCodeCheck::Accepted);
+                            }
                         }
                         own.then(|| OwnRemoval::of_reply(&envelope)).flatten()
                     };
@@ -1411,6 +1524,10 @@ impl RelayCore {
             state.own_revoke = Some(wire);
             own_removal = true;
         }
+        if envelope.is::<AdminConfirmationCheckCode>() {
+            state.own_code_check = Some(wire);
+            self.tell_code_check(OwnCodeCheck::Sent);
+        }
         envelope.id = wire;
         // A UI reply to a server message keeps its `re`: it is a server id.
         (envelope.to_json().ok(), own_removal)
@@ -1465,9 +1582,7 @@ impl Core for RelayCore {
         // `session.page_location`, `session.retry` and `session.forget_sign_in`
         // are between the UI and its own core and never go to the server.
         if envelope.is::<SessionRetry>() {
-            if let Some(retry_now) = lock(&self.state).retry_now.take() {
-                let _ = retry_now.send(());
-            }
+            self.retry_now();
             return;
         }
         if let Some(Ok(page)) = envelope.decode::<PageLocation>() {
@@ -1572,14 +1687,22 @@ impl Core for RelayCore {
                     NotificationAction::Approve | NotificationAction::Refuse
                 )
             });
+        // A request for an admin's code, and the code, go out on the signed-in
+        // connection now or not at all: one that waited could leave after its
+        // sheet was closed.
+        let admin_code = envelope.is::<AdminConfirmationRequestCode>()
+            || envelope.is::<AdminConfirmationCheckCode>();
         let asked = envelope.id;
         let outgoing = {
             let mut state = lock(&self.state);
             match state.ready.clone() {
-                Some(connection) => Some((connection, self.number(&mut state, envelope))),
+                Some(connection) if !admin_code || state.signed_in => {
+                    Some((connection, self.number(&mut state, envelope)))
+                }
+                Some(_) => None,
                 None => {
                     // With no connection and none under way, answer nothing and drop it.
-                    if state.connecting && !approval_answer {
+                    if state.connecting && !approval_answer && !admin_code {
                         state.waiting.push(envelope);
                     }
                     None
@@ -2423,6 +2546,70 @@ mod tests {
     }
 
     #[test]
+    fn the_code_check_observer_hears_an_accept_of_its_own_check_on_that_connection_only() {
+        let network = Arc::new(FakeNetwork::new());
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&heard);
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection")
+                .with_code_check_observer(move |check| sink.lock().unwrap().push(check)),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                text(server.recv().await);
+                server.send(Frame::Text(granted_json())).unwrap();
+                wait_until(|| lock(&relay.state).signed_in).await;
+                let check = async |server: &mut ServerEnd| {
+                    let check = AdminConfirmationCheckCode {
+                        code: "123456".to_owned(),
+                    };
+                    let asked = Envelope::new(MessageId(7), &check).unwrap();
+                    bridge.send(&asked.to_json().unwrap()).await.unwrap();
+                    text(server.recv().await).id
+                };
+                let accept = async |server: &mut ServerEnd, wire| {
+                    let accepted = AdminConfirmationAccepted {
+                        valid_for_seconds: 300,
+                    };
+                    let answer = Envelope::reply(MessageId(2), wire, &accepted).unwrap();
+                    let seen = count_of(&got, &answer.kind);
+                    server.send(Frame::Text(answer.to_json().unwrap())).unwrap();
+                    wait_until(|| count_of(&got, &answer.kind) > seen).await;
+                };
+
+                let older = check(&mut server).await;
+                let newer = check(&mut server).await;
+                // Not the newest check, and nothing this app asked: no yes.
+                accept(&mut server, older).await;
+                accept(&mut server, MessageId(9999)).await;
+                accept(&mut server, newer).await;
+                // A check of a connection that ended is not answered later.
+                let lost = check(&mut server).await;
+                network.cut();
+                wait_until(|| lock(&relay.state).ready.is_none()).await;
+                let mut again = loop {
+                    if let Some(server) = network.take_server_end() {
+                        break server;
+                    }
+                    turns(1).await;
+                };
+                text(again.recv().await);
+                again.send(Frame::Text(granted_json())).unwrap();
+                wait_until(|| lock(&relay.state).signed_in).await;
+                accept(&mut again, lost).await;
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+
+        use OwnCodeCheck::{Accepted, Sent};
+        assert_eq!(*heard.lock().unwrap(), [Sent, Sent, Accepted, Sent]);
+    }
+
+    #[test]
     fn a_lost_signed_in_connection_is_tried_again() {
         let network = Arc::new(FakeNetwork::new());
         let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
@@ -2986,6 +3173,30 @@ mod tests {
         assert_eq!(got[0].kind, NotificationAnswerNotSent::TYPE);
         assert_eq!(got[0].re, Some(MessageId(5)));
         assert!(lock(&relay.state).waiting.is_empty());
+    }
+
+    #[test]
+    fn an_admins_code_never_waits_for_a_connection() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+
+        block_on(async {
+            for message in [
+                r#"{"type":"admin_confirmation.request_code","id":1,"body":{}}"#,
+                r#"{"type":"admin_confirmation.check_code","id":2,"body":{"code":"123456"}}"#,
+                r#"{"type":"health.ping","id":3,"body":{}}"#,
+            ] {
+                bridge.send(message).await.unwrap();
+            }
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                // The queue keeps its order: the two before it did not wait.
+                assert_eq!(text(server.recv().await).kind, "health.ping");
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
     }
 
     /// A connection whose every write fails, maybe after the frame left.

@@ -1,0 +1,15 @@
+// The words of the row "For an admin" and of its sheet. The words of the
+// section behind it are in packages/screens/src/danger/words.ts.
+
+export const adminWords = {
+  row: "For an admin",
+  sheetTitle: "For an admin",
+  confirm: "Confirm",
+  mustConfirm:
+    "An admin must confirm. We send a code to every admin of this household.",
+  codeSent: "A code was sent to every admin. Enter it here.",
+  wrong: "That is not an admin's code.",
+  too_many_tries: "Too many wrong codes. Try again later.",
+  unreachable: "Home cannot be reached. Try again.",
+  could_not_leave: "The tablet could not leave kiosk mode. Try again.",
+};

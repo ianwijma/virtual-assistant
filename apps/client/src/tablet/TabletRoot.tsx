@@ -5,9 +5,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AssistantFigure } from "../screens/AssistantFigure";
 import { DesktopScreens } from "../screens/DesktopScreens";
 import { useSession } from "../screens/useSession";
-import { type AdminCodeCheck, adminCodeCheckForBuild } from "./adminCodeCheck";
-import { enterKiosk, leaveKiosk } from "./kiosk";
+import { enterKiosk } from "./kiosk";
 import { LeaveKioskSheet } from "./LeaveKioskSheet";
+import type { TabletReset } from "./TabletAdminSection";
 import { TabletSettings } from "./TabletSettings";
 import { TabletSpeakerChip } from "./TabletSpeakerChip";
 import { useComfortSettings } from "./useComfortSettings";
@@ -27,6 +27,12 @@ import { useWallpaper } from "./useWallpaper";
  * (docs/open-questions.md, "To confirm" 4). Change it here only.
  */
 export const AREAS_RETURN_TO_IDLE_MS = 60_000;
+
+/**
+ * The same, while the sheet "For an admin" is open: the admin has to wait for
+ * the mail and read it. As long as the mailed code works.
+ */
+export const ADMIN_SHEET_RETURN_TO_IDLE_MS = 10 * 60_000;
 
 /**
  * How long a conversation stays idle before the idle screen returns, when the
@@ -50,15 +56,15 @@ export function TabletRoot({
   bridge,
   playback,
   onCard,
-  adminCodeCheck = adminCodeCheckForBuild,
+  reset,
 }: {
   bridge: Bridge;
+  /** What "Reset this app" and "Sign out" in the settings need. */
+  reset: TabletReset;
   /** The one playback of the app, kept above every page. */
   playback: MediaPlayback;
   /** Called for each card that arrives. */
   onCard: (composed: ComposedCard) => void;
-  /** Says whether a code is an admin's; it decides who may leave kiosk mode. */
-  adminCodeCheck?: AdminCodeCheck;
 }) {
   const [mode, setMode] = useState<TabletMode>("idle");
   const [conversationOpen, setConversationOpen] = useState(false);
@@ -134,13 +140,23 @@ export function TabletRoot({
 
   // The areas go back to the idle screen when nobody touches them.
   const returnTimer = useRef<number | undefined>(undefined);
+  const returnAfterMs = useRef(AREAS_RETURN_TO_IDLE_MS);
   const armReturn = useCallback(() => {
     window.clearTimeout(returnTimer.current);
     returnTimer.current = window.setTimeout(
       () => setMode((current) => (current === "areas" ? "idle" : current)),
-      AREAS_RETURN_TO_IDLE_MS,
+      returnAfterMs.current,
     );
   }, []);
+  const onAdminSheetOpenChange = useCallback(
+    (open: boolean) => {
+      returnAfterMs.current = open
+        ? ADMIN_SHEET_RETURN_TO_IDLE_MS
+        : AREAS_RETURN_TO_IDLE_MS;
+      armReturn();
+    },
+    [armReturn],
+  );
   useEffect(() => {
     if (mode === "areas") armReturn();
     else window.clearTimeout(returnTimer.current);
@@ -264,14 +280,16 @@ export function TabletRoot({
           >
             <TabletSettings
               bridge={bridge}
+              reset={reset}
+              onAdminSheetOpenChange={onAdminSheetOpenChange}
               onClose={() => setSettingsOpen(false)}
             />
           </div>
         ) : null}
         <LeaveKioskSheet
           open={leaving}
-          check={adminCodeCheck}
-          onLeave={leaveKiosk}
+          bridge={bridge}
+          signedIn={reset.signedIn}
           onClose={() => setLeaving(false)}
         />
       </div>

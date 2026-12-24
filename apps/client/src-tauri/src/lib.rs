@@ -33,6 +33,9 @@ mod enrolment;
 #[cfg(debug_assertions)]
 mod fake_core;
 mod figures;
+// Leaving kiosk mode on a household tablet: the server's yes to an admin's code.
+#[cfg(any(mobile, test))]
+mod kiosk_exit;
 #[cfg(desktop)]
 mod launcher;
 // The Linux glue: tray, the launcher key on Wayland, the notification service,
@@ -220,10 +223,19 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     // cleared.
     let removal = app.state::<reset::ServerRemoval>().inner().clone();
     let taps = feed_removal(taps, removal.clone());
+    // An admin's accepted code allows leaving kiosk mode once, on this
+    // connection only.
+    #[cfg(mobile)]
+    let kiosk_exit = app.state::<kiosk_exit::KioskExit>().inner().clone();
+    #[cfg(mobile)]
+    let taps = feed_kiosk_exit(taps, kiosk_exit.clone());
     let (core, store, copy) = relay_core_with_copy(&app.path().app_data_dir()?, taps)?;
     // Pairing states the same capabilities as connecting.
     app.manage(stated_capabilities::StatedCapabilities::of(&core));
     let timers_notice = copy.timers_notice();
+    // A reset waits on a household tablet, which the kept sign-in tells.
+    let kept = store.clone();
+    removal.read_kept_sign_in_with(move || signed_in_without_person(&kept));
     // A desktop rings its own timers from its copy, also without the server.
     // A phone does not ring: the server rings its timers. It still keeps the
     // copy up to date, which the Timers area reads.
@@ -257,7 +269,28 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     });
     #[cfg(all(not(desktop), not(target_os = "android")))]
     drop(store);
-    let core = Arc::new(core.with_removal_observer(move |answer| removal.set(answer)));
+    let signed_in = removal.clone();
+    let paused = removal.clone();
+    let retrying = removal.clone();
+    #[cfg(mobile)]
+    let core = {
+        let checked = kiosk_exit.clone();
+        core.with_code_check_observer(move |check| {
+            checked.heard(check, std::time::Instant::now());
+        })
+    };
+    let core = Arc::new(
+        core.with_sign_in_observer(move |person| {
+            #[cfg(mobile)]
+            kiosk_exit.drop_permission();
+            signed_in.signed_in(person);
+        })
+        .with_removal_observer(move |answer| removal.set(answer))
+        .with_pause_observer(move || paused.relay_paused()),
+    );
+    // Weak: the relay's observers hold the removal.
+    let relay = Arc::downgrade(&core);
+    retrying.retry_connection_with(move || relay.upgrade().is_some_and(|relay| relay.retry_now()));
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
         // A new microphone choice reopens an open microphone through the switch.
@@ -415,6 +448,21 @@ fn feed_removal(mut taps: VoiceTaps, removal: reset::ServerRemoval) -> VoiceTaps
     taps
 }
 
+/// The session's tap, which also tells the kiosk exit that a connection ended.
+#[cfg(mobile)]
+fn feed_kiosk_exit(mut taps: VoiceTaps, exit: kiosk_exit::KioskExit) -> VoiceTaps {
+    let session = taps.session.take();
+    taps.session = Some(Box::new(move |event| {
+        if matches!(event, SessionEvent::Ended(_)) {
+            exit.drop_permission();
+        }
+        if let Some(session) = &session {
+            session(event);
+        }
+    }));
+    taps
+}
+
 /// On Android the voice service also hears the server: notifications and
 /// speech frames go to it (see `relay_bridge` for the way back out).
 #[cfg(target_os = "android")]
@@ -441,6 +489,12 @@ fn android_voice_taps() -> VoiceTaps {
     }
 }
 
+/// Whether the sign-in kept on this device names no person.
+fn signed_in_without_person(store: &DeviceStore) -> bool {
+    store.signed_in_generation().ok().flatten().is_some()
+        && store.signed_in_person().ok().flatten().is_none()
+}
+
 /// A signed-in Android device with no person is a household device: the tablet
 /// on the wall. It shows the idle screen, and the server sends glance bars only
 /// to a device that announces one. A personal device must not announce it, as
@@ -450,9 +504,7 @@ fn with_idle_screen_if_household(
     mut capabilities: Capabilities,
     store: &DeviceStore,
 ) -> Capabilities {
-    if store.signed_in_generation().ok().flatten().is_some()
-        && store.signed_in_person().ok().flatten().is_none()
-    {
+    if signed_in_without_person(store) {
         capabilities.always_on = true;
         capabilities.idle_screen = true;
     }
@@ -748,7 +800,8 @@ pub fn run() {
     // The enrolment recorder ends when the page that started it goes away.
     let builder = tauri::Builder::default()
         .manage(enrolment::EnrolmentOwner::default())
-        .manage(reset::ServerRemoval::default())
+        // The one place that says where a household tablet can be.
+        .manage(reset::ServerRemoval::new(cfg!(target_os = "android")))
         .on_page_load(|webview, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
                 enrolment::page_gone(webview.app_handle(), webview.label());
@@ -759,6 +812,8 @@ pub fn run() {
                 enrolment::page_gone(window.app_handle(), window.label());
             }
         });
+    #[cfg(mobile)]
+    let builder = builder.manage(kiosk_exit::KioskExit::default());
     // Toggles that come before the controller exists are counted here.
     #[cfg(desktop)]
     let builder = builder.manage(listening::MicrophoneToggles::new(
@@ -889,6 +944,7 @@ pub fn run() {
         closed_cards::closed_wake_word_phrases,
         closed_cards::wake_word_card_close,
         app_settings::open_app_settings,
+        kiosk_exit::leave_kiosk,
         stated_capabilities::device_capabilities,
         app_log_lines::app_log_lines_keep,
         reset::reset_begin,

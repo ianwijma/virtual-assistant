@@ -79,10 +79,11 @@ impl std::fmt::Display for WipeError {
 type Step = fn(&Attempt) -> Result<(), WipeError>;
 
 /// What a pending marker takes, in order. The marker goes last.
-const STEPS: [Step; 5] = [
+const STEPS: [Step; 6] = [
     make_leftovers_folder,
     build_new_database,
     move_aside,
+    check_notifications,
     put_in_place,
     remove_marker,
 ];
@@ -158,6 +159,25 @@ fn move_aside(attempt: &Attempt) -> Result<(), WipeError> {
                 attempt.leftovers.join(name),
             ))
         })?;
+    Ok(())
+}
+
+/// Only Android keeps which notifications were shown outside the database.
+fn check_notifications(attempt: &Attempt) -> Result<(), WipeError> {
+    if cfg!(target_os = "android") {
+        notifications_gone(attempt.data_dir)?;
+    }
+    Ok(())
+}
+
+/// The app deletes these preferences at its start (HeemApplication.kt). They
+/// are only checked here: the process may hold them, and would write them back.
+fn notifications_gone(data_dir: &Path) -> io::Result<()> {
+    for name in ["notifications.xml", "notifications.xml.bak"] {
+        if data_dir.join("shared_prefs").join(name).try_exists()? {
+            return Err(io::Error::other(format!("{name} is still there")));
+        }
+    }
     Ok(())
 }
 
@@ -364,6 +384,20 @@ mod tests {
         std::fs::remove_file(dir.join(LEFTOVERS)).unwrap();
         finish_pending(dir).unwrap();
         assert_wiped(dir, ResetKind::SignOut);
+    }
+
+    #[test]
+    fn notification_preferences_that_are_left_are_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let preferences = dir.path().join("shared_prefs");
+        notifications_gone(dir.path()).unwrap();
+        std::fs::create_dir(&preferences).unwrap();
+        for name in ["notifications.xml", "notifications.xml.bak"] {
+            std::fs::write(preferences.join(name), "x").unwrap();
+            assert!(notifications_gone(dir.path()).is_err(), "{name}");
+            std::fs::remove_file(preferences.join(name)).unwrap();
+        }
+        notifications_gone(dir.path()).unwrap();
     }
 
     fn assert_untouched(dir: &Path) {

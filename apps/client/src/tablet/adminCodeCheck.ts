@@ -1,33 +1,92 @@
-import { proofAdminCodeCheck } from "./adminCodeCheck.proof";
+import type {
+  AdminConfirmationAccepted,
+  AdminConfirmationRefused,
+  Bridge,
+  Envelope,
+} from "@heem/bridge";
+
+export type CodeRequestAnswer = "asked" | "too_many_tries" | "unreachable";
+
+export type CodeCheckAnswer =
+  | { result: "accepted"; validForSeconds: number }
+  | { result: "wrong" | "too_many_tries" | "unreachable" };
 
 /**
- * How the tablet checks an admin for leaving kiosk mode (decisions 1824, 1825):
- * the server mails a six-digit code to an admin's email address, and says
- * whether a code is one of an admin of this household.
+ * How the tablet checks an admin, for leaving kiosk mode and for removing this
+ * tablet (decisions 1824, 1825, 2077): the server mails a six-digit code to
+ * every admin of the household, and says whether a code is the right one.
  */
-export type AdminCodeCheck = {
-  /** Asks the server to mail a code. False when it could not be asked. */
-  requestCode: (email: string) => Promise<boolean>;
-  /** Says whether the code is a valid sign-in code of an admin. */
-  checkCode: (email: string, code: string) => Promise<boolean>;
+export type HomeAdminCodeCheck = {
+  requestCode: () => Promise<CodeRequestAnswer>;
+  checkCode: (code: string) => Promise<CodeCheckAnswer>;
 };
 
-/**
- * The check until the server can answer it: no code is sent and none is
- * accepted. The sheet that leaves kiosk mode says so in one line. No server
- * message for it exists yet (issue "Check an admin's sign-in code for leaving
- * kiosk mode on a household tablet").
- */
-export const adminCodeCheckMissing: AdminCodeCheck = {
-  requestCode: async () => false,
-  checkCode: async () => false,
-};
+const ANSWER_WAIT_MS = 10_000;
+
+/** The answer, or nothing when it fails, the connection drops or time is up. */
+async function answerWithin(
+  bridge: Pick<Bridge, "on">,
+  request: Promise<Envelope>,
+  waitMs: number,
+): Promise<Envelope | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stop: (() => void) | undefined;
+  const lost = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), waitMs);
+    // A message kept from before is handed over inside `on`: not a new loss.
+    let armed = false;
+    stop = bridge.on("session.connect_failed", () => {
+      if (armed) resolve(undefined);
+    });
+    armed = true;
+  });
+  try {
+    return await Promise.race([request.catch(() => undefined), lost]);
+  } finally {
+    clearTimeout(timer);
+    stop?.();
+  }
+}
+
+function refusalOf(answer: Envelope | undefined) {
+  return answer?.type === "admin_confirmation.refused"
+    ? (answer.body as AdminConfirmationRefused).reason
+    : undefined;
+}
 
 /**
- * The proof checker is chosen only by the explicit Vite mode "proof", which
- * only the proof script's build sets; a release build is "production".
+ * The check over the bridge. Any answer it does not know, such as
+ * `permission.denied`, counts as not possible, never as accepted.
  */
-export const adminCodeCheckForBuild: AdminCodeCheck =
-  import.meta.env.MODE === "proof"
-    ? proofAdminCodeCheck()
-    : adminCodeCheckMissing;
+export function bridgeAdminCodeCheck(
+  bridge: Pick<Bridge, "on" | "request">,
+  waitMs = ANSWER_WAIT_MS,
+): HomeAdminCodeCheck {
+  return {
+    async requestCode() {
+      const answer = await answerWithin(
+        bridge,
+        bridge.request("admin_confirmation.request_code", {}),
+        waitMs,
+      );
+      if (answer?.type === "admin_confirmation.code_requested") return "asked";
+      return refusalOf(answer) === "too_many_tries"
+        ? "too_many_tries"
+        : "unreachable";
+    },
+    async checkCode(code) {
+      const answer = await answerWithin(
+        bridge,
+        bridge.request("admin_confirmation.check_code", { code }),
+        waitMs,
+      );
+      if (answer?.type === "admin_confirmation.accepted")
+        return {
+          result: "accepted",
+          validForSeconds: (answer.body as AdminConfirmationAccepted)
+            .valid_for_seconds,
+        };
+      return { result: refusalOf(answer) ?? "unreachable" };
+    },
+  };
+}

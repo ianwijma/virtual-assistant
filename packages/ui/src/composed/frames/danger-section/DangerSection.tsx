@@ -1,4 +1,4 @@
-import { CaretDown, Check, Clock } from "@heem/assets/icons";
+import { CaretDown, Check, Clock, Warning } from "@heem/assets/icons";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { Button } from "../../../core/button/Button";
-import { Field } from "../../../core/field/Field";
+import { Field, FieldMessage } from "../../../core/field/Field";
 import { Icon } from "../../../core/icon/Icon";
 import { List, Row } from "../../../core/row/Row";
 import { cx, useControlled } from "../../../core/shared/hooks";
@@ -34,10 +34,14 @@ export type DangerAction = {
   word: string;
   /** The line under the buttons while it works. */
   workingLine?: ReactNode;
+  /** Why the last try did not work. It shows under the field. */
+  errorLine?: string;
   /** What followed, in words, once it has acted. It takes the place of the open section. */
   doneNote?: ReactNode;
   /** `working`: the loader shows and nothing can be changed. `done`: the note shows. */
   status?: DangerActionStatus;
+  /** Its row is greyed and stays closed; `summary` should say why. */
+  disabled?: boolean;
 };
 
 export type DangerSectionProps = {
@@ -81,6 +85,12 @@ function DownChevron() {
     </span>
   );
 }
+
+// A disabled row fades what is in it, not its ground, and does not react to
+// a pointer.
+const greyed =
+  "cursor-default! hover:bg-transparent! active:bg-transparent! " +
+  "[&_button]:cursor-default [&>*]:opacity-45 [&_.type-label]:text-text-3!";
 
 // A long action name wraps rather than being cut.
 const wrapWords =
@@ -154,6 +164,14 @@ function OpenSection({
               : undefined
           }
         />
+        {/* Not the field's own message: the typed word is not at fault, so
+            the field keeps its normal look. */}
+        {action.errorLine && check !== "wrong" && !working ? (
+          <FieldMessage className="flex items-center gap-2">
+            <Icon icon={Warning} small />
+            {action.errorLine}
+          </FieldMessage>
+        ) : null}
       </div>
       {/* A long action name takes a line of its own on a phone. */}
       <div className="flex justify-end gap-2 @max-[420px]:flex-wrap @max-[420px]:[&>*]:grow @max-[420px]:[&>*]:basis-auto">
@@ -239,7 +257,13 @@ export function DangerSection({
   // One confirmation is active: the one that works, else the one that is open.
   // While one works the others stay at rest and cannot be opened.
   const working = actions.find((action) => action.status === "working");
-  const activeId = working ? working.id : open;
+  // An open action that becomes disabled closes, and stays closed afterwards.
+  const openDisabled =
+    !working && actions.some((action) => action.id === open && action.disabled);
+  useEffect(() => {
+    if (openDisabled) setOpen(null);
+  }, [openDisabled, setOpen]);
+  const activeId = working ? working.id : openDisabled ? null : open;
   const activeKey = confirmationKey(
     actions.find((action) => action.id === activeId),
   );
@@ -299,15 +323,19 @@ export function DangerSection({
                       key={action.id}
                       data-danger-row={action.id}
                       danger
-                      aria-disabled={working !== undefined ? true : undefined}
+                      aria-disabled={
+                        working !== undefined || action.disabled
+                          ? true
+                          : undefined
+                      }
                       leading={action.icon}
                       title={action.title}
                       description={action.summary}
                       end={<DownChevron />}
                       aria-expanded={false}
-                      className={wrapWords}
+                      className={cx(wrapWords, action.disabled && greyed)}
                       onClick={() => {
-                        if (!working) openAction(action.id);
+                        if (!working && !action.disabled) openAction(action.id);
                       }}
                     />
                   ))}

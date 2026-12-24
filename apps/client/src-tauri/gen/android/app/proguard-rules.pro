@@ -10,6 +10,16 @@
     public void openAppSettings();
 }
 
+# And MainActivity.restartApp the same way (reset/mod.rs).
+-keepclassmembers class app.heem.client.MainActivity {
+    public void restartApp();
+}
+
+# And MainActivity.leaveKiosk (kiosk_exit.rs).
+-keepclassmembers class app.heem.client.MainActivity {
+    public void leaveKiosk();
+}
+
 # Add project specific ProGuard rules here.
 # You can control the set of applied configuration files using the
 # proguardFiles setting in build.gradle.

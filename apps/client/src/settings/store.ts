@@ -110,6 +110,8 @@ export const settingsGroups: SettingsGroupDefinition[] = [
   { group_id: "sound", label: "Sound" },
   // The About group is its own page (the Licences screen), no definitions.
   { group_id: "about", label: "About" },
+  // Dangerous actions act at once, no definitions; always the last group.
+  { group_id: "danger", label: "Dangerous actions" },
 ];
 
 /** The word for "no accent of its own" in the draft; on the wire it is null. */

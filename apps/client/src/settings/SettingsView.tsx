@@ -1,5 +1,11 @@
 import { MagnifyingGlass } from "@heem/assets/icons";
-import { DeviceAccentPage, type EnrolmentScreen } from "@heem/screens";
+import {
+  DangerSettings,
+  type DangerSettingsProps,
+  DeviceAccentPage,
+  dangerSearchTexts,
+  type EnrolmentScreen,
+} from "@heem/screens";
 import {
   accentName,
   BackLink,
@@ -133,6 +139,11 @@ export type SettingsViewProps = {
   hideDesktopOnly?: boolean;
   /** The small row of what plays, under the page and in a place of its own. */
   playingRow?: ReactNode;
+  /**
+   * What "Reset this app" and "Sign out" need. Without it there is no group
+   * "Dangerous actions" (the launcher's settings leave it out).
+   */
+  dangerous?: Omit<DangerSettingsProps, "shown">;
 };
 
 /**
@@ -203,6 +214,7 @@ export function SettingsView({
   accent,
   yourVoice,
   openYourVoiceRequest = 0,
+  dangerous,
 }: SettingsViewProps) {
   const settings = useSettingsDraft(store, initialDraft, active);
   const listening = useListening(
@@ -361,6 +373,11 @@ export function SettingsView({
   // A hidden page, or settings that are not active, must not keep recording.
   const yourVoiceActive = active && voiceShown && voicePage === "your_voice";
   const aboutShown = !search.trim() && chosenGroupId === "about";
+  // A search finds "Dangerous actions" by its name and by what it offers here.
+  const dangerFound =
+    !!dangerous &&
+    dangerSearchTexts(dangerous).some((text) => matches(text, search));
+  const dangerShown = search.trim() ? dangerFound : chosenGroupId === "danger";
 
   // A search filters on the label and the sentence of a setting.
   const found = useMemo(
@@ -392,8 +409,12 @@ export function SettingsView({
       ? voiceGroupShown && !search.trim()
       : group.group_id === "about"
         ? !search.trim()
-        : found.some((definition) => definition.group_id === group.group_id) ||
-          (group.group_id === "sound" && microphoneFound),
+        : group.group_id === "danger"
+          ? dangerFound
+          : found.some(
+              (definition) => definition.group_id === group.group_id,
+            ) ||
+            (group.group_id === "sound" && microphoneFound),
   );
   // While searching, every group that has a hit is shown; otherwise the chosen one.
   const shownGroups = search.trim()
@@ -818,21 +839,28 @@ export function SettingsView({
               }
             />
           ) : (
-            shownGroups.map((group) => (
-              <SettingsGroup key={group.group_id} heading={group.label}>
-                {found
-                  .filter(
-                    (definition) => definition.group_id === group.group_id,
-                  )
-                  .map(line)}
-                {group.group_id === "sound" &&
-                microphoneApi &&
-                microphoneFound ? (
-                  <MicrophoneSetting api={microphoneApi} />
-                ) : null}
-              </SettingsGroup>
-            ))
+            shownGroups
+              .filter((group) => group.group_id !== "danger")
+              .map((group) => (
+                <SettingsGroup key={group.group_id} heading={group.label}>
+                  {found
+                    .filter(
+                      (definition) => definition.group_id === group.group_id,
+                    )
+                    .map(line)}
+                  {group.group_id === "sound" &&
+                  microphoneApi &&
+                  microphoneFound ? (
+                    <MicrophoneSetting api={microphoneApi} />
+                  ) : null}
+                </SettingsGroup>
+              ))
           )}
+          {dangerous ? (
+            <div hidden={!dangerShown}>
+              <DangerSettings {...dangerous} shown={dangerShown && active} />
+            </div>
+          ) : null}
         </div>
         {voiceShown ? null : (
           <SaveDock className={saveDockClear}>

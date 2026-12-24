@@ -6,8 +6,11 @@
 //! asked (`ServerRemoval`).
 //!
 //! A reset needs no answer, so it works without the server; a crash after its
-//! marker is written finishes it. It is refused only when the server said that
-//! an admin has to confirm: a household tablet then clears nothing. A sign-out
+//! marker is written finishes it. It is refused when the server said that an
+//! admin has to confirm: a household tablet then clears nothing. A household
+//! tablet that is signed in also waits for the server's answer. One without a
+//! session first has the relay try to connect at once: home is out of reach
+//! only when that try fails, or does not sign in within 15 seconds. A sign-out
 //! needs an answer: the removal is done, or the server refused it, and then the
 //! server keeps the device until an admin removes it. A crash before the marker
 //! is written leaves the data here, and a reset still works from there. When a
@@ -19,12 +22,15 @@ mod wipe;
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::pin::pin;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
+use futures::future::{Either, select};
 use heem_bridge::relay::OwnRemoval;
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
+use tokio::sync::watch;
 
 use crate::stored_server;
 
@@ -40,6 +46,10 @@ const STILL_RUNNING_PAGE: &str = "start-failed.html?reason=still_running";
 const SIGN_OUT_PAGE: &str = "start-failed.html?reason=sign_out";
 /// How long a start waits for another process to let the data folder go.
 const LOCK_WAIT: Duration = Duration::from_secs(5);
+/// How long one connection attempt gets to dial and sign in, before a household
+/// tablet's reset counts home as out of reach. The dial alone may take 10
+/// seconds.
+const ATTEMPT_WAIT: Duration = Duration::from_secs(15);
 
 /// In the app's state when this process showed that page and started nothing.
 struct StartFailed {
@@ -114,29 +124,134 @@ enum Marker {
     Pending(ResetKind),
 }
 
-/// What the server answered to this device's own removal. An answer stays
-/// until a new removal or a sign-in replaces it, or a marker is written for it.
-/// The lock is also held while a marker is checked and written.
+/// What the server answered to this device's own removal, and whether a
+/// household tablet is signed in. An answer stays until a new removal or a
+/// sign-in replaces it, or a marker is written for it. The lock is also held
+/// while a marker is checked and written.
 #[derive(Clone, Default)]
-pub struct ServerRemoval(Arc<Mutex<OwnRemoval>>);
+pub struct ServerRemoval {
+    state: Arc<Mutex<Removal>>,
+    /// Whether this is the Android app. A phone can never be a household
+    /// device, so a sign-in without a person there is a household tablet.
+    android: bool,
+    /// Reads whether the sign-in kept on this device names no person.
+    kept_without_person: Arc<OnceLock<Box<dyn Fn() -> bool + Send + Sync>>>,
+    /// Ends the relay's pause before its next try; true when there was one.
+    retry_connection: Arc<OnceLock<Box<dyn Fn() -> bool + Send + Sync>>>,
+    /// How often the relay has begun such a pause: an attempt failed or a
+    /// connection was lost. Wakes a reset that waits.
+    pauses: watch::Sender<u64>,
+}
+
+#[derive(Default)]
+struct Removal {
+    answer: OwnRemoval,
+    /// The open connection has signed in a household tablet.
+    household_tablet_signed_in: bool,
+    /// How often a household tablet has signed in; wakes a reset that waits.
+    household_sign_ins: watch::Sender<u64>,
+}
 
 impl ServerRemoval {
+    pub fn new(android: bool) -> Self {
+        Self {
+            android,
+            ..Self::default()
+        }
+    }
+
     pub fn set(&self, answer: OwnRemoval) {
-        *self.lock() = answer;
+        self.lock().answer = answer;
+    }
+
+    /// The server signed this device in, with a person or without one.
+    pub fn signed_in(&self, person: bool) {
+        let household_tablet = self.android && !person;
+        let mut removal = self.lock();
+        removal.household_tablet_signed_in = household_tablet;
+        if household_tablet {
+            removal.household_sign_ins.send_modify(|count| *count += 1);
+        }
+    }
+
+    /// Where the kept sign-in is read from, which tells a household tablet also
+    /// before its first sign-in of this run.
+    pub fn read_kept_sign_in_with(
+        &self,
+        without_person: impl Fn() -> bool + Send + Sync + 'static,
+    ) {
+        let _ = self.kept_without_person.set(Box::new(without_person));
+    }
+
+    /// How the relay is told to try again at once.
+    pub fn retry_connection_with(&self, retry: impl Fn() -> bool + Send + Sync + 'static) {
+        let _ = self.retry_connection.set(Box::new(retry));
+    }
+
+    /// The relay began a pause before its next try.
+    pub fn relay_paused(&self) {
+        self.pauses.send_modify(|count| *count += 1);
+    }
+
+    fn retry_connection(&self) -> bool {
+        self.retry_connection.get().is_some_and(|retry| retry())
+    }
+
+    /// Before a reset on a household tablet without a session: have the relay
+    /// try at once, and wait until it signs in, or until an attempt that began
+    /// after this call fails or takes longer than `limit`. Gives the count of
+    /// sign-ins before the wait, or nothing when there was nothing to wait for.
+    async fn wait_for_sign_in(&self, kind: ResetKind, limit: Duration) -> Option<u64> {
+        let household_tablet =
+            self.android && self.kept_without_person.get().is_some_and(|read| read());
+        if kind != ResetKind::Reset || !household_tablet {
+            return None;
+        }
+        let (mut sign_ins, before) = {
+            let removal = self.lock();
+            // An answer of the server stands without a new session.
+            if removal.household_tablet_signed_in || removal.answer != OwnRemoval::Unanswered {
+                return None;
+            }
+            let sign_ins = removal.household_sign_ins.subscribe();
+            let before = *sign_ins.borrow();
+            (sign_ins, before)
+        };
+        let mut pauses = self.pauses.subscribe();
+        // Whether the attempt that runs now began after this call.
+        let mut fresh = self.retry_connection();
+        if fresh {
+            pauses.mark_unchanged();
+        }
+        // Whether it signed in is decided under the lock, by the count.
+        loop {
+            let signed_in = pin!(sign_ins.changed());
+            let paused = pin!(pauses.changed());
+            match tokio::time::timeout(limit, select(signed_in, paused)).await {
+                // An older attempt failed: the next one counts.
+                Ok(Either::Right((Ok(()), _))) if !fresh => {
+                    self.retry_connection();
+                    fresh = true;
+                }
+                _ => break,
+            }
+        }
+        Some(before)
     }
 
     /// A needed confirmation holds for its connection only: it never allows
     /// anything, and without home a household tablet may be reset by anyone.
     /// The other answers stay, as the connection may end right after them.
     pub fn connection_ended(&self) {
-        let mut answer = self.lock();
-        if *answer == OwnRemoval::ConfirmationNeeded {
-            *answer = OwnRemoval::Unanswered;
+        let mut removal = self.lock();
+        removal.household_tablet_signed_in = false;
+        if removal.answer == OwnRemoval::ConfirmationNeeded {
+            removal.answer = OwnRemoval::Unanswered;
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, OwnRemoval> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    fn lock(&self) -> MutexGuard<'_, Removal> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -197,39 +312,92 @@ fn write_marker(data_dir: &Path, kind: ResetKind) -> io::Result<()> {
     Ok(())
 }
 
+/// Why `reset_begin` did not note anything, as the page tells them apart.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RefusalKind {
+    /// An admin has to confirm first.
+    ConfirmationNeeded,
+    Other,
+}
+
+/// What `reset_begin` rejects with.
+#[derive(Debug, Serialize)]
+pub struct BeginRefusal {
+    kind: RefusalKind,
+    message: String,
+}
+
+impl BeginRefusal {
+    fn confirmation_needed(message: &str) -> Self {
+        Self {
+            kind: RefusalKind::ConfirmationNeeded,
+            message: message.to_owned(),
+        }
+    }
+
+    fn other(message: impl ToString) -> Self {
+        Self {
+            kind: RefusalKind::Other,
+            message: message.to_string(),
+        }
+    }
+}
+
+const RESET_NEEDS_ADMIN: &str = "An admin has to confirm before this device can be reset.";
+
 /// Keep what is to be cleared, unless that may not be asked now. Only the
 /// process that holds the data folder may: the lock is asked for as proof.
+/// `waited_since` is what `wait_for_sign_in` gave. With `needs_answer`, the
+/// server's answer to the removal has to allow it.
 fn begin(
     _held: &DataFolderLock,
     data_dir: &Path,
     removal: &ServerRemoval,
     kind: ResetKind,
-) -> Result<(), String> {
-    let mut answer = removal.lock();
-    match read_marker(data_dir).map_err(|error| error.to_string())? {
+    needs_answer: bool,
+    waited_since: Option<u64>,
+) -> Result<(), BeginRefusal> {
+    let mut removal = removal.lock();
+    match read_marker(data_dir).map_err(BeginRefusal::other)? {
         // Asked again, such as after a restart that failed.
         Marker::Pending(pending) if pending == kind => return Ok(()),
-        Marker::Pending(_) => return Err("Another reset is waiting for a restart.".to_owned()),
+        Marker::Pending(_) => {
+            return Err(BeginRefusal::other(
+                "Another reset is waiting for a restart.",
+            ));
+        }
         Marker::Missing | Marker::Damaged(_) => {}
     }
-    let refusal = match (kind, *answer) {
-        (ResetKind::SignOut, OwnRemoval::Unanswered) => {
-            Some("The server has not answered the removal of this device.")
+    // It signed in while the reset waited: home is in reach.
+    if waited_since.is_some_and(|before| *removal.household_sign_ins.borrow() != before) {
+        return Err(BeginRefusal::confirmation_needed(RESET_NEEDS_ADMIN));
+    }
+    let unanswered = "The server has not answered the removal of this device.";
+    let refusal = match (kind, removal.answer) {
+        // With home in reach, a household tablet's reset waits for its answer.
+        (ResetKind::Reset, OwnRemoval::Unanswered)
+            if needs_answer || removal.household_tablet_signed_in =>
+        {
+            Some(BeginRefusal::other(unanswered))
         }
+        (ResetKind::SignOut, OwnRemoval::Unanswered) => Some(BeginRefusal::other(unanswered)),
         (ResetKind::SignOut, OwnRemoval::ConfirmationNeeded) => {
-            Some("An admin has to confirm before this device can be signed out.")
+            Some(BeginRefusal::confirmation_needed(
+                "An admin has to confirm before this device can be signed out.",
+            ))
         }
         (ResetKind::Reset, OwnRemoval::ConfirmationNeeded) => {
-            Some("An admin has to confirm before this device can be reset.")
+            Some(BeginRefusal::confirmation_needed(RESET_NEEDS_ADMIN))
         }
         _ => None,
     };
     if let Some(refusal) = refusal {
-        return Err(refusal.to_owned());
+        return Err(refusal);
     }
-    write_marker(data_dir, kind).map_err(|error| error.to_string())?;
+    write_marker(data_dir, kind).map_err(BeginRefusal::other)?;
     // The marker has used the answer up.
-    *answer = OwnRemoval::Unanswered;
+    removal.answer = OwnRemoval::Unanswered;
     Ok(())
 }
 
@@ -262,18 +430,27 @@ fn data_dir_for(window: &tauri::WebviewWindow) -> Result<PathBuf, String> {
         .map_err(|error| error.to_string())
 }
 
-/// Keep that the device is to be cleared at the next start.
+/// Keep that the device is to be cleared at the next start. `needs_answer` is
+/// for a reset that goes on because the server said yes: it never waits.
 #[tauri::command]
-pub fn reset_begin(
+pub async fn reset_begin(
     window: tauri::WebviewWindow,
     removal: tauri::State<'_, ServerRemoval>,
     kind: ResetKind,
-) -> Result<(), String> {
-    let data_dir = data_dir_for(&window)?;
-    match window.try_state::<DataFolderLock>() {
-        Some(held) => begin(&held, &data_dir, &removal, kind),
-        None => simulated(&window, kind),
+    needs_answer: Option<bool>,
+) -> Result<(), BeginRefusal> {
+    let needs_answer = needs_answer.unwrap_or(false);
+    let data_dir = data_dir_for(&window).map_err(BeginRefusal::other)?;
+    if window.try_state::<DataFolderLock>().is_none() {
+        return simulated(&window, kind).map_err(BeginRefusal::other);
     }
+    let waited_since = if needs_answer {
+        None
+    } else {
+        removal.wait_for_sign_in(kind, ATTEMPT_WAIT).await
+    };
+    let held = window.state::<DataFolderLock>();
+    begin(&held, &data_dir, &removal, kind, needs_answer, waited_since)
 }
 
 /// The fake core takes no lock, and the data folder may be a developer's own:
@@ -336,7 +513,12 @@ fn restart(window: &tauri::WebviewWindow) -> Result<(), String> {
         window.app_handle().request_restart();
         Ok(())
     }
-    #[cfg(not(desktop))]
+    // Tauri's restart does not suit an Android app, so the activity does it.
+    #[cfg(target_os = "android")]
+    {
+        crate::app_settings::call_activity(window, "restartApp")
+    }
+    #[cfg(not(any(desktop, target_os = "android")))]
     {
         let _ = window;
         Err("This device cannot restart the app yet. Close it and open it again.".to_owned())
@@ -345,6 +527,18 @@ fn restart(window: &tauri::WebviewWindow) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::time::Instant;
+
+    use heem_bridge::Bridge;
+    use heem_bridge::relay::{RelayCore, SessionEvent};
+    use heem_core::fakes::{FakeNetwork, ServerEnd};
+    use heem_core::ports::PortError;
+    use heem_core::ports::network::{Connection, Frame, Network};
+    use heem_protocol::ids::{Credential, DeviceId};
+    use heem_protocol::signin::Granted;
+    use heem_protocol::{Envelope, MessageId};
+
     use super::*;
 
     #[test]
@@ -354,12 +548,12 @@ mod tests {
         let dir = dir.path();
         let removal = ServerRemoval::default();
         let held = lock::lock_data_folder(dir, Duration::ZERO).unwrap();
-        let ask = |kind| begin(&held, dir, &removal, kind);
+        let ask = |kind| begin(&held, dir, &removal, kind, false, None);
 
         // An answer is used up once its marker is written.
         removal.set(Removed);
         ask(ResetKind::SignOut).unwrap();
-        assert_eq!(*removal.lock(), Unanswered);
+        assert_eq!(removal.lock().answer, Unanswered);
 
         // The answer, then whether a sign-out and a reset may begin.
         for (answer, sign_out, reset) in [
@@ -398,7 +592,213 @@ mod tests {
         ] {
             removal.set(answer);
             removal.connection_ended();
-            assert_eq!(*removal.lock(), kept);
+            assert_eq!(removal.lock().answer, kept);
+        }
+    }
+
+    #[test]
+    fn a_signed_in_household_tablet_is_reset_only_after_an_answer() {
+        use OwnRemoval::{ConfirmationNeeded, Refused, Removed, Unanswered};
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let held = lock::lock_data_folder(dir, Duration::ZERO).unwrap();
+
+        // Household tablet, signed in, answer, then whether a reset may begin.
+        for (household, signed_in, answer, allowed) in [
+            (true, true, Unanswered, false),
+            (true, true, Removed, true),
+            (true, true, Refused, true),
+            (true, true, ConfirmationNeeded, false),
+            (true, false, Unanswered, true),
+            (false, true, Unanswered, true),
+        ] {
+            let removal = ServerRemoval::new(true);
+            // A signed-in device with a person is no household tablet.
+            removal.signed_in(!household);
+            if !signed_in {
+                removal.connection_ended();
+            }
+            removal.set(answer);
+            let began = begin(&held, dir, &removal, ResetKind::Reset, false, None);
+            assert_eq!(began.is_ok(), allowed, "{household} {signed_in} {answer:?}");
+            let _ = std::fs::remove_file(marker_path(dir));
+        }
+
+        // A desktop without a person keeps writing the marker first.
+        let desktop = ServerRemoval::new(false);
+        desktop.signed_in(false);
+        begin(&held, dir, &desktop, ResetKind::Reset, false, None).unwrap();
+        let _ = std::fs::remove_file(marker_path(dir));
+
+        // A reset that goes on because of a yes needs that yes.
+        let removal = ServerRemoval::new(true);
+        assert!(begin(&held, dir, &removal, ResetKind::Reset, true, None).is_err());
+        removal.set(Removed);
+        begin(&held, dir, &removal, ResetKind::Reset, true, None).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_household_tablet_without_a_session_waits_to_sign_in_before_a_reset() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let held = lock::lock_data_folder(dir, Duration::ZERO).unwrap();
+        let tablet = ServerRemoval::new(true);
+        tablet.read_kept_sign_in_with(|| true);
+
+        // It signs in during the wait, which ends it: nothing is written.
+        let (waited_since, ()) = tokio::join!(
+            tablet.wait_for_sign_in(ResetKind::Reset, Duration::from_secs(60)),
+            async { tablet.signed_in(false) },
+        );
+        let refusal =
+            begin(&held, dir, &tablet, ResetKind::Reset, false, waited_since).unwrap_err();
+        assert_eq!(refusal.kind, RefusalKind::ConfirmationNeeded);
+        assert!(matches!(read_marker(dir), Ok(Marker::Missing)));
+
+        // No sign-in within the limit: home is out of reach.
+        tablet.connection_ended();
+        let limit = Duration::from_millis(10);
+        let waited_since = tablet.wait_for_sign_in(ResetKind::Reset, limit).await;
+        assert!(waited_since.is_some());
+        begin(&held, dir, &tablet, ResetKind::Reset, false, waited_since).unwrap();
+
+        let desktop = ServerRemoval::new(false);
+        desktop.read_kept_sign_in_with(|| true);
+        let waited_since = desktop.wait_for_sign_in(ResetKind::Reset, limit).await;
+        assert_eq!(waited_since, None);
+    }
+
+    #[tokio::test]
+    async fn an_attempt_older_than_the_press_does_not_count_the_next_one_does() {
+        let tablet = ServerRemoval::new(true);
+        tablet.read_kept_sign_in_with(|| true);
+        // The relay is dialing at the press, so there is no pause to end then.
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counted = calls.clone();
+        tablet.retry_connection_with(move || counted.fetch_add(1, Ordering::SeqCst) > 0);
+
+        let wait = tablet.wait_for_sign_in(ResetKind::Reset, Duration::from_secs(60));
+        let relay = async {
+            tablet.relay_paused();
+            while calls.load(Ordering::SeqCst) < 2 {
+                tokio::task::yield_now().await;
+            }
+            tablet.relay_paused();
+        };
+        tokio::time::timeout(Duration::from_secs(5), async { tokio::join!(wait, relay) })
+            .await
+            .unwrap();
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    /// The fake network, which can be out of reach.
+    #[derive(Default)]
+    struct Home {
+        network: FakeNetwork,
+        away: AtomicBool,
+    }
+
+    #[async_trait::async_trait]
+    impl Network for Home {
+        async fn connect(&self, address: &str) -> Result<Box<dyn Connection>, PortError> {
+            if self.away.load(Ordering::SeqCst) {
+                return Err(PortError::unavailable("no route"));
+            }
+            self.network.connect(address).await
+        }
+    }
+
+    async fn until(done: impl Fn() -> bool) {
+        while !done() {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    /// Take the next connection and sign it in as a household tablet. The
+    /// server's end is given back, as dropping it closes the connection.
+    async fn sign_in(home: &Home) -> ServerEnd {
+        let mut server = loop {
+            if let Some(server) = home.network.take_server_end() {
+                break server;
+            }
+            tokio::task::yield_now().await;
+        };
+        server.recv().await.expect("a hello");
+        let granted = Granted {
+            credential: Credential("kept".into()),
+            device: DeviceId("tablet".into()),
+            person: None,
+            role: None,
+        };
+        let granted = Envelope::new(MessageId(1), &granted).unwrap();
+        server
+            .send(Frame::Text(granted.to_json().unwrap()))
+            .unwrap();
+        server
+    }
+
+    #[tokio::test]
+    async fn a_reset_in_the_relays_pause_has_it_dial_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let held = lock::lock_data_folder(dir, Duration::ZERO).unwrap();
+        let tablet = ServerRemoval::new(true);
+        tablet.read_kept_sign_in_with(|| true);
+        let home = Arc::new(Home::default());
+        let (signed_in, ended, paused) = (tablet.clone(), tablet.clone(), tablet.clone());
+        let relay = Arc::new(
+            RelayCore::new(home.clone(), "wss://home/connection")
+                .with_sign_in_observer(move |person| signed_in.signed_in(person))
+                .with_session_observer(move |event| {
+                    if matches!(event, SessionEvent::Ended(_)) {
+                        ended.connection_ended();
+                    }
+                })
+                .with_pause_observer(move || paused.relay_paused()),
+        );
+        let weak = Arc::downgrade(&relay);
+        tablet.retry_connection_with(move || weak.upgrade().is_some_and(|relay| relay.retry_now()));
+        let bridge = Bridge::new(relay.clone());
+        let pauses = || *tablet.pauses.borrow();
+        // Shorter than the relay's own pause of one second.
+        let at_once = Duration::from_millis(500);
+        let limit = Duration::from_secs(60);
+
+        let script = async {
+            let _server = sign_in(&home).await;
+            until(|| tablet.lock().household_tablet_signed_in).await;
+            // The connection is lost, and the next attempt fails too.
+            home.away.store(true, Ordering::SeqCst);
+            home.network.cut();
+            until(|| pauses() == 1).await;
+            assert!(relay.retry_now());
+            until(|| pauses() == 2).await;
+
+            // Home is back.
+            home.away.store(false, Ordering::SeqCst);
+            let asked = Instant::now();
+            let (waited_since, _server) = tokio::join!(
+                tablet.wait_for_sign_in(ResetKind::Reset, limit),
+                sign_in(&home),
+            );
+            assert!(asked.elapsed() < at_once);
+            let refusal =
+                begin(&held, dir, &tablet, ResetKind::Reset, false, waited_since).unwrap_err();
+            assert_eq!(refusal.kind, RefusalKind::ConfirmationNeeded);
+            assert!(matches!(read_marker(dir), Ok(Marker::Missing)));
+
+            // Home stays away: the attempt after the press fails.
+            home.away.store(true, Ordering::SeqCst);
+            home.network.cut();
+            until(|| pauses() == 3).await;
+            let asked = Instant::now();
+            let waited_since = tablet.wait_for_sign_in(ResetKind::Reset, limit).await;
+            assert!(asked.elapsed() < at_once);
+            begin(&held, dir, &tablet, ResetKind::Reset, false, waited_since).unwrap();
+        };
+        tokio::select! {
+            () = relay.run(bridge.ui()) => panic!("the relay stopped"),
+            () = script => {}
         }
     }
 }
