@@ -296,6 +296,8 @@ rules above hold for all of them. Each is drawn on its page in
   on [the first composed board](examples/composed-1-board.html).
 - **On a narrow screen the title of the top bar is centred,** and the back
   link names the level above. This is "A" of question 10 on [the first composed board](examples/composed-1-board.html).
+  A title that does not fit in the middle moves into the empty space at
+  its right.
 - **When a person has drilled in, the end of the top bar holds one small
   quiet action such as Edit.** When there is also a count of waiting
   changes, the count wins and the action moves into the page.

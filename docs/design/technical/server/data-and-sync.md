@@ -112,7 +112,9 @@ bridge and the admin panel stay.
   waited and the device reconnects, the refusal is also an item in
   Notifications under needs attention, with the person's own value and
   the one that stands. See
-  [notifications and routing](notifications-and-routing.md).
+  [notifications and routing](notifications-and-routing.md). A bug report
+  or a suggestion that waits is not a change to a record: when it is
+  refused it keeps waiting. See [feedback](feedback.md).
 - **One refused change does not stop the others of a batch.** The rest
   are applied and the refused one is reported. See
   [settings](settings.md).
