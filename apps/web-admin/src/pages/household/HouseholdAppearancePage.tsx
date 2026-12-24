@@ -6,6 +6,7 @@ import {
   SaveDock,
   SettingsGroup,
   SettingsLine,
+  saveRoom,
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import type { HouseholdAccentApi } from "./api";
@@ -108,7 +109,9 @@ export function HouseholdAppearancePage(props: {
   }, [props.saveRequest]);
 
   return (
-    <div className="relative flex min-w-[0] flex-col gap-4 px-pad pb-24">
+    <div
+      className={`relative flex min-w-[0] flex-col gap-4 px-pad ${saveRoom}`}
+    >
       <PageHead
         path={["Appearance"]}
         title="Appearance"

@@ -10,6 +10,7 @@ import {
   SettingsGroup,
   SettingsLine,
   Slider,
+  saveRoom,
   Toggle,
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
@@ -186,7 +187,9 @@ export function SpeechPage(props: {
   saveNow.current = save;
 
   return (
-    <div className="relative flex min-w-[0] flex-col gap-4 px-pad pb-24">
+    <div
+      className={`relative flex min-w-[0] flex-col gap-4 px-pad ${saveRoom}`}
+    >
       <PageHead
         title="Speech"
         sentence="How the assistant listens and talks. Each assistant can use its own voice and language."
