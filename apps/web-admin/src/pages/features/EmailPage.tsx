@@ -62,6 +62,16 @@ function keptOptionsWith(days: number | null | undefined) {
       );
 }
 
+/** Whether keeping `days` removes emails of at least one household mailbox. */
+function shortensHousehold(mailboxes: Mailbox[], days: number): boolean {
+  return mailboxes.some(
+    (one) => one.ownerPersonId === null && one.keptForDays > days,
+  );
+}
+
+const CHANGED_ELSEWHERE =
+  "Someone else changed this. Read the warning, then save again.";
+
 const LEVEL_OPTIONS = [
   { value: "least", label: "Least" },
   { value: "title", label: "With title" },
@@ -317,6 +327,12 @@ export function MailboxView({
               onChange({ ...draft, keptForDays: Number(value) })
             }
           />
+          {/* Another mailbox deletes every kept email: that warning says more. */}
+          {saved && !another && draft.keptForDays < saved.keptForDays ? (
+            <Banner kind="warning">
+              {`Saving removes the emails kept for longer than ${keptWords(draft.keptForDays)}. They stay in the mailbox at the mail provider.`}
+            </Banner>
+          ) : null}
         </SettingsLine>
       </SettingsGroup>
       {saved ? (
@@ -397,7 +413,11 @@ function HouseholdKeptGroup({
   draft,
   saved,
   onChange,
-}: ViewProps<HouseholdKept> & { saved: HouseholdKept }) {
+  mailboxes,
+}: ViewProps<HouseholdKept> & {
+  saved: HouseholdKept;
+  mailboxes: Mailbox[];
+}) {
   const days = draft.householdKeptForDays;
   return (
     <SettingsGroup heading="Household mailboxes">
@@ -413,6 +433,11 @@ function HouseholdKeptGroup({
             onChange({ householdKeptForDays: Number(value) })
           }
         />
+        {days !== null && shortensHousehold(mailboxes, days) ? (
+          <Banner kind="warning">
+            {`Saving removes the emails kept for longer than ${keptWords(days)}, in all household mailboxes. They stay in the mailboxes at the mail provider.`}
+          </Banner>
+        ) : null}
       </SettingsLine>
     </SettingsGroup>
   );
@@ -498,6 +523,19 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
     if ("householdKeptForDays" in draft) {
       const { householdKeptForDays } = draft;
       if (householdKeptForDays === null) return draft;
+      // No warning was shown, but another admin may have chosen a longer time
+      // since the page was read: show it first.
+      const shown = watched?.mailboxes ?? [];
+      if (!shortensHousehold(shown, householdKeptForDays)) {
+        const now = await features.loadMailboxes();
+        if (shortensHousehold(now.mailboxes, householdKeptForDays)) {
+          setWatched(now);
+          throw new PartialSaveError<EmailDraft>(
+            CHANGED_ELSEWHERE,
+            householdKeptOf(now),
+          );
+        }
+      }
       try {
         const next = await features.saveHouseholdKeptDays(householdKeptForDays);
         setWatched(next);
@@ -513,10 +551,32 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
         );
       }
     }
-    const saved = state.saved as MailboxDraft | undefined;
+    const saved =
+      draft.mailboxKey === undefined
+        ? undefined
+        : (state.saved as MailboxDraft);
+    // The same for one mailbox. Only a longer choice can remove emails here
+    // without a warning: an unchanged time is not sent.
+    if (
+      saved &&
+      draft.keptForDays > saved.keptForDays &&
+      !isAnotherMailbox(saved, trimmed(draft, saved))
+    ) {
+      const now = await features.loadMailboxes();
+      const kept = now.mailboxes.find(
+        (one) => one.mailboxKey === draft.mailboxKey,
+      )?.keptForDays;
+      if (kept !== undefined && draft.keptForDays < kept) {
+        setWatched(now);
+        throw new PartialSaveError<EmailDraft>(CHANGED_ELSEWHERE, {
+          ...saved,
+          keptForDays: kept,
+        });
+      }
+    }
     const { watched: next, mailboxKey } = await features.saveMailbox(
       draft,
-      draft.mailboxKey === undefined ? undefined : saved,
+      saved,
     );
     setWatched(next);
     if (draft.mailboxKey === undefined) {
@@ -635,6 +695,7 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
                     draft={draft}
                     saved={saved as HouseholdKept}
                     onChange={onChange}
+                    mailboxes={watched.mailboxes}
                   />
                 </fieldset>
               ) : null}

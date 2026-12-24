@@ -56,6 +56,47 @@ it("warns about a summary without a model, and about another account", async () 
   screen.getByText("Type the app password again.");
 });
 
+const choose = async (
+  user: ReturnType<typeof userEvent.setup>,
+  time: string,
+) => {
+  await user.click(
+    await screen.findByRole("combobox", { name: /Keep emails/ }),
+  );
+  await user.click(await screen.findByRole("option", { name: time }));
+};
+
+it("warns before a shorter kept time removes emails", async () => {
+  const user = show();
+  await choose(user, "1 month");
+  screen.getByText(/longer than 1 month, in all household mailboxes/);
+  await user.click(screen.getByRole("button", { name: "Discard" }));
+
+  await user.click(await row("alex@home.example"));
+  await choose(user, "1 month");
+  expect(screen.queryByText(/Saving removes the emails/)).toBeNull();
+  await choose(user, "1 day");
+  screen.getByText(/longer than 1 day\. They stay in the mailbox/);
+  // Another mailbox deletes all of them: only that warning is left.
+  await user.type(screen.getByLabelText(/^Login name/), "x");
+  expect(screen.queryByText(/Saving removes the emails/)).toBeNull();
+});
+
+it("shows the warning first when another admin made the time longer", async () => {
+  const fake = createFakeFeaturesInterface();
+  const user = show(fake);
+  await user.click(await row("alex@home.example"));
+  await choose(user, "1 month");
+  const alex = (await fake.loadMailboxes()).mailboxes[2];
+  if (!alex) throw new Error("no mailbox");
+  await fake.saveMailbox({ ...alex, keptForDays: 90, newAppPassword: "" });
+
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByText(/Someone else changed this/);
+  screen.getByText(/longer than 1 month\. They stay in the mailbox/);
+  expect((await fake.loadMailboxes()).mailboxes[2]?.keptForDays).toBe(90);
+});
+
 it("asks before another mailbox drops the changes", async () => {
   const user = show();
   await user.click(await row("alex@home.example"));
