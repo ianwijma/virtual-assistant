@@ -212,6 +212,10 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let taps = android_voice_taps();
     #[cfg(all(not(desktop), not(target_os = "android")))]
     let taps = VoiceTaps::default();
+    // What the server answers to this device's removal decides what may be
+    // cleared.
+    let removal = app.state::<reset::ServerRemoval>().inner().clone();
+    let taps = feed_removal(taps, removal.clone());
     let (core, store, copy) = relay_core_with_copy(&app.path().app_data_dir()?, taps)?;
     // Pairing states the same capabilities as connecting.
     app.manage(stated_capabilities::StatedCapabilities::of(&core));
@@ -249,9 +253,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     });
     #[cfg(all(not(desktop), not(target_os = "android")))]
     drop(store);
-    // A sign-out clears the device only after the server has removed it.
-    let removal = app.state::<reset::ServerRemoval>().inner().clone();
-    let core = Arc::new(core.with_removal_observer(move |removed| removal.set(removed)));
+    let core = Arc::new(core.with_removal_observer(move |answer| removal.set(answer)));
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
         // A new microphone choice reopens an open microphone through the switch.
@@ -389,6 +391,20 @@ struct VoiceTaps {
 type TextTap = Box<dyn Fn(&str, bool) + Send + Sync>;
 type BinaryTap = Box<dyn Fn(Vec<u8>) + Send + Sync>;
 type SessionTap = Box<dyn Fn(SessionEvent) + Send + Sync>;
+
+/// The session's tap, which also tells the reset that a connection ended.
+fn feed_removal(mut taps: VoiceTaps, removal: reset::ServerRemoval) -> VoiceTaps {
+    let session = taps.session.take();
+    taps.session = Some(Box::new(move |event| {
+        if matches!(event, SessionEvent::Ended(_)) {
+            removal.connection_ended();
+        }
+        if let Some(session) = &session {
+            session(event);
+        }
+    }));
+    taps
+}
 
 /// On Android the voice service also hears the server: notifications and
 /// speech frames go to it (see `relay_bridge` for the way back out).
@@ -830,7 +846,8 @@ pub fn run() {
         stated_capabilities::device_capabilities,
         reset::reset_begin,
         reset::reset_restart,
-        reset::start_again
+        reset::start_again,
+        reset::reset_instead
     ]);
     // The phone opens the admin panel's one-time link in its browser.
     #[cfg(target_os = "android")]
@@ -860,7 +877,8 @@ pub fn run() {
         stated_capabilities::device_capabilities,
         reset::reset_begin,
         reset::reset_restart,
-        reset::start_again
+        reset::start_again,
+        reset::reset_instead
     ]);
     builder
         .run(tauri::generate_context!())

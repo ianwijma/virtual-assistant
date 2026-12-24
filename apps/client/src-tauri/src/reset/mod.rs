@@ -2,10 +2,17 @@
 //! marker, and `reset_restart`. At the next start, before anything opens the
 //! device store, `finish_pending` wipes what the marker asks for.
 //!
-//! A reset writes its marker before the server is asked, so a crash after that
-//! finishes the reset. A sign-out writes it after the server's yes; a crash in
-//! between leaves the data here with a credential the server refuses, and a
-//! reset still works from there.
+//! What the server answered to this device's own removal decides what may be
+//! asked (`ServerRemoval`).
+//!
+//! A reset needs no answer, so it works without the server; a crash after its
+//! marker is written finishes it. It is refused only when the server said that
+//! an admin has to confirm: a household tablet then clears nothing. A sign-out
+//! needs an answer: the removal is done, or the server refused it, and then the
+//! server keeps the device until an admin removes it. A crash before the marker
+//! is written leaves the data here, and a reset still works from there. When
+//! the wipe of a sign-out fails, the failure page can make a reset of it, which
+//! needs no copy of the old database.
 
 mod lock;
 mod wipe;
@@ -15,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use heem_bridge::relay::OwnRemoval;
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 
@@ -27,6 +35,8 @@ use wipe::finish_pending;
 const FAILED_PAGE: &str = "start-failed.html";
 /// The same page, saying that another process still holds the data folder.
 const STILL_RUNNING_PAGE: &str = "start-failed.html?reason=still_running";
+/// The same page for a sign-out that did not finish, which offers a reset too.
+const SIGN_OUT_PAGE: &str = "start-failed.html?reason=sign_out";
 /// How long a start waits for another process to let the data folder go.
 const LOCK_WAIT: Duration = Duration::from_secs(5);
 
@@ -64,7 +74,10 @@ pub fn before_the_store(app: &tauri::App, data_dir: &Path) -> Result<(), &'stati
         // Old data is still there.
         Err(error) => {
             eprintln!("heem: could not finish the reset: {error}");
-            failed(FAILED_PAGE)
+            failed(match read_marker(data_dir) {
+                Ok(Marker::Pending(ResetKind::SignOut)) => SIGN_OUT_PAGE,
+                _ => FAILED_PAGE,
+            })
         }
     }
 }
@@ -94,17 +107,26 @@ enum Marker {
     Pending(ResetKind),
 }
 
-/// Whether the server has removed this device since its last sign-in, which a
-/// sign-out needs. The lock is also held while a marker is checked and written.
+/// What the server last answered to this device's own removal. The lock is
+/// also held while a marker is checked and written.
 #[derive(Clone, Default)]
-pub struct ServerRemoval(Arc<Mutex<bool>>);
+pub struct ServerRemoval(Arc<Mutex<OwnRemoval>>);
 
 impl ServerRemoval {
-    pub fn set(&self, removed: bool) {
-        *self.lock() = removed;
+    pub fn set(&self, answer: OwnRemoval) {
+        *self.lock() = answer;
     }
 
-    fn lock(&self) -> MutexGuard<'_, bool> {
+    /// An answer holds for its connection only. A removal stays done: the
+    /// server closes the connection right after it.
+    pub fn connection_ended(&self) {
+        let mut answer = self.lock();
+        if *answer != OwnRemoval::Removed {
+            *answer = OwnRemoval::Unanswered;
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, OwnRemoval> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
@@ -174,15 +196,39 @@ fn begin(
     removal: &ServerRemoval,
     kind: ResetKind,
 ) -> Result<(), String> {
-    let removed = removal.lock();
+    let answer = removal.lock();
     match read_marker(data_dir).map_err(|error| error.to_string())? {
         // Asked again, such as after a restart that failed.
-        Marker::Pending(pending) if pending == kind => Ok(()),
-        Marker::Pending(_) => Err("Another reset is waiting for a restart.".to_owned()),
-        _ if kind == ResetKind::SignOut && !*removed => {
-            Err("The server has not removed this device.".to_owned())
+        Marker::Pending(pending) if pending == kind => return Ok(()),
+        Marker::Pending(_) => return Err("Another reset is waiting for a restart.".to_owned()),
+        Marker::Missing | Marker::Damaged(_) => {}
+    }
+    let refusal = match (kind, *answer) {
+        (ResetKind::SignOut, OwnRemoval::Unanswered) => {
+            Some("The server has not answered the removal of this device.")
         }
-        _ => write_marker(data_dir, kind).map_err(|error| error.to_string()),
+        (ResetKind::SignOut, OwnRemoval::ConfirmationNeeded) => {
+            Some("An admin has to confirm before this device can be signed out.")
+        }
+        (ResetKind::Reset, OwnRemoval::ConfirmationNeeded) => {
+            Some("An admin has to confirm before this device can be reset.")
+        }
+        _ => None,
+    };
+    match refusal {
+        Some(refusal) => Err(refusal.to_owned()),
+        None => write_marker(data_dir, kind).map_err(|error| error.to_string()),
+    }
+}
+
+/// Make a reset of the sign-out that waits: the next start then clears
+/// everything, which needs nothing of the old database.
+fn reset_for_sign_out(_held: &DataFolderLock, data_dir: &Path) -> Result<(), String> {
+    match read_marker(data_dir).map_err(|error| error.to_string())? {
+        Marker::Pending(ResetKind::SignOut) => {
+            write_marker(data_dir, ResetKind::Reset).map_err(|error| error.to_string())
+        }
+        _ => Err("No sign out is waiting.".to_owned()),
     }
 }
 
@@ -252,6 +298,21 @@ pub fn start_again(window: tauri::WebviewWindow) -> Result<(), String> {
     restart(&window)
 }
 
+/// The failure page's "Reset this app": clear everything instead of the
+/// sign-out that did not finish, then restart.
+#[tauri::command]
+pub fn reset_instead(window: tauri::WebviewWindow) -> Result<(), String> {
+    let data_dir = data_dir_for(&window)?;
+    if window.try_state::<StartFailed>().is_none() {
+        return Err("Heem did not fail to start.".to_owned());
+    }
+    let Some(held) = window.try_state::<DataFolderLock>() else {
+        return Err("Another Heem holds the data folder.".to_owned());
+    };
+    reset_for_sign_out(&held, &data_dir)?;
+    restart(&window)
+}
+
 fn restart(window: &tauri::WebviewWindow) -> Result<(), String> {
     #[cfg(desktop)]
     {
@@ -272,25 +333,53 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_sign_out_needs_the_servers_yes_and_a_damaged_marker_blocks_nothing() {
+    fn the_servers_answer_decides_what_may_begin_and_a_damaged_marker_blocks_nothing() {
+        use OwnRemoval::{ConfirmationNeeded, Refused, Removed, Unanswered};
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path();
         let removal = ServerRemoval::default();
         let held = lock::lock_data_folder(dir, Duration::ZERO).unwrap();
         let ask = |kind| begin(&held, dir, &removal, kind);
-        std::fs::write(marker_path(dir), "not a marker").unwrap();
 
-        assert!(ask(ResetKind::SignOut).is_err());
-        removal.set(true);
-        ask(ResetKind::SignOut).unwrap();
+        // The answer, then whether a sign-out and a reset may begin.
+        for (answer, sign_out, reset) in [
+            (Unanswered, false, true),
+            (Removed, true, true),
+            (ConfirmationNeeded, false, false),
+            (Refused, true, true),
+        ] {
+            removal.set(answer);
+            for (kind, allowed) in [(ResetKind::SignOut, sign_out), (ResetKind::Reset, reset)] {
+                std::fs::write(marker_path(dir), "not a marker").unwrap();
+                assert_eq!(ask(kind).is_ok(), allowed, "{answer:?} {kind:?}");
+            }
+        }
 
         // The same again is fine; the other kind may not take its place.
-        removal.set(false);
+        std::fs::remove_file(marker_path(dir)).unwrap();
+        removal.set(Removed);
+        ask(ResetKind::SignOut).unwrap();
+        removal.set(Unanswered);
         ask(ResetKind::SignOut).unwrap();
         assert!(ask(ResetKind::Reset).is_err());
         assert!(matches!(
             read_marker(dir),
             Ok(Marker::Pending(ResetKind::SignOut))
         ));
+    }
+
+    #[test]
+    fn only_a_done_removal_outlives_its_connection() {
+        use OwnRemoval::{ConfirmationNeeded, Refused, Removed, Unanswered};
+        let removal = ServerRemoval::default();
+        for (answer, kept) in [
+            (Refused, Unanswered),
+            (ConfirmationNeeded, Unanswered),
+            (Removed, Removed),
+        ] {
+            removal.set(answer);
+            removal.connection_ended();
+            assert_eq!(*removal.lock(), kept);
+        }
     }
 }
