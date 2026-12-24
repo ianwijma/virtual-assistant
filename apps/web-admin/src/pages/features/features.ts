@@ -6,7 +6,11 @@
 // Every list record carries a field that ends in "Key". `countChanges` matches
 // records by it.
 
-import type { ClipboardHistoryLimit } from "@heem/bridge";
+import type {
+  ClipboardHistoryLimit,
+  EmailNotificationLevel,
+  SmtpSecurity,
+} from "@heem/bridge";
 
 // Routing, per person.
 
@@ -176,12 +180,51 @@ export type HouseholdLists = { lists: HouseholdList[] };
 
 // Email.
 
-export type EmailSettings = {
-  /** The household account that sends the sign-in codes. */
-  accountAddress: string;
-  /** How long new emails are kept for household accounts. */
-  keepNewEmailsDays: number;
+/** A mailbox the server watches. Its app password is never given back. */
+export type Mailbox = {
+  /** The server's key. None: a mailbox that is not stored yet. */
+  mailboxKey?: string;
+  /** The person it belongs to. Null: the household. */
+  ownerPersonId: string | null;
+  emailAddress: string;
+  loginName: string;
+  imapHost: string;
+  imapPort: number;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecurity: SmtpSecurity;
+  notificationLevel: EmailNotificationLevel;
+  keptForDays: number;
+  hasAppPassword: boolean;
 };
+
+/** A mailbox as it is edited. */
+export type MailboxDraft = Mailbox & {
+  /** What was typed for the app password. Empty: the stored one stays. */
+  newAppPassword: string;
+};
+
+export type WatchedMailboxes = {
+  mailboxes: Mailbox[];
+  /** Who a mailbox can belong to. */
+  people: { personId: string; personName: string }[];
+  /** Without a model for background work no summary is made. */
+  hasBackgroundModel: boolean;
+};
+
+/**
+ * Whether the server takes the edited mailbox for another one: it deletes the
+ * kept emails and needs the app password again
+ * (`apps/server/src/email/admin.rs`).
+ */
+export function isAnotherMailbox(saved: Mailbox, edited: Mailbox): boolean {
+  return (
+    saved.ownerPersonId !== edited.ownerPersonId ||
+    saved.emailAddress !== edited.emailAddress ||
+    saved.imapHost !== edited.imapHost ||
+    saved.loginName !== edited.loginName
+  );
+}
 
 // Clipboard.
 
@@ -227,8 +270,16 @@ export interface FeaturesInterface {
   saveTimers(timers: HouseholdTimers): Promise<HouseholdTimers>;
   loadLists(): Promise<HouseholdLists>;
   saveLists(lists: HouseholdLists): Promise<HouseholdLists>;
-  loadEmail(): Promise<EmailSettings>;
-  saveEmail(email: EmailSettings): Promise<EmailSettings>;
+  loadMailboxes(): Promise<WatchedMailboxes>;
+  /** Adds a mailbox (no `saved`), or changes the one the page showed as `saved`. */
+  saveMailbox(
+    draft: MailboxDraft,
+    saved?: Mailbox,
+  ): Promise<{ watched: WatchedMailboxes; mailboxKey?: string }>;
+  /** Sets the kept time on every household mailbox, one by one. */
+  saveHouseholdKeptDays(keptForDays: number): Promise<WatchedMailboxes>;
+  /** Acts at once, not with the save bar. Gives back what the server holds. */
+  removeMailbox(mailboxKey: string): Promise<WatchedMailboxes>;
   loadClipboard(): Promise<ClipboardHistory>;
   /** Stores the limit. Gives back the counts after it. */
   saveClipboard(clipboard: ClipboardHistory): Promise<ClipboardHistory>;
@@ -490,9 +541,37 @@ const SEED_LISTS: HouseholdLists = {
   ],
 };
 
-const SEED_EMAIL: EmailSettings = {
-  accountAddress: "home@family.example",
-  keepNewEmailsDays: 7,
+const seedMailbox = (
+  mailboxKey: string,
+  ownerPersonId: string | null,
+  emailAddress: string,
+  keptForDays: number,
+): Mailbox => ({
+  mailboxKey,
+  ownerPersonId,
+  emailAddress,
+  loginName: emailAddress,
+  imapHost: "imap.home.example",
+  imapPort: 993,
+  smtpHost: "smtp.home.example",
+  smtpPort: 465,
+  smtpSecurity: "tls",
+  notificationLevel: "least",
+  keptForDays,
+  hasAppPassword: true,
+});
+
+const SEED_MAILBOXES: WatchedMailboxes = {
+  mailboxes: [
+    seedMailbox("mailbox-1", null, "family@home.example", 7),
+    seedMailbox("mailbox-2", null, "bills@home.example", 90),
+    seedMailbox("mailbox-3", "person-1", "alex@home.example", 7),
+  ],
+  people: [
+    { personId: "person-1", personName: "Alex" },
+    { personId: "person-2", personName: "Sam" },
+  ],
+  hasBackgroundModel: false,
 };
 
 const SEED_CLIPBOARD: ClipboardHistory = {
@@ -533,7 +612,7 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
   const backups = makeStore(SEED_BACKUPS);
   const timers = makeStore(SEED_TIMERS);
   const lists = makeStore(SEED_LISTS);
-  const email = makeStore(SEED_EMAIL);
+  const mailboxes = makeStore(SEED_MAILBOXES);
   const clipboard = makeStore(SEED_CLIPBOARD);
 
   return {
@@ -590,8 +669,39 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     saveTimers: timers.save,
     loadLists: lists.load,
     saveLists: lists.save,
-    loadEmail: email.load,
-    saveEmail: email.save,
+    loadMailboxes: mailboxes.load,
+    async saveMailbox({ newAppPassword, ...draft }) {
+      const mailboxKey =
+        draft.mailboxKey ?? newKey().replace("new-", "stored-");
+      const stored: Mailbox = {
+        ...draft,
+        mailboxKey,
+        hasAppPassword: draft.hasAppPassword || newAppPassword !== "",
+      };
+      const watched = await mailboxes.change((current) => ({
+        ...current,
+        mailboxes: draft.mailboxKey
+          ? current.mailboxes.map((one) =>
+              one.mailboxKey === mailboxKey ? stored : one,
+            )
+          : [...current.mailboxes, stored],
+      }));
+      return { watched, mailboxKey };
+    },
+    saveHouseholdKeptDays: (keptForDays) =>
+      mailboxes.change((current) => ({
+        ...current,
+        mailboxes: current.mailboxes.map((one) =>
+          one.ownerPersonId === null ? { ...one, keptForDays } : one,
+        ),
+      })),
+    removeMailbox: (mailboxKey) =>
+      mailboxes.change((current) => ({
+        ...current,
+        mailboxes: current.mailboxes.filter(
+          (one) => one.mailboxKey !== mailboxKey,
+        ),
+      })),
     loadClipboard: clipboard.load,
     saveClipboard: clipboard.save,
   };

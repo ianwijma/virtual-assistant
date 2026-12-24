@@ -35,6 +35,7 @@ const SHOWN_FEATURE_PAGES = [
   "backups",
   "timers",
   "lists",
+  "email",
   "clipboard",
 ];
 
@@ -95,7 +96,7 @@ export const FEATURE_PAGES: FeaturePageEntry[] = [
   {
     name: "email",
     title: "Email",
-    summary: "The household mail account.",
+    summary: "The mailboxes Heem watches for new emails.",
     icon: EnvelopeSimple,
     Page: EmailPage,
   },

@@ -2,7 +2,6 @@ import { HeemIconProvider } from "@heem/assets/icons";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ClipboardView } from "./ClipboardPage";
-import { EmailView } from "./EmailPage";
 import { createFakeFeaturesInterface } from "./features";
 import { ListsView } from "./ListsPage";
 import { TimersView } from "./TimersPage";
@@ -26,13 +25,6 @@ describe("household pages", () => {
     const lists = await createFakeFeaturesInterface().loadLists();
     expect(render(<ListsView draft={lists} onChange={noChange} />)).toContain(
       "Oat milk",
-    );
-  });
-
-  it("EmailView shows the account address", async () => {
-    const email = await createFakeFeaturesInterface().loadEmail();
-    expect(render(<EmailView draft={email} onChange={noChange} />)).toContain(
-      "home@family.example",
     );
   });
 

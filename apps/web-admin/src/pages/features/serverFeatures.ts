@@ -13,7 +13,6 @@ import type {
   HouseholdTimers as ServerTimers,
   SettingsValues,
   SettingsWritten,
-  UpdateRefused,
   WallpaperGallerySaved,
   WallpaperPictureAdded,
   Weekday,
@@ -22,6 +21,7 @@ import { CONNECTION_LOST, unlessLost } from "../../models/modelStates";
 import { listPeopleOnServer } from "../../setup/firstRun";
 import { refusalLine } from "../member/memberCalls";
 import { keptCredential } from "../people/api";
+import { ask } from "./ask";
 import {
   type BackupCopies,
   type ClipboardHistory,
@@ -39,30 +39,11 @@ import {
   type WallpaperGalleries,
   type WallpaperGallery,
 } from "./features";
+import { createMailboxes } from "./serverMailboxes";
 import { PartialSaveError } from "./useDraft";
 
 // The real-server features interface for routing, feedback, wallpapers, backups,
-// timers, lists and the clipboard. Email loads empty and cannot be saved.
-
-/** The answer's body, or a rejection with one line when it is another reply. */
-async function ask(
-  bridge: Bridge,
-  type: Parameters<Bridge["request"]>[0],
-  body: Parameters<Bridge["request"]>[1],
-  expected: string,
-): Promise<unknown> {
-  const answer: Envelope = await bridge.request(type, body);
-  if (answer.type !== expected) {
-    if (answer.type === "update.refused") {
-      const { reason } = answer.body as UpdateRefused;
-      throw new Error(`The server refused this: ${reason}.`);
-    }
-    throw new Error(
-      refusalLine(answer) ?? "The server did not answer as expected.",
-    );
-  }
-  return answer.body;
-}
+// timers, lists and the clipboard. Email is in `serverMailboxes.ts`.
 
 // Routing.
 
@@ -1211,8 +1192,8 @@ function changing<Args extends unknown[], T>(
 
 /**
  * The features of the real server: routing, feedback, wallpapers, backups,
- * timers, lists and the clipboard. Email loads empty and cannot be saved. Timers
- * and lists are read-only: the server has no admin write message for them.
+ * timers, lists, email and the clipboard. Timers and lists are read-only: the
+ * server has no admin write message for them.
  */
 export function createServerFeaturesInterface(
   connection: Bridge,
@@ -1228,6 +1209,7 @@ export function createServerFeaturesInterface(
   const feedback = createFeedback(bridge);
   const wallpapers = createWallpapers(bridge);
   const backups = createBackups(bridge);
+  const mailboxes = createMailboxes(bridge);
   const clipboard = createClipboard(bridge);
   return {
     canEdit: { timers: false, lists: false },
@@ -1242,19 +1224,16 @@ export function createServerFeaturesInterface(
     saveBackups: changing(backups.saveBackups),
     removeBackupCopy: changing(backups.removeBackupCopy),
     ...household,
+    ...mailboxes,
+    saveMailbox: changing(mailboxes.saveMailbox),
+    saveHouseholdKeptDays: changing(mailboxes.saveHouseholdKeptDays),
+    removeMailbox: changing(mailboxes.removeMailbox),
     ...clipboard,
     saveClipboard: changing(clipboard.saveClipboard),
     async saveTimers() {
       throw new Error(NO_WRITE);
     },
     async saveLists() {
-      throw new Error(NO_WRITE);
-    },
-    // Email is not wired yet: it loads empty and cannot be saved.
-    async loadEmail() {
-      return { accountAddress: "", keepNewEmailsDays: 0 };
-    },
-    async saveEmail() {
       throw new Error(NO_WRITE);
     },
   };
