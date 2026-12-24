@@ -230,7 +230,7 @@ Mute, Chat, End and the field to type. See
 - **Everything else is for an admin,** and is changed in the admin panel
   only, except the lists on the glance bars, which a recognised
   household member may also change, by voice or in the tablet's
-  settings, and the tablet's accent and reset, which an admin does in the
+  settings, and the tablet's accent, which an admin changes in the
   tablet's settings (decision 1626). Beyond that, the tablet's own
   settings hold the comfort settings, the row "For an admin" and the
   dangerous section (see [reset and sign out](#reset-and-sign-out)), and

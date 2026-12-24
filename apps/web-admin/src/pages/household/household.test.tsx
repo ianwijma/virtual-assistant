@@ -27,7 +27,7 @@ afterEach(cleanup);
 type Reply = { type: string; body: unknown };
 
 /** A server that gives these replies in turn, and can come back. */
-function serverWith(replies: Reply[]) {
+function serverWith(replies: (Reply | Promise<Reply>)[]) {
   const sent: Reply[] = [];
   const welcomed = new Set<() => void>();
   const bridge = {
@@ -85,6 +85,44 @@ it("loads the household accent, saves a new one and keeps a denied change", asyn
   expect(swatch("Blossom").getAttribute("aria-checked")).toBe("true");
   expect(save()).toBeTruthy();
   expect(onSaveFailed).toHaveBeenCalledOnce();
+});
+
+it("waits for the running save, whose failure does not stop the next one", async () => {
+  let answerFirst: (reply: Reply) => void = () => {};
+  const { api, sent } = serverWith([
+    moss,
+    new Promise<Reply>((resolve) => {
+      answerFirst = resolve;
+    }),
+    { type: "settings.written", body: { denied: [] } },
+  ]);
+  const onSaveFailed = vi.fn();
+  const page = (saveRequest: number) => (
+    <HouseholdAppearancePage
+      api={api}
+      saveRequest={saveRequest}
+      onSaveFailed={onSaveFailed}
+    />
+  );
+  const { rerender } = render(page(0));
+  await screen.findByText("Household accent");
+  fireEvent.click(swatch("Ember"));
+  rerender(page(1));
+  await expect.poll(() => sent.length).toBe(2);
+  // The leave sheet asks for another save while the first runs.
+  fireEvent.click(swatch("Blossom"));
+  rerender(page(2));
+  await act(async () => {});
+  expect(sent).toHaveLength(2);
+
+  answerFirst({ type: "settings.written", body: { denied: ["accent"] } });
+  await expect
+    .poll(() => screen.queryByRole("button", { name: /^save/i }))
+    .toBeNull();
+  expect(sent[2]?.body).toMatchObject({
+    values: [{ value: { accent_name: "blossom" } }],
+  });
+  expect(onSaveFailed).not.toHaveBeenCalled();
 });
 
 it("reads the accent again when the server is back after a failed read", async () => {
