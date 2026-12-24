@@ -402,6 +402,11 @@ export function App(props: { walk?: boolean }) {
               playback={playback}
               onCard={onCard}
               reset={dangerous}
+              accent={{
+                store: settingsStore,
+                householdAccent,
+                accentWhenFollowing,
+              }}
             />
           ) : (
             <DesktopScreens
@@ -433,7 +438,7 @@ export function App(props: { walk?: boolean }) {
             leaveGate={leaveGate}
             listeningApi={listeningApi}
             microphoneApi={microphoneApi}
-            // The household tablet has settings of its own, without an accent.
+            // The household tablet's accent is in its own settings (TabletRoot).
             accent={
               kiosk
                 ? undefined

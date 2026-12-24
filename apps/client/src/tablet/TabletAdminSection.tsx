@@ -10,6 +10,7 @@ import { Icon, List, Row, RowChevron, Surface } from "@heem/ui";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AdminCodeSheet } from "./AdminCodeSheet";
 import { adminWords } from "./adminWords";
+import { type TabletAccent, TabletAccentRow } from "./TabletAccentPage";
 import { useAdminCodeCheck } from "./useAdminCodeCheck";
 
 /**
@@ -26,8 +27,8 @@ export type TabletReset = Pick<
 
 /**
  * The end of the tablet's settings. Within reach of home it is the row "For an
- * admin", and after an admin's code the dangerous actions, until that
- * confirmation ends. Out of reach, after 10 seconds without a session, anyone may
+ * admin", and after an admin's code the row "Accent" and the dangerous actions,
+ * until that confirmation ends. Out of reach, after 10 seconds without a session, anyone may
  * reset the tablet; "Sign out" shows greyed. When the server wants an admin to
  * confirm again, the sheet opens.
  */
@@ -35,9 +36,15 @@ export function TabletAdminSection({
   bridge,
   reset,
   onSheetOpenChange,
+  accent,
+  accentPageOpen,
+  onOpenAccent,
 }: {
   bridge: Bridge;
   reset: TabletReset;
+  accent: TabletAccent;
+  accentPageOpen: boolean;
+  onOpenAccent: () => void;
   /** Told when the sheet opens and closes, also when the settings close. */
   onSheetOpenChange?: (open: boolean) => void;
 }) {
@@ -98,7 +105,14 @@ export function TabletAdminSection({
 
   return (
     <>
-      <div className="flex-none">
+      <div className="flex flex-none flex-col gap-6">
+        {confirmation ? (
+          <TabletAccentRow
+            accent={accent}
+            active={!accentPageOpen}
+            onOpen={onOpenAccent}
+          />
+        ) : null}
         {/* While the runner works it stays, whatever the connection does. */}
         {confirmation || outOfReach || working ? (
           <DangerSettings

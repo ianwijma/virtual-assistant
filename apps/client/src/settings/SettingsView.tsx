@@ -2,22 +2,17 @@ import { MagnifyingGlass } from "@heem/assets/icons";
 import {
   DangerSettings,
   type DangerSettingsProps,
-  DeviceAccentPage,
   dangerSearchTexts,
   type EnrolmentScreen,
 } from "@heem/screens";
 import {
-  accentName,
   BackLink,
   Banner,
-  Button,
   type DeviceKind,
-  Dot,
   Icon,
   LeaveSheetLayer,
   List,
   PageHead,
-  RefusedChange,
   Row,
   RowValue,
   SaveBar,
@@ -47,14 +42,16 @@ import {
   useState,
 } from "react";
 import type { FollowedAccent } from "../accent/useShownAccent";
+import { AccentRow } from "./AccentRow";
+import { DraftAccentPage } from "./DraftAccentPage";
 import type { SettingsDraft } from "./draft";
 import { ListeningPage } from "./ListeningPage";
 import type { ListeningApi } from "./listening";
 import type { ListeningDraft } from "./listeningDraft";
 import { MicrophoneSetting } from "./MicrophoneSetting";
 import type { MicrophoneApi } from "./microphone";
+import { SettingNotices } from "./SettingNotices";
 import {
-  followHousehold,
   type SettingDefinition,
   type SettingsStore,
   type SettingValue,
@@ -179,14 +176,6 @@ const AboutPage = lazy(() => import("./AboutPage"));
 
 const matches = (text: string, search: string) =>
   text.toLowerCase().includes(search.trim().toLowerCase());
-
-function describeValue(definition: SettingDefinition, value: SettingValue) {
-  if (typeof value === "boolean") return value ? "On" : "Off";
-  if (typeof value === "object") return "Own colours";
-  return (
-    definition.choices?.find((choice) => choice.value === value)?.label ?? value
-  );
-}
 
 /**
  * The settings of this device: groups with a search, the group's settings,
@@ -435,31 +424,17 @@ export function SettingsView({
     const changed = definition.setting_key in settings.draft;
     if (definition.setting_key === "accent" && accent) {
       return (
-        <Row
+        <AccentRow
           key={definition.setting_key}
-          title={
-            <span className="flex items-center gap-2">
-              {definition.label}
-              {changed ? <Dot kind="accent" label="Changed" /> : null}
-            </span>
-          }
+          value={value}
+          householdAccent={accent.householdAccent}
+          changed={changed}
           onClick={() => {
             // Also from a search, which closes the page.
             setSearch("");
             setChosenGroupId("look");
             setAccentPageOpen(true);
           }}
-          end={
-            <RowValue>
-              {value === followHousehold
-                ? `Follows the household (${
-                    accent.householdAccent.name === "own"
-                      ? "Own colours"
-                      : accentName(accent.householdAccent.name)
-                  })`
-                : describeValue(definition, value)}
-            </RowValue>
-          }
         />
       );
     }
@@ -747,96 +722,15 @@ export function SettingsView({
               sentence="The settings of this device."
             />
           )}
-          {settings.saveError ? (
-            <Banner kind="error">
-              Your changes were not saved. Try again.
-            </Banner>
-          ) : null}
-          {settings.waiting.length > 0 ? (
-            <Banner kind="warning">
-              Waiting to send:{" "}
-              {settings.waiting
-                .map(
-                  (key) =>
-                    settingDefinitions.find((d) => d.setting_key === key)
-                      ?.label ?? key,
-                )
-                .join(", ")}
-              . Sent when the server can be reached.
-            </Banner>
-          ) : null}
-          {settings.notSaved.map((entry) => {
-            const settingKey = entry.change.setting_key;
-            const definition = settingDefinitions.find(
-              (candidate) => candidate.setting_key === settingKey,
-            );
-            if (!definition) return null;
-            if (entry.kind === "denied") {
-              return (
-                <Banner
-                  key={settingKey}
-                  kind="error"
-                  action={
-                    <Button
-                      size="small"
-                      onClick={() => settings.dismissOne(settingKey)}
-                    >
-                      Dismiss
-                    </Button>
-                  }
-                >
-                  {definition.label} was not changed. You may not change this
-                  setting.
-                </Banner>
-              );
-            }
-            return (
-              <RefusedChange
-                key={settingKey}
-                plain
-                icon={<Icon icon={MagnifyingGlass} small />}
-                recordName={definition.label}
-                // The refusal has no name yet: https://github.com/ianwijma/virtual-assistant/issues/158
-                person="Another device"
-                yours={describeValue(definition, entry.change.value)}
-                stands={
-                  entry.current === undefined
-                    ? "No value"
-                    : describeValue(definition, entry.current)
-                }
-                onKeep={() => settings.dismissOne(settingKey)}
-                // Use mine: put the person's value back in the draft, based on the new version.
-                onUseMine={() => {
-                  settings.dismissOne(settingKey);
-                  settings.change(settingKey, entry.change.value);
-                }}
-              />
-            );
-          })}
+          <SettingNotices settings={settings} />
           {accentShown && accent ? (
-            <DeviceAccentPage
+            <DraftAccentPage
               key={discards}
               device={accent.device}
-              accent={
-                accentValue === followHousehold
-                  ? undefined
-                  : typeof accentValue === "object"
-                    ? { name: "own", colours: accentValue.colours }
-                    : { name: String(accentValue) }
-              }
-              householdAccent={accent.householdAccent}
-              accentWhenFollowing={accent.accentWhenFollowing}
+              followed={accent}
+              value={accentValue}
               changed={"accent" in settings.draft}
-              onAccentChange={(next) =>
-                settings.change(
-                  "accent",
-                  !next
-                    ? followHousehold
-                    : next.name === "own" && next.colours
-                      ? { kind: "own_accent", colours: next.colours }
-                      : next.name,
-                )
-              }
+              onChange={(next) => settings.change("accent", next)}
             />
           ) : (
             shownGroups

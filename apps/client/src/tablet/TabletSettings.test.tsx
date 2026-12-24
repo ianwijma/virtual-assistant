@@ -10,6 +10,8 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { bridgeSettingsStore } from "../settings/bridgeStore";
+import type { SettingsStore } from "../settings/store";
 import { TabletSettings } from "./TabletSettings";
 
 afterEach(() => {
@@ -93,8 +95,114 @@ function settings(
   runner: ResetRunner = runnerFor(bridge),
 ) {
   const reset = { runner, deviceId: "d1", signedIn };
-  return <TabletSettings bridge={bridge} reset={reset} onClose={() => {}} />;
+  let store = stores.get(bridge);
+  if (!store) {
+    store = bridgeSettingsStore(bridge, { type: "device", device: "d1" });
+    stores.set(bridge, store);
+  }
+  const accent = {
+    store,
+    householdAccent: { name: "tide" },
+    accentWhenFollowing: { name: "tide" },
+  };
+  return (
+    <TabletSettings
+      bridge={bridge}
+      reset={reset}
+      accent={accent}
+      onClose={() => {}}
+    />
+  );
 }
+
+/** One store for each bridge, as the app keeps one. */
+const stores = new WeakMap<Bridge, SettingsStore>();
+
+const accentRow = () => screen.queryByRole("button", { name: /^Accent/ });
+
+/** Opens the accent's page after a code, chooses Ember and saves. */
+async function saveEmber(beforeSave = () => {}) {
+  await confirmAsAdmin();
+  fireEvent.click(await screen.findByRole("button", { name: /^Accent/ }));
+  fireEvent.click(await screen.findByRole("radio", { name: /Ember/ }));
+  beforeSave();
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+}
+
+const savesOf = (request: ReturnType<typeof fakeBridge>["request"]) =>
+  request.mock.calls.filter(([type]) => type === "device_copy.settings_save");
+
+const emberSave = {
+  changes: [
+    {
+      owner: { type: "device", device: "d1" },
+      setting_key: "accent",
+      value: { accent_name: "ember" },
+    },
+  ],
+};
+
+test("the Accent row shows only after a code, and not out of reach", async () => {
+  const { bridge } = fakeBridge(0.2);
+  render(settings(bridge));
+  await screen.findByRole("button", { name: "For an admin" });
+  expect(accentRow()).toBeNull();
+  await confirmAsAdmin();
+  await screen.findByRole("button", { name: /^Accent/ });
+  cleanup();
+
+  vi.useFakeTimers();
+  render(settings(bridge, false));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  await act(() => vi.advanceTimersByTimeAsync(10_100));
+  expect(action(/Reset this app/)).not.toBeNull();
+  expect(accentRow()).toBeNull();
+});
+
+test("a chosen accent is saved for this device", async () => {
+  const { bridge, request } = fakeBridge();
+  render(settings(bridge));
+  await saveEmber();
+  await vi.waitFor(() => expect(savesOf(request).length).toBe(1));
+  expect(savesOf(request)[0]?.[1]).toEqual(emberSave);
+});
+
+test("a denied save asks for a code, and then saves again", async () => {
+  const { bridge, request } = fakeBridge();
+  const answered = request.getMockImplementation();
+  let outcome: object = { type: "denied" };
+  request.mockImplementation(async (type, body) => {
+    if (type === "device_copy.settings_save")
+      return {
+        body: { results: [{ setting_key: "accent", outcome }] },
+      } as never;
+    return answered?.(type, body) as never;
+  });
+  render(settings(bridge));
+  await saveEmber();
+
+  await screen.findByText("An admin has to confirm again. Nothing was saved.");
+  const chosen = screen.getByRole("radio", { name: /Ember/ });
+  expect(chosen.getAttribute("aria-checked")).toBe("true");
+  expect(savesOf(request).length).toBe(1);
+
+  outcome = { type: "applied", version: 2 };
+  fireEvent.click(screen.getByRole("button", { name: "Send code" }));
+  fireEvent.change(await screen.findByLabelText("An admin's code"), {
+    target: { value: "123456" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+  await vi.waitFor(() => expect(savesOf(request).length).toBe(2));
+  expect(savesOf(request)[1]?.[1]).toEqual(emberSave);
+});
+
+test("not signed in, Save sends nothing", async () => {
+  const { bridge, request } = fakeBridge();
+  const view = render(settings(bridge));
+  await saveEmber(() => view.rerender(settings(bridge, false)));
+  await screen.findByText("Home cannot be reached. Try again.");
+  expect(savesOf(request).length).toBe(0);
+});
 
 const row = () => screen.queryByRole("button", { name: "For an admin" });
 const action = (name: RegExp) => screen.queryByRole("button", { name });

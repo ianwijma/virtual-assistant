@@ -7,6 +7,7 @@ import { DesktopScreens } from "../screens/DesktopScreens";
 import { useSession } from "../screens/useSession";
 import { enterKiosk } from "./kiosk";
 import { LeaveKioskSheet } from "./LeaveKioskSheet";
+import type { TabletAccent } from "./TabletAccentPage";
 import type { TabletReset } from "./TabletAdminSection";
 import { TabletSettings } from "./TabletSettings";
 import { TabletSpeakerChip } from "./TabletSpeakerChip";
@@ -57,10 +58,13 @@ export function TabletRoot({
   playback,
   onCard,
   reset,
+  accent,
 }: {
   bridge: Bridge;
   /** What "Reset this app" and "Sign out" in the settings need. */
   reset: TabletReset;
+  /** What the accent's page in the settings needs. */
+  accent: TabletAccent;
   /** The one playback of the app, kept above every page. */
   playback: MediaPlayback;
   /** Called for each card that arrives. */
@@ -281,6 +285,7 @@ export function TabletRoot({
             <TabletSettings
               bridge={bridge}
               reset={reset}
+              accent={accent}
               onAdminSheetOpenChange={onAdminSheetOpenChange}
               onClose={() => setSettingsOpen(false)}
             />
