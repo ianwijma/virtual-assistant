@@ -127,11 +127,11 @@ function comfortOf(reply: DeviceSettings): Comfort {
 
 /**
  * The tablet's own settings: the comfort settings anyone at the tablet may
- * change, and at the end what is for an admin, the tablet's accent among it. The
- * comfort settings are read
- * from the device copy and saved to it, as every device setting is. The night
- * hours show when the tablet goes dark by time (set in the admin panel) and
- * are saved with the night screen.
+ * change, and at the end the tablet's accent and what is for an admin, both
+ * behind an admin's code. The comfort settings are read from the device copy
+ * and saved to it, as every device setting is. The night hours show when the
+ * tablet goes dark by time (set in the admin panel) and are saved with the
+ * night screen.
  */
 export function TabletSettings({
   bridge,
@@ -144,7 +144,7 @@ export function TabletSettings({
   /** What "Reset this app" and "Sign out" need. */
   reset: TabletReset;
   accent: TabletAccent;
-  /** Told when the sheet "For an admin" opens and closes. */
+  /** Told when the sheet for an admin's code opens and closes. */
   onAdminSheetOpenChange?: (open: boolean) => void;
   onClose: () => void;
 }) {

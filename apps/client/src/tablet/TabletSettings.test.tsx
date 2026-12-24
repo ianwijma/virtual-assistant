@@ -119,12 +119,19 @@ function settings(
 /** One store for each bridge, as the app keeps one. */
 const stores = new WeakMap<Bridge, SettingsStore>();
 
-const accentRow = () => screen.queryByRole("button", { name: /^Accent/ });
+// The row shows once the accent is read.
+const accentRow = () => screen.findByRole("button", { name: /^Accent/ });
+
+/** Confirms from "For an admin", waits for it, and opens the accent's page. */
+async function openAccentAfterCode() {
+  await confirmAsAdmin();
+  await screen.findByRole("button", { name: /Reset this app/ });
+  fireEvent.click(await accentRow());
+}
 
 /** Opens the accent's page after a code, chooses Ember and saves. */
 async function saveEmber(beforeSave = () => {}) {
-  await confirmAsAdmin();
-  fireEvent.click(await screen.findByRole("button", { name: /^Accent/ }));
+  await openAccentAfterCode();
   fireEvent.click(await screen.findByRole("radio", { name: /Ember/ }));
   beforeSave();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -143,13 +150,12 @@ const emberSave = {
   ],
 };
 
-test("the Accent row shows only after a code, and not out of reach", async () => {
-  const { bridge } = fakeBridge(0.2);
+test("the Accent row shows without a code, and out of reach too", async () => {
+  const { bridge } = fakeBridge();
   render(settings(bridge));
   await screen.findByRole("button", { name: "For an admin" });
-  expect(accentRow()).toBeNull();
-  await confirmAsAdmin();
-  await screen.findByRole("button", { name: /^Accent/ });
+  await accentRow();
+  expect(screen.queryByText("Follows the household (Tide)")).not.toBeNull();
   cleanup();
 
   vi.useFakeTimers();
@@ -157,7 +163,47 @@ test("the Accent row shows only after a code, and not out of reach", async () =>
   await act(() => vi.advanceTimersByTimeAsync(0));
   await act(() => vi.advanceTimersByTimeAsync(10_100));
   expect(action(/Reset this app/)).not.toBeNull();
-  expect(accentRow()).toBeNull();
+  expect(action(/^Accent/)).not.toBeNull();
+});
+
+const ember = () => screen.queryByRole("radio", { name: /Ember/ });
+const sendCodeButton = () =>
+  screen.queryByRole("button", { name: "Send code" });
+
+test("the Accent row asks for a code first, then opens its page", async () => {
+  const { bridge } = fakeBridge();
+  render(settings(bridge));
+  fireEvent.click(await accentRow());
+  expect(sendCodeButton()).not.toBeNull();
+  expect(ember()).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await vi.waitFor(() => expect(sendCodeButton()).toBeNull());
+  expect(row()).not.toBeNull();
+  expect(ember()).toBeNull();
+
+  fireEvent.click(await accentRow());
+  await enterCode();
+  await screen.findByRole("radio", { name: /Ember/ });
+
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  await vi.waitFor(() => expect(ember()).toBeNull());
+  fireEvent.click(await accentRow());
+  await screen.findByRole("radio", { name: /Ember/ });
+  expect(sendCodeButton()).toBeNull();
+});
+
+test('a code from "For an admin" does not open the accent page', async () => {
+  const { bridge } = fakeBridge();
+  render(settings(bridge));
+  // A sheet the accent row asked for, cancelled, leaves nothing behind.
+  fireEvent.click(await accentRow());
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await vi.waitFor(() => expect(sendCodeButton()).toBeNull());
+
+  await confirmAsAdmin();
+  await screen.findByRole("button", { name: /Reset this app/ });
+  expect(ember()).toBeNull();
 });
 
 test("a chosen accent is saved for this device", async () => {
@@ -221,8 +267,7 @@ test("a Save to leave stays while kept, and a later denial asks for a code", asy
     return answered?.(type, body) as never;
   });
   render(settings(bridge));
-  await confirmAsAdmin();
-  fireEvent.click(await screen.findByRole("button", { name: /^Accent/ }));
+  await openAccentAfterCode();
   fireEvent.click(await screen.findByRole("radio", { name: /Ember/ }));
   fireEvent.click(screen.getByRole("button", { name: "Settings" }));
   const saves = await screen.findAllByRole("button", { name: "Save" });
@@ -253,6 +298,11 @@ const action = (name: RegExp) => screen.queryByRole("button", { name });
 /** Goes through the sheet with a code the fake server accepts. */
 async function confirmAsAdmin() {
   fireEvent.click(await screen.findByRole("button", { name: "For an admin" }));
+  await enterCode();
+}
+
+/** In the open sheet: asks for a code and enters it. */
+async function enterCode() {
   fireEvent.click(screen.getByRole("button", { name: "Send code" }));
   fireEvent.change(await screen.findByLabelText("An admin's code"), {
     target: { value: "123456" },

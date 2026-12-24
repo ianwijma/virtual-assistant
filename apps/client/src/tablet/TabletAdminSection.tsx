@@ -29,11 +29,13 @@ export type TabletReset = Pick<
 export type AdminConfirmation = { seconds: number };
 
 /**
- * The end of the tablet's settings. Within reach of home it is the row "For an
- * admin", and after an admin's code the row "Accent" and the dangerous actions,
- * until that confirmation ends. Out of reach, after 10 seconds without a session, anyone may
- * reset the tablet; "Sign out" shows greyed. When the server wants an admin to
- * confirm again, the sheet opens.
+ * The end of the tablet's settings. The row "Accent" is always first: with a
+ * confirmation it opens its page, without one it asks for an admin's code and
+ * then opens it. Below it, within reach of home, is the row "For an admin", and
+ * after an admin's code the dangerous actions, until that confirmation ends.
+ * Out of reach, after 10 seconds without a session, anyone may reset the
+ * tablet; "Sign out" shows greyed. When the server wants an admin to confirm
+ * again, the sheet opens.
  */
 export function TabletAdminSection({
   bridge,
@@ -64,6 +66,8 @@ export function TabletAdminSection({
   const [asking, setAsking] = useState(false);
   // The sheet opened by itself, because the server wants a confirmation again.
   const [askingAgain, setAskingAgain] = useState(false);
+  // The row "Accent" asked: an accepted code opens its page too.
+  const [askingForAccent, setAskingForAccent] = useState(false);
   useEffect(() => {
     if (!asking) return;
     onSheetOpenChange?.(true);
@@ -96,6 +100,7 @@ export function TabletAdminSection({
     if (!confirmAgain) return;
     onConfirmationChange(undefined);
     setAskingAgain(true);
+    setAskingForAccent(false);
     setAsking(true);
     runner.dismiss();
   }, [confirmAgain, runner, onConfirmationChange]);
@@ -113,13 +118,18 @@ export function TabletAdminSection({
   return (
     <>
       <div className="flex flex-none flex-col gap-6">
-        {confirmation ? (
-          <TabletAccentRow
-            accent={accent}
-            active={!accentPageOpen}
-            onOpen={onOpenAccent}
-          />
-        ) : null}
+        <TabletAccentRow
+          accent={accent}
+          active={!accentPageOpen}
+          onOpen={() => {
+            if (confirmation) {
+              onOpenAccent();
+              return;
+            }
+            setAskingForAccent(true);
+            setAsking(true);
+          }}
+        />
         {/* While the runner works it stays, whatever the connection does. */}
         {confirmation || outOfReach || working ? (
           <DangerSettings
@@ -153,11 +163,19 @@ export function TabletAdminSection({
           const answer = await check.checkCode(code);
           if ("problem" in answer) return answer;
           const seconds = answer.validForSeconds;
-          return { accept: () => onConfirmationChange({ seconds }) };
+          // Read here: the sheet closes, which forgets it, before `accept`.
+          const thenAccent = askingForAccent;
+          return {
+            accept: () => {
+              onConfirmationChange({ seconds });
+              if (thenAccent) onOpenAccent();
+            },
+          };
         }}
         onClose={() => {
           setAsking(false);
           setAskingAgain(false);
+          setAskingForAccent(false);
         }}
       />
     </>
