@@ -232,15 +232,17 @@ app_session() { # name, device name, driver port, native driver port
     XDG_DATA_DIRS="$WINDOW_MANAGER_ROOT/usr/share:/usr/share" \
     "$WINDOW_MANAGER_ROOT/usr/bin/openbox" --config-file "$WINDOW_MANAGER_ROOT/etc/xdg/openbox/rc.xml"
   # A null sink of its own: nothing is heard, and the default is not changed.
-  # Part B: a second null sink for the microphone, and PULSE_SOURCE, go here.
   sink="heem_joined_${name}_${RUN##*.}"
   module="$(pactl load-module module-null-sink "sink_name=$sink")"
+  SINK_MODULES+=("$module")
+  # And one for its microphone: the app records from what is played into it.
+  module="$(pactl load-module module-null-sink "sink_name=${sink}_mic")"
   SINK_MODULES+=("$module")
   start "tauri-driver-$name" env -u HEEM_CLIENT_FAKE -u HEEM_CLIENT_WALK -u WAYLAND_DISPLAY \
     DISPLAY="$display" GDK_BACKEND=x11 TMPDIR="$RUN/tmp" \
     XDG_RUNTIME_DIR="$home/runtime" XDG_DATA_HOME="$home/data" \
     XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
-    PULSE_SINK="$sink" PIPEWIRE_NODE="$sink" \
+    PULSE_SINK="$sink" PIPEWIRE_NODE="$sink" PULSE_SOURCE="${sink}_mic.monitor" \
     PULSE_SERVER="unix:${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pulse/native" \
     dbus-run-session -- "$TAURI_DRIVER" --native-driver "$WEBKIT_WEBDRIVER" \
     --port "$port" --native-port "$native"
@@ -251,7 +253,7 @@ app_session() { # name, device name, driver port, native driver port
     EVIDENCE="$EVIDENCE" EMAIL="$EMAIL" MAIL_DIR="$RUN/mail" HTTPS_PORT="$HTTPS_PORT"
     ADMIN_FILE="$ADMIN_FILE" REQUESTS_FILE="$REQUESTS" SERVER_PID="$SERVER_PID"
     SERVER_DATA="$DATA" SERVER_LOG="$LOG/server.log" MAIL_SERVER_FOLDER="$MAIL_SERVER"
-    SECOND_READY_FILE="$RUN/second-ready")
+    SECOND_READY_FILE="$RUN/second-ready" RUN_FOLDER="$RUN" MIC_SINK="${sink}_mic")
 }
 
 trap cleanup EXIT

@@ -23,6 +23,7 @@ import {
   waitFor,
 } from "../../../../scripts/composed-cards-drive-tools";
 import { point, pointResult, signIn } from "./app";
+import { leaveSettingsIfShown, settingsByVoice } from "./voice";
 
 const TYPED_NAME = "Ada Joined";
 
@@ -90,14 +91,15 @@ async function walk() {
   // Part C: set the mailbox and the routing rule here (point 2), then run
   // point 1 before point 6, and deliver the mail after point 5.
   await point(6, composedCard);
-  // Part B: point 5 here.
+  await point(5, settingsByVoice);
+  await leaveSettingsIfShown();
 }
 
 // Until its point has run, a built one stands as failed, so a drive that stops
 // early never leaves it out.
-pointResult(6, "FAIL", "the drive did not reach it");
-for (const unbuilt of [1, 2, 5])
-  pointResult(unbuilt, "NOT RUN", "not built yet");
+for (const built of [5, 6])
+  pointResult(built, "FAIL", "the drive did not reach it");
+for (const unbuilt of [1, 2]) pointResult(unbuilt, "NOT RUN", "not built yet");
 
 try {
   await walk();
