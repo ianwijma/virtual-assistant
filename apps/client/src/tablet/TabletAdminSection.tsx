@@ -127,10 +127,9 @@ export function TabletAdminSection({
         title={adminWords.sheetTitle}
         note={askingAgain ? failureWords.confirmation_needed : undefined}
         confirmLabel={adminWords.confirm}
-        codeSentLine={() => adminWords.codeSent}
         requestCode={check.requestCode}
-        checkCode={async (email, code) => {
-          const answer = await check.checkCode(email, code);
+        checkCode={async (code) => {
+          const answer = await check.checkCode(code);
           if ("problem" in answer) return answer;
           const seconds = answer.validForSeconds;
           return { accept: () => setConfirmation({ seconds }) };

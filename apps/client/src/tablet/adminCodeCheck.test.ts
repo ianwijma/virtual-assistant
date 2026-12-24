@@ -14,10 +14,9 @@ function checkAgainst(type?: string, body: unknown = {}) {
   return bridgeAdminCodeCheck(bridge, 5);
 }
 
-const request = (check: ReturnType<typeof checkAgainst>) =>
-  check.requestCode("a@example.com");
+const request = (check: ReturnType<typeof checkAgainst>) => check.requestCode();
 const enter = (check: ReturnType<typeof checkAgainst>) =>
-  check.checkCode("a@example.com", "123456");
+  check.checkCode("123456");
 
 test("an accepted code carries how long it holds", async () => {
   expect(await request(checkAgainst("admin_confirmation.code_requested"))).toBe(

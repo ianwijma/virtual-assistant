@@ -1,5 +1,6 @@
-import { Button, Code, Field, Sheet, SheetLayer } from "@heem/ui";
-import { type ReactNode, useRef, useState } from "react";
+import { Button, Code, FieldMessage, Sheet, SheetLayer } from "@heem/ui";
+import { useEffect, useRef, useState } from "react";
+import { adminWords } from "./adminWords";
 
 /**
  * A line that says why not, or what to do once the code is accepted. With
@@ -10,17 +11,16 @@ export type CodeOutcome =
   | { accept: () => void };
 
 /**
- * The sheet in which an admin confirms: they enter their email address, a
- * six-digit code is mailed, and they enter it in six boxes. An accepted code
- * closes the sheet and then runs `accept`. Fills its positioned parent, as a
- * sheet layer does.
+ * The sheet in which an admin confirms: "Send code" has a six-digit code mailed
+ * to every admin of the household, and one of them enters it in six boxes. An
+ * accepted code closes the sheet and then runs `accept`. Fills its positioned
+ * parent, as a sheet layer does.
  */
 export function AdminCodeSheet({
   open,
   title,
   note,
   confirmLabel,
-  codeSentLine,
   requestCode,
   checkCode,
   onClose,
@@ -30,16 +30,14 @@ export function AdminCodeSheet({
   className?: string;
   open: boolean;
   title: string;
-  /** Why the sheet asks, above the address step. */
+  /** Why the sheet asks, above the first step. */
   note?: string;
   confirmLabel: string;
-  codeSentLine: (email: string) => ReactNode;
   /** Nothing when a code was asked for, else why not. */
-  requestCode: (email: string) => Promise<string | undefined>;
-  checkCode: (email: string, code: string) => Promise<CodeOutcome>;
+  requestCode: () => Promise<string | undefined>;
+  checkCode: (code: string) => Promise<CodeOutcome>;
   onClose: () => void;
 }) {
-  const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState("");
   const [problem, setProblem] = useState("");
@@ -47,9 +45,15 @@ export function AdminCodeSheet({
   // Goes up at each close: an answer that comes after it is dropped.
   const visit = useRef(0);
 
+  // The sheet layer focuses "Send code" at opening. A press that did not work
+  // took the focus away, so it goes back there.
+  const sendButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (problem && !sent && !busy) sendButton.current?.focus();
+  }, [problem, sent, busy]);
+
   const close = () => {
     visit.current += 1;
-    setEmail("");
     setSent(false);
     setCode("");
     setProblem("");
@@ -59,7 +63,9 @@ export function AdminCodeSheet({
   const sendCode = async () => {
     const asked = visit.current;
     setBusy(true);
-    const refusal = await requestCode(email.trim());
+    // The same line after another try is announced again.
+    setProblem("");
+    const refusal = await requestCode();
     if (asked !== visit.current) return;
     setBusy(false);
     setSent(refusal === undefined);
@@ -68,7 +74,7 @@ export function AdminCodeSheet({
   const submit = async () => {
     const asked = visit.current;
     setBusy(true);
-    const outcome = await checkCode(email.trim(), code);
+    const outcome = await checkCode(code);
     if (asked !== visit.current) return;
     setBusy(false);
     if ("problem" in outcome) {
@@ -92,6 +98,7 @@ export function AdminCodeSheet({
           <>
             {sent ? (
               <Button
+                key="confirm"
                 kind="primary"
                 disabled={code.length < 6 || busy}
                 onClick={submit}
@@ -100,8 +107,10 @@ export function AdminCodeSheet({
               </Button>
             ) : (
               <Button
+                key="send"
+                ref={sendButton}
                 kind="primary"
-                disabled={!email.includes("@") || busy}
+                disabled={busy}
                 onClick={sendCode}
               >
                 Send code
@@ -114,11 +123,13 @@ export function AdminCodeSheet({
         {sent ? (
           <>
             <div className="type-caption text-text-2">
-              {codeSentLine(email.trim())}
+              {adminWords.codeSent}
             </div>
             <Code
+              // The step replaces the button that had the focus.
+              autoFocus
               className="self-center"
-              aria-label="An admin's sign-in code"
+              aria-label="An admin's code"
               value={code}
               onValueChange={(value) => {
                 setCode(value);
@@ -134,22 +145,12 @@ export function AdminCodeSheet({
             {note ? (
               <div className="type-caption text-text-2">{note}</div>
             ) : null}
-            <div className="type-caption text-text-2">
-              An admin must confirm. Enter an admin's email address and we send
-              a code.
+            <div className="flex flex-col gap-1">
+              <div className="type-caption text-text-2">
+                {adminWords.mustConfirm}
+              </div>
+              {problem ? <FieldMessage>{problem}</FieldMessage> : null}
             </div>
-            <Field
-              label="Admin's email address"
-              type="email"
-              autoComplete="off"
-              value={email}
-              onValueChange={(value) => {
-                setEmail(value);
-                setProblem("");
-              }}
-              error={problem !== ""}
-              message={problem}
-            />
           </>
         )}
       </Sheet>

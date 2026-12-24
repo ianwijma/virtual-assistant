@@ -1637,8 +1637,9 @@ impl Core for RelayCore {
                     NotificationAction::Approve | NotificationAction::Refuse
                 )
             });
-        // An admin's address and code go out on the signed-in connection now or
-        // not at all: one that waited could leave after its sheet was closed.
+        // A request for an admin's code, and the code, go out on the signed-in
+        // connection now or not at all: one that waited could leave after its
+        // sheet was closed.
         let admin_code = envelope.is::<AdminConfirmationRequestCode>()
             || envelope.is::<AdminConfirmationCheckCode>();
         let asked = envelope.id;
@@ -2514,7 +2515,6 @@ mod tests {
                 wait_until(|| lock(&relay.state).signed_in).await;
                 let check = async |server: &mut ServerEnd| {
                     let check = AdminConfirmationCheckCode {
-                        email: "admin@example.org".to_owned(),
                         code: "123456".to_owned(),
                     };
                     let asked = Envelope::new(MessageId(7), &check).unwrap();
@@ -3098,8 +3098,8 @@ mod tests {
 
         block_on(async {
             for message in [
-                r#"{"type":"admin_confirmation.request_code","id":1,"body":{"email":"a@b.c"}}"#,
-                r#"{"type":"admin_confirmation.check_code","id":2,"body":{"email":"a@b.c","code":"123456"}}"#,
+                r#"{"type":"admin_confirmation.request_code","id":1,"body":{}}"#,
+                r#"{"type":"admin_confirmation.check_code","id":2,"body":{"code":"123456"}}"#,
                 r#"{"type":"health.ping","id":3,"body":{}}"#,
             ] {
                 bridge.send(message).await.unwrap();

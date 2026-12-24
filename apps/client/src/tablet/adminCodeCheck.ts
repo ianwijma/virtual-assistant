@@ -13,13 +13,12 @@ export type CodeCheckAnswer =
 
 /**
  * How the tablet checks an admin, for leaving kiosk mode and for removing this
- * tablet (decisions 1824, 1825): the server mails a six-digit code to an
- * admin's email address, and says whether a code is one of an admin of this
- * household.
+ * tablet (decisions 1824, 1825, 2077): the server mails a six-digit code to
+ * every admin of the household, and says whether a code is the right one.
  */
 export type HomeAdminCodeCheck = {
-  requestCode: (email: string) => Promise<CodeRequestAnswer>;
-  checkCode: (email: string, code: string) => Promise<CodeCheckAnswer>;
+  requestCode: () => Promise<CodeRequestAnswer>;
+  checkCode: (code: string) => Promise<CodeCheckAnswer>;
 };
 
 const ANSWER_WAIT_MS = 10_000;
@@ -64,10 +63,10 @@ export function bridgeAdminCodeCheck(
   waitMs = ANSWER_WAIT_MS,
 ): HomeAdminCodeCheck {
   return {
-    async requestCode(email) {
+    async requestCode() {
       const answer = await answerWithin(
         bridge,
-        bridge.request("admin_confirmation.request_code", { email }),
+        bridge.request("admin_confirmation.request_code", {}),
         waitMs,
       );
       if (answer?.type === "admin_confirmation.code_requested") return "asked";
@@ -75,10 +74,10 @@ export function bridgeAdminCodeCheck(
         ? "too_many_tries"
         : "unreachable";
     },
-    async checkCode(email, code) {
+    async checkCode(code) {
       const answer = await answerWithin(
         bridge,
-        bridge.request("admin_confirmation.check_code", { email, code }),
+        bridge.request("admin_confirmation.check_code", { code }),
         waitMs,
       );
       if (answer?.type === "admin_confirmation.accepted")

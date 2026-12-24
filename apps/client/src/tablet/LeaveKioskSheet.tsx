@@ -6,8 +6,8 @@ import { leaveKiosk } from "./kiosk";
 import { useAdminCodeCheck } from "./useAdminCodeCheck";
 
 /**
- * The sheet that leaves kiosk mode: an admin confirms with a code sent to their
- * email. An accepted code leaves at once; Rust decides whether it may.
+ * The sheet that leaves kiosk mode: an admin confirms with a code sent to every
+ * admin's email. An accepted code leaves at once; Rust decides whether it may.
  */
 export function LeaveKioskSheet({
   open,
@@ -29,11 +29,10 @@ export function LeaveKioskSheet({
       open={open}
       title="Leave kiosk mode"
       confirmLabel="Leave"
-      codeSentLine={(email) => `A code was sent to ${email}. Enter it here.`}
       requestCode={check.requestCode}
-      checkCode={async (email, code) => {
+      checkCode={async (code) => {
         const asked = visit.current;
-        const answer = await check.checkCode(email, code);
+        const answer = await check.checkCode(code);
         if ("problem" in answer) return answer;
         // Closed meanwhile: the sheet drops this outcome.
         if (asked === visit.current) {

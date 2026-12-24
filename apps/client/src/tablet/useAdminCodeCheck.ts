@@ -40,18 +40,17 @@ export function useAdminCodeCheck(
   return {
     // Sent only while signed in: the core would keep a message while it
     // connects, and send it after the sheet was closed.
-    async requestCode(email: string): Promise<string | undefined> {
+    async requestCode(): Promise<string | undefined> {
       if (!signedIn) return adminWords.unreachable;
-      const answer = await check.requestCode(email);
+      const answer = await check.requestCode();
       return answer === "asked" ? undefined : adminWords[answer];
     },
     async checkCode(
-      email: string,
       code: string,
     ): Promise<{ problem: string } | { validForSeconds: number }> {
       if (!signedIn) return { problem: adminWords.unreachable };
       const asked = connection.current;
-      const answer = await check.checkCode(email, code);
+      const answer = await check.checkCode(code);
       // An answer from before a change of connection holds for nothing.
       if (asked !== connection.current)
         return { problem: adminWords.unreachable };

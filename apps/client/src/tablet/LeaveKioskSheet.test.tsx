@@ -55,11 +55,8 @@ async function enterCode(answer: () => Promise<unknown>) {
   } as unknown as Bridge;
   const onClose = vi.fn();
   render(<LeaveKioskSheet open bridge={bridge} signedIn onClose={onClose} />);
-  fireEvent.change(screen.getByLabelText("Admin's email address"), {
-    target: { value: "admin@example.com" },
-  });
   fireEvent.click(screen.getByRole("button", { name: "Send code" }));
-  fireEvent.change(await screen.findByLabelText("An admin's sign-in code"), {
+  fireEvent.change(await screen.findByLabelText("An admin's code"), {
     target: { value: "123456" },
   });
   await act(async () => {
@@ -71,6 +68,14 @@ async function enterCode(answer: () => Promise<unknown>) {
     });
   return { onClose, emit };
 }
+
+test("opening the sheet sends nothing", () => {
+  const request = vi.fn();
+  const bridge = { request, on: () => () => {} } as unknown as Bridge;
+  render(<LeaveKioskSheet open bridge={bridge} signedIn onClose={() => {}} />);
+  expect(screen.getByRole("button", { name: "Send code" })).toBeTruthy();
+  expect(request).not.toHaveBeenCalled();
+});
 
 test("an accepted code leaves kiosk mode at once", async () => {
   const { onClose } = await enterCode(async () => accepted);

@@ -489,17 +489,13 @@ shot 10-restack-idle
 adb shell input swipe $((SCREEN_W / 2)) 30 $((SCREEN_W / 2)) 400 300
 sleep 3
 shot 11-leave-sheet
-# The sheet asks for an admin's email address first; "Send code" mails a code.
-type_text "$EMAIL"
-sleep 1
-adb shell input keyevent KEYCODE_BACK
-sleep 1
+# "Send code" mails a code to every admin; the sheet mails nothing by itself.
 mails_before="$(ls "$OUT/mail" | wc -l)"
 tap_text "Send code" 10 || true
 wait_for 120 "the confirmation mail" '[ "$(ls "$OUT/mail" | wc -l)" -gt "$mails_before" ]' || true
 admin_code=$(grep -ho 'confirmation code: [0-9]*' "$OUT/mail/mail-$(ls "$OUT/mail" | wc -l).txt" | grep -o '[0-9]*$' | head -n 1 || true)
 sleep 2
-# The code boxes do not take the focus by themselves: tap the code input
+# A focus the page gives may not bring up the keyboard: tap the code input
 # (one real input sits over the six boxes), then type.
 if ui_dump; then
   code_line="$(grep 'class="android.widget.EditText"' "$UI_XML" | head -n 1 || true)"

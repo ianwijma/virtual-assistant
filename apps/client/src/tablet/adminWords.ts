@@ -5,7 +5,9 @@ export const adminWords = {
   row: "For an admin",
   sheetTitle: "For an admin",
   confirm: "Confirm",
-  codeSent: "A code was sent to the admin's email. Enter it here.",
+  mustConfirm:
+    "An admin must confirm. We send a code to every admin of this household.",
+  codeSent: "A code was sent to every admin. Enter it here.",
   wrong: "That is not an admin's code.",
   too_many_tries: "Too many wrong codes. Try again later.",
   unreachable: "Home cannot be reached. Try again.",

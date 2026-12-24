@@ -102,11 +102,8 @@ const action = (name: RegExp) => screen.queryByRole("button", { name });
 /** Goes through the sheet with a code the fake server accepts. */
 async function confirmAsAdmin() {
   fireEvent.click(await screen.findByRole("button", { name: "For an admin" }));
-  fireEvent.change(screen.getByLabelText("Admin's email address"), {
-    target: { value: "admin@example.com" },
-  });
   fireEvent.click(screen.getByRole("button", { name: "Send code" }));
-  fireEvent.change(await screen.findByLabelText("An admin's sign-in code"), {
+  fireEvent.change(await screen.findByLabelText("An admin's code"), {
     target: { value: "123456" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
@@ -166,7 +163,7 @@ test.each([
   await screen.findByText(
     "An admin has to confirm again. Nothing was cleared.",
   );
-  expect(screen.queryByLabelText("Admin's email address")).not.toBeNull();
+  expect(screen.queryByRole("button", { name: "Send code" })).not.toBeNull();
   expect(screen.queryByText("Dangerous actions")).toBeNull();
 });
 
