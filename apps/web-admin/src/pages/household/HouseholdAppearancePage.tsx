@@ -73,18 +73,28 @@ export function HouseholdAppearancePage(props: {
     [onChangedChange],
   );
 
-  const save = async () => {
+  // Saves run one after the other. The leave sheet can ask for one while
+  // another runs: then only the newest says how it ended.
+  const runningSave = useRef<Promise<void>>(Promise.resolve());
+  const newestSave = useRef(0);
+  const save = () => {
+    const thisSave = ++newestSave.current;
+    const isNewest = () => thisSave === newestSave.current;
     setSaving(true);
     setProblem("");
-    try {
-      await api.writeAccent(draft);
-      setSaved(draft);
-    } catch (error) {
-      setProblem(problemOf(error));
-      onSaveFailed?.();
-    } finally {
-      setSaving(false);
-    }
+    runningSave.current = runningSave.current.then(async () => {
+      try {
+        await api.writeAccent(draft);
+        setSaved(draft);
+      } catch (error) {
+        if (isNewest()) {
+          setProblem(problemOf(error));
+          onSaveFailed?.();
+        }
+      } finally {
+        if (isNewest()) setSaving(false);
+      }
+    });
   };
 
   // The host asks for a save by raising `saveRequest`.
@@ -94,7 +104,7 @@ export function HouseholdAppearancePage(props: {
   useEffect(() => {
     if (props.saveRequest === lastRequest.current) return;
     lastRequest.current = props.saveRequest;
-    saveNow.current().catch(() => {});
+    saveNow.current();
   }, [props.saveRequest]);
 
   return (
