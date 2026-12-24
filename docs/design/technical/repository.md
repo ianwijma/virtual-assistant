@@ -436,3 +436,16 @@ Assumed:
 - How does the core wait, for a time-out or the next ping, without a
   clock of its own: with a timer the platform provides, or with a tick
   the platform calls?
+- Where does the private release key live, and who signs?
+  Suggested answer: in a GitHub environment secret that only runs from
+  `develop` can read, with an offline copy at the owner. Every candidate
+  is then signed by the release workflow. The owner makes the key and the
+  secret himself.
+- Where is the container image published? This file names only the
+  releases page.
+  Suggested answer: on GitHub's container registry (`ghcr.io`).
+- Where is the server unpacked, and as which user does it run?
+  Suggested answer: in `/opt/heem`, as a fixed user `heem`, with its data
+  in `/var/lib/heem`.
+- Is the desktop app also built for ARM64?
+  Suggested answer: no, only for x86-64 in the first release.

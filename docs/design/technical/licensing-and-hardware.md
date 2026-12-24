@@ -228,3 +228,7 @@ not shipped in the release.
   plain ElevenLabs website without the mark; the mark shows as soon as
   the address is a referral address. With the plain address the two pull
   requests may be merged.
+- The AppImage carries system libraries (WebKitGTK, GStreamer) that the
+  licence list does not name. How are their notices given?
+  Suggested answer: a notices file inside the AppImage, made from the
+  packages used in the build, with links to their sources.

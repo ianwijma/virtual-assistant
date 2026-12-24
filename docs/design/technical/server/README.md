@@ -179,4 +179,15 @@ when a service is ready (`sd_notify`).
 
 ## Open questions
 
-None at the moment.
+- How does the server get the public release key and the address to look
+  for releases?
+  Suggested answer: both are built into release builds, and the two
+  environment variables can still replace them.
+- Does a server in a container tell the admins about a new version? It
+  cannot install one, so Accept in the notice would fail.
+  Suggested answer: no, the check is off in the image for the first
+  release.
+- Is a server that runs a stable release offered release candidates?
+  Today it is offered the newest of both.
+  Suggested answer: no, only a server that runs a candidate is offered
+  candidates.

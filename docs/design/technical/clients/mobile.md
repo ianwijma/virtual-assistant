@@ -222,3 +222,9 @@ dependency under the GPL that lacks such a permission. See
   layout has. A phone in landscape or a tablet (600 or wider) has no way
   to open the admin panel from the app. Where does the link go in the
   wide layout?
+- Which key signs the APK? Decision 1322 keeps the public test key until
+  a store release; the package Signed packages says every package is
+  signed with the release key.
+  Suggested answer: the test key for the candidates before it, and a
+  secret Android key from the final candidate on. Everyone reinstalls the
+  app once.
