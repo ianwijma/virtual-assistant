@@ -200,40 +200,32 @@ the owner.
     lasts, also when the tablet has an accent of its own.
     (from decision 2101) [colour]
 
-### Reset and sign out on the clients
-
-15. Does a refusal for a missing admin code count as a server error on the
-    household tablet?
-    Reading: on the household tablet, a refusal because there is no valid
-    admin code is not such an error. The tablet then clears nothing and
-    asks for the code again. [household tablet]
-
 ### Admin pages: features of milestone 3
 
-16. How does an admin get from an open mailbox back to the page with the
+15. How does an admin get from an open mailbox back to the page with the
     household's choices, on a wide screen?
     Reading: by pressing "Email" in the side bar again.
     (from the Admin pages: features of milestone 3 run) [admin panel]
-17. What does the page say when the model for background work belongs to
+16. What does the page say when the model for background work belongs to
     a provider that is no longer set up?
     Reading: "<Provider> is not set up. No email text goes to an AI."
     (from the Admin pages: features of milestone 3 run) [admin panel]
-18. What does the leave sheet call a changed model for background work?
+17. What does the leave sheet call a changed model for background work?
     Reading: "This provider", as for the other changes of the AI
     providers page.
     (from the Admin pages: features of milestone 3 run) [admin panel]
-19. Two admins put the same pictures of a gallery in another order. Which
+18. Two admins put the same pictures of a gallery in another order. Which
     order holds (decision 2091 covers added and removed pictures only)?
     Reading: the one of the last admin to save.
     (from the Admin pages: features of milestone 3 run) [wallpapers]
-20. Which providers does the selector of the model for background work
+19. Which providers does the selector of the model for background work
     list (decision 2087 says those that are set up)? The server can use
     only OpenRouter and Ollama for background work, and refuses Claude and
     Codex.
     Reading: only those that are set up and that the server can use for
     background work, so not Claude and Codex.
     (from the Admin pages: features of milestone 3 run) [admin panel]
-21. When Save stops because somebody else changed the gallery (decision
+20. When Save stops because somebody else changed the gallery (decision
     2091), what happens to the page's other unsaved changes?
     Reading: only the new order is dropped. Other changes stay on the
     page, unsaved, also a picture added or removed in that gallery.

@@ -515,15 +515,17 @@ export function ImageGallery({
           menu={menu}
           onClose={() => onMenuChange?.(null)}
         >
-          <MenuItem
-            icon={<ArrowUp />}
-            onClick={() => {
-              onPictureMoveFirst?.(menu.pictureKey);
-              onMenuChange?.(null);
-            }}
-          >
-            Move first
-          </MenuItem>
+          {onPictureMoveFirst ? (
+            <MenuItem
+              icon={<ArrowUp />}
+              onClick={() => {
+                onPictureMoveFirst(menu.pictureKey);
+                onMenuChange?.(null);
+              }}
+            >
+              Move first
+            </MenuItem>
+          ) : null}
           <MenuItem
             danger
             icon={<Trash />}
