@@ -33,7 +33,9 @@ export const needsHomeSummary = "Needs home";
 export const failureWords = {
   home_unreachable: "Home cannot be reached. Nothing was cleared.",
   no_answer: "Home has not answered yet. This app signs out when it does.",
-  no_answer_reset: "Home has not answered yet. This app resets when it does.",
+  // Only a household tablet asks home before it resets.
+  no_answer_reset:
+    "Home has not answered yet. This tablet resets when it does.",
   confirmation_needed: "An admin has to confirm again. Nothing was cleared.",
   could_not_begin: "This app could not be cleared. Try again.",
   could_not_restart: "The app could not restart. Close it and open it again.",

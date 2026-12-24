@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
 
 import type { Bridge, Envelope } from "@heem/bridge";
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, beforeAll, expect, test } from "vitest";
 import { DangerSettings } from "./DangerSettings";
 import {
   type BeginRefusal,
@@ -182,15 +188,34 @@ test("a reset an admin confirms clears nothing without an answer", async () => {
   }
 });
 
-test("a failure is still there when the section is mounted again", async () => {
-  const { run, runner } = setUp({ server: "silent" });
-  // jsdom has no matchMedia; the rows ask for it.
+// jsdom has no matchMedia; the rows ask for it.
+beforeAll(() => {
   window.matchMedia = () =>
     ({
       matches: false,
       addEventListener: () => {},
       removeEventListener: () => {},
     }) as unknown as MediaQueryList;
+});
+
+test("Keep closes the row, which says what goes on until the answer comes", async () => {
+  const { calls, run, runner, answer } = setUp({ server: "silent" });
+  await run("sign_out");
+  render(<DangerSettings runner={runner} signedIn />);
+  fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+  expect(screen.queryByRole("button", { name: "Keep" })).toBeNull();
+  expect(screen.getByText(failureWords.no_answer)).toBeTruthy();
+
+  await act(async () => {
+    answer("devices.done");
+    await settled();
+  });
+  expect(calls).toEqual(["devices.revoke", "begin", ...cleared]);
+  expect(screen.queryByText(failureWords.no_answer)).toBeNull();
+});
+
+test("a failure is still there when the section is mounted again", async () => {
+  const { run, runner } = setUp({ server: "silent" });
   const section = <DangerSettings runner={runner} signedIn />;
   const first = render(section);
   first.unmount();
