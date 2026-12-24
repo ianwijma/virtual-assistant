@@ -452,3 +452,17 @@ hand is not worth it. See [described screens](../a2ui.md).
 - What does Sign out do when the server answers with an error?
   Suggested answer: it stops, shows the error and clears nothing, since
   Sign out needs home.
+- What does the page say when a device cannot be cleared?
+  Suggested answer: "This device could not be cleared", with "Some of
+  what it held is still here, so Heem did not start. Try again, or close
+  Heem and open it again." and a button "Try again".
+- Which rules hold for Reset and Sign out on a desktop that is set up as
+  a household device? The design says that a reset on a household device
+  is for an admin; now anyone can reset such a desktop, and Sign out is
+  always refused by the server.
+  Suggested answer: the tablet's rules: the row "For an admin" and an
+  admin's code; without home, anyone can reset after typing the word.
+- What can a person do when Sign out cannot finish because the device's
+  store is damaged, so that "Try again" keeps failing?
+  Suggested answer: the page also gets a button "Reset this app", which
+  clears everything including the three choices.

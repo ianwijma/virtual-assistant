@@ -209,6 +209,24 @@ the owner.
     is signed in?
     Suggested answer: "Removes this tablet from the household."
     [household tablet]
+18. How long do five wrong admin codes block the tablet?
+    Suggested answer: 10 minutes, the life of a code.
+    [household tablet]
+19. What does the page say when a device cannot be cleared?
+    Suggested answer: "This device could not be cleared", with "Some of
+    what it held is still here, so Heem did not start. Try again, or
+    close Heem and open it again." and a button "Try again". [settings]
+20. Which rules hold for Reset and Sign out on a desktop that is set up as
+    a household device? The design says that a reset on a household device
+    is for an admin; now anyone can reset such a desktop, and Sign out is
+    always refused by the server.
+    Suggested answer: the tablet's rules: the row "For an admin" and an
+    admin's code; without home, anyone can reset after typing the word.
+    [settings]
+21. What can a person do when Sign out cannot finish because the device's
+    store is damaged, so that "Try again" keeps failing?
+    Suggested answer: the page also gets a button "Reset this app", which
+    clears everything including the three choices. [settings]
 
 ## 1. Now
 

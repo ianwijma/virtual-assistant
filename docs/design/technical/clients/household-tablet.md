@@ -273,6 +273,8 @@ reconnect, and the server does not ring it again. See
 - What does the Sign out row say on the household tablet, where nobody is
   signed in?
   Suggested answer: "Removes this tablet from the household."
+- How long do five wrong admin codes block the tablet?
+  Suggested answer: 10 minutes, the life of a code.
 
 ## To confirm
 
