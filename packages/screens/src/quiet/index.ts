@@ -10,3 +10,4 @@ export {
   watchQuietState,
 } from "./quietState";
 export { useMeasuredHeight } from "./useMeasuredHeight";
+export { onWelcome } from "./welcome";

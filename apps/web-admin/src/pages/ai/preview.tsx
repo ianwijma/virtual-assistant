@@ -2,6 +2,7 @@ import { HeemIconProvider } from "@heem/assets/icons";
 import { Backdrop, ReducedMotionProvider } from "@heem/ui";
 import "@heem/ui/styles.css";
 import { createRoot } from "react-dom/client";
+import { createFakeSpeechApi } from "../speech/api";
 import { AiProvidersPage } from "./AiProvidersPage";
 import { createFakeAiProvidersApi, type ProviderName } from "./api";
 
@@ -12,6 +13,7 @@ const openedByState: Record<string, ProviderName> = {
   openrouter: "openrouter",
 };
 const api = createFakeAiProvidersApi();
+const speechApi = createFakeSpeechApi();
 
 const root = document.getElementById("root");
 if (root) {
@@ -23,6 +25,7 @@ if (root) {
             <div className="mx-auto max-w-2xl">
               <AiProvidersPage
                 aiProvidersApi={api}
+                speechApi={speechApi}
                 initialOpened={openedByState[state ?? ""] ?? null}
               />
             </div>

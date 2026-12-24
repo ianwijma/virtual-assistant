@@ -52,7 +52,27 @@ Status: draft. How a wallpaper looks is in
   closed. The member who added a picture, and any admin, may remove it.
   Guests cannot add pictures. This comes close to the first release; the
   first release has galleries made by an admin.
+- **An admin can put the pictures of a gallery in any order,** by
+  dragging them on the gallery's page, and the devices show them in that
+  order. The server keeps the place of each picture with the picture. A
+  new picture goes at the end. When somebody else added or removed a
+  picture meanwhile, a new order is not saved, and the page shows the
+  gallery as it is now. When two admins order the same pictures, the last
+  one to save wins. "Admin pages: features of milestone 3" builds it,
+  with the server and device part it needs.
+- **The place is stored in one new column,** `picture_position` (INTEGER,
+  NOT NULL, default 0), of the table `wallpaper_pictures`. The unique
+  index `wallpaper_pictures_in_order` on the gallery and the position
+  takes the place of `wallpaper_pictures_by_gallery`. Pictures that are
+  there already keep the order they are shown in. The tablets' own
+  database does not change.
 
 ## Open questions
 
-None at the moment.
+- Two admins put the same pictures of a gallery in another order. Which
+  order holds (decision 2091 covers added and removed pictures only)?
+  Reading: the one of the last admin to save.
+- When Save stops because somebody else changed the gallery (decision
+  2091), what happens to the page's other unsaved changes?
+  Reading: only the new order is dropped. Other changes stay on the page,
+  unsaved, also a picture added or removed in that gallery.

@@ -23,6 +23,10 @@ export type QuietState = {
 /** What the page's own core answers, without the server. */
 const localMessages = ["device_copy.", "clipboard.device_", "session."];
 
+export function isLocalMessage(type: string): boolean {
+  return localMessages.some((start) => type.startsWith(start));
+}
+
 /** What the device puts in the outbox by itself. */
 const ownEventKinds = new Set(["clipboard.copied", "timer.rang_on_device"]);
 
@@ -55,8 +59,10 @@ const stores = new WeakMap<Bridge, QuietStore>();
 
 /**
  * Follows what waits for the server, by wrapping the bridge: every request the
- * server answers, until its reply, and a typed line, until the assistant
- * answers it. A lost connection ends every wait.
+ * server answers, until its reply, a typed line, until the assistant answers
+ * it, and a press on Summarise, until its turn starts. A lost connection ends
+ * every wait, and what is asked before it is back starts none: the core drops
+ * it.
  */
 function watchServerWaits(
   bridge: Bridge,
@@ -65,7 +71,11 @@ function watchServerWaits(
   const waits = new Set<object>();
   let typedEnd: (() => void) | undefined;
   let typedId: number | undefined;
+  /** The presses on Summarise that are not answered, by message id. */
+  const summaries = new Map<number, () => void>();
+  let lost = false;
   const begin = () => {
+    if (lost) return () => {};
     const wait = {};
     waits.add(wait);
     changed(true);
@@ -81,7 +91,7 @@ function watchServerWaits(
   const request = bridge.request.bind(bridge);
   bridge.request = (type, body) => {
     const reply = request(type, body);
-    if (localMessages.some((start) => type.startsWith(start))) return reply;
+    if (isLocalMessage(type)) return reply;
     return reply.finally(begin());
   };
   const send = bridge.send.bind(bridge);
@@ -92,6 +102,7 @@ function watchServerWaits(
       typedId = id;
       typedEnd = begin();
     }
+    if (type === "email.summarise") summaries.set(id, begin());
     return id;
   };
   bridge.on("voice.text", (line) => {
@@ -104,8 +115,24 @@ function watchServerWaits(
   bridge.on("error" as keyof Messages, (_, envelope) => {
     if (envelope.re === typedId) answered();
   });
+  const settle = (re: number | undefined) => {
+    if (re === undefined) return;
+    if (re === typedId) answered();
+    summaries.get(re)?.();
+    summaries.delete(re);
+  };
+  bridge.on("email.email", (body, envelope) => {
+    if (!body.email) settle(envelope.re);
+  });
+  bridge.on("email.turn_busy", (_, envelope) => settle(envelope.re));
+  bridge.on("email.summary_started", (_, envelope) => settle(envelope.re));
+  bridge.on("session.welcome", () => {
+    lost = false;
+  });
   bridge.on("session.connect_failed", () => {
+    lost = true;
     typedEnd = undefined;
+    summaries.clear();
     waits.clear();
     changed(false);
   });
@@ -128,11 +155,14 @@ export function watchQuietState(bridge: Bridge): QuietStore {
     listeners: new Set(),
   };
   stores.set(bridge, store);
+  // Home is back, and no read begun since then has been answered: an edit made
+  // while away may show up only now, and is marked as if still away.
+  let catchingUp = false;
   const update = (change: Partial<QuietState>) => {
     const next = { ...store.state, ...change };
     next.markedChangeIds = markedAfter(
       next.markedChangeIds,
-      next.reach,
+      catchingUp ? "away" : next.reach,
       next.waitingChanges,
     );
     store.state = next;
@@ -150,8 +180,10 @@ export function watchQuietState(bridge: Bridge): QuietStore {
       return;
     }
     reading = true;
+    const fresh = catchingUp;
     const done = () => {
       reading = false;
+      if (fresh) catchingUp = false;
       if (!stale) return;
       stale = false;
       read();
@@ -160,6 +192,7 @@ export function watchQuietState(bridge: Bridge): QuietStore {
   };
   const reached = (reach: Reach) => {
     if (store.state.reach === reach) return;
+    catchingUp = reach === "home" && store.state.reach === "away";
     update({ reach });
     read();
   };

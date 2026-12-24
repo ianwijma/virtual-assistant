@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { createBridge } from "@heem/bridge";
 import {
   act,
   cleanup,
@@ -7,12 +8,14 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { AdminReach } from "./AdminReach";
 import { AwayFrame } from "./AwayFrame";
 import { fakeCore } from "./fakeCore";
 import { QuietProvider, useQuiet } from "./QuietProvider";
 import { QuietTop } from "./QuietTop";
+import { onWelcome } from "./welcome";
 
 afterEach(cleanup);
 
@@ -171,6 +174,59 @@ test("the wait line shows while the server has not answered", async () => {
   expect(await screen.findByRole("progressbar")).toBeTruthy();
   await act(async () => answer());
   expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
+test("a welcome that came early is known to the web admin", async () => {
+  let receive: (text: string) => void = () => {};
+  const bridge = createBridge({
+    post: () => {},
+    start: (to) => {
+      receive = to;
+    },
+    close: () => {},
+  });
+  const say = (type: string, id: number) =>
+    act(async () =>
+      receive(
+        JSON.stringify({
+          type,
+          id,
+          body: { device: "d1", household_name: "Home" },
+        }),
+      ),
+    );
+  await say("session.welcome", 1);
+  // As the start-up screens: a child, whose effect runs first.
+  function StartUp() {
+    useEffect(() => onWelcome(bridge, () => {}), []);
+    return null;
+  }
+  const reload = vi.fn();
+  render(
+    <AdminReach bridge={bridge} reload={reload}>
+      <StartUp />
+      <div data-save-bar="" />
+    </AdminReach>,
+  );
+  await say("session.connect_failed", 2);
+  await say("session.welcome", 3);
+  expect(reload).not.toHaveBeenCalled();
+});
+
+test("an unanswered request of the web admin ends with the connection", async () => {
+  const core = fakeCore();
+  core.bridge.request = () => new Promise(() => {});
+  render(
+    <AdminReach bridge={core.bridge}>
+      <div />
+    </AdminReach>,
+  );
+  await core.start();
+  const save = expect(
+    core.bridge.request("settings.write", {} as never),
+  ).rejects.toThrow("Home cannot be reached.");
+  await core.stop();
+  await save;
 });
 
 test("Try again sends session.retry", async () => {

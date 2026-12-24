@@ -6,6 +6,12 @@
 // Every list record carries a field that ends in "Key". `countChanges` matches
 // records by it.
 
+import type {
+  ClipboardHistoryLimit,
+  EmailNotificationLevel,
+  SmtpSecurity,
+} from "@heem/bridge";
+
 // Routing, per person.
 
 /** How a notification arrives. */
@@ -71,25 +77,64 @@ export type FeedbackReports = {
 
 export type WallpaperPicture = {
   pictureKey: string;
-  src: string;
-  name: string;
+  /** An address to show it from. Without one, its file is read by its key. */
+  src?: string;
+  /** A picture added here and not sent yet. */
+  file?: File;
 };
 
 export type WallpaperGallery = {
   galleryKey: string;
   name: string;
   pictures: WallpaperPicture[];
-  /** The devices that show this gallery. */
-  deviceNames: string[];
+  /** The devices that show this gallery, in the order of `householdDevices`. */
+  deviceKeys: string[];
+  /** Every household device without a gallery of its own shows this one. */
+  allHouseholdDevices: boolean;
   /** From 1 minute to 1 day (1440). */
   changeEveryMinutes: number;
+  /** Members may add pictures to it. */
+  membersMayAdd: boolean;
 };
 
 export type WallpaperGalleries = {
   galleries: WallpaperGallery[];
-  /** Every device of the household, to choose from. */
-  householdDeviceNames: string[];
+  /** Every household device, to choose from. */
+  householdDevices: { deviceKey: string; deviceName: string }[];
 };
+
+/**
+ * How far a new picture is: the percent of its file that is sent, then
+ * "stored" once the server has it, or "failed" when it did not get in.
+ */
+export type UploadProgress = number | "stored" | "failed";
+
+/** The largest picture file the server takes (`crates/protocol/src/wallpapers.rs`). */
+export const PICTURE_MAX_BYTES = 20 * 1024 * 1024;
+
+const PICTURE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+/** Why the server would not take this file, or nothing when it would. */
+export function pictureRefusal(file: File): string | undefined {
+  if (!PICTURE_TYPES.includes(file.type)) {
+    return "only JPEG, PNG and WebP photos can be added";
+  }
+  if (file.size === 0) return "the file is empty";
+  if (file.size > PICTURE_MAX_BYTES) return "it is over 20 MB";
+  return undefined;
+}
+
+let newKeys = 0;
+
+/** A key for what a page made and the server has not stored yet. */
+export function newKey(): string {
+  newKeys += 1;
+  return `new-${newKeys}`;
+}
+
+export function isNewKey(key: string): boolean {
+  return key.startsWith("new-");
+}
 
 // Backups, the copies made before updates.
 
@@ -135,21 +180,92 @@ export type HouseholdLists = { lists: HouseholdList[] };
 
 // Email.
 
-export type EmailSettings = {
-  /** The household account that sends the sign-in codes. */
-  accountAddress: string;
-  /** How long new emails are kept for household accounts. */
-  keepNewEmailsDays: number;
+/** A mailbox the server watches. Its app password is never given back. */
+export type Mailbox = {
+  /** The server's key. None: a mailbox that is not stored yet. */
+  mailboxKey?: string;
+  /** The person it belongs to. Null: the household. */
+  ownerPersonId: string | null;
+  emailAddress: string;
+  loginName: string;
+  imapHost: string;
+  imapPort: number;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecurity: SmtpSecurity;
+  notificationLevel: EmailNotificationLevel;
+  keptForDays: number;
+  hasAppPassword: boolean;
 };
+
+/** A mailbox as it is edited. */
+export type MailboxDraft = Mailbox & {
+  /** What was typed for the app password. Empty: the stored one stays. */
+  newAppPassword: string;
+};
+
+export type WatchedMailboxes = {
+  mailboxes: Mailbox[];
+  /** Who a mailbox belongs to or can belong to. */
+  people: {
+    personId: string;
+    personName: string;
+    /** The name the server calls them by in a notification. None: not set. */
+    notificationName?: string;
+    /** Removed from the household: no mailbox is moved to them. */
+    removed?: boolean;
+  }[];
+  /** Without a model for background work no summary is made. */
+  backgroundModel: MailboxesModel | null;
+};
+
+/** The household's model for background work, as the Email page says it. */
+export type MailboxesModel = {
+  providerTitle: string;
+  modelName: string;
+  /** False when the provider is no longer set up: nothing is sent to it. */
+  providerAskable: boolean;
+};
+
+const TEXT_FIELDS = [
+  "emailAddress",
+  "loginName",
+  "imapHost",
+  "smtpHost",
+] as const;
+
+/** The draft as it is sent: without the spaces around what was typed. */
+export function trimmed(draft: MailboxDraft, saved?: Mailbox): MailboxDraft {
+  const next = { ...draft };
+  for (const field of TEXT_FIELDS) {
+    // What was not edited stays exactly as stored, or it would be a change.
+    if (draft[field] !== saved?.[field]) next[field] = draft[field].trim();
+  }
+  return next;
+}
+
+/**
+ * Whether the server takes the edited mailbox for another one: it deletes the
+ * kept emails and needs the app password again
+ * (`apps/server/src/email/admin.rs`).
+ */
+export function isAnotherMailbox(saved: Mailbox, edited: Mailbox): boolean {
+  return (
+    saved.ownerPersonId !== edited.ownerPersonId ||
+    saved.emailAddress !== edited.emailAddress ||
+    saved.imapHost !== edited.imapHost ||
+    saved.loginName !== edited.loginName
+  );
+}
 
 // Clipboard.
 
-export type ClipboardHistoryLimit = "forever" | "one-month" | "one-year";
-
-export type ClipboardDefaults = {
+export type ClipboardHistory = {
+  /** How long everyone's history is kept. */
   historyLimit: ClipboardHistoryLimit;
-  syncPasswordManagerCopies: boolean;
-  sizeLimitMegabytes: number;
+  /** What is kept now, for every person. Read-only. */
+  keptItemCount: number;
+  keptTextBytes: number;
 };
 
 export interface FeaturesInterface {
@@ -164,9 +280,20 @@ export interface FeaturesInterface {
   loadFeedback(): Promise<FeedbackReports>;
   saveFeedback(feedback: FeedbackReports): Promise<FeedbackReports>;
   loadWallpapers(): Promise<WallpaperGalleries>;
-  saveWallpapers(wallpapers: WallpaperGalleries): Promise<WallpaperGalleries>;
-  /** Acts at once, not with the save bar. Gives back what the server holds. */
-  removeWallpaperGallery(galleryKey: string): Promise<WallpaperGalleries>;
+  saveWallpapers(
+    wallpapers: WallpaperGalleries,
+    /**
+     * The saved value of the page that saves. Only what differs from it is
+     * changed: never what another page or session read or stored since.
+     */
+    base: WallpaperGalleries,
+    /** Told how far each new picture is, by its key in `wallpapers`. */
+    onUpload?: (pictureKey: string, progress: UploadProgress) => void,
+  ): Promise<WallpaperGalleries>;
+  /** Acts at once, not with the save bar. */
+  removeWallpaperGallery(galleryKey: string): Promise<void>;
+  /** The file of a stored picture, to show it. Undefined when there is none. */
+  readWallpaperPicture(pictureKey: string): Promise<Blob | undefined>;
   loadBackups(): Promise<BackupCopies>;
   saveBackups(backups: BackupCopies): Promise<BackupCopies>;
   /** Acts at once, not with the save bar. Gives back what the server holds. */
@@ -175,10 +302,19 @@ export interface FeaturesInterface {
   saveTimers(timers: HouseholdTimers): Promise<HouseholdTimers>;
   loadLists(): Promise<HouseholdLists>;
   saveLists(lists: HouseholdLists): Promise<HouseholdLists>;
-  loadEmail(): Promise<EmailSettings>;
-  saveEmail(email: EmailSettings): Promise<EmailSettings>;
-  loadClipboard(): Promise<ClipboardDefaults>;
-  saveClipboard(clipboard: ClipboardDefaults): Promise<ClipboardDefaults>;
+  loadMailboxes(): Promise<WatchedMailboxes>;
+  /** Adds a mailbox (no `saved`), or changes the one the page showed as `saved`. */
+  saveMailbox(
+    draft: MailboxDraft,
+    saved?: Mailbox,
+  ): Promise<{ watched: WatchedMailboxes; mailboxKey?: string }>;
+  /** Sets the kept time on every household mailbox, one by one. */
+  saveHouseholdKeptDays(keptForDays: number): Promise<WatchedMailboxes>;
+  /** Acts at once, not with the save bar. Gives back what the server holds. */
+  removeMailbox(mailboxKey: string): Promise<WatchedMailboxes>;
+  loadClipboard(): Promise<ClipboardHistory>;
+  /** Stores the limit. Gives back the counts after it. */
+  saveClipboard(clipboard: ClipboardHistory): Promise<ClipboardHistory>;
 }
 
 /** A small gradient picture as a data address, so no binary file is needed. */
@@ -310,52 +446,51 @@ const SEED_FEEDBACK: FeedbackReports = {
 };
 
 const SEED_WALLPAPERS: WallpaperGalleries = {
-  householdDeviceNames: [
-    "Kitchen tablet",
-    "Home-office desktop",
-    "Living-room display",
+  householdDevices: [
+    { deviceKey: "device-1", deviceName: "Kitchen tablet" },
+    { deviceKey: "device-2", deviceName: "Hall tablet" },
+    { deviceKey: "device-3", deviceName: "Living-room display" },
   ],
   galleries: [
     {
       galleryKey: "gallery-1",
       name: "Family trips",
-      deviceNames: ["Kitchen tablet", "Living-room display"],
-      changeEveryMinutes: 5,
       pictures: [
         {
           pictureKey: "picture-1",
-          name: "Beach at dusk",
           src: gradientPicture("#f6a35c", "#5b3a8c"),
         },
         {
           pictureKey: "picture-2",
-          name: "Mountain lake",
           src: gradientPicture("#6fb7d6", "#1e4d5c"),
         },
         {
           pictureKey: "picture-3",
-          name: "Pine forest",
           src: gradientPicture("#8bc48a", "#1f4a2e"),
         },
       ],
+      deviceKeys: ["device-1", "device-3"],
+      allHouseholdDevices: false,
+      changeEveryMinutes: 5,
+      membersMayAdd: false,
     },
     {
       galleryKey: "gallery-2",
       name: "Calm colours",
-      deviceNames: ["Home-office desktop"],
-      changeEveryMinutes: 60,
       pictures: [
         {
-          pictureKey: "picture-1",
-          name: "Soft blue",
+          pictureKey: "picture-4",
           src: gradientPicture("#a8c8f0", "#e8f0fb"),
         },
         {
-          pictureKey: "picture-2",
-          name: "Soft green",
+          pictureKey: "picture-5",
           src: gradientPicture("#b7dcc0", "#eef8f0"),
         },
       ],
+      deviceKeys: ["device-2"],
+      allHouseholdDevices: false,
+      changeEveryMinutes: 60,
+      membersMayAdd: true,
     },
   ],
 };
@@ -438,15 +573,43 @@ const SEED_LISTS: HouseholdLists = {
   ],
 };
 
-const SEED_EMAIL: EmailSettings = {
-  accountAddress: "home@family.example",
-  keepNewEmailsDays: 7,
+const seedMailbox = (
+  mailboxKey: string,
+  ownerPersonId: string | null,
+  emailAddress: string,
+  keptForDays: number,
+): Mailbox => ({
+  mailboxKey,
+  ownerPersonId,
+  emailAddress,
+  loginName: emailAddress,
+  imapHost: "imap.home.example",
+  imapPort: 993,
+  smtpHost: "smtp.home.example",
+  smtpPort: 465,
+  smtpSecurity: "tls",
+  notificationLevel: "least",
+  keptForDays,
+  hasAppPassword: true,
+});
+
+const SEED_MAILBOXES: WatchedMailboxes = {
+  mailboxes: [
+    seedMailbox("mailbox-1", null, "family@home.example", 7),
+    seedMailbox("mailbox-2", null, "bills@home.example", 90),
+    seedMailbox("mailbox-3", "person-1", "alex@home.example", 7),
+  ],
+  people: [
+    { personId: "person-1", personName: "Alex", notificationName: "Alex" },
+    { personId: "person-2", personName: "Sam", notificationName: "Sam" },
+  ],
+  backgroundModel: null,
 };
 
-const SEED_CLIPBOARD: ClipboardDefaults = {
+const SEED_CLIPBOARD: ClipboardHistory = {
   historyLimit: "forever",
-  syncPasswordManagerCopies: false,
-  sizeLimitMegabytes: 50,
+  keptItemCount: 4213,
+  keptTextBytes: 18_200_000,
 };
 
 /** One stored value: load gives a copy, save stores a copy and gives it back. */
@@ -481,7 +644,7 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
   const backups = makeStore(SEED_BACKUPS);
   const timers = makeStore(SEED_TIMERS);
   const lists = makeStore(SEED_LISTS);
-  const email = makeStore(SEED_EMAIL);
+  const mailboxes = makeStore(SEED_MAILBOXES);
   const clipboard = makeStore(SEED_CLIPBOARD);
 
   return {
@@ -504,14 +667,29 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     loadFeedback: feedback.load,
     saveFeedback: feedback.save,
     loadWallpapers: wallpapers.load,
-    saveWallpapers: wallpapers.save,
-    removeWallpaperGallery: (galleryKey) =>
-      wallpapers.change((current) => ({
+    // The fake server gives what was made a key of its own, as the real one does.
+    saveWallpapers: (next) =>
+      wallpapers.save({
+        ...next,
+        galleries: next.galleries.map((gallery) => ({
+          ...gallery,
+          galleryKey: gallery.galleryKey.replace("new-", "stored-"),
+          pictures: gallery.pictures.map((picture) => ({
+            ...picture,
+            pictureKey: picture.pictureKey.replace("new-", "stored-"),
+          })),
+        })),
+      }),
+    // The fake's pictures have an address of their own.
+    readWallpaperPicture: async () => undefined,
+    async removeWallpaperGallery(galleryKey) {
+      await wallpapers.change((current) => ({
         ...current,
         galleries: current.galleries.filter(
           (gallery) => gallery.galleryKey !== galleryKey,
         ),
-      })),
+      }));
+    },
     loadBackups: backups.load,
     saveBackups: backups.save,
     removeBackupCopy: (copyKey) =>
@@ -523,8 +701,39 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     saveTimers: timers.save,
     loadLists: lists.load,
     saveLists: lists.save,
-    loadEmail: email.load,
-    saveEmail: email.save,
+    loadMailboxes: mailboxes.load,
+    async saveMailbox({ newAppPassword, ...draft }) {
+      const mailboxKey =
+        draft.mailboxKey ?? newKey().replace("new-", "stored-");
+      const stored: Mailbox = {
+        ...draft,
+        mailboxKey,
+        hasAppPassword: draft.hasAppPassword || newAppPassword !== "",
+      };
+      const watched = await mailboxes.change((current) => ({
+        ...current,
+        mailboxes: draft.mailboxKey
+          ? current.mailboxes.map((one) =>
+              one.mailboxKey === mailboxKey ? stored : one,
+            )
+          : [...current.mailboxes, stored],
+      }));
+      return { watched, mailboxKey };
+    },
+    saveHouseholdKeptDays: (keptForDays) =>
+      mailboxes.change((current) => ({
+        ...current,
+        mailboxes: current.mailboxes.map((one) =>
+          one.ownerPersonId === null ? { ...one, keptForDays } : one,
+        ),
+      })),
+    removeMailbox: (mailboxKey) =>
+      mailboxes.change((current) => ({
+        ...current,
+        mailboxes: current.mailboxes.filter(
+          (one) => one.mailboxKey !== mailboxKey,
+        ),
+      })),
     loadClipboard: clipboard.load,
     saveClipboard: clipboard.save,
   };

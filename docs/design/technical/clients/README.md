@@ -145,7 +145,8 @@ The same three states look the same in every client. See
 - **Waiting for the server:** a thin line under the top bar, shown only
   once the wait has lasted about half a second. What was last known stays
   on screen.
-- **Nothing in it:** one sentence where the content would be.
+- **Nothing in it:** one sentence where the content would be. An empty
+  checklist says "Nothing on this list yet." above "Add an item".
 - **Home cannot be reached,** on a client with local storage: a slim bar
   under the top bar, with the time of the saved copy and a button to try
   again. On a household tablet the
@@ -153,7 +154,8 @@ The same three states look the same in every client. See
   smaller.
 - **Changes wait to be sent.** A client with local storage keeps a
   change made while home cannot be reached and marks it "Waiting to
-  send". The top bar counts them. The count holds only a person's
+  send". In an open note the mark is on a line of its own under the title
+  bar. The top bar counts them. The count holds only a person's
   changes: automatic clipboard copies (`clipboard.copied`) and timer rings
   (`timer.rang_on_device`) are left out. A timer runs on the device and is sent when home is back. When
   they have been sent, the marks and the count go away. If someone else
@@ -246,7 +248,3 @@ what holds the UI.
 
 A wrong choice of shell affects the shell only. The core and the
 component library are untouched.
-
-## Open questions
-
-None at the moment.

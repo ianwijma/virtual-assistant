@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { crc32, deflateSync } from "node:zlib";
 import type { Envelope } from "@heem/bridge";
 import { expect, type Page, test } from "@playwright/test";
 import { setUp } from "../../member/e2e/panelSteps";
@@ -207,6 +208,100 @@ function seedCopy(dataDir: string, version: string, madeAt: Date) {
   }
 }
 
+/**
+ * Puts two household devices straight into the server's tables: pairing one
+ * needs a second browser.
+ */
+function seedHouseholdDevices(dataDir: string) {
+  const database = new DatabaseSync(join(dataDir, "heem.db"));
+  try {
+    const add = database.prepare(
+      `INSERT INTO devices (device_id, device_kind, device_name,
+         capabilities_json, credential_hash, registered_at)
+       SELECT ?, 'household', ?, capabilities_json, ?, registered_at
+       FROM devices LIMIT 1`,
+    );
+    add.run("tablet-kitchen", "Kitchen tablet", "seed-kitchen");
+    add.run("tablet-hall", "Hall tablet", "seed-hall");
+  } finally {
+    database.close();
+  }
+}
+
+/** A small PNG picture for an upload: one colour fading into another. */
+function picture(name: string, from: number[], to: number[]) {
+  const width = 320;
+  const height = 240;
+  // Each line starts with its filter byte, 0.
+  const pixels = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const part = (x / width + y / height) / 2;
+      for (const [channel, start] of from.entries()) {
+        pixels[y * (width * 3 + 1) + 1 + x * 3 + channel] = Math.round(
+          start + ((to[channel] ?? 0) - start) * part,
+        );
+      }
+    }
+  }
+  const chunk = (type: string, body: Buffer) => {
+    const typed = Buffer.concat([Buffer.from(type), body]);
+    const framed = Buffer.alloc(typed.length + 8);
+    framed.writeUInt32BE(body.length, 0);
+    typed.copy(framed, 4);
+    framed.writeUInt32BE(crc32(typed), framed.length - 4);
+    return framed;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8); // 8 bits, RGB
+  return {
+    name,
+    mimeType: "image/png",
+    buffer: Buffer.concat([
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+      chunk("IHDR", header),
+      chunk("IDAT", deflateSync(pixels)),
+      chunk("IEND", Buffer.alloc(0)),
+    ]),
+  };
+}
+
+/** The colour of the top left corner of each tile's picture, to tell them apart. */
+function cornerColours(tiles: Element[]): Promise<string[]> {
+  return Promise.all(
+    tiles.map(async (tile) => {
+      const address = getComputedStyle(tile).backgroundImage.slice(5, -2);
+      const image = new Image();
+      image.src = address;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      const context = canvas.getContext("2d");
+      context?.drawImage(image, 0, 0, 1, 1, 0, 0, 1, 1);
+      return String(context?.getImageData(0, 0, 1, 1).data);
+    }),
+  );
+}
+
+/** Drags a picture to the place of another one with the mouse. Counted from 1. */
+async function dragPicture(page: Page, from: number, to: number) {
+  const middle = async (at: number) => {
+    const tile = page.getByRole("group", { name: `Picture ${at}` });
+    await tile.scrollIntoViewIfNeeded();
+    const box = await tile.boundingBox();
+    if (!box) throw new Error(`picture ${at} is not on the page`);
+    return [box.x + box.width / 2, box.y + box.height / 2] as const;
+  };
+  const end = await middle(to);
+  await page.mouse.move(...(await middle(from)));
+  await page.mouse.down();
+  await page.mouse.move(...end, { steps: 12 });
+  await page.mouse.up();
+}
+
 async function shot(page: Page, name: string) {
   if (!SHOTS) return;
   await mkdir(SHOTS, { recursive: true });
@@ -239,6 +334,56 @@ async function phoneShot(
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.reload();
   await expect(page.getByText(visibleText).first()).toBeVisible();
+}
+
+/** A screenshot in a window as tall as a long page, then back. */
+async function tallShot(page: Page, name: string, width = 1280, height = 1250) {
+  if (!SHOTS) return;
+  await page.setViewportSize({ width, height });
+  await shot(page, name);
+  await page.setViewportSize({ width, height: 800 });
+}
+
+/** Pictures of the Email page: only when they are asked for. Ends on the open page of bills@. */
+async function emailShots(
+  page: Page,
+  fillMailbox: (address: string) => Promise<void>,
+  save: () => Promise<void>,
+) {
+  const open = (address: string) =>
+    page.getByRole("button", { name: new RegExp(address) }).click();
+  await tallShot(page, "email-household-mailbox");
+  await fillMailbox("family@home.example");
+  await save();
+  await fillMailbox("alex@home.example");
+  await page.getByRole("combobox", { name: "Belongs to" }).click();
+  await page.getByRole("option").nth(1).click();
+  await save();
+  await page.reload();
+  await expect(page.getByText("Differs per mailbox")).toBeVisible();
+  await shot(page, "email-overview");
+
+  await open("alex@home.example");
+  await page.getByRole("radio", { name: "With summary" }).click();
+  await expect(page.getByText(/No model for background work/)).toBeVisible();
+  await tallShot(page, "email-mailbox");
+  await page.getByRole("button", { name: "Discard" }).click();
+  await page.getByLabel("Email address").fill("alex@new.example");
+  await expect(page.getByText("Type the app password again.")).toBeVisible();
+  await tallShot(page, "email-changed-address", 1280, 1300);
+  await page.getByRole("button", { name: "Discard" }).click();
+
+  // On a phone the list and a mailbox are two levels.
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByText("Differs per mailbox")).toBeVisible();
+  await tallShot(page, "email-list-375", 375, 1000);
+  await open("alex@home.example");
+  await page.getByRole("radio", { name: "With summary" }).click();
+  await tallShot(page, "email-mailbox-375", 375, 1600);
+  await page.getByRole("button", { name: "Discard" }).click();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open("bills@home.example");
 }
 
 const openPage = (page: Page, name: string) =>
@@ -311,6 +456,158 @@ test("the features pages show and save on a real server", async ({
     await expect(page.getByText("lamp: off failed")).toHaveCount(0);
     await shot(page, "feedback-trimmed");
 
+    // Wallpapers: a gallery is made with pictures and devices, one picture is
+    // removed with the save bar, and the gallery is removed at once.
+    seedHouseholdDevices(server.dataDir);
+    await openPage(page, "Wallpapers");
+    await expect(page.getByText("No galleries yet.")).toBeVisible();
+    await shot(page, "wallpapers-empty");
+    await phoneShot(page, "wallpapers-empty", "No galleries yet.");
+
+    await page.getByRole("button", { name: "Make a gallery" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Family trips");
+    const files = page.locator('input[type="file"]');
+    await files.setInputFiles({
+      name: "notes.gif",
+      mimeType: "image/gif",
+      buffer: Buffer.from("GIF89a"),
+    });
+    await expect(
+      page.getByText(
+        "notes.gif was not added: only JPEG, PNG and WebP photos can be added.",
+      ),
+    ).toBeVisible();
+    await files.setInputFiles([
+      picture("dusk.png", [246, 163, 92], [91, 58, 140]),
+      picture("lake.png", [111, 183, 214], [30, 77, 92]),
+      picture("forest.png", [139, 196, 138], [31, 74, 46]),
+      picture("sand.png", [242, 193, 78], [196, 69, 45]),
+    ]);
+    const interval = page.getByRole("combobox", { name: "Change the picture" });
+    await expect(interval).toContainText("Every 5 minutes");
+    await interval.click();
+    await page.getByRole("option", { name: "Every 15 minutes" }).click();
+    await page.getByRole("combobox", { name: "Add a device" }).click();
+    await page.getByRole("option", { name: "Kitchen tablet" }).click();
+    const members = page.getByRole("switch", {
+      name: "Members may add pictures",
+    });
+    await members.click();
+    await expect(page.getByRole("button", { name: "Save" })).toBeVisible();
+    await shot(page, "wallpapers-savebar");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
+
+    const pictures = page.getByRole("group", { name: /^Picture \d$/ });
+    const onKitchen = page.getByRole("button", {
+      name: "Remove Kitchen tablet from this gallery",
+    });
+    const reloaded = async (amount: number) => {
+      await page.reload();
+      await expect(
+        page.getByRole("heading", { name: "Family trips" }),
+      ).toBeVisible();
+      await expect(pictures).toHaveCount(amount);
+      // The pictures come from the server, as files of this browser.
+      for (let at = 0; at < amount; at += 1) {
+        await expect(pictures.nth(at)).toHaveCSS("background-image", /blob:/);
+      }
+      await expect(interval).toContainText("Every 15 minutes");
+      await expect(onKitchen).toBeVisible();
+      await expect(members).toBeChecked();
+    };
+    await reloaded(4);
+    await shot(page, "wallpapers-gallery");
+    await phoneShot(page, "wallpapers-gallery", "Family trips", async () => {
+      await page.getByRole("switch", { name: "All household devices" }).click();
+      await expect(page.getByRole("button", { name: "Save" })).toBeVisible();
+    });
+
+    await page.getByRole("button", { name: "Remove Picture 1" }).click();
+    await expect(page.getByText("Picture removed.")).toBeVisible();
+    await expect(pictures).toHaveCount(3);
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
+    await reloaded(3);
+
+    // An upload that fails stays as a tile, and Try again saves it.
+    await page.route(
+      /\/wallpapers\/galleries\/[^/]+\/pictures$/,
+      (route) => route.abort(),
+      { times: 1 },
+    );
+    await files.setInputFiles([
+      picture("rose.png", [240, 150, 170], [120, 40, 90]),
+      picture("moss.png", [150, 180, 110], [50, 70, 40]),
+    ]);
+    await expect(pictures).toHaveCount(5);
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Could not add it")).toBeVisible();
+    await expect(pictures).toHaveCount(4);
+    await shot(page, "adding-failed");
+    await page.getByText("Try again", { exact: true }).click();
+    await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
+    await expect(page.getByText("Could not add it")).toHaveCount(0);
+    await reloaded(5);
+
+    // The last picture is dragged to the second place, and stays there.
+    const colours = () => pictures.evaluateAll(cornerColours);
+    const inOrder = await colours();
+    await dragPicture(page, 5, 2);
+    await expect(page.getByText("1 change", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
+    await reloaded(5);
+    const [one, two, three, four, five] = inOrder;
+    expect(new Set(inOrder).size).toBe(5);
+    expect(await colours()).toEqual([one, five, two, three, four]);
+
+    // The tablet moves to a second gallery, which takes all household devices
+    // too. Then that gallery goes, and the first one stays.
+    const save = async () => {
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
+    };
+    const everywhere = page.getByRole("switch", {
+      name: "All household devices",
+    });
+    const openGallery = (name: string) =>
+      page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+    await page.getByRole("button", { name: "Make a gallery" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Calm evenings");
+    await page.getByRole("combobox", { name: "Add a device" }).click();
+    await page.getByRole("option", { name: "Kitchen tablet" }).click();
+    await everywhere.click();
+    await save();
+    await page.reload();
+    await openGallery("Calm evenings");
+    await expect(onKitchen).toBeVisible();
+    await expect(everywhere).toBeChecked();
+    await openGallery("Family trips");
+    await expect(onKitchen).toHaveCount(0);
+    await openGallery("Calm evenings");
+    await page.getByRole("button", { name: /^Remove gallery/ }).click();
+    await page.getByLabel(/to confirm/).fill("Remove");
+    await page.getByRole("button", { name: /^Remove gallery/ }).click();
+    await expect(page.getByRole("button", { name: /^Calm/ })).toHaveCount(0);
+
+    const removeGallery = page.getByRole("button", { name: /^Remove gallery/ });
+    await removeGallery.click();
+    await page.getByLabel(/to confirm/).fill("Remove");
+    await expect(removeGallery).toBeEnabled();
+    await shot(page, "wallpapers-confirm");
+    if (SHOTS) {
+      await page.setViewportSize({ width: 375, height: 800 });
+      await removeGallery.scrollIntoViewIfNeeded();
+      await shot(page, "wallpapers-confirm-375");
+      await page.setViewportSize({ width: 1280, height: 800 });
+    }
+    await removeGallery.click();
+    await expect(page.getByText("No galleries yet.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
+    await page.reload();
+    await expect(page.getByText("No galleries yet.")).toBeVisible();
+
     // Backups: two copies of one day, a changed period saved with the save
     // bar, and one copy removed.
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -378,6 +675,130 @@ test("the features pages show and save on a real server", async ({
     await expect(page.getByText("eggs")).toBeVisible();
     await expect(page.getByText("oat milk")).toBeVisible();
     await shot(page, "lists");
+
+    // Clipboard: the limit is read, shortened with a warning, saved with the
+    // save bar, and still there after a reload.
+    await openPage(page, "Clipboard");
+    const history = page.getByRole("combobox", { name: "Keep history" });
+    await expect(history).toContainText("Forever");
+    await expect(page.getByText("Items", { exact: true })).toBeVisible();
+    await shot(page, "clipboard");
+    const warning = page.getByText(/removes everything older than one month/);
+    const chooseMonth = async () => {
+      await history.click();
+      await page.getByRole("option", { name: "One month" }).click();
+      await expect(warning).toBeVisible();
+    };
+    await phoneShot(page, "clipboard", "Keep history", chooseMonth);
+    await chooseMonth();
+    await shot(page, "clipboard-warning");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
+    await expect(warning).toHaveCount(0);
+    await page.reload();
+    await expect(history).toContainText("One month");
+    await expect(warning).toHaveCount(0);
+
+    // Email: a household mailbox is added, its kept time is changed with the
+    // save bar, and it is removed at once. Its mail server does not exist: the
+    // server cannot watch it, and the page does not need that.
+    await openPage(page, "Email");
+    await expect(
+      page.getByText("No mailbox yet. Heem reads no email."),
+    ).toBeVisible();
+    await shot(page, "email-empty");
+
+    // The model for background work: the Email page says how it stands, and it
+    // is set on AI providers. The test server reaches no network, so the model
+    // is named by hand.
+    const notSet = page.getByText("Not set. No email text goes to an AI.");
+    const sentTo = page.getByText(
+      "The text of new emails is sent to OpenRouter.",
+    );
+    const modelField = page.getByRole("button", { name: "Model", exact: true });
+    const saveModel = async () => {
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
+    };
+    await expect(notSet).toBeVisible();
+    await page.getByRole("button", { name: "Set a model" }).click();
+    await expect(notSet).toBeVisible();
+    await modelField.click();
+    const popup = page.getByRole("dialog", { name: "Choose a model" });
+    await popup.getByRole("button", { name: /OpenRouter/ }).click();
+    await popup.getByRole("button", { name: /^Use a model by name/ }).click();
+    await popup
+      .getByRole("textbox", { name: "Use a model by name" })
+      .fill("google/gemini-2.5-flash");
+    await popup.getByRole("button", { name: "Use", exact: true }).click();
+    await expect(sentTo).toBeVisible();
+    await saveModel();
+    await page.reload();
+    await openPage(page, "AI providers");
+    await expect(modelField).toContainText("google/gemini-2.5-flash");
+    await expect(sentTo).toBeVisible();
+    await openPage(page, "Email");
+    await expect(
+      page.getByText("OpenRouter · google/gemini-2.5-flash"),
+    ).toBeVisible();
+    await expect(sentTo).toBeVisible();
+    await page.getByRole("button", { name: "Change" }).click();
+    await page.getByRole("button", { name: "Use no model" }).click();
+    await saveModel();
+    await openPage(page, "Email");
+    await expect(notSet).toBeVisible();
+
+    const mailboxRow = (address: string) =>
+      page.getByRole("button", { name: new RegExp(address) });
+    const fillMailbox = async (address: string) => {
+      await page.getByRole("button", { name: "Add a mailbox" }).click();
+      await page.getByLabel("Email address").fill(address);
+      await page.getByLabel("Login name").fill(address);
+      await page.getByLabel("App password", { exact: true }).fill("abcd efgh");
+      await page.getByLabel("Server").first().fill("imap.home.example");
+      await page.getByLabel("Server").last().fill("smtp.home.example");
+    };
+    const keptFor = page.getByRole("combobox", { name: "Keep emails for" });
+    await fillMailbox("bills@home.example");
+    await tallShot(page, "email-adding");
+    await save();
+    await expect(
+      page.getByRole("heading", { name: "bills@home.example" }),
+    ).toBeVisible();
+    await expect(page.getByLabel("App password", { exact: true })).toHaveValue(
+      "",
+    );
+    await expect(keptFor).toContainText("1 week");
+    await keptFor.click();
+    await page.getByRole("option", { name: "3 months" }).click();
+    await save();
+    await page.reload();
+    await expect(mailboxRow("bills@home.example")).toContainText(
+      "Kept 3 months",
+    );
+    await mailboxRow("bills@home.example").click();
+    await expect(keptFor).toContainText("3 months");
+    // The side bar leads back to the page before a mailbox is chosen.
+    await openPage(page, "Email");
+    await expect(
+      page.getByRole("combobox", { name: /in all household mailboxes/ }),
+    ).toContainText("3 months");
+    await mailboxRow("bills@home.example").click();
+    await expect(keptFor).toContainText("3 months");
+    if (SHOTS) await emailShots(page, fillMailbox, save);
+
+    const removeMailbox = page.getByRole("button", {
+      name: /^Remove this mailbox/,
+    });
+    await removeMailbox.click();
+    await page.getByLabel(/to confirm/).fill("Remove");
+    await removeMailbox.click();
+    await expect(mailboxRow("bills@home.example")).toHaveCount(0);
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: "Add a mailbox" }),
+    ).toBeVisible();
+    await expect(mailboxRow("bills@home.example")).toHaveCount(0);
   } finally {
     await server.stop();
   }

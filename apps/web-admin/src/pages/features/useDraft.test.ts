@@ -90,7 +90,7 @@ describe("createDraftController", () => {
     const features = createFakeFeaturesInterface();
     const controller = createDraftController(
       () => features.loadWallpapers(),
-      (wallpapers) => features.saveWallpapers(wallpapers),
+      (wallpapers, saved) => features.saveWallpapers(wallpapers, saved),
     );
     await controller.load();
     const draft = controller.getSnapshot().draft;

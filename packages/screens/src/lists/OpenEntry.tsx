@@ -9,6 +9,7 @@ import {
   Surface,
   TopBar,
   WaitingCount,
+  WaitingToSendMark,
 } from "@heem/ui";
 import type { ReactNode, Ref } from "react";
 import { BundledLayoutScreen } from "../../layouts";
@@ -74,7 +75,16 @@ export function OpenEntry({
   onBack,
   contentRef,
 }: OpenEntryProps) {
-  const { waitingCount } = useQuiet();
+  const { waitingCount, isWaiting } = useQuiet();
+  // A checklist marks its own items; a note has the mark under its title bar.
+  const key = `list:${list.list_id}`;
+  const noteMark =
+    list.list_kind === "note" &&
+    isWaiting(
+      (recordKey) => recordKey === key || recordKey.startsWith(`${key}/`),
+    ) ? (
+      <WaitingToSendMark className="type-label pb-2 text-text-2" />
+    ) : null;
   const screen = (
     <div ref={contentRef} className="relative">
       <BundledLayoutScreen
@@ -99,6 +109,7 @@ export function OpenEntry({
           />
         }
       >
+        {noteMark}
         {/* The count takes the end of the bar: the menu moves into the page. */}
         {waitingCount ? (
           <div className="flex justify-end pb-2">
@@ -128,6 +139,7 @@ export function OpenEntry({
         ) : null}
         <MenuDots menu={menu} />
       </header>
+      {noteMark}
       {screen}
     </Surface>
   );
