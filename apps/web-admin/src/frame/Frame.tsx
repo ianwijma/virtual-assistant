@@ -397,6 +397,8 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   // Where to go once the Save pressed on the leave sheet has finished.
   const [afterSave, setAfterSave] = useState<{ go: () => void } | null>(null);
   const [saveRequest, setSaveRequest] = useState(0);
+  // Goes up on Discard: the page starts again, also where it stays mounted.
+  const [discardCount, setDiscardCount] = useState(0);
   // Leaving the assistant page with changes asks first: Save, Discard or Stay.
   // The same holds for Speech and AI providers.
   const leave = (go: () => void) => {
@@ -680,9 +682,11 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           <featurePage.Page features={features} />
         ) : destination === "Appearance" ? (
           <HouseholdAppearancePage
+            key={discardCount}
             api={householdAccentApi}
             onChangedChange={setPageChanged}
             saveRequest={saveRequest}
+            onSaveFailed={() => setAfterSave(null)}
           />
         ) : destination === "AI providers" ? (
           <AiProvidersPage
@@ -692,6 +696,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           />
         ) : destination === "Speech" ? (
           <SpeechPage
+            key={discardCount}
             speechApi={assistants.apis.speechApi}
             bridge={member ? undefined : bridge}
             onChangedChange={setPageChanged}
@@ -795,6 +800,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             }}
             onDiscard={() => {
               setPageChanged(false);
+              setDiscardCount((now) => now + 1);
               asking.go();
               setAsking(null);
             }}

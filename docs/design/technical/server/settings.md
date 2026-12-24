@@ -35,7 +35,8 @@ A setting is kept at one or more of three scopes:
   with the conversation. An unrecognised voice changes nothing. See
   [identity and sharing](identity-and-sharing.md).
 - **The server stores each value at its own scope.** A device holds the
-  values that apply to it and uses the most specific one. On the desktop
+  values that apply to it and uses the one that wins by the rules above,
+  their exceptions included. On the desktop
   client and the phone and tablet app it does this from a saved copy,
   and keeps edits made offline, so settings work while home cannot be
   reached. The admin panel loads system settings from the server each

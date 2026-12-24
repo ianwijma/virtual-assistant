@@ -1,4 +1,4 @@
-import { AccentPicker, type DeviceKind } from "@heem/ui";
+import { type AccentChoice, AccentPicker, type DeviceKind } from "@heem/ui";
 
 export type DeviceAccentPageProps = {
   /** The kind of device the page runs on: the one the preview draws. */
@@ -6,6 +6,11 @@ export type DeviceAccentPageProps = {
   /** The accent set for this device. Undefined: it follows the household. */
   accentName: string | undefined;
   householdAccentName: string;
+  /**
+   * What the device shows while it follows the household: the signed-in
+   * person's accent when they have one (decision 2101). The preview draws it.
+   */
+  accentWhenFollowing: AccentChoice;
   /** The choice differs from what is saved. */
   changed: boolean;
   /** Undefined means "Follow the household". */
@@ -26,6 +31,7 @@ export function DeviceAccentPage({
   device,
   accentName,
   householdAccentName,
+  accentWhenFollowing,
   changed,
   onAccentNameChange,
 }: DeviceAccentPageProps) {
@@ -40,6 +46,7 @@ export function DeviceAccentPage({
         if (next.kind === "accent") onAccentNameChange(next.accent);
       }}
       household={{ kind: "accent", accent: householdAccentName }}
+      previewWhenFollowing={accentWhenFollowing}
       following={accentName === undefined}
       onFollowingChange={(following) =>
         onAccentNameChange(following ? undefined : householdAccentName)

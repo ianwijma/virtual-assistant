@@ -32,13 +32,27 @@ test("touching an accent sets it, and following the household clears it", () => 
       <DeviceAccentPage
         device="desktop"
         accentName={accentName}
-        householdAccentName="tide"
+        householdAccentName="moss"
+        accentWhenFollowing={{ kind: "accent", accent: "cherry" }}
         changed={false}
         onAccentNameChange={setAccentName}
       />
     );
   }
-  render(<Host />);
+  const { container } = render(<Host />);
+
+  // While following, the preview draws what the device shows (the person's
+  // Cherry); the choice still names the household's Moss.
+  const drawn = (accent: string) =>
+    [...container.querySelectorAll(`.accent-${accent}`)].filter(
+      (element) => !element.closest("[role=radio], [role=radiogroup]"),
+    ).length;
+  expect(drawn("cherry")).toBeGreaterThan(0);
+  expect(drawn("moss")).toBe(0);
+  expect(
+    screen.getByRole("radio", { name: /Follow the household/ }).closest("label")
+      ?.textContent,
+  ).toContain("Moss");
 
   // Only this device is previewed, and there are no pairs.
   expect(screen.getByText("This desktop")).toBeTruthy();

@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
 
 import type { Bridge } from "@heem/bridge";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeAll, expect, it } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { createServerHouseholdAccentApi } from "./api";
 import { HouseholdAppearancePage } from "./HouseholdAppearancePage";
 
@@ -16,29 +22,44 @@ beforeAll(() => {
       removeEventListener: () => {},
     }) as unknown as MediaQueryList;
 });
+afterEach(cleanup);
 
-it("loads the household accent, saves a new one and keeps a denied change", async () => {
-  const sent: { type: string; body: unknown }[] = [];
-  const replies = [
-    {
-      type: "settings.values",
-      body: {
-        values: [{ setting_key: "accent", value: { accent_name: "moss" } }],
-      },
-    },
-    { type: "settings.written", body: { denied: [] } },
-    { type: "settings.written", body: { denied: ["accent"] } },
-  ];
+type Reply = { type: string; body: unknown };
+
+/** A server that gives these replies in turn, and can come back. */
+function serverWith(replies: Reply[]) {
+  const sent: Reply[] = [];
+  const welcomed = new Set<() => void>();
   const bridge = {
     request: async (type: string, body: unknown) => {
       sent.push({ type, body });
       return replies.shift();
     },
+    on: (_type: string, listener: () => void) => {
+      welcomed.add(listener);
+      return () => welcomed.delete(listener);
+    },
   } as unknown as Bridge;
-  render(
-    <HouseholdAppearancePage api={createServerHouseholdAccentApi(bridge)} />,
-  );
-  const swatch = (name: string) => screen.getByRole("radio", { name });
+  const comeBack = () => {
+    for (const listener of welcomed) listener();
+  };
+  return { api: createServerHouseholdAccentApi(bridge), sent, comeBack };
+}
+
+const moss: Reply = {
+  type: "settings.values",
+  body: { values: [{ setting_key: "accent", value: { accent_name: "moss" } }] },
+};
+const swatch = (name: string) => screen.getByRole("radio", { name });
+
+it("loads the household accent, saves a new one and keeps a denied change", async () => {
+  const { api, sent } = serverWith([
+    moss,
+    { type: "settings.written", body: { denied: [] } },
+    { type: "settings.written", body: { denied: ["accent"] } },
+  ]);
+  const onSaveFailed = vi.fn();
+  render(<HouseholdAppearancePage api={api} onSaveFailed={onSaveFailed} />);
   const save = () => screen.getByRole("button", { name: /^save/i });
 
   await screen.findByText("Household accent");
@@ -56,10 +77,27 @@ it("loads the household accent, saves a new one and keeps a denied change", asyn
       values: [{ setting_key: "accent", value: { accent_name: "ember" } }],
     },
   });
+  expect(onSaveFailed).not.toHaveBeenCalled();
 
   fireEvent.click(swatch("Blossom"));
   fireEvent.click(save());
   await screen.findByText("The server did not save the accent.");
   expect(swatch("Blossom").getAttribute("aria-checked")).toBe("true");
   expect(save()).toBeTruthy();
+  expect(onSaveFailed).toHaveBeenCalledOnce();
+});
+
+it("reads the accent again when the server is back after a failed read", async () => {
+  const { api, comeBack } = serverWith([
+    { type: "session.connect_failed", body: {} },
+    moss,
+  ]);
+  render(<HouseholdAppearancePage api={api} />);
+  await screen.findByText("The server did not answer as expected.");
+  act(comeBack);
+  await screen.findByText("Household accent");
+  expect(swatch("Moss").getAttribute("aria-checked")).toBe("true");
+  expect(
+    screen.queryByText("The server did not answer as expected."),
+  ).toBeNull();
 });

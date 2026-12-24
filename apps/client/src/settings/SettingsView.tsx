@@ -40,6 +40,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { FollowedAccent } from "../accent/useShownAccent";
 import type { SettingsDraft } from "./draft";
 import { ListeningPage } from "./ListeningPage";
 import type { ListeningApi } from "./listening";
@@ -81,13 +82,10 @@ export type SettingsViewProps = {
   /** The desktop's microphone choice, shown in the Sound group. Without it no Microphone row. */
   microphoneApi?: MicrophoneApi;
   /**
-   * The accent of this device: its kind, and the household's accent it
-   * follows. Without it no Accent row.
+   * The accent of this device: its kind, the household's accent, and what the
+   * device shows while it follows that. Without it no Accent row.
    */
-  accent?: {
-    device: Exclude<DeviceKind, "admin">;
-    householdAccentName: string;
-  };
+  accent?: FollowedAccent & { device: Exclude<DeviceKind, "admin"> };
   /**
    * Told when the count of unsaved changes goes between none and some. The
    * shell's close event uses it to ask Save, Discard or Stay.
@@ -792,6 +790,7 @@ export function SettingsView({
                   : String(accentValue)
               }
               householdAccentName={accent.householdAccentName}
+              accentWhenFollowing={accent.accentWhenFollowing}
               changed={"accent" in settings.draft}
               onAccentNameChange={(next) =>
                 settings.change("accent", next ?? followHousehold)
