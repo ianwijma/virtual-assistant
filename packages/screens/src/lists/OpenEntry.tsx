@@ -8,10 +8,13 @@ import {
   type MenuTriggerProps,
   Surface,
   TopBar,
+  WaitingCount,
+  WaitingToSendMark,
 } from "@heem/ui";
 import type { ReactNode, Ref } from "react";
 import { BundledLayoutScreen } from "../../layouts";
 import { NarrowPage } from "../layout/NarrowPage";
+import { useQuiet } from "../quiet/QuietProvider";
 
 export type OpenEntryProps = {
   bridge: Bridge;
@@ -72,6 +75,16 @@ export function OpenEntry({
   onBack,
   contentRef,
 }: OpenEntryProps) {
+  const { waitingCount, isWaiting } = useQuiet();
+  // A checklist marks its own items; a note has the mark under its title bar.
+  const key = `list:${list.list_id}`;
+  const noteMark =
+    list.list_kind === "note" &&
+    isWaiting(
+      (recordKey) => recordKey === key || recordKey.startsWith(`${key}/`),
+    ) ? (
+      <WaitingToSendMark className="type-label pb-2 text-text-2" />
+    ) : null;
   const screen = (
     <div ref={contentRef} className="relative">
       <BundledLayoutScreen
@@ -92,9 +105,17 @@ export function OpenEntry({
             backLabel="Lists"
             onBack={onBack}
             action={<MenuDots menu={menu} />}
+            waitingCount={waitingCount}
           />
         }
       >
+        {noteMark}
+        {/* The count takes the end of the bar: the menu moves into the page. */}
+        {waitingCount ? (
+          <div className="flex justify-end pb-2">
+            <MenuDots menu={menu} />
+          </div>
+        ) : null}
         {screen}
       </NarrowPage>
     );
@@ -113,8 +134,12 @@ export function OpenEntry({
             <p className="m-[0] type-body text-text-2">{leftWords(list)}</p>
           )}
         </div>
+        {waitingCount ? (
+          <WaitingCount count={waitingCount} form="wide" />
+        ) : null}
         <MenuDots menu={menu} />
       </header>
+      {noteMark}
       {screen}
     </Surface>
   );

@@ -35,6 +35,8 @@ export function SaveBar({
   if (changeCount <= 0) return null;
   return (
     <Glass
+      // Marks a draft that is not saved: the bar is there only then.
+      data-save-bar=""
       className={cx(
         "flex min-h-[calc(var(--control-h-sm)+var(--s-4)+2px)] items-center gap-2 rounded-xl! py-2 pr-2 pl-4",
         className,

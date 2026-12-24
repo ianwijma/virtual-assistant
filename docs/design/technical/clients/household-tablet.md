@@ -30,12 +30,15 @@ approval. See [pairing](../server/pairing.md).
   down from the top edge shows a small sheet "Leave kiosk mode" with an
   admin's sign-in code in six boxes, as at sign-in, with Leave and Cancel.
   The tablet has no sign-in of its own, so an admin confirms with their
-  code. The sheet asks for an admin's email address, the server mails
-  that admin a six-digit code, as at sign-in, and the tablet sends the
-  code in a new message. The server answers whether it is a valid code of
-  an admin of this household. Five wrong codes block it for a while, as
-  for a pairing code. The message and its handling are work for the
-  pairing and server area. In the admin panel, the device page of the tablet has a
+  code. Opening the sheet mails nothing: it shows a button "Send code",
+  and after it the six boxes. The tablet asks for no email address. The
+  server mails a six-digit code, as at sign-in, to every admin of the
+  household, and the tablet sends the code in a new message. The server
+  answers whether it is a valid code of an admin of this household. Five
+  wrong codes block it for a while, as for a pairing code. When the tablet
+  cannot leave kiosk mode, it says "The tablet could not leave kiosk mode.
+  Try again." The message and its handling are work for the pairing and
+  server area. In the admin panel, the device page of the tablet has a
   "Kiosk mode" switch: switched off, the server tells the tablet and it
   leaves kiosk mode. The switch and the server message are work for the
   admin area (the admin panel and the server).
@@ -249,8 +252,9 @@ The tablet has both Reset and Sign out, in a dangerous section of its
 settings. See [settings](../server/settings.md#reset).
 
 - **While home can be reached,** a quiet row "For an admin" at the end of the
-  settings asks for an admin's emailed code, as for leaving kiosk mode.
-  Then the dangerous section shows.
+  settings asks for an admin's emailed code, as for leaving kiosk mode:
+  a button "Send code" mails it to every admin of the household. Then the
+  dangerous section shows.
 - **The server accepts this tablet's own removal** after that code, for 5
   minutes, on that connection, and for itself only. The code check is the
   one of
@@ -269,7 +273,13 @@ settings. See [settings](../server/settings.md#reset).
   admin removes it.
 - **While home can be reached, a refusal because there is no valid admin
   code** is not a server error: the tablet clears nothing and asks for
-  the code again.
+  the code again, with "An admin has to confirm again. Nothing was
+  cleared."
+- **When home has not answered a Sign out within 10 seconds** and the
+  person presses Keep, the row closes and the sign-out goes on. The closed
+  row says "Home has not answered yet. This app signs out when it does."
+- **A Reset that home has not answered** says "Home has not answered yet.
+  This tablet resets when it does."
 
 ## Without the server
 
@@ -283,4 +293,16 @@ reconnect, and the server does not ring it again. See
 
 ## Open questions
 
-None at the moment.
+- Reading: opening the sheet does not mail anyone yet. It shows a button
+  "Send code", so a stray tap sends nothing; then the six boxes come.
+- How often can a tablet have a code mailed, now that anyone at it can
+  mail every admin?
+  Suggested answer: once a minute for each tablet; a request within that
+  minute sends nothing, and the code already sent stays valid.
+- Reading: the new lines are right as shown to the owner, who answered
+  with the change to the email address and named no other line: Sign out
+  without an answer: "Home has not answered yet. This app signs out when
+  it does."; Reset on the tablet without an answer: "Home has not answered
+  yet. This tablet resets when it does."; home wants a code again: "An
+  admin has to confirm again. Nothing was cleared."; leaving kiosk mode
+  failed: "The tablet could not leave kiosk mode. Try again."

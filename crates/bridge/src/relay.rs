@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use futures::channel::oneshot;
 use futures::future::{Either, select};
 use futures_timer::Delay;
 use heem_core::ports::Stream;
@@ -34,7 +35,7 @@ use heem_protocol::notifications::{
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{
     Capabilities, Connect, ConnectFailed, ForgetSignIn, Hello, PROTOCOL_VERSION, PageLocation,
-    Welcome,
+    SessionRetry, Welcome,
 };
 use heem_protocol::signin::{Granted, WaitingForApproval};
 use heem_protocol::sync::{Change, Events, Push, PushResult, RefusedChange};
@@ -167,6 +168,9 @@ struct State {
     /// lost connection `run` dials it again. An explicit `session.connect`
     /// and `ForgetSignIn` clear it, so a server never signed in is not retried.
     retry_url: Option<String>,
+    /// Ends the wait before the next try. It is there only while `run` waits,
+    /// so a `session.retry` at any other time does nothing and is not kept.
+    retry_now: Option<oneshot::Sender<()>>,
     /// How many session numbers were issued: the next one is this plus one.
     sessions_issued: u64,
     /// The server signed this device in since `run` last looked: it resets
@@ -784,7 +788,8 @@ impl RelayCore {
     /// to its start address. After a connection that the server signed in is
     /// lost, the relay tries that server again after a wait (1 s, doubling to
     /// 30 s, again from 1 s after the server signed the device in). A new
-    /// `session.connect` replaces that server and ends the wait. A server
+    /// `session.connect` replaces that server and ends the wait, and a
+    /// `session.retry` ends it and tries the same server at once. A server
     /// that never signed in is not tried again.
     pub async fn run(&self, ui: Ui) {
         let Some(mut inbox) = lock(&self.connect_inbox).take() else {
@@ -831,9 +836,17 @@ impl RelayCore {
                 if lock(&self.state).retry_url.is_none() {
                     continue;
                 }
-                match select(Delay::new(wait), inbox.next()).await {
-                    Either::Left(_) => {
-                        wait = (wait * 2).min(RECONNECT_LONGEST_WAIT);
+                let (retry_now, retry_asked) = oneshot::channel();
+                lock(&self.state).retry_now = Some(retry_now);
+                let waited = select(Delay::new(wait), retry_asked);
+                let woken = select(waited, inbox.next()).await;
+                lock(&self.state).retry_now = None;
+                match woken {
+                    Either::Left((waited, _)) => {
+                        // A try the user asked for does not lengthen the wait.
+                        if matches!(waited, Either::Left(_)) {
+                            wait = (wait * 2).min(RECONNECT_LONGEST_WAIT);
+                        }
                         let mut state = lock(&self.state);
                         // A `session.connect` may have cleared it meanwhile.
                         if let Some(url) = state.retry_url.clone() {
@@ -1449,7 +1462,14 @@ async fn race<T>(
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 impl Core for RelayCore {
     async fn handle(&self, envelope: Envelope, ui: &Ui) {
-        // These two are between the UI and its own core and never go to the server.
+        // `session.page_location`, `session.retry` and `session.forget_sign_in`
+        // are between the UI and its own core and never go to the server.
+        if envelope.is::<SessionRetry>() {
+            if let Some(retry_now) = lock(&self.state).retry_now.take() {
+                let _ = retry_now.send(());
+            }
+            return;
+        }
         if let Some(Ok(page)) = envelope.decode::<PageLocation>() {
             if let Some(store) = &self.last_page_store {
                 let _ = store.keep(page.location).await;
@@ -2423,6 +2443,41 @@ mod tests {
                     }
                     turns(1).await;
                 };
+                assert_eq!(text(again.recv().await).kind, "session.hello");
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    #[test]
+    fn a_retry_ends_the_wait_and_does_nothing_while_connected() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+        let retry = r#"{"type":"session.retry","id":7,"body":{}}"#;
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                server.send(Frame::Text(granted_json())).unwrap();
+                wait_until(|| lock(&relay.state).retry_url.is_some()).await;
+                // Connected: nothing happens, and nothing is kept for later.
+                bridge.send(retry).await.unwrap();
+                network.cut();
+                wait_until(|| lock(&relay.state).retry_now.is_some()).await;
+                turns(100).await;
+                assert!(network.take_server_end().is_none());
+
+                let asked = std::time::Instant::now();
+                bridge.send(retry).await.unwrap();
+                let mut again = loop {
+                    if let Some(server) = network.take_server_end() {
+                        break server;
+                    }
+                    turns(1).await;
+                };
+                assert!(asked.elapsed() < RECONNECT_FIRST_WAIT / 2);
                 assert_eq!(text(again.recv().await).kind, "session.hello");
             };
             run_until_done(relay.run(bridge.ui()), script).await;

@@ -47,24 +47,24 @@ async fn signed_in_device(server: &heem_server::RunningServer) -> TestClient {
 async fn a_device_holding_an_older_layout_gets_the_newer_one() {
     let folder = tempfile::tempdir().unwrap();
     let server = start_server(folder.path()).await;
-    server.state.layouts.publish(timers_layout(2)).unwrap();
+    server.state.layouts.publish(timers_layout(4)).unwrap();
     let mut device = signed_in_device(&server).await;
 
     device.send(&holding_timers(1)).await;
 
     let (update, _) = device.expect::<LayoutUpdate>().await;
     assert_eq!(update.screen, "timers");
-    assert_eq!(update.layout_version, 2);
+    assert_eq!(update.layout_version, 4);
 }
 
 #[tokio::test]
 async fn a_device_holding_the_newest_layout_gets_nothing() {
     let folder = tempfile::tempdir().unwrap();
     let server = start_server(folder.path()).await;
-    server.state.layouts.publish(timers_layout(2)).unwrap();
+    server.state.layouts.publish(timers_layout(4)).unwrap();
     let mut device = signed_in_device(&server).await;
 
-    device.send(&holding_timers(2)).await;
+    device.send(&holding_timers(4)).await;
 
     let waited =
         tokio::time::timeout(Duration::from_millis(500), device.expect::<LayoutUpdate>()).await;
@@ -76,12 +76,12 @@ async fn a_device_holding_the_newest_layout_gets_nothing() {
 async fn a_device_that_is_not_signed_in_also_gets_the_newer_layout() {
     let folder = tempfile::tempdir().unwrap();
     let server = start_server(folder.path()).await;
-    server.state.layouts.publish(timers_layout(2)).unwrap();
+    server.state.layouts.publish(timers_layout(4)).unwrap();
     let mut device = TestClient::connect(&server).await;
     device.hello(None).await;
 
     device.send(&holding_timers(1)).await;
 
     let (update, _) = device.expect::<LayoutUpdate>().await;
-    assert_eq!(update.layout_version, 2);
+    assert_eq!(update.layout_version, 4);
 }

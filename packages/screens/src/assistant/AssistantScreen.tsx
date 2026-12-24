@@ -6,10 +6,13 @@ import {
   StageColumn,
   TopBar,
   TopDock,
+  WaitingCount,
 } from "@heem/ui";
 import type { ReactNode } from "react";
-import { topBarOffset } from "../layout/NarrowPage";
+import { topBarOffset, useBannerRoom } from "../layout/NarrowPage";
 import type { WidthClass } from "../layout/width";
+import { useQuiet } from "../quiet/QuietProvider";
+import { QuietTop } from "../quiet/QuietTop";
 import { type AssistantChoice, AssistantNameMenu } from "./AssistantMenu";
 
 export type AssistantScreenProps = {
@@ -98,6 +101,8 @@ export function AssistantScreen({
   speakerChip,
   wakeHintShown = true,
 }: AssistantScreenProps) {
+  const { waitingCount } = useQuiet();
+  const { bannerRef, style: bannerRoom } = useBannerRoom();
   const figureButton = (
     <button
       type="button"
@@ -124,7 +129,7 @@ export function AssistantScreen({
     return (
       <div
         className="absolute inset-[0px] flex flex-col items-center justify-center gap-5 px-3 pb-[calc(var(--s-16)+var(--s-8)+var(--safe-bottom,0px))]"
-        style={{ paddingTop: topBarOffset }}
+        style={{ ...bannerRoom, paddingTop: topBarOffset }}
       >
         <TopDock className="pt-[calc(0.75rem+var(--safe-top,0px))]! pr-[var(--safe-right,0px)] pl-[var(--safe-left,0px)]">
           <div className="relative mx-3">
@@ -134,6 +139,7 @@ export function AssistantScreen({
               title={several ? "" : assistantName}
               avatar={avatar}
               onAvatar={onAvatar}
+              waitingCount={waitingCount}
             />
             {several ? (
               <div className="absolute inset-y-[0px] start-4 end-16 flex min-w-[0] items-center">
@@ -141,6 +147,7 @@ export function AssistantScreen({
               </div>
             ) : null}
           </div>
+          <QuietTop bannerRef={bannerRef} />
         </TopDock>
         <div className="flex min-h-[0] flex-1 items-center justify-center">
           {figureButton}
@@ -170,6 +177,9 @@ export function AssistantScreen({
         <div className="flex w-full flex-none items-center gap-3 type-heading text-text">
           {nameMenu()}
           {speakerChip}
+          {waitingCount ? (
+            <WaitingCount count={waitingCount} form="wide" />
+          ) : null}
         </div>
         <div className="flex min-h-[0] flex-1 items-center justify-center">
           {figureButton}
