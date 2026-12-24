@@ -126,7 +126,7 @@ export function FeaturePage<T extends object>({
         children(draft, setDraft)
       )}
       <SaveBar
-        className="sticky bottom-3 z-[4]"
+        className="sticky bottom-3 z-[2]"
         changeCount={changeCount}
         saving={saving}
         onDiscard={discard}

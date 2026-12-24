@@ -539,7 +539,7 @@ export function ClipboardLauncherView({
           data-action-panel=""
           onChoose={(id) => run(id as ClipboardActionId, current)}
           onClose={closePanel}
-          className="absolute right-2 bottom-[56px] z-10"
+          className="absolute right-3 bottom-[56px] z-10"
         />
       ) : null}
       {panel === "targets" ? (
@@ -554,7 +554,7 @@ export function ClipboardLauncherView({
             if (target) sendTo(target);
           }}
           onClose={closePanel}
-          className="absolute right-2 bottom-[56px] z-10"
+          className="absolute right-3 bottom-[56px] z-10"
         />
       ) : null}
     </div>

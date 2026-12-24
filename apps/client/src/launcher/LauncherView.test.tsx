@@ -120,22 +120,25 @@ test("Ctrl K in the clipboard opens the item's actions and no other panel", asyn
   } as unknown as Bridge;
   const page = document.body.appendChild(document.createElement("div"));
   const root = createRoot(page);
-  await act(async () =>
-    root.render(
-      <ReducedMotionProvider reduced>
-        <LauncherView
-          bridge={bridge}
-          usage={{ scores: async () => new Map(), used: async () => {} }}
-          active
-          assistantName="Juno"
-          personName="Ada"
-          onOpenArea={() => {}}
-          onOpenSettings={() => {}}
-          onClose={() => {}}
-        />
-      </ReducedMotionProvider>,
-    ),
-  );
+  const usage = { scores: async () => new Map(), used: async () => {} };
+  const show = (active: boolean) =>
+    act(async () =>
+      root.render(
+        <ReducedMotionProvider reduced>
+          <LauncherView
+            bridge={bridge}
+            usage={usage}
+            active={active}
+            assistantName="Juno"
+            personName="Ada"
+            onOpenArea={() => {}}
+            onOpenSettings={() => {}}
+            onClose={() => {}}
+          />
+        </ReducedMotionProvider>,
+      ),
+    );
+  await show(true);
   const title = [...page.querySelectorAll<HTMLElement>("*")].find(
     (element) =>
       element.children.length === 0 && element.textContent === "Clipboard",
@@ -154,5 +157,10 @@ test("Ctrl K in the clipboard opens the item's actions and no other panel", asyn
   const panels = page.querySelectorAll("[data-action-panel]");
   expect(panels).toHaveLength(1);
   expect(panels[0]?.textContent).toContain("Delete");
+  // Hidden and shown again, the panel kept open takes the keyboard back.
+  await show(false);
+  (document.activeElement as HTMLElement).blur();
+  await show(true);
+  expect(panels[0]?.contains(document.activeElement)).toBe(true);
   await act(async () => root.unmount());
 });

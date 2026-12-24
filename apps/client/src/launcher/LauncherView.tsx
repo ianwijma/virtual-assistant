@@ -369,10 +369,9 @@ export function LauncherView({
         ? root.current?.querySelector<HTMLElement>('[role="dialog"]')
         : null;
     // The action panel kept open from before takes the keyboard too.
-    const panelRoot =
-      !forgotten && panelOpen
-        ? root.current?.querySelector<HTMLElement>("[data-action-panel]")
-        : null;
+    const panelRoot = !forgotten
+      ? root.current?.querySelector<HTMLElement>("[data-action-panel]")
+      : null;
     const panel =
       panelRoot?.querySelector<HTMLElement>("input") ??
       panelRoot?.querySelector<HTMLElement>('[role="menuitem"]') ??
@@ -987,7 +986,7 @@ export function LauncherView({
             data-action-panel=""
             onChoose={chooseFromPanel}
             onClose={closePanel}
-            className="absolute right-2 bottom-[56px] z-10"
+            className="absolute right-3 bottom-[56px] z-10"
           />
         ) : null}
         {allOpen ? (
