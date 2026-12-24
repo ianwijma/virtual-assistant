@@ -156,8 +156,8 @@ export function AiProvidersPage({
   const [modelEdit, setModelEdit] = useState<ChosenModel | null>();
   // Why the stored model could not be read; stays in the group's place.
   const [modelReadProblem, setModelReadProblem] = useState("");
-  // Saving "Use no model" failed: the stored model still gets emails.
-  const [clearFailed, setClearFailed] = useState(false);
+  // A save left the choice of a model unsaved: the stored one is still in use.
+  const [modelNotSaved, setModelNotSaved] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -243,22 +243,19 @@ export function AiProvidersPage({
   const keepModel = (sent: ChosenModel | null, kept: ChosenModel | null) => {
     setSavedModel(kept);
     setModelEdit((now) => (now === sent ? undefined : now));
-    setClearFailed(false);
+    setModelNotSaved(false);
   };
   // One after the other: a failure shows its line and keeps what is left.
   const save = async () => {
     if (changeCount === 0) return;
     setWorking(true);
     setProblem("");
+    let modelLeft = modelChanged;
     try {
       // First, so nothing that fails keeps email text going to an AI.
       if (modelChanged && modelEdit === null) {
-        try {
-          keepModel(null, await aiProvidersApi.clearBackgroundModel());
-        } catch (error) {
-          setClearFailed(true);
-          throw error;
-        }
+        keepModel(null, await aiProvidersApi.clearBackgroundModel());
+        modelLeft = false;
       }
       if (openedName && keyChanged) {
         const kept = await (openedName === "ollama"
@@ -273,8 +270,10 @@ export function AiProvidersPage({
           modelEdit,
           await aiProvidersApi.setBackgroundModel(modelEdit),
         );
+        modelLeft = false;
       }
     } catch (error) {
+      setModelNotSaved(modelLeft);
       setProblem(wordsOf(error));
     } finally {
       setWorking(false);
@@ -341,7 +340,7 @@ export function AiProvidersPage({
           speechApi={speechApi}
           providers={providers}
           model={model}
-          stillUsed={clearFailed ? savedModel : undefined}
+          stillUsed={modelNotSaved ? savedModel : undefined}
           onChange={setModelEdit}
         />
       ) : null}
@@ -360,7 +359,7 @@ export function AiProvidersPage({
         onDiscard={() => {
           setKeyDraft(startValue);
           setModelEdit(undefined);
-          setClearFailed(false);
+          setModelNotSaved(false);
           setProblem("");
         }}
         onSave={save}

@@ -179,6 +179,9 @@ it("the model counts with the page, saves with it, and can be cleared", async ()
   await user.click(screen.getByRole("button", { name: "Save" }));
   await screen.findByText("The server did not accept that value.");
   screen.getByText("1 change");
+  // The line now says what holds on the server, not what was chosen.
+  screen.getByText("Not set. No email text goes to an AI.");
+  expect(screen.queryByText(/is sent to OpenRouter/)).toBeNull();
 
   await user.click(screen.getByRole("button", { name: "Discard" }));
   screen.getByText("Not set. No email text goes to an AI.");

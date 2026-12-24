@@ -29,7 +29,7 @@ export function BackgroundModelGroup({
   /** Every provider the server lists. */
   providers: readonly AiProvider[];
   model: ChosenModel | null;
-  /** The stored model, when saving "Use no model" failed: it still gets emails. */
+  /** What the server holds, when saving `model` failed: that still decides where emails go. */
   stillUsed?: ChosenModel | null;
   onChange: (model: ChosenModel | null) => void;
 }) {
@@ -41,7 +41,8 @@ export function BackgroundModelGroup({
   const provider = providerOf(model);
   const askable = canDoBackgroundWork(provider);
   /** Where the text of new emails goes with this model. */
-  const lineFor = (one: ChosenModel) => {
+  const lineFor = (one: ChosenModel | null) => {
+    if (one === null) return NO_BACKGROUND_MODEL;
     const its = providerOf(one);
     return emailTextLine(
       its?.title ?? one.providerName,
@@ -81,7 +82,7 @@ export function BackgroundModelGroup({
           />
           {model ? (
             <span className="type-caption tracking-[0]! text-text-2">
-              {lineFor(model)}
+              {lineFor(stillUsed === undefined ? model : stillUsed)}
             </span>
           ) : null}
         </div>
