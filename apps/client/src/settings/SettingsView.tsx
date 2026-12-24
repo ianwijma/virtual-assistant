@@ -1,7 +1,10 @@
 import { MagnifyingGlass } from "@heem/assets/icons";
 import type { Bridge, DeviceForm, FeedbackKind } from "@heem/bridge";
 import {
+  DangerSettings,
+  type DangerSettingsProps,
   DeviceAccentPage,
+  dangerSearchTexts,
   type EnrolmentScreen,
   FeedbackSettings,
   feedbackRows,
@@ -144,6 +147,11 @@ export type SettingsViewProps = {
    * there is no such group. `open` is false once the person left the settings.
    */
   feedback?: { bridge: Bridge; deviceForm: DeviceForm; open?: boolean };
+  /**
+   * What "Reset this app" and "Sign out" need. Without it there is no group
+   * "Dangerous actions" (the launcher's settings leave it out).
+   */
+  dangerous?: Omit<DangerSettingsProps, "shown">;
 };
 
 /**
@@ -215,6 +223,7 @@ export function SettingsView({
   yourVoice,
   openYourVoiceRequest = 0,
   feedback,
+  dangerous,
 }: SettingsViewProps) {
   const settings = useSettingsDraft(store, initialDraft, active);
   const listening = useListening(
@@ -394,6 +403,11 @@ export function SettingsView({
   // A hidden page, or settings that are not active, must not keep recording.
   const yourVoiceActive = active && voiceShown && voicePage === "your_voice";
   const aboutShown = !search.trim() && chosenGroupId === "about";
+  // A search finds "Dangerous actions" by its name and by what it offers here.
+  const dangerFound =
+    !!dangerous &&
+    dangerSearchTexts(dangerous).some((text) => matches(text, search));
+  const dangerShown = search.trim() ? dangerFound : chosenGroupId === "danger";
 
   // A search filters on the label and the sentence of a setting.
   const found = useMemo(
@@ -427,10 +441,12 @@ export function SettingsView({
         ? !!feedback && (!search.trim() || feedbackShown.length > 0)
         : group.group_id === "about"
           ? !search.trim()
-          : found.some(
-              (definition) => definition.group_id === group.group_id,
-            ) ||
-            (group.group_id === "sound" && microphoneFound),
+          : group.group_id === "danger"
+            ? dangerFound
+            : found.some(
+                (definition) => definition.group_id === group.group_id,
+              ) ||
+              (group.group_id === "sound" && microphoneFound),
   );
   // While searching, every group that has a hit is shown; otherwise the chosen one.
   const shownGroups = search.trim()
@@ -858,7 +874,10 @@ export function SettingsView({
             />
           ) : (
             shownGroups
-              .filter((group) => group.group_id !== "feedback")
+              .filter(
+                (group) =>
+                  group.group_id !== "feedback" && group.group_id !== "danger",
+              )
               .map((group) => (
                 <SettingsGroup key={group.group_id} heading={group.label}>
                   {found
@@ -883,6 +902,11 @@ export function SettingsView({
               shown={accentShown ? [] : feedbackShown}
               active={active && !asking}
             />
+          ) : null}
+          {dangerous ? (
+            <div hidden={!dangerShown}>
+              <DangerSettings {...dangerous} shown={dangerShown && active} />
+            </div>
           ) : null}
         </div>
         {voiceShown ? null : (

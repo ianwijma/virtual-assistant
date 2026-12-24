@@ -511,6 +511,10 @@ async function waitsForHome() {
       return `${marked.attachment_text}`;
     },
   );
+  // The groups of the settings, down to "Dangerous actions" at the end.
+  await openFeedback();
+  await waitText("Dangerous actions");
+  await screenshot("17-settings-groups");
 }
 
 const bugWords = "The timer stays silent after a restart.";

@@ -33,6 +33,9 @@ mod enrolment;
 #[cfg(debug_assertions)]
 mod fake_core;
 mod figures;
+// Leaving kiosk mode on a household tablet: the server's yes to an admin's code.
+#[cfg(any(mobile, test))]
+mod kiosk_exit;
 #[cfg(desktop)]
 mod launcher;
 // The Linux glue: tray, the launcher key on Wayland, the notification service,
@@ -45,6 +48,8 @@ mod listening;
 // "Open in mail" on an email card.
 #[cfg(desktop)]
 mod mail_opener;
+// Reset and sign out: the marker, and the wipe at the next start.
+mod reset;
 // The page's way to the server's media and to YouTube's player.
 #[cfg(desktop)]
 mod media_relay;
@@ -118,6 +123,11 @@ fn build_main_window(manager: &impl Manager<tauri::Wry>, page: &str) -> tauri::R
         .title("Heem")
         .inner_size(960.0, 640.0)
         .decorations(true);
+    // After a wipe, the page storage is cleared too.
+    let window = match manager.try_state::<reset::PageStorageToken>() {
+        Some(token) => window.initialization_script(token.page_storage_script()),
+        None => window,
+    };
     window.build()?;
     Ok(())
 }
@@ -209,10 +219,23 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let taps = android_voice_taps();
     #[cfg(all(not(desktop), not(target_os = "android")))]
     let taps = VoiceTaps::default();
+    // What the server answers to this device's removal decides what may be
+    // cleared.
+    let removal = app.state::<reset::ServerRemoval>().inner().clone();
+    let taps = feed_removal(taps, removal.clone());
+    // An admin's accepted code allows leaving kiosk mode once, on this
+    // connection only.
+    #[cfg(mobile)]
+    let kiosk_exit = app.state::<kiosk_exit::KioskExit>().inner().clone();
+    #[cfg(mobile)]
+    let taps = feed_kiosk_exit(taps, kiosk_exit.clone());
     let (core, store, copy) = relay_core_with_copy(&app.path().app_data_dir()?, taps)?;
     // Pairing states the same capabilities as connecting.
     app.manage(stated_capabilities::StatedCapabilities::of(&core));
     let timers_notice = copy.timers_notice();
+    // A reset waits on a household tablet, which the kept sign-in tells.
+    let kept = store.clone();
+    removal.read_kept_sign_in_with(move || signed_in_without_person(&kept));
     // A desktop rings its own timers from its copy, also without the server.
     // A phone does not ring: the server rings its timers. It still keeps the
     // copy up to date, which the Timers area reads.
@@ -246,7 +269,28 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     });
     #[cfg(all(not(desktop), not(target_os = "android")))]
     drop(store);
-    let core = Arc::new(core);
+    let signed_in = removal.clone();
+    let paused = removal.clone();
+    let retrying = removal.clone();
+    #[cfg(mobile)]
+    let core = {
+        let checked = kiosk_exit.clone();
+        core.with_code_check_observer(move |check| {
+            checked.heard(check, std::time::Instant::now());
+        })
+    };
+    let core = Arc::new(
+        core.with_sign_in_observer(move |person| {
+            #[cfg(mobile)]
+            kiosk_exit.drop_permission();
+            signed_in.signed_in(person);
+        })
+        .with_removal_observer(move |answer| removal.set(answer))
+        .with_pause_observer(move || paused.relay_paused()),
+    );
+    // Weak: the relay's observers hold the removal.
+    let relay = Arc::downgrade(&core);
+    retrying.retry_connection_with(move || relay.upgrade().is_some_and(|relay| relay.retry_now()));
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
         // A new microphone choice reopens an open microphone through the switch.
@@ -390,6 +434,35 @@ type TextTap = Box<dyn Fn(&str, bool) + Send + Sync>;
 type BinaryTap = Box<dyn Fn(Vec<u8>) + Send + Sync>;
 type SessionTap = Box<dyn Fn(SessionEvent) + Send + Sync>;
 
+/// The session's tap, which also tells the reset that a connection ended.
+fn feed_removal(mut taps: VoiceTaps, removal: reset::ServerRemoval) -> VoiceTaps {
+    let session = taps.session.take();
+    taps.session = Some(Box::new(move |event| {
+        if matches!(event, SessionEvent::Ended(_)) {
+            removal.connection_ended();
+        }
+        if let Some(session) = &session {
+            session(event);
+        }
+    }));
+    taps
+}
+
+/// The session's tap, which also tells the kiosk exit that a connection ended.
+#[cfg(mobile)]
+fn feed_kiosk_exit(mut taps: VoiceTaps, exit: kiosk_exit::KioskExit) -> VoiceTaps {
+    let session = taps.session.take();
+    taps.session = Some(Box::new(move |event| {
+        if matches!(event, SessionEvent::Ended(_)) {
+            exit.drop_permission();
+        }
+        if let Some(session) = &session {
+            session(event);
+        }
+    }));
+    taps
+}
+
 /// On Android the voice service also hears the server: notifications and
 /// speech frames go to it (see `relay_bridge` for the way back out).
 #[cfg(target_os = "android")]
@@ -416,6 +489,12 @@ fn android_voice_taps() -> VoiceTaps {
     }
 }
 
+/// Whether the sign-in kept on this device names no person.
+fn signed_in_without_person(store: &DeviceStore) -> bool {
+    store.signed_in_generation().ok().flatten().is_some()
+        && store.signed_in_person().ok().flatten().is_none()
+}
+
 /// A signed-in Android device with no person is a household device: the tablet
 /// on the wall. It shows the idle screen, and the server sends glance bars only
 /// to a device that announces one. A personal device must not announce it, as
@@ -425,9 +504,7 @@ fn with_idle_screen_if_household(
     mut capabilities: Capabilities,
     store: &DeviceStore,
 ) -> Capabilities {
-    if store.signed_in_generation().ok().flatten().is_some()
-        && store.signed_in_person().ok().flatten().is_none()
-    {
+    if signed_in_without_person(store) {
         capabilities.always_on = true;
         capabilities.idle_screen = true;
     }
@@ -723,6 +800,8 @@ pub fn run() {
     // The enrolment recorder ends when the page that started it goes away.
     let builder = tauri::Builder::default()
         .manage(enrolment::EnrolmentOwner::default())
+        // The one place that says where a household tablet can be.
+        .manage(reset::ServerRemoval::new(cfg!(target_os = "android")))
         .on_page_load(|webview, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
                 enrolment::page_gone(webview.app_handle(), webview.label());
@@ -733,6 +812,8 @@ pub fn run() {
                 enrolment::page_gone(window.app_handle(), window.label());
             }
         });
+    #[cfg(mobile)]
+    let builder = builder.manage(kiosk_exit::KioskExit::default());
     // Toggles that come before the controller exists are counted here.
     #[cfg(desktop)]
     let builder = builder.manage(listening::MicrophoneToggles::new(
@@ -753,6 +834,12 @@ pub fn run() {
     let builder = builder
         .plugin(heem_bridge::tauri::plugin())
         .setup(move |app| {
+            // The data folder's lock, and a reset or sign out left to do, come
+            // before anything opens the device store. The fake core has none.
+            if !fake && let Err(page) = reset::before_the_store(app, &app.path().app_data_dir()?) {
+                build_main_window(app, page)?;
+                return Ok(());
+            }
             #[cfg(debug_assertions)]
             let bridge = if fake {
                 fake_bridge()
@@ -760,11 +847,8 @@ pub fn run() {
                 relay_bridge(app)?
             };
             #[cfg(not(debug_assertions))]
-            let bridge = {
-                // `fake` is false in a release: no fake core is built.
-                let _ = fake;
-                relay_bridge(app)?
-            };
+            // `fake` is false in a release: no fake core is built.
+            let bridge = relay_bridge(app)?;
             // Hand the toggles counted so far (the first start's own flag too)
             // to the controller. With no controller they stay counted.
             #[cfg(desktop)]
@@ -829,7 +913,11 @@ pub fn run() {
         media_relay::media_relay_address,
         media_relay::media_relay_youtube_address,
         stated_capabilities::device_capabilities,
-        app_log_lines::app_log_lines_keep
+        app_log_lines::app_log_lines_keep,
+        reset::reset_begin,
+        reset::reset_restart,
+        reset::start_again,
+        reset::reset_instead
     ]);
     // The phone opens the admin panel's one-time link in its browser.
     #[cfg(target_os = "android")]
@@ -856,8 +944,13 @@ pub fn run() {
         closed_cards::closed_wake_word_phrases,
         closed_cards::wake_word_card_close,
         app_settings::open_app_settings,
+        kiosk_exit::leave_kiosk,
         stated_capabilities::device_capabilities,
-        app_log_lines::app_log_lines_keep
+        app_log_lines::app_log_lines_keep,
+        reset::reset_begin,
+        reset::reset_restart,
+        reset::start_again,
+        reset::reset_instead
     ]);
     builder
         .run(tauri::generate_context!())

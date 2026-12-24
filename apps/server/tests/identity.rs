@@ -337,6 +337,33 @@ async fn a_member_may_not_push_admin_areas_or_list_waiting_devices() {
 }
 
 #[tokio::test]
+async fn a_members_device_that_revokes_itself_is_told_and_closed() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    admin
+        .invite_person("member@example.org", Role::Member)
+        .await;
+    let mut member = TestClient::connect(&server).await;
+    member.hello(None).await;
+    let granted = member.sign_in_personal(&sink, "member@example.org").await;
+
+    let _: DeviceDone = member
+        .ask(&RevokeDevice {
+            device: granted.device.clone(),
+        })
+        .await;
+    member.expect_closed().await;
+
+    let mut back = TestClient::connect(&server).await;
+    let welcome = back.hello(Some(&granted.credential)).await;
+    assert_eq!(welcome.device, None);
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_waiting_device_that_is_revoked_is_told_and_closed() {
     let folder = tempfile::tempdir().unwrap();
     let server = start_server(folder.path()).await;

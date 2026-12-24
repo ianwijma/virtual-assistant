@@ -17,8 +17,8 @@ import { Setting } from "../../../core/toggle/Setting";
 import { Toggle } from "../../../core/toggle/Toggle";
 import { SaveBar } from "../save-bar/SaveBar";
 import { SettingsGroup } from "../settings-group/SettingsGroup";
-import { Stage } from "../story/Viewport";
 import { stillStates } from "../story/stillStates";
+import { Stage } from "../story/Viewport";
 import { TabBar } from "../tab-bar/TabBar";
 import {
   type DangerAction,
@@ -194,6 +194,25 @@ function Working() {
       </Fig>
       <Fig caption="Done: what followed, in words">
         <Danger actions={[{ ...reset, status: "done" }, remove]} />
+      </Fig>
+    </PlainStage>
+  );
+}
+
+function Failed() {
+  return (
+    <PlainStage>
+      <Fig caption="It did not work: one line says why, the button stays live">
+        <Danger
+          actions={[
+            {
+              ...reset,
+              errorLine: "Home cannot be reached. Nothing was cleared.",
+            },
+          ]}
+          defaultOpenId="reset"
+          defaultTyped="Reset"
+        />
       </Fig>
     </PlainStage>
   );
@@ -380,11 +399,28 @@ function Matched() {
   );
 }
 
+function Disabled() {
+  return (
+    <PlainStage>
+      <Fig caption="The second action greyed: it cannot be opened, its line says why">
+        <Danger
+          sentence={notTouched}
+          actions={[
+            reset,
+            { ...remove, summary: "Needs home", disabled: true },
+          ]}
+        />
+      </Fig>
+    </PlainStage>
+  );
+}
+
 const sections: [string, () => ReactNode][] = [
   ["At rest", AtRest],
   ["A touch grows the row into a section", Grows],
   ["Typing the word", Typing],
   ["Working, and what follows", Working],
+  ["It did not work", Failed],
   ["Only one open at a time", OnlyOne],
   ["Narrow and wide", NarrowAndWide],
   ["With unsaved changes on the page", WithUnsaved],
@@ -393,6 +429,7 @@ const sections: [string, () => ReactNode][] = [
   ["On the voice page's settings and on the tablet", TabletAndVoice],
   ["Quiet rows", Quiet],
   ["How exactly the word is matched", Matched],
+  ["A disabled action", Disabled],
 ];
 
 export const WholePage: Story = {
@@ -424,6 +461,7 @@ export const WorkingAndWhatFollows: Story = {
   name: "Working, and what follows",
   render: Working,
 };
+export const ItDidNotWork: Story = { name: "It did not work", render: Failed };
 export const OnlyOneOpen: Story = {
   name: "Only one open at a time",
   render: OnlyOne,
@@ -454,6 +492,10 @@ export const VoicePageAndTablet: Story = {
   render: TabletAndVoice,
 };
 export const QuietRows: Story = { name: "Quiet rows", render: Quiet };
+export const ADisabledAction: Story = {
+  name: "A disabled action",
+  render: Disabled,
+};
 export const HowTheWordIsMatched: Story = {
   name: "How exactly the word is matched",
   parameters: focusParameters,

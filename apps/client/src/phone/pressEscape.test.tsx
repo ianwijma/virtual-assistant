@@ -73,3 +73,44 @@ test("Back closes the report page only, and the words stay", async () => {
     }).value,
   ).toBe("It stops");
 });
+
+test("Back closes an open dangerous action only", () => {
+  const onLeave = vi.fn();
+  const state = {};
+  render(
+    <ReducedMotionProvider reduced>
+      <SettingsView
+        store={{ load: async () => [], save: vi.fn() }}
+        listeningApi={{
+          read: vi.fn(),
+          setAlways: vi.fn(),
+          setKeys: vi.fn(),
+          onStatus: () => () => {},
+        }}
+        hideListening
+        initialDraft={{}}
+        initialGroupId="danger"
+        onLeave={onLeave}
+        dangerous={{
+          runner: {
+            subscribe: () => () => {},
+            getSnapshot: () => state,
+            run: vi.fn(),
+            dismiss: () => {},
+          },
+          deviceId: "phone-1",
+          signedIn: true,
+        }}
+      />
+    </ReducedMotionProvider>,
+  );
+  return screen.findByText("Reset this app").then((row) => {
+    fireEvent.click(row);
+    expect(screen.getByRole("group", { name: "Reset this app" })).toBeTruthy();
+
+    act(() => pressEscape());
+
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(screen.queryByRole("group", { name: "Reset this app" })).toBeNull();
+  });
+});

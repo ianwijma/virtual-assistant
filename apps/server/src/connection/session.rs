@@ -13,6 +13,11 @@ use heem_core::sync::{Positions, SyncSession};
 use heem_modules::feedback::ReportKind;
 use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, CardAnswerResult};
 use heem_protocol::admin::SignInLink;
+use heem_protocol::admin_confirmation::{
+    AdminConfirmationAccepted, AdminConfirmationCheckCode, AdminConfirmationCodeRequested,
+    AdminConfirmationNeeded, AdminConfirmationRefused, AdminConfirmationRefusedReason,
+    AdminConfirmationRequestCode,
+};
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::clipboard::{ClipboardSearch, ClipboardSendTargetsRead};
 use heem_protocol::device_control::DeviceCommandOutcome;
@@ -62,6 +67,7 @@ use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use tokio::sync::OwnedMutexGuard;
 use tokio::sync::mpsc::UnboundedSender;
 
+use super::admin_confirmation::{self, Confirmation};
 use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink};
 use crate::a2ui::PressedCard;
 use crate::bootstrap::AppState;
@@ -119,6 +125,8 @@ pub struct Session {
     greeted: bool,
     capabilities: Capabilities,
     principal: Option<Principal>,
+    /// An admin confirmed at this device; it may remove itself for a while.
+    admin_confirmation: Option<Confirmation>,
     confirmed_email: Option<String>,
     invite: Option<String>,
     wrong_invites: u32,
@@ -299,6 +307,7 @@ impl Session {
             greeted: false,
             capabilities: Capabilities::default(),
             principal: None,
+            admin_confirmation: None,
             confirmed_email: None,
             invite: None,
             wrong_invites: 0,
@@ -426,6 +435,7 @@ impl Session {
         }
         self.cancel_waiting();
         if self.pending_grant.take().is_some() {
+            self.admin_confirmation = None;
             self.principal = None;
             self.sync = None;
         }
@@ -745,6 +755,16 @@ impl Session {
             // registered. A registered device never gets here: its messages
             // were answered above.
             ModelsList::TYPE | ModelsDownload::TYPE => self.on_setup_models(&envelope).await?,
+            AdminConfirmationRequestCode::TYPE => {
+                if let Some(Ok(_)) = envelope.decode::<AdminConfirmationRequestCode>() {
+                    self.on_confirmation_request_code(re).await?;
+                }
+            }
+            AdminConfirmationCheckCode::TYPE => {
+                if let Some(Ok(check)) = envelope.decode::<AdminConfirmationCheckCode>() {
+                    self.on_confirmation_check_code(re, check).await?;
+                }
+            }
             SignInEmail::TYPE => {
                 if let Some(Ok(email)) = envelope.decode::<SignInEmail>() {
                     self.on_sign_in_email(re, email).await?;
@@ -1653,6 +1673,7 @@ impl Session {
         }
         self.state.notifications.device_connected(&device);
         self.state.timers.device_connected(&device);
+        self.admin_confirmation = None;
         self.principal = Some(Principal { device, person });
     }
 
@@ -1671,6 +1692,7 @@ impl Session {
         {
             return Ok(true);
         }
+        self.admin_confirmation = None;
         self.principal = None;
         self.sync = None;
         self.closing = true;
@@ -1914,6 +1936,81 @@ impl Session {
             },
         )?;
         self.reply(re, &SetupSaved {});
+        Ok(())
+    }
+
+    // An admin confirms at a household device
+
+    /// This connection's device when it is a household device without a person.
+    fn household_device(&self) -> Result<Option<DeviceId>, PortError> {
+        let Some(principal) = self
+            .principal
+            .as_ref()
+            .filter(|principal| principal.person.is_none())
+        else {
+            return Ok(None);
+        };
+        Ok(self
+            .state
+            .identity
+            .device_by_id(&principal.device)?
+            .filter(|device| device.kind == DeviceKind::Household && device.person.is_none())
+            .map(|device| device.id))
+    }
+
+    /// [`Self::household_device`], answering `permission.denied` to anyone else.
+    fn confirming_device(&mut self, re: MessageId) -> Result<Option<DeviceId>, PortError> {
+        let device = self.household_device()?;
+        if device.is_none() {
+            self.deny(re, "only a household device may ask an admin to confirm");
+        }
+        Ok(device)
+    }
+
+    async fn on_confirmation_request_code(&mut self, re: MessageId) -> Result<(), PortError> {
+        let Some(device) = self.confirming_device(re)? else {
+            return Ok(());
+        };
+        let Some(_held) = self.lock_writes().await? else {
+            return Ok(());
+        };
+        if self.state.confirmation_codes.is_blocked(&device) {
+            self.reply(
+                re,
+                &AdminConfirmationRefused {
+                    reason: AdminConfirmationRefusedReason::TooManyTries,
+                },
+            );
+            return Ok(());
+        }
+        admin_confirmation::request_code(&self.state, &device)?;
+        self.reply(re, &AdminConfirmationCodeRequested {});
+        Ok(())
+    }
+
+    async fn on_confirmation_check_code(
+        &mut self,
+        re: MessageId,
+        check: AdminConfirmationCheckCode,
+    ) -> Result<(), PortError> {
+        let Some(device) = self.confirming_device(re)? else {
+            return Ok(());
+        };
+        let Some(_held) = self.lock_writes().await? else {
+            return Ok(());
+        };
+        match admin_confirmation::check_code(&self.state, &device, &check.code)? {
+            Ok(()) => {
+                self.admin_confirmation = Some(Confirmation::new(device, &*self.state.clock));
+                self.reply(
+                    re,
+                    &AdminConfirmationAccepted {
+                        valid_for_seconds: admin_confirmation::VALID_FOR_SECONDS,
+                    },
+                );
+            }
+            Err(reason) => self.reply(re, &AdminConfirmationRefused { reason }),
+        }
         Ok(())
     }
 
@@ -2439,12 +2536,37 @@ impl Session {
                 Some(person) => Owner::Person(person),
                 None => Owner::Household,
             };
-            if let Decision::Deny { reason } = self.decide("devices", Risk::Change, owner).await? {
-                self.deny(re, &reason);
+            // A household device may remove itself, and only itself, while an
+            // admin's confirmation holds. Checked here, under the write lock.
+            let own = self.household_device()?.filter(|own| *own == revoke.device);
+            let confirmed_self = own.as_ref().is_some_and(|own| {
+                self.admin_confirmation
+                    .as_ref()
+                    .is_some_and(|confirmation| confirmation.holds(own, &*self.state.clock))
+            });
+            if !confirmed_self
+                && let Decision::Deny { reason } =
+                    self.decide("devices", Risk::Change, owner).await?
+            {
+                // A tablet can ask an admin to confirm, so it is told that. A
+                // household desktop has no way to, and is denied like anyone.
+                // A device with no known form is asked too: a denial would clear it without a code.
+                let may_confirm = match &own {
+                    Some(own) => {
+                        self.state.identity.device_form(own)?.as_deref() != Some("desktop")
+                    }
+                    None => false,
+                };
+                if may_confirm {
+                    self.reply(re, &AdminConfirmationNeeded {});
+                } else {
+                    self.deny(re, &reason);
+                }
                 return Ok(());
             }
             if device.is_some() {
                 self.state.identity.revoke_device(&revoke.device)?;
+                self.state.confirmation_codes.forget(&revoke.device);
                 self.state.notifications.device_revoked(&revoke.device);
                 // A device that was approved while away may still have its request.
                 self.state.waiting_devices.remove(&revoke.device)?;

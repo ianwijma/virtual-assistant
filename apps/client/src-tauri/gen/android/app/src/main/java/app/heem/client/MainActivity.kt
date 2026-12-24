@@ -1,10 +1,14 @@
 package app.heem.client
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
 import android.provider.Settings
 import android.view.View
 import android.webkit.WebView
@@ -18,9 +22,11 @@ import app.heem.client.light.RoomLight
 import app.heem.client.voice.VoiceService
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import java.io.File
 
 // The app draws behind the status bar and the navigation bar (edge to edge).
 // Two things keep it usable:
@@ -39,6 +45,9 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    // Before the page, which may only be the first-run screen. A tablet that
+    // was locked when it restarted is held again.
+    if (File(noBackupFilesDir, HOLD_AFTER_RESTART).delete()) Kiosk.holdAsOwner(this)
 
     val content = findViewById<View>(android.R.id.content)
     ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
@@ -100,13 +109,71 @@ class MainActivity : TauriActivity() {
     )
   }
 
+  // Leaves kiosk mode. Rust calls it by name (kiosk_exit.rs), so keep the
+  // name. Only Rust may ask: the page has no way to.
+  fun leaveKiosk() {
+    runOnUiThread { Kiosk.release(this) }
+  }
+
+  // Ends the process and starts the app again, which then wipes what a reset
+  // or sign out asks for. Rust calls it by name (reset/mod.rs), so keep the
+  // name. Only Rust may ask: the page has no way to.
+  fun restartApp() {
+    runOnUiThread {
+      if (restartAsked) return@runOnUiThread
+      restartAsked = true
+      stopService(Intent(this, VoiceService::class.java))
+      val manager = getSystemService(ActivityManager::class.java)
+      val locked = manager.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_LOCKED
+      Kiosk.unpin(this)
+      if (locked) File(noBackupFilesDir, HOLD_AFTER_RESTART).createNewFile()
+      if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+        startRestartActivity()
+      } else {
+        // Android may silently block a start from the background, so wait a
+        // moment for a resume. Without one, only end the process and leave the
+        // task: many tasks share the store and the connection, so nothing else
+        // really closes them. The next open is a fresh process, which wipes.
+        restartWaitsForResume = true
+        endProcessLater()
+      }
+    }
+  }
+
+  // Whatever becomes of the restart, this process and its store do not stay.
+  private fun endProcessLater() {
+    mainHandler.removeCallbacks(endProcess)
+    mainHandler.postDelayed(endProcess, END_PROCESS_AFTER_MILLIS)
+  }
+
+  // RestartActivity ends this process; when Android does not start it, the
+  // process ends by itself. This activity finishes too: one that is still on
+  // the screen behind it would be started again by Android as soon as its
+  // process is gone, next to the start that RestartActivity makes.
+  private fun startRestartActivity() {
+    endProcessLater()
+    startActivity(
+      Intent(this, RestartActivity::class.java)
+        .putExtra(RestartActivity.EXTRA_MAIN_PID, Process.myPid())
+    )
+    finish()
+  }
+
   private companion object {
     const val VOICE_PERMISSIONS = 1
+    const val HOLD_AFTER_RESTART = "hold_kiosk_after_restart"
+    const val END_PROCESS_AFTER_MILLIS = 3_000L
+
+    // For the whole process, also across activities. Main thread only.
+    val mainHandler = Handler(Looper.getMainLooper())
+    val endProcess = Runnable { Process.killProcess(Process.myPid()) }
+    var restartAsked = false
+    var restartWaitsForResume = false
   }
 
   override fun onWebViewCreate(webView: WebView) {
     this.webView = webView
-    webView.addJavascriptInterface(KioskChannel(this) { this.webView }, "HeemKiosk")
+    webView.addJavascriptInterface(KioskChannel(this), "HeemKiosk")
     webView.addJavascriptInterface(HeemLight(RoomLight(this)), "HeemLight")
     webView.addJavascriptInterface(ComfortChannel(this), "HeemComfort")
     applyInsets()
@@ -115,6 +182,12 @@ class MainActivity : TauriActivity() {
   // A hold that could not start earlier is tried again when the app is back.
   override fun onResume() {
     super.onResume()
+    // A restart that waited for this.
+    if (restartWaitsForResume) {
+      restartWaitsForResume = false
+      startRestartActivity()
+      return
+    }
     Kiosk.retryHold(this)
   }
 

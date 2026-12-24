@@ -1,6 +1,6 @@
 import { Monitor } from "@heem/assets/icons";
 import type { NotificationDelivered } from "@heem/bridge";
-import { usePlayback, watchQuietState } from "@heem/screens";
+import { createResetRunner, usePlayback, watchQuietState } from "@heem/screens";
 import { type AllAreasLink, PlayingRow, useMusicPlayer } from "@heem/ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -34,12 +34,14 @@ import {
   bridgeSettingsStore,
   fakeListeningApi,
   fakeMicrophoneApi,
+  fakeResetApi,
   previewFromUrl,
   type SettingsLeaveGate,
   type SettingsStore,
   SettingsView,
   tauriListeningApi,
   tauriMicrophoneApi,
+  tauriResetApi,
 } from "./settings";
 import { deviceForm } from "./setup/device-form";
 import { SetupScreen } from "./setup/SetupScreen";
@@ -90,6 +92,15 @@ const listeningApi =
     : tauriListeningApi();
 const microphoneApi =
   import.meta.env.DEV && inMock ? fakeMicrophoneApi() : tauriMicrophoneApi();
+const resetApi =
+  import.meta.env.DEV && inMock ? fakeResetApi() : tauriResetApi();
+// One for the whole run, so leaving the settings loses nothing of a reset or a
+// sign out.
+const resetRunner = createResetRunner({
+  bridge: notificationHub.bridge,
+  begin: resetApi.begin,
+  restart: resetApi.restart,
+});
 // The recorder of the page "Your voice" in the settings.
 const enrolmentRecorder = tauriEnrolmentRecorder();
 // `?settings=voice/listening` opens the Voice group.
@@ -284,6 +295,17 @@ export function App(props: { walk?: boolean }) {
   const { personId, signedIn, identityKnown, unauthenticated } = useSession(
     notificationHub.bridge,
   );
+  // This device's own id, for "Dangerous actions" in the settings.
+  const [ownDeviceId, setOwnDeviceId] = useState<string>();
+  useEffect(() => {
+    void deviceOwner.then((owner) => setOwnDeviceId(owner.device));
+  }, []);
+  // What "Reset this app" and "Sign out" need, in every kind of settings.
+  const dangerous = {
+    runner: resetRunner,
+    deviceId: ownDeviceId,
+    signedIn,
+  };
   // The kiosk is asked for only once the stored identity says no person.
   const form = deviceForm();
   const awaitingIdentity =
@@ -377,6 +399,7 @@ export function App(props: { walk?: boolean }) {
               bridge={notificationHub.bridge}
               playback={playback}
               onCard={onCard}
+              reset={dangerous}
             />
           ) : (
             <DesktopScreens
@@ -445,6 +468,12 @@ export function App(props: { walk?: boolean }) {
               app: phone ? "phone" : "desktop",
               connected: signedIn,
               onOpenSystemSettings: phone ? openAppSettings : undefined,
+            }}
+            dangerous={{
+              ...dangerous,
+              // A household device has no person to sign out.
+              actions:
+                personId === undefined ? ["reset"] : ["reset", "sign_out"],
             }}
             hideDesktopOnly={phone}
             showOpeningScreen={phone}
