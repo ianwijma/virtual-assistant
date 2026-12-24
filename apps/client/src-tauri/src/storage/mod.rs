@@ -13,6 +13,7 @@ pub mod launcher_action_uses;
 pub mod lists;
 mod person_photos;
 pub mod room_light_readings;
+mod saved_copy_freshness;
 pub mod setting_values;
 pub mod signed_in_device;
 pub mod timers;
@@ -245,15 +246,16 @@ fn insert_outbox_change(connection: &Connection, change: &Change) -> Result<(), 
     connection
         .execute(
             "INSERT INTO outbox_changes \
-             (change_id, log_id, record_key, based_on_version, event_kind, event_fields_json) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+             (change_id, log_id, record_key, based_on_version, event_kind, event_fields_json, \
+             made_at_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 change.change.0,
                 log_id_text(&change.log),
                 change.record_key,
                 based_on,
                 change.kind,
-                fields
+                fields,
+                crate::timers::now().0
             ],
         )
         .map_err(port_error)?;
@@ -562,6 +564,7 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "unconfirmed_receipts",
         "log_read_positions",
         "outbox_changes",
+        "saved_copy_freshness",
         "timer_repeat_days",
         "timer_snoozes",
         "timer_device_rings",

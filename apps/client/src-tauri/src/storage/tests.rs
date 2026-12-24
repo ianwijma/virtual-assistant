@@ -641,6 +641,22 @@ fn a_fold_that_read_before_a_sign_out_writes_no_list_after_it() {
 }
 
 #[test]
+fn an_outbox_change_keeps_when_it_was_made() {
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let before = crate::timers::now().0;
+    block_on(store.add(change("c1"))).unwrap();
+    let made_at: i64 = store
+        .lock()
+        .unwrap()
+        .query_row("SELECT made_at_ms FROM outbox_changes", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert!((before..=crate::timers::now().0).contains(&made_at));
+}
+
+#[test]
 fn outbox_keeps_order_and_removes_by_id() {
     block_on(async {
         let (_dir, path) = store_file();
