@@ -578,12 +578,62 @@ function checkCleared(old: string): string {
 
 // ---- Steps in the app
 
-/** From the first-run screen to the main screens, as a new device. */
-async function setUp(
-  kind: "personal" | "household",
-  name: string,
-  email = EMAIL,
-) {
+/** Send one message to the core, with the command the page itself sends with. */
+const sendToCore = (type: string, id: number, body: unknown) =>
+  run(
+    `return window.__TAURI_INTERNALS__.invoke("bridge_send",
+       { message: arguments[0] });`,
+    JSON.stringify({ type, id, body }),
+  );
+
+/**
+ * Register a desktop as a household device from the first-run screen. The
+ * set-up does not offer this on every build, so the driver sends what the
+ * set-up sends, and the app's own core connects, registers and keeps the grant.
+ * The admin approves, and the app is started again on the same data.
+ */
+async function registerHousehold(name: string) {
+  await element(clickable("Get started"));
+  // Ids far above the page's own, so no answer matches a request of the page.
+  await sendToCore("session.connect", 4_000_000_001, {
+    address: `localhost:${HTTPS_PORT}`,
+  });
+  const capabilities = await run<unknown>(
+    'return window.__TAURI_INTERNALS__.invoke("device_capabilities");',
+  );
+  await sendToCore("signin.register", 4_000_000_002, {
+    kind: "household",
+    form: "desktop",
+    name,
+    capabilities,
+  });
+  await approve(name);
+  await waitFor(
+    "the kept sign-in",
+    () => deviceQuery("select * from kept_sign_in").length === 1,
+  );
+  const rows = serverRows(
+    `select device_kind, device_form, revoked_at from devices
+       join device_forms using (device_id) where device_name = ?`,
+    name,
+  );
+  check(
+    rows.length === 1 &&
+      rows[0].device_kind === "household" &&
+      rows[0].device_form === "desktop" &&
+      rows[0].revoked_at === null,
+    `not a household desktop: ${JSON.stringify(rows)}`,
+  );
+  // As the set-up does once it opens the main screens: the core keeps the page
+  // with the sign-in, and a start opens on it.
+  await sendToCore("session.page_location", 4_000_000_003, {
+    location: "main",
+  });
+  await openApp();
+}
+
+/** Sign a person's own device in through the set-up's panes. */
+async function signInPersonal(name: string, email: string) {
   await click("Get started");
   // The link shows while servers are searched; with no search, the field does.
   await waitFor("the server pane", async () => {
@@ -593,11 +643,13 @@ async function setUp(
   });
   await typeInto("Server address", `localhost:${HTTPS_PORT}`);
   await click("Continue");
-  await waitText("Whose device is this?");
-  // A choice card is a label around a hidden radio button.
-  if (kind === "household")
-    await press(await element("//label[.//span[.='Household']]"));
-  await click("Continue");
+  // Not every build asks a desktop whose device it is.
+  const pane = await waitFor("the pane after the server", async () => {
+    if ((await bodyText()).includes("Whose device is this?")) return "kind";
+    return (await first(fieldXpath("Email"))) ? "email" : null;
+  });
+  // Personal is the pane's default choice.
+  if (pane === "kind") await click("Continue");
   const mails = () =>
     readdirSync(MAIL_DIR).filter((file) => file.startsWith("mail-")).length;
   const before = mails();
@@ -631,10 +683,16 @@ async function setUp(
   if (next) await press(next).catch(() => {});
   await typeInto("Device name", name);
   await click("Continue");
-  if (kind === "household") {
-    await waitText("Waiting for approval");
-    await approve(name);
-  }
+}
+
+/** From the first-run screen to the main screens, as a new device. */
+async function setUp(
+  kind: "personal" | "household",
+  name: string,
+  email = EMAIL,
+) {
+  if (kind === "household") await registerHousehold(name);
+  else await signInPersonal(name, email);
   await waitFor(
     "the main screens",
     async () => {

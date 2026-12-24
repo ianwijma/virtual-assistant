@@ -69,6 +69,7 @@
       "dependencies": {
         "@heem/assets": "workspace:*",
         "@heem/bridge": "workspace:*",
+        "@heem/screens": "workspace:*",
         "@heem/tokens": "workspace:*",
         "@heem/ui": "workspace:*",
         "react": "catalog:",

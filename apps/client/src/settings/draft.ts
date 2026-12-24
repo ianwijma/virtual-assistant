@@ -1,4 +1,5 @@
 // The unsaved changes of a settings page, as plain functions.
+import { isSameAccent } from "@heem/screens";
 import type {
   SavedSetting,
   SaveOutcome,
@@ -13,6 +14,15 @@ export function discardDraft(): SettingsDraft {
   return {};
 }
 
+// Own colours are compared by content, every other value as it is.
+function isSameValue(a: SettingValue | undefined, b: SettingValue) {
+  if (typeof a !== "object" || typeof b !== "object") return a === b;
+  return isSameAccent(
+    { name: "own", colours: a.colours },
+    { name: "own", colours: b.colours },
+  );
+}
+
 /** A setting set back to its saved value leaves the draft. */
 export function changeSetting(
   draft: SettingsDraft,
@@ -23,7 +33,7 @@ export function changeSetting(
   const savedValue = saved.find(
     (setting) => setting.setting_key === settingKey,
   )?.value;
-  if (savedValue === value) {
+  if (isSameValue(savedValue, value)) {
     const { [settingKey]: _removed, ...rest } = draft;
     return rest;
   }
@@ -129,7 +139,7 @@ export function draftAfterSave(
   );
   const kept: Record<string, SettingValue> = {};
   for (const [settingKey, value] of Object.entries(current)) {
-    if (!sentValues.has(settingKey) || sentValues.get(settingKey) !== value)
+    if (!isSameValue(sentValues.get(settingKey), value))
       kept[settingKey] = value;
   }
   return kept;

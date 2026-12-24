@@ -191,6 +191,34 @@ mod migration_tests {
     }
 
     #[test]
+    fn own_accent_migration_keeps_the_household_and_device_accents() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.pragma_update(None, "foreign_keys", "ON").unwrap();
+        MIGRATIONS.to_version(&mut c, 60).unwrap();
+        c.execute_batch(
+            "INSERT INTO devices (device_id, device_kind, device_name,
+                     capabilities_json, credential_hash, registered_at)
+                 VALUES ('d1', 'household', 'x', '{}', 'd1', 1);
+             INSERT INTO household_settings (household_id, accent_name) VALUES (1, 'ember');
+             INSERT INTO device_settings (device_id, accent_name) VALUES ('d1', 'moss');",
+        )
+        .unwrap();
+        MIGRATIONS.to_latest(&mut c).unwrap();
+        for (table, kept) in [("household_settings", "ember"), ("device_settings", "moss")] {
+            let name: String = c
+                .query_row(&format!("SELECT accent_name FROM {table}"), [], |r| {
+                    r.get(0)
+                })
+                .unwrap();
+            assert_eq!(name, kept);
+            let set =
+                |name: &str| c.execute(&format!("UPDATE {table} SET accent_name = ?1"), [name]);
+            set("own").unwrap();
+            assert!(set("teal").is_err());
+        }
+    }
+
+    #[test]
     fn migrations_validate() {
         MIGRATIONS.validate().unwrap();
     }

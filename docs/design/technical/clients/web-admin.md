@@ -219,11 +219,17 @@ are a plain list under the search field.
   accent in that device's own settings,** in stage 5 (decision 1622).
   One package, "Accents of the household and a device", builds both
   (decision 1625):
-  the household's Accent page in the admin panel, and an Accent page in
-  the settings of the desktop app and the phone app. It also builds the
+  the household's page in the admin panel, called "Appearance", and a page
+  "Accent" in the settings of the desktop app and the phone app (decision
+  2103). It also builds the
   Accent page in the household tablet's own settings, for the tablet's
   own accent, which an admin chooses (decision 1626). The household's
   accent is chosen only in the admin panel.
+- **On the household tablet an admin saves the accent with an emailed
+  code.** The tablet sends the change together with the code of decision
+  1825, and the server checks the code before it saves (decision 2100).
+  This needs no new table. The tablet's page is built once the server can
+  check the code (GitHub issue #531).
 
 ### Pages
 
