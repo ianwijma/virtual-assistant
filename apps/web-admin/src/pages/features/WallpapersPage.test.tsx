@@ -269,6 +269,46 @@ it("saving to leave waits for a gallery's removal that is on its way", async () 
   expect(stored?.galleries.map((one) => one.name)).toEqual(["Calm colours"]);
 });
 
+it("saving to leave stops, with the reason, when the removal it waits for fails", async () => {
+  const fake = createFakeFeaturesInterface();
+  let fail: (error: Error) => void = () => {};
+  const removing = new Promise<never>((_resolve, reject) => {
+    fail = reject;
+  });
+  const saveWallpapers = vi.fn(fake.saveWallpapers);
+  let leaving: DraftActions | undefined;
+  render(
+    <HeemIconProvider>
+      <WallpapersPage
+        features={{
+          ...fake,
+          saveWallpapers,
+          removeWallpaperGallery: () => removing,
+        }}
+        onUnsavedChanges={(_count, actions) => {
+          leaving = actions;
+        }}
+      />
+    </HeemIconProvider>,
+  );
+  const user = userEvent.setup();
+  const press = async (name: RegExp) =>
+    user.click(await screen.findByRole("button", { name }));
+  await press(/^Remove gallery/);
+  await user.type(screen.getByLabelText(/to confirm/), "Remove");
+  await press(/^Remove gallery/);
+  await press(/^Calm colours/);
+  await user.click(
+    screen.getByRole("switch", { name: "Members may add pictures" }),
+  );
+
+  const left = leaving?.saveToLeave();
+  fail(new Error("The gallery was not removed."));
+  await act(async () => expect(await left).toBe(false));
+  expect(saveWallpapers).not.toHaveBeenCalled();
+  expect(screen.getByText("The gallery was not removed.")).toBeTruthy();
+});
+
 it("no picture is removed while a save runs", async () => {
   const fake = createFakeFeaturesInterface();
   let finish: () => void = () => {};
