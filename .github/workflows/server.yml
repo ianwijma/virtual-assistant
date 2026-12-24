@@ -169,8 +169,8 @@ jobs:
           if-no-files-found: error
 
   # Builds the container image of each tarball on its own architecture and
-  # checks it (packaging/server/image-smoke.sh). It pushes nothing: release.yml
-  # builds the image of both architectures itself.
+  # checks it (packaging/server/image-smoke.sh). It pushes nothing: in a release
+  # the tested image is kept as an artifact, which release.yml pushes.
   #
   # No job here has an `if`: a skipped job also skips the jobs that need it, and
   # release.yml has jobs after this workflow.
@@ -203,10 +203,32 @@ jobs:
           path: dist
 
       - name: Build the image
+        env:
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ inputs.version || '0.0.0' }}
         run: |
           packaging/server/image.sh "$RUNNER_TEMP/context" dist/*.tar.gz
           docker buildx build -f packaging/server/Containerfile --load \
-            -t heem-server:test "$RUNNER_TEMP/context"
+            --build-arg "VERSION=${VERSION}" \
+            --build-arg "REVISION=$(git rev-parse HEAD)" \
+            --build-arg "SOURCE=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            -t "heem-server:${ARCH}" "$RUNNER_TEMP/context"
 
       - name: Test the image
-        run: packaging/server/image-smoke.sh heem-server:test
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: packaging/server/image-smoke.sh "heem-server:${ARCH}"
+
+      # The tested image itself: release.yml pushes this file.
+      - name: Save the image
+        if: ${{ inputs.tag != '' }}
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: docker save -o "heem-server-image-${ARCH}.tar" "heem-server:${ARCH}"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ inputs.tag != '' }}
+        with:
+          name: image-${{ matrix.arch }}
+          path: heem-server-image-${{ matrix.arch }}.tar
+          if-no-files-found: error

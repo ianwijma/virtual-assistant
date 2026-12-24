@@ -22,8 +22,8 @@ run-name: Release ${{ inputs.version_bump }} ${{ inputs.release_type }}${{ input
 #    `server` builds the tag, 2 architectures, and packs THIRD-PARTY.txt next
 #    to the binary. `storybook` builds the Storybook. `android` builds the
 #    signed APK, with the licences.json of `licences` in its Licences screen.
-#    `image` builds the server's container image from the tarballs, and
-#    `image-push` pushes it to ghcr.io under the version.
+#    server.yml also builds and tests the server's container image of each
+#    architecture, and `image-push` pushes those to ghcr.io under the version.
 # 5. `publish` creates the GitHub release with the files.
 # 6. `image-latest` moves the image's `latest` tag (stable releases only), and
 #    `pages` puts the Storybook on GitHub Pages, both after `publish`.
@@ -428,76 +428,38 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  # The server's container image for both architectures, from both tarballs.
-  # server.yml has tested it on each. It needs every package job, so no image is
-  # pushed for a release that cannot be made.
-  image:
-    name: Container image
-    needs: [plan, server, storybook, android]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # In a dry run the tag was never pushed: build this commit instead.
-          ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
-          persist-credentials: false
-
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: server-*
-          path: dist
-          merge-multiple: true
-
-      # Only for the package install of the ARM64 image: nothing is compiled.
-      - uses: docker/setup-qemu-action@v4
-        with:
-          platforms: arm64
-
-      # The default builder cannot build for two architectures.
-      - name: Builder
-        run: docker buildx create --use --driver docker-container
-
-      - name: Build
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: |
-          packaging/server/image.sh "$RUNNER_TEMP/context" dist/*.tar.gz
-          docker buildx build -f packaging/server/Containerfile \
-            --platform linux/amd64,linux/arm64 --provenance=false \
-            --build-arg "VERSION=${VERSION}" \
-            --build-arg "REVISION=$(git rev-parse HEAD)" \
-            --build-arg "SOURCE=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
-            --output "type=oci,dest=heem-server-image.tar" "$RUNNER_TEMP/context"
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: image
-          path: heem-server-image.tar
-          if-no-files-found: error
-
-  # The version's tag, before `publish`: a failed push leaves no release without
-  # its image. `latest` moves after `publish`, in `image-latest`.
+  # The container images that server.yml built and tested, under the version's
+  # tag. It needs every package job, so no image is pushed for a release that
+  # cannot be made. Before `publish`: a failed push leaves no release without its
+  # image. `latest` moves after `publish`, in `image-latest`.
   image-push:
     name: Push the container image
-    needs: [plan, image]
+    needs: [plan, server, storybook, android]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
+      contents: read
       packages: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ format('refs/tags/{0}', needs.plan.outputs.tag) }}
+          persist-credentials: false
+
       - uses: actions/download-artifact@v8
         with:
-          name: image
+          pattern: image-*
+          path: images
+          merge-multiple: true
 
       - name: Push to ghcr.io
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
-          skopeo copy --all oci-archive:heem-server-image.tar "docker://${IMAGE}:${VERSION}"
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          packaging/server/image-push.sh "$IMAGE" "$VERSION" images/*.tar
 
   publish:
     name: Publish ${{ needs.plan.outputs.prerelease == 'true' && 'pre-release' || 'release' }}

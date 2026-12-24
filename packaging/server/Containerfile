@@ -32,8 +32,13 @@ COPY ${TARGETARCH}/ /opt/heem/
 RUN setcap cap_net_bind_service=+ep /opt/heem/heem-server
 
 FROM docker.io/library/debian:12-slim
+#
+# tini has the capability too: with `--security-opt no-new-privileges` the server
+# only keeps what the process that starts it already holds.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates libstdc++6 tini \
+    && apt-get install -y --no-install-recommends ca-certificates libcap2-bin libstdc++6 tini \
+    && setcap cap_net_bind_service=+ep /usr/bin/tini \
+    && apt-get purge -y --auto-remove libcap2-bin \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 heem \
     && useradd --uid 10001 --gid heem --home-dir /var/lib/heem --no-create-home \
