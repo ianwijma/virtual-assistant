@@ -9,6 +9,7 @@ import {
   Timer,
 } from "@heem/assets/icons";
 import { type KeyboardEvent, useState } from "react";
+import { WaitingToSendMark } from "../composed/conversation/quiet-states/QuietStates";
 import { Card, LargeCard } from "../composed/frames/card/Card";
 import { Avatar } from "../core/avatar/Avatar";
 import { Button } from "../core/button/Button";
@@ -73,6 +74,8 @@ export type TimerCardViewProps = RingingButtonsProps &
     open?: boolean;
     /** Inside a surface that has its own ground, such as a composed card. */
     plain?: boolean;
+    /** The row's change waits to be sent: the second line is the mark. */
+    waiting?: boolean;
   };
 
 function secondLine(
@@ -98,6 +101,7 @@ export function TimerCardView({
   state,
   open,
   plain,
+  waiting,
   onStop,
   onSnooze,
   onOpen,
@@ -151,6 +155,7 @@ export function TimerCardView({
   return (
     <Card
       plain={plain}
+      waiting={waiting}
       leading={<Icon icon={Timer} />}
       title={label || "Timer"}
       description={secondLine(state, place, endsAtText)}
@@ -189,6 +194,8 @@ export type AlarmCardViewProps = RingingButtonsProps & {
   /** The toggle was touched: switch the alarm on or off. */
   onToggle?: () => void;
   plain?: boolean;
+  /** The row's change waits to be sent: the second line is the mark. */
+  waiting?: boolean;
 };
 
 /** An alarm in its row form. */
@@ -204,6 +211,7 @@ export function AlarmCardView({
   onOpen,
   onToggle,
   plain,
+  waiting,
 }: AlarmCardViewProps) {
   const line = ringing
     ? secondLine("ringing", place)
@@ -211,6 +219,7 @@ export function AlarmCardView({
   return (
     <Card
       plain={plain}
+      waiting={waiting}
       leading={<Icon icon={Alarm} />}
       title={label || "Alarm"}
       description={line}
@@ -245,6 +254,8 @@ export type ReminderCardViewProps = RingingButtonsProps & {
   /** A touch on the row: opens the reminder as a sheet. */
   onOpen?: () => void;
   plain?: boolean;
+  /** The row's change waits to be sent: the second line is the mark. */
+  waiting?: boolean;
 };
 
 export function ReminderCardView({
@@ -256,11 +267,13 @@ export function ReminderCardView({
   onSnooze,
   onOpen,
   plain,
+  waiting,
 }: ReminderCardViewProps) {
   const ringing = state === "ringing";
   return (
     <Card
       plain={plain}
+      waiting={waiting}
       leading={<Icon icon={Bell} />}
       title={label || "Reminder"}
       description={ringing ? "Ringing" : state === "done" ? "Done" : whenText}
@@ -295,6 +308,8 @@ export type ChecklistItem = {
   done?: boolean;
   /** Who added the line, when known. */
   added_by?: ChecklistItemPerson;
+  /** The line's change waits to be sent: the mark is its second line. */
+  waiting?: boolean;
 };
 
 export type ChecklistViewProps = {
@@ -357,42 +372,47 @@ function ChecklistLine({
           ? { onChange: () => onToggle(id) }
           : { readOnly: true, onChange: () => {} })}
       />
-      {editing ? (
-        <Field
-          size="small"
-          className="min-w-[0] flex-1"
-          aria-label="Item text"
-          autoFocus
-          value={draft}
-          onValueChange={setDraft}
-          onBlur={() => finish(true)}
-          onKeyDown={(event: KeyboardEvent) => {
-            if (event.key === "Enter") finish(true);
-            if (event.key === "Escape") {
-              // The key is the field's: a sheet around it stays open.
-              event.stopPropagation();
-              finish(false);
-            }
-          }}
-        />
-      ) : (
-        <button
-          type="button"
-          disabled={!id || !onEditItem}
-          className={cx(
-            "type-body min-h-control min-w-[0] flex-1 cursor-pointer overflow-hidden text-left text-ellipsis whitespace-nowrap",
-            "disabled:cursor-default",
-            done ? "text-text-3 line-through" : "text-text",
-          )}
-          onClick={() => {
-            if (hold.wasHeld()) return;
-            setDraft(item.text);
-            setEditing(true);
-          }}
-        >
-          {item.text}
-        </button>
-      )}
+      <div className="flex min-w-[0] flex-1 flex-col">
+        {editing ? (
+          <Field
+            size="small"
+            className="w-full min-w-[0]"
+            aria-label="Item text"
+            autoFocus
+            value={draft}
+            onValueChange={setDraft}
+            onBlur={() => finish(true)}
+            onKeyDown={(event: KeyboardEvent) => {
+              if (event.key === "Enter") finish(true);
+              if (event.key === "Escape") {
+                // The key is the field's: a sheet around it stays open.
+                event.stopPropagation();
+                finish(false);
+              }
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            disabled={!id || !onEditItem}
+            className={cx(
+              "type-body min-h-control w-full min-w-[0] cursor-pointer overflow-hidden text-left text-ellipsis whitespace-nowrap",
+              "disabled:cursor-default",
+              done ? "text-text-3 line-through" : "text-text",
+            )}
+            onClick={() => {
+              if (hold.wasHeld()) return;
+              setDraft(item.text);
+              setEditing(true);
+            }}
+          >
+            {item.text}
+          </button>
+        )}
+        {item.waiting ? (
+          <WaitingToSendMark className="type-label pb-1 text-text-2" />
+        ) : null}
+      </div>
       {item.added_by ? (
         <Avatar
           size={24}
@@ -497,6 +517,11 @@ export function ChecklistView({
             onHoldItem={onHoldItem}
           />
         ))}
+        {ordered.length === 0 ? (
+          <p className="m-[0] type-body p-3 text-text-2">
+            Nothing on this list yet.
+          </p>
+        ) : null}
         {onAddItem ? <AddItemLine onAddItem={onAddItem} /> : null}
       </>
     );

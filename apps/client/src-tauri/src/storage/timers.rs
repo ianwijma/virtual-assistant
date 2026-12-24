@@ -320,6 +320,8 @@ impl DeviceStore {
         replace_ring_in(&transaction, timer_after)?;
         insert_outbox_change(&transaction, change)?;
         transaction.commit().map_err(port_error)?;
+        drop(connection);
+        self.outbox_changed();
         Ok(true)
     }
 
@@ -361,6 +363,8 @@ impl DeviceStore {
         save_timer_in(&transaction, timer_after)?;
         insert_outbox_change(&transaction, change)?;
         transaction.commit().map_err(port_error)?;
+        drop(connection);
+        self.outbox_changed();
         Ok(true)
     }
 
@@ -425,6 +429,8 @@ impl DeviceStore {
         save_timer_in(&transaction, timer_after)?;
         insert_outbox_change(&transaction, change)?;
         transaction.commit().map_err(port_error)?;
+        drop(connection);
+        self.outbox_changed();
         Ok(true)
     }
 
@@ -473,6 +479,8 @@ impl DeviceStore {
             .map_err(port_error)?;
         insert_outbox_change(&transaction, change)?;
         transaction.commit().map_err(port_error)?;
+        drop(connection);
+        self.outbox_changed();
         Ok(true)
     }
 

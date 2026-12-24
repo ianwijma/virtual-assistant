@@ -1,6 +1,7 @@
 import { SignOut as SignOutIcon } from "@heem/assets/icons";
 import type { Bridge, Role, SetupNeeded, Welcome } from "@heem/bridge";
-import { Banner, Button } from "@heem/ui";
+import { AdminReach, onWelcome } from "@heem/screens";
+import { Banner, Button, OutOfReachBanner } from "@heem/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Frame } from "./frame/Frame";
 import { createAssistantInterface } from "./setup/assistants";
@@ -80,6 +81,19 @@ export async function chooseStart(
 /** The first-run set-up or the sign-in, then the admin panel on the People page. */
 export function App(props: { bridge: Bridge }) {
   const { bridge } = props;
+  const [panelOpen, setPanelOpen] = useState(false);
+  return (
+    <AdminReach bridge={bridge} panelOpen={panelOpen}>
+      <Screens bridge={bridge} onStarted={setPanelOpen} />
+    </AdminReach>
+  );
+}
+
+function Screens(props: {
+  bridge: Bridge;
+  onStarted: (started: boolean) => void;
+}) {
+  const { bridge, onStarted } = props;
   const [start, setStart] = useState<Start>();
   const [opened, setOpened] = useState<Opened>();
   // The kept place of the start-up, for a sign-in that comes later.
@@ -140,7 +154,8 @@ export function App(props: { bridge: Bridge }) {
     const stopNeeded = bridge.on("setup.needed", (body) => {
       needed = body;
     });
-    const stopWelcome = bridge.on("session.welcome", (body) => {
+    // Shared with `AdminReach`, which listens after this.
+    const stopWelcome = onWelcome(bridge, (body) => {
       if (decided) return;
       decided = true;
       bridge
@@ -150,6 +165,7 @@ export function App(props: { bridge: Bridge }) {
           started = true;
           setLocation(kept);
           setStart(chosen);
+          onStarted(true);
         })
         .catch(() => setOffline(true));
     });
@@ -159,7 +175,7 @@ export function App(props: { bridge: Bridge }) {
       stopNeeded();
       stopWelcome();
     };
-  }, [bridge, assigned]);
+  }, [bridge, assigned, onStarted]);
 
   // The phone's one-time link is not kept in the address where the browser is
   // already signed in (the sign-in screen takes it out itself, after use).
@@ -175,14 +191,7 @@ export function App(props: { bridge: Bridge }) {
   if (opened) return <Frame bridge={bridge} opened={opened} />;
   if (!start) {
     return offline ? (
-      <div className="flex flex-col items-start gap-3 p-6">
-        <Banner kind="error">
-          Cannot reach the server. Reload to try again.
-        </Banner>
-        <Button kind="quiet" onClick={() => window.location.reload()}>
-          Reload
-        </Button>
-      </div>
+      <OutOfReachBanner onTryAgain={() => window.location.reload()} />
     ) : null;
   }
   const { route, householdName, device, person, role, mailAccountSet } = start;

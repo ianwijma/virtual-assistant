@@ -2,6 +2,7 @@ import { ClockCounterClockwise } from "@heem/assets/icons";
 import { Card, Icon, IconBox, PageHead, Timeline, TopBar } from "@heem/ui";
 import { NarrowPage, topBarOffset } from "../layout/NarrowPage";
 import type { WidthClass } from "../layout/width";
+import { useQuiet } from "../quiet/QuietProvider";
 import { buildTimelineRows, type TimelineEntry } from "./entries";
 
 export type TimelineScreenProps = {
@@ -22,6 +23,7 @@ export function TimelineScreen({
   now,
 }: TimelineScreenProps) {
   const plain = widthClass !== "narrow";
+  const { waitingCount } = useQuiet();
   const rows = buildTimelineRows(entries, now, (entry) => (
     <Card
       plain={plain}
@@ -33,7 +35,7 @@ export function TimelineScreen({
   ));
   if (!plain) {
     return (
-      <NarrowPage bar={<TopBar title="Timeline" />}>
+      <NarrowPage bar={<TopBar title="Timeline" waitingCount={waitingCount} />}>
         <Timeline rows={rows} nowOffsetTop={topBarOffset} />
       </NarrowPage>
     );
@@ -47,6 +49,7 @@ export function TimelineScreen({
           </IconBox>
         }
         title="Timeline"
+        waitingCount={waitingCount}
       />
       <div className="w-full max-w-[640px]">
         <Timeline rows={rows} />

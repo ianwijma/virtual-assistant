@@ -26,7 +26,8 @@ pub use server_log_lines::{
     server_log_layer,
 };
 pub use service::{
-    AppReport, FeedbackError, FeedbackService, ReportAttachments, ReportNotifier, ReportReview,
+    AppReport, FeedbackError, FeedbackService, KeepReport, ReportAttachments, ReportNotifier,
+    ReportReview,
 };
 pub use store::{
     AttachmentContent, LogRemoval, ReportStatus, ReportSummary, SentIssue, SqliteFeedbackStore,

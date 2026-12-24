@@ -8,6 +8,7 @@ import {
   type ListColumnGroup,
 } from "@heem/ui";
 import { listsDataModel, type PersonData } from "../../layouts";
+import type { IsWaiting } from "../../layouts/listsData";
 
 const shownPeople = 3;
 
@@ -19,13 +20,15 @@ const shownPeople = 3;
 export function columnGroups(
   lists: readonly HouseholdList[],
   household: readonly PersonData[],
+  isWaiting: IsWaiting,
 ): ListColumnGroup[] {
-  const model = listsDataModel(lists, household);
+  const model = listsDataModel(lists, household, isWaiting);
   const rows = (entries: typeof model.lists.household) =>
     entries.map((row) => ({
       id: row.list_id,
       title: row.title,
       description: row.kind === "note" ? row.text : row.summary,
+      waiting: row.waiting,
       lead: (
         <IconBox>
           <Icon icon={row.kind === "note" ? PencilSimple : ListChecks} />

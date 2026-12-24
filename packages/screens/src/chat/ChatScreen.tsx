@@ -13,6 +13,7 @@ import {
   type ListColumnGroup,
   Row,
   TopBar,
+  WaitingCount,
 } from "@heem/ui";
 import {
   type ReactNode,
@@ -23,6 +24,8 @@ import {
 } from "react";
 import { type AssistantChoice, AssistantNameMenu } from "../assistant";
 import type { WidthClass } from "../layout/width";
+import { useQuiet } from "../quiet/QuietProvider";
+import { QuietTop } from "../quiet/QuietTop";
 import { conversationWhen, groupConversationsByDay } from "./conversationDays";
 
 /** An earlier conversation, for the list. */
@@ -128,6 +131,7 @@ export function ChatScreen({
   onDraftChange,
   notice,
 }: ChatScreenProps) {
+  const { waitingCount } = useQuiet();
   // Narrow only: the list of conversations in place of the thread.
   const [listShown, setListShown] = useState(false);
   // Reply and Ask a question put the cursor in the bar.
@@ -234,6 +238,7 @@ export function ChatScreen({
     if (listShown) {
       return (
         <div className="absolute inset-[0px] flex flex-col pt-[calc(0.75rem+var(--safe-top,0px))] pr-[calc(0.75rem+var(--safe-right,0px))] pb-[calc(var(--s-16)+var(--s-8)+var(--safe-bottom,0px))] pl-[calc(0.75rem+var(--safe-left,0px))]">
+          <QuietTop className="-mx-3" />
           {list("h-full w-full! min-h-[0]")}
         </div>
       );
@@ -248,6 +253,7 @@ export function ChatScreen({
               title={several ? "" : assistantName}
               backLabel="Conversations"
               onBack={() => setListShown(true)}
+              waitingCount={waitingCount}
             />
             {several ? (
               <div className="pointer-events-none absolute inset-y-[0px] start-16 end-16 flex items-center justify-center">
@@ -258,6 +264,7 @@ export function ChatScreen({
             ) : null}
           </div>
         )}
+        <QuietTop className="-mx-3" />
         {thread}
       </div>
     );
@@ -268,8 +275,11 @@ export function ChatScreen({
       {list("h-full")}
       <div className="flex min-h-[0] min-w-[0] flex-1 flex-col gap-2">
         {folded}
-        <div className="type-heading flex flex-none items-center px-2 py-1">
+        <div className="type-heading flex flex-none items-center gap-3 px-2 py-1">
           {nameMenu()}
+          {waitingCount ? (
+            <WaitingCount count={waitingCount} form="wide" />
+          ) : null}
         </div>
         {thread}
       </div>

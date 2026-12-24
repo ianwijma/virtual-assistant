@@ -10,6 +10,7 @@ import {
   StageColumn,
 } from "@heem/ui";
 import { useState } from "react";
+import { QuietTop } from "../quiet/QuietTop";
 import type { CallScreenProps } from "./CallScreen";
 import { useUnfold } from "./useUnfold";
 
@@ -56,11 +57,12 @@ export function StageScreen({
   const [sideBarShown, setSideBarShown] = useState(false);
   const figureRef = useUnfold<HTMLDivElement>();
   return (
-    <Backdrop className="relative h-dvh w-full overflow-hidden">
+    <Backdrop className="relative h-[calc(100dvh-var(--away-bar-h,0px))] w-full overflow-hidden">
       <div
         className="absolute top-[0px] bottom-[0px] left-[0px] flex flex-col pb-4"
         style={{ right: chatShown ? columnSpace : "0px" }}
       >
+        <QuietTop />
         <div className="relative flex flex-none items-center gap-3 p-3">
           {sideBar ? (
             <RoundButton
