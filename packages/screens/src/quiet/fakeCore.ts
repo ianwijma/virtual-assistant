@@ -30,12 +30,14 @@ export function fakeCore(answers: Record<string, () => unknown> = {}) {
   const bridge = {
     send: (type: string, body: unknown) => {
       sent.push([type, body]);
-      if (type === "device_copy.sync_state_read") {
-        emit("device_copy.sync_state", syncState());
-      }
       return sent.length;
     },
     request: async (type: string, body: unknown): Promise<Envelope> => {
+      if (type === "device_copy.sync_state_read") {
+        sent.push([type, body]);
+        emit("device_copy.sync_state", syncState());
+        return { type: "device_copy.sync_state", id: 1, body: {} } as Envelope;
+      }
       const answer = answers[type];
       if (!answer) return { type: "error", id: 1, body: {} } as Envelope;
       return {

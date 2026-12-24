@@ -73,7 +73,10 @@ export function ListsArea({
   const [listsContent, setListsContent] = useState<HTMLDivElement | null>(null);
   const [entryContent, setEntryContent] = useState<HTMLDivElement | null>(null);
 
-  const wide = widthClass === "wide";
+  // From 600 wide with no lists the list column shows too: it has the title
+  // that the count of waiting changes sits beside.
+  const wide =
+    widthClass === "wide" || (widthClass === "rail" && lists.length === 0);
   const { isWaiting, waitingCount } = useQuiet();
   const byId = useMemo(() => peopleById(people, photos), [people, photos]);
   const household = useMemo(() => peopleData(people, photos), [people, photos]);

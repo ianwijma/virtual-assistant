@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeAll, expect, test } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { AdminReach } from "./AdminReach";
 import { AwayFrame } from "./AwayFrame";
 import { fakeCore } from "./fakeCore";
@@ -92,9 +98,12 @@ test("the household tablet has the bar outside the areas and no count", async ()
 
 test("the web admin says it, shows no panel and comes back with the draft", async () => {
   const core = fakeCore();
+  const reload = vi.fn();
   render(
-    <AdminReach bridge={core.bridge}>
+    <AdminReach bridge={core.bridge} reload={reload}>
       <input aria-label="Draft" />
+      {/* The mark of a draft that is not saved. */}
+      <div data-save-bar="" />
     </AdminReach>,
   );
   await core.start();
@@ -109,10 +118,59 @@ test("the web admin says it, shows no panel and comes back with the draft", asyn
   const draft = screen.getByLabelText("Draft") as HTMLInputElement;
   expect(draft.closest("[hidden]")).toBeNull();
   expect(draft.value).toBe("kept");
-  // The sign-in screen's welcome names no device: the server is back too.
+  expect(reload).not.toHaveBeenCalled();
+  // Signed out elsewhere meanwhile: the page is loaded again, draft or not,
+  // and the old panel is not shown.
   await core.stop();
   await core.start(null);
-  expect(screen.queryByText("Home cannot be reached.")).toBeNull();
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(draft.closest("[hidden]")).not.toBeNull();
+});
+
+test("a change made during a read is read again after it", async () => {
+  const core = fakeCore();
+  // The replies are held back, to be given by hand.
+  const replies: (() => void)[] = [];
+  const request = core.bridge.request;
+  core.bridge.request = (type, body) =>
+    new Promise((resolve) => {
+      replies.push(() => resolve(request(type, body)));
+    });
+  render(
+    <QuietProvider bridge={core.bridge}>
+      <Probe />
+    </QuietProvider>,
+  );
+  await core.stop();
+  await core.keep("list:g");
+  // One read in flight, however much changed meanwhile.
+  expect(replies).toHaveLength(1);
+  await act(async () => replies[0]?.());
+  expect(replies).toHaveLength(2);
+  await act(async () => replies[1]?.());
+  expect(screen.getByTestId("list").textContent).toBe("marked");
+});
+
+test("the wait line shows while the server has not answered", async () => {
+  let answer: () => void = () => {};
+  const core = fakeCore();
+  core.bridge.request = () =>
+    new Promise((resolve) => {
+      answer = () => resolve({ type: "email", id: 1, body: {} });
+    });
+  render(
+    <QuietProvider bridge={core.bridge}>
+      <Probe />
+    </QuietProvider>,
+  );
+  await core.start();
+  // The half second is the line's own.
+  await act(async () => {
+    void core.bridge.request("email.get", { email: "e1" } as never);
+  });
+  expect(await screen.findByRole("progressbar")).toBeTruthy();
+  await act(async () => answer());
+  expect(screen.queryByRole("progressbar")).toBeNull();
 });
 
 test("Try again sends session.retry", async () => {
