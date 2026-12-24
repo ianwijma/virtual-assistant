@@ -80,7 +80,7 @@ impl Message for AdminConfirmationRefused {
 }
 
 /// Server to device: the answer to a `devices.revoke` with which a household
-/// tablet or phone removes itself, when no admin's confirmation holds on this
+/// tablet removes itself, when no admin's confirmation holds on this
 /// connection. Nothing was done; an admin has to confirm (again).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(type = "Record<string, never>")]
