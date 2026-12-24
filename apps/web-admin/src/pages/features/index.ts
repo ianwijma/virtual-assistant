@@ -31,9 +31,12 @@ export { createServerFeaturesInterface } from "./serverFeatures";
 const SHOWN_FEATURE_PAGES = [
   "routing",
   "feedback",
+  "wallpapers",
   "backups",
   "timers",
   "lists",
+  "email",
+  "clipboard",
 ];
 
 export type FeaturePageEntry = {
@@ -93,14 +96,14 @@ export const FEATURE_PAGES: FeaturePageEntry[] = [
   {
     name: "email",
     title: "Email",
-    summary: "The household mail account.",
+    summary: "The mailboxes Heem watches for new emails.",
     icon: EnvelopeSimple,
     Page: EmailPage,
   },
   {
     name: "clipboard",
     title: "Clipboard",
-    summary: "Household clipboard defaults.",
+    summary: "How long the clipboard history is kept.",
     icon: Clipboard,
     Page: ClipboardPage,
   },
