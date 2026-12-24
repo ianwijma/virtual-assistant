@@ -142,13 +142,19 @@ pub struct SmtpSink {
 impl SmtpSink {
     /// Start the mail server on a free port.
     pub async fn start() -> Self {
+        Self::start_refusing(None).await
+    }
+
+    /// Start a mail server that refuses every mail to one address, if given.
+    pub async fn start_refusing(address: Option<&str>) -> Self {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let received = Arc::new(Mutex::new(Vec::new()));
         let kept = received.clone();
+        let refused = address.map(|address| format!("RCPT TO:<{address}>").to_ascii_uppercase());
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
-                tokio::spawn(talk(stream, kept.clone()));
+                tokio::spawn(talk(stream, kept.clone(), refused.clone()));
             }
         });
         Self { port, received }
@@ -161,7 +167,7 @@ impl SmtpSink {
 }
 
 /// Speak just enough SMTP to take a mail.
-async fn talk(stream: TcpStream, received: Arc<Mutex<Vec<String>>>) {
+async fn talk(stream: TcpStream, received: Arc<Mutex<Vec<String>>>, refused: Option<String>) {
     let (read, mut write) = stream.into_split();
     let mut lines = BufReader::new(read);
     let mut mail = String::new();
@@ -194,6 +200,8 @@ async fn talk(stream: TcpStream, received: Arc<Mutex<Vec<String>>>) {
             } else if command == "QUIT" {
                 let _ = write.write_all(b"221 bye\r\n").await;
                 return;
+            } else if refused.as_ref().is_some_and(|to| command.starts_with(to)) {
+                b"550 no\r\n"
             } else {
                 b"250 OK\r\n"
             }

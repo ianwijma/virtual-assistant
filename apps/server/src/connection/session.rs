@@ -756,8 +756,8 @@ impl Session {
             // were answered above.
             ModelsList::TYPE | ModelsDownload::TYPE => self.on_setup_models(&envelope).await?,
             AdminConfirmationRequestCode::TYPE => {
-                if let Some(Ok(request)) = envelope.decode::<AdminConfirmationRequestCode>() {
-                    self.on_confirmation_request_code(re, request).await?;
+                if let Some(Ok(_)) = envelope.decode::<AdminConfirmationRequestCode>() {
+                    self.on_confirmation_request_code(re).await?;
                 }
             }
             AdminConfirmationCheckCode::TYPE => {
@@ -1951,11 +1951,7 @@ impl Session {
         Ok(device)
     }
 
-    async fn on_confirmation_request_code(
-        &mut self,
-        re: MessageId,
-        request: AdminConfirmationRequestCode,
-    ) -> Result<(), PortError> {
+    async fn on_confirmation_request_code(&mut self, re: MessageId) -> Result<(), PortError> {
         let Some(device) = self.confirming_device(re)? else {
             return Ok(());
         };
@@ -1971,11 +1967,8 @@ impl Session {
             );
             return Ok(());
         }
-        let mailing = self.state.confirmation_codes.ask(&device, &request.email);
+        admin_confirmation::request_code(&self.state, &device)?;
         self.reply(re, &AdminConfirmationCodeRequested {});
-        if let Some(mailing) = mailing {
-            admin_confirmation::mail_code(&self.state, mailing);
-        }
         Ok(())
     }
 
@@ -1990,7 +1983,7 @@ impl Session {
         let Some(_held) = self.lock_writes().await? else {
             return Ok(());
         };
-        match admin_confirmation::check_code(&self.state, &device, &check.email, &check.code)? {
+        match admin_confirmation::check_code(&self.state, &device, &check.code)? {
             Ok(()) => {
                 self.admin_confirmation = Some(Confirmation::new(device, &*self.state.clock));
                 self.reply(
