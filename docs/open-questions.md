@@ -200,6 +200,26 @@ the owner.
     lasts, also when the tablet has an accent of its own.
     (from decision 2101) [colour]
 
+### Reset and sign out on the clients
+
+15. When does the household tablet show the dangerous section?
+    Reading: while home cannot be reached, the tablet shows the section
+    to everyone, with Reset only, because Sign out needs home. While home
+    can be reached, it shows only after an admin's code.
+    [household tablet]
+16. How does Sign out on the household tablet differ from Reset?
+    Reading: Sign out on the tablet needs the admin's code as Reset does,
+    and removes and clears the tablet in the same way. The three kept
+    choices do not exist there, so the difference is that Sign out needs
+    home. [household tablet]
+17. What does Sign out do when the server answers with an error?
+    Suggested answer: it stops, shows the error and clears nothing, since
+    Sign out needs home. [settings]
+18. What does the Sign out row say on the household tablet, where nobody
+    is signed in?
+    Suggested answer: "Removes this tablet from the household."
+    [household tablet]
+
 ## 1. Now
 
 ## 2. Next

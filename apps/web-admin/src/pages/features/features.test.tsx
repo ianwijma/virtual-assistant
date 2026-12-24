@@ -83,6 +83,26 @@ describe("BackupsView", () => {
     expect(html).toContain("412 MB");
   });
 
+  it("does not show a small copy as 0 MB", () => {
+    const html = render(
+      <BackupsView
+        draft={{
+          autoRemoveAfterDays: 90,
+          copies: [
+            {
+              copyKey: "small",
+              madeOn: "2026-12-20 09:05",
+              version: "0.1.0",
+              sizeBytes: 40_000,
+            },
+          ],
+        }}
+        onChange={noChange}
+      />,
+    );
+    expect(html).toContain("40 kB");
+  });
+
   it("removes a copy at once, without a save", async () => {
     const features = createFakeFeaturesInterface();
     const before = await features.loadBackups();

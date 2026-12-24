@@ -76,9 +76,13 @@ pub fn program_name(tool: VendorToolName) -> &'static str {
     }
 }
 
-/// The folder the tool lives in, in the server's data folder.
+/// The folder the tool lives in, in the server's data folder. Always absolute,
+/// also for a relative data folder: the tool's program path and home folder
+/// come from it, and a tool may change its working folder (the Codex
+/// app-server does).
 pub fn tool_folder(data_dir: &std::path::Path, tool: VendorToolName) -> PathBuf {
-    data_dir.join("tools").join(tool_key(tool))
+    let folder = data_dir.join("tools").join(tool_key(tool));
+    std::path::absolute(&folder).unwrap_or(folder)
 }
 
 /// The tool's own home folder: where it keeps its credential and settings.
