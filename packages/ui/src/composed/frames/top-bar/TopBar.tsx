@@ -69,6 +69,21 @@ const avatarButton =
   "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent";
 
 /**
+ * CSS cannot tell that a text is cut, so it is measured: in the middle first,
+ * and marked on the bar when it is cut there and gets more room moved.
+ */
+function placeTitle(words: HTMLElement) {
+  const bar = words.parentElement;
+  if (!bar) return;
+  delete bar.dataset.titleMoved;
+  const middle = words.clientWidth;
+  if (words.scrollWidth <= middle) return;
+  bar.dataset.titleMoved = "";
+  // A long back label and a wide control can leave less than the middle.
+  if (words.clientWidth <= middle) delete bar.dataset.titleMoved;
+}
+
+/**
  * The floating glass pill at the top of a narrow screen. The title is
  * centred on the bar when drilled in. One that does not fit there takes the
  * room after the back link instead, and is cut with dots only when that is
@@ -91,25 +106,21 @@ export function TopBar({
   // The chip is for changes waiting to send: none waiting, no chip.
   const waiting = waitingCount !== undefined && waitingCount > 0;
   const titleRef = useRef<HTMLSpanElement>(null);
-  // CSS cannot tell that a text is cut, so it is measured: in the middle
-  // first, and marked on the bar when it is cut there and gets more room
-  // moved. After every render, so a change to the title, the back label or
-  // the control at the end decides again. It sets no state, and the bar's own
-  // size stays, so it cannot loop.
+  const endRef = useRef<HTMLSpanElement>(null);
+  // A new title or back label decides again where the title goes.
+  useLayoutEffect(() => {
+    if (drilled && titleRef.current) placeTitle(titleRef.current);
+  }, [drilled, title, backLabel]);
+  // So does a new size of the bar or of the control at the end, or a font
+  // that arrives. Moving the title changes neither size, so it cannot loop.
   useLayoutEffect(() => {
     const words = titleRef.current;
-    const bar = words?.parentElement;
-    if (!drilled || !words || !bar) return;
+    const end = endRef.current;
+    if (!drilled || !words?.parentElement || !end) return;
+    let mounted = true;
     const place = () => {
-      delete bar.dataset.titleMoved;
-      const middle = words.clientWidth;
-      if (words.scrollWidth <= middle) return;
-      bar.dataset.titleMoved = "";
-      // A long back label and a wide control can leave less than the middle.
-      if (words.clientWidth <= middle) delete bar.dataset.titleMoved;
+      if (mounted) placeTitle(words);
     };
-    place();
-    // The width of the words changes when a font arrives, also a later one.
     const fonts = document.fonts;
     void fonts?.ready.then(place);
     fonts?.addEventListener("loadingdone", place);
@@ -117,12 +128,14 @@ export function TopBar({
       typeof ResizeObserver === "undefined"
         ? undefined
         : new ResizeObserver(place);
-    observer?.observe(bar);
+    observer?.observe(words.parentElement);
+    observer?.observe(end);
     return () => {
+      mounted = false;
       fonts?.removeEventListener("loadingdone", place);
       observer?.disconnect();
     };
-  });
+  }, [drilled]);
   return (
     <Glass
       fallback={fallback}
@@ -156,7 +169,10 @@ export function TopBar({
             {title}
           </span>
           <span className="flex min-w-[0] flex-[1_1_0] items-center justify-end in-data-title-moved:flex-none">
-            {waiting ? <WaitingCount>{waitingCount}</WaitingCount> : action}
+            {/* As wide as the control, moved or not, so it can be watched. */}
+            <span ref={endRef} className="flex flex-none">
+              {waiting ? <WaitingCount>{waitingCount}</WaitingCount> : action}
+            </span>
           </span>
         </>
       ) : (
