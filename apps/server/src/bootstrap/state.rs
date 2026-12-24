@@ -4,7 +4,6 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, RwLock};
 
 use heem_core::approvals::SettledApproval;
-use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::PermissionCheck;
 use heem_modules::clipboard::tools as clipboard_tools;
@@ -19,13 +18,13 @@ use heem_voice::wake::WakeSensitivity;
 
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use super::ServerConfig;
 use super::approvals::{ApprovalReminders, ConversationApprovalTurns, NotificationApprovalItems};
 use super::device_control::RegistryDeviceCommands;
 use super::notifications::{HouseholdCalendar, RegistryDeviceSender, TableDirectory};
 use super::speech::models_dir;
 use super::voice::{build_summoner, default_wake_sensitivity};
 use super::voice_session::VoiceWiring;
+use super::{ServerConfig, StartError};
 use crate::a2ui::CardService;
 use crate::access_log::AccessLog;
 use crate::admin::Admin;
@@ -59,6 +58,8 @@ use crate::update::{SqliteUpdateStateStore, UpdateService};
 use crate::vault::Vault;
 use crate::vendor_tools::VendorTools;
 use crate::vendor_tools::install::HttpReleaseSource;
+use crate::vendor_tools::tool_server::ToolServer;
+use crate::vendor_tools::turns::ServerVendorTurns;
 use crate::wallpapers::{WallpaperService, WallpapersEventLog};
 
 /// The server's shared state. Clones share everything. Later parts add their
@@ -134,6 +135,10 @@ pub struct AppState {
     pub wallpapers: Arc<WallpaperService>,
     /// The vendors' AI tools: installing them and signing in.
     pub vendor_tools: Arc<VendorTools>,
+    /// The tool server the vendor tools call our tools through. Stopped at shutdown.
+    pub tool_server: Arc<ToolServer>,
+    /// The turns of the assistants on a vendor's tool. Closed at shutdown.
+    pub vendor_turns: Arc<ServerVendorTurns>,
     /// Updating the server program: the check, the notices and the install.
     pub update: Arc<UpdateService>,
     /// The speech models the server downloads.
@@ -171,7 +176,7 @@ pub struct AppState {
 
 impl AppState {
     /// The state of a server whose listeners are bound and whose files are open.
-    pub fn new(
+    pub async fn new(
         config: ServerConfig,
         database: Database,
         vault: Vault,
@@ -179,7 +184,7 @@ impl AppState {
         ca_certificate_pem: &str,
         ca_certificate_fingerprint: &str,
         https_addr: SocketAddr,
-    ) -> Result<Self, PortError> {
+    ) -> Result<Self, StartError> {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
         let identity = Identity::new(database.clone(), clock.clone());
         let sqlite_log = Arc::new(SqliteEventLog::new(
@@ -299,13 +304,28 @@ impl AppState {
         }
         let module_names = gateway.module_names();
         let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
+        let gateway = Arc::new(gateway);
         let conversations = Arc::new(Conversations::new(
             database.clone(),
             clock.clone(),
             assistants.clone(),
             providers.clone(),
-            Arc::new(gateway),
+            gateway.clone(),
         ));
+        // A vendor tool (Claude Code, Codex) calls our tools through this
+        // server, on the loopback address.
+        let tool_server =
+            Arc::new(ToolServer::start(gateway).await.map_err(|e| {
+                StartError::Io("the tool server's loopback listener".to_string(), e)
+            })?);
+        tool_server.set_outside_read_marks(conversations.clone());
+        let vendor_turns = Arc::new(ServerVendorTurns::new(
+            database.clone(),
+            clock.clone(),
+            config.data_dir.clone(),
+            tool_server.clone(),
+        ));
+        conversations.set_vendor_turns(vendor_turns.clone());
         let (settled_sender, settled_receiver) = tokio::sync::mpsc::unbounded_channel();
         let approval_items = Arc::new(NotificationApprovalItems::new(
             database.clone(),
@@ -378,6 +398,7 @@ impl AppState {
             Arc::new(HttpReleaseSource::new()),
             config.data_dir.clone(),
         ));
+        admin.set_vendor_tools(vendor_tools.clone());
         let update = Arc::new(UpdateService::new(
             &config,
             Arc::new(SqliteUpdateStateStore::new(database.clone())),
@@ -431,6 +452,8 @@ impl AppState {
             admin_logs,
             wallpapers,
             vendor_tools,
+            tool_server,
+            vendor_turns,
             update,
             models,
             voice_store,
