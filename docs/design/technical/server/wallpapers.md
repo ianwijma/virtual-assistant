@@ -72,3 +72,7 @@ Status: draft. How a wallpaper looks is in
 - Two admins put the same pictures of a gallery in another order. Which
   order holds (decision 2091 covers added and removed pictures only)?
   Reading: the one of the last admin to save.
+- When Save stops because somebody else changed the gallery (decision
+  2091), what happens to the page's other unsaved changes?
+  Reading: only the new order is dropped. Other changes stay on the page,
+  unsaved, also a picture added or removed in that gallery.

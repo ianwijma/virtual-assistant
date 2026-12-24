@@ -223,6 +223,11 @@ the owner.
     Reading: only those that are set up and that the server can use for
     background work, so not Claude and Codex.
     (from the Admin pages: features of milestone 3 run) [admin panel]
+20. When Save stops because somebody else changed the gallery (decision
+    2091), what happens to the page's other unsaved changes?
+    Reading: only the new order is dropped. Other changes stay on the
+    page, unsaved, also a picture added or removed in that gallery.
+    (from the Admin pages: features of milestone 3 run) [wallpapers]
 
 ## 1. Now
 
