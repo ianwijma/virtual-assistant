@@ -6,6 +6,10 @@
 //! answers by rules stands in for screenshot walks (`HEEM_CLIENT_WALK`) and
 //! for `HEEM_CLIENT_FAKE=1`.
 
+// Must stay the first `mod`: its `eprintln!` shadows the standard one in every
+// module declared after it, so that what the app logs is kept for a bug report.
+#[macro_use]
+mod app_log_lines;
 #[cfg(desktop)]
 mod applications;
 // "Open settings" on the phone: the app's page in the system settings.
@@ -703,6 +707,7 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    app_log_lines::keep_panics();
     let page = page();
     let fake = use_fake_core();
 
@@ -814,7 +819,8 @@ pub fn run() {
         launcher::launcher_set_size,
         media_relay::media_relay_address,
         media_relay::media_relay_youtube_address,
-        stated_capabilities::device_capabilities
+        stated_capabilities::device_capabilities,
+        app_log_lines::app_log_lines_keep
     ]);
     // The phone opens the admin panel's one-time link in its browser.
     #[cfg(target_os = "android")]
@@ -841,7 +847,8 @@ pub fn run() {
         closed_cards::closed_wake_word_phrases,
         closed_cards::wake_word_card_close,
         app_settings::open_app_settings,
-        stated_capabilities::device_capabilities
+        stated_capabilities::device_capabilities,
+        app_log_lines::app_log_lines_keep
     ]);
     builder
         .run(tauri::generate_context!())
