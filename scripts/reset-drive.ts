@@ -753,6 +753,11 @@ async function pressAndRestart(button: string): Promise<string> {
   const before = await appPid();
   // The app may be gone before the driver has its answer.
   await press(button).catch(() => {});
+  return restartedFrom(before);
+}
+
+/** Wait for another app process to take this one's place. */
+async function restartedFrom(before: number): Promise<string> {
   const after = await waitFor(
     "the app to restart by itself",
     () => {
@@ -1222,6 +1227,76 @@ async function main() {
     const notes = checkCleared(old);
     return `opens on ${opensOn}; Dangerous actions reached; Reset: ${restarted}, cleared; ${notes}; ${seen}`;
   });
+
+  // The server is frozen for less than the 30 seconds after which the app takes
+  // the connection for lost, so its answer comes late on the same connection.
+  const lateLine =
+    "Home has not answered yet. This app signs out when it does.";
+  const lateAnswer = async (name: string, email?: string) => {
+    await openApp();
+    await setUp("personal", name, email);
+    const old = credential();
+    plantSentinels();
+    await openDanger();
+    const button = await arm("Sign out", "Sign out");
+    // With an address the server will deny: the row is another person's now.
+    if (email) giveToAdmin(name);
+    const before = await appPid();
+    const server = serverPid();
+    process.kill(server, "SIGSTOP");
+    try {
+      await press(button);
+      await waitText(lateLine, 15);
+      await click("Keep");
+      await waitFor(
+        "the row to close",
+        async () => !(await first(dangerButton("Sign out"))),
+        5,
+      );
+      check((await bodyText()).includes(lateLine), "the closed row is silent");
+      await screenshot(`${name}-kept`);
+      check((await appPid()) === before, "the app restarted too early");
+      check(credential() === old, "the sign-in went before the answer");
+    } finally {
+      process.kill(server, "SIGCONT");
+    }
+    const restarted = await restartedFrom(before);
+    const seen = await showsFirstRun(`${name}-restarted`);
+    const notes = checkCleared(old);
+    return `after 10 s the line shows; Keep closes the row, which still says it; answer: ${restarted}, cleared; ${notes}; ${seen}`;
+  };
+
+  await clause("11. Keep, then a late yes", async () => {
+    const result = await lateAnswer("reset-late-yes");
+    check(revokedAt("reset-late-yes") !== null, "the row is not revoked");
+    return `${result}; row revoked`;
+  });
+
+  await clause("12. Keep, then a late error", async () => {
+    const result = await lateAnswer(
+      "reset-late-error",
+      "reset-member@example.com",
+    );
+    check(revokedAt("reset-late-error") === null, "the row is revoked");
+    return `${result}; row not revoked`;
+  });
+}
+
+/** Gives a device to the admin in the server's database, so that a member's own
+ * removal of it is denied (clause 6b checks that this is the answer). */
+function giveToAdmin(name: string) {
+  const db = new Database(DB);
+  try {
+    db.run("pragma busy_timeout = 5000");
+    const { changes } = db.run(
+      `update devices set person_id = (select person_id from people where email = ?)
+         where device_name = ?`,
+      [EMAIL, name],
+    );
+    check(changes === 1, `${changes} rows given away`);
+  } finally {
+    db.close();
+  }
 }
 
 /** The three pictures side by side, each with its name. */
