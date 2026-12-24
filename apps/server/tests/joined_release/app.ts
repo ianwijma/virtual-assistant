@@ -16,6 +16,7 @@ import {
   findAll,
   first,
   HTTPS_PORT,
+  KEYS,
   pressKeys,
   run,
   screenshot,
@@ -67,9 +68,15 @@ const mails = () =>
 export async function signIn(deviceName: string) {
   await click("Get started");
   // The server search may find nothing: then the address field is already
-  // shown, otherwise the link opens it.
-  const link = await first(clickableXpath("Type the address"));
-  if (link) await clickHandle(link);
+  // shown, otherwise the link opens it. The search can answer late.
+  await waitFor("the address field", async () => {
+    const link = await first(clickableXpath("Type the address"));
+    if (link) await clickHandle(link);
+    return first(
+      "//input[@aria-label='Server address' or @placeholder='Server address']" +
+        "|//label[normalize-space(.)='Server address']/following::input[1]",
+    );
+  });
   await typeInto("Server address", `localhost:${HTTPS_PORT}`);
   await click("Continue");
   const before = mails().length;
@@ -128,23 +135,48 @@ export async function switchTo(which: Which) {
   throw new Error(`no ${which} window among ${handles.length}`);
 }
 
+const launcherShown = () =>
+  spawnSync(env("XDOTOOL"), [
+    "search",
+    "--onlyvisible",
+    "--name",
+    "^Heem launcher$",
+  ]).status === 0;
+
+/**
+ * Esc until the launcher has hidden, then back to the main window, which gets
+ * the keyboard again, as when the person clicks into it.
+ */
+export async function closeLauncher() {
+  await waitFor("the launcher to close", async () => {
+    if (!launcherShown()) return true;
+    await switchTo("launcher");
+    await pressKeys(KEYS.escape);
+    await sleep(700);
+    return !launcherShown();
+  });
+  await switchTo("main");
+  const focused = spawnSync(env("XDOTOOL"), [
+    ...["search", "--onlyvisible", "--name", "^Heem$"],
+    ...["windowactivate", "--sync"],
+  ]);
+  if (focused.status !== 0) throw new Error("no main window to go back to");
+}
+
+/** The text point 1 copies: both apps know it from the run folder's name. */
+export const clipboardToken = () => env("RUN_FOLDER").split(".").at(-1) ?? "";
+export const clipboardText = () => `Joined clipboard ${clipboardToken()}`;
+
 /** Opens the launcher with its global key and goes to All, then Clipboard. */
 export async function openLauncherClipboard() {
   await waitFor(
     "the launcher window",
     async () => {
-      const shown = () =>
-        spawnSync(env("XDOTOOL"), [
-          "search",
-          "--onlyvisible",
-          "--name",
-          "^Heem launcher$",
-        ]).status === 0;
-      if (!shown()) {
+      if (!launcherShown()) {
         spawnSync(env("XDOTOOL"), ["key", "ctrl+space"]);
         await sleep(3000);
       }
-      return shown();
+      return launcherShown();
     },
     30,
   );

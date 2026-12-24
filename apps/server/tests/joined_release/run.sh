@@ -250,7 +250,8 @@ app_session() { # name, device name, driver port, native driver port
   wait_for 20 "tauri-driver of $name" bash -c "exec 3<>/dev/tcp/127.0.0.1/$port"
   # DISPLAY is for the drive's own xdotool and xclip.
   DRIVE_ENV=(env DISPLAY="$display" XDOTOOL="$XDOTOOL" DRIVER_URL="http://127.0.0.1:$port"
-    APP_BINARY="$APP_BINARY" DEVICE_NAME="$device" SECOND_DEVICE_NAME="$SECOND_DEVICE_NAME"
+    APP_BINARY="$APP_BINARY" DEVICE_NAME="$device" FIRST_DEVICE_NAME="$DEVICE_NAME"
+    SECOND_DEVICE_NAME="$SECOND_DEVICE_NAME"
     EVIDENCE="$EVIDENCE" EMAIL="$EMAIL" MAIL_DIR="$RUN/mail" HTTPS_PORT="$HTTPS_PORT"
     ADMIN_FILE="$ADMIN_FILE" REQUESTS_FILE="$REQUESTS" SERVER_PID="$SERVER_PID"
     SERVER_DATA="$DATA" SERVER_LOG="$LOG/server.log" MAIL_SERVER_FOLDER="$MAIL_SERVER"
@@ -296,11 +297,9 @@ PROOF_AI_PROVIDER=openrouter PROOF_AI_API_KEY=not-a-real-key PROOF_ADMIN_FILE="$
 status=0
 if desktop_part; then
   say "the desktop app"
-  # Part C: second.ts is the second app of the same person (point 1).
-  if [ -f "$HERE/second.ts" ]; then
-    app_session second "$SECOND_DEVICE_NAME" "$SECOND_DRIVER_PORT" "$SECOND_NATIVE_DRIVER_PORT"
-    start second "${DRIVE_ENV[@]}" bun "$HERE/second.ts"
-  fi
+  # The second app of the same person (point 1).
+  app_session second "$SECOND_DEVICE_NAME" "$SECOND_DRIVER_PORT" "$SECOND_NATIVE_DRIVER_PORT"
+  start second "${DRIVE_ENV[@]}" bun "$HERE/second.ts"
   app_session first "$DEVICE_NAME" "$DRIVER_PORT" "$NATIVE_DRIVER_PORT"
   "${DRIVE_ENV[@]}" bun "$HERE/desktop.ts" 2>&1 | tee "$LOG/drive.log" || status=$?
 fi
