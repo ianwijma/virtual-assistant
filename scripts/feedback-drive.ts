@@ -215,6 +215,8 @@ async function pairApp() {
   );
   await type("input", "Server address", `localhost:${HTTPS_PORT}`);
   await click("Continue");
+  await waitText("Whose device is this?");
+  await click("Continue");
   const before = mails().length;
   await type("input", "Email", EMAIL);
   await click("Continue");

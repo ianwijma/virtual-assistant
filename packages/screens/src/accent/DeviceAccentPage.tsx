@@ -17,6 +17,8 @@ export type DeviceAccentPageProps = {
   changed: boolean;
   /** Undefined means "Follow the household". */
   onAccentChange: (next: StoredAccent | undefined) => void;
+  /** The preview's title, in place of the one for `device`. */
+  previewTitle?: string;
 };
 
 const previewTitles = {
@@ -36,6 +38,7 @@ export function DeviceAccentPage({
   accentWhenFollowing,
   changed,
   onAccentChange,
+  previewTitle,
 }: DeviceAccentPageProps) {
   return (
     <AccentChooser
@@ -54,7 +57,7 @@ export function DeviceAccentPage({
       changed={changed}
       previewDevices={[device]}
       previewLabel="Preview, on this device only"
-      previewTitle={previewTitles[device]}
+      previewTitle={previewTitle ?? previewTitles[device]}
     />
   );
 }

@@ -1,8 +1,9 @@
 # Household tablet
 
-How the look applies to a household device in a room, in kiosk mode,
-usually a tablet. A household phone shows all that a household tablet
-shows. Part of [the visual design](README.md). What it does is in
+How the look applies to a household device in a room, usually a tablet, in
+kiosk mode. A household phone and a household computer show all that a
+household tablet shows; a computer is full screen, not in kiosk mode. Part
+of [the visual design](README.md). What it does is in
 [the technical design](../technical/clients/household-tablet.md).
 
 Status: agreed.

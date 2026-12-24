@@ -19,9 +19,13 @@ function safeTop(): number {
   return height;
 }
 
-/** Calls `onSwipe` when a touch that starts at the top edge is dragged down. */
-export function useTopEdgeSwipe(onSwipe: () => void): void {
+/**
+ * Calls `onSwipe` when a touch that starts at the top edge is dragged down.
+ * Without one, nothing is listened to.
+ */
+export function useTopEdgeSwipe(onSwipe: (() => void) | undefined): void {
   useEffect(() => {
+    if (!onSwipe) return;
     let startY: number | undefined;
     const start = (event: TouchEvent) => {
       const touch = event.touches[0];

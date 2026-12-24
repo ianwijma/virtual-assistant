@@ -598,6 +598,19 @@ async fn real_models_with_both_off_or_locked_no_audio_leaves_the_device() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_household_computer_listens_always_and_has_no_keys_whatever_is_stored() {
+    let (desk, store) = Desk::start_through_app_unswitched(Desk::standard_script(None)).await;
+    store::write_push_to_talk_keys(&store, &[KEY.to_owned()], 100).unwrap();
+    store::write_always_listening(&store, false, 100).unwrap();
+
+    let control = ListeningControl::start_household(store, desk.switch.clone());
+    let setting = control.setting();
+    assert!(setting.always_listening_on);
+    assert!(setting.push_to_talk_keys.is_empty());
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_setting_survives_a_restart() {
     let (desk, control) = desk_with_control().await;
     control.set_always_listening(true).unwrap();

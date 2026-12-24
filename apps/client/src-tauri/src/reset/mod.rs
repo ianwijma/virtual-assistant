@@ -128,13 +128,12 @@ enum Marker {
 /// household tablet is signed in. An answer stays until a new removal or a
 /// sign-in replaces it, or a marker is written for it. The lock is also held
 /// while a marker is checked and written.
+///
+/// "Household tablet" here means any household device, a phone and a computer
+/// too (decisions 2183, 2189).
 #[derive(Clone, Default)]
 pub struct ServerRemoval {
     state: Arc<Mutex<Removal>>,
-    /// Whether this is the Android app. A sign-in without a person there is a
-    /// household device, a tablet or a phone (decision 2180); both are reset
-    /// by the rules called "household tablet" here (decision 2183).
-    android: bool,
     /// Reads whether the sign-in kept on this device names no person.
     kept_without_person: Arc<OnceLock<Box<dyn Fn() -> bool + Send + Sync>>>,
     /// Has the relay start a new attempt at once, in place of its pause or of
@@ -155,20 +154,13 @@ struct Removal {
 }
 
 impl ServerRemoval {
-    pub fn new(android: bool) -> Self {
-        Self {
-            android,
-            ..Self::default()
-        }
-    }
-
     pub fn set(&self, answer: OwnRemoval) {
         self.lock().answer = answer;
     }
 
     /// The server signed this device in, with a person or without one.
     pub fn signed_in(&self, person: bool) {
-        let household_tablet = self.android && !person;
+        let household_tablet = !person;
         let mut removal = self.lock();
         removal.household_tablet_signed_in = household_tablet;
         if household_tablet {
@@ -204,8 +196,7 @@ impl ServerRemoval {
     /// fails or takes longer than `limit`. Gives the count of
     /// sign-ins before the wait, or nothing when there was nothing to wait for.
     async fn wait_for_sign_in(&self, kind: ResetKind, limit: Duration) -> Option<u64> {
-        let household_tablet =
-            self.android && self.kept_without_person.get().is_some_and(|read| read());
+        let household_tablet = self.kept_without_person.get().is_some_and(|read| read());
         if kind != ResetKind::Reset || !household_tablet {
             return None;
         }
@@ -615,7 +606,7 @@ mod tests {
             (true, false, Unanswered, true),
             (false, true, Unanswered, true),
         ] {
-            let removal = ServerRemoval::new(true);
+            let removal = ServerRemoval::default();
             // A signed-in device with a person is no household tablet.
             removal.signed_in(!household);
             if !signed_in {
@@ -627,14 +618,8 @@ mod tests {
             let _ = std::fs::remove_file(marker_path(dir));
         }
 
-        // A desktop without a person keeps writing the marker first.
-        let desktop = ServerRemoval::new(false);
-        desktop.signed_in(false);
-        begin(&held, dir, &desktop, ResetKind::Reset, false, None).unwrap();
-        let _ = std::fs::remove_file(marker_path(dir));
-
         // A reset that goes on because of a yes needs that yes.
-        let removal = ServerRemoval::new(true);
+        let removal = ServerRemoval::default();
         assert!(begin(&held, dir, &removal, ResetKind::Reset, true, None).is_err());
         removal.set(Removed);
         begin(&held, dir, &removal, ResetKind::Reset, true, None).unwrap();
@@ -645,7 +630,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path();
         let held = lock::lock_data_folder(dir, Duration::ZERO).unwrap();
-        let tablet = ServerRemoval::new(true);
+        let tablet = ServerRemoval::default();
         tablet.read_kept_sign_in_with(|| true);
 
         // It signs in during the wait, which ends it: nothing is written.
@@ -664,16 +649,11 @@ mod tests {
         let waited_since = tablet.wait_for_sign_in(ResetKind::Reset, limit).await;
         assert!(waited_since.is_some());
         begin(&held, dir, &tablet, ResetKind::Reset, false, waited_since).unwrap();
-
-        let desktop = ServerRemoval::new(false);
-        desktop.read_kept_sign_in_with(|| true);
-        let waited_since = desktop.wait_for_sign_in(ResetKind::Reset, limit).await;
-        assert_eq!(waited_since, None);
     }
 
     #[tokio::test]
     async fn an_attempt_older_than_the_press_does_not_count_the_next_one_does() {
-        let tablet = ServerRemoval::new(true);
+        let tablet = ServerRemoval::default();
         tablet.read_kept_sign_in_with(|| true);
         // The relay is dialing at the press, so there is no pause to end then.
         let calls = Arc::new(AtomicUsize::new(0));
@@ -749,7 +729,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path();
         let held = lock::lock_data_folder(dir, Duration::ZERO).unwrap();
-        let tablet = ServerRemoval::new(true);
+        let tablet = ServerRemoval::default();
         tablet.read_kept_sign_in_with(|| true);
         let home = Arc::new(Home::default());
         let (signed_in, ended, paused) = (tablet.clone(), tablet.clone(), tablet.clone());

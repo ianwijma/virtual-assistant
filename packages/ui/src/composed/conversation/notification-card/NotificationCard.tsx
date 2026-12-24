@@ -204,6 +204,8 @@ export function NotificationStack({
     if (!isOpen) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        // Tells listeners further up (the window) that the list took the key.
+        event.preventDefault();
         if (root.current?.contains(document.activeElement)) {
           focusNext.current = "trigger";
         }

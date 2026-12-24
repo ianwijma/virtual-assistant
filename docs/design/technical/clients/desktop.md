@@ -13,6 +13,10 @@ person and is an extension of the rest of the household's system. It has
 our own look, not that of the desktop it runs on. See
 [the visual design of the desktop](../../visual/desktop.md).
 
+A desktop may also be set up as a household device, which has none of what
+this file says of the launcher. See
+[household device](household-tablet.md#what-it-is).
+
 ## Accounts
 
 A computer can hold more than one account. A person switches between them

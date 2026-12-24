@@ -47,19 +47,15 @@ function pastServerPane(form: "desktop" | "tablet" | "phone") {
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 }
 
-test("a desktop goes from the server to the sign-in, and back", () => {
-  pastServerPane("desktop");
-  expect(screen.queryByText("Whose device is this?")).toBeNull();
-  expect(screen.getByLabelText("Email")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Back" }));
-  expect(screen.getByLabelText("Server address")).toBeTruthy();
-});
-
-test.each(["tablet", "phone"] as const)("a %s is asked whose it is", (form) => {
+test.each([
+  ["tablet", "tablet"],
+  ["phone", "phone"],
+  ["desktop", "computer"],
+] as const)("a %s is asked whose it is", (form, word) => {
   pastServerPane(form);
   expect(screen.getByRole("radio", { name: /Household/ })).toBeTruthy();
   expect(
     screen.getByRole("radio", { name: /Personal/, checked: true }),
   ).toBeTruthy();
-  expect(screen.getByText(new RegExp(`My ${form}\\.`))).toBeTruthy();
+  expect(screen.getByText(new RegExp(`My ${word}\\.`))).toBeTruthy();
 });

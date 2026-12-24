@@ -11,7 +11,7 @@ Status: draft.
 |---|---|---|---|
 | Desktop client | [desktop.md](desktop.md) | Personal | Linux; macOS and Windows after |
 | Phone and tablet app | [mobile.md](mobile.md) | One app, set up as personal or as household | Android; iOS after, planned for |
-| Household tablet | [household-tablet.md](household-tablet.md) | The app in kiosk mode, in a room | Android; iOS after |
+| Household tablet | [household-tablet.md](household-tablet.md) | The app as a household device, in a room: in kiosk mode, or full screen on a computer | Android and Linux; iOS after |
 | Admin panel | [web-admin.md](web-admin.md) | A web application | Yes |
 | Voice page | [web-voice.md](web-voice.md) | The app's talking screen in a browser | No, after the first release |
 
@@ -88,8 +88,8 @@ and each device keeps its own value. Which scope wins, and how a change
 is stored, is in [settings](../server/settings.md).
 
 - **Light and dark:** follow the device, always light, always dark, by
-  the time of day, or by the light in the room. A phone and a desktop
-  start on "follow the device". A household tablet starts on the light
+  the time of day, or by the light in the room. A personal device
+  starts on "follow the device". A household device starts on the light
   in the room. Nothing else about the look can be chosen except the
   accent.
 - **Density:** compact or roomy. The desktop client and the admin panel

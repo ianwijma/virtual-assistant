@@ -12,8 +12,8 @@ const TABLET_FROM = 600;
  * two by the shorter side of the screen. The desktop build and the web admin
  * say desktop.
  *
- * The developer walk `?walk=household` acts as a tablet, so that it shows the
- * pane "Whose device is this?" on a desktop too.
+ * The developer walk `?walk=household` acts as a tablet, so that it ends on the
+ * household tablet's own form on a desktop too.
  */
 export function deviceForm(): DeviceForm {
   if (walkVariant === "household") return "tablet";

@@ -1,10 +1,12 @@
 # Household tablet
 
-The phone and tablet app set up as a household device: a device in a
-room, in kiosk mode, usually a tablet. Part of [the clients design](README.md). The look is
-in [the visual design of the tablet](../../visual/tablet.md).
+The Heem app set up as a household device, on a tablet, a phone or a
+computer: a device in a room, usually a tablet, in kiosk mode except on a
+computer. Part of [the clients design](README.md). The look is in
+[the visual design of the tablet](../../visual/tablet.md).
 
-Status: draft. Android is in the first release. iOS follows after it.
+Status: draft. Android and Linux are in the first release. iOS follows
+after it.
 
 ## What it is
 
@@ -17,12 +19,10 @@ for everyone in the household, with a screen. It is the same app as the
 announces itself to the server or uses an admin's invite, and waits for
 an admin's approval. See [pairing](../server/pairing.md).
 
-A phone and a desktop may be set up as a household device too. The phone
-is built first. The desktop follows in a pull request of its own, and
-until then the set-up does not offer Household on a desktop. A household
-phone shows all that a household tablet shows, wallpaper and glance bars
-included, and what this file says of the tablet holds for it too. Only
-household devices show a wallpaper.
+A phone and a desktop may be set up as a household device too. Both show
+all that a household tablet shows, wallpaper and glance bars included,
+and what this file says of the tablet holds for them too, except kiosk
+mode on a computer. Only household devices show a wallpaper.
 
 **Texts on a household device name the real device:** "this phone", "this
 tablet" or "this computer". The texts quoted in this file are those of a
@@ -60,6 +60,23 @@ tablet.
   admin area (the admin panel and the server).
 - **iPad:** the app listens while it is open in the foreground, so it runs
   as a kiosk.
+- **A household computer has no kiosk mode: its household screen is full
+  screen.** Esc takes it back to a window, and anyone can do that, without
+  a code. F11 switches full screen on and off, and the app is full screen
+  again each time it starts. Esc closes an open sheet or menu first, and
+  leaves full screen only when nothing is open.
+- **A household computer has none of the parts of a personal desktop:** no
+  launcher and no launcher key, no clipboard history or sync, no capture of
+  the desktop's notifications, no tray icon, no personal settings window,
+  no push-to-talk keys, and an assistant does not act on its windows.
+  Closing its window ends the app. When the set-up ends as a household
+  device, the app restarts once, so that none of these run.
+- **A household computer listens for the wake word all the time while the
+  computer is unlocked,** as a tablet does.
+- **How the app knows** (decision 2187): in the app's own local database
+  `signed_in_person.person_id` may be empty, which means that the server
+  said this is a household device. A device without a row is not taken for
+  one.
 - **A browser** is not a fallback in the first release. See
   [voice page](web-voice.md).
 
@@ -286,9 +303,9 @@ Mute, Chat, End and the field to type. See
 The tablet has both Reset and Sign out, in a dangerous section of its
 settings. See [settings](../server/settings.md#reset).
 
-A household phone does the same: Reset and Sign out need an admin's
-emailed code, and while home cannot be reached anyone who types the word
-can reset it.
+A household phone and a household computer do the same: Reset and Sign
+out need an admin's emailed code, and while home cannot be reached anyone
+who types the word can reset it.
 
 - **While home can be reached,** a quiet row "For an admin" at the end of the
   settings asks for an admin's emailed code, as for leaving kiosk mode:
@@ -308,9 +325,10 @@ can reset it.
   "Needs home". Anyone can reset the tablet after typing the word.
 - **The Sign out row** says "Removes this tablet from the household."
 - **Sign out** needs the admin's code as Reset does, and removes and
-  clears the tablet in the same way. The choices that Sign out keeps on a
-  computer do not exist on a tablet, so the difference is that Sign out
-  needs home.
+  clears the tablet in the same way. A tablet has none of the choices that
+  Sign out keeps, so the difference is that Sign out needs home. A
+  household computer keeps them as any computer does. See
+  [settings](../server/settings.md#reset).
 - **A server that answers Reset or Sign out with an error** does not stop
   it: the tablet is cleared all the same, and its record stays until an
   admin removes it.
@@ -336,9 +354,11 @@ reconnect, and the server does not ring it again. See
 
 ## Open questions
 
-- How does a desktop set up as a household device show the household
-  screen (issue #773, decision 2180): full screen over everything, or in
-  an ordinary window? And how does a person leave it?
-- Does a desktop set up as a household device keep the reset rule of
-  decision 2073 (anyone who types the word can reset it, and it has no
-  Sign out row), now that phones and tablets ask for an admin's code?
+- Volume and Brightness in the settings of a household device do nothing
+  on a computer. Are they shown there?
+  Suggested answer: no, they are hidden on a computer, which has its own
+  controls for both.
+- The computer's own screen lock covers the household screen, and Heem
+  stops listening while it is locked. Does Heem do something about it?
+  Suggested answer: no. The person switches the lock off in the computer's
+  own settings, and the design says so.

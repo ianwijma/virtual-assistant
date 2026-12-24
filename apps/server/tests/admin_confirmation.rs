@@ -207,9 +207,9 @@ async fn a_confirmation_counts_for_its_connection_and_its_device_only() {
 
     // Without a code.
     confirmation_needed(&mut first, &granted.device).await;
-    // A household desktop cannot ask for one: it is denied.
+    // A household desktop is told the same.
     let (mut desktop, own) = household_device(&server, &mut admin, DeviceForm::Desktop).await;
-    revoke_denied(&mut desktop, &own.device).await;
+    confirmation_needed(&mut desktop, &own.device).await;
     // A personal device may not ask an admin to confirm.
     let _: PermissionDenied = admin.ask(&AdminConfirmationRequestCode {}).await;
     let _: PermissionDenied = admin.ask(&check("123456")).await;
@@ -271,30 +271,6 @@ async fn a_confirmed_tablet_saves_its_own_accent() {
     let mut again = TestClient::connect(&server).await;
     again.hello(Some(&granted.credential)).await;
     assert_accent_refused(&push_accent(&mut again, &granted.device, "a3").await);
-
-    server.shutdown().await;
-}
-
-#[tokio::test]
-async fn a_household_device_without_a_known_form_is_asked_for_a_code() {
-    let folder = tempfile::tempdir().unwrap();
-    let server = start_server(folder.path()).await;
-    let sink = SmtpSink::start().await;
-    let mut admin = first_admin(&server, &sink).await;
-    let (mut unknown, own) = household_device(&server, &mut admin, DeviceForm::Desktop).await;
-    server
-        .state
-        .database
-        .with(|c| {
-            c.execute(
-                "DELETE FROM device_forms WHERE device_id = ?1",
-                [&own.device.0],
-            )
-        })
-        .unwrap();
-
-    // A denial would make the app clear itself without a code.
-    confirmation_needed(&mut unknown, &own.device).await;
 
     server.shutdown().await;
 }
