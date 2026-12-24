@@ -107,6 +107,7 @@ pub fn protocol_ts() -> String {
     o.message::<admin_confirmation::AdminConfirmationAccepted>();
     o.plain::<admin_confirmation::AdminConfirmationRefusedReason>();
     o.message::<admin_confirmation::AdminConfirmationRefused>();
+    o.message::<admin_confirmation::AdminConfirmationNeeded>();
     // Set-up.
     o.plain::<setup::MailSecurity>();
     o.message::<setup::SetupNeeded>();
