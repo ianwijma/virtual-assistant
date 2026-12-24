@@ -1,4 +1,5 @@
 import { ListChecks, Lock, PencilSimple, Plus } from "@heem/assets/icons";
+import { WaitingToSendMark } from "../composed/conversation/quiet-states/QuietStates";
 import { Avatar, AvatarStack } from "../core/avatar/Avatar";
 import { Button } from "../core/button/Button";
 import { Icon } from "../core/icon/Icon";
@@ -30,6 +31,8 @@ export type ListGroupRow = {
   changed?: string;
   /** Private to one person: a lock instead of the avatars. */
   is_private?: boolean;
+  /** A change of the list waits to be sent: the mark is the second line. */
+  waiting?: boolean;
 };
 
 export type ListGroupViewProps = {
@@ -106,7 +109,13 @@ function ListGroupLine({
         }
         title={row.title}
         description={
-          row.kind === "note" ? row.changed || row.text : row.summary
+          row.waiting ? (
+            <WaitingToSendMark />
+          ) : row.kind === "note" ? (
+            row.changed || row.text
+          ) : (
+            row.summary
+          )
         }
         onClick={
           id && onOpen

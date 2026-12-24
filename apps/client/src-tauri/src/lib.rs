@@ -328,6 +328,11 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         let (core, ui) = (core.clone(), ui.clone());
         move |()| core.tell_ui(&ui, &heem_protocol::device_copy::DeviceListsChanged {})
     });
+    // The outbox or the connection changed: the page reads the sync state again.
+    copy.sync_state_notice().set({
+        let (core, ui) = (core.clone(), ui.clone());
+        move |()| core.tell_ui(&ui, &heem_protocol::device_copy::DeviceSyncStateChanged {})
+    });
     copy.wallpaper_notice().set({
         let (core, ui) = (core.clone(), ui.clone());
         move |()| core.tell_ui(&ui, &heem_protocol::device_copy::DeviceWallpaperChanged {})

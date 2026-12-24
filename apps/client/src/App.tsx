@@ -1,6 +1,6 @@
 import { Monitor } from "@heem/assets/icons";
 import type { NotificationDelivered } from "@heem/bridge";
-import { usePlayback } from "@heem/screens";
+import { usePlayback, watchQuietState } from "@heem/screens";
 import { type AllAreasLink, PlayingRow, useMusicPlayer } from "@heem/ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -75,6 +75,7 @@ const notificationHub = createNotificationHub(bridge);
 // screens mount: the session facts listen from the start too. The screens get
 // the hub's bridge, so the store is watched on that same one.
 watchSession(notificationHub.bridge);
+watchQuietState(notificationHub.bridge);
 // The fake feed is for a development build in a browser; the app and a
 // release build read the bridge.
 const feed =

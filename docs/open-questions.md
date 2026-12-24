@@ -381,19 +381,20 @@ the owner.
     go-librespot? The user adds the client; Heem ships only its own
     side. See [media sources](design/technical/media-sources.md#spotify).
     [a2ui]
+24. What does the Timeline row of a waiting change say? [visual phone]
 
 ### Described screens, tokens and the repository
 
-24. Where the translations live, when a second language is added. English
+25. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-25. Which web address does the project use? heem.com, heem.app, heem.nl
+26. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-26. How does the core wait, for a time-out or the next ping, without a
+27. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -428,7 +429,7 @@ product, not a complete study.
 
 ### Data and settings
 
-27. Whether audio on the same connection is fast enough, or needs a
+28. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -441,7 +442,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-28. Which small model finds the wake word in a stream, after the first
+29. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -452,27 +453,27 @@ product, not a complete study.
 
 ### The harness
 
-29. How a local model on a small box fares with our own loop, and whether
+30. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-30. Which share of what a household says the fast path can handle. Home
+31. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-31. How fast a small box reads the kept memories at the start of a
+32. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
 
 ### Described screens, tokens and the repository
 
-32. Can a model repair a screen well enough from one mistake per round,
+33. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? The cards are built, and
     were tried with recorded replies only. It is still to be tried with a
     real model. The table `request_timeline_screens` then gives the
     number of rounds. [a2ui]
-33. Do passkeys work with the server's own certificate? They need a secure
+34. Do passkeys work with the server's own certificate? They need a secure
     page and a domain name in the browser. The owner does not want this
     worked out now. [repository]
-34. What does the renderer cost in time against plain React? It is built,
+35. What does the renderer cost in time against plain React? It is built,
     and this is not measured yet. [a2ui]
 
 ## 6. Visual design
@@ -488,7 +489,7 @@ detail.
 
 ### The glass
 
-35. Can the launcher find out how bright the windows behind it are? This
+36. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -502,7 +503,7 @@ detail.
 
 ### Motion and sound
 
-36. How does a sheet close: which duration and which easing? The approved
+37. How does a sheet close: which duration and which easing? The approved
     sheet page says it shrinks back into what opened it, and with reduced
     motion only fades, but gives no duration or easing for closing. The
     motion page lists Slow (420 ms) for a sheet and says sheets end with
@@ -514,7 +515,7 @@ detail.
 
 ### Tokens and components
 
-37. Should a bar over text be more solid where glass cannot be blurred?
+38. Should a bar over text be more solid where glass cannot be blurred?
     Drawn: the usual flat glass, through which the settings under the bar
     show faintly. Note: the tab bar page says without blur the bar is
     "flat, almost solid glass", but its style sets a solid ground. Built
@@ -527,7 +528,7 @@ detail.
 
 ### The clients
 
-38. How does a person reach the settings of the voice page, which has no
+39. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
 
 ### The mockups
