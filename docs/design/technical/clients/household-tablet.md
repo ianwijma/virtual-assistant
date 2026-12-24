@@ -255,6 +255,10 @@ settings. See [settings](../server/settings.md#reset).
   settings asks for an admin's emailed code, as for leaving kiosk mode:
   a button "Send code" mails it to every admin of the household. Then the
   dangerous section shows.
+- **A tablet can have a code mailed once a minute,** for the row "For an
+  admin" and for leaving kiosk mode. A second request within the minute
+  sends nothing, and the code already sent stays valid. A used code ends
+  the minute, so a new one can be sent at once.
 - **The server accepts this tablet's own removal** after that code, for 5
   minutes, on that connection, and for itself only. The code check is the
   one of
@@ -293,16 +297,4 @@ reconnect, and the server does not ring it again. See
 
 ## Open questions
 
-- Reading: opening the sheet does not mail anyone yet. It shows a button
-  "Send code", so a stray tap sends nothing; then the six boxes come.
-- How often can a tablet have a code mailed, now that anyone at it can
-  mail every admin?
-  Suggested answer: once a minute for each tablet; a request within that
-  minute sends nothing, and the code already sent stays valid.
-- Reading: the new lines are right as shown to the owner, who answered
-  with the change to the email address and named no other line: Sign out
-  without an answer: "Home has not answered yet. This app signs out when
-  it does."; Reset on the tablet without an answer: "Home has not answered
-  yet. This tablet resets when it does."; home wants a code again: "An
-  admin has to confirm again. Nothing was cleared."; leaving kiosk mode
-  failed: "The tablet could not leave kiosk mode. Try again."
+None at the moment.
