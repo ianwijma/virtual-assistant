@@ -74,6 +74,9 @@ focus. It also colours our own [backdrop](glass.md).
 - **Blossom and Cherry are "Blossom" and "Cherry" on**
   [the pink and red board](examples/pink-red-board.html). A danger
   button keeps its own red beside Cherry.
+- **Text and icons on an own accent are white or near-black,** whichever
+  reads better on that colour, chosen for light and for dark each
+  (decision 2105). See [tokens](tokens.md#accents).
 - **A colour that makes text hard to read gives a warning, and is
   allowed.** The person can keep it.
 - **Choosing an accent shows a quick preview.** In the admin panel, the
@@ -147,10 +150,4 @@ tokens.
   Reading: no. Nobody is signed in on a household tablet, so the
   recognised person's accent still shows there while the conversation
   lasts, also when the tablet has an accent of its own. (To confirm.)
-- Which colour do text and icons on an own accent get? Today they are
-  white, and on the dark form of a wheel colour that is hard to read, so
-  every wheel accent shows the warning.
-  Suggested answer: per form, whichever of white and `#0E1014` reads
-  better on that colour; 281 of the 360 wheel hues then pass the check,
-  against none now. (from the review of the Accent pages)
 

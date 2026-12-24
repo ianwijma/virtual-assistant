@@ -52,8 +52,6 @@ export type AccentPickerProps = {
    * a device whose person has an accent of their own shows that one.
    */
   previewWhenFollowing?: AccentChoice;
-  /** Offers the built-in accents only: no pairs, no Shuffle, no colour wheel. */
-  builtInOnly?: boolean;
   /** Follow the household is chosen. The swatches show its accent, dimmed. */
   following?: boolean;
   onFollowingChange?: (following: boolean) => void;
@@ -132,7 +130,6 @@ export function AccentPicker({
   onMakeOwn,
   household,
   previewWhenFollowing,
-  builtInOnly = false,
   following = false,
   onFollowingChange,
   ownDescription = "Set for this device",
@@ -222,49 +219,45 @@ export function AccentPicker({
                   colors={ownColors}
                   ground={ground}
                   label="Your own"
-                  chosen={shown.kind === "own"}
+                  // The household's own colours are not these.
+                  chosen={
+                    shown.kind === "own" && isSamePair(shown.colors, ownColors)
+                  }
                   onClick={() => choose({ kind: "own", colors: ownColors })}
                 />
               ) : null}
             </SwatchRow>
           </div>
-          {builtInOnly ? null : (
-            <>
-              <div
-                className={cx(
-                  "flex min-w-[0] flex-col",
-                  dimmed && "opacity-50",
-                )}
-              >
-                <Label kind="section" className="px-[0]!">
-                  Pairs that go together
-                </Label>
-                <SwatchPairs
-                  aria-label="Pairs that go together"
-                  className="px-[0]!"
-                >
-                  {pairs.map((pair) => (
-                    <Swatch
-                      key={pair.join("-")}
-                      colors={pair}
-                      size="pair"
-                      ground={ground}
-                      aria-label={`${pair[0]} and ${pair[1]}`}
-                      chosen={
-                        shown.kind === "pair" && isSamePair(shown.colors, pair)
-                      }
-                      onClick={() => choose({ kind: "pair", colors: pair })}
-                    />
-                  ))}
-                </SwatchPairs>
-              </div>
-              <AccentPickerActions
-                own={ownColors !== undefined}
-                onShuffle={onShuffle}
-                onMakeOwn={onMakeOwn}
-              />
-            </>
-          )}
+          <div
+            className={cx("flex min-w-[0] flex-col", dimmed && "opacity-50")}
+          >
+            <Label kind="section" className="px-[0]!">
+              Pairs that go together
+            </Label>
+            <SwatchPairs
+              aria-label="Pairs that go together"
+              className="px-[0]!"
+            >
+              {pairs.map((pair) => (
+                <Swatch
+                  key={pair.join("-")}
+                  colors={pair}
+                  size="pair"
+                  ground={ground}
+                  aria-label={`${pair[0]} and ${pair[1]}`}
+                  chosen={
+                    shown.kind === "pair" && isSamePair(shown.colors, pair)
+                  }
+                  onClick={() => choose({ kind: "pair", colors: pair })}
+                />
+              ))}
+            </SwatchPairs>
+          </div>
+          <AccentPickerActions
+            own={ownColors !== undefined}
+            onShuffle={onShuffle}
+            onMakeOwn={onMakeOwn}
+          />
           {readable ? (
             <NoteOk>Checked: text stays readable</NoteOk>
           ) : (

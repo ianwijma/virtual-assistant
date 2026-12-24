@@ -171,6 +171,7 @@ const matches = (text: string, search: string) =>
 
 function describeValue(definition: SettingDefinition, value: SettingValue) {
   if (typeof value === "boolean") return value ? "On" : "Off";
+  if (typeof value === "object") return "Own colours";
   return (
     definition.choices?.find((choice) => choice.value === value)?.label ?? value
   );
@@ -227,6 +228,8 @@ export function SettingsView({
   const voiceGroupShown = !hideListening || !!yourVoice;
   // The accent's page, in place of the Look group's settings.
   const [accentPageOpen, setAccentPageOpen] = useState(false);
+  // Raised by Discard, so the accent's page starts again from what is saved.
+  const [discards, setDiscards] = useState(0);
   const accentShown =
     !!accent && accentPageOpen && !search.trim() && chosenGroupId === "look";
 
@@ -344,8 +347,12 @@ export function SettingsView({
     ]);
     return settingsOk && listeningOk;
   };
-  const discardAll = () => {
+  const discardSettings = () => {
     settings.discard();
+    setDiscards((count) => count + 1);
+  };
+  const discardAll = () => {
+    discardSettings();
     listening.discard();
   };
   const voiceShown =
@@ -424,7 +431,11 @@ export function SettingsView({
           end={
             <RowValue>
               {value === followHousehold
-                ? `Follows the household (${accentName(accent.householdAccentName)})`
+                ? `Follows the household (${
+                    accent.householdAccent.name === "own"
+                      ? "Own colours"
+                      : accentName(accent.householdAccent.name)
+                  })`
                 : describeValue(definition, value)}
             </RowValue>
           }
@@ -783,17 +794,27 @@ export function SettingsView({
           })}
           {accentShown && accent ? (
             <DeviceAccentPage
+              key={discards}
               device={accent.device}
-              accentName={
+              accent={
                 accentValue === followHousehold
                   ? undefined
-                  : String(accentValue)
+                  : typeof accentValue === "object"
+                    ? { name: "own", colours: accentValue.colours }
+                    : { name: String(accentValue) }
               }
-              householdAccentName={accent.householdAccentName}
+              householdAccent={accent.householdAccent}
               accentWhenFollowing={accent.accentWhenFollowing}
               changed={"accent" in settings.draft}
-              onAccentNameChange={(next) =>
-                settings.change("accent", next ?? followHousehold)
+              onAccentChange={(next) =>
+                settings.change(
+                  "accent",
+                  !next
+                    ? followHousehold
+                    : next.name === "own" && next.colours
+                      ? { kind: "own_accent", colours: next.colours }
+                      : next.name,
+                )
               }
             />
           ) : (
@@ -819,7 +840,7 @@ export function SettingsView({
               changeCount={settings.changeCount}
               saving={settings.saving}
               onSave={settings.save}
-              onDiscard={settings.discard}
+              onDiscard={discardSettings}
             />
           </SaveDock>
         )}

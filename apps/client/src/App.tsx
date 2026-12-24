@@ -296,7 +296,7 @@ export function App(props: { walk?: boolean }) {
     isHouseholdTablet(form, personId);
   // The household tablet keeps a person's accent for a conversation only
   // (TabletRoot), so the page's root leaves it out there.
-  const { householdAccentName, accentWhenFollowing } = useShownAccent(
+  const { householdAccent, accentWhenFollowing } = useShownAccent(
     bridge,
     deviceOwner,
     kiosk,
@@ -419,7 +419,7 @@ export function App(props: { walk?: boolean }) {
                       : form === "tablet"
                         ? "tablet"
                         : "phone",
-                    householdAccentName,
+                    householdAccent,
                     accentWhenFollowing,
                   }
             }
