@@ -480,6 +480,41 @@ impl NotificationService {
         id
     }
 
+    /// Post the notice of a wrong voice match to every admin, one each, and to
+    /// no one else. The report's key is the only thing of the report it holds,
+    /// in its id: `voice-match-report:<report key>:<admin>`.
+    pub fn post_voice_match_report(&self, report_key: i64) {
+        let now = self.clock.now();
+        let at = self.calendar.local_time(now);
+        let _order = self.send_order.lock().unwrap();
+        let mut hub = self.hub.lock().unwrap();
+        let mut out = Vec::new();
+        for person in self.directory.admins() {
+            let id = NotificationId(format!("voice-match-report:{report_key}:{}", person.0));
+            let new = NewNotification {
+                owner: NotificationOwner::Person { person },
+                kind: NotificationKind::VoiceMatchReport,
+                source_name: "Voice".to_owned(),
+                title: "Wrong voice match reported".to_owned(),
+                body: String::new(),
+                needs_answer: false,
+                forwarded_from: None,
+                arrival_override: None,
+                timer_ring: None,
+                has_login_code: false,
+                approval_view: None,
+                list_ref: None,
+                feedback_report_key: None,
+                also_to_desktops: false,
+            };
+            out.extend(hub.post_with_id(id, new, now, at).1);
+        }
+        let sends = self.envelopes(out);
+        self.save(&hub);
+        drop(hub);
+        self.send_envelopes(sends);
+    }
+
     /// Post a plain notification to a person, with the normal routing.
     pub fn post_to_person(&self, person: PersonId, title: &str, body: &str) -> NotificationId {
         self.post_to_person_from(person, "assistant", title, body)

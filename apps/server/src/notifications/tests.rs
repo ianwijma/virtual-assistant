@@ -14,8 +14,8 @@ use heem_core::ports::tool::ToolContext;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     Arrival, NotificationActed, NotificationAction, NotificationChanged, NotificationDelivered,
-    NotificationForwarded, NotificationId, NotificationOwner, Section, SourceActionRequested,
-    SourceRequest,
+    NotificationForwarded, NotificationId, NotificationKind, NotificationOwner, Section,
+    SourceActionRequested, SourceRequest,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId};
@@ -552,4 +552,29 @@ fn post_to_person_makes_a_plain_notification_of_the_assistant() {
     );
     assert_eq!(item.source_name, "assistant");
     assert!(!item.needs_answer);
+}
+
+#[test]
+fn a_wrong_match_report_is_stored_for_the_admins_only() {
+    let db = Database::open_in_memory().unwrap();
+    let Setup {
+        service, inboxes, ..
+    } = setup_on(db.clone());
+    let mut hand_over = rule(RuleWhat::Everything, "ian-phone");
+    hand_over.targets = vec![RuleTarget::Person(PersonId("sam".to_owned()))];
+    service.set_rules(vec![hand_over]);
+
+    service.post_voice_match_report(7);
+
+    assert!(inboxes.take("sam-phone").is_empty());
+    let Setup { service, .. } = setup_on(db);
+    let stored = service.list_for(&ian_owner(), Some(&ian()));
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].kind, NotificationKind::VoiceMatchReport);
+    assert_eq!(stored[0].notification_id.0, "voice-match-report:7:ian");
+    let sam = PersonId("sam".to_owned());
+    let sams = NotificationOwner::Person {
+        person: sam.clone(),
+    };
+    assert!(service.list_for(&sams, Some(&sam)).is_empty());
 }

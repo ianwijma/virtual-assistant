@@ -10,6 +10,7 @@ use rusqlite::{Connection, params};
 
 use super::store::{decode_frames, encode_frames};
 use crate::db::Database;
+use crate::notifications::NotificationService;
 
 /// How long a kept snippet of the matched utterance stays, in milliseconds (30 days).
 pub const SNIPPET_KEEP_MILLISECONDS: i64 = 30 * 24 * 60 * 60 * 1000;
@@ -249,12 +250,11 @@ pub trait AdminNotices: Send + Sync {
     fn send_wrong_match(&self, notice: WrongMatchNotice);
 }
 
-/// An [`AdminNotices`] that sends nothing. Until Notifications sends the voice match
-/// report to the admins.
-pub struct NoAdminNotices;
-
-impl AdminNotices for NoAdminNotices {
-    fn send_wrong_match(&self, _notice: WrongMatchNotice) {}
+/// The notice holds only the key of the report: nothing else of it is passed on.
+impl AdminNotices for NotificationService {
+    fn send_wrong_match(&self, notice: WrongMatchNotice) {
+        self.post_voice_match_report(notice.report.0);
+    }
 }
 
 /// An [`AdminNotices`] that keeps what it was given, for tests.

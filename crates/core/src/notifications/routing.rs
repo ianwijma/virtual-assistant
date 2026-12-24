@@ -78,16 +78,19 @@ impl RoutingRule {
     }
 }
 
-/// The person who alone may answer a notification, when it is a personal
-/// approval or question: it never reaches another person, whatever the rules
-/// say, so its values never reach someone who may not answer it.
+/// The person who alone may get a notification, when it is a personal
+/// approval, question or voice match report: it never reaches another person,
+/// whatever the rules say. An approval's or question's values never reach
+/// someone who may not answer it, and a voice match report is for admins only.
 pub fn only_for_owner(notification: &Notification) -> Option<&PersonId> {
-    let answer = matches!(
+    let owner_only = matches!(
         notification.kind,
-        NotificationKind::Approval | NotificationKind::Question
+        NotificationKind::Approval
+            | NotificationKind::Question
+            | NotificationKind::VoiceMatchReport
     );
     match &notification.owner {
-        NotificationOwner::Person { person } if answer => Some(person),
+        NotificationOwner::Person { person } if owner_only => Some(person),
         _ => None,
     }
 }

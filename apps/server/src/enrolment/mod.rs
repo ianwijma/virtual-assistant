@@ -25,7 +25,7 @@ use heem_protocol::ids::{PersonId, Timestamp};
 
 pub use queue::{Attempt, EnrolmentQueue};
 pub use report::{
-    AdminNotices, DatabaseWrongMatchLog, NoAdminNotices, RecordingAdminNotices, ReportedBy,
+    AdminNotices, DatabaseWrongMatchLog, RecordingAdminNotices, ReportedBy,
     SNIPPET_KEEP_MILLISECONDS, WrongMatchLog, WrongMatchLogEntry, WrongMatchNotice,
     WrongMatchReport, WrongMatchReportId,
 };
