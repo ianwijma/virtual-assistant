@@ -78,3 +78,14 @@ pub struct AdminConfirmationRefused {
 impl Message for AdminConfirmationRefused {
     const TYPE: &'static str = "admin_confirmation.refused";
 }
+
+/// Server to device: the answer to a `devices.revoke` with which a household
+/// tablet or phone removes itself, when no admin's confirmation holds on this
+/// connection. Nothing was done; an admin has to confirm (again).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct AdminConfirmationNeeded {}
+
+impl Message for AdminConfirmationNeeded {
+    const TYPE: &'static str = "admin_confirmation.needed";
+}
