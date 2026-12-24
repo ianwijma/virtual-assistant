@@ -5,7 +5,7 @@ import type {
   PersonRecord,
   Role,
 } from "@heem/bridge";
-import type { LightAndDarkColour } from "@heem/ui";
+import { accentFromWire, accentToWire, type StoredAccent } from "@heem/screens";
 import { nameOf } from "../member/memberCalls";
 
 /** A person of the household, as the people list and the person page show them. */
@@ -57,12 +57,6 @@ export type PeopleApi = {
   writeAccent(person: string, accent: StoredAccent | undefined): Promise<void>;
   /** The names of the assistants this person owns. */
   listOwnedAssistants(person: string): Promise<string[]>;
-};
-
-/** An accent as stored: a built-in name, or "own" with its two colours. */
-export type StoredAccent = {
-  name: string;
-  colours?: { first: LightAndDarkColour; second: LightAndDarkColour };
 };
 
 /**
@@ -123,40 +117,6 @@ function detailOf(record: PersonRecord): PersonDetail {
   };
 }
 
-/** The accent inside a stored `accent` value: its name and, for "own", its colours. */
-function accentOf(value: unknown): StoredAccent | undefined {
-  const stored = (value ?? {}) as {
-    accent_name?: unknown;
-    accent_own_first_light_colour?: unknown;
-    accent_own_first_dark_colour?: unknown;
-    accent_own_second_light_colour?: unknown;
-    accent_own_second_dark_colour?: unknown;
-  };
-  if (typeof stored.accent_name !== "string") return undefined;
-  const firstLight = stored.accent_own_first_light_colour;
-  const firstDark = stored.accent_own_first_dark_colour;
-  const secondLight = stored.accent_own_second_light_colour;
-  const secondDark = stored.accent_own_second_dark_colour;
-  return typeof firstLight === "string" &&
-    typeof firstDark === "string" &&
-    typeof secondLight === "string" &&
-    typeof secondDark === "string"
-    ? {
-        name: stored.accent_name,
-        colours: {
-          first: {
-            light: firstLight.toLowerCase(),
-            dark: firstDark.toLowerCase(),
-          },
-          second: {
-            light: secondLight.toLowerCase(),
-            dark: secondDark.toLowerCase(),
-          },
-        },
-      }
-    : { name: stored.accent_name };
-}
-
 /** The People calls on the real server. Each rejects with one line when refused. */
 export function createPeopleApi(
   bridge: Bridge,
@@ -185,7 +145,7 @@ export function createPeopleApi(
       values: { setting_key: string; value: unknown }[];
     };
     const found = values.find((one) => one.setting_key === "accent");
-    return found ? accentOf(found.value) : undefined;
+    return found ? accentFromWire(found.value) : undefined;
   };
   return {
     async listPeople() {
@@ -251,22 +211,7 @@ export function createPeopleApi(
           {
             setting_key: "accent",
             // `null` clears the setting at this scope: the person follows the household.
-            value: accent
-              ? {
-                  accent_name: accent.name,
-                  ...(accent.colours
-                    ? {
-                        accent_own_first_light_colour:
-                          accent.colours.first.light,
-                        accent_own_first_dark_colour: accent.colours.first.dark,
-                        accent_own_second_light_colour:
-                          accent.colours.second.light,
-                        accent_own_second_dark_colour:
-                          accent.colours.second.dark,
-                      }
-                    : {}),
-                }
-              : null,
+            value: accentToWire(accent),
           },
         ],
       });
