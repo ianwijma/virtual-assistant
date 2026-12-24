@@ -5,7 +5,7 @@
 //! app logs is also kept, with no change to the call. That works only because
 //! `lib.rs` declares this module with `#[macro_use]` before every other `mod`.
 //! Lines of other crates do not come here. The page sends its errors with
-//! [`app_log_line_keep`] (`apps/client/src/appLogLines.ts`).
+//! [`app_log_lines_keep`] (`apps/client/src/appLogLines.ts`).
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -58,10 +58,12 @@ pub fn keep_panics() {
     }));
 }
 
-/// A line from the page.
+/// Lines from the page, the oldest first.
 #[tauri::command]
-pub fn app_log_line_keep(line: String) {
-    keep(&line);
+pub fn app_log_lines_keep(lines: Vec<String>) {
+    for line in lines {
+        keep(&line);
+    }
 }
 
 #[cfg(test)]

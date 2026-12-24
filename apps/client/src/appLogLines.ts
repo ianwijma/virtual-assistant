@@ -2,26 +2,60 @@
 // log lines for a bug report. Outside Tauri this does nothing.
 import { invoke } from "@tauri-apps/api/core";
 
+/** As many lines as the core keeps: older waiting ones would be dropped there. */
+const LINES_WAITING_MAX = 200;
+
+/** A value as text. Never throws. */
 function describe(value: unknown): string {
-  if (typeof value !== "object" || value === null || value instanceof Error) {
-    return String(value);
-  }
   try {
-    return JSON.stringify(value);
-  } catch {
+    if (
+      typeof value === "object" &&
+      value !== null &&
+      !(value instanceof Error)
+    ) {
+      return JSON.stringify(value) ?? String(value);
+    }
     return String(value);
+  } catch {
+    return "[unprintable]";
   }
 }
 
 export function keepPageLogLines(): void {
   if (!("__TAURI_INTERNALS__" in window)) return;
+  const waiting: string[] = [];
+  let sending = false;
+  let describing = false;
   let lastLine = "";
+
+  // One call at a time, so a stalled core does not pile up calls.
+  const send = async () => {
+    if (sending) return;
+    sending = true;
+    while (waiting.length > 0) {
+      try {
+        await invoke("app_log_lines_keep", { lines: waiting.splice(0) });
+      } catch {
+        // A failed send is never logged, or it would loop.
+      }
+    }
+    sending = false;
+  };
   const keep = (values: unknown[]) => {
-    const line = `[page] ${values.map(describe).join(" ")}`;
+    // Describing a value can run its `toJSON`, which may log again.
+    if (describing) return;
+    describing = true;
+    // Half an emoji is refused by the call on Android, so it is replaced.
+    const line = `[page] ${values.map(describe).join(" ")}`.replace(
+      /\p{Surrogate}/gu,
+      "\uFFFD",
+    );
+    describing = false;
     if (line === lastLine) return;
     lastLine = line;
-    // A failed send is never logged, or it would loop.
-    invoke("app_log_line_keep", { line }).catch(() => {});
+    waiting.push(line);
+    if (waiting.length > LINES_WAITING_MAX) waiting.shift();
+    void send();
   };
 
   window.addEventListener("error", (event) => {

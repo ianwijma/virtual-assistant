@@ -820,7 +820,7 @@ pub fn run() {
         media_relay::media_relay_address,
         media_relay::media_relay_youtube_address,
         stated_capabilities::device_capabilities,
-        app_log_lines::app_log_line_keep
+        app_log_lines::app_log_lines_keep
     ]);
     // The phone opens the admin panel's one-time link in its browser.
     #[cfg(target_os = "android")]
@@ -848,7 +848,7 @@ pub fn run() {
         closed_cards::wake_word_card_close,
         app_settings::open_app_settings,
         stated_capabilities::device_capabilities,
-        app_log_lines::app_log_line_keep
+        app_log_lines::app_log_lines_keep
     ]);
     builder
         .run(tauri::generate_context!())
