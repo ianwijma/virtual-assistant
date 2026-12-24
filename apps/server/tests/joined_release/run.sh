@@ -175,6 +175,7 @@ cleanup() {
   local status=$? pid module
   set +e
   say "stopping and removing what this run started"
+  if declare -F tablet_cleanup >/dev/null; then tablet_cleanup; fi
   for pid in "${PIDS[@]}"; do kill -- "-$pid" 2>/dev/null; done
   sleep 2
   for pid in "${PIDS[@]}"; do kill -9 -- "-$pid" 2>/dev/null; done
