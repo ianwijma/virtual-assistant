@@ -55,11 +55,14 @@ export function fakeCore(answers: Record<string, () => unknown> = {}) {
   return {
     bridge,
     sent,
-    /** Home is reached: the welcome of a signed-in device. */
-    start: () =>
+    /** Home is reached: the welcome of a signed-in device, or of none. */
+    start: (device: string | null = "d1") =>
       act(async () => {
         upToDateAt = undefined;
-        emit("session.welcome", { device: "d1", household_name: "Home" });
+        emit("session.welcome", {
+          device: device ?? undefined,
+          household_name: "Home",
+        });
       }),
     /** Home is lost; the copy was last up to date at `at`. */
     stop: (at?: number) =>

@@ -94,6 +94,10 @@ test("the web admin says it, shows no panel and comes back with the draft", asyn
   const draft = screen.getByLabelText("Draft") as HTMLInputElement;
   expect(draft.closest("[hidden]")).toBeNull();
   expect(draft.value).toBe("kept");
+  // The sign-in screen's welcome names no device: the server is back too.
+  await core.stop();
+  await core.start(null);
+  expect(screen.queryByText("Home cannot be reached.")).toBeNull();
 });
 
 test("Try again sends session.retry", async () => {
