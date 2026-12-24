@@ -7,7 +7,14 @@
     "category": "Utility",
     "licenseFile": "../../../LICENSE",
     "linux": {
-      "appimage": { "bundleMediaFramework": true },
+      "appimage": {
+        "bundleMediaFramework": true,
+        "files": {
+          "/usr/share/doc/heem/LICENSE": "../../../LICENSE",
+          "/usr/share/doc/heem/THIRD-PARTY.txt": "../../../target/licences/THIRD-PARTY.txt",
+          "/usr/share/doc/heem/copyright": "../../../packaging/desktop/copyright"
+        }
+      },
       "deb": {
         "depends": [
           "libasound2t64 | libasound2",
@@ -27,7 +34,10 @@
           "gstreamer1.0-libav"
         ],
         "files": {
-          "/usr/share/applications/app.heem.client.desktop": "../../../packaging/desktop/app.heem.client.desktop"
+          "/usr/share/applications/app.heem.client.desktop": "../../../packaging/desktop/app.heem.client.desktop",
+          "/usr/share/doc/heem/LICENSE": "../../../LICENSE",
+          "/usr/share/doc/heem/THIRD-PARTY.txt": "../../../target/licences/THIRD-PARTY.txt",
+          "/usr/share/doc/heem/copyright": "../../../packaging/desktop/copyright"
         }
       }
     }
