@@ -322,6 +322,9 @@ async fn a_code_is_dead_once_one_of_its_admins_is_gone() {
         refusal(&mut tablet, &code).await,
         AdminConfirmationRefusedReason::Wrong
     );
+    // A dead code does not hold off the next mail, also within the minute.
+    let code = mailed_code(&mut tablet, &sink).await;
+    let _: AdminConfirmationAccepted = tablet.ask(&check(&code)).await;
 
     server.shutdown().await;
 }
