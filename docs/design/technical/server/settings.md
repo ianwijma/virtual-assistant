@@ -379,8 +379,10 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 - **A dangerous action is not part of a batch.** It asks, and then acts
   at once. Resetting an app or a device, removing a device and signing
   out are of this kind. They live in a section of their own at the end
-  of the settings, on every client. An action that needs the server does
-  not wait in an outbox: it does not work while home cannot be reached.
+  of the settings, on every client. A dangerous action that needs the
+  server does not wait in an outbox: it does not work while home cannot be
+  reached. A bug report or a suggestion does wait, see
+  [feedback](feedback.md).
 
 ## Reset
 

@@ -93,18 +93,22 @@ release.
 - **Typed words stay while the settings are open** when a person goes back
   without sending, and nothing is asked. Leaving the settings clears them
   (decision 2149).
-- **After Send the page closes,** and a line in the settings says "Bug
-  report sent. An admin looks at it first." (decision 2141) or "Suggestion
-  sent. An admin looks at it first." (decision 2147). It stays until the
-  person opens another page or leaves the settings (decision 2151).
+- **When home has confirmed the report the page closes,** and a line in
+  the settings says "Bug report sent. An admin looks at it first."
+  (decision 2141) or "Suggestion sent. An admin looks at it first."
+  (decision 2147). It stays until the person opens another page or leaves
+  the settings (decision 2151).
 - **When home refuses a report** the page stays open with the words, and
   says "The report was not sent. Try again." or "The suggestion was not
   sent. Try again." (decision 2148).
 - **When home cannot be reached the page works as usual.** After Send the
-  row says "Waiting to send", and the report goes out when home is back
-  (decision 2142). Then only the "Waiting to send" goes; no line shows
-  (decision 2151). When home refuses a report that waited, it keeps
-  waiting and is tried again on the next connection (decision 2152).
+  page closes, the row says "Waiting to send", and the report goes out
+  when home is back (decision 2142). It counts in the top bar like every
+  change that waits, see
+  [saving a change](settings.md#saving-a-change). Once it has gone out
+  only the "Waiting to send" goes; no line shows (decision 2151). When
+  home refuses a report that waited, it keeps waiting and is tried again
+  on the next connection (decision 2152).
 - **The table `waiting_feedback_reports` on the device** holds one row for
   each report that waits, with exactly the columns `device_report_key`,
   `report_kind`, `words`, `app_version`, `device_type` and
