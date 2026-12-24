@@ -31,6 +31,7 @@ export {
   type SelectorProviderBlock,
   sameEntry,
 } from "./selector/selector";
+export { contrastOf, onAccentColour, onAccentCss } from "./shared/on-accent";
 export * from "./slider/Slider";
 export * from "./surface/Surface";
 export * from "./swatch/Swatch";

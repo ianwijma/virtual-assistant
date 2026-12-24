@@ -1,4 +1,5 @@
 import type { Role } from "@heem/bridge";
+import type { StoredAccent } from "@heem/screens";
 import {
   Avatar,
   Banner,
@@ -18,7 +19,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { IssuedCode, PeopleApi, PersonDetail, StoredAccent } from "./api";
+import type { IssuedCode, PeopleApi, PersonDetail } from "./api";
 import { PersonAccentPage } from "./PersonAccentPage";
 
 /** What the open sheet is for. */

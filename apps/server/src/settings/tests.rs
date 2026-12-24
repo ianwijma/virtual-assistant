@@ -78,13 +78,13 @@ fn sample(column_type: ColumnType) -> Value {
 }
 
 /// A valid value for a whole setting.
-fn sample_setting(setting: &SettingDefinition, scope: SettingScope) -> Value {
+fn sample_setting(setting: &SettingDefinition) -> Value {
     let schedule = json!({"windows": [
         {"weekdays": ["monday", "tuesday"], "start_minute": 1320, "end_minute": 420}
     ]});
     match setting.shape {
         SettingShape::Columns([only]) => sample(only.column_type),
-        SettingShape::Columns(_) if setting.key == "accent" && scope == SettingScope::Person => {
+        SettingShape::Columns(_) if setting.key == "accent" => {
             json!({
                 "accent_name": "own",
                 "accent_own_first_light_colour": "#112233",
@@ -93,10 +93,9 @@ fn sample_setting(setting: &SettingDefinition, scope: SettingScope) -> Value {
                 "accent_own_second_dark_colour": "#556677"
             })
         }
-        SettingShape::Columns(_) if setting.key == "accent" => accent("tide"),
         SettingShape::Columns(_) => Value::Object(
             setting
-                .columns_at(scope)
+                .columns()
                 .iter()
                 .map(|column| (column.name.to_string(), sample(column.column_type)))
                 .collect(),
@@ -325,12 +324,7 @@ fn household_device_settings_follow_the_comfort_and_glance_bar_rules() {
             SettingsService::new(db, log, clock, Arc::new(DeviceAccessOwners::new(devices)));
         let on_tablet = |key: &str, id: &str| SettingWrite {
             owner: SettingOwner::Device(tablet.clone()),
-            ..write(
-                id,
-                key,
-                sample_setting(definition(key).unwrap(), SettingScope::Device),
-                None,
-            )
+            ..write(id, key, sample_setting(definition(key).unwrap()), None)
         };
         let guest_at_tablet = Actor {
             device: tablet.clone(),
@@ -541,7 +535,7 @@ fn every_catalogue_setting_saves_and_reads_back_at_each_of_its_scopes() {
                     SettingScope::Person => SettingOwner::Person(PersonId("p".to_string())),
                     SettingScope::Device => SettingOwner::Device(DeviceId("a".to_string())),
                 };
-                let value = sample_setting(setting, *scope);
+                let value = sample_setting(setting);
                 let change = format!("{}-{scope:?}", setting.key);
                 let outcome = service
                     .save(
@@ -565,18 +559,9 @@ fn every_catalogue_setting_saves_and_reads_back_at_each_of_its_scopes() {
 }
 
 #[test]
-fn an_own_accent_is_refused_for_the_household_and_kept_for_a_person() {
+fn an_own_accent_is_kept_at_every_scope_until_a_built_in_one_replaces_it() {
     block_on(async {
         let (service, _db, actor) = admin_service();
-        let refused = service
-            .save(
-                &actor,
-                vec![write("h1", "accent", json!({"accent_name": "own"}), None)],
-            )
-            .await
-            .unwrap();
-        assert!(refused.applied.is_empty() && refused.invalid.len() == 1);
-        let person = SettingOwner::Person(PersonId("p".to_string()));
         let own = json!({
             "accent_name": "own",
             "accent_own_first_light_colour": "#112233",
@@ -591,32 +576,39 @@ fn an_own_accent_is_refused_for_the_household_and_kept_for_a_person() {
             "accent_own_second_light_colour": "#445566",
             "accent_own_second_dark_colour": "#556677"
         });
-        let refused = service
-            .save(
-                &actor,
-                vec![SettingWrite {
-                    owner: person.clone(),
-                    ..write("p0", "accent", not_hex, None)
-                }],
-            )
-            .await
-            .unwrap();
-        assert!(refused.applied.is_empty() && refused.invalid.len() == 1);
-        let saved = service
-            .save(
-                &actor,
-                vec![SettingWrite {
-                    owner: person.clone(),
-                    ..write("p1", "accent", own.clone(), None)
-                }],
-            )
-            .await
-            .unwrap();
-        assert_eq!(saved.applied.len(), 1);
-        assert_eq!(
-            service.values().value(&person, "accent").unwrap(),
-            Some(own)
-        );
+        for (change, owner) in [
+            ("h", SettingOwner::Household),
+            ("p", SettingOwner::Person(PersonId("p".to_string()))),
+            ("d", SettingOwner::Device(DeviceId("a".to_string()))),
+        ] {
+            let save = |id: String, value: Value, based_on: Option<u64>| {
+                let write = SettingWrite {
+                    owner: owner.clone(),
+                    ..write(&id, "accent", value, based_on)
+                };
+                service.save(&actor, vec![write])
+            };
+            let refused = save(format!("{change}0"), not_hex.clone(), None)
+                .await
+                .unwrap();
+            assert!(refused.applied.is_empty() && refused.invalid.len() == 1);
+            let saved = save(format!("{change}1"), own.clone(), None).await.unwrap();
+            assert_eq!(saved.applied.len(), 1, "{change}: {saved:?}");
+            assert_eq!(
+                service.values().value(&owner, "accent").unwrap(),
+                Some(own.clone())
+            );
+            let version = saved.applied[0].1.0;
+            let replaced = save(format!("{change}2"), accent("moss"), Some(version))
+                .await
+                .unwrap();
+            assert_eq!(replaced.applied.len(), 1, "{change}: {replaced:?}");
+            // Only the name is left: the four colours are cleared.
+            assert_eq!(
+                service.values().value(&owner, "accent").unwrap(),
+                Some(accent("moss"))
+            );
+        }
     });
 }
 

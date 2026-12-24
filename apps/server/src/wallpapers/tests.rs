@@ -363,6 +363,35 @@ fn pictures_are_listed_in_the_order_they_were_added() {
 }
 
 #[test]
+fn pictures_stored_before_the_order_migration_keep_their_order() {
+    let mut c = rusqlite::Connection::open_in_memory().unwrap();
+    crate::db::MIGRATIONS.to_version(&mut c, 59).unwrap();
+    c.execute_batch(
+        "INSERT INTO wallpaper_galleries (gallery_id, gallery_name, created_at)
+             VALUES ('g1', 'One', 1), ('g2', 'Two', 1);
+         INSERT INTO wallpaper_pictures
+             (picture_id, gallery_id, file_name, media_type, added_by_person_id, added_at)
+             VALUES ('z', 'g1', 'z.png', 'image/png', 'ann', 1),
+                    ('other', 'g2', 'other.png', 'image/png', 'ann', 1),
+                    ('m', 'g1', 'm.png', 'image/png', 'ann', 1),
+                    ('a', 'g1', 'a.png', 'image/png', 'ann', 1);",
+    )
+    .unwrap();
+    crate::db::MIGRATIONS.to_latest(&mut c).unwrap();
+    let kept: Vec<String> = c
+        .prepare(
+            "SELECT picture_id FROM wallpaper_pictures
+             WHERE gallery_id = 'g1' ORDER BY picture_position",
+        )
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(kept, ["z", "m", "a"]);
+}
+
+#[test]
 fn members_add_only_where_the_gallery_allows_and_guests_never() {
     block_on(async {
         let w = world();
