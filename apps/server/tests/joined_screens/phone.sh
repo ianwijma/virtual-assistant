@@ -93,9 +93,7 @@ phone_pair() {
   press_until 540 1552 "Server address" # Get started
   sleep 2
   enter_text 540 1405 "10.0.2.2:$HTTPS_PORT" # server address
-  press_until 540 1162 "Whose device is this" # Continue (the keyboard is up)
-  sleep 2
-  press_until 540 1697 "We will email you a code" # Personal device: Continue
+  press_until 540 1162 "We will email you a code" # Continue (the keyboard is up)
   sleep 2
   enter_text 540 1405 "$EMAIL"
   local before

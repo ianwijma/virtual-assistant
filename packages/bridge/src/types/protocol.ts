@@ -347,6 +347,8 @@ export type AdminConfirmationRefused = {
  */
 reason: AdminConfirmationRefusedReason, };
 
+export type AdminConfirmationNeeded = Record<string, never>;
+
 export type MailSecurity = "tls" | "start_tls" | "none";
 
 export type SetupNeeded = { 
@@ -5536,6 +5538,7 @@ export type Messages = {
   "admin_confirmation.check_code": AdminConfirmationCheckCode,
   "admin_confirmation.accepted": AdminConfirmationAccepted,
   "admin_confirmation.refused": AdminConfirmationRefused,
+  "admin_confirmation.needed": AdminConfirmationNeeded,
   "setup.needed": SetupNeeded,
   "setup.mail_account": SetupMailAccount,
   "setup.household": SetupHousehold,
