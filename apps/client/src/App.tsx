@@ -85,10 +85,11 @@ const feed =
   import.meta.env.DEV && inMock ? devNotificationFeed() : notificationHub.feed;
 // The listening setting: the desktop's commands, or a fake in a browser. In a
 // browser `?listening=set` and the like start in a state of the design.
-const listeningPreview = previewFromUrl(location.search);
+const listeningPreview =
+  import.meta.env.DEV && inMock ? previewFromUrl(location.search) : undefined;
 const listeningApi =
   import.meta.env.DEV && inMock
-    ? fakeListeningApi(listeningPreview.status)
+    ? fakeListeningApi(listeningPreview?.status)
     : tauriListeningApi();
 const microphoneApi =
   import.meta.env.DEV && inMock ? fakeMicrophoneApi() : tauriMicrophoneApi();
@@ -450,9 +451,7 @@ export function App(props: { walk?: boolean }) {
                     accentWhenFollowing,
                   }
             }
-            initialListeningDraft={
-              import.meta.env.DEV && inMock ? listeningPreview.draft : undefined
-            }
+            initialListeningDraft={listeningPreview?.draft}
             initialGroupId={settingsGroupAtStart}
             active={screen === "settings" && !cardListOpen}
             onLeave={goBack}

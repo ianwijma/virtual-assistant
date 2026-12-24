@@ -176,16 +176,21 @@ const NARROW_QUERY = "(min-width: 600px) and (max-width: 1000px)";
 function useAssistants(
   shown: boolean,
   bridge: Bridge,
-  onServer: boolean,
   member: boolean,
   ownPerson: string | undefined,
 ) {
   // The built panel talks to the real server; the dev mock keeps the fakes.
+  // `DEV` is read here, not passed in, so a release build drops the fakes.
   // A member's page asks neither AI providers nor speech (the server refuses
   // them) and hides those fields, so inert APIs only fill the props.
   const [apis] = useState(() =>
-    onServer
+    import.meta.env.DEV
       ? {
+          assistantsApi: createFakeAssistantsApi(),
+          aiProvidersApi: createFakeAiProvidersApi(),
+          speechApi: createFakeSpeechApi(),
+        }
+      : {
           assistantsApi: createServerAssistantsApi(
             bridge,
             member ? ownPerson : undefined,
@@ -196,11 +201,6 @@ function useAssistants(
           speechApi: member
             ? createMemberSpeechApi()
             : createServerSpeechApi(bridge),
-        }
-      : {
-          assistantsApi: createFakeAssistantsApi(),
-          aiProvidersApi: createFakeAiProvidersApi(),
-          speechApi: createFakeSpeechApi(),
         },
   );
   const [assistants, setAssistants] = useState<Assistant[]>([]);
@@ -376,7 +376,6 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const assistants = useAssistants(
     destination === "Assistants",
     bridge,
-    onServer,
     member,
     opened.person,
   );

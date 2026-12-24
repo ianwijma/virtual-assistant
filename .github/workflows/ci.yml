@@ -132,3 +132,7 @@ jobs:
 
       - name: End-to-end test
         run: just e2e
+
+      # `just e2e` built the panel.
+      - name: The built admin panel holds no fakes
+        run: bash scripts/check-release-fakes.sh --admin

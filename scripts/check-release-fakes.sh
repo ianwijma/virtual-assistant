@@ -3,6 +3,9 @@
 # the sample notifications or the recorded reference conversation. Run it after
 # `bun run build` in apps/client.
 #
+# `--admin [dist]` checks the built admin panel (apps/web-admin/dist, made by
+# `just admin-panel`) for the fakes of its pages.
+#
 # `--server <binary>` checks a server built for a release instead
 # (`cargo build --release -p heem-server`): it fails when the binary can be
 # pointed at a stand-in for OpenRouter or for YouTube.
@@ -25,16 +28,41 @@ if [ "${1:-}" = --server ]; then
   esac
 fi
 
-dist="${1:-$(dirname "${BASH_SOURCE[0]}")/../apps/client/dist}"
-[ -d "$dist" ] || { echo "no build at $dist: run 'bun run build' in apps/client first" >&2; exit 2; }
+root="$(dirname "${BASH_SOURCE[0]}")/.."
 
-markers=(
-  "Bin day is tomorrow"
-  "createFakeCoreTransport"
-  "Add eggs to the shopping list"
-  "fakeNotificationFeed"
-  "That key cannot be used."
-)
+if [ "${1:-}" = --admin ]; then
+  dist="${2:-$root/apps/web-admin/dist}"
+  [ -d "$dist" ] || { echo "no build at $dist: run 'just admin-panel' first" >&2; exit 2; }
+  sources=("$root/apps/web-admin/src")
+  # One per fake that has a string of its own: AI providers, assistants,
+  # speech, logs, features, vendor tools.
+  markers=(
+    "mistralai/mistral-small-3.2"
+    "sam@example.com"
+    "What is the weather today?"
+    "Lounge voice page"
+    "School run"
+    "https://example.com/sign-in"
+  )
+else
+  dist="${1:-$root/apps/client/dist}"
+  [ -d "$dist" ] || { echo "no build at $dist: run 'bun run build' in apps/client first" >&2; exit 2; }
+  sources=("$root/apps/client/src" "$root/packages")
+  markers=(
+    "Bin day is tomorrow"
+    "createFakeCoreTransport"
+    "Add eggs to the shopping list"
+    "fakeNotificationFeed"
+    "That key cannot be used."
+  )
+fi
+
+# A marker that the source no longer holds would pass for ever.
+for marker in "${markers[@]}"; do
+  grep -rqF --exclude-dir=node_modules --exclude='*.test.*' --exclude='*.stories.*' \
+    --exclude='preview.tsx' -- "$marker" "${sources[@]}" ||
+    { echo "marker '$marker' is no longer in the source: update this script" >&2; exit 2; }
+done
 
 failed=0
 for marker in "${markers[@]}"; do
