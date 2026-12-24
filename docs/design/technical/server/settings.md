@@ -386,8 +386,8 @@ reset it, and it has no Sign out row. A reset asks the server to remove
 the device, and a device that is reset is set up again as new. If home
 cannot be reached, or the server answers with an error, the device is
 cleared all the same, and the record stays until an admin removes it. The
-server refuses such a desktop's own removal, so its record always
-stays.
+server refuses such a desktop's own removal, so the record of a household
+desktop always stays until an admin removes it.
 
 **Reset and Sign out on the desktop and the phone.** Both remove the
 device at the server and clear everything of the person and the
@@ -413,8 +413,9 @@ and a button "Try again". When a Sign out cannot finish because the
 stored data is damaged, the page also has a button "Reset this app",
 which clears everything, including the three choices.
 
-**Place and words on the desktop and the phone.** A last group,
-"Dangerous actions", comes after About and holds both:
+**Place and words on personal desktops and phones.** A last group,
+"Dangerous actions", comes after About and holds both rows. A household
+desktop has Reset only:
 
 | Row | Under it | Opened | Word |
 |---|---|---|---|

@@ -190,14 +190,6 @@ the owner.
     otherwise.
     (from the Updates and backups run) [described screens]
 
-### Reset and sign out on the clients
-
-14. Does a refusal for a missing admin code count as a server error on the
-    household tablet?
-    Reading: on the household tablet, a refusal because there is no valid
-    admin code is not such an error. The tablet then clears nothing and
-    asks for the code again. [household tablet]
-
 ## 1. Now
 
 ## 2. Next
