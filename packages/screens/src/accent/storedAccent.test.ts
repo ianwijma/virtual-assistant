@@ -29,12 +29,27 @@ it("compares accents by value", () => {
   expect(isSameAccent({ name: "moss" }, undefined)).toBe(false);
 });
 
+const ownSplit = (light: string, dark: string): StoredAccent => ({
+  name: "own",
+  colours: {
+    first: { light, dark },
+    second: { light: "#f2c14e", dark: "#f0c987" },
+  },
+});
+
 it("says when white or near-black text on the first colour is readable", () => {
   expect(isReadableAccent({ name: "tide" })).toBe(true);
-  expect(isReadableAccent(own("#0F7B8A"))).toBe(true);
-  expect(isReadableAccent(own("#E0457B"))).toBe(true);
+  // Tide's light and Blossom's dark both read on their own page.
+  expect(isReadableAccent(ownSplit("#0772B6", "#FF86B0"))).toBe(true);
   // Neither reaches 4.5 to 1 here.
   expect(isReadableAccent(own("#D1495B"))).toBe(false);
+});
+
+it("warns when an own accent is hard to read as text on the page", () => {
+  // About 2.8 to 1 as text on the dark page.
+  expect(isReadableAccent(own("#3B4CCA"))).toBe(false);
+  // About 3.9 to 1 as text on the dark page.
+  expect(isReadableAccent(own("#0F7B8A"))).toBe(false);
 });
 
 it("keeps the stored colour of a wheel handle that did not move", () => {

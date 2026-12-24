@@ -85,17 +85,26 @@ export function isSameAccent(
   return JSON.stringify(accentToWire(a)) === JSON.stringify(accentToWire(b));
 }
 
+/** The plain page behind everything, in light and in dark (tokens.md "bg"). */
+const pageColours = { light: "#F4F5F7", dark: "#0B0D10" };
+
 /**
- * Text stays readable on the accent (docs/design/visual/tokens.md "Accents").
- * The built-in ones are made so. On an own one the text that reads better has
- * to reach 4.5 to 1 on the first colour, in light and in dark.
+ * Text stays readable on the accent, and the accent stays readable as text on
+ * the page (docs/design/visual/tokens.md "Accents"). The built-in ones are made
+ * so. On an own one, the first colour has to reach 4.5 to 1 both as text on
+ * itself, whichever of white or near-black reads better, and as text on the
+ * page of its own mode, in light and in dark.
  */
 export function isReadableAccent(accent: StoredAccent): boolean {
   if (accent.name !== "own" || !accent.colours) return true;
   const { light, dark } = accent.colours.first;
-  return [light, dark].every(
+  const textOnAccent = [light, dark].every(
     (colour) => contrastOf(colour, onAccentColour(colour)) >= 4.5,
   );
+  const textOnPage =
+    contrastOf(light, pageColours.light) >= 4.5 &&
+    contrastOf(dark, pageColours.dark) >= 4.5;
+  return textOnAccent && textOnPage;
 }
 
 /** The hues of a colour made by the wheel; the wheel's start when there is none. */
