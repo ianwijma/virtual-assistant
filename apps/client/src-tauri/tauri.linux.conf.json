@@ -6,6 +6,8 @@
     "icon": ["icons/icon.png"],
     "category": "Utility",
     "licenseFile": "../../../LICENSE",
+    "shortDescription": "One self-hosted assistant for a whole household",
+    "longDescription": "A server on the local network is the hub, and every device the household already owns is a client of it. This is the desktop client.",
     "linux": {
       "appimage": {
         "bundleMediaFramework": true,
