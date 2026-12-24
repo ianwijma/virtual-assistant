@@ -480,8 +480,8 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
       : (mailbox?.emailAddress ?? "New mailbox"),
   ]);
 
-  // On a phone the frame's Back leads from a mailbox to the list first.
-  const inside = phone && chosen !== undefined;
+  // From a mailbox the frame leads back to the page before one is chosen.
+  const inside = chosen !== undefined;
   useEffect(() => {
     if (!innerBack || !inside) return;
     innerBack.current = () => guard.request(() => setChosen(undefined));

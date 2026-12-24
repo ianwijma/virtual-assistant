@@ -691,6 +691,13 @@ test("the features pages show and save on a real server", async ({
     );
     await mailboxRow("bills@home.example").click();
     await expect(keptFor).toContainText("3 months");
+    // The side bar leads back to the page before a mailbox is chosen.
+    await openPage(page, "Email");
+    await expect(
+      page.getByRole("combobox", { name: /in all household mailboxes/ }),
+    ).toContainText("3 months");
+    await mailboxRow("bills@home.example").click();
+    await expect(keptFor).toContainText("3 months");
     if (SHOTS) await emailShots(page, fillMailbox, save);
 
     const removeMailbox = page.getByRole("button", {

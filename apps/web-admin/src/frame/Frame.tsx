@@ -544,13 +544,17 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
                 leading={<Icon icon={one.icon} />}
                 title={one.name}
                 selected={one.name === destination}
-                onClick={() =>
+                onClick={() => {
+                  if (!phone && one.name === destination && innerBack.current) {
+                    innerBack.current();
+                    return;
+                  }
                   leave(() => {
                     setDestination(one.name);
                     setLevel(memberPage(one.name) ? "page" : "list");
                     setDeep(false);
-                  })
-                }
+                  });
+                }}
               />
             ))}
           </List>

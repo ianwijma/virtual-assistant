@@ -19,7 +19,10 @@ export type PageProps<Features> = {
   features: Features;
   /** Called when the number of unsaved changes changes, so a frame can ask before it switches destination. */
   onUnsavedChanges?: (changeCount: number, actions: DraftActions) => void;
-  /** On a phone, a page that shows a second level puts its way back here: the frame's Back takes it. */
+  /**
+   * A page that shows a second level puts its way back here. The frame takes it
+   * on a phone's Back, and when the page's own destination is pressed again.
+   */
   innerBack?: { current: (() => void) | null };
 };
 
