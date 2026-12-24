@@ -1,0 +1,109 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeAll, expect, test } from "vitest";
+import { AdminReach } from "./AdminReach";
+import { AwayFrame } from "./AwayFrame";
+import { fakeCore } from "./fakeCore";
+import { QuietProvider, useQuiet } from "./QuietProvider";
+import { QuietTop } from "./QuietTop";
+
+afterEach(cleanup);
+
+// jsdom has no matchMedia; the components ask for it.
+beforeAll(() => {
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }) as unknown as MediaQueryList;
+});
+
+function Probe() {
+  const quiet = useQuiet();
+  return (
+    <>
+      <QuietTop />
+      <output data-testid="count">{quiet.waitingCount ?? "none"}</output>
+      <output data-testid="list">
+        {quiet.isWaiting((key) => key === "list:g") ? "marked" : "unmarked"}
+      </output>
+    </>
+  );
+}
+
+test("a change made while home is reached is never marked", async () => {
+  const core = fakeCore();
+  render(
+    <QuietProvider bridge={core.bridge}>
+      <Probe />
+    </QuietProvider>,
+  );
+  await core.start();
+  await core.keep("list:g");
+  expect(screen.getByTestId("list").textContent).toBe("unmarked");
+  expect(screen.getByTestId("count").textContent).toBe("none");
+  expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
+test("the household tablet has the bar outside the areas and no count", async () => {
+  const core = fakeCore();
+  render(
+    <AwayFrame bridge={core.bridge}>
+      <QuietProvider bridge={core.bridge} bannerElsewhere>
+        <div data-testid="areas">
+          <input aria-label="Draft" />
+          <Probe />
+        </div>
+      </QuietProvider>
+    </AwayFrame>,
+  );
+  await core.start();
+  const draft = screen.getByLabelText("Draft");
+  await core.stop(new Date(2026, 0, 1, 14, 2).getTime());
+  await core.keep("list:g");
+  const banner = screen.getByText(
+    "Home cannot be reached. Showing the copy from 14:02.",
+  );
+  expect(screen.getAllByRole("status").length).toBeGreaterThan(0);
+  expect(screen.getByTestId("areas").contains(banner)).toBe(false);
+  expect(screen.getByTestId("count").textContent).toBe("none");
+  expect(screen.getByTestId("list").textContent).toBe("marked");
+  // The areas were not mounted again.
+  expect(screen.getByLabelText("Draft")).toBe(draft);
+});
+
+test("the web admin says it, shows no panel and comes back with the draft", async () => {
+  const core = fakeCore();
+  render(
+    <AdminReach bridge={core.bridge}>
+      <input aria-label="Draft" />
+    </AdminReach>,
+  );
+  await core.start();
+  fireEvent.change(screen.getByLabelText("Draft"), {
+    target: { value: "kept" },
+  });
+  await core.stop();
+  expect(screen.getByText("Home cannot be reached.")).toBeTruthy();
+  expect(screen.getByLabelText("Draft").closest("[hidden]")).not.toBeNull();
+  await core.start();
+  expect(screen.queryByText("Home cannot be reached.")).toBeNull();
+  const draft = screen.getByLabelText("Draft") as HTMLInputElement;
+  expect(draft.closest("[hidden]")).toBeNull();
+  expect(draft.value).toBe("kept");
+});
+
+test("Try again sends session.retry", async () => {
+  const core = fakeCore();
+  render(
+    <QuietProvider bridge={core.bridge}>
+      <Probe />
+    </QuietProvider>,
+  );
+  await core.stop();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(core.sent).toContainEqual(["session.retry", {}]);
+});
