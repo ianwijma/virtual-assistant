@@ -118,6 +118,7 @@ import {
   createMemberAiProvidersApi,
   createMemberSpeechApi,
 } from "./memberApis";
+import { PHONE_QUERY, useMedia } from "./useMedia";
 
 // About is its own chunk: the licence list is large and is read only there.
 const AboutPage = lazy(() =>
@@ -168,23 +169,7 @@ const LOGS_VIEWS: Record<string, LogsView | undefined> = {
   Audit: "audit",
 };
 
-const PHONE_QUERY = "(max-width: 599px)";
 const NARROW_QUERY = "(min-width: 600px) and (max-width: 1000px)";
-
-/** True while the media query matches. */
-function useMedia(queryText: string) {
-  const [matches, setMatches] = useState(
-    () => window.matchMedia(queryText).matches,
-  );
-  useEffect(() => {
-    const query = window.matchMedia(queryText);
-    const update = () => setMatches(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, [queryText]);
-  return matches;
-}
 
 /** The assistants of the list column and which one the page shows. */
 function useAssistants(
@@ -318,6 +303,8 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const [level, setLevel] = useState<"destinations" | "list" | "page">(
     opened.personId === undefined && !member ? "list" : "page",
   );
+  // The way back inside a features page that shows its own second level.
+  const innerBack = useRef<(() => void) | null>(null);
   const mockPerson = mockPeople.find((one) => one.email === mockChosen);
   const { people, removed, chosen, setChosen } = peopleState;
   const person = [...people, ...removed].find((one) => one.id === chosen);
@@ -394,7 +381,11 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   // Whether the assistant page shows unsaved changes (decision 296).
   const [pageChanged, setPageChanged] = useState(false);
   // Where the admin wanted to go, held while the leave sheet asks first.
-  const [asking, setAsking] = useState<{ go: () => void } | null>(null);
+  const [asking, setAsking] = useState<{
+    go: () => void;
+    /** What changed, when the page itself says it. */
+    changes?: readonly string[];
+  } | null>(null);
   // Where to go once the Save pressed on the leave sheet has finished.
   const [afterSave, setAfterSave] = useState<{ go: () => void } | null>(null);
   const [saveRequest, setSaveRequest] = useState(0);
@@ -408,7 +399,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const featureWaiting = useRef<{ go: () => void } | null>(null);
   // Leaving the assistant page with changes asks first: Save, Discard or Stay.
   // The same holds for Speech, AI providers and the features pages.
-  const leave = (go: () => void) => {
+  const leave = (go: () => void, changes?: readonly string[]) => {
     const hasSave =
       destination === "Assistants" ||
       destination === "Speech" ||
@@ -417,7 +408,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       featurePage !== undefined;
     // A newer way out replaces one that still waits for its save.
     featureWaiting.current = null;
-    if (hasSave && pageChanged) setAsking({ go });
+    if (hasSave && pageChanged) setAsking({ go, changes });
     else go();
   };
   // Speech and AI providers report no "saved": their page is clean again when
@@ -487,15 +478,17 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
 
   const leaveSheet = asking ? (
     <LeaveSheetLayer
-      changes={[
-        destination === "Speech"
-          ? "Speech settings"
-          : destination === "AI providers"
-            ? "This provider"
-            : destination === "Appearance"
-              ? "Household accent"
-              : (featurePage?.title ?? "This assistant"),
-      ]}
+      changes={
+        asking.changes ?? [
+          destination === "Speech"
+            ? "Speech settings"
+            : destination === "AI providers"
+              ? "This provider"
+              : destination === "Appearance"
+                ? "Household accent"
+                : (featurePage?.title ?? "This assistant"),
+        ]
+      }
       onSave={() => {
         setAsking(null);
         if (featurePage) {
@@ -576,13 +569,17 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
                 leading={<Icon icon={one.icon} />}
                 title={one.name}
                 selected={one.name === destination}
-                onClick={() =>
+                onClick={() => {
+                  if (!phone && one.name === destination && innerBack.current) {
+                    innerBack.current();
+                    return;
+                  }
                   leave(() => {
                     setDestination(one.name);
                     setLevel(memberPage(one.name) ? "page" : "list");
                     setDeep(false);
-                  })
-                }
+                  });
+                }}
               />
             ))}
           </List>
@@ -708,12 +705,15 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           {phone ? (
             <BackLink
               className="self-start"
-              onClick={() =>
-                leave(() => {
-                  setLevel(noList ? "destinations" : "list");
-                  setDeep(false);
-                })
-              }
+              onClick={() => {
+                if (innerBack.current) innerBack.current();
+                else {
+                  leave(() => {
+                    setLevel(noList ? "destinations" : "list");
+                    setDeep(false);
+                  });
+                }
+              }}
             >
               Back
             </BackLink>
@@ -739,6 +739,14 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           ) : featurePage ? (
             <featurePage.Page
               features={features}
+              innerBack={innerBack}
+              askToLeave={leave}
+              // The page asks first, with `askToLeave`.
+              onOpenAiProviders={() => {
+                setDestination("AI providers");
+                setLevel("list");
+                setDeep(false);
+              }}
               onUnsavedChanges={(changeCount, actions) => {
                 featureDraft.current = actions;
                 setPageChanged(changeCount > 0);
@@ -755,6 +763,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           ) : destination === "AI providers" ? (
             <AiProvidersPage
               aiProvidersApi={assistants.apis.aiProvidersApi}
+              speechApi={assistants.apis.speechApi}
               onChangedChange={setPageChanged}
               saveRequest={saveRequest}
             />

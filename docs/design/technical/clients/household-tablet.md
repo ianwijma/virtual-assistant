@@ -266,9 +266,10 @@ settings. See [settings](../server/settings.md#reset).
   needs home.
 - **A server that answers Reset or Sign out with an error** does not stop
   it: the tablet is cleared all the same, and its record stays until an
-  admin removes it. A refusal because there is no valid admin code is not
-  such an error: the tablet then clears nothing and asks for the code
-  again.
+  admin removes it.
+- **While home can be reached, a refusal because there is no valid admin
+  code** is not a server error: the tablet clears nothing and asks for
+  the code again.
 
 ## Without the server
 
@@ -283,9 +284,3 @@ reconnect, and the server does not ring it again. See
 ## Open questions
 
 None at the moment.
-
-## To confirm
-
-- Reading: on the household tablet, a refusal because there is no valid
-  admin code is not a server error that clears the tablet. The tablet
-  then clears nothing and asks for the code again.

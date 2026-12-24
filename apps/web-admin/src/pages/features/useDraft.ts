@@ -23,9 +23,10 @@ export type DraftState<T> = {
   /**
    * Applies a change that was already made on the server (an action that acts
    * at once) to both the saved value and the draft, so the save bar does not
-   * count it and other unsaved edits stay.
+   * count it and other unsaved edits stay. `saved` is the saved value before
+   * the change, for what the draft has to take back from it.
    */
-  applyToBoth: (change: (value: T) => T) => void;
+  applyToBoth: (change: (value: T, saved: T) => T) => void;
   /** Shows what went wrong with an action that acts at once, in the page banner. */
   showProblem: (error: unknown) => void;
   /** Takes the banner away: a new action that acts at once has started. */
@@ -117,7 +118,8 @@ export type DraftSnapshot<T> = Omit<
  */
 export function createDraftController<T extends object>(
   load: () => Promise<T>,
-  save: (draft: T) => Promise<T>,
+  /** Also given the saved value the draft was made from. */
+  save: (draft: T, saved: T) => Promise<T>,
 ) {
   let snapshot: DraftSnapshot<T> = {
     saved: undefined,
@@ -165,8 +167,8 @@ export function createDraftController<T extends object>(
       set({ draft: next });
     },
     async save(): Promise<boolean> {
-      const sent = snapshot.draft;
-      if (sent === undefined || snapshot.saving) return false;
+      const { draft: sent, saved: base, saving } = snapshot;
+      if (sent === undefined || base === undefined || saving) return false;
       const sentSnapshot = JSON.stringify(sent);
       let settle: (stored: boolean) => void = () => {};
       running = new Promise((resolve) => {
@@ -174,7 +176,7 @@ export function createDraftController<T extends object>(
       });
       set({ saving: true, problem: "" });
       try {
-        const stored = await save(sent);
+        const stored = await save(sent, base);
         // An edit made while the save was pending stays in the draft.
         const untouched =
           snapshot.draft !== undefined &&
@@ -230,12 +232,12 @@ export function createDraftController<T extends object>(
         set({ problem: "" });
       }
     },
-    applyToBoth(change: (value: T) => T): void {
+    applyToBoth(change: (value: T, saved: T) => T): void {
       const { saved, draft } = snapshot;
       if (saved === undefined || draft === undefined) return;
       set({
-        saved: change(structuredClone(saved)),
-        draft: change(structuredClone(draft)),
+        saved: change(structuredClone(saved), saved),
+        draft: change(structuredClone(draft), saved),
       });
     },
     showProblem(error: unknown): void {
@@ -256,7 +258,7 @@ export function createDraftController<T extends object>(
  */
 export function useDraft<T extends object>(
   load: () => Promise<T>,
-  save: (draft: T) => Promise<T>,
+  save: (draft: T, saved: T) => Promise<T>,
   reloadKey = "",
 ): DraftState<T> {
   // The functions of the page are new on every render: the latest are kept here.
@@ -266,7 +268,7 @@ export function useDraft<T extends object>(
     () =>
       createDraftController<T>(
         () => latest.current.load(),
-        (draft) => latest.current.save(draft),
+        (draft, saved) => latest.current.save(draft, saved),
       ),
     [reloadKey],
   );

@@ -1,112 +1,129 @@
-import { Field, Select, SettingsGroup, SettingsLine, Toggle } from "@heem/ui";
-import { useState } from "react";
+import type { ClipboardHistoryLimit } from "@heem/bridge";
+import { Banner, Row, Select, SettingsGroup, SettingsLine } from "@heem/ui";
+import { useRef, useState } from "react";
 import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
-import type {
-  ClipboardDefaults,
-  ClipboardHistoryLimit,
-  FeaturesInterface,
-} from "./features";
-import { useDraft } from "./useDraft";
+import type { ClipboardHistory, FeaturesInterface } from "./features";
+import { PartialSaveError, useDraft } from "./useDraft";
 
 const HISTORY_OPTIONS = [
   { value: "forever", label: "Forever" },
-  { value: "one-month", label: "One month" },
-  { value: "one-year", label: "One year" },
+  { value: "one_year", label: "One year" },
+  { value: "one_month", label: "One month" },
 ];
 
-/** A whole number of 1 or more, or undefined. */
-export function wholeMegabytes(text: string): number | undefined {
-  if (!/^\d+$/.test(text.trim())) return undefined;
-  const value = Number(text);
-  return value >= 1 ? value : undefined;
+/** How much each limit keeps: a lower number removes more. */
+const KEPT_DAYS: Record<ClipboardHistoryLimit, number> = {
+  forever: Number.POSITIVE_INFINITY,
+  one_year: 365,
+  one_month: 30,
+};
+
+/** The size of the kept text, such as "18.2 MB". */
+export function textSize(byteCount: number): string {
+  if (byteCount < 999_500) return `${Math.ceil(byteCount / 1_000)} kB`;
+  return `${(byteCount / 1_000_000).toFixed(1)} MB`;
 }
 
-/** The household defaults for the clipboard. */
+/** One number of what is kept now. */
+function Count({ title, value }: { title: string; value: string }) {
+  return (
+    <Row
+      title={title}
+      end={<span className="type-body text-text-2">{value}</span>}
+    />
+  );
+}
+
+/** How long the clipboard history is kept, and how much is kept now. */
 export function ClipboardView({
   draft,
   onChange,
-}: ViewProps<ClipboardDefaults>) {
-  // What is typed in the size field. It may be empty or wrong while typing;
-  // only a whole number of 1 or more reaches the draft. Undefined: show the draft's.
-  const [typedSize, setTypedSize] = useState<string>();
-  const sizeText = typedSize ?? String(draft.sizeLimitMegabytes);
+  savedLimit,
+}: ViewProps<ClipboardHistory> & {
+  /** What the server holds: a shorter choice than this removes history. */
+  savedLimit: ClipboardHistoryLimit;
+}) {
+  const { historyLimit } = draft;
+  const shorter = KEPT_DAYS[historyLimit] < KEPT_DAYS[savedLimit];
   return (
     <>
-      <SettingsGroup
-        heading="Defaults"
-        sentence="What a new person starts with."
-      >
+      <SettingsGroup heading="History">
         <SettingsLine>
           <Select
-            label="History"
+            label="Keep history"
+            changed={historyLimit !== savedLimit}
             options={HISTORY_OPTIONS}
-            value={draft.historyLimit}
-            onValueChange={(historyLimit) =>
+            value={historyLimit}
+            onValueChange={(value) =>
               onChange({
                 ...draft,
-                historyLimit: historyLimit as ClipboardHistoryLimit,
+                historyLimit: value as ClipboardHistoryLimit,
               })
             }
           />
-        </SettingsLine>
-        <SettingsLine>
-          <div className="flex items-center justify-between gap-3">
-            <span className="type-body">
-              Sync copies from a password manager
-            </span>
-            <Toggle
-              aria-label="Sync copies from a password manager"
-              checked={draft.syncPasswordManagerCopies}
-              onCheckedChange={(syncPasswordManagerCopies) =>
-                onChange({ ...draft, syncPasswordManagerCopies })
-              }
-            />
-          </div>
-        </SettingsLine>
-        <SettingsLine>
-          <Field
-            label="Size limit"
-            type="number"
-            unit="MB"
-            value={sizeText}
-            message={
-              wholeMegabytes(sizeText) === undefined
-                ? "Enter a whole number of 1 or more."
-                : undefined
-            }
-            onBlur={() => setTypedSize(undefined)}
-            onValueChange={(value) => {
-              setTypedSize(value);
-              const size = wholeMegabytes(value);
-              if (size !== undefined) {
-                onChange({ ...draft, sizeLimitMegabytes: size });
-              }
-            }}
-          />
+          {shorter ? (
+            <Banner kind="warning">
+              {`Saving removes everything older than one ${historyLimit === "one_month" ? "month" : "year"}, from everyone’s history. Pinned items stay. This cannot be undone.`}
+            </Banner>
+          ) : null}
         </SettingsLine>
       </SettingsGroup>
-      <p className="type-label text-text-2">
-        The admin panel does not show people's clipboard history.
-      </p>
+      <SettingsGroup heading="Kept now, for everyone together">
+        <Count
+          title="Items"
+          value={draft.keptItemCount.toLocaleString("en-US")}
+        />
+        <Count title="Text" value={textSize(draft.keptTextBytes)} />
+      </SettingsGroup>
     </>
   );
 }
 
 export function ClipboardPage(props: PageProps<FeaturesInterface>) {
   const { features, onUnsavedChanges } = props;
+  // The counts are what the server last gave. They are not part of the draft,
+  // so they never count as an unsaved change.
+  const [kept, setKept] = useState({ keptItemCount: 0, keptTextBytes: 0 });
+  // The saved limit the page shows: the warning was judged against it.
+  const shownLimit = useRef<ClipboardHistoryLimit>(undefined);
+  const limitOf = ({ historyLimit, ...counts }: ClipboardHistory) => {
+    setKept(counts);
+    shownLimit.current = historyLimit;
+    return { historyLimit };
+  };
   const state = useDraft(
-    () => features.loadClipboard(),
-    (clipboard) => features.saveClipboard(clipboard),
+    async () => limitOf(await features.loadClipboard()),
+    async (limit) => {
+      // Another admin may have chosen a longer time since the page was read.
+      // Then this save removes history without a warning: show it first.
+      const now = await features.loadClipboard();
+      if (
+        now.historyLimit !== shownLimit.current &&
+        KEPT_DAYS[limit.historyLimit] < KEPT_DAYS[now.historyLimit]
+      ) {
+        throw new PartialSaveError(
+          "Someone else changed this. Read the warning, then save again.",
+          limitOf(now),
+        );
+      }
+      return limitOf(await features.saveClipboard({ ...limit, ...kept }));
+    },
   );
   return (
     <FeaturePage
       path={["Clipboard"]}
       title="Clipboard"
-      sentence="The household defaults for the clipboard."
+      sentence="How long everyone’s clipboard history is kept. No one’s history is shown here."
       state={state}
       onUnsavedChanges={onUnsavedChanges}
     >
-      {(draft, onChange) => <ClipboardView draft={draft} onChange={onChange} />}
+      {(draft, onChange) => (
+        <ClipboardView
+          draft={{ ...draft, ...kept }}
+          savedLimit={state.saved?.historyLimit ?? draft.historyLimit}
+          onChange={({ historyLimit }) => onChange({ historyLimit })}
+        />
+      )}
     </FeaturePage>
   );
 }

@@ -19,6 +19,9 @@ export function createMemberAiProvidersApi(): AiProvidersApi {
     saveAddress: refuse,
     signIn: refuse,
     signOut: refuse,
+    backgroundModel: refuse,
+    setBackgroundModel: refuse,
+    clearBackgroundModel: refuse,
   };
 }
 

@@ -1,6 +1,6 @@
 import { CaretDown, Images, Plus, Trash } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "../../../core/button/Button";
 import { Chip } from "../../../core/chip/Chip";
 import { Icon } from "../../../core/icon/Icon";
@@ -499,6 +499,7 @@ export const RemovingAndMovingAPicture: Story = {
                 chosenKey="picture-1"
                 menu={{ pictureKey: "picture-1", top: 58, left: 80 }}
                 onMenuChange={() => {}}
+                onPictureMoveFirst={() => {}}
               />
             </Cell>
             <Cell caption="After a removal" width={340}>
@@ -515,6 +516,45 @@ export const RemovingAndMovingAPicture: Story = {
       </OnBackdrop>
     );
   },
+};
+
+function MovablePictures() {
+  const [shown, setShown] = useState(() => pictures(6));
+  return (
+    <ImageGallery
+      className="w-full"
+      pictures={shown}
+      columns={3}
+      onPictureRemove={(key) =>
+        setShown(shown.filter((picture) => picture.key !== key))
+      }
+      onPicturesReorder={(keys) =>
+        setShown(
+          keys.flatMap((key) => shown.find((one) => one.key === key) ?? []),
+        )
+      }
+    />
+  );
+}
+
+export const DraggingAPicture: Story = {
+  name: "Dragging a picture",
+  render: () => (
+    <OnBackdrop>
+      <Surface className="w-fit max-w-full p-4">
+        <Cells align="top">
+          <Cell caption="Drag one, or press Space and the arrows" width={440}>
+            <MovablePictures />
+          </Cell>
+          <Cell caption="Where it lands" width={200}>
+            <div className="w-full px-pad py-3">
+              <GalleryPicture {...one(5)} movable landing />
+            </div>
+          </Cell>
+        </Cells>
+      </Surface>
+    </OnBackdrop>
+  ),
 };
 
 export const APictureBeingAdded: Story = {
@@ -606,6 +646,7 @@ export const WhereGlassCannotBlur: Story = {
               chosenKey="picture-1"
               menu={{ pictureKey: "picture-1", top: 58, left: 80 }}
               onMenuChange={() => {}}
+              onPictureMoveFirst={() => {}}
             />
           </Cell>
           <Cell caption="Drop target" width={168}>
