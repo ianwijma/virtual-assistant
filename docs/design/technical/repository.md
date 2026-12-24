@@ -133,14 +133,22 @@ pick are in
 
 ## Packaging
 
-Everything of the first release is published on GitHub's releases page.
+The packages of the first release are published on GitHub's releases
+page, and the container image on GitHub's container registry (`ghcr.io`).
 No app store is used for the first release.
 
 | Program | Package |
 |---|---|
 | Server | One program for x86-64 and for ARM64, with a systemd unit; and a container image |
-| Desktop app | An AppImage and a `.deb` |
-| Android app | A signed APK |
+| Desktop app | An AppImage and a `.deb`, for x86-64 only |
+| Android app | An APK, signed with the [test key](clients/mobile.md) |
+
+- **The server is unpacked in `/opt/heem`** and runs as a fixed system
+  user `heem`. Its data is in `/var/lib/heem`.
+- **The packages of the first release are not signed with a release
+  key.** Each has a checksum file, which shows a broken download and not
+  who made it. What this means for updates is in
+  [the server](server/README.md#installing-and-updating).
 
 CI builds the same packages for the release candidates that the owner
 downloads.
@@ -436,3 +444,6 @@ Assumed:
 - How does the core wait, for a time-out or the next ping, without a
   clock of its own: with a timer the platform provides, or with a tick
   the platform calls?
+- After the first release: where does the private release key live, and
+  who signs? Feedback (25 December 2026): "For the first release it's
+  okay to not sign it."

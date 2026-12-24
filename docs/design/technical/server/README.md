@@ -106,6 +106,18 @@ as a service, and the same thing as a container image.
   | The program | It replaces itself with the accepted version and restarts, as below |
   | A container | It does not update itself. The container is updated with the admin's own container tools |
 
+- **A server in a container does not tell the admins about a new
+  version** in the first release. It cannot install one, so Accept would
+  fail.
+- **A server that runs a stable release is offered stable releases
+  only.** A server that runs a release candidate is offered both.
+- **The public release key and the address to look for releases are built
+  into release builds.** Two environment variables can replace them.
+- **The first release has no release key,** so its packages are not
+  signed. The server accepts only a signed update. It therefore does not
+  look for updates in the first release, and an admin replaces the
+  program by hand. Looking for updates starts with the first release that
+  is signed.
 - **Versions sit side by side,** with a "current" and a "previous" link.
 - **On an accepted update the server** checks the signature of the
   download, stops accepting writes, makes a copy of the database, switches
@@ -179,4 +191,8 @@ when a service is ready (`sd_notify`).
 
 ## Open questions
 
-None at the moment.
+- What does an unsigned first release mean for updates from the admin
+  panel?
+  Reading: the server keeps accepting only signed updates, so it does not
+  look for updates in the first release. An admin replaces the program by
+  hand until a release is signed.

@@ -212,6 +212,13 @@ not shipped in the release.
   file is seen early.
 - The release ships a plain-text `THIRD-PARTY.txt` next to the server,
   made from the same generator output.
+- The AppImage of the desktop app carries system libraries, such as
+  WebKitGTK, that the generator does not list. A notices file inside the
+  AppImage names them. It is made during the build from the packages
+  used, with links to their sources.
+- The AppImage carries FFmpeg, so that video and AAC sound play. Some of
+  its codecs are covered by patents. The `.deb` does not carry it: it uses
+  the system's own.
 
 ## Open questions
 

@@ -222,3 +222,8 @@ dependency under the GPL that lacks such a permission. See
   layout has. A phone in landscape or a tablet (600 or wider) has no way
   to open the admin panel from the app. Where does the link go in the
   wide layout?
+- Which key signs the APK of the first release? The owner said "For now,
+  Android apps are unsigned." Android does not install an APK without any
+  signature.
+  Reading: there is no secret key for now. The APK keeps the public test
+  key, as decision 1322 says.
