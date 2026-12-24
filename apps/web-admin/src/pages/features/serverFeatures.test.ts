@@ -743,6 +743,20 @@ function wallpaperServer() {
           );
         }
         return { type: "wallpapers.picture_removed", body };
+      case "wallpapers.pictures_reorder": {
+        const gallery = galleries.find(
+          (one) => one.gallery_id === body.gallery_id,
+        );
+        const ids = body.picture_ids as string[];
+        const has = gallery?.pictures.map((one) => one.picture_id) ?? [];
+        if (!gallery || [...has].sort().join() !== [...ids].sort().join()) {
+          return { type: "admin.refused", body: { reason: "gallery_changed" } };
+        }
+        gallery.pictures.sort(
+          (a, b) => ids.indexOf(a.picture_id) - ids.indexOf(b.picture_id),
+        );
+        return { type: "wallpapers.pictures_reordered", body };
+      }
       case "wallpapers.assign":
         for (const gallery of galleries) {
           const takes = gallery.gallery_id === body.gallery_id;
@@ -997,6 +1011,118 @@ describe("wallpapers on the server", () => {
         },
       },
     ]);
+  });
+
+  /** A stored gallery Trips with p1 and p2, and the page's draft of it. */
+  async function withStoredGallery() {
+    const server = wallpaperServer();
+    const features = createServerFeaturesInterface(server.bridge);
+    const loaded = await features.loadWallpapers();
+    const saved = await features.saveWallpapers(withNewGallery(loaded), loaded);
+    const before = server.changes().length;
+    const [gallery] = server.galleries;
+    if (!gallery) throw new Error("no gallery");
+    return {
+      server,
+      features,
+      saved,
+      gallery,
+      sentSince: () => server.changes().slice(before),
+      /** The saved value with these pictures, and other fields, in Trips. */
+      edited: (
+        pictures: WallpaperGalleries["galleries"][number]["pictures"],
+        fields = {},
+      ): WallpaperGalleries => ({
+        ...saved,
+        galleries: saved.galleries.map((one) => ({
+          ...one,
+          ...fields,
+          pictures,
+        })),
+      }),
+    };
+  }
+  const p1 = { pictureKey: "p1" };
+  const p2 = { pictureKey: "p2" };
+  const added = () => ({ pictureKey: "new-9", file: photo("c.png") });
+
+  it("sends a new order once, after the uploads, and none without one", async () => {
+    const { features, saved, server, sentSince, edited } =
+      await withStoredGallery();
+    // A picture is added and one removed: no order was changed.
+    const plain = await features.saveWallpapers(edited([p2, added()]), saved);
+    expect(sentSince().map((one) => one.type)).toEqual([
+      "wallpapers.picture_remove",
+    ]);
+    expect(plain.galleries[0]?.pictures).toEqual([p2, { pictureKey: "p3" }]);
+
+    // One more goes first, before it has a key of the server.
+    const first = { pictureKey: "new-10", file: photo("d.png") };
+    const p3 = { pictureKey: "p3" };
+    const ordered = await features.saveWallpapers(
+      edited([first, p3, p2]),
+      plain,
+    );
+    expect(sentSince().slice(1)).toEqual([
+      {
+        type: "wallpapers.pictures_reorder",
+        body: { gallery_id: "g1", picture_ids: ["p4", "p3", "p2"] },
+      },
+    ]);
+    expect(server.uploads).toHaveLength(4);
+    expect(ordered.galleries[0]?.pictures).toEqual([
+      { pictureKey: "p4" },
+      p3,
+      p2,
+    ]);
+  });
+
+  it("saves nothing when somebody else added a picture before a new order", async () => {
+    const { features, saved, server, gallery, sentSince, edited } =
+      await withStoredGallery();
+    gallery.pictures.push({ picture_id: "p9", picture_path: "/p9" });
+    const mine = added();
+    const error = await features
+      .saveWallpapers(edited([p2, mine, p1], { name: "Sea" }), saved)
+      .catch((caught: unknown) => caught);
+
+    expect(sentSince()).toEqual([]);
+    expect(server.uploads).toHaveLength(2);
+    const partial = error as PartialSaveError<WallpaperGalleries>;
+    expect(partial).toBeInstanceOf(PartialSaveError);
+    expect(partial.message).toBe(
+      "Nothing was saved. Someone else changed the gallery Sea. This is how it is now.",
+    );
+    // The gallery as it is now; only the order is dropped from the draft.
+    const p9 = { pictureKey: "p9" };
+    expect(partial.stored.galleries[0]?.pictures).toEqual([p1, p2, p9]);
+    expect(partial.draft?.galleries[0]).toMatchObject({
+      name: "Sea",
+      pictures: [p1, p2, p9, mine],
+    });
+  });
+
+  it("says what was saved when the gallery changes during the save", async () => {
+    const { features, saved, server, gallery, edited } =
+      await withStoredGallery();
+    const { request } = server.bridge;
+    server.bridge.request = ((type: string, body: never) => {
+      if (type === "wallpapers.pictures_reorder") {
+        gallery.pictures.push({ picture_id: "p9", picture_path: "/p9" });
+      }
+      return request(type as never, body);
+    }) as typeof request;
+    const error = await features
+      .saveWallpapers(edited([p2, p1], { name: "Sea" }), saved)
+      .catch((caught: unknown) => caught);
+
+    const partial = error as PartialSaveError<WallpaperGalleries>;
+    expect(partial.message).toBe(
+      "Saved: the gallery Sea. Not saved: the order of the pictures in Sea. Someone else changed the gallery Sea. This is how it is now.",
+    );
+    if (!partial.draft) throw new Error("no draft");
+    expect(partial.draft.galleries[0]?.pictures).toHaveLength(3);
+    expect(countChanges(partial.stored, partial.draft)).toBe(0);
   });
 
   it("an upload fails when it stands still, not when it is slow", async () => {

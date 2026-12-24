@@ -268,6 +268,40 @@ function picture(name: string, from: number[], to: number[]) {
   };
 }
 
+/** The colour of the top left corner of each tile's picture, to tell them apart. */
+function cornerColours(tiles: Element[]): Promise<string[]> {
+  return Promise.all(
+    tiles.map(async (tile) => {
+      const address = getComputedStyle(tile).backgroundImage.slice(5, -2);
+      const image = new Image();
+      image.src = address;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      const context = canvas.getContext("2d");
+      context?.drawImage(image, 0, 0, 1, 1, 0, 0, 1, 1);
+      return String(context?.getImageData(0, 0, 1, 1).data);
+    }),
+  );
+}
+
+/** Drags a picture to the place of another one with the mouse. Counted from 1. */
+async function dragPicture(page: Page, from: number, to: number) {
+  const middle = async (at: number) => {
+    const tile = page.getByRole("group", { name: `Picture ${at}` });
+    await tile.scrollIntoViewIfNeeded();
+    const box = await tile.boundingBox();
+    if (!box) throw new Error(`picture ${at} is not on the page`);
+    return [box.x + box.width / 2, box.y + box.height / 2] as const;
+  };
+  const end = await middle(to);
+  await page.mouse.move(...(await middle(from)));
+  await page.mouse.down();
+  await page.mouse.move(...end, { steps: 12 });
+  await page.mouse.up();
+}
+
 async function shot(page: Page, name: string) {
   if (!SHOTS) return;
   await mkdir(SHOTS, { recursive: true });
@@ -515,6 +549,18 @@ test("the features pages show and save on a real server", async ({
     await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
     await expect(page.getByText("Could not add it")).toHaveCount(0);
     await reloaded(5);
+
+    // The last picture is dragged to the second place, and stays there.
+    const colours = () => pictures.evaluateAll(cornerColours);
+    const inOrder = await colours();
+    await dragPicture(page, 5, 2);
+    await expect(page.getByText("1 change", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
+    await reloaded(5);
+    const [one, two, three, four, five] = inOrder;
+    expect(new Set(inOrder).size).toBe(5);
+    expect(await colours()).toEqual([one, five, two, three, four]);
 
     // The tablet moves to a second gallery, which takes all household devices
     // too. Then that gallery goes, and the first one stays.

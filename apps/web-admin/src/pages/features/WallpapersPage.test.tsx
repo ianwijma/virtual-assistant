@@ -16,7 +16,8 @@ import type { DraftActions } from "./FeaturePage";
 import { createFakeFeaturesInterface, type WallpaperGallery } from "./features";
 import { countChanges } from "./useDraft";
 import { usePictureUrls } from "./usePictureUrls";
-import { WallpapersPage, withoutGallery } from "./WallpapersPage";
+import { WallpapersPage } from "./WallpapersPage";
+import { inOrder, withoutGallery } from "./wallpaperEdits";
 
 // jsdom has no matchMedia and no ResizeObserver; the rows and the menu ask.
 beforeAll(() => {
@@ -169,6 +170,58 @@ it("a picture that could not be read is tried again, a few times only", async ()
   for (let at = 0; at < 6; at += 1) await later();
   expect(never).toHaveBeenCalledTimes(4);
   vi.useRealTimers();
+});
+
+it("Space and the arrows move a picture, Escape puts it back, and it is one change", async () => {
+  const fake = createFakeFeaturesInterface();
+  const saveWallpapers = vi.fn(fake.saveWallpapers);
+  render(
+    <HeemIconProvider>
+      <WallpapersPage features={{ ...fake, saveWallpapers }} />
+    </HeemIconProvider>,
+  );
+  const user = userEvent.setup();
+  const [first] = await screen.findAllByRole("group", { name: /^Picture \d$/ });
+  if (!first) throw new Error("no picture");
+  const before = (await fake.loadWallpapers()).galleries[0]?.pictures.map(
+    (one) => one.pictureKey,
+  );
+  const count = before?.length ?? 0;
+
+  first.focus();
+  await user.keyboard(" ");
+  expect(screen.getByText(/^Picture 1 picked up/)).toBeTruthy();
+  await user.keyboard("{ArrowRight}");
+  expect(screen.getByText(`Place 2 of ${count}.`)).toBeTruthy();
+  await user.keyboard("{Escape}");
+  expect(screen.getByText(/^Cancelled\./)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+
+  await user.keyboard(" {ArrowRight} ");
+  expect(screen.getByText("1 change")).toBeTruthy();
+  // The focus stays on the picture that moved.
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Picture 2");
+  await user.click(screen.getByRole("button", { name: "Discard" }));
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+
+  first.focus();
+  await user.keyboard(" {ArrowRight} ");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  const [sent] = saveWallpapers.mock.calls[0] ?? [];
+  expect(sent?.galleries[0]?.pictures.map((one) => one.pictureKey)).toEqual([
+    before?.[1],
+    before?.[0],
+    ...(before?.slice(2) ?? []),
+  ]);
+});
+
+it("a new order leaves a picture that is not shown where it is", () => {
+  const pictures = ["1", "failed", "2", "3"].map((pictureKey) => ({
+    pictureKey,
+  }));
+  expect(
+    inOrder(pictures, ["3", "1", "2"]).map((one) => one.pictureKey),
+  ).toEqual(["3", "failed", "1", "2"]);
 });
 
 it("saving to leave waits for a gallery's removal that is on its way", async () => {

@@ -41,6 +41,11 @@ import {
 } from "./features";
 import { createMailboxes } from "./serverMailboxes";
 import { PartialSaveError } from "./useDraft";
+import {
+  hasOtherPictures,
+  isReordered,
+  withPicturesNow,
+} from "./wallpaperEdits";
 
 // The real-server features interface for routing, feedback, wallpapers, backups,
 // timers, lists and the clipboard. Email is in `serverMailboxes.ts`.
@@ -727,6 +732,42 @@ async function remove(
   );
 }
 
+const changedLine = (name: string) =>
+  `Someone else changed the gallery ${name}. This is how it is now.`;
+const removedLine = (name: string) =>
+  `Someone else removed the gallery ${name}.`;
+
+/** The server has other pictures in the gallery than the new order names. */
+class GalleryChangedError extends Error {
+  readonly galleryKey: string;
+  constructor(galleryKey: string) {
+    super("The gallery changed in the meantime.");
+    this.galleryKey = galleryKey;
+  }
+}
+
+/** Puts all the pictures of a gallery in this order. */
+async function reorder(
+  bridge: Bridge,
+  galleryKey: string,
+  pictureKeys: string[],
+): Promise<void> {
+  const answer: Envelope = await bridge.request("wallpapers.pictures_reorder", {
+    gallery_id: galleryKey,
+    picture_ids: pictureKeys,
+  });
+  if (answer.type === "wallpapers.pictures_reordered") return;
+  if (
+    answer.type === "admin.refused" &&
+    (answer.body as { reason: string }).reason === "gallery_changed"
+  ) {
+    throw new GalleryChangedError(galleryKey);
+  }
+  throw new Error(
+    refusalLine(answer) ?? "The server did not answer as expected.",
+  );
+}
+
 /**
  * How long an upload may stand still before it counts as failed. There is no
  * limit on the whole of it: a large photo over a slow line is fine.
@@ -871,6 +912,39 @@ function createWallpapers(bridge: Bridge) {
       stored.galleries.find((one) => one.galleryKey === key);
     const steps: SaveStep[] = [];
 
+    // A new order holds for the pictures the person saw. With others there now
+    // nothing of the save is sent.
+    const reordered = next.galleries.filter((gallery) =>
+      isReordered(
+        storedGallery(gallery.galleryKey)?.pictures ?? [],
+        gallery.pictures,
+      ),
+    );
+    let conflict: { saved: WallpaperGalleries; draft: WallpaperGalleries } = {
+      saved: stored,
+      draft: next,
+    };
+    const lines: string[] = [];
+    for (const { galleryKey, name } of reordered) {
+      const now = fresh.galleries.find((one) => one.galleryKey === galleryKey);
+      const known = storedGallery(galleryKey)?.pictures ?? [];
+      if (now && !hasOtherPictures(known, now.pictures)) continue;
+      conflict = withPicturesNow(
+        conflict.saved,
+        conflict.draft,
+        fresh,
+        galleryKey,
+      );
+      lines.push(now ? changedLine(name) : removedLine(name));
+    }
+    if (lines.length > 0) {
+      throw new PartialSaveError(
+        `Nothing was saved. ${lines.join(" ")}`,
+        conflict.saved,
+        conflict.draft,
+      );
+    }
+
     for (const gallery of next.galleries) {
       const was = base.galleries.find(
         (one) => one.galleryKey === gallery.galleryKey,
@@ -996,7 +1070,7 @@ function createWallpapers(bridge: Bridge) {
       });
     }
 
-    // The uploads last: they are what most likely fails.
+    // The uploads after the rest: they are what most likely fails.
     for (const gallery of next.galleries) {
       for (const picture of gallery.pictures) {
         const { file, pictureKey } = picture;
@@ -1024,6 +1098,23 @@ function createWallpapers(bridge: Bridge) {
       }
     }
 
+    // The orders at the very end: they name every picture the gallery then has,
+    // and a new one has its key only after its upload.
+    for (const gallery of reordered) {
+      steps.push({
+        what: `the order of the pictures in ${gallery.name}`,
+        run: async () => {
+          await reorder(
+            bridge,
+            gallery.galleryKey,
+            gallery.pictures.map((one) => one.pictureKey),
+          );
+          const record = storedGallery(gallery.galleryKey);
+          if (record) record.pictures = [...gallery.pictures];
+        },
+      });
+    }
+
     let done = 0;
     try {
       for (const step of steps) {
@@ -1031,6 +1122,25 @@ function createWallpapers(bridge: Bridge) {
         done += 1;
       }
     } catch (error) {
+      if (error instanceof GalleryChangedError) {
+        // Somebody was in between the look at the start and now.
+        const { galleryKey } = error;
+        const now = await read().catch(() => undefined);
+        const { saved, draft: left } = now
+          ? withPicturesNow(stored, next, now, galleryKey)
+          : { saved: stored, draft: next };
+        const { name = "" } =
+          next.galleries.find((one) => one.galleryKey === galleryKey) ?? {};
+        const words =
+          done === 0
+            ? "Nothing was saved."
+            : `Saved: ${stepWords(steps.slice(0, done))}. Not saved: ${stepWords(steps.slice(done))}.`;
+        throw new PartialSaveError(
+          `${words} ${now ? changedLine(name) : `Someone else changed the gallery ${name}.`}`,
+          saved,
+          left,
+        );
+      }
       if (done === 0) throw error;
       const why = error instanceof Error ? error.message : String(error);
       throw new PartialSaveError(
