@@ -9,14 +9,20 @@
 //! installed or not installed from the table, and a sign-in has to be started
 //! again. The tool keeps its own credential in its own home folder, which the
 //! server never reads.
+//!
+//! An assistant whose provider is one of the tools has its turns run by
+//! [`turns::ServerVendorTurns`], which keeps each conversation's vendor session
+//! in the table `vendor_conversation_sessions`.
 
 pub mod install;
 pub mod releases;
+pub mod sessions;
 pub mod sign_in;
 pub mod store;
 #[cfg(test)]
 mod tests;
 pub mod tool_server;
+pub mod turns;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -267,6 +273,14 @@ impl VendorTools {
         let live = self.live.lock().unwrap();
         let installed = self.store.installed(tool)?;
         Ok(state_from(tool, installed, &live[index(tool)]))
+    }
+
+    /// The tool's own check: whether it is installed, and when it is, ask it
+    /// whether someone is signed in. The AI providers page uses it as the
+    /// state and the test of Claude Code and Codex.
+    pub async fn check(&self, tool: VendorToolName) -> Result<VendorToolState, PortError> {
+        self.refresh_sign_in(tool).await?;
+        self.state(tool)
     }
 
     async fn start_install(

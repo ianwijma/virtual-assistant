@@ -26,6 +26,12 @@
       h1 {
         font-size: 1.25rem;
       }
+      .buttons {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 16px;
+      }
       button {
         min-height: 44px;
         padding: 0 24px;
@@ -44,7 +50,10 @@
         Some of what it held is still here, so Heem did not start. Try again, or
         close Heem and open it again.
       </p>
-      <button type="button" id="again" hidden>Try again</button>
+      <div class="buttons">
+        <button type="button" id="again" hidden>Try again</button>
+        <button type="button" id="reset" hidden>Reset this app</button>
+      </div>
       <p id="problem" role="alert"></p>
     </main>
     <script>
@@ -56,24 +65,35 @@
           "Another Heem on this device has not closed yet. Close it, then try again.";
       }
 
-      const button = element("again");
+      const again = element("again");
+      const reset = element("reset");
       // Busy, not `disabled`, so the keyboard's focus stays on the button.
+      // While one button works, neither can be pressed.
       const busy = (waiting) => {
-        button.setAttribute("aria-disabled", String(waiting));
-        button.textContent = waiting ? "Trying again…" : "Try again";
-      };
-      button.hidden = false;
-      button.addEventListener("click", async () => {
-        if (button.getAttribute("aria-disabled") === "true") return;
-        busy(true);
-        element("problem").textContent = "";
-        try {
-          await window.__TAURI_INTERNALS__.invoke("start_again");
-        } catch (error) {
-          busy(false);
-          element("problem").textContent = `That did not work: ${error}`;
+        for (const button of [again, reset]) {
+          button.setAttribute("aria-disabled", String(waiting));
         }
-      });
+      };
+      const onPress = (button, command, working) => {
+        const label = button.textContent;
+        button.addEventListener("click", async () => {
+          if (button.getAttribute("aria-disabled") === "true") return;
+          busy(true);
+          button.textContent = working;
+          element("problem").textContent = "";
+          try {
+            await window.__TAURI_INTERNALS__.invoke(command);
+          } catch (error) {
+            busy(false);
+            button.textContent = label;
+            element("problem").textContent = `That did not work: ${error}`;
+          }
+        });
+      };
+      onPress(again, "start_again", "Trying again…");
+      onPress(reset, "reset_instead", "Resetting…");
+      again.hidden = false;
+      reset.hidden = reason !== "sign_out";
     </script>
   </body>
 </html>

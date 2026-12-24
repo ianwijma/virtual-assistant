@@ -167,6 +167,14 @@ outside, in the same save. Every later turn whose context still holds
 that entry is marked too, since the model still has the text in front of
 it.
 
+Inside a vendor turn (a turn that Claude Code or Codex runs for the
+assistant) the vendor runs calls in its own order, so the rule "hold the
+risky call until the reads of the batch are in" does not apply there.
+The tool server marks the conversation as soon as a call returns content
+from outside. Every later call sees the mark, also in later turns of the
+same vendor session. Vendor tools keep working for a marked
+conversation.
+
 No harness that was read publishes how well its defences work. The ones
 that let a second model judge a call are best effort, and are not
 relied on here.
@@ -177,11 +185,3 @@ relied on here.
   which risks?
 - After the first release: may a household install outside tool
   servers at all, and is it enough that only an admin may?
-- With the email feature (milestone 3): how does the outside-read mark
-  (decision 983) work inside a vendor turn (a turn that Claude Code or
-  Codex runs for the assistant)? The vendor runs calls in its own order,
-  so our rule "hold the risky call until the reads of the batch are in"
-  cannot be copied. Options: (a) the tool server marks the conversation
-  after a call whose result comes from outside, and later calls see the
-  mark; (b) a marked conversation is not served through a vendor tool.
-  Suggested answer: (a), built with the email feature.

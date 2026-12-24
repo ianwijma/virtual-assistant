@@ -248,7 +248,10 @@ fn copy_kept_tables(old: &Path, new: &Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::write_marker;
+    use std::time::Duration;
+
+    use super::super::lock::lock_data_folder;
+    use super::super::{reset_for_sign_out, write_marker};
     use super::*;
 
     /// A data folder as a used device leaves it.
@@ -410,7 +413,7 @@ mod tests {
     }
 
     #[test]
-    fn a_copy_that_fails_keeps_the_source_and_the_marker() {
+    fn a_copy_that_fails_keeps_the_source_until_a_reset_takes_its_place() {
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path();
         filled(dir);
@@ -429,5 +432,10 @@ mod tests {
             assert!(!dir.join(name).exists(), "{name} is still there");
         }
         assert_untouched(dir);
+
+        let held = lock_data_folder(dir, Duration::ZERO).unwrap();
+        reset_for_sign_out(&held, dir).unwrap();
+        finish_pending(dir).unwrap();
+        assert_wiped(dir, ResetKind::Reset);
     }
 }

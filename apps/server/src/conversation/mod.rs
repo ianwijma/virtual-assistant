@@ -8,6 +8,7 @@ pub mod store;
 #[cfg(test)]
 mod tests;
 mod turn;
+mod vendor_turn;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -29,6 +30,7 @@ use serde_json::Value;
 pub use providers::{AiProviders, OPENROUTER, OPENROUTER_VAULT_SECRET_NAME};
 pub use spoken::{SpokenEnding, SpokenTurn};
 use store::ConversationStore;
+pub use vendor_turn::{VendorTurn, VendorTurnStart, VendorTurns};
 
 use crate::assistants::AssistantStore;
 use crate::db::Database;
@@ -106,6 +108,10 @@ pub trait ToolInputWatcher: Send + Sync {
     /// The turn has read text from outside the house: what it calls from now
     /// on is made with it.
     fn turn_read_outside(&self, turn_id: &str);
+
+    /// The same for a vendor's turn, which is known by its conversation when
+    /// it reads.
+    fn conversation_read_outside(&self, conversation_id: &str);
 
     /// The next piece of the arguments of a call. `call_index` counts the
     /// calls of one reply of the model.
@@ -196,6 +202,8 @@ pub struct SavedAnswer {
     conversation: String,
     /// Whether the card's conversation was the latest when the answer came.
     was_latest: bool,
+    /// When the newest entry before the answer was saved.
+    earlier_saved_until: Option<i64>,
 }
 
 /// Runs typed turns and saves the conversations.
@@ -209,6 +217,7 @@ pub struct Conversations {
     approval_asker: OnceLock<Arc<dyn ApprovalAsker>>,
     reminder_hook: OnceLock<Arc<dyn ReminderHook>>,
     entry_marks: OnceLock<Arc<dyn EntryMarks>>,
+    vendor_turns: OnceLock<Arc<dyn VendorTurns>>,
     tool_input_watcher: OnceLock<Arc<dyn ToolInputWatcher>>,
 }
 
@@ -231,8 +240,16 @@ impl Conversations {
             approval_asker: OnceLock::new(),
             reminder_hook: OnceLock::new(),
             entry_marks: OnceLock::new(),
+            vendor_turns: OnceLock::new(),
             tool_input_watcher: OnceLock::new(),
         }
+    }
+
+    /// Where the turns of an assistant whose provider is a vendor's tool (Claude
+    /// Code, Codex) run. Without one, such a turn fails as for a provider that is
+    /// not set up. Set once; a second call changes nothing.
+    pub fn set_vendor_turns(&self, turns: Arc<dyn VendorTurns>) {
+        let _ = self.vendor_turns.set(turns);
     }
 
     /// Who follows the arguments of tool calls as they arrive. Set once; a
@@ -483,6 +500,7 @@ impl Conversations {
                 ));
             }
         };
+        let earlier_saved_until = self.store.last_entry_at(conversation)?;
         let saved = self.store.append_answer(
             conversation,
             turn::entry(from, ChatRole::User, told_text.to_string()),
@@ -493,6 +511,7 @@ impl Conversations {
             assistant: assistant.clone(),
             conversation: conversation.to_string(),
             was_latest,
+            earlier_saved_until,
         }))
     }
 

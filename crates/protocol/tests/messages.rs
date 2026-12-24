@@ -2,6 +2,9 @@
 
 use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, CardAnswerResult, ComposedCard};
 use heem_protocol::admin::SetPersonName;
+use heem_protocol::admin_confirmation::{
+    AdminConfirmationCodeRequested, AdminConfirmationRefused, AdminConfirmationRefusedReason,
+};
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::character::TagMoment;
 use heem_protocol::ids::{AssistantId, CardId, DeviceId, LogId, PersonId, TimerId};
@@ -292,6 +295,22 @@ fn card_answer_result_round_trips() {
         );
     }
     assert_eq!(CardAnswerResult::TYPE, "a2ui.answer_result");
+}
+
+#[test]
+fn admin_confirmation_refused_wire_shape() {
+    let refused = AdminConfirmationRefused {
+        reason: AdminConfirmationRefusedReason::TooManyTries,
+    };
+    assert_eq!(
+        serde_json::to_string(&refused).unwrap(),
+        r#"{"reason":"too_many_tries"}"#
+    );
+    assert_eq!(AdminConfirmationRefused::TYPE, "admin_confirmation.refused");
+    assert_eq!(
+        serde_json::to_string(&AdminConfirmationCodeRequested {}).unwrap(),
+        "{}"
+    );
 }
 
 #[test]

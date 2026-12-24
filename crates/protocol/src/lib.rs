@@ -2,6 +2,7 @@
 
 pub mod a2ui;
 pub mod admin;
+pub mod admin_confirmation;
 pub mod admin_logs;
 pub mod assistants;
 pub mod audio;

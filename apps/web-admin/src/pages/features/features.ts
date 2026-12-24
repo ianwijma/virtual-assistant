@@ -95,10 +95,11 @@ export type WallpaperGalleries = {
 
 export type BackupCopy = {
   copyKey: string;
-  /** "2026-11-14". */
+  /** The day and time, "2026-11-14 09:30". */
   madeOn: string;
+  /** The version that made the copy: the one that ran before the update. */
   version: string;
-  sizeMegabytes: number;
+  sizeBytes: number;
 };
 
 export type BackupCopies = {
@@ -364,21 +365,21 @@ const SEED_BACKUPS: BackupCopies = {
   copies: [
     {
       copyKey: "copy-1",
-      madeOn: "2026-11-14",
+      madeOn: "2026-11-14 09:30",
       version: "0.8.2",
-      sizeMegabytes: 412,
+      sizeBytes: 412_000_000,
     },
     {
       copyKey: "copy-2",
-      madeOn: "2026-10-02",
+      madeOn: "2026-10-02 21:05",
       version: "0.8.1",
-      sizeMegabytes: 398,
+      sizeBytes: 398_000_000,
     },
     {
       copyKey: "copy-3",
-      madeOn: "2026-08-19",
+      madeOn: "2026-08-19 07:45",
       version: "0.8.0",
-      sizeMegabytes: 371,
+      sizeBytes: 371_000_000,
     },
   ],
 };
