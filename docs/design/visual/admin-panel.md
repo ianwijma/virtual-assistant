@@ -209,7 +209,8 @@ Status: agreed.
   1, 6 and 12 hours, and 1 day.
   An added picture waits for Save too: it is in the grid at once, counts
   as a change, and its tile says "Adding" while the save runs. The
-  pictures of a gallery can be put in any order.
+  pictures of a gallery can be put in any order by dragging, and the new
+  order waits for Save.
 - **The Email page has the list of mailboxes beside the page of the
   chosen one,** as on the page for notifications; on a phone one level
   shows at a time. The list has the household's mailboxes and then those
@@ -235,7 +236,8 @@ Status: agreed.
   combines the provider and the model, and saved with that page's save
   bar. While none is set the page says "Not set. No email text goes to
   an AI."; with one set it says to which provider the text of new emails
-  is sent.
+  is sent. The selector lists the providers that are set up. A "Use no
+  model" button under it takes the model away again.
 - **The Clipboard page holds one choice, "Keep history":** forever (the
   default), one year or one month, saved with the save bar. A shorter
   time than the saved one shows a warning under the choice: saving

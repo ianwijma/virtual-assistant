@@ -2018,7 +2018,8 @@ A building thread. Follow-up to Admin pages: features, for the pages whose backe
 - The email and clipboard pages.
 - The control for the household model for background work, on the AI providers page, on the admin messages New-email notifications adds (decisions 1710, 2082 and 2083). The Email page shows the model with a button that leads there.
 - The email and clipboard pages and that control are designed in this thread (decision 2080).
-- Each page on the real server, on the admin messages its backend package adds: Wallpapers, Updates and backups, New-email notifications and Clipboard. This package writes no protocol or server code.
+- Each page on the real server, on the admin messages its backend package adds: Wallpapers, Updates and backups, New-email notifications and Clipboard. This package writes no protocol or server code, except for the order of the pictures.
+- The order of the pictures of a gallery, changed by dragging: the database change, the message, the device part and the page, in extra pull requests (decisions 2086, 2088 and 2089).
 
 Owns: `apps/web-admin/src/pages/features`, after Admin pages: features is merged.
 

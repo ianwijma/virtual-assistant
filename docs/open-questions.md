@@ -247,22 +247,7 @@ the owner.
    reworked after the design is approved. This is design work for a
    design thread the owner starts.
    [lists]
-4. How does an admin go back to no model for background work, now that
-   the provider and the model are chosen with one selector (decision
-   2083)? Asked with pictures in the thread of "Admin pages: features of
-   milestone 3".
-   [email] [admin panel]
-5. How are the pictures of a wallpaper gallery put in another order
-   (decision 2086): by dragging, with entries in the menu of a picture,
-   or in another way? Asked with pictures in the thread of "Admin pages:
-   features of milestone 3".
-   [wallpapers] [components]
-6. Which package builds the order of the pictures (decision 2086)? It
-   needs a database change, a new message and an update of the tablets,
-   and "Admin pages: features of milestone 3" writes no protocol or
-   server code.
-   [wallpapers]
-7. Which component is the assistant's card on top of the Overview? The
+4. Which component is the assistant's card on top of the Overview? The
    phone design and the components page show it, but no component is
    named for it. The screens package draws it with a notification row for
    now. [mobile] [components]

@@ -318,8 +318,6 @@ requires Modern Authentication (OAuth2) for IMAP.
 
 ## Open questions
 
-- How does an admin go back to no model for background work, now that the
-  provider and the model are chosen with one selector (decision 2083)?
 - How does "Open in mail" on the desktop use the default mail opener
   (decision 2050)?
   Reading: the desktop looks up the system's default handler for mail. An

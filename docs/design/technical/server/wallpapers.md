@@ -52,14 +52,11 @@ Status: draft. How a wallpaper looks is in
   closed. The member who added a picture, and any admin, may remove it.
   Guests cannot add pictures. This comes close to the first release; the
   first release has galleries made by an admin.
-
-- **An admin can put the pictures of a gallery in any order,** and the
-  devices show them in that order. Today the server keeps only the order
-  in which they were added.
+- **An admin can put the pictures of a gallery in any order,** by
+  dragging them on the gallery's page, and the devices show them in that
+  order. "Admin pages: features of milestone 3" builds it, with the
+  server and device part it needs.
 
 ## Open questions
 
-- How are the pictures of a gallery put in another order (decision 2086):
-  by dragging, with entries in the menu of a picture, or in another way?
-- Which package builds the order of the pictures (decision 2086)? It
-  needs a database change, a new message and an update of the tablets.
+None at the moment.
