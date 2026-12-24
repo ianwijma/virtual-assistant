@@ -1,7 +1,7 @@
 //! Starting an application from its desktop entry.
 
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use super::desktop_entry::{DesktopEntry, Environment, display_name, is_listed, read_entry};
 use crate::storage::installed_applications::InstalledApplication;
@@ -164,7 +164,7 @@ pub fn start(
     folder: Option<std::path::PathBuf>,
     application_name: &str,
 ) -> Result<(), String> {
-    let mut command = Command::new(&arguments[0]);
+    let mut command = crate::child_environment::command(&arguments[0]);
     command
         .args(&arguments[1..])
         .stdin(Stdio::null())

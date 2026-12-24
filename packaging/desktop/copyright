@@ -1,0 +1,10 @@
+Heem, the desktop app.
+Source: https://github.com/ianwijma/virtual-assistant
+
+Heem is licensed under the GNU General Public License, version 3 or later.
+The full text is in the file LICENSE, beside this file.
+
+The licences and notices of the third-party parts built into Heem are in
+THIRD-PARTY.txt, beside this file. Those of Tauri's GStreamer plugin are in
+GSTREAMER-PLUGIN-NOTICES.txt. An AppImage also carries system libraries:
+their notices are in APPIMAGE-NOTICES.txt, beside this file.
