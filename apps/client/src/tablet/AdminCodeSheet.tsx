@@ -1,8 +1,13 @@
 import { Button, Code, Field, Sheet, SheetLayer } from "@heem/ui";
 import { type ReactNode, useRef, useState } from "react";
 
-/** A line that says why, or what to do once the code is accepted. */
-export type CodeOutcome = { problem: string } | { accept: () => void };
+/**
+ * A line that says why not, or what to do once the code is accepted. With
+ * `codeUsed` the code was right and is used up: the sheet asks for a new one.
+ */
+export type CodeOutcome =
+  | { problem: string; codeUsed?: boolean }
+  | { accept: () => void };
 
 /**
  * The sheet in which an admin confirms: they enter their email address, a
@@ -68,6 +73,10 @@ export function AdminCodeSheet({
     setBusy(false);
     if ("problem" in outcome) {
       setProblem(outcome.problem);
+      if (outcome.codeUsed) {
+        setSent(false);
+        setCode("");
+      }
       return;
     }
     close();

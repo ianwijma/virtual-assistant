@@ -40,7 +40,7 @@ export function LeaveKioskSheet({
           try {
             await leaveKiosk();
           } catch {
-            return { problem: adminWords.could_not_leave };
+            return { problem: adminWords.could_not_leave, codeUsed: true };
           }
         }
         return { accept: () => {} };

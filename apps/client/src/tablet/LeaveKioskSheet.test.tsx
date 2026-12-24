@@ -84,6 +84,8 @@ test("the sheet stays with its line when the tablet cannot leave", async () => {
   expect(
     screen.getByText("The tablet could not leave kiosk mode. Try again."),
   ).toBeTruthy();
+  // The code is used up: the sheet asks for a new one.
+  expect(screen.getByRole("button", { name: "Send code" })).toBeTruthy();
   expect(onClose).not.toHaveBeenCalled();
 });
 
