@@ -1,5 +1,5 @@
+import { AccentChooser, isSameAccent, type StoredAccent } from "@heem/screens";
 import {
-  AccentPicker,
   Banner,
   PageHead,
   SaveBar,
@@ -13,6 +13,8 @@ import type { HouseholdAccentApi } from "./api";
 const problemOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
+const builtInFallback: StoredAccent = { name: "tide" };
+
 /** The household's appearance: the accent, saved with the Save bar. */
 export function HouseholdAppearancePage(props: {
   api: HouseholdAccentApi;
@@ -23,18 +25,20 @@ export function HouseholdAppearancePage(props: {
 }) {
   const { api, onChangedChange } = props;
   // Undefined until the stored accent is read.
-  const [saved, setSaved] = useState<string | undefined>();
-  const [draft, setDraft] = useState("tide");
+  const [saved, setSaved] = useState<StoredAccent | undefined>();
+  const [draft, setDraft] = useState(builtInFallback);
+  // Raised by Discard, so the chooser starts again from what is saved.
+  const [discards, setDiscards] = useState(0);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState("");
 
   useEffect(() => {
     let current = true;
-    api.readAccentName().then(
+    api.readAccent().then(
       (found) => {
         if (!current) return;
-        setSaved(found ?? "tide");
-        setDraft(found ?? "tide");
+        setSaved(found ?? builtInFallback);
+        setDraft(found ?? builtInFallback);
       },
       (error: unknown) => {
         if (current) setProblem(problemOf(error));
@@ -45,7 +49,7 @@ export function HouseholdAppearancePage(props: {
     };
   }, [api]);
 
-  const changed = saved !== undefined && draft !== saved;
+  const changed = saved !== undefined && !isSameAccent(draft, saved);
   useEffect(() => {
     onChangedChange?.(changed);
   }, [changed, onChangedChange]);
@@ -60,7 +64,7 @@ export function HouseholdAppearancePage(props: {
     setSaving(true);
     setProblem("");
     try {
-      await api.writeAccentName(draft);
+      await api.writeAccent(draft);
       setSaved(draft);
     } catch (error) {
       setProblem(problemOf(error));
@@ -93,17 +97,17 @@ export function HouseholdAppearancePage(props: {
           sentence="Used on every device unless a device or a person sets their own."
         >
           <SettingsLine>
-            <AccentPicker
-              label="Household accent"
-              builtInOnly
-              changed={changed}
-              value={{ kind: "accent", accent: draft }}
-              onValueChange={(choice) => {
-                if (choice.kind === "accent") setDraft(choice.accent);
-              }}
-              previewDevices={["phone", "tablet", "desktop", "admin"]}
-              previewLabel="Preview, on all four devices"
-            />
+            <div className="flex w-full min-w-[0] flex-col gap-4">
+              <AccentChooser
+                key={discards}
+                label="Household accent"
+                changed={changed}
+                value={draft}
+                onValueChange={setDraft}
+                previewDevices={["phone", "tablet", "desktop", "admin"]}
+                previewLabel="Preview, on all four devices"
+              />
+            </div>
           </SettingsLine>
         </SettingsGroup>
       )}
@@ -113,6 +117,7 @@ export function HouseholdAppearancePage(props: {
           saving={saving}
           onDiscard={() => {
             if (saved !== undefined) setDraft(saved);
+            setDiscards((count) => count + 1);
             setProblem("");
           }}
           onSave={save}
