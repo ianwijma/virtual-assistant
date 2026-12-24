@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeAll, expect, test } from "vitest";
 import { AdminReach } from "./AdminReach";
 import { AwayFrame } from "./AwayFrame";
@@ -113,6 +119,30 @@ test("the web admin says it, shows no panel and comes back with the draft", asyn
   await core.stop();
   await core.start(null);
   expect(screen.queryByText("Home cannot be reached.")).toBeNull();
+});
+
+test("a change made during a read is read again after it", async () => {
+  const core = fakeCore();
+  // The replies are held back, to be given by hand.
+  const replies: (() => void)[] = [];
+  const request = core.bridge.request;
+  core.bridge.request = (type, body) =>
+    new Promise((resolve) => {
+      replies.push(() => resolve(request(type, body)));
+    });
+  render(
+    <QuietProvider bridge={core.bridge}>
+      <Probe />
+    </QuietProvider>,
+  );
+  await core.stop();
+  await core.keep("list:g");
+  // One read in flight, however much changed meanwhile.
+  expect(replies).toHaveLength(1);
+  await act(async () => replies[0]?.());
+  expect(replies).toHaveLength(2);
+  await act(async () => replies[1]?.());
+  expect(screen.getByTestId("list").textContent).toBe("marked");
 });
 
 test("Try again sends session.retry", async () => {

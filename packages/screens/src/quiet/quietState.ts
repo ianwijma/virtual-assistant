@@ -74,9 +74,26 @@ export function watchQuietState(bridge: Bridge): QuietStore {
     store.state = next;
     for (const listener of store.listeners) listener();
   };
-  // A core without this message (the web admin's) answers with something else,
-  // which is not listened for.
-  const read = () => bridge.send("device_copy.sync_state_read", {});
+  // One read at a time: an older reply must not land after a newer one. A
+  // change during a read is read again after it. A core without this message
+  // (the web admin's) answers with something else, which is not listened for.
+  let reading = false;
+  let stale = false;
+  const request = bridge.request.bind(bridge);
+  const read = () => {
+    if (reading) {
+      stale = true;
+      return;
+    }
+    reading = true;
+    const done = () => {
+      reading = false;
+      if (!stale) return;
+      stale = false;
+      read();
+    };
+    request("device_copy.sync_state_read", {}).then(done, done);
+  };
   const reached = (reach: Reach) => {
     if (store.state.reach === reach) return;
     update({ reach });
