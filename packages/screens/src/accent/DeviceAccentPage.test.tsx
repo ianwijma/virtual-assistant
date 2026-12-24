@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { mainColourPair, secondColourPair } from "@heem/ui";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeAll, expect, test } from "vitest";
@@ -87,4 +88,30 @@ test("a pair or the wheel touched while following becomes the device's own", () 
   fireEvent.click(screen.getByText("Make your own"));
   expect(chosen?.name).toBe("own");
   expect(screen.getByRole("radio", { name: "Your own" })).toBeTruthy();
+});
+
+const wheelMade: StoredAccent = {
+  name: "own",
+  colours: { first: mainColourPair(200), second: secondColourPair(120) },
+};
+
+test("the wheel opens on the colours taken over from the household", () => {
+  render(<Host household={wheelMade} />);
+  fireEvent.click(screen.getByRole("radio", { name: /Its own/ }));
+  fireEvent.click(screen.getByText("Change your own"));
+  const hues = screen
+    .getAllByRole("slider")
+    .map((handle) => Number(handle.getAttribute("aria-valuenow")))
+    .sort((a, b) => a - b);
+  expect(Math.abs(hues[0] - 120)).toBeLessThanOrEqual(2);
+  expect(Math.abs(hues[1] - 200)).toBeLessThanOrEqual(2);
+});
+
+test("the readable line is about the accent the preview shows", () => {
+  const warning = /Text may be hard to read/;
+  render(<Host household={{ name: "moss" }} person={wheelMade} />);
+  expect(screen.getByText(warning)).toBeTruthy();
+  cleanup();
+  render(<Host household={wheelMade} person={{ name: "cherry" }} />);
+  expect(screen.queryByText(warning)).toBeNull();
 });

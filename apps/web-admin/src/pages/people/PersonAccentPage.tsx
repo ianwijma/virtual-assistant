@@ -90,6 +90,8 @@ export function PersonAccentPage(props: {
           following={following}
           onFollowingChange={setFollowing}
           ownDescription="Set for this person"
+          // As it was: this page does not check a person's own colours yet.
+          readable
           previewDevices={[]}
         />
       </SettingsGroup>

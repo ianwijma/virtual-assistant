@@ -10,6 +10,7 @@ import {
   cssOf,
   huesOf,
   isReadableAccent,
+  isSameAccent,
   type OwnColours,
   ownColoursAfter,
   readyPairOf,
@@ -35,6 +36,8 @@ export type AccentChooserProps = Pick<
   household?: StoredAccent;
   /** What the preview draws while following. The household's accent by default. */
   previewWhenFollowing?: StoredAccent;
+  /** Text stays readable. By default this is worked out for what is previewed. */
+  readable?: boolean;
 };
 
 // The colours of an accent of one's own, not of a ready pair.
@@ -43,6 +46,9 @@ function ownColoursOf({ name, colours }: StoredAccent) {
     ? colours
     : undefined;
 }
+
+const isSameColours = (a: OwnColours, b: OwnColours) =>
+  isSameAccent({ name: "own", colours: a }, { name: "own", colours: b });
 
 function shuffled<T>(entries: T[]): T[] {
   const copy = [...entries];
@@ -64,6 +70,9 @@ export function AccentChooser({
   previewWhenFollowing,
   following = false,
   onFollowingChange,
+  readable = isReadableAccent(
+    (following && (previewWhenFollowing ?? household)) || value,
+  ),
   ...pickerProps
 }: AccentChooserProps) {
   const [pairs, setPairs] = useState(readyPairs);
@@ -76,12 +85,21 @@ export function AccentChooser({
     if (valueOwn) setLastOwn(valueOwn);
   };
   const [wheelOpen, setWheelOpen] = useState(false);
-  const [hues, setHues] = useState(() => huesOf(ownColours));
+  // Where the handles were put, and the colours that made. Other colours, such
+  // as those a device takes over from the household, bring their own hues.
+  const [lastMove, setLastMove] = useState<{
+    hues: [number, number];
+    colours: OwnColours;
+  }>();
+  const hues =
+    lastMove && ownColours && isSameColours(lastMove.colours, ownColours)
+      ? lastMove.hues
+      : huesOf(ownColours);
 
   // The wheel makes the colours and chooses them.
   const makeOwn = (next: [number, number]) => {
     const colours = ownColoursAfter(ownColours, hues, next);
-    setHues(next);
+    setLastMove({ hues: next, colours });
     setLastOwn(colours);
     if (following) onFollowingChange?.(false);
     onValueChange({ name: "own", colours });
@@ -105,7 +123,7 @@ export function AccentChooser({
           keepOwn();
           onFollowingChange?.(next);
         }}
-        readable={isReadableAccent(following && household ? household : value)}
+        readable={readable}
         pairs={pairs}
         ownColors={ownColours ? cssOf(ownColours) : undefined}
         onShuffle={() => setPairs(shuffled(readyPairs))}
