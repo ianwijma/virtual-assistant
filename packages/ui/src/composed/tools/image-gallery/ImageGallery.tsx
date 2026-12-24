@@ -13,13 +13,16 @@ import {
   type DragEvent,
   type HTMLAttributes,
   type KeyboardEvent,
-  type PointerEvent,
   type ReactNode,
+  type Ref,
   type RefObject,
+  useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "../../../core/button/Button";
 import { Chip } from "../../../core/chip/Chip";
 import { EmptyLine } from "../../../core/label/Label";
@@ -29,6 +32,7 @@ import { Bar } from "../../../core/progress/Progress";
 import { RowMain, rowBase } from "../../../core/row/Row";
 import { cx } from "../../../core/shared/hooks";
 import { stripParts } from "./gallery";
+import { liftedScale, liftedTurn, usePictureMove } from "./usePictureMove";
 
 /** One picture of a gallery: where it is, and its name for a screen reader. */
 export type GalleryImage = {
@@ -76,7 +80,9 @@ const ring =
 const chosenEdge =
   "outline-solid! outline-[length:var(--s-1)]! outline-accent! outline-offset-0!";
 
-const holdAfter = 500;
+// The lifted picture: over everything, turned, with an accent edge.
+const liftedLook =
+  "pointer-events-none fixed z-50 overflow-hidden rounded-sm bg-accent shadow-sheet outline-solid outline-[length:var(--s-1)] outline-accent outline-offset-[calc(var(--s-1)/2)]";
 
 export type GalleryPictureProps = Omit<
   HTMLAttributes<HTMLDivElement>,
@@ -89,8 +95,11 @@ export type GalleryPictureProps = Omit<
   onPress?: () => void;
   /** Shows the small remove button on the corner, when pointed at or focused. */
   onRemove?: () => void;
-  /** On touch, holding the picture asks for its menu. */
-  onHold?: (event: PointerEvent<HTMLDivElement>) => void;
+  /** It can be dragged to another place. */
+  movable?: boolean;
+  /** Its picture is lifted: the tile is the dashed place it lands on. */
+  landing?: boolean;
+  ref?: Ref<HTMLDivElement>;
 };
 
 /** A picture of a gallery. */
@@ -100,15 +109,16 @@ export function GalleryPicture({
   chosen,
   onPress,
   onRemove,
-  onHold,
+  movable,
+  landing,
+  onKeyDown,
   className,
   style,
   ...rest
 }: GalleryPictureProps) {
-  const timer = useRef(0);
-  const cancelHold = () => window.clearTimeout(timer.current);
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget) return;
+    onKeyDown?.(event);
+    if (event.defaultPrevented || event.target !== event.currentTarget) return;
     if (onPress && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
       onPress();
@@ -124,34 +134,31 @@ export function GalleryPicture({
       tabIndex={0}
       className={cx(
         tile,
-        "group cursor-pointer bg-accent",
-        "[transition:box-shadow_var(--t-fast)_var(--ease),scale_var(--t-fast)_var(--spring)]",
-        "hover:[box-shadow:inset_0_0_0_1px_var(--line),var(--shadow-1)]",
-        "active:scale-[.98] motion-reduce:active:scale-100 in-[.reduced-motion]:active:scale-100",
-        ring,
-        chosen && chosenEdge,
+        movable && "select-none [-webkit-touch-callout:none]",
+        landing
+          ? "cursor-grabbing border-2 border-accent border-dashed bg-accent-soft outline-none [box-shadow:none]"
+          : cx(
+              "group bg-accent",
+              movable ? "cursor-grab" : "cursor-pointer",
+              "[transition:box-shadow_var(--t-fast)_var(--ease),scale_var(--t-fast)_var(--spring)]",
+              "hover:[box-shadow:inset_0_0_0_1px_var(--line),var(--shadow-1)]",
+              "active:scale-[.98] motion-reduce:active:scale-100 in-[.reduced-motion]:active:scale-100",
+              ring,
+              chosen && chosenEdge,
+            ),
         className,
       )}
-      style={{ ...ground(src), ...style }}
+      style={{ ...(landing ? undefined : ground(src)), ...style }}
       onClick={onPress}
       onKeyDown={keys}
-      onContextMenu={onHold ? (event) => event.preventDefault() : undefined}
-      onPointerDown={(event) => {
-        if (!onHold || event.pointerType !== "touch") return;
-        event.persist();
-        timer.current = window.setTimeout(() => onHold(event), holdAfter);
-      }}
-      onPointerUp={cancelHold}
-      onPointerCancel={cancelHold}
-      onPointerMove={cancelHold}
       {...rest}
     >
-      {chosen ? (
+      {chosen && !landing ? (
         <span className="absolute top-1 left-1 grid size-5 place-items-center rounded-full bg-accent text-on-accent [&>svg]:size-icon-sm!">
           <Check aria-hidden="true" />
         </span>
       ) : null}
-      {onRemove ? (
+      {onRemove && !landing ? (
         <button
           type="button"
           aria-label={`Remove ${name}`}
@@ -350,8 +357,17 @@ export type ImageGalleryProps = Omit<
   /** Removing asks no question; the page then offers Undo in `note`. */
   onPictureRemove?: (key: string) => void;
   onPictureMoveFirst?: (key: string) => void;
+  /**
+   * The pictures were put in another order: the keys of `pictures`, first to
+   * last. With it a picture is dragged with the mouse, by holding and moving a
+   * finger, and with Space and the arrows. Without it no picture moves.
+   */
+  onPicturesReorder?: (keys: string[]) => void;
   onUploadRetry?: (key: string) => void;
-  /** The menu of a held picture, on touch. The page holds it open or shut. */
+  /**
+   * The menu of a held picture, on touch: it opens when the finger lets go
+   * without having moved. The page holds it open or shut.
+   */
   menu?: GalleryMenu | null;
   onMenuChange?: (menu: GalleryMenu | null) => void;
   /** One line under the grid, such as "Picture removed.", with Undo. */
@@ -378,6 +394,7 @@ export function ImageGallery({
   onFilesAdd,
   onPictureRemove,
   onPictureMoveFirst,
+  onPicturesReorder,
   onUploadRetry,
   menu,
   onMenuChange,
@@ -408,18 +425,40 @@ export function ImageGallery({
     if (files.length > 0) onFilesAdd(files);
   };
 
-  const hold = (key: string, event: PointerEvent<HTMLDivElement>) => {
+  const hold = (key: string, at: { clientX: number; clientY: number }) => {
     const box = anchor.current?.getBoundingClientRect();
     if (!box) return;
     onMenuChange?.({
       pictureKey: key,
-      top: event.clientY - box.top,
-      left: event.clientX - box.left,
+      top: at.clientY - box.top,
+      left: at.clientX - box.left,
     });
   };
 
+  const movable = onPicturesReorder !== undefined;
+  const howToMove = useId();
+  const { lift, spoken, overlay, reduced, tileProps } = usePictureMove({
+    anchor,
+    shown: !empty,
+    pictures,
+    onReorder: onPicturesReorder,
+    onHold: onMenuChange ? hold : undefined,
+  });
+  const liftedPicture = pictures.find((picture) => picture.key === lift?.key);
+  // A picture that is lifted takes the menu of another one away.
+  const isLifted = lift !== null;
+  useEffect(() => {
+    if (isLifted && menu) onMenuChange?.(null);
+  }, [isLifted]);
+  // While a picture is lifted the tiles are placed by `order`: these come last.
+  const afterPictures = lift ? { order: pictures.length } : undefined;
+
   const add = (
-    <GalleryAddTile dropping={isDropTarget} onFilesAdd={onFilesAdd} />
+    <GalleryAddTile
+      dropping={isDropTarget}
+      onFilesAdd={onFilesAdd}
+      style={afterPictures}
+    />
   );
 
   // The removal line with Undo: also for a gallery that is now empty.
@@ -486,9 +525,15 @@ export function ImageGallery({
             onRemove={
               onPictureRemove ? () => onPictureRemove(picture.key) : undefined
             }
-            onHold={
-              onMenuChange ? (event) => hold(picture.key, event) : undefined
+            onContextMenu={
+              onMenuChange || movable
+                ? (event) => event.preventDefault()
+                : undefined
             }
+            movable={movable}
+            landing={picture.key === lift?.key}
+            aria-describedby={movable ? howToMove : undefined}
+            {...tileProps(picture.key)}
           />
         ))}
         {uploads.map((upload) =>
@@ -497,10 +542,12 @@ export function ImageGallery({
               key={upload.key}
               progress={upload.progress ?? 0}
               src={upload.src}
+              style={afterPictures}
             />
           ) : (
             <GalleryFailedTile
               key={upload.key}
+              style={afterPictures}
               onTryAgain={
                 onUploadRetry ? () => onUploadRetry(upload.key) : undefined
               }
@@ -509,6 +556,39 @@ export function ImageGallery({
         )}
         {add}
       </div>
+      {movable ? (
+        <>
+          <span id={howToMove} className="hidden">
+            Space picks it up to move it.
+          </span>
+          <span role="status" aria-live="assertive" className="sr-only">
+            {spoken}
+          </span>
+        </>
+      ) : null}
+      {lift && liftedPicture
+        ? // Outside the page's boxes, so none of them cuts it off.
+          createPortal(
+            <div
+              ref={overlay}
+              aria-hidden="true"
+              className={cx(
+                liftedLook,
+                lift.by === "keys" &&
+                  !reduced &&
+                  "[transition:left_var(--t-base)_var(--ease),top_var(--t-base)_var(--ease)]",
+              )}
+              style={{
+                ...ground(liftedPicture.src),
+                width: lift.width,
+                height: lift.height,
+                scale: liftedScale,
+                rotate: reduced ? undefined : liftedTurn,
+              }}
+            />,
+            document.body,
+          )
+        : null}
       {menu ? (
         <HeldMenu
           anchor={anchor}
