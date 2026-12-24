@@ -500,8 +500,6 @@ const steps: Record<string, Step> = {
     if (typed)
       throw new Error("the server address field is shown: typed, not found");
     await click("Continue");
-    await waitText("Whose device is this?");
-    await click("Continue");
     const before = mailCount();
     await typeInto("Email", EMAIL);
     await click("Continue");
