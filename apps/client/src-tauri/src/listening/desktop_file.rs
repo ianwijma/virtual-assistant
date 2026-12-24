@@ -6,6 +6,8 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use crate::child_environment::own_mount;
+
 /// The name of the desktop file: the app's identifier from `tauri.conf.json`.
 const FILE_NAME: &str = "app.heem.client.desktop";
 
@@ -14,11 +16,15 @@ const BEFORE_EXEC: &str = "[Desktop Entry]\nType=Application\nName=Heem\nExec=";
 const AFTER_EXEC: &str = "\nTerminal=false\nNoDisplay=true\n";
 
 /// The program the desktop file starts. An AppImage runs from a temporary
-/// mount, so it is the AppImage file itself (`$APPIMAGE`).
-fn program(appimage: Option<OsString>, current_exe: PathBuf) -> PathBuf {
-    appimage
-        .filter(|value| !value.is_empty())
-        .map_or(current_exe, PathBuf::from)
+/// mount, so it is the AppImage file itself (`$APPIMAGE`), but only when the
+/// running program is in that mount (`$APPDIR`): a build started from another
+/// app's AppImage inherits both.
+fn program(appimage: Option<OsString>, appdir: Option<OsString>, current_exe: PathBuf) -> PathBuf {
+    let ours = appdir.is_some_and(|appdir| own_mount(Path::new(&appdir), &current_exe).is_some());
+    match appimage.filter(|value| ours && !value.is_empty()) {
+        Some(appimage) => PathBuf::from(appimage),
+        None => current_exe,
+    }
 }
 
 /// Write the desktop file into `applications_dir` when it is missing, or when
@@ -124,7 +130,11 @@ pub fn write_in_app() {
         return;
     };
     let exe = match std::env::current_exe() {
-        Ok(exe) => program(std::env::var_os("APPIMAGE"), exe),
+        Ok(exe) => program(
+            std::env::var_os("APPIMAGE"),
+            std::env::var_os("APPDIR"),
+            exe,
+        ),
         Err(error) => {
             eprintln!("heem: could not write the desktop file: {error}");
             return;
@@ -159,14 +169,23 @@ mod tests {
     }
 
     #[test]
-    fn the_program_is_the_appimage_file_when_there_is_one() {
-        let exe = PathBuf::from("/tmp/.mount_heem/usr/bin/heem-client");
+    fn the_program_is_the_appimage_file_when_it_runs_from_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let appdir = directory.path().canonicalize().unwrap();
+        let exe = appdir.join("usr/bin/heem-client");
+        let appimage = || Some(OsString::from("/home/a/Heem.AppImage"));
+        let mount = || Some(appdir.clone().into_os_string());
+
         assert_eq!(
-            program(Some("/home/a/Heem.AppImage".into()), exe.clone()),
+            program(appimage(), mount(), exe.clone()),
             PathBuf::from("/home/a/Heem.AppImage")
         );
-        assert_eq!(program(Some("".into()), exe.clone()), exe);
-        assert_eq!(program(None, exe.clone()), exe);
+        assert_eq!(program(Some("".into()), mount(), exe.clone()), exe);
+        assert_eq!(program(None, mount(), exe.clone()), exe);
+        // Started from another app's AppImage, whose variables it inherited.
+        let built = PathBuf::from("/home/a/target/release/heem-client");
+        assert_eq!(program(appimage(), mount(), built.clone()), built);
+        assert_eq!(program(appimage(), None, built.clone()), built);
     }
 
     #[test]

@@ -24,13 +24,11 @@ const APPIMAGE_ONLY: [&str; 6] = [
 /// here.
 pub fn command(program: impl AsRef<OsStr>) -> Command {
     let mut command = Command::new(program);
-    let appdir = std::env::var_os("APPDIR").map(PathBuf::from);
-    // The app of an installed package can be started from inside another app's
-    // AppImage: then `APPDIR` is not ours.
-    if let Some(appdir) = appdir
-        && std::env::current_exe().is_ok_and(|exe| exe.starts_with(&appdir))
-    {
-        for (name, value) in changes(std::env::vars_os(), &appdir) {
+    let mount = std::env::var_os("APPDIR")
+        .zip(std::env::current_exe().ok())
+        .and_then(|(appdir, exe)| own_mount(Path::new(&appdir), &exe));
+    if let Some(mount) = mount {
+        for (name, value) in changes(std::env::vars_os(), &mount) {
             match value {
                 Some(value) => command.env(name, value),
                 None => command.env_remove(name),
@@ -40,21 +38,33 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
     command
 }
 
+/// The mount of the AppImage that the program `exe` runs from: as `appdir`
+/// (`$APPDIR`) names it, and with symlinks resolved, as `exe` and some start
+/// scripts have it (a temporary folder can be a link). `None` when `exe` is not
+/// in it: the app of an installed package can be started from inside another
+/// app's AppImage.
+pub fn own_mount(appdir: &Path, exe: &Path) -> Option<[PathBuf; 2]> {
+    let resolved = appdir.canonicalize().ok()?;
+    exe.starts_with(&resolved)
+        .then(|| [appdir.to_path_buf(), resolved])
+}
+
 /// What to change in `variables`: the new value, or `None` to unset.
 fn changes(
     variables: impl Iterator<Item = (OsString, OsString)>,
-    appdir: &Path,
+    mount: &[PathBuf],
 ) -> Vec<(OsString, Option<OsString>)> {
+    let added = |entry: &Path| mount.iter().any(|appdir| is_in_mount(entry, appdir));
     variables
         .filter_map(|(name, value)| {
             if APPIMAGE_ONLY.iter().any(|only| name == OsStr::new(only)) {
                 return Some((name, None));
             }
-            if !std::env::split_paths(&value).any(|entry| is_in_mount(&entry, appdir)) {
+            if !std::env::split_paths(&value).any(|entry| added(&entry)) {
                 return None;
             }
             let mut kept: Vec<PathBuf> = std::env::split_paths(&value)
-                .filter(|entry| !entry.as_os_str().is_empty() && !is_in_mount(entry, appdir))
+                .filter(|entry| !entry.as_os_str().is_empty() && !added(entry))
                 .collect();
             // The GTK start script also puts this one in front.
             if name == "XDG_DATA_DIRS"
@@ -102,6 +112,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_mount_behind_a_linked_temporary_folder_is_found_and_taken_out() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        let real = root.join("real/.mount_Heem.AabcDEF");
+        std::fs::create_dir_all(real.join("usr/bin")).unwrap();
+        std::os::unix::fs::symlink(root.join("real"), root.join("link")).unwrap();
+        let linked = root.join("link/.mount_Heem.AabcDEF");
+        let exe = real.join("usr/bin/heem-client");
+
+        let mount = own_mount(&linked, &exe).unwrap();
+        assert_eq!(own_mount(&linked, Path::new("/usr/bin/heem-client")), None);
+
+        let path = std::env::join_paths([
+            linked.join("usr/bin"),
+            real.join("usr/sbin"),
+            PathBuf::from("/usr/bin"),
+        ])
+        .unwrap();
+        assert_eq!(
+            changes([("PATH".into(), path)].into_iter(), &mount),
+            [("PATH".into(), Some("/usr/bin".into()))]
+        );
+    }
+
+    #[test]
     fn only_what_the_appimage_added_is_taken_out() {
         let appdir = Path::new("/tmp/.mount_Heem.AabcDEF");
         let variables = [
@@ -125,7 +160,7 @@ mod tests {
             variables
                 .into_iter()
                 .map(|(name, value)| (name.into(), value.into())),
-            appdir,
+            &[appdir.to_path_buf()],
         );
         result.sort();
         let expected: Vec<(OsString, Option<OsString>)> = [
