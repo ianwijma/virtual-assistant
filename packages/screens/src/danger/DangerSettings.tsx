@@ -47,7 +47,7 @@ export function DangerSettings({
   signedIn,
   adminConfirms,
 }: DangerSettingsProps) {
-  const { working, failed } = useSyncExternalStore(
+  const { working, failed, waiting } = useSyncExternalStore(
     runner.subscribe,
     runner.getSnapshot,
   );
@@ -79,7 +79,11 @@ export function DangerSettings({
         ...actionWords[kind],
         id: kind,
         icon: <Icon icon={icons[kind]} />,
-        summary: summaryOf(kind, signOutSummary),
+        // A closed row says what still goes on.
+        summary:
+          waiting === kind
+            ? failureWords[kind === "reset" ? "no_answer_reset" : "no_answer"]
+            : summaryOf(kind, signOutSummary),
         status: working === kind ? "working" : undefined,
         errorLine:
           failed?.kind === kind ? failureWords[failed.failure] : undefined,

@@ -44,6 +44,11 @@ export type ResetState = {
   failed?: { kind: ResetKind; failure: ResetFailure };
   /** Everything else is done for this one: only the restart is left. */
   restartDue?: ResetKind;
+  /**
+   * What the answer finishes that home still owes after the time limit. "Keep"
+   * closes the row and does not take it back (decision 2078).
+   */
+  waiting?: ResetKind;
 };
 
 export type ResetRunner = {
@@ -134,11 +139,11 @@ export function createResetRunner({
   const listeners = new Set<() => void>();
   // At most one removal is open at a time.
   let open: OpenRemoval | undefined;
-  // What an answer that comes after the time limit still finishes.
-  let late: ResetKind | undefined;
 
+  /** What is not named goes, but for what is still to come. */
   const set = (next: ResetState) => {
-    state = next;
+    const { restartDue, waiting } = state;
+    state = { restartDue, waiting, ...next };
     for (const listener of listeners) listener();
   };
 
@@ -160,7 +165,7 @@ export function createResetRunner({
 
   const noteToClear = async (kind: ResetKind) => {
     const noted = await accepted(() => begin(kind));
-    if (noted) late = undefined;
+    if (noted) set({ working: kind, waiting: undefined });
     return noted;
   };
 
@@ -184,7 +189,7 @@ export function createResetRunner({
     kind: ResetKind,
     flow: () => Promise<ResetFailure | undefined>,
   ) => {
-    set({ working: kind, restartDue: state.restartDue });
+    set({ working: kind });
     const failure = await flow();
     // It works until the app is gone.
     if (failure === undefined) return;
@@ -196,14 +201,13 @@ export function createResetRunner({
 
   /**
    * The answer came after the time limit. It counts as a prompt one does,
-   * whatever became of the line on screen: `dismiss` leaves `late` alone. What
-   * "Keep" should do to an open request is decided here and there only.
+   * whatever became of the line on screen.
    */
   const finishLate = (ended: Removal) => {
-    const kind = late;
+    const { waiting: kind, working } = state;
+    set({ working, waiting: undefined });
     // A run that is open and waits for this answer handles it itself.
-    if (!kind || state.working) return;
-    late = undefined;
+    if (!kind || working) return;
     void work(kind, () =>
       kind === "reset" ? resetAfter(ended) : signOutAfter(ended),
     );
@@ -230,7 +234,7 @@ export function createResetRunner({
   };
 
   const followUp = (request: OpenRemoval, kind: ResetKind) => {
-    late = kind;
+    set({ working: kind, waiting: kind });
     if (request.followed) return;
     request.followed = true;
     void request.answer.then(finishLate);
@@ -298,7 +302,7 @@ export function createResetRunner({
       });
     },
     dismiss: () => {
-      if (state.failed) set({ restartDue: state.restartDue });
+      if (state.failed) set({});
     },
   };
 }
