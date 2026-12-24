@@ -9,4 +9,5 @@ export const adminWords = {
   wrong: "That is not an admin's code.",
   too_many_tries: "Too many wrong codes. Try again later.",
   unreachable: "Home cannot be reached. Try again.",
+  could_not_leave: "The tablet could not leave kiosk mode. Try again.",
 };

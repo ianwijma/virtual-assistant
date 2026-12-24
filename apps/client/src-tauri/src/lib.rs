@@ -29,6 +29,9 @@ mod enrolment;
 #[cfg(debug_assertions)]
 mod fake_core;
 mod figures;
+// Leaving kiosk mode on a household tablet: the server's yes to an admin's code.
+#[cfg(any(mobile, test))]
+mod kiosk_exit;
 #[cfg(desktop)]
 mod launcher;
 // The Linux glue: tray, the launcher key on Wayland, the notification service,
@@ -216,6 +219,12 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     // cleared.
     let removal = app.state::<reset::ServerRemoval>().inner().clone();
     let taps = feed_removal(taps, removal.clone());
+    // An admin's accepted code allows leaving kiosk mode once, on this
+    // connection only.
+    #[cfg(mobile)]
+    let kiosk_exit = app.state::<kiosk_exit::KioskExit>().inner().clone();
+    #[cfg(mobile)]
+    let taps = feed_kiosk_exit(taps, kiosk_exit.clone());
     let (core, store, copy) = relay_core_with_copy(&app.path().app_data_dir()?, taps)?;
     // Pairing states the same capabilities as connecting.
     app.manage(stated_capabilities::StatedCapabilities::of(&core));
@@ -254,9 +263,20 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     #[cfg(all(not(desktop), not(target_os = "android")))]
     drop(store);
     let signed_in = removal.clone();
+    #[cfg(mobile)]
+    let core = {
+        let checked = kiosk_exit.clone();
+        core.with_code_check_observer(move |check| {
+            checked.heard(check, std::time::Instant::now());
+        })
+    };
     let core = Arc::new(
-        core.with_sign_in_observer(move |person| signed_in.signed_in(person))
-            .with_removal_observer(move |answer| removal.set(answer)),
+        core.with_sign_in_observer(move |person| {
+            #[cfg(mobile)]
+            kiosk_exit.drop_permission();
+            signed_in.signed_in(person);
+        })
+        .with_removal_observer(move |answer| removal.set(answer)),
     );
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
@@ -402,6 +422,21 @@ fn feed_removal(mut taps: VoiceTaps, removal: reset::ServerRemoval) -> VoiceTaps
     taps.session = Some(Box::new(move |event| {
         if matches!(event, SessionEvent::Ended(_)) {
             removal.connection_ended();
+        }
+        if let Some(session) = &session {
+            session(event);
+        }
+    }));
+    taps
+}
+
+/// The session's tap, which also tells the kiosk exit that a connection ended.
+#[cfg(mobile)]
+fn feed_kiosk_exit(mut taps: VoiceTaps, exit: kiosk_exit::KioskExit) -> VoiceTaps {
+    let session = taps.session.take();
+    taps.session = Some(Box::new(move |event| {
+        if matches!(event, SessionEvent::Ended(_)) {
+            exit.drop_permission();
         }
         if let Some(session) = &session {
             session(event);
@@ -750,6 +785,8 @@ pub fn run() {
                 enrolment::page_gone(window.app_handle(), window.label());
             }
         });
+    #[cfg(mobile)]
+    let builder = builder.manage(kiosk_exit::KioskExit::default());
     // Toggles that come before the controller exists are counted here.
     #[cfg(desktop)]
     let builder = builder.manage(listening::MicrophoneToggles::new(
@@ -879,6 +916,7 @@ pub fn run() {
         closed_cards::closed_wake_word_phrases,
         closed_cards::wake_word_card_close,
         app_settings::open_app_settings,
+        kiosk_exit::leave_kiosk,
         stated_capabilities::device_capabilities,
         reset::reset_begin,
         reset::reset_restart,

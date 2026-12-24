@@ -1,7 +1,9 @@
+import { invoke } from "@tauri-apps/api/core";
+
 declare global {
   interface Window {
     /** Added by the Android shell (MainActivity). Absent in a browser. */
-    HeemKiosk?: { hold(): void; release(): void };
+    HeemKiosk?: { hold(): void };
   }
 }
 
@@ -13,7 +15,10 @@ export function enterKiosk(): void {
   window.HeemKiosk?.hold();
 }
 
-/** Asks Android to let the tablet leave the app again. The same no-op elsewhere. */
-export function leaveKiosk(): void {
-  window.HeemKiosk?.release();
+/**
+ * Asks the app to let the tablet leave again. It does so only once, right
+ * after the server accepted an admin's code, and fails otherwise.
+ */
+export function leaveKiosk(): Promise<void> {
+  return invoke("leave_kiosk");
 }

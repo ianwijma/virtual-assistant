@@ -109,6 +109,12 @@ class MainActivity : TauriActivity() {
     )
   }
 
+  // Leaves kiosk mode. Rust calls it by name (kiosk_exit.rs), so keep the
+  // name. Only Rust may ask: the page has no way to.
+  fun leaveKiosk() {
+    runOnUiThread { Kiosk.release(this) }
+  }
+
   // Ends the process and starts the app again, which then wipes what a reset
   // or sign out asks for. Rust calls it by name (reset/mod.rs), so keep the
   // name. Only Rust may ask: the page has no way to.
@@ -167,7 +173,7 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     this.webView = webView
-    webView.addJavascriptInterface(KioskChannel(this) { this.webView }, "HeemKiosk")
+    webView.addJavascriptInterface(KioskChannel(this), "HeemKiosk")
     webView.addJavascriptInterface(HeemLight(RoomLight(this)), "HeemLight")
     webView.addJavascriptInterface(ComfortChannel(this), "HeemComfort")
     applyInsets()

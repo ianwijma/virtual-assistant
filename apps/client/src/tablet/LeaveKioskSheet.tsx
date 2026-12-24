@@ -1,24 +1,28 @@
+import type { Bridge } from "@heem/bridge";
+import { useRef } from "react";
 import { AdminCodeSheet } from "./AdminCodeSheet";
-import { type AdminCodeCheck, adminCodeCheckMissing } from "./adminCodeCheck";
+import { adminWords } from "./adminWords";
+import { leaveKiosk } from "./kiosk";
+import { useAdminCodeCheck } from "./useAdminCodeCheck";
 
 /**
  * The sheet that leaves kiosk mode: an admin confirms with a code sent to their
- * email. `onLeave` runs when the check accepts the code.
+ * email. An accepted code leaves at once; Rust decides whether it may.
  */
 export function LeaveKioskSheet({
   open,
-  check,
-  onLeave,
+  bridge,
+  signedIn,
   onClose,
 }: {
   open: boolean;
-  check: AdminCodeCheck;
-  onLeave: () => void;
+  bridge: Bridge;
+  signedIn: boolean;
   onClose: () => void;
 }) {
-  const missing = check === adminCodeCheckMissing;
-  const problemOr = (line: string) =>
-    missing ? "The code cannot be checked yet." : line;
+  const check = useAdminCodeCheck(bridge, signedIn);
+  // Goes up at each close: a yes that comes after it leaves nothing.
+  const visit = useRef(0);
 
   return (
     <AdminCodeSheet
@@ -26,17 +30,25 @@ export function LeaveKioskSheet({
       title="Leave kiosk mode"
       confirmLabel="Leave"
       codeSentLine={(email) => `A code was sent to ${email}. Enter it here.`}
-      requestCode={async (email) =>
-        (await check.requestCode(email))
-          ? undefined
-          : problemOr("The code could not be sent.")
-      }
-      checkCode={async (email, code) =>
-        (await check.checkCode(email, code))
-          ? { accept: onLeave }
-          : { problem: problemOr("That is not an admin's code.") }
-      }
-      onClose={onClose}
+      requestCode={check.requestCode}
+      checkCode={async (email, code) => {
+        const asked = visit.current;
+        const answer = await check.checkCode(email, code);
+        if ("problem" in answer) return answer;
+        // Closed meanwhile: the sheet drops this outcome.
+        if (asked === visit.current) {
+          try {
+            await leaveKiosk();
+          } catch {
+            return { problem: adminWords.could_not_leave };
+          }
+        }
+        return { accept: () => {} };
+      }}
+      onClose={() => {
+        visit.current += 1;
+        onClose();
+      }}
     />
   );
 }

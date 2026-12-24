@@ -7,16 +7,10 @@ import {
   signOutSummaryOnTablet,
 } from "@heem/screens";
 import { Icon, List, Row, RowChevron, Surface } from "@heem/ui";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { AdminCodeSheet } from "./AdminCodeSheet";
-import { bridgeAdminCodeCheck } from "./adminCodeCheck";
 import { adminWords } from "./adminWords";
+import { useAdminCodeCheck } from "./useAdminCodeCheck";
 
 /** How long without a session before home counts as out of reach. */
 const OUT_OF_REACH_AFTER_MS = 3_000;
@@ -48,7 +42,6 @@ export function TabletAdminSection({
     runner.subscribe,
     runner.getSnapshot,
   );
-  const check = useMemo(() => bridgeAdminCodeCheck(bridge), [bridge]);
   const [asking, setAsking] = useState(false);
   // The sheet opened by itself, because the server wants a confirmation again.
   const [askingAgain, setAskingAgain] = useState(false);
@@ -73,26 +66,10 @@ export function TabletAdminSection({
   }, [signedIn]);
   const outOfReach = !signedIn && waitedOut;
 
-  // The confirmation belongs to one connection. The number goes up each time
-  // that one ends or another signs in, also when `signedIn` never went false.
-  const connection = useRef(0);
-  useEffect(() => {
-    // A message kept from before is handed over inside `on`: not a change.
-    let armed = false;
-    const changed = () => {
-      if (!armed) return;
-      connection.current += 1;
-      setConfirmation(undefined);
-    };
-    const stops = [
-      bridge.on("session.connect_failed", changed),
-      bridge.on("session.welcome", changed),
-    ];
-    armed = true;
-    return () => {
-      for (const stop of stops) stop();
-    };
-  }, [bridge]);
+  // The confirmation belongs to one connection.
+  const check = useAdminCodeCheck(bridge, signedIn, () =>
+    setConfirmation(undefined),
+  );
 
   // The server wants an admin to confirm again. The runner keeps the failure, so
   // one that came while the settings were closed is seen at the next opening.
@@ -147,22 +124,10 @@ export function TabletAdminSection({
         note={askingAgain ? failureWords.confirmation_needed : undefined}
         confirmLabel={adminWords.confirm}
         codeSentLine={() => adminWords.codeSent}
-        // Sent only while signed in: the core would keep a message while it
-        // connects, and send it after the sheet was closed.
-        requestCode={async (email) => {
-          if (!signedIn) return adminWords.unreachable;
-          const answer = await check.requestCode(email);
-          return answer === "asked" ? undefined : adminWords[answer];
-        }}
+        requestCode={check.requestCode}
         checkCode={async (email, code) => {
-          if (!signedIn) return { problem: adminWords.unreachable };
-          const asked = connection.current;
           const answer = await check.checkCode(email, code);
-          // An answer from before a change of connection holds for nothing.
-          if (asked !== connection.current)
-            return { problem: adminWords.unreachable };
-          if (answer.result !== "accepted")
-            return { problem: adminWords[answer.result] };
+          if ("problem" in answer) return answer;
           const seconds = answer.validForSeconds;
           return { accept: () => setConfirmation({ seconds }) };
         }}

@@ -8,7 +8,7 @@
 #   4 a recorded wake word starts a turn;
 #   5 the chip of the recognised person (or the Guest chip);
 #   6 a touch on the chip files a wrong-match report;
-#   7 a swipe down from the top edge and the stand-in admin code leave kiosk mode.
+#   7 a swipe down from the top edge and an admin's emailed code leave kiosk mode.
 # Every step records a clause (held, failed) and goes on. Evidence (shots, logs,
 # database rows, clauses.md) goes to $EVIDENCE.
 #
@@ -21,17 +21,13 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 APK_BUILT="$REPO/apps/client/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk"
 APK="${APK:-}"
-PROOF_ADMIN_CODE="246810"
 # The builds need the network and come first, outside any network namespace.
 if [ -z "${HEEM_PROOF_NAMESPACE:-}" ]; then
   echo "== building the server"
   (cd "$REPO" && cargo build -p heem-server)
   if [ -z "$APK" ]; then
     echo "== building the APK from this checkout"
-    # The stand-in admin code is built into this debug APK only (no check of an
-    # admin's code exists on the server yet); a release build never has it.
-    # Only this build runs the frontend in the "proof" mode (HEEM_VITE_MODE).
-    (cd "$REPO/apps/client" && HEEM_VITE_MODE=proof VITE_HEEM_PROOF_ADMIN_CODE="$PROOF_ADMIN_CODE" bun run tauri android build --apk --debug --target x86_64 --ci --config '{"version":"0.0.1-dev"}')
+    (cd "$REPO/apps/client" && bun run tauri android build --apk --debug --target x86_64 --ci --config '{"version":"0.0.1-dev"}')
     APK="$APK_BUILT"
   fi
 fi
@@ -486,20 +482,22 @@ adb logcat -d | grep -iE 'glance|wallpaper|chromium.*heem|Console' | tail -n 50 
 bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" glance 8 | tee "$EVIDENCE/glance-bars-sent.txt" || true
 clause "2 idle screen (clock, shelf bars, wallpaper, figure)" "see shot" "02-idle-screen.png glance-bars-on-screen.txt ui-02-idle.xml db-timers.txt"
 
-# ---- 7 leave kiosk mode (the APK was built with the stand-in admin code)
+# ---- 7 leave kiosk mode
 say "7 leave kiosk mode: swipe down from the top edge, the sheet, an admin's code"
 shot 10-restack-idle
 # Android's status bar takes a touch in the first 24 px: the swipe starts at 30.
 adb shell input swipe $((SCREEN_W / 2)) 30 $((SCREEN_W / 2)) 400 300
 sleep 3
 shot 11-leave-sheet
-# The sheet asks for an admin's email address first; "Send code" moves it on
-# (the stand-in check accepts any address and sends nothing).
+# The sheet asks for an admin's email address first; "Send code" mails a code.
 type_text "$EMAIL"
 sleep 1
 adb shell input keyevent KEYCODE_BACK
 sleep 1
+mails_before="$(ls "$OUT/mail" | wc -l)"
 tap_text "Send code" 10 || true
+wait_for 120 "the confirmation mail" '[ "$(ls "$OUT/mail" | wc -l)" -gt "$mails_before" ]' || true
+admin_code=$(grep -ho 'confirmation code: [0-9]*' "$OUT/mail/mail-$(ls "$OUT/mail" | wc -l).txt" | grep -o '[0-9]*$' | head -n 1 || true)
 sleep 2
 # The code boxes do not take the focus by themselves: tap the code input
 # (one real input sits over the six boxes), then type.
@@ -512,7 +510,7 @@ if ui_dump; then
     sleep 1
   fi
 fi
-type_text "$PROOF_ADMIN_CODE"
+type_text "$admin_code" || true
 sleep 1
 shot 11b-leave-code
 # Back hides the keyboard, which covers the Leave button.

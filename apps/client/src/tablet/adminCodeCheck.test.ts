@@ -1,13 +1,6 @@
 import type { Bridge, Envelope } from "@heem/bridge";
 import { expect, test } from "vitest";
-import { adminCodeCheckMissing, bridgeAdminCodeCheck } from "./adminCodeCheck";
-
-test("the missing check sends no code and accepts none", async () => {
-  expect(await adminCodeCheckMissing.requestCode("a@example.com")).toBe(false);
-  expect(await adminCodeCheckMissing.checkCode("a@example.com", "123456")).toBe(
-    false,
-  );
-});
+import { bridgeAdminCodeCheck } from "./adminCodeCheck";
 
 /** The check against a server that answers with one message, or never. */
 function checkAgainst(type?: string, body: unknown = {}) {

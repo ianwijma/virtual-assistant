@@ -4,29 +4,6 @@ import type {
   Bridge,
   Envelope,
 } from "@heem/bridge";
-import { proofAdminCodeCheck } from "./adminCodeCheck.proof";
-
-/**
- * How the tablet checks an admin for leaving kiosk mode (decisions 1824, 1825):
- * the server mails a six-digit code to an admin's email address, and says
- * whether a code is one of an admin of this household.
- */
-export type AdminCodeCheck = {
-  /** Asks the server to mail a code. False when it could not be asked. */
-  requestCode: (email: string) => Promise<boolean>;
-  /** Says whether the code is a valid sign-in code of an admin. */
-  checkCode: (email: string, code: string) => Promise<boolean>;
-};
-
-/**
- * The check for leaving kiosk mode: no code is sent and none is accepted, and
- * the sheet says so in one line. It stays until a release build can leave
- * (issue #531); the server's own check is `bridgeAdminCodeCheck`.
- */
-export const adminCodeCheckMissing: AdminCodeCheck = {
-  requestCode: async () => false,
-  checkCode: async () => false,
-};
 
 export type CodeRequestAnswer = "asked" | "too_many_tries" | "unreachable";
 
@@ -34,7 +11,12 @@ export type CodeCheckAnswer =
   | { result: "accepted"; validForSeconds: number }
   | { result: "wrong" | "too_many_tries" | "unreachable" };
 
-/** The server's check, for removing this tablet. */
+/**
+ * How the tablet checks an admin, for leaving kiosk mode and for removing this
+ * tablet (decisions 1824, 1825): the server mails a six-digit code to an
+ * admin's email address, and says whether a code is one of an admin of this
+ * household.
+ */
 export type HomeAdminCodeCheck = {
   requestCode: (email: string) => Promise<CodeRequestAnswer>;
   checkCode: (email: string, code: string) => Promise<CodeCheckAnswer>;
@@ -109,12 +91,3 @@ export function bridgeAdminCodeCheck(
     },
   };
 }
-
-/**
- * The proof checker is chosen only by the explicit Vite mode "proof", which
- * only the proof script's build sets; a release build is "production".
- */
-export const adminCodeCheckForBuild: AdminCodeCheck =
-  import.meta.env.MODE === "proof"
-    ? proofAdminCodeCheck()
-    : adminCodeCheckMissing;

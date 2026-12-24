@@ -5,8 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AssistantFigure } from "../screens/AssistantFigure";
 import { DesktopScreens } from "../screens/DesktopScreens";
 import { useSession } from "../screens/useSession";
-import { type AdminCodeCheck, adminCodeCheckForBuild } from "./adminCodeCheck";
-import { enterKiosk, leaveKiosk } from "./kiosk";
+import { enterKiosk } from "./kiosk";
 import { LeaveKioskSheet } from "./LeaveKioskSheet";
 import type { TabletReset } from "./TabletAdminSection";
 import { TabletSettings } from "./TabletSettings";
@@ -58,7 +57,6 @@ export function TabletRoot({
   playback,
   onCard,
   reset,
-  adminCodeCheck = adminCodeCheckForBuild,
 }: {
   bridge: Bridge;
   /** What "Reset this app" and "Sign out" in the settings need. */
@@ -67,8 +65,6 @@ export function TabletRoot({
   playback: MediaPlayback;
   /** Called for each card that arrives. */
   onCard: (composed: ComposedCard) => void;
-  /** Says whether a code is an admin's; it decides who may leave kiosk mode. */
-  adminCodeCheck?: AdminCodeCheck;
 }) {
   const [mode, setMode] = useState<TabletMode>("idle");
   const [conversationOpen, setConversationOpen] = useState(false);
@@ -288,8 +284,8 @@ export function TabletRoot({
       ) : null}
       <LeaveKioskSheet
         open={leaving}
-        check={adminCodeCheck}
-        onLeave={leaveKiosk}
+        bridge={bridge}
+        signedIn={reset.signedIn}
         onClose={() => setLeaving(false)}
       />
     </div>
