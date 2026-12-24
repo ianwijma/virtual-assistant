@@ -3137,6 +3137,17 @@ mod tests {
         assert!(!ours[0].lines[0].ticked);
         // Cut off: the four changes wait in the outbox.
         assert_eq!(OutboxStore::waiting(&*one.store).await.unwrap().len(), 4);
+        // The page is told the same, with the time the connection was lost.
+        let cut_off: DeviceSyncState = one.ui.ask("device_copy.sync_state_read", json!({})).await;
+        assert!(cut_off.copy_up_to_date_at.is_some());
+        let list_key = format!("list:{}", created.list_id.0);
+        let item_key = format!("{list_key}/item:{item_id}");
+        let waiting_keys: Vec<_> = cut_off
+            .waiting_changes
+            .iter()
+            .filter_map(|change| change.record_key.as_ref())
+            .collect();
+        assert_eq!(waiting_keys, [&list_key, &item_key, &item_key, &item_key]);
 
         // Two reconnects: the server holds one item, not ticked, and the copy too.
         for _ in 0..2 {
@@ -3154,6 +3165,9 @@ mod tests {
                 }
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
+            // Home is back and all is sent: nothing waits for the page either.
+            let sent: DeviceSyncState = one.ui.ask("device_copy.sync_state_read", json!({})).await;
+            assert!(sent.waiting_changes.is_empty());
             let items = server
                 .state
                 .lists

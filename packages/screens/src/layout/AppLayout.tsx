@@ -217,7 +217,7 @@ export function AppLayout({
   });
   const rest = areas.filter((area) => !barKeys.includes(area.key));
   return (
-    <Backdrop className="flex h-[calc(100dvh-var(--away-bar-h,0px))] gap-3overflow-hidden pt-[calc(0.75rem+var(--safe-top,0px))] pr-[calc(0.75rem+var(--safe-right,0px))] pb-[calc(0.75rem+var(--safe-bottom,0px))] pl-[calc(0.75rem+var(--safe-left,0px))]">
+    <Backdrop className="flex h-[calc(100dvh-var(--away-bar-h,0px))] gap-3 overflow-hidden pt-[calc(0.75rem+var(--safe-top,0px))] pr-[calc(0.75rem+var(--safe-right,0px))] pb-[calc(0.75rem+var(--safe-bottom,0px))] pl-[calc(0.75rem+var(--safe-left,0px))]">
       <SideBar
         rail={width === "rail"}
         className="h-full"

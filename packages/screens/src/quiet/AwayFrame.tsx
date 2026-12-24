@@ -13,14 +13,22 @@ function Frame({ children }: { children: ReactNode }) {
       style={{ "--away-bar-h": `${barHeight}px` } as CSSProperties}
     >
       {quiet.away ? (
-        <div ref={barRef} className="flex-none bg-bg text-text">
+        <div
+          ref={barRef}
+          className="flex-none bg-bg pt-[var(--safe-top,0px)] text-text"
+        >
           <OutOfReachBanner
             savedAt={quiet.savedAt}
             onTryAgain={quiet.tryAgain}
           />
         </div>
       ) : null}
-      <div className="relative min-h-[0] flex-1">{children}</div>
+      {/* The bar keeps clear of the system bar, so the screen under it need not. */}
+      <div
+        className={`relative min-h-[0] flex-1 ${quiet.away ? "[--safe-top:0px]" : ""}`}
+      >
+        {children}
+      </div>
     </div>
   );
 }
