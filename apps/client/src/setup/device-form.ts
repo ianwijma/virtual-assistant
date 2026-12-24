@@ -1,4 +1,5 @@
 import type { DeviceForm } from "@heem/bridge";
+import { walkVariant } from "./useWalk";
 
 /** The shorter side of the screen, in CSS pixels, from which a mobile device is a tablet. */
 const TABLET_FROM = 600;
@@ -10,8 +11,12 @@ const TABLET_FROM = 600;
  * browser fallback tells a phone or tablet by the user agent, and between the
  * two by the shorter side of the screen. The desktop build and the web admin
  * say desktop.
+ *
+ * The developer walk `?walk=household` acts as a tablet, so that it shows the
+ * pane "Whose device is this?" on a desktop too.
  */
 export function deviceForm(): DeviceForm {
+  if (walkVariant === "household") return "tablet";
   if (!/Android|iPhone|iPad/.test(navigator.userAgent)) return "desktop";
   return Math.min(screen.width, screen.height) < TABLET_FROM
     ? "phone"

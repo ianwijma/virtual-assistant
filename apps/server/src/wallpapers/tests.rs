@@ -16,7 +16,9 @@ use heem_protocol::session::Capabilities;
 use heem_protocol::signin::DeviceKind;
 use heem_protocol::wallpapers::{
     WallpaperAssign, WallpaperGalleryRemove, WallpaperGallerySave, WallpaperPictureRemove,
+    WallpaperPicturesReorder,
 };
+use tokio::sync::mpsc::unbounded_channel;
 
 use super::WallpaperService;
 use heem_core::settings::SettingOwner;
@@ -24,7 +26,7 @@ use heem_core::settings::SettingOwner;
 use super::service::{AddError, may_add};
 use super::store::GalleryRow;
 use crate::access_log::AccessLog;
-use crate::connection::Registry;
+use crate::connection::{Command, Registry};
 use crate::db::Database;
 use crate::identity::{Identity, NewDevice};
 use crate::settings::{DeviceAccessOwners, SettingsService};
@@ -32,6 +34,7 @@ use crate::settings::{DeviceAccessOwners, SettingsService};
 struct World {
     service: WallpaperService,
     identity: Identity,
+    registry: Arc<Registry>,
     admin: Actor,
     member: Actor,
     other_member: Actor,
@@ -63,11 +66,12 @@ fn world() -> World {
     ));
     let folder = tempfile::tempdir().unwrap();
     let db_handle = db.clone();
+    let registry = Arc::new(Registry::new());
     let service = WallpaperService::new(
         db.clone(),
         identity.clone(),
         settings.clone(),
-        Arc::new(Registry::new()),
+        registry.clone(),
         AccessLog::new(db, clock.clone()),
         clock,
         folder.path().to_path_buf(),
@@ -108,6 +112,7 @@ fn world() -> World {
         },
         service,
         identity,
+        registry,
         db: db_handle,
         settings,
         event_log,
@@ -134,6 +139,21 @@ impl World {
     async fn send<M: heem_protocol::Message>(&self, actor: &Actor, message: &M) {
         let envelope = Envelope::new(MessageId(1), message).unwrap();
         assert!(self.service.handle(actor, &envelope).await.unwrap());
+    }
+
+    /// Send a message and give the answer.
+    async fn ask<M: heem_protocol::Message>(&self, actor: &Actor, message: &M) -> Envelope {
+        let (commands, mut replies) = unbounded_channel();
+        let connection = self.registry.register(commands);
+        self.registry.set_device(connection, actor.device.clone());
+        self.send(actor, message).await;
+        self.registry.remove(connection, |_| {});
+        loop {
+            // A change also wakes the connection, before its answer.
+            if let Command::Send(reply) = replies.try_recv().unwrap() {
+                return reply;
+            }
+        }
     }
 
     async fn gallery(&self, name: &str, members_may_add: bool) -> GalleryId {
@@ -359,6 +379,75 @@ fn pictures_are_listed_in_the_order_they_were_added() {
             .map(|picture| picture.picture_id.clone())
             .collect();
         assert_eq!(listed, added);
+    });
+}
+
+#[test]
+fn an_admin_puts_exactly_the_pictures_of_a_gallery_in_order() {
+    block_on(async {
+        let w = world();
+        let open = w.gallery("Open", true).await;
+        let other = w.gallery("Other", true).await;
+        let add = |gallery: &GalleryId| {
+            w.service
+                .add_picture(&w.admin, gallery, PNG_TYPE, PNG)
+                .unwrap()
+                .picture_id
+        };
+        let (a, b, c) = (add(&open), add(&open), add(&open));
+        let elsewhere = add(&other);
+        let order = |ids: &[&PictureId]| WallpaperPicturesReorder {
+            gallery_id: open.clone(),
+            picture_ids: ids.iter().map(|id| (*id).clone()).collect(),
+        };
+        let listed = || -> Vec<PictureId> {
+            w.service.galleries().unwrap().galleries[0]
+                .pictures
+                .iter()
+                .map(|picture| picture.picture_id.clone())
+                .collect()
+        };
+        let reorders = || {
+            household_events(&w)
+                .iter()
+                .filter(|kind| *kind == "gallery.pictures_reordered")
+                .count()
+        };
+
+        let reply = w.ask(&w.admin, &order(&[&c, &a, &b])).await;
+        assert_eq!(reply.kind, "wallpapers.pictures_reordered");
+        assert_eq!(listed(), [c.clone(), a.clone(), b.clone()]);
+        assert_eq!(reorders(), 1);
+        // The same order again is answered, and not logged.
+        let reply = w.ask(&w.admin, &order(&[&c, &a, &b])).await;
+        assert_eq!(reply.kind, "wallpapers.pictures_reordered");
+        assert_eq!(reorders(), 1);
+
+        // One missing, one twice, one twice in place of another, one of another gallery.
+        for wrong in [
+            order(&[&a, &b]),
+            order(&[&a, &b, &c, &c]),
+            order(&[&a, &b, &b]),
+            order(&[&a, &b, &elsewhere]),
+        ] {
+            let reply = w.ask(&w.admin, &wrong).await;
+            assert_eq!(reply.kind, "admin.refused");
+            assert_eq!(reply.body["reason"], "gallery_changed");
+        }
+        let gone = WallpaperPicturesReorder {
+            gallery_id: GalleryId("gone".to_string()),
+            picture_ids: vec![],
+        };
+        let reply = w.ask(&w.admin, &gone).await;
+        assert_eq!(reply.body["reason"], "not_found");
+        let reply = w.ask(&w.member, &order(&[&a, &b, &c])).await;
+        assert_eq!(reply.kind, "permission.denied");
+        assert_eq!(listed(), [c.clone(), a.clone(), b.clone()]);
+        assert_eq!(reorders(), 1);
+
+        // A picture added later goes after the others.
+        let d = add(&open);
+        assert_eq!(listed(), [c, a, b, d]);
     });
 }
 
