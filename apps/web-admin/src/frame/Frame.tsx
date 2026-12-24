@@ -369,7 +369,11 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   // Whether the assistant page shows unsaved changes (decision 296).
   const [pageChanged, setPageChanged] = useState(false);
   // Where the admin wanted to go, held while the leave sheet asks first.
-  const [asking, setAsking] = useState<{ go: () => void } | null>(null);
+  const [asking, setAsking] = useState<{
+    go: () => void;
+    /** What changed, when the page itself says it. */
+    changes?: readonly string[];
+  } | null>(null);
   // Where to go once the Save pressed on the leave sheet has finished.
   const [afterSave, setAfterSave] = useState<{ go: () => void } | null>(null);
   const [saveRequest, setSaveRequest] = useState(0);
@@ -381,7 +385,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const featureWaiting = useRef<{ go: () => void } | null>(null);
   // Leaving the assistant page with changes asks first: Save, Discard or Stay.
   // The same holds for Speech, AI providers and the features pages.
-  const leave = (go: () => void) => {
+  const leave = (go: () => void, changes?: readonly string[]) => {
     const hasSave =
       destination === "Assistants" ||
       destination === "Speech" ||
@@ -389,7 +393,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       featurePage !== undefined;
     // A newer way out replaces one that still waits for its save.
     featureWaiting.current = null;
-    if (hasSave && pageChanged) setAsking({ go });
+    if (hasSave && pageChanged) setAsking({ go, changes });
     else go();
   };
   // Speech and AI providers report no "saved": their page is clean again when
@@ -458,13 +462,15 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
 
   const leaveSheet = asking ? (
     <LeaveSheetLayer
-      changes={[
-        destination === "Speech"
-          ? "Speech settings"
-          : destination === "AI providers"
-            ? "This provider"
-            : (featurePage?.title ?? "This assistant"),
-      ]}
+      changes={
+        asking.changes ?? [
+          destination === "Speech"
+            ? "Speech settings"
+            : destination === "AI providers"
+              ? "This provider"
+              : (featurePage?.title ?? "This assistant"),
+        ]
+      }
       onSave={() => {
         setAsking(null);
         if (featurePage) {
@@ -715,6 +721,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             <featurePage.Page
               features={features}
               innerBack={innerBack}
+              askToLeave={leave}
               onUnsavedChanges={(changeCount, actions) => {
                 featureDraft.current = actions;
                 setPageChanged(changeCount > 0);

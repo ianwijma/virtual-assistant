@@ -436,7 +436,7 @@ type EmailDraft = MailboxDraft | HouseholdKept;
 
 /** The mailboxes, and one mailbox or the household's kept time. */
 export function EmailPage(props: PageProps<FeaturesInterface>) {
-  const { features, onUnsavedChanges, innerBack } = props;
+  const { features, onUnsavedChanges, innerBack, askToLeave } = props;
   const phone = useMedia(PHONE_QUERY);
   // The list is what the server last gave: it is not part of the draft.
   const [watched, setWatched] = useState<WatchedMailboxes>();
@@ -498,11 +498,15 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
   );
   const { saved, saving, clearProblem, showProblem } = state;
   const mailbox = watched?.mailboxes.find((one) => one.mailboxKey === chosen);
-  const guard = useLeaveGuard(state, [
-    chosen === undefined
-      ? "Household mailboxes"
-      : (mailbox?.emailAddress ?? "New mailbox"),
-  ]);
+  const guard = useLeaveGuard(
+    state,
+    [
+      chosen === undefined
+        ? "Household mailboxes"
+        : (mailbox?.emailAddress ?? "New mailbox"),
+    ],
+    askToLeave,
+  );
 
   // From a mailbox the frame leads back to the page before one is chosen.
   const inside = chosen !== undefined;

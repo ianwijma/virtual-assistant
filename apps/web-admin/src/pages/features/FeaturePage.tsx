@@ -24,6 +24,11 @@ export type PageProps<Features> = {
    * on a phone's Back, and when the page's own destination is pressed again.
    */
   innerBack?: { current: (() => void) | null };
+  /**
+   * The frame's leave sheet, for a choice inside the page that drops the draft:
+   * give it to `useLeaveGuard`. `changes` says what changed.
+   */
+  askToLeave?: (go: () => void, changes: readonly string[]) => void;
 };
 
 /**
@@ -31,16 +36,19 @@ export type PageProps<Features> = {
  * person's page, for example). `request(go)` runs `go` at once when nothing is
  * unsaved. Otherwise it holds `go` and shows the leave sheet in `sheet`: Save
  * saves and then goes, Discard discards and then goes, Stay keeps the draft.
+ * In a frame the frame asks (`askToLeave`), so there is never a second sheet.
  */
 export function useLeaveGuard<T extends object>(
   state: DraftState<T>,
   /** What changed, in words, for the sheet. */
   changes: readonly string[],
+  askToLeave?: PageProps<unknown>["askToLeave"],
 ) {
   const [held, setHeld] = useState<{ go: () => void }>();
   const { changeCount, save, discard } = state;
   const request = (go: () => void) => {
-    if (changeCount === 0) go();
+    if (askToLeave) askToLeave(go, changes);
+    else if (changeCount === 0) go();
     else setHeld({ go });
   };
   const sheet =

@@ -201,3 +201,90 @@ test("on a phone, the sheet never opens inside the hidden page", async () => {
   await pressOnSheet("Discard");
   expect(heading()).toBe("Timers");
 });
+
+const showFrame = () =>
+  render(
+    <ReducedMotionProvider reduced>
+      <Frame bridge={bridge} opened={{ householdName: "Home" }} />
+    </ReducedMotionProvider>,
+  );
+
+const password = () => screen.getByLabelText<HTMLInputElement>(/^App password/);
+
+/** The Email page with a typed, unsaved password in one mailbox. */
+async function changedMailbox() {
+  showFrame();
+  if (onPhone) await pressBack();
+  await press(/^Email/);
+  await userEvent.click(
+    await screen.findByRole("button", { name: /alex@home\.example/ }),
+  );
+  await userEvent.type(await screen.findByLabelText("App password"), "abcd");
+}
+
+/** The page before a mailbox is chosen. */
+const emailOverview = () => screen.findByText("Household mailboxes");
+
+test("pressing Email again asks once before it leaves a changed mailbox", async () => {
+  await changedMailbox();
+  await press(/^Email/);
+  expect(screen.getAllByText("Save your changes?")).toHaveLength(1);
+  await pressOnSheet("Stay");
+  expect(password().value).toBe("abcd");
+  await press(/^Email/);
+  await pressOnSheet("Discard");
+  await emailOverview();
+  expect(leaveSheet()).toBeNull();
+  // Nothing stays "changed".
+  await press(/^Timers/);
+  expect(leaveSheet()).toBeNull();
+});
+
+test("one sheet shows when a second way out is taken over the first", async () => {
+  await changedMailbox();
+  await press(/bills@home\.example/);
+  await press(/^Timers/);
+  expect(screen.getAllByText("Save your changes?")).toHaveLength(1);
+  await pressOnSheet("Discard");
+  expect(heading()).toBe("Timers");
+});
+
+test("Save on the sheet stores a mailbox and opens the other one", async () => {
+  await changedMailbox();
+  await press(/bills@home\.example/);
+  await pressOnSheet("Save");
+  await screen.findByRole("heading", { name: "bills@home.example" });
+  expect(leaveSheet()).toBeNull();
+});
+
+test("on a phone, Back from a changed mailbox asks first", async () => {
+  onPhone = true;
+  await changedMailbox();
+  await pressBack();
+  expect(screen.getAllByText("Save your changes?")).toHaveLength(1);
+  await pressOnSheet("Discard");
+  await emailOverview();
+  await pressBack();
+  expect(leaveSheet()).toBeNull();
+  await press(/^Timers/);
+  expect(heading()).toBe("Timers");
+});
+
+test("leaving Wallpapers and Clipboard with changes asks first", async () => {
+  showFrame();
+  await press(/^Wallpapers/);
+  await userEvent.click(
+    await screen.findByRole("switch", { name: "Members may add pictures" }),
+  );
+  await press(/^Clipboard/);
+  expect(leaveSheet()).not.toBeNull();
+  await pressOnSheet("Discard");
+  await userEvent.click(await screen.findByRole("combobox"));
+  await userEvent.click(
+    await screen.findByRole("option", { name: "One month" }),
+  );
+  await press(/^Timers/);
+  expect(leaveSheet()).not.toBeNull();
+  await pressOnSheet("Discard");
+  expect(heading()).toBe("Timers");
+});
