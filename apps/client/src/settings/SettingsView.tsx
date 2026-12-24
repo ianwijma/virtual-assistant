@@ -1,5 +1,11 @@
 import { MagnifyingGlass } from "@heem/assets/icons";
-import { DeviceAccentPage, type EnrolmentScreen } from "@heem/screens";
+import type { Bridge, DeviceForm, FeedbackKind } from "@heem/bridge";
+import {
+  DeviceAccentPage,
+  type EnrolmentScreen,
+  FeedbackSettings,
+  feedbackRows,
+} from "@heem/screens";
 import {
   accentName,
   BackLink,
@@ -133,6 +139,11 @@ export type SettingsViewProps = {
   hideDesktopOnly?: boolean;
   /** The small row of what plays, under the page and in a place of its own. */
   playingRow?: ReactNode;
+  /**
+   * The group "Feedback", to report a bug or suggest a feature. Without it
+   * there is no such group. `open` is false once the person left the settings.
+   */
+  feedback?: { bridge: Bridge; deviceForm: DeviceForm; open?: boolean };
 };
 
 /**
@@ -203,6 +214,7 @@ export function SettingsView({
   accent,
   yourVoice,
   openYourVoiceRequest = 0,
+  feedback,
 }: SettingsViewProps) {
   const settings = useSettingsDraft(store, initialDraft, active);
   const listening = useListening(
@@ -232,6 +244,26 @@ export function SettingsView({
   const [discards, setDiscards] = useState(0);
   const accentShown =
     !!accent && accentPageOpen && !search.trim() && chosenGroupId === "look";
+  // The page of a report, in place of the Feedback group's rows.
+  const [reportPage, setReportPage] = useState<FeedbackKind>();
+  const openReportPage = useCallback((page: FeedbackKind | undefined) => {
+    if (page) {
+      // Also from a search, which closes the page.
+      setSearch("");
+      setChosenGroupId("feedback");
+    }
+    setReportPage(page);
+  }, []);
+  // A search finds the two rows on their title and description.
+  const feedbackShown = !feedback
+    ? []
+    : feedbackRows
+        .filter((row) =>
+          search.trim()
+            ? matches(row.title, search) || matches(row.description, search)
+            : chosenGroupId === "feedback",
+        )
+        .map((row) => row.kind);
 
   // The cards ask for the page "Your voice": show the Voice group's page.
   // Starts at 0, so a request made before this view was mounted is honoured.
@@ -241,6 +273,7 @@ export function SettingsView({
     setSeenYourVoiceRequest(openYourVoiceRequest);
     setSearch("");
     setAccentPageOpen(false);
+    setReportPage(undefined);
     setChosenGroupId("voice");
     setChosenVoicePage("your_voice");
   }, [openYourVoiceRequest, seenYourVoiceRequest]);
@@ -390,10 +423,14 @@ export function SettingsView({
   const visibleGroups = settingsGroups.filter((group) =>
     group.group_id === "voice"
       ? voiceGroupShown && !search.trim()
-      : group.group_id === "about"
-        ? !search.trim()
-        : found.some((definition) => definition.group_id === group.group_id) ||
-          (group.group_id === "sound" && microphoneFound),
+      : group.group_id === "feedback"
+        ? !!feedback && (!search.trim() || feedbackShown.length > 0)
+        : group.group_id === "about"
+          ? !search.trim()
+          : found.some(
+              (definition) => definition.group_id === group.group_id,
+            ) ||
+            (group.group_id === "sound" && microphoneFound),
   );
   // While searching, every group that has a hit is shown; otherwise the chosen one.
   const shownGroups = search.trim()
@@ -531,6 +568,7 @@ export function SettingsView({
             onValueChange={(next) => {
               if (!next.trim()) return setSearch(next);
               setAccentPageOpen(false);
+              setReportPage(undefined);
               leaveYourVoice(() => setSearch(next));
             }}
           />
@@ -548,6 +586,7 @@ export function SettingsView({
                   leaveYourVoice(() => {
                     setSearch("");
                     setAccentPageOpen(false);
+                    setReportPage(undefined);
                     setChosenGroupId(group.group_id);
                   })
                 }
@@ -720,7 +759,7 @@ export function SettingsView({
               </BackLink>
               <PageHead title="Accent" sentence="Only this device." />
             </>
-          ) : (
+          ) : reportPage && feedback?.deviceForm === "desktop" ? null : (
             <PageHead
               title="Settings"
               sentence="The settings of this device."
@@ -818,21 +857,33 @@ export function SettingsView({
               }
             />
           ) : (
-            shownGroups.map((group) => (
-              <SettingsGroup key={group.group_id} heading={group.label}>
-                {found
-                  .filter(
-                    (definition) => definition.group_id === group.group_id,
-                  )
-                  .map(line)}
-                {group.group_id === "sound" &&
-                microphoneApi &&
-                microphoneFound ? (
-                  <MicrophoneSetting api={microphoneApi} />
-                ) : null}
-              </SettingsGroup>
-            ))
+            shownGroups
+              .filter((group) => group.group_id !== "feedback")
+              .map((group) => (
+                <SettingsGroup key={group.group_id} heading={group.label}>
+                  {found
+                    .filter(
+                      (definition) => definition.group_id === group.group_id,
+                    )
+                    .map(line)}
+                  {group.group_id === "sound" &&
+                  microphoneApi &&
+                  microphoneFound ? (
+                    <MicrophoneSetting api={microphoneApi} />
+                  ) : null}
+                </SettingsGroup>
+              ))
           )}
+          {/* Stays mounted, so typed words stay while the settings are open. */}
+          {feedback ? (
+            <FeedbackSettings
+              {...feedback}
+              page={reportPage}
+              onPageChange={openReportPage}
+              shown={accentShown ? [] : feedbackShown}
+              active={active && !asking}
+            />
+          ) : null}
         </div>
         {voiceShown ? null : (
           <SaveDock className={saveDockClear}>

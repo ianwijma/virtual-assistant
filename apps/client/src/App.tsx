@@ -450,6 +450,20 @@ export function App(props: { walk?: boolean }) {
             hideDesktopOnly={phone}
             showOpeningScreen={phone}
             showVibration={phone && deviceForm() === "phone"}
+            // The household tablet files no reports from its settings.
+            feedback={
+              kiosk
+                ? undefined
+                : {
+                    bridge: notificationHub.bridge,
+                    deviceForm: !phone
+                      ? "desktop"
+                      : form === "tablet"
+                        ? "tablet"
+                        : "phone",
+                    open: screen === "settings",
+                  }
+            }
           />
         </div>
       )}

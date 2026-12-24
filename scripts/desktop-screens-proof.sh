@@ -45,6 +45,11 @@
 # (module-null-sink, made and unloaded by this script; the default sink is
 # never changed). scripts/sounds-recording.ts judges each recording from its
 # samples. Needs pactl and parecord (PipeWire's Pulse server), xdotool, ffmpeg.
+#
+# SCENARIO=feedback (with DRIVE=1) runs the desktop proof of "Report a bug from
+# the apps": scripts/feedback-drive.ts files a bug report and a suggestion from
+# the settings and opens the admin panel's page Feedback. Needs Playwright's
+# Chromium.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -169,7 +174,14 @@ cargo build -p heem-server
 
 say "starting the mail sink, the stub Ollama and the server"
 start mail-sink bun scripts/proof-mail-sink.ts "$MAIL_PORT" "$OUT/mail"
-RUST_LOG=info start server target/debug/heem-server --data-dir "$DATA" --https-port "$HTTPS_PORT" --http-port 8080
+# The feedback proof also opens the admin panel.
+ADMIN_PANEL=()
+if [ "${SCENARIO:-}" = feedback ]; then
+  say "building the admin panel"
+  just admin-panel
+  ADMIN_PANEL=(--admin-dir "$REPO/apps/web-admin/dist")
+fi
+RUST_LOG=info start server target/debug/heem-server --data-dir "$DATA" --https-port "$HTTPS_PORT" --http-port 8080 "${ADMIN_PANEL[@]}"
 SERVER_PID="${PIDS[-1]}"
 wait_for 60 "the server" 'grep -q "HTTPS on" "$LOG/server.log"'
 
@@ -226,6 +238,20 @@ if [ -n "${DRIVE:-}" ]; then
     say "summary"
     cat "$EVIDENCE/drive-clauses.txt" 2>/dev/null | tee "$EVIDENCE/summary.txt"
     echo "default sink after the run: $(pactl get-default-sink)"
+    echo "evidence: $EVIDENCE"
+    if [ "$drive_status" -ne 0 ] || grep -qE ': failed|^stopped' "$EVIDENCE/summary.txt"; then
+      echo "the proof FAILED (drive exit $drive_status)" >&2
+      exit 1
+    fi
+    exit 0
+  fi
+  if [ "${SCENARIO:-}" = feedback ]; then
+    # The feedback proof: a bug report and a suggestion from the settings.
+    DRIVER_URL="http://127.0.0.1:$DRIVER_PORT" APP_BINARY="$APP_BINARY" EVIDENCE="$EVIDENCE" \
+      MAIL_DIR="$OUT/mail" EMAIL="$EMAIL" DEVICE_NAME="$DEVICE_NAME" HTTPS_PORT="$HTTPS_PORT" DB="$DB" \
+      bun scripts/feedback-drive.ts 2>&1 | tee "$LOG/drive.log" || drive_status=$?
+    say "summary"
+    cat "$EVIDENCE/drive-clauses.txt" 2>/dev/null | tee "$EVIDENCE/summary.txt"
     echo "evidence: $EVIDENCE"
     if [ "$drive_status" -ne 0 ] || grep -qE ': failed|^stopped' "$EVIDENCE/summary.txt"; then
       echo "the proof FAILED (drive exit $drive_status)" >&2

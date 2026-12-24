@@ -108,6 +108,8 @@ export const settingsGroups: SettingsGroupDefinition[] = [
   // The Voice group has a page of its own (ListeningPage), no definitions.
   { group_id: "voice", label: "Voice" },
   { group_id: "sound", label: "Sound" },
+  // The Feedback group has rows of its own (FeedbackSettings), no definitions.
+  { group_id: "feedback", label: "Feedback" },
   // The About group is its own page (the Licences screen), no definitions.
   { group_id: "about", label: "About" },
 ];

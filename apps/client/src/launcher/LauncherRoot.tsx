@@ -176,6 +176,7 @@ export function LauncherRoot() {
             store={settings.store}
             listeningApi={settings.listeningApi}
             accent={{ device: "desktop", householdAccent, accentWhenFollowing }}
+            feedback={{ bridge: hub.bridge, deviceForm: "desktop" }}
             active={active}
             leaveRequest={leaveRequest}
             onUnsavedChanges={(unsaved) => {
