@@ -76,6 +76,24 @@ release.
   part** (decision 1616): a device message that files a report with the
   app's version, platform, device type and recent log lines, and the
   screen in the settings of the desktop and phone apps, drawn first.
+- **Where it sits:** the settings of the desktop and phone apps have a
+  group "Feedback", before "About", with the rows "Report a bug"
+  ("Something does not work") and "Suggest a feature" ("Something you
+  would like"). Each row opens its own page, like the other pages of the
+  settings (decision 2140).
+- **The page** has one field for the person's words, the line "Sends the
+  app version, platform, device type and recent logs. An admin looks at
+  it before it leaves home." and Send.
+- **After Send the page closes,** and a line in the settings says "Bug
+  report sent. An admin looks at it first." (decision 2141).
+- **When home cannot be reached the page works as usual.** After Send the
+  row says "Waiting to send", and the report goes out when home is back
+  (decision 2142).
+- **The app keeps its last 200 log lines in memory only,** forgotten when
+  the app restarts. After a crash the lines from before it are gone
+  (decision 2143).
+- **The app's log lines are not scrubbed or filtered,** as the server's
+  are not (decision 2144).
 - **Trimming the preview is saved with the save bar.** An admin removes
   facts or log lines from the preview, and the trim is kept with the save
   bar before the report is sent.
@@ -105,17 +123,7 @@ Its repository name is hard-coded. Here it is a setting with a default.
 
 ## Open questions
 
-1. Where does an app keep its last 200 log lines (decision 1961)? The
-   apps write their messages to the terminal or Android's log today and
-   keep none.
-   Suggested answer: in memory, forgotten when the app restarts, as the
-   server does. After a crash the lines from before it are gone.
-2. Are an app's log lines scrubbed or filtered before they are sent?
-   Suggested answer: no, as for the server's lines (decision 1962). The
-   admin reviews them in the preview and removes what should not go out.
-3. Where do "Report a bug" and "Suggest a feature" sit in the settings of
-   the desktop app and the phone app, and how does the form open?
-4. What does a person see after sending a report or a suggestion?
-5. What happens to "Report a bug" and "Suggest a feature" when home
-   cannot be reached: greyed out, sent later, or a form that waits with
-   Send off? Sending later needs a table on the device.
+1. Which table on the device holds a report that waits for home, with
+   which columns, and does it hold the app's log lines? Decision 2143
+   keeps the app's lines in memory only, so a report that waits either
+   writes its lines to the disk or takes them when it is sent.
