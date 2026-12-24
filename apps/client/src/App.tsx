@@ -1,10 +1,6 @@
 import { Monitor } from "@heem/assets/icons";
 import type { NotificationDelivered } from "@heem/bridge";
-import {
-  createResetRunner,
-  usePlayback,
-  watchQuietState,
-} from "@heem/screens";
+import { createResetRunner, usePlayback, watchQuietState } from "@heem/screens";
 import { type AllAreasLink, PlayingRow, useMusicPlayer } from "@heem/ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
