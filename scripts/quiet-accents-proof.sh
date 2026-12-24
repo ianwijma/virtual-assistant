@@ -288,6 +288,50 @@ case "$command" in
     done
     adb shell dumpsys device_policy | grep -A2 'Device Owner:' | grep -o 'package=.*' | head -n 1
     ;;
+  page-eval)
+    # A JavaScript expression in the app's page (see scripts/proof-webview-eval.ts).
+    adb forward "tcp:${INSPECT_PORT:-9333}" "localabstract:webview_devtools_remote_$(adb shell pidof app.heem.client | tr -d '\r')" >/dev/null
+    cd "$REPO"
+    bun scripts/proof-webview-eval.ts "${INSPECT_PORT:-9333}" "${1:?an expression}"
+    ;;
+  pair-household)
+    # From the first-run screen to a household device of that name, approved by the admin.
+    name="${1:?the device name}"
+    "$0" wait "Get started" 180
+    "$0" tap-text "Get started"
+    "$0" wait "Server address" 60
+    "$0" field "10.0.2.2:$HTTPS_PORT"
+    sleep 2
+    "$0" tap-text Continue
+    "$0" wait "Whose device is this*" 60
+    "$0" tap-text Household
+    sleep 1
+    "$0" tap-text Continue
+    "$0" wait "We will email you a code*" 60
+    "$0" field "$EMAIL"
+    sleep 2
+    before="$("$0" mails)"
+    "$0" tap-text Continue
+    for _ in $(seq 60); do
+      [ "$("$0" mails)" -gt "$before" ] && break
+      sleep 1
+    done
+    sleep 3
+    "$0" field "$("$0" code)" >/dev/null
+    sleep 4
+    "$0" tap-text Continue
+    "$0" wait "Name this device*" 60
+    "$0" field "$name"
+    sleep 2
+    cd "$REPO"
+    approval="approve-$(date +%s)"
+    background "$approval" bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" approve "$name"
+    sleep 2
+    "$0" tap-text Continue
+    wait_for 90 "the device to be approved" grep -q approved "$LOG/$approval.log"
+    rm -f "$PIDS/$approval"
+    sqlite3 "$DB" "select device_id from devices where device_name='$name'"
+    ;;
   airplane)
     # on | off: the device loses or gets back every network.
     case "${1:?on or off}" in
