@@ -115,9 +115,11 @@ test("the readable line is about the accent the preview shows", () => {
     name: "own",
     colours: { first: red, second: red },
   };
+  // The picker also holds the warning hidden, to keep the line's height.
+  const shown = { ignore: "[aria-hidden] *" };
   render(<Host household={{ name: "moss" }} person={hardToRead} />);
-  expect(screen.getByText(warning)).toBeTruthy();
+  expect(screen.getByText(warning, shown)).toBeTruthy();
   cleanup();
   render(<Host household={hardToRead} person={{ name: "cherry" }} />);
-  expect(screen.queryByText(warning)).toBeNull();
+  expect(screen.queryByText(warning, shown)).toBeNull();
 });
