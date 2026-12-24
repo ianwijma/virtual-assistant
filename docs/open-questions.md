@@ -192,42 +192,37 @@ the owner.
 
 ### Reset and sign out on the clients
 
-14. When does the household tablet show the dangerous section?
-    Reading: while home cannot be reached, the tablet shows the section
-    to everyone, with Reset only, because Sign out needs home. While home
-    can be reached, it shows only after an admin's code.
-    [household tablet]
-15. How does Sign out on the household tablet differ from Reset?
-    Reading: Sign out on the tablet needs the admin's code as Reset does,
-    and removes and clears the tablet in the same way. The three kept
-    choices do not exist there, so the difference is that Sign out needs
-    home. [household tablet]
-16. What does Sign out do when the server answers with an error?
-    Suggested answer: it stops, shows the error and clears nothing, since
-    Sign out needs home. [settings]
-17. What does the Sign out row say on the household tablet, where nobody
-    is signed in?
-    Suggested answer: "Removes this tablet from the household."
-    [household tablet]
+14. Does a refusal for a missing admin code count as a server error on the
+    household tablet?
+    Reading: on the household tablet, a refusal because there is no valid
+    admin code is not such an error. The tablet then clears nothing and
+    asks for the code again. [household tablet]
 
 ### Admin pages: features of milestone 3
 
-18. How does an admin get from an open mailbox back to the page with the
+15. How does an admin get from an open mailbox back to the page with the
     household's choices, on a wide screen?
     Reading: by pressing "Email" in the side bar again.
     (from the Admin pages: features of milestone 3 run) [admin panel]
-19. What does the page say when the model for background work belongs to
+16. What does the page say when the model for background work belongs to
     a provider that is no longer set up?
     Reading: "<Provider> is not set up. No email text goes to an AI."
     (from the Admin pages: features of milestone 3 run) [admin panel]
-20. What does the leave sheet call a changed model for background work?
+17. What does the leave sheet call a changed model for background work?
     Reading: "This provider", as for the other changes of the AI
     providers page.
     (from the Admin pages: features of milestone 3 run) [admin panel]
-21. Two admins put the same pictures of a gallery in another order. Which
+18. Two admins put the same pictures of a gallery in another order. Which
     order holds (decision 2091 covers added and removed pictures only)?
     Reading: the one of the last admin to save.
     (from the Admin pages: features of milestone 3 run) [wallpapers]
+19. Which providers does the selector of the model for background work
+    list (decision 2087 says those that are set up)? The server can use
+    only OpenRouter and Ollama for background work, and refuses Claude and
+    Codex.
+    Reading: only those that are set up and that the server can use for
+    background work, so not Claude and Codex.
+    (from the Admin pages: features of milestone 3 run) [admin panel]
 
 ## 1. Now
 

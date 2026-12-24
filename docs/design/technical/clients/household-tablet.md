@@ -250,13 +250,20 @@ settings. See [settings](../server/settings.md#reset).
   minutes, on that connection, and for itself only. The code check is the
   one of
   [issue #531](https://github.com/ianwijma/virtual-assistant/issues/531).
+  Five wrong codes block the tablet for 10 minutes.
 - **While home cannot be reached,** no code can be checked. The section
-  shows to everyone, with Reset only, as Sign out needs home. Anyone can
-  reset the tablet after typing the word.
+  shows to everyone with both rows. Sign out is greyed out and says
+  "Needs home". Anyone can reset the tablet after typing the word.
+- **The Sign out row** says "Removes this tablet from the household."
 - **Sign out** needs the admin's code as Reset does, and removes and
   clears the tablet in the same way. The choices that Sign out keeps on a
   computer do not exist on a tablet, so the difference is that Sign out
   needs home.
+- **A server that answers Reset or Sign out with an error** does not stop
+  it: the tablet is cleared all the same, and its record stays until an
+  admin removes it. A refusal because there is no valid admin code is not
+  such an error: the tablet then clears nothing and asks for the code
+  again.
 
 ## Without the server
 
@@ -270,16 +277,10 @@ reconnect, and the server does not ring it again. See
 
 ## Open questions
 
-- What does the Sign out row say on the household tablet, where nobody is
-  signed in?
-  Suggested answer: "Removes this tablet from the household."
+None at the moment.
 
 ## To confirm
 
-- Reading: while home cannot be reached, the tablet shows the dangerous
-  section to everyone, with Reset only, because Sign out needs home.
-  While home can be reached, it shows only after an admin's code.
-- Reading: Sign out on the tablet needs the admin's code as Reset does,
-  and removes and clears the tablet in the same way. The three kept
-  choices do not exist there, so the difference is that Sign out needs
-  home.
+- Reading: on the household tablet, a refusal because there is no valid
+  admin code is not a server error that clears the tablet. The tablet
+  then clears nothing and asks for the code again.

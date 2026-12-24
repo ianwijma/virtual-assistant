@@ -242,7 +242,8 @@ Status: agreed.
   combines the provider and the model, and saved with that page's save
   bar. While none is set the page says "Not set. No email text goes to
   an AI."; with one set it says to which provider the text of new emails
-  is sent. The selector lists the providers that are set up. A "Use no
+  is sent. The selector lists the providers that are set up and that the
+  server can use for background work: OpenRouter and Ollama. A "Use no
   model" button under it takes the model away again. When the model
   belongs to a provider that is no longer set up, the page says
   "<Provider> is not set up. No email text goes to an AI." The leave sheet
@@ -337,4 +338,9 @@ Status: agreed.
 - What does the leave sheet call a changed model for background work?
   Reading: "This provider", as for the other changes of the AI providers
   page.
+  (from the Admin pages: features of milestone 3 run)
+- Which providers does the selector of the model for background work list
+  (decision 2087 says those that are set up)?
+  Reading: only those that are set up and that the server can use for
+  background work, so not Claude and Codex, which the server refuses.
   (from the Admin pages: features of milestone 3 run)
