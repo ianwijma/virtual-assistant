@@ -2066,3 +2066,5 @@ points through the question input.
 | 2123 | A waiting alarm shows the "Waiting to send" mark only: the mark takes the second line. Decided on 24 December 2026 | [components](design/visual/components.md) |
 | 2124 | From 600 wide, with no lists, the count of waiting changes sits beside the title "Lists" of the list column. Decided on 24 December 2026 | [components](design/visual/components.md) |
 | 2125 | The Settings pages get the quiet states in a small follow-up pull request from "Quiet states in the apps", once the other threads' Settings changes are merged. Decided on 24 December 2026 | [clients](design/technical/clients/README.md), [work packages](implementation-packages.md) |
+| 2126 | In an open note the "Waiting to send" mark sits on a line of its own under the note's title bar, by the note's record key. Decided on 24 December 2026 | [clients](design/technical/clients/README.md), [components](design/visual/components.md) |
+| 2127 | An empty checklist says "Nothing on this list yet." in the empty item area above "Add an item". Decided on 24 December 2026 | [clients](design/technical/clients/README.md), [components](design/visual/components.md) |

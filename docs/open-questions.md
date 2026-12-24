@@ -208,19 +208,6 @@ the owner.
     admin code is not such an error. The tablet then clears nothing and
     asks for the code again. [household tablet]
 
-### Quiet states in the apps
-
-16. Where does the "Waiting to send" mark go in an open note that was
-    changed while home could not be reached? (In the list of entries the
-    mark is the second line. An open note has no second line.)
-    Suggested answer: under the note's title.
-    (from review round 1) [clients] [components]
-17. What does an empty checklist say? (An open checklist with no items
-    shows only "Add an item". The design asks for one sentence where a
-    place is empty, and records none for this place.)
-    Suggested answer: "Nothing on this list yet."
-    (from review round 1) [clients] [components]
-
 ## 1. Now
 
 ## 2. Next
