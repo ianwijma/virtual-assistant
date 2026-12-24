@@ -517,6 +517,11 @@ export function ChecklistView({
             onHoldItem={onHoldItem}
           />
         ))}
+        {ordered.length === 0 ? (
+          <p className="m-[0] type-body p-3 text-text-2">
+            Nothing on this list yet.
+          </p>
+        ) : null}
         {onAddItem ? <AddItemLine onAddItem={onAddItem} /> : null}
       </>
     );

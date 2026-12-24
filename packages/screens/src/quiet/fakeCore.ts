@@ -5,7 +5,9 @@ import { act } from "@testing-library/react";
  * A hand-written core for the tests: it keeps an outbox, and home can be
  * stopped and started. `answers` holds what it answers to other requests.
  */
-export function fakeCore(answers: Record<string, () => unknown> = {}) {
+export function fakeCore(
+  answers: Record<string, (request: unknown) => unknown> = {},
+) {
   const sent: [string, unknown][] = [];
   const listeners = new Map<
     string,
@@ -43,7 +45,7 @@ export function fakeCore(answers: Record<string, () => unknown> = {}) {
       return {
         type: type.replace(/_read$/, ""),
         id: 1,
-        body: (answer as (request: unknown) => unknown)(body),
+        body: answer(body),
       } as Envelope;
     },
     on: (type: string, listener: (body: unknown) => void) => {
