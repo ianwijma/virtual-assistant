@@ -163,7 +163,7 @@ fn move_aside(attempt: &Attempt) -> Result<(), WipeError> {
 }
 
 /// Only Android keeps which notifications were shown outside the database.
-fn check_notifications(attempt: &Attempt) -> io::Result<()> {
+fn check_notifications(attempt: &Attempt) -> Result<(), WipeError> {
     if cfg!(target_os = "android") {
         notifications_gone(attempt.data_dir)?;
     }
