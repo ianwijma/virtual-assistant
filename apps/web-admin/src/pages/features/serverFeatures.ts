@@ -1228,6 +1228,7 @@ export function createServerFeaturesInterface(
   const feedback = createFeedback(bridge);
   const wallpapers = createWallpapers(bridge);
   const backups = createBackups(bridge);
+  const clipboard = createClipboard(bridge);
   return {
     canEdit: { timers: false, lists: false },
     ...routing,
@@ -1241,7 +1242,8 @@ export function createServerFeaturesInterface(
     saveBackups: changing(backups.saveBackups),
     removeBackupCopy: changing(backups.removeBackupCopy),
     ...household,
-    ...createClipboard(bridge),
+    ...clipboard,
+    saveClipboard: changing(clipboard.saveClipboard),
     async saveTimers() {
       throw new Error(NO_WRITE);
     },
