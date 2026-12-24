@@ -791,27 +791,56 @@ function createWallpapers(bridge: Bridge) {
     return shown;
   }
 
-  async function upload(galleryKey: string, file: File): Promise<string> {
-    const response = await fetch(
-      `/wallpapers/galleries/${galleryKey}/pictures`,
-      {
-        method: "POST",
-        headers: { ...authorization(), "Content-Type": file.type },
-        body: file,
-      },
-    ).catch(() => {
-      throw new Error("The server could not be reached.");
+  /** An XMLHttpRequest: `fetch` does not tell how far an upload is. */
+  function post(
+    path: string,
+    file: File,
+    onSent: (percent: number) => void,
+  ): Promise<XMLHttpRequest> {
+    return new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      const unreachable = () =>
+        reject(new Error("The server could not be reached."));
+      request.open("POST", path);
+      const headers = { ...authorization(), "Content-Type": file.type };
+      for (const [name, value] of Object.entries(headers)) {
+        request.setRequestHeader(name, value);
+      }
+      request.upload.onprogress = ({ lengthComputable, loaded, total }) => {
+        if (lengthComputable) onSent(Math.round((loaded / total) * 100));
+      };
+      request.onload = () => resolve(request);
+      request.onerror = unreachable;
+      request.onabort = unreachable;
+      request.send(file);
     });
-    if (!response.ok) {
+  }
+
+  async function upload(
+    galleryKey: string,
+    file: File,
+    onSent: (percent: number) => void,
+  ): Promise<string> {
+    const response = await post(
+      `/wallpapers/galleries/${galleryKey}/pictures`,
+      file,
+      onSent,
+    );
+    if (response.status < 200 || response.status >= 300) {
       const why = UPLOAD_REFUSALS[response.status] ?? "the server refused it";
       throw new Error(`${file.name} was not added: ${why}.`);
     }
-    const { picture } = (await response.json()) as WallpaperPictureAdded;
+    const { picture } = JSON.parse(
+      response.responseText,
+    ) as WallpaperPictureAdded;
     paths.set(picture.picture_id, picture.picture_path);
     return picture.picture_id;
   }
 
-  async function save(draft: WallpaperGalleries): Promise<WallpaperGalleries> {
+  async function save(
+    draft: WallpaperGalleries,
+    onUpload?: Parameters<FeaturesInterface["saveWallpapers"]>[1],
+  ): Promise<WallpaperGalleries> {
     const base = shown ?? (await load());
     if (draft.galleries.some((gallery) => gallery.name.trim() === "")) {
       throw new Error("A gallery needs a name.");
@@ -970,7 +999,10 @@ function createWallpapers(bridge: Bridge) {
         steps.push({
           what: `a new picture in ${gallery.name}`,
           run: async () => {
-            const key = await upload(gallery.galleryKey, file);
+            const key = await upload(gallery.galleryKey, file, (percent) =>
+              onUpload?.(pictureKey, percent),
+            );
+            onUpload?.(pictureKey, "stored");
             storedKeys.set(pictureKey, key);
             uploaded.set(key, file);
             gallery.pictures = gallery.pictures.map((one) =>

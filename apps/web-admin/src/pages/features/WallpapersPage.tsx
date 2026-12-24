@@ -102,10 +102,16 @@ type Note = {
   removed?: { picture: WallpaperPicture; at: number };
 };
 
+/** How far the new pictures of the running save are, by their key. */
+type Sent = Record<string, number | "stored">;
+
+const NOTHING_SENT: Sent = {};
+
 function GalleryEditor(props: {
   gallery: WallpaperGallery;
   householdDevices: WallpaperGalleries["householdDevices"];
   saving: boolean;
+  sent: Sent;
   urlOf: (picture: WallpaperPicture) => string;
   note: Note | undefined;
   onNoteChange: (note: Note | undefined) => void;
@@ -116,6 +122,7 @@ function GalleryEditor(props: {
     gallery,
     householdDevices,
     saving,
+    sent,
     urlOf,
     note,
     onNoteChange: setNote,
@@ -182,6 +189,12 @@ function GalleryEditor(props: {
     setNote(undefined);
   };
 
+  /** While a save runs, a new picture the server does not have yet. */
+  const onItsWay = (picture: WallpaperPicture) =>
+    saving &&
+    picture.file !== undefined &&
+    sent[picture.pictureKey] !== "stored";
+
   return (
     <>
       <SettingsGroup
@@ -189,10 +202,21 @@ function GalleryEditor(props: {
         sentence="JPEG, PNG or WebP photos of up to 20 MB each."
       >
         <ImageGallery
-          pictures={gallery.pictures.map((picture, at) => ({
+          pictures={gallery.pictures.flatMap((picture, at) =>
+            onItsWay(picture)
+              ? []
+              : {
+                  key: picture.pictureKey,
+                  src: urlOf(picture),
+                  name: `Picture ${at + 1}`,
+                },
+          )}
+          uploads={gallery.pictures.filter(onItsWay).map((picture) => ({
             key: picture.pictureKey,
+            status: "adding",
+            // One that still waits for its turn has an empty line.
+            progress: Number(sent[picture.pictureKey] ?? 0),
             src: urlOf(picture),
-            name: `Picture ${at + 1}`,
           }))}
           onFilesAdd={addFiles}
           onPictureRemove={removePicture}
@@ -336,12 +360,14 @@ export function WallpapersView({
   saved,
   onChange,
   saving = false,
+  sent = NOTHING_SENT,
   readPicture = noFile,
   onRemoveGallery,
 }: ViewProps<WallpaperGalleries> & {
   /** What the server holds: Discard brings it back. */
   saved?: WallpaperGalleries;
   saving?: boolean;
+  sent?: Sent;
   /** The file of a stored picture, to show it. */
   readPicture?: (pictureKey: string) => Promise<Blob | undefined>;
   /** Removing a gallery acts at once: it is not an edit of the draft. */
@@ -422,6 +448,7 @@ export function WallpapersView({
             gallery={gallery}
             householdDevices={draft.householdDevices}
             saving={saving}
+            sent={sent}
             urlOf={urlOf}
             note={note}
             onNoteChange={(next) =>
@@ -458,9 +485,15 @@ export function WallpapersView({
 
 export function WallpapersPage(props: PageProps<FeaturesInterface>) {
   const { features, onUnsavedChanges } = props;
+  const [sent, setSent] = useState<Sent>(NOTHING_SENT);
   const state = useDraft(
     () => features.loadWallpapers(),
-    (wallpapers) => features.saveWallpapers(wallpapers),
+    (wallpapers) => {
+      setSent(NOTHING_SENT);
+      return features.saveWallpapers(wallpapers, (pictureKey, value) =>
+        setSent((before) => ({ ...before, [pictureKey]: value })),
+      );
+    },
   );
   const { applyToBoth, showProblem, clearProblem, saving } = state;
   // The removals that are on their way. One that ended during a save would
@@ -484,6 +517,7 @@ export function WallpapersPage(props: PageProps<FeaturesInterface>) {
             saved={state.saved}
             onChange={onChange}
             saving={saving}
+            sent={sent}
             readPicture={features.readWallpaperPicture}
             onRemoveGallery={(galleryKey) => {
               // Acts at once: the save bar does not count it.

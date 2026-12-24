@@ -723,21 +723,45 @@ function wallpaperServer() {
     }
   };
 
-  vi.stubGlobal(
-    "fetch",
-    async (path: string, init: { method?: string; body: File }) => {
-      const gallery = galleries.find((one) => path.includes(one.gallery_id));
-      if (init.method !== "POST" || !gallery) throw new Error(path);
-      if (refused.has(init.body.name)) return { ok: false, status: 415 };
-      uploads.push(init.body.name);
-      const picture = {
-        picture_id: `p${uploads.length}`,
-        picture_path: `/wallpapers/pictures/p${uploads.length}`,
-      };
-      gallery.pictures.push(picture);
-      return { ok: true, json: async () => ({ picture }) };
-    },
-  );
+  // An upload goes by XMLHttpRequest, for its progress.
+  class UploadRequest {
+    status = 0;
+    responseText = "";
+    upload: { onprogress?: (event: object) => void } = {};
+    onload?: () => void;
+    path = "";
+    open(method: string, path: string) {
+      if (method !== "POST") throw new Error(method);
+      this.path = path;
+    }
+    setRequestHeader() {}
+    send(file: File) {
+      const gallery = galleries.find((one) =>
+        this.path.includes(one.gallery_id),
+      );
+      if (!gallery) throw new Error(this.path);
+      queueMicrotask(() => {
+        this.upload.onprogress?.({
+          lengthComputable: true,
+          loaded: 1,
+          total: 2,
+        });
+        if (refused.has(file.name)) this.status = 415;
+        else {
+          uploads.push(file.name);
+          const picture = {
+            picture_id: `p${uploads.length}`,
+            picture_path: `/wallpapers/pictures/p${uploads.length}`,
+          };
+          gallery.pictures.push(picture);
+          this.status = 200;
+          this.responseText = JSON.stringify({ picture });
+        }
+        this.onload?.();
+      });
+    }
+  }
+  vi.stubGlobal("XMLHttpRequest", UploadRequest);
   const bridge = {
     request: async (type: string, body: Record<string, unknown>) => {
       sent.push({ type, body });
@@ -781,7 +805,16 @@ describe("wallpapers on the server", () => {
     const features = createServerFeaturesInterface(server.bridge);
     const draft = withNewGallery(await features.loadWallpapers());
 
-    const saved = await features.saveWallpapers(draft);
+    const told: unknown[] = [];
+    const saved = await features.saveWallpapers(draft, (...progress) =>
+      told.push(progress),
+    );
+    expect(told).toEqual([
+      ["new-2", 50],
+      ["new-2", "stored"],
+      ["new-3", 50],
+      ["new-3", "stored"],
+    ]);
     expect(saved.galleries).toEqual([
       {
         galleryKey: "g1",

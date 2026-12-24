@@ -197,7 +197,14 @@ export interface FeaturesInterface {
   loadFeedback(): Promise<FeedbackReports>;
   saveFeedback(feedback: FeedbackReports): Promise<FeedbackReports>;
   loadWallpapers(): Promise<WallpaperGalleries>;
-  saveWallpapers(wallpapers: WallpaperGalleries): Promise<WallpaperGalleries>;
+  saveWallpapers(
+    wallpapers: WallpaperGalleries,
+    /**
+     * Told how far each new picture is, by its key in `wallpapers`: the
+     * percent of its file that is sent, then "stored" once the server has it.
+     */
+    onUpload?: (pictureKey: string, sent: number | "stored") => void,
+  ): Promise<WallpaperGalleries>;
   /** Acts at once, not with the save bar. Gives back what the server holds. */
   removeWallpaperGallery(galleryKey: string): Promise<WallpaperGalleries>;
   /** The file of a stored picture, to show it. Undefined when there is none. */
