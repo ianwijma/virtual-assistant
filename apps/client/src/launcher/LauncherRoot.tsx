@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useShownAccent } from "../accent/useShownAccent";
 import { openBridge } from "../bridge";
 import { createNotificationHub } from "../notificationHub";
 import { usePeople } from "../screens/usePeople";
@@ -51,6 +52,11 @@ function wire(): Wiring {
 export function LauncherRoot() {
   const [{ hub, usage, host, settings }] = useState(wire);
   const session = useSession(hub.bridge);
+  const { householdAccent, accentWhenFollowing } = useShownAccent(
+    hub.bridge,
+    settings.deviceOwner,
+    false,
+  );
   const people = usePeople(hub.bridge, session.personId ?? "");
   const me = people.find((entry) => entry.personId === session.personId);
   // In a browser the launcher is always on show.
@@ -169,6 +175,7 @@ export function LauncherRoot() {
           <SettingsView
             store={settings.store}
             listeningApi={settings.listeningApi}
+            accent={{ device: "desktop", householdAccent, accentWhenFollowing }}
             active={active}
             leaveRequest={leaveRequest}
             onUnsavedChanges={(unsaved) => {

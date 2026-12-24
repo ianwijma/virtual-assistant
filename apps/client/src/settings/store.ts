@@ -4,8 +4,17 @@
 // outcome follow SettingWrite, RefusedSetting and SaveOutcome in
 // apps/server/src/settings/service.rs.
 
-/** A setting's value: a switch is a boolean, a choice is the word chosen. */
-export type SettingValue = boolean | string;
+import type { OwnColours } from "@heem/screens";
+import { accentName, builtInAccents } from "@heem/ui";
+
+/** An accent of one's own colours, the one setting that is more than a word. */
+export type OwnAccent = { kind: "own_accent"; colours: OwnColours };
+
+/**
+ * A setting's value: a switch is a boolean, a choice is the word chosen. The
+ * accent may also be own colours.
+ */
+export type SettingValue = boolean | string | OwnAccent;
 
 /** A value as it is saved, with the version the server holds. */
 export type SavedSetting = {
@@ -103,8 +112,26 @@ export const settingsGroups: SettingsGroupDefinition[] = [
   { group_id: "about", label: "About" },
 ];
 
+/** The word for "no accent of its own" in the draft; on the wire it is null. */
+export const followHousehold = "follow_household";
+
 /** The desktop settings of the device table in settings.md. */
 export const settingDefinitions: SettingDefinition[] = [
+  {
+    // The view shows this one as a row that opens a page (DeviceAccentPage).
+    setting_key: "accent",
+    label: "Accent",
+    description: "The colours of this device.",
+    group_id: "look",
+    choices: [
+      { value: followHousehold, label: "Follow the household" },
+      ...builtInAccents.map((accent) => ({
+        value: accent,
+        label: accentName(accent),
+      })),
+    ],
+    starts_as: followHousehold,
+  },
   {
     setting_key: "light_and_dark",
     label: "Light and dark",
