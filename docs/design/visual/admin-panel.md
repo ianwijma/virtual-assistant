@@ -235,13 +235,19 @@ Status: agreed.
     work, with a button that leads to where it is set, and one choice
     that sets the kept time on every household mailbox.
   - The account that sends the sign-in codes is not on this page.
+  - On a wide screen, pressing "Email" in the side bar again leads from an
+    open mailbox back to the page with the household's choices.
 - **The model for background work is set on the AI providers page** and
   shown on the Email page. It is chosen with the selector that already
   combines the provider and the model, and saved with that page's save
   bar. While none is set the page says "Not set. No email text goes to
   an AI."; with one set it says to which provider the text of new emails
   is sent. The selector lists the providers that are set up. A "Use no
-  model" button under it takes the model away again.
+  model" button under it takes the model away again. When the model
+  belongs to a provider that is no longer set up, the page says
+  "<Provider> is not set up. No email text goes to an AI." The leave sheet
+  calls a changed model "This provider", as for the other changes of the
+  AI providers page.
 - **The Clipboard page holds one choice, "Keep history":** forever (the
   default), one year or one month, saved with the save bar. A shorter
   time than the saved one shows a warning under the choice: saving
@@ -320,4 +326,15 @@ Status: agreed.
 
 ## Open questions
 
-None at the moment.
+- How does an admin get from an open mailbox back to the page with the
+  household's choices, on a wide screen?
+  Reading: by pressing "Email" in the side bar again.
+  (from the Admin pages: features of milestone 3 run)
+- What does the page say when the model for background work belongs to a
+  provider that is no longer set up?
+  Reading: "<Provider> is not set up. No email text goes to an AI."
+  (from the Admin pages: features of milestone 3 run)
+- What does the leave sheet call a changed model for background work?
+  Reading: "This provider", as for the other changes of the AI providers
+  page.
+  (from the Admin pages: features of milestone 3 run)

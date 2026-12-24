@@ -60,6 +60,11 @@ Status: draft. How a wallpaper looks is in
   gallery as it is now. When two admins order the same pictures, the last
   one to save wins. "Admin pages: features of milestone 3" builds it,
   with the server and device part it needs.
+- **The place is stored in one new column,** `picture_position` (INTEGER,
+  NOT NULL, default 0), of the table `wallpaper_pictures`. The unique
+  index `wallpaper_pictures_in_order` on the gallery and the position
+  takes the place of `wallpaper_pictures_by_gallery`. The tablets' own
+  database does not change.
 
 ## Open questions
 
