@@ -256,7 +256,13 @@ function Screens(props: {
               : undefined
           }
           // The set-up is always made by the first admin.
-          onDone={(done) => setOpened({ ...done, role: "admin" })}
+          onDone={(done) =>
+            setOpened({
+              person: person ?? grant.granted().person,
+              ...done,
+              role: "admin",
+            })
+          }
         />
       );
   }
