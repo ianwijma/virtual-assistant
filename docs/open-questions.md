@@ -471,16 +471,12 @@ detail.
 
 ### The colours
 
-37. What happens when an own accent is readable under text, but hard to
-    read as text itself? Words such as the chosen row of the side bar are
-    drawn in the accent. A ready pair has one colour for light and dark,
-    and each of the 12 pairs is below 4.5 to 1 as text on the page in
-    light or in dark (10 of them in dark), while the picker says
-    "Checked: text stays readable". Options: (a) draw such words in a
-    lighter or darker form of the accent that reads well, and keep the
-    pairs; (b) show the warning, which then comes with every ready pair;
-    (c) give the ready pairs a light and a dark colour each, and warn
-    only for the rest. (GitHub issue #745) [colour]
+37. Do the built-in accents take a readable form for words too, as an
+    own accent does (decision 2110)? They have 4.5 to 1 on the page, but
+    Tide, Ember, Blossom and Cherry have about 4.2 on the chosen row in
+    light, and Cherry 4.4 in dark. Options: (a) the same rule for the
+    built-in accents: those words get a little darker or lighter;
+    (b) leave them as they are. Built for now: (b). [colour]
 
 ### Typography
 

@@ -90,7 +90,8 @@ const restRing = "outline-transparent";
 const touchedRing = "outline-accent";
 
 // A guest has no accent of their own: a neutral ring.
-const guestAccent = "[--accent:var(--text-2)] [--accent-soft:var(--control)]";
+const guestAccent =
+  "[--accent:var(--text-2)] [--accent-text:var(--text-2)] [--accent-soft:var(--control)]";
 
 function Ring({ person, guest }: { person?: CallPerson; guest?: boolean }) {
   const photo = guest ? undefined : person?.photo;

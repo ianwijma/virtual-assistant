@@ -20,7 +20,8 @@ const fade =
 const fadeStyle: CSSProperties = { WebkitMaskImage: fade, maskImage: fade };
 
 // A guest has a neutral ring and no accent of their own.
-const guestRing = "[--accent:var(--text-2)] [--accent-soft:var(--control)]";
+const guestRing =
+  "[--accent:var(--text-2)] [--accent-text:var(--text-2)] [--accent-soft:var(--control)]";
 
 type ChoiceProps = {
   choice: PickerChoice;
@@ -92,7 +93,7 @@ function PickerChoiceButton({
             className={cx(
               "grid size-[calc(var(--s-10)+var(--s-1))] place-items-center rounded-lg bg-control text-text-2 [&>svg]:size-icon!",
               chosen &&
-                "text-accent shadow-[inset_0_0_0_calc(var(--s-1)*.75)_var(--accent)] [background:linear-gradient(var(--accent-soft),var(--accent-soft)),var(--control)]",
+                "text-accent-text shadow-[inset_0_0_0_calc(var(--s-1)*.75)_var(--accent)] [background:linear-gradient(var(--accent-soft),var(--accent-soft)),var(--control)]",
             )}
           >
             {choice.deviceIcon}

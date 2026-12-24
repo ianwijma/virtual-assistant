@@ -120,7 +120,7 @@ function TabStandIn() {
     <div
       className={cx(
         "type-caption flex min-w-[0] flex-1 flex-col items-center gap-[3px] rounded-md pt-[6px] pb-[5px] tracking-[-.01em]!",
-        on ? "bg-accent-soft text-accent" : "text-text-2",
+        on ? "bg-accent-soft text-accent-text" : "text-text-2",
       )}
     >
       {glyph}

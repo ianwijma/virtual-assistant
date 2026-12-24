@@ -3,7 +3,7 @@
 
 import type { Bridge } from "@heem/bridge";
 import type { StoredAccent } from "@heem/screens";
-import { lightDarkCss, onAccentCss } from "@heem/ui";
+import { accentTextCss, lightDarkCss, onAccentCss } from "@heem/ui";
 import { useEffect, useState } from "react";
 import { createServerHouseholdAccentApi } from "../pages/household/api";
 import { createPeopleApi, keptCredential } from "../pages/people/api";
@@ -20,6 +20,7 @@ function putOnRoot({ name, colours }: StoredAccent): () => void {
     "--accent": main,
     "--accent-2": lightDarkCss(colours.second),
     "--on-accent": onAccentCss(main),
+    "--accent-text": accentTextCss(main),
     "--backdrop-a": "var(--accent)",
   };
   for (const [property, colour] of Object.entries(properties))

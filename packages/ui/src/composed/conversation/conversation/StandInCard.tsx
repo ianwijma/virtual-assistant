@@ -57,7 +57,7 @@ export function StandInTabBar({
           <span
             className={cx(
               "flex h-[calc(var(--s-12)+var(--s-1))] flex-1 flex-col items-center justify-center gap-1 pb-[calc(var(--s-1)*2-1px)] type-caption",
-              tab.on ? "text-accent [font-weight:600]" : "text-text-2",
+              tab.on ? "text-accent-text [font-weight:600]" : "text-text-2",
             )}
           >
             {dot && tab.label === "Overview" ? (

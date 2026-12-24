@@ -12,6 +12,7 @@ import {
   Glass as CoreGlass,
   type GlassProps,
 } from "../../../core/surface/Surface";
+import { accentTextCss } from "../colour-wheel/accent-text";
 
 /** Where glass cannot be blurred, the drawings take the flat or the solid ground. */
 export type DevicePreviewFallback = GlassProps["fallback"];
@@ -291,6 +292,7 @@ function accentStyle({
         "--accent": colors[0],
         "--accent-2": colors[1],
         "--on-accent": onAccentCss(colors[0]),
+        "--accent-text": accentTextCss(colors[0]),
         "--backdrop-a": "var(--accent)",
       } as CSSProperties)
     : undefined;

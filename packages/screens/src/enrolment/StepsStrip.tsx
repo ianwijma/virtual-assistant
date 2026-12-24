@@ -4,7 +4,7 @@ import type { StripStep } from "./screen";
 
 const stateColour: Record<StripStep["state"], string> = {
   done: "text-success",
-  current: "text-accent [font-weight:700]",
+  current: "text-accent-text [font-weight:700]",
   todo: "text-text-2",
 };
 

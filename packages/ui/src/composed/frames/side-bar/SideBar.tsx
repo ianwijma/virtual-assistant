@@ -163,7 +163,7 @@ function SideBarItem({
     onTip?.({ label: entry.label, element });
   };
   const icon = (
-    <span className={cx("flex", selected ? "text-accent" : "text-text-2")}>
+    <span className={cx("flex", selected ? "text-accent-text" : "text-text-2")}>
       <Icon icon={entry.icon} />
     </span>
   );
@@ -215,7 +215,7 @@ function SideBarItem({
           <span
             className={cx(
               "type-label [font-weight:500]!",
-              selected && "[font-weight:600]! text-accent",
+              selected && "[font-weight:600]! text-accent-text",
             )}
           >
             {entry.label}

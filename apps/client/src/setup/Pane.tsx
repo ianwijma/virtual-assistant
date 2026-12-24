@@ -63,7 +63,7 @@ export function SetupPane(props: {
       </div>
       <div className="flex flex-1 items-center justify-center p-6 pr-[calc(1.5rem+var(--safe-right))] pb-[calc(1.5rem+var(--safe-bottom))] pl-[calc(1.5rem+var(--safe-left))]">
         <Glass thick className="flex w-96 max-w-full flex-col gap-4 p-6">
-          <span className="flex size-12 items-center justify-center self-center rounded-full bg-accent-soft text-accent">
+          <span className="flex size-12 items-center justify-center self-center rounded-full bg-accent-soft text-accent-text">
             <Icon icon={props.symbol} />
           </span>
           <h1 className="type-title text-center">{props.title}</h1>

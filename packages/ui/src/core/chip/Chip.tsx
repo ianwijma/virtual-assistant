@@ -14,7 +14,7 @@ export type ChipKind = "label" | "accent" | "success" | "warning" | "danger";
 const kinds: Record<ChipKind, string> = {
   label: "bg-control text-text-2",
   accent:
-    "bg-accent-soft text-accent in-[[data-glass]]:[background:linear-gradient(var(--accent-soft),var(--accent-soft)),var(--glass-solid)]",
+    "bg-accent-soft text-accent-text in-[[data-glass]]:[background:linear-gradient(var(--accent-soft),var(--accent-soft)),var(--glass-solid)]",
   success: "bg-control text-success in-[[data-glass]]:bg-glass-solid",
   warning: "bg-control text-warning in-[[data-glass]]:bg-glass-solid",
   danger: "bg-control text-danger in-[[data-glass]]:bg-glass-solid",

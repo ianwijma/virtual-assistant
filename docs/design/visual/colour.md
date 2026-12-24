@@ -77,6 +77,12 @@ focus. It also colours our own [backdrop](glass.md).
 - **Text and icons on an own accent are white or near-black,** whichever
   reads better on that colour, chosen for light and for dark each
   (decision 2105). See [tokens](tokens.md#accents).
+- **Words drawn in an own accent take a readable form of it,** such as
+  the chosen row of the side bar and the chip "2 changes waiting". The
+  pairs stay as they are, and there is no new warning (decision 2110).
+  The hue stays, and only the lightness changes: darker in light, lighter
+  in dark, in small steps, until the word has 4.5 to 1 on the page, on a
+  chip and on the chosen row. A colour that already has it is not changed.
 - **A colour that makes text hard to read gives a warning, and is
   allowed.** The person can keep it.
 - **Choosing an accent shows a quick preview.** In the admin panel, the
@@ -150,14 +156,10 @@ tokens.
   Reading: no. Nobody is signed in on a household tablet, so the
   recognised person's accent still shows there while the conversation
   lasts, also when the tablet has an accent of its own. (To confirm.)
-- What happens when an own accent is readable under text, but hard to
-  read as text itself? Words such as the chosen row of the side bar are
-  drawn in the accent. A ready pair has one colour for light and dark,
-  and each of the 12 pairs is below 4.5 to 1 as text on the page in light
-  or in dark (10 of them in dark), while the picker says "Checked: text
-  stays readable". Options: (a) draw such words in a lighter or darker
-  form of the accent that reads well, and keep the pairs; (b) show the
-  warning, which then comes with every ready pair; (c) give the ready
-  pairs a light and a dark colour each, and warn only for the rest.
-  (GitHub issue #745)
+- Do the built-in accents take a readable form for words too, as an own
+  accent does (decision 2110)? They have 4.5 to 1 on the page, but Tide,
+  Ember, Blossom and Cherry have about 4.2 on the chosen row in light,
+  and Cherry 4.4 in dark. Options: (a) the same rule for the built-in
+  accents: those words get a little darker or lighter; (b) leave them as
+  they are. Built for now: (b).
 

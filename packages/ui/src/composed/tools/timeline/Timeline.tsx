@@ -91,7 +91,7 @@ function NowRow({
       <span
         className={cx(
           timeText,
-          "text-accent! [font-weight:700]",
+          "text-accent-text! [font-weight:700]",
           card ? cx("self-start", timeOnCard) : "self-center",
         )}
       >

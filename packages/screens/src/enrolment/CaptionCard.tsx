@@ -16,7 +16,7 @@ export function CaptionCard({
 }) {
   return (
     <div className="box-border max-w-full rounded-lg border border-line border-solid bg-glass-solid px-3 py-2 text-center shadow-[var(--shadow-1)] [.compact_&]:px-4 [.compact_&]:py-3">
-      <span className="mb-[2px] block type-caption text-[10px] text-accent uppercase tracking-[.04em]">
+      <span className="mb-[2px] block type-caption text-[10px] text-accent-text uppercase tracking-[.04em]">
         {label}
       </span>
       <div
