@@ -227,6 +227,10 @@ Status: agreed.
   - Another owner, address, incoming server or login name makes it a new
     mailbox. The page warns that the kept emails are deleted, and asks
     for the app password again.
+  - A shorter kept time than the saved one shows a warning under the
+    choice, for one mailbox and for all household mailboxes: saving
+    removes the emails kept for longer, and they stay in the mailbox at
+    the mail provider.
   - Before a mailbox is chosen, the page shows the model for background
     work, with a button that leads to where it is set, and one choice
     that sets the kept time on every household mailbox.
