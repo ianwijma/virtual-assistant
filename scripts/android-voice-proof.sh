@@ -108,6 +108,8 @@ db() { sqlite3 "$DB" "$@"; }
 strip_ansi() { sed 's/\x1b\[[0-9;]*m//g' "$@"; }
 
 cleanup() {
+  # A run that stops while the phone is cut off must not leave it offline.
+  if [ -n "$SERIAL" ]; then adb shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true; fi
   if [ -n "${KEEP_RUNNING:-}" ]; then
     say "KEEP_RUNNING is set: the emulator, the server and the helpers stay up"
     return
@@ -218,6 +220,8 @@ fi
 wait_for "${BOOT_TIMEOUT:-900}" "the emulator to boot" '[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]'
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
+# A run that was killed hard may have left airplane mode on: pairing needs the network.
+adb shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
 
 say "installing the app"
 adb uninstall app.heem.client >/dev/null 2>&1 || true
