@@ -297,4 +297,18 @@ reconnect, and the server does not ring it again. See
 
 ## Open questions
 
-None at the moment.
+- In the tablet's settings, is the "Accent" row shown only after an admin
+  has confirmed with the code (under "For an admin"), or always, asking
+  for the code when it is opened?
+  Suggested answer: only after the code, as built.
+- Does one admin confirmation on the tablet cover both the accent and the
+  reset for its five minutes on that connection, or does each need a code
+  of its own?
+  Suggested answer: one confirmation covers both, as built.
+- When the tablet goes back to its idle screen with an accent chosen but
+  not saved, is the unsaved choice dropped?
+  Suggested answer: yes, dropped, as built.
+- When the confirmation has run out at the moment of saving, the sheet
+  "For an admin" opens over the Accent page with a new line: "An admin has
+  to confirm again. Nothing was saved." Is that wording right?
+  Suggested answer: approve this wording.

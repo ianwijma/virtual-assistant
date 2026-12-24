@@ -231,6 +231,28 @@ the owner.
     page, unsaved, also a picture added or removed in that gallery.
     (from the Admin pages: features of milestone 3 run) [wallpapers]
 
+### The accent of the household tablet
+
+21. In the tablet's settings, is the "Accent" row shown only after an
+    admin has confirmed with the code (under "For an admin"), or always,
+    asking for the code when it is opened?
+    Suggested answer: only after the code, as built.
+    (from the tablet's Accent page) [household tablet]
+22. Does one admin confirmation on the tablet cover both the accent and
+    the reset for its five minutes on that connection, or does each need a
+    code of its own?
+    Suggested answer: one confirmation covers both, as built.
+    (from the tablet's Accent page) [household tablet]
+23. When the tablet goes back to its idle screen with an accent chosen but
+    not saved, is the unsaved choice dropped?
+    Suggested answer: yes, dropped, as built.
+    (from the tablet's Accent page) [household tablet]
+24. When the confirmation has run out at the moment of saving, the sheet
+    "For an admin" opens over the Accent page with a new line: "An admin
+    has to confirm again. Nothing was saved." Is that wording right?
+    Suggested answer: approve this wording.
+    (from the tablet's Accent page) [household tablet]
+
 ## 1. Now
 
 ## 2. Next
