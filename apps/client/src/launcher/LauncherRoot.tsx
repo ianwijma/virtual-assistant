@@ -52,7 +52,7 @@ function wire(): Wiring {
 export function LauncherRoot() {
   const [{ hub, usage, host, settings }] = useState(wire);
   const session = useSession(hub.bridge);
-  const householdAccentName = useShownAccent(
+  const householdAccent = useShownAccent(
     hub.bridge,
     settings.deviceOwner,
     false,
@@ -175,7 +175,7 @@ export function LauncherRoot() {
           <SettingsView
             store={settings.store}
             listeningApi={settings.listeningApi}
-            accent={{ device: "desktop", householdAccentName }}
+            accent={{ device: "desktop", householdAccent }}
             active={active}
             leaveRequest={leaveRequest}
             onUnsavedChanges={(unsaved) => {

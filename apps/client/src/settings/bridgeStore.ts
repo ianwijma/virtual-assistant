@@ -9,6 +9,7 @@ import type {
   DeviceSettingsSaved,
   SettingOwner,
 } from "@heem/bridge";
+import { accentFromWire, accentToWire } from "@heem/screens";
 import { builtInAccents } from "@heem/ui";
 import {
   followHousehold,
@@ -23,8 +24,9 @@ import {
 
 /**
  * The value the page works with, from the one on the wire. The accent is one
- * word on the page: `{ accent_name }` on the wire, and null for following the
- * household. Undefined for a value the page cannot show.
+ * word on the page, or its own colours: an object with `accent_name` on the
+ * wire, and null for following the household. Undefined for a value the page
+ * cannot show.
  */
 function fromWire(
   settingKey: string,
@@ -35,13 +37,20 @@ function fromWire(
       ? value
       : undefined;
   if (value === null) return followHousehold;
-  const name = (value as { accent_name?: unknown } | undefined)?.accent_name;
-  return builtInAccents.find((accent) => accent === name);
+  const stored = accentFromWire(value);
+  if (stored?.name === "own")
+    return stored.colours && { kind: "own_accent", colours: stored.colours };
+  return builtInAccents.find((accent) => accent === stored?.name);
 }
 
 function toWire(settingKey: string, value: SettingValue): unknown {
   if (settingKey !== "accent") return value;
-  return value === followHousehold ? null : { accent_name: value };
+  if (value === followHousehold) return null;
+  return accentToWire(
+    typeof value === "object"
+      ? { name: "own", colours: value.colours }
+      : { name: String(value) },
+  );
 }
 
 type DeviceOwner = Extract<SettingOwner, { type: "device" }>;

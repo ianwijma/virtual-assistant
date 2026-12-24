@@ -296,7 +296,7 @@ export function App(props: { walk?: boolean }) {
     isHouseholdTablet(form, personId);
   // The household tablet keeps a person's accent for a conversation only
   // (TabletRoot), so the page's root leaves it out there.
-  const householdAccentName = useShownAccent(bridge, deviceOwner, kiosk);
+  const householdAccent = useShownAccent(bridge, deviceOwner, kiosk);
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminError, setAdminError] = useState<string>();
   const adminLink: AllAreasLink = {
@@ -415,7 +415,7 @@ export function App(props: { walk?: boolean }) {
                       : form === "tablet"
                         ? "tablet"
                         : "phone",
-                    householdAccentName,
+                    householdAccent,
                   }
             }
             initialListeningDraft={

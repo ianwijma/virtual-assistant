@@ -4,10 +4,17 @@
 // outcome follow SettingWrite, RefusedSetting and SaveOutcome in
 // apps/server/src/settings/service.rs.
 
+import type { OwnColours } from "@heem/screens";
 import { accentName, builtInAccents } from "@heem/ui";
 
-/** A setting's value: a switch is a boolean, a choice is the word chosen. */
-export type SettingValue = boolean | string;
+/** An accent of one's own colours, the one setting that is more than a word. */
+export type OwnAccent = { kind: "own_accent"; colours: OwnColours };
+
+/**
+ * A setting's value: a switch is a boolean, a choice is the word chosen. The
+ * accent may also be own colours.
+ */
+export type SettingValue = boolean | string | OwnAccent;
 
 /** A value as it is saved, with the version the server holds. */
 export type SavedSetting = {

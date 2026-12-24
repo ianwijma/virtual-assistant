@@ -1,15 +1,17 @@
-import { AccentPicker, type DeviceKind } from "@heem/ui";
+import type { DeviceKind } from "@heem/ui";
+import { AccentChooser } from "./AccentChooser";
+import type { StoredAccent } from "./storedAccent";
 
 export type DeviceAccentPageProps = {
   /** The kind of device the page runs on: the one the preview draws. */
   device: Exclude<DeviceKind, "admin">;
   /** The accent set for this device. Undefined: it follows the household. */
-  accentName: string | undefined;
-  householdAccentName: string;
+  accent: StoredAccent | undefined;
+  householdAccent: StoredAccent;
   /** The choice differs from what is saved. */
   changed: boolean;
   /** Undefined means "Follow the household". */
-  onAccentNameChange: (next: string | undefined) => void;
+  onAccentChange: (next: StoredAccent | undefined) => void;
 };
 
 const previewTitles = {
@@ -20,29 +22,26 @@ const previewTitles = {
 
 /**
  * The accent of this device. The host draws the title and the way back, and
- * owns the draft and the Save bar.
+ * owns the draft and the Save bar; it remounts the page with a `key` on Discard.
  */
 export function DeviceAccentPage({
   device,
-  accentName,
-  householdAccentName,
+  accent,
+  householdAccent,
   changed,
-  onAccentNameChange,
+  onAccentChange,
 }: DeviceAccentPageProps) {
   return (
-    <AccentPicker
+    <AccentChooser
       label="Accent"
-      builtInOnly
-      value={{ kind: "accent", accent: accentName ?? householdAccentName }}
+      value={accent ?? householdAccent}
       // A touch while following reports "Its own" first and the touched
       // accent after it, so the touched one is what stays.
-      onValueChange={(next) => {
-        if (next.kind === "accent") onAccentNameChange(next.accent);
-      }}
-      household={{ kind: "accent", accent: householdAccentName }}
-      following={accentName === undefined}
+      onValueChange={onAccentChange}
+      household={householdAccent}
+      following={accent === undefined}
       onFollowingChange={(following) =>
-        onAccentNameChange(following ? undefined : householdAccentName)
+        onAccentChange(following ? undefined : householdAccent)
       }
       ownDescription="Set for this device"
       changed={changed}

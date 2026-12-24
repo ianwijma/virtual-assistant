@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeAll, expect, test } from "vitest";
 import { DeviceAccentPage } from "./DeviceAccentPage";
+import type { StoredAccent } from "./storedAccent";
 
 afterEach(cleanup);
 
@@ -23,32 +24,48 @@ beforeAll(() => {
     }) as unknown as MediaQueryList;
 });
 
-test("touching an accent sets it, and following the household clears it", () => {
-  let chosen: string | undefined;
-  function Host() {
-    const [accentName, setAccentName] = useState<string>();
-    chosen = accentName;
-    return (
-      <DeviceAccentPage
-        device="desktop"
-        accentName={accentName}
-        householdAccentName="tide"
-        changed={false}
-        onAccentNameChange={setAccentName}
-      />
-    );
-  }
-  render(<Host />);
+let chosen: StoredAccent | undefined;
 
-  // Only this device is previewed, and there are no pairs.
+function Host({ household }: { household: StoredAccent }) {
+  const [accent, setAccent] = useState<StoredAccent>();
+  chosen = accent;
+  return (
+    <DeviceAccentPage
+      device="desktop"
+      accent={accent}
+      householdAccent={household}
+      changed={false}
+      onAccentChange={setAccent}
+    />
+  );
+}
+
+const follow = () =>
+  fireEvent.click(screen.getByRole("radio", { name: /Follow the household/ }));
+
+test("touching an accent sets it, and following the household clears it", () => {
+  render(<Host household={{ name: "tide" }} />);
+
+  // Only this device is previewed.
   expect(screen.getByText("This desktop")).toBeTruthy();
   expect(screen.queryByText("This phone")).toBeNull();
   expect(screen.queryByText("Admin panel")).toBeNull();
-  expect(screen.queryByText("Pairs that go together")).toBeNull();
 
   fireEvent.click(screen.getByRole("radio", { name: /Ember/ }));
-  expect(chosen).toBe("ember");
+  expect(chosen).toEqual({ name: "ember" });
 
-  fireEvent.click(screen.getByRole("radio", { name: /Follow the household/ }));
+  follow();
   expect(chosen).toBeUndefined();
+});
+
+test("a pair or the wheel touched while following becomes the device's own", () => {
+  render(<Host household={{ name: "tide" }} />);
+
+  fireEvent.click(screen.getByRole("radio", { name: "#0F7B8A and #F2C14E" }));
+  expect(chosen?.colours?.first.light).toBe("#0f7b8a");
+
+  follow();
+  fireEvent.click(screen.getByText("Make your own"));
+  expect(chosen?.name).toBe("own");
+  expect(screen.getByRole("radio", { name: "Your own" })).toBeTruthy();
 });

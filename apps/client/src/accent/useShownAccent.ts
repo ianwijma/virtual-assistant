@@ -8,16 +8,23 @@ import type {
   DeviceSettingValue,
   SettingOwner,
 } from "@heem/bridge";
+import { accentFromWire, type StoredAccent } from "@heem/screens";
 import { type CSSProperties, useEffect, useState } from "react";
 import { accentNameOf, ownAccentStyleOf } from "../tablet/useSpeakerChip";
 
 export type ShownAccent = {
   /** The class of a built-in accent, such as `accent-ember`. */
   className?: string;
-  /** The colours of an accent of the person's own. */
+  /** The colours of an accent of one's own. */
   style?: CSSProperties;
-  householdAccentName: string;
+  householdAccent: StoredAccent;
 };
+
+const unsetHouseholdAccent: StoredAccent = { name: "tide" };
+
+/** A stored value that names an accent that can be shown. */
+const isShowable = (value: unknown) =>
+  accentNameOf(value) !== undefined || ownAccentStyleOf(value) !== undefined;
 
 export function shownAccentOf(
   settings: DeviceSettingValue[],
@@ -38,16 +45,17 @@ export function shownAccentOf(
   const device = accentOf(
     (owner) => owner.type === "device" && owner.device === deviceId,
   );
-  const household = accentNameOf(
-    accentOf((owner) => owner.type === "household"),
-  );
-  const householdAccentName = household ?? "tide";
-  const deviceAccentName = accentNameOf(device);
-  // Colours of one's own exist for a person only.
-  const style = deviceAccentName ? undefined : ownAccentStyleOf(person);
-  if (style) return { style, householdAccentName };
-  const name = deviceAccentName ?? accentNameOf(person) ?? householdAccentName;
-  return { className: `accent-${name}`, householdAccentName };
+  const household = accentOf((owner) => owner.type === "household");
+  const householdName = accentNameOf(household);
+  const householdAccent = householdName
+    ? { name: householdName }
+    : ((ownAccentStyleOf(household) && accentFromWire(household)) ??
+      unsetHouseholdAccent);
+  const shown = [device, person, household].find(isShowable);
+  const style = ownAccentStyleOf(shown);
+  if (style) return { style, householdAccent };
+  const name = accentNameOf(shown) ?? "tide";
+  return { className: `accent-${name}`, householdAccent };
 }
 
 /** Puts the accent on the root element. Gives a function that takes it off. */
@@ -72,7 +80,7 @@ export function useShownAccent(
   bridge: Bridge,
   deviceOwner: Promise<{ device: string }>,
   householdDevice: boolean,
-): string {
+): StoredAccent {
   const [shown, setShown] = useState<ShownAccent>();
   useEffect(() => {
     let current = true;
@@ -107,5 +115,5 @@ export function useShownAccent(
     };
   }, [bridge, deviceOwner, householdDevice]);
   useEffect(() => (shown ? putOnRoot(shown) : undefined), [shown]);
-  return shown?.householdAccentName ?? "tide";
+  return shown?.householdAccent ?? unsetHouseholdAccent;
 }
