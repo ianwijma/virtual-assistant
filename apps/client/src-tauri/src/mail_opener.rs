@@ -53,7 +53,7 @@ fn gmail_address(header: Option<&str>) -> String {
 
 #[cfg(target_os = "linux")]
 mod system {
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
@@ -81,7 +81,7 @@ mod system {
 
     /// The desktop file id of the default mail opener.
     fn mail_handler(deadline: Instant) -> Option<String> {
-        let mut child = Command::new("xdg-mime")
+        let mut child = crate::child_environment::command("xdg-mime")
             .args(["query", "default", "x-scheme-handler/mailto"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

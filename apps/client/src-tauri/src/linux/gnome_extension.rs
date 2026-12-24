@@ -10,9 +10,10 @@
 //! to be confirmed by the owner.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use include_dir::{Dir, include_dir};
+
+use crate::child_environment::command;
 
 /// Both builds of the extension, embedded at compile time.
 static EXTENSION_FILES: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../gnome-extension");
@@ -183,7 +184,7 @@ fn parse_installed_metadata(metadata: &str) -> Option<InstalledExtension> {
 
 /// The major version of the installed GNOME Shell, from `gnome-shell --version`.
 pub fn shell_major_version() -> Option<u32> {
-    let output = Command::new("gnome-shell").arg("--version").output().ok()?;
+    let output = command("gnome-shell").arg("--version").output().ok()?;
     parse_shell_major_version(&String::from_utf8_lossy(&output.stdout))
 }
 
@@ -227,7 +228,7 @@ fn unpack_build(build: ExtensionBuild, folder: &Path) -> Result<(), String> {
 /// copied extension yet, so `gnome-extensions enable` often fails; the setting
 /// is then written directly, and GNOME Shell reads it at the next login.
 fn enable_extension() -> bool {
-    let enabled_by_command = Command::new("gnome-extensions")
+    let enabled_by_command = command("gnome-extensions")
         .args(["enable", EXTENSION_UUID])
         .status()
         .is_ok_and(|status| status.success());
@@ -235,7 +236,7 @@ fn enable_extension() -> bool {
 }
 
 fn enable_in_settings() -> bool {
-    let Ok(output) = Command::new("gsettings")
+    let Ok(output) = command("gsettings")
         .args(["get", "org.gnome.shell", "enabled-extensions"])
         .output()
     else {
@@ -245,7 +246,7 @@ fn enable_in_settings() -> bool {
     let Some(updated) = with_extension_enabled(current.trim()) else {
         return false;
     };
-    Command::new("gsettings")
+    command("gsettings")
         .args(["set", "org.gnome.shell", "enabled-extensions", &updated])
         .status()
         .is_ok_and(|status| status.success())

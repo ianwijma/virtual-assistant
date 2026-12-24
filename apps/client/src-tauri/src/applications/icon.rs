@@ -36,7 +36,7 @@ pub fn icon_data_url(icon: &str, theme: &str) -> Option<String> {
 pub fn current_theme() -> String {
     #[cfg(target_os = "linux")]
     {
-        let output = std::process::Command::new("gsettings")
+        let output = crate::child_environment::command("gsettings")
             .args(["get", "org.gnome.desktop.interface", "icon-theme"])
             .stdin(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())

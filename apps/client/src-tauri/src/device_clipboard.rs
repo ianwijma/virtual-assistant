@@ -178,7 +178,7 @@ impl Opener for SystemOpener {
         } else {
             "xdg-open"
         };
-        let mut child = std::process::Command::new(program)
+        let mut child = crate::child_environment::command(program)
             .arg(target)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
