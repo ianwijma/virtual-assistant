@@ -8,6 +8,11 @@ export type DeviceAccentPageProps = {
   /** The accent set for this device. Undefined: it follows the household. */
   accent: StoredAccent | undefined;
   householdAccent: StoredAccent;
+  /**
+   * What the device shows while it follows the household: the signed-in
+   * person's accent when they have one (decision 2101). The preview draws it.
+   */
+  accentWhenFollowing: StoredAccent;
   /** The choice differs from what is saved. */
   changed: boolean;
   /** Undefined means "Follow the household". */
@@ -28,6 +33,7 @@ export function DeviceAccentPage({
   device,
   accent,
   householdAccent,
+  accentWhenFollowing,
   changed,
   onAccentChange,
 }: DeviceAccentPageProps) {
@@ -39,6 +45,7 @@ export function DeviceAccentPage({
       // accent after it, so the touched one is what stays.
       onValueChange={onAccentChange}
       household={householdAccent}
+      previewWhenFollowing={accentWhenFollowing}
       following={accent === undefined}
       onFollowingChange={(following) =>
         onAccentChange(following ? undefined : householdAccent)

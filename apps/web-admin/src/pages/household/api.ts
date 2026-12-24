@@ -15,6 +15,8 @@ export type HouseholdAccentApi = {
   /** The household's accent, or undefined when none is set. */
   readAccent(): Promise<StoredAccent | undefined>;
   writeAccent(accent: StoredAccent): Promise<void>;
+  /** Called when the connection is back. Returns a function that stops it. */
+  onReconnect(listener: () => void): () => void;
 };
 
 /** The household accent on the real server. Rejects with one line when refused. */
@@ -47,6 +49,15 @@ export function createServerHouseholdAccentApi(
         throw new Error("The server did not save the accent.");
       }
     },
+    onReconnect(listener) {
+      // A welcome kept from before is handed over inside `on`: not a new one.
+      let armed = false;
+      const stop = bridge.on("session.welcome", () => {
+        if (armed) listener();
+      });
+      armed = true;
+      return stop;
+    },
   };
 }
 
@@ -58,5 +69,6 @@ export function createFakeHouseholdAccentApi(): HouseholdAccentApi {
     async writeAccent(accent) {
       kept = accent;
     },
+    onReconnect: () => () => {},
   };
 }

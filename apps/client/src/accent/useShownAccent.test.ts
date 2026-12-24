@@ -45,9 +45,17 @@ const ownColours = (owner: SettingOwner): DeviceSettingValue => ({
 it("shows a person's own colours only where the device has no accent", () => {
   const stored = [ownColours(person)];
   expect(shownAccentOf(stored, [], "d1", false).style).toBeDefined();
-  expect(
-    shownAccentOf([...stored, accent(thisDevice, "ember")], [], "d1", false),
-  ).toEqual({ className: "accent-ember", householdAccent: { name: "tide" } });
+  const shown = shownAccentOf(
+    [...stored, accent(thisDevice, "ember")],
+    [],
+    "d1",
+    false,
+  );
+  expect(shown.className).toBe("accent-ember");
+  expect(shown.style).toBeUndefined();
+  expect(shown.householdAccent).toEqual({ name: "tide" });
+  // Following would show the person's colours, so the preview gets those.
+  expect(shown.accentWhenFollowing.colours?.first.light).toBe("#112233");
 });
 
 it("shows the device's own colours over a person's built-in accent", () => {
@@ -67,15 +75,33 @@ it("shows the household's own colours when nothing else is set", () => {
   expect(shown.householdAccent.colours?.first.light).toBe("#112233");
 });
 
-it("lets a waiting clear win over the stored accent", () => {
-  const shown = shownAccentOf(
-    [accent(household, "moss"), accent(thisDevice, "ember")],
-    [{ owner: thisDevice, setting_key: "accent", value: null }],
-    "d1",
-    false,
-  );
-  expect(shown).toEqual({
-    className: "accent-moss",
-    householdAccent: { name: "moss" },
+it("says what the device shows while it follows the household", () => {
+  const settings = [
+    accent(household, "moss"),
+    accent(thisDevice, "cherry"),
+    accent(person, "ember"),
+  ];
+  const followed = (householdDevice: boolean) =>
+    shownAccentOf(settings, [], "d1", householdDevice).accentWhenFollowing;
+  expect(followed(false)).toEqual({ name: "ember" });
+  expect(followed(true)).toEqual({ name: "moss" });
+});
+
+it("lets the newest waiting change win over the stored accent", () => {
+  const waiting = (value: unknown) => ({
+    owner: thisDevice,
+    setting_key: "accent",
+    value,
   });
+  const shown = (...values: unknown[]) =>
+    shownAccentOf(
+      [accent(household, "moss"), accent(thisDevice, "ember")],
+      values.map(waiting),
+      "d1",
+      false,
+    ).className;
+  expect(shown({ accent_name: "aurora" }, { accent_name: "cherry" })).toBe(
+    "accent-cherry",
+  );
+  expect(shown({ accent_name: "aurora" }, null)).toBe("accent-moss");
 });

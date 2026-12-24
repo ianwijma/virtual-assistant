@@ -2132,7 +2132,7 @@ Design: [desktop](design/technical/clients/desktop.md), [summoning](design/techn
 
 ### Accents of the household and a device
 
-A building thread (decisions 1622, 1625 and 1626). A front-end package: the server already keeps `accent_name` for the household and a device (decision 1250).
+A building thread (decisions 1622, 1625, 1626 and 2100 to 2104). Mostly front end: the server already keeps `accent_name` for the household and a device (decision 1250). The columns for their own colours are added to the server in this package (decision 2104).
 
 - The household's page "Appearance" in the admin panel (decision 2103), with the accent picker and the preview on all four devices.
 - An Accent page in the settings of the desktop app and the phone app, for that device, with the preview of that device only and "Follow the household". A device's own accent wins over the signed-in person's (decision 2101).

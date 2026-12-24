@@ -26,7 +26,8 @@ beforeAll(() => {
 
 let chosen: StoredAccent | undefined;
 
-function Host({ household }: { household: StoredAccent }) {
+function Host(props: { household: StoredAccent; person?: StoredAccent }) {
+  const { household, person } = props;
   const [accent, setAccent] = useState<StoredAccent>();
   chosen = accent;
   return (
@@ -34,6 +35,7 @@ function Host({ household }: { household: StoredAccent }) {
       device="desktop"
       accent={accent}
       householdAccent={household}
+      accentWhenFollowing={person ?? household}
       changed={false}
       onAccentChange={setAccent}
     />
@@ -56,6 +58,23 @@ test("touching an accent sets it, and following the household clears it", () => 
 
   follow();
   expect(chosen).toBeUndefined();
+});
+
+test("the preview draws what the device shows while it follows", () => {
+  const { container } = render(
+    <Host household={{ name: "moss" }} person={{ name: "cherry" }} />,
+  );
+  // The preview draws the person's Cherry; the choice names the household's Moss.
+  const drawn = (accent: string) =>
+    [...container.querySelectorAll(`.accent-${accent}`)].filter(
+      (element) => !element.closest("[role=radio], [role=radiogroup]"),
+    ).length;
+  expect(drawn("cherry")).toBeGreaterThan(0);
+  expect(drawn("moss")).toBe(0);
+  expect(
+    screen.getByRole("radio", { name: /Follow the household/ }).closest("label")
+      ?.textContent,
+  ).toContain("Moss");
 });
 
 test("a pair or the wheel touched while following becomes the device's own", () => {

@@ -33,6 +33,8 @@ export type AccentChooserProps = Pick<
   onValueChange: (next: StoredAccent) => void;
   /** Given for a device and a person, which can follow it. */
   household?: StoredAccent;
+  /** What the preview draws while following. The household's accent by default. */
+  previewWhenFollowing?: StoredAccent;
 };
 
 // The colours of an accent of one's own, not of a ready pair.
@@ -59,6 +61,7 @@ export function AccentChooser({
   value,
   onValueChange,
   household,
+  previewWhenFollowing,
   following = false,
   onFollowingChange,
   ...pickerProps
@@ -94,6 +97,9 @@ export function AccentChooser({
           onValueChange(storedOf(choice, ownColours));
         }}
         household={household && choiceOf(household)}
+        previewWhenFollowing={
+          previewWhenFollowing && choiceOf(previewWhenFollowing)
+        }
         following={following}
         onFollowingChange={(next) => {
           keepOwn();
