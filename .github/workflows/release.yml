@@ -384,9 +384,23 @@ jobs:
       tag: ${{ needs.plan.outputs.tag }}
       version: ${{ needs.plan.outputs.version }}
 
+  # The desktop app, as a .deb and an AppImage.
+  desktop:
+    name: Desktop
+    needs: [plan, version, licences]
+    uses: ./.github/workflows/desktop.yml
+    permissions:
+      contents: read
+    with:
+      # The Licences screen ships the list of the `licences` job.
+      licences: true
+      # In a dry run the tag was never pushed: build this commit instead.
+      ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
+      tag: ${{ needs.plan.outputs.tag }}
+      version: ${{ needs.plan.outputs.version }}
+
   # Later packages add their jobs here, next to `server`, and list them in
   # the `needs` of `publish`:
-  #   - desktop app (tauri-action)       : S4 Desktop shell
   #   - signing                          : Signed packages
 
   # The Storybook of @heem/ui, as a static site in an archive.
@@ -434,7 +448,7 @@ jobs:
   # image. `latest` moves after `publish`, in `image-latest`.
   image-push:
     name: Push the container image
-    needs: [plan, server, storybook, android]
+    needs: [plan, server, storybook, android, desktop]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -463,7 +477,7 @@ jobs:
 
   publish:
     name: Publish ${{ needs.plan.outputs.prerelease == 'true' && 'pre-release' || 'release' }}
-    needs: [plan, server, storybook, android, image-push]
+    needs: [plan, server, storybook, android, desktop, image-push]
     # A dry run ends with the build: there is no tag to release.
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-24.04
@@ -487,6 +501,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: android
+          path: dist
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop
           path: dist
 
       - name: Create the release, or add the files to it

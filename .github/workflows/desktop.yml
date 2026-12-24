@@ -1,0 +1,169 @@
+name: Desktop
+
+# Builds the client (apps/client) as a .deb and an AppImage (x86_64), for every
+# release candidate.
+#
+# Called by release.yml, which publishes the files with the release. It also
+# runs on a pull request that changes the packaging or this file, so a broken
+# build is seen before a release. There it keeps the files as a workflow
+# artifact; it publishes nothing.
+
+on:
+  pull_request:
+    paths:
+      - packaging/desktop/**
+      - apps/client/src-tauri/tauri.linux.conf.json
+      - .github/workflows/desktop.yml
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit or tag to build
+        type: string
+        required: true
+      tag:
+        description: The release tag, for the names of the files
+        type: string
+        required: true
+      version:
+        description: The app version, for example 0.0.2-rc.1
+        type: string
+        required: true
+      licences:
+        description: Use the licence list of the `licences` artifact of this run, instead of making it
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_RETRY: 10
+
+jobs:
+  packages:
+    name: Desktop packages (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    # Built on Ubuntu 22.04, so the packages run there and on anything newer.
+    container: ubuntu:22.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      # The AppImage tools are AppImages themselves; a container has no FUSE.
+      APPIMAGE_EXTRACT_AND_RUN: 1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The GStreamer plugins go into the AppImage, for sound and media.
+      - name: System packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential ca-certificates clang cmake curl file git patchelf \
+            pkg-config unzip wget xdg-utils \
+            gstreamer1.0-libav gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            libasound2-dev libayatana-appindicator3-dev libclang-dev libdbus-1-dev \
+            librsvg2-dev libssl-dev libwebkit2gtk-4.1-dev libxdo-dev
+
+      - uses: actions/checkout@v7
+        with:
+          # Empty on a pull request: the default is the pull request's commit.
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      # The Rust version is not set here: rustup reads rust-toolchain.toml.
+      - name: Rust toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --default-toolchain none --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install
+          "$HOME/.cargo/bin/rustup" target add wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/client/src-tauri
+          key: desktop-jammy
+
+      # rust-cache drops sherpa-onnx's library files but keeps the directory and
+      # the build script's output, and the build script then skips the
+      # download. Remove both, as client.yml does.
+      - name: Forget the cached sherpa-onnx build
+        working-directory: apps/client/src-tauri
+        run: |
+          cargo clean --release -p sherpa-onnx-sys
+          rm -rf target/sherpa-onnx-prebuilt
+
+      # Mirrors the version pinned in scripts/install-tools.sh.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.9
+
+      # The figure check packages install with npm. Same Node as ci.yml and
+      # scripts/install-tools.sh (NODE_MAJOR).
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      # The client build makes the licence list (`xtask licences`, run by
+      # `bun run build`), unless a release hands it the list its `licences`
+      # job made (below). The generator reads the packages of every platform
+      # and the npm project of the figure tools, so both are installed in full.
+      - name: Install TypeScript dependencies
+        run: bun install --frozen-lockfile --cpu='*' --os='*'
+
+      - name: Install the figure tools
+        working-directory: figures/tools/external
+        run: npm ci
+
+      # The client build makes the figure core for the browser. The
+      # wasm-bindgen version mirrors the pin in Cargo.toml and ci.yml.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+
+      # In a release the list is made once, by the `licences` job, with the
+      # new version applied. The build copies it.
+      - uses: actions/download-artifact@v8
+        if: ${{ inputs.licences }}
+        with:
+          name: licences
+          path: licences
+
+      # `github.workspace` is the runner's path, not the container's: the path
+      # of the list is taken from the shell.
+      - name: Build
+        working-directory: apps/client
+        env:
+          VERSION: ${{ inputs.version || '0.0.1-pr' }}
+          HANDED_LICENCES: ${{ inputs.licences }}
+        run: |
+          if [[ "$HANDED_LICENCES" == "true" ]]; then
+            export HEEM_LICENCES_JSON="${GITHUB_WORKSPACE}/licences/licences.json"
+          fi
+          bun run tauri build --ci --config "{\"version\":\"${VERSION}\"}"
+
+      - name: The release build holds no fakes
+        run: bash scripts/check-release-fakes.sh
+
+      - name: Pack
+        env:
+          TAG: ${{ inputs.tag || 'pr' }}
+        run: |
+          name="heem-desktop-${TAG}-x86_64"
+          bundle=apps/client/src-tauri/target/release/bundle
+          mkdir -p dist
+          packaging/desktop/deb-version.sh "$bundle"/deb/*.deb "dist/${name}.deb"
+          cp "$bundle"/appimage/*.AppImage "dist/${name}.AppImage"
+          (cd dist && for f in "${name}.deb" "${name}.AppImage"; do
+            sha256sum "$f" > "$f.sha256"
+          done)
+          ls -l dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop
+          path: dist/*
+          if-no-files-found: error

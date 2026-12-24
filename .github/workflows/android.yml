@@ -147,6 +147,7 @@ jobs:
           mkdir -p dist
           cp apps/client/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk \
             "dist/heem-${TAG}.apk"
+          (cd dist && sha256sum "heem-${TAG}.apk" > "heem-${TAG}.apk.sha256")
           ls -l dist
 
       - uses: actions/upload-artifact@v7
