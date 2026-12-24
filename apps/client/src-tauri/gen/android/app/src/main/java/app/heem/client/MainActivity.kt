@@ -128,17 +128,24 @@ class MainActivity : TauriActivity() {
         // moment for a resume. Without one, only end the process and leave the
         // task: many tasks share the store and the connection, so nothing else
         // really closes them. The next open is a fresh process, which wipes.
-        val end = Runnable { Process.killProcess(Process.myPid()) }
-        endWithoutResume = end
-        mainHandler.postDelayed(end, RESUME_WAIT_MILLIS)
+        restartWaitsForResume = true
+        endProcessLater()
       }
     }
   }
 
-  // RestartActivity ends this process. This activity finishes too: one that is
-  // still on the screen behind it would be started again by Android as soon as
-  // its process is gone, next to the start that RestartActivity makes.
+  // Whatever becomes of the restart, this process and its store do not stay.
+  private fun endProcessLater() {
+    mainHandler.removeCallbacks(endProcess)
+    mainHandler.postDelayed(endProcess, END_PROCESS_AFTER_MILLIS)
+  }
+
+  // RestartActivity ends this process; when Android does not start it, the
+  // process ends by itself. This activity finishes too: one that is still on
+  // the screen behind it would be started again by Android as soon as its
+  // process is gone, next to the start that RestartActivity makes.
   private fun startRestartActivity() {
+    endProcessLater()
     startActivity(
       Intent(this, RestartActivity::class.java)
         .putExtra(RestartActivity.EXTRA_MAIN_PID, Process.myPid())
@@ -149,12 +156,13 @@ class MainActivity : TauriActivity() {
   private companion object {
     const val VOICE_PERMISSIONS = 1
     const val HOLD_AFTER_RESTART = "hold_kiosk_after_restart"
-    const val RESUME_WAIT_MILLIS = 3_000L
+    const val END_PROCESS_AFTER_MILLIS = 3_000L
 
     // For the whole process, also across activities. Main thread only.
     val mainHandler = Handler(Looper.getMainLooper())
+    val endProcess = Runnable { Process.killProcess(Process.myPid()) }
     var restartAsked = false
-    var endWithoutResume: Runnable? = null
+    var restartWaitsForResume = false
   }
 
   override fun onWebViewCreate(webView: WebView) {
@@ -169,9 +177,8 @@ class MainActivity : TauriActivity() {
   override fun onResume() {
     super.onResume()
     // A restart that waited for this.
-    endWithoutResume?.let {
-      mainHandler.removeCallbacks(it)
-      endWithoutResume = null
+    if (restartWaitsForResume) {
+      restartWaitsForResume = false
       startRestartActivity()
       return
     }
