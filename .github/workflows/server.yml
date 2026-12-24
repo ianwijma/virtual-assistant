@@ -167,3 +167,68 @@ jobs:
           name: server-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
+
+  # Builds the container image of each tarball on its own architecture and
+  # checks it (packaging/server/image-smoke.sh). It pushes nothing: in a release
+  # the tested image is kept as an artifact, which release.yml pushes.
+  #
+  # No job here has an `if`: a skipped job also skips the jobs that need it, and
+  # release.yml has jobs after this workflow.
+  image:
+    name: Container image (${{ matrix.arch }})
+    needs: server
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    # The same matrix as `server`.
+    strategy:
+      fail-fast: false
+      matrix:
+        include: >-
+          ${{ fromJSON(inputs.target
+          && format('[{{"arch":"{0}","target":"{1}","runner":"{2}"}}]', inputs.arch, inputs.target, inputs.runner)
+          || '[{"arch":"x86_64","target":"x86_64-unknown-linux-gnu","runner":"ubuntu-24.04"},
+          {"arch":"aarch64","target":"aarch64-unknown-linux-gnu","runner":"ubuntu-24.04-arm"}]') }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Empty on a pull request: the default is the pull request's commit.
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: server-${{ matrix.arch }}
+          path: dist
+
+      - name: Build the image
+        env:
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ inputs.version || '0.0.0' }}
+        run: |
+          packaging/server/image.sh "$RUNNER_TEMP/context" dist/*.tar.gz
+          docker buildx build -f packaging/server/Containerfile --load \
+            --build-arg "VERSION=${VERSION}" \
+            --build-arg "REVISION=$(git rev-parse HEAD)" \
+            --build-arg "SOURCE=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            -t "heem-server:${ARCH}" "$RUNNER_TEMP/context"
+
+      - name: Test the image
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: packaging/server/image-smoke.sh "heem-server:${ARCH}"
+
+      # The tested image itself: release.yml pushes this file.
+      - name: Save the image
+        if: ${{ inputs.tag != '' }}
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: docker save -o "heem-server-image-${ARCH}.tar" "heem-server:${ARCH}"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ inputs.tag != '' }}
+        with:
+          name: image-${{ matrix.arch }}
+          path: heem-server-image-${{ matrix.arch }}.tar
+          if-no-files-found: error

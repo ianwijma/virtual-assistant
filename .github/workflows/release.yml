@@ -22,8 +22,11 @@ run-name: Release ${{ inputs.version_bump }} ${{ inputs.release_type }}${{ input
 #    `server` builds the tag, 2 architectures, and packs THIRD-PARTY.txt next
 #    to the binary. `storybook` builds the Storybook. `android` builds the
 #    signed APK, with the licences.json of `licences` in its Licences screen.
+#    server.yml also builds and tests the server's container image of each
+#    architecture, and `image-push` pushes those to ghcr.io under the version.
 # 5. `publish` creates the GitHub release with the files.
-# 6. `pages` puts the Storybook on GitHub Pages, after `publish`.
+# 6. `image-latest` moves the image's `latest` tag (stable releases only), and
+#    `pages` puts the Storybook on GitHub Pages, both after `publish`.
 #
 # A dry run does everything except push and publish: `server` builds the
 # current commit with the new version applied, and uploads the files as
@@ -70,6 +73,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_NET_RETRY: 10
+  # The server's container image (decision 2170).
+  IMAGE: ghcr.io/ianwijma/heem-server
 
 jobs:
   plan:
@@ -382,7 +387,7 @@ jobs:
   # Later packages add their jobs here, next to `server`, and list them in
   # the `needs` of `publish`:
   #   - desktop app (tauri-action)       : S4 Desktop shell
-  #   - container image and signing      : Signed packages
+  #   - signing                          : Signed packages
 
   # The Storybook of @heem/ui, as a static site in an archive.
   storybook:
@@ -423,9 +428,42 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # The container images that server.yml built and tested, under the version's
+  # tag. It needs every package job, so no image is pushed for a release that
+  # cannot be made. Before `publish`: a failed push leaves no release without its
+  # image. `latest` moves after `publish`, in `image-latest`.
+  image-push:
+    name: Push the container image
+    needs: [plan, server, storybook, android]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ format('refs/tags/{0}', needs.plan.outputs.tag) }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: image-*
+          path: images
+          merge-multiple: true
+
+      - name: Push to ghcr.io
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          packaging/server/image-push.sh "$IMAGE" "$VERSION" images/*.tar
+
   publish:
     name: Publish ${{ needs.plan.outputs.prerelease == 'true' && 'pre-release' || 'release' }}
-    needs: [plan, server, storybook, android]
+    needs: [plan, server, storybook, android, image-push]
     # A dry run ends with the build: there is no tag to release.
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-24.04
@@ -485,6 +523,24 @@ jobs:
               --title "$title" \
               --notes "$notes"
           fi
+
+  # `latest` names a released stable version only, so it moves after `publish`.
+  image-latest:
+    name: Move the latest image
+    needs: [plan, publish]
+    if: ${{ !inputs.dry_run && needs.plan.outputs.prerelease == 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - name: Tag the version as latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          skopeo copy --all "docker://${IMAGE}:${VERSION}" "docker://${IMAGE}:latest"
 
   # The Storybook as a live page, for every real release (not a dry run).
   # Two jobs: in v0.0.1-rc.0 the deploy step did not yet see the artifact that
