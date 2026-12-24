@@ -194,7 +194,7 @@ mod migration_tests {
     fn own_accent_migration_keeps_the_household_and_device_accents() {
         let mut c = Connection::open_in_memory().unwrap();
         c.pragma_update(None, "foreign_keys", "ON").unwrap();
-        MIGRATIONS.to_version(&mut c, 59).unwrap();
+        MIGRATIONS.to_version(&mut c, 60).unwrap();
         c.execute_batch(
             "INSERT INTO devices (device_id, device_kind, device_name,
                      capabilities_json, credential_hash, registered_at)
