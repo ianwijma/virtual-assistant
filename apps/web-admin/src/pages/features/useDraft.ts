@@ -15,7 +15,7 @@ export type DraftState<T> = {
   problem: string;
   /** Resolves with true when the server stored the draft. */
   save: () => Promise<boolean>;
-  /** `save`, or the save that already runs. True when stored and no change is left. */
+  /** `save`, after the save that already runs. True when stored and no change is left. */
   saveToLeave: () => Promise<boolean>;
   /** Resolves when no save runs any more, so `saved` is what the server holds. */
   saveSettled: () => Promise<void>;
@@ -142,6 +142,8 @@ export function createDraftController<T extends object>(
 
   // The save that was started last.
   let running = Promise.resolve(false);
+  // Goes up with each choice to save or drop on leaving: only the last counts.
+  let leaving = 0;
 
   const controller = {
     getSnapshot: () => snapshot,
@@ -205,13 +207,23 @@ export function createDraftController<T extends object>(
       }
     },
     async saveToLeave(): Promise<boolean> {
-      const stored = await (snapshot.saving ? running : controller.save());
-      return stored && snapshot.changeCount === 0;
+      leaving += 1;
+      const mine = leaving;
+      if (snapshot.saving) {
+        if (!(await running)) return false;
+        if (snapshot.changeCount === 0) return true;
+        // Edits made during that save are left: save those too, unless the
+        // admin chose something else meanwhile.
+        if (mine !== leaving) return false;
+      }
+      return (await controller.save()) && snapshot.changeCount === 0;
     },
     async saveSettled(): Promise<void> {
+      leaving += 1;
       if (snapshot.saving) await running;
     },
     discard(): void {
+      leaving += 1;
       if (snapshot.saved !== undefined) {
         set({ draft: structuredClone(snapshot.saved), problem: "" });
       } else {
