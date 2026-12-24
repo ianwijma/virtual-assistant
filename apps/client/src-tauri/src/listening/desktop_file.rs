@@ -22,21 +22,28 @@ fn program(appimage: Option<OsString>, current_exe: PathBuf) -> PathBuf {
 }
 
 /// Write the desktop file into `applications_dir` when it is missing, or when
-/// it is the app's own and its program is gone. Nothing is written when one of
-/// `system_data_dirs` holds the file. Returns whether it was written.
+/// it is the app's own and its program is gone. When one of `system_data_dirs`
+/// holds the file, nothing is written and such a left-over file is removed.
+/// Returns whether it was written.
 pub fn write_when_needed(
     applications_dir: &Path,
     system_data_dirs: &[PathBuf],
     exe: &Path,
 ) -> std::io::Result<bool> {
+    let path = applications_dir.join(FILE_NAME);
+    let present = path.exists();
+    let stale = present && is_stale(&std::fs::read_to_string(&path)?);
     if system_data_dirs
         .iter()
         .any(|dir| dir.join("applications").join(FILE_NAME).exists())
     {
+        // It would stand in front of the packaged one.
+        if stale {
+            std::fs::remove_file(path)?;
+        }
         return Ok(false);
     }
-    let path = applications_dir.join(FILE_NAME);
-    if path.exists() && !is_stale(&std::fs::read_to_string(&path)?) {
+    if present && !stale {
         return Ok(false);
     }
     std::fs::create_dir_all(applications_dir)?;
@@ -171,8 +178,19 @@ mod tests {
         std::fs::write(system.join("applications").join(FILE_NAME), "packaged").unwrap();
 
         let exe = Path::new("/usr/bin/heem-client");
-        assert!(!write_when_needed(&applications, &[system], exe).unwrap());
+        let system = [system];
+        assert!(!write_when_needed(&applications, &system, exe).unwrap());
         assert!(!applications.join(FILE_NAME).exists());
+
+        // A left-over file of the app is removed; a changed one stays.
+        let gone = directory.path().join("gone");
+        assert!(write_when_needed(&applications, &[], &gone).unwrap());
+        assert!(!write_when_needed(&applications, &system, exe).unwrap());
+        assert!(!applications.join(FILE_NAME).exists());
+
+        std::fs::write(applications.join(FILE_NAME), "mine").unwrap();
+        assert!(!write_when_needed(&applications, &system, exe).unwrap());
+        assert!(applications.join(FILE_NAME).exists());
     }
 
     #[test]
