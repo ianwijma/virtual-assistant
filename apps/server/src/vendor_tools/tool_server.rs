@@ -27,7 +27,7 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use axum::Router;
 use axum::body::Bytes;
@@ -106,8 +106,9 @@ struct OpenedConversation {
 struct Shared {
     gateway: Arc<Gateway>,
     /// Where an outside read is stored. Without it, the mark lives only as
-    /// long as the key.
-    marks: OnceLock<Arc<dyn OutsideReadMarks>>,
+    /// long as the key. Held weakly: the conversations own the vendor turns,
+    /// which own this server, so a strong hold would keep all of them alive.
+    marks: OnceLock<Weak<dyn OutsideReadMarks>>,
     // Kept in memory, forgotten on restart: SHA-256 of the key -> conversation.
     // The key itself is not kept, and is looked up by its hash, so no key is
     // compared byte by byte.
@@ -119,11 +120,12 @@ fn key_hash(key: &str) -> [u8; 32] {
     Sha256::digest(key.as_bytes()).into()
 }
 
-/// The tool server. Dropping it stops the listening.
+/// The tool server. [`ToolServer::shutdown`] or dropping it stops the listening.
 pub struct ToolServer {
     shared: Arc<Shared>,
     address: SocketAddr,
-    listening: JoinHandle<()>,
+    /// Taken by [`ToolServer::shutdown`].
+    listening: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl ToolServer {
@@ -151,14 +153,33 @@ impl ToolServer {
         Ok(Self {
             shared,
             address,
-            listening,
+            listening: Mutex::new(Some(listening)),
         })
     }
 
+    /// The loopback address the server listens on.
+    pub fn address(&self) -> SocketAddr {
+        self.address
+    }
+
+    /// Stop listening and wait until the port is let go.
+    pub async fn shutdown(&self) {
+        let listening = self
+            .listening
+            .lock()
+            .expect("the listening task is never left locked by a panic")
+            .take();
+        if let Some(listening) = listening {
+            listening.abort();
+            let _ = listening.await;
+        }
+    }
+
     /// Store outside reads here, where the built-in loop marks: the server
-    /// wiring sets the conversations once.
+    /// wiring sets the conversations once. Held weakly, so the caller keeps
+    /// `marks` alive.
     pub fn set_outside_read_marks(&self, marks: Arc<dyn OutsideReadMarks>) {
-        let _ = self.shared.marks.set(marks);
+        let _ = self.shared.marks.set(Arc::downgrade(&marks));
     }
 
     /// Open conversation `conversation_id`: give it a new key and the tools it
@@ -255,7 +276,11 @@ impl ToolServer {
 
 impl Drop for ToolServer {
     fn drop(&mut self) {
-        self.listening.abort();
+        if let Ok(mut listening) = self.listening.lock()
+            && let Some(listening) = listening.take()
+        {
+            listening.abort();
+        }
     }
 }
 
@@ -437,7 +462,7 @@ async fn handle_post(
                 && shared.gateway.result_comes_from_outside(&call.name)
             {
                 conversation.read_outside.store(true, Ordering::SeqCst);
-                if let Some(marks) = shared.marks.get() {
+                if let Some(marks) = shared.marks.get().and_then(Weak::upgrade) {
                     let email_id = value["email_id"].as_str();
                     if let Err(error) =
                         marks.mark_read_outside(&conversation.conversation_id, email_id)
