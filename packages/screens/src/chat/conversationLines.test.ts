@@ -2,6 +2,7 @@ import type { VoiceText } from "@heem/bridge";
 import { expect, test } from "vitest";
 import {
   applyVoiceText,
+  type ConversationLine,
   conversationEntries,
   conversationOf,
 } from "./conversationLines";
@@ -43,6 +44,35 @@ test("line 1 of a new conversation does not merge into the old line 1", () => {
   ).toBe(2);
 });
 
+test("a spoken turn that reuses the numbers of a typed one gets its own lines", () => {
+  const lines = [
+    message({ from: "typed", append: "Show a card", done: true }),
+    message({ line: 2, append: "Here it is.", done: true }),
+    message({ line: 4, append: "You entered Ada.", done: true }),
+    message({ from: "heard", append: "Open the settings.", done: true }),
+    message({ line: 2, append: "They are" }),
+    message({ line: 2, append: " open" }),
+    // Cut off: this answer is never marked complete.
+    message({ from: "heard", append: "Thanks.", done: true }),
+    message({ line: 2, append: "Any time." }),
+    message({ line: 2, done: true }),
+  ].reduce(
+    (kept, next) => applyVoiceText(kept, next),
+    [] as ConversationLine[],
+  );
+  expect(lines.map((entry) => [entry.side, entry.text])).toEqual([
+    ["me", "Show a card"],
+    ["assistant", "Here it is."],
+    ["assistant", "You entered Ada."],
+    ["me", "Open the settings."],
+    ["assistant", "They are open"],
+    ["me", "Thanks."],
+    ["assistant", "Any time."],
+  ]);
+  const ids = conversationEntries(lines).map((entry) => entry.id);
+  expect(new Set(ids).size).toBe(ids.length);
+});
+
 test("a new line number adds a line after the others", () => {
   const lines = applyVoiceText(
     applyVoiceText([], message({ line: 1, append: "One" })),
@@ -50,8 +80,8 @@ test("a new line number adds a line after the others", () => {
   );
   expect(lines.map((entry) => entry.line)).toEqual([1, 2]);
   expect(conversationEntries(lines).map((entry) => entry.id)).toEqual([
-    "line-0-1",
-    "line-0-2",
+    "line-0",
+    "line-1",
   ]);
 });
 

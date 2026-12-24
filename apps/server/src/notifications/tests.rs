@@ -14,8 +14,8 @@ use heem_core::ports::tool::ToolContext;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     Arrival, NotificationActed, NotificationAction, NotificationChanged, NotificationDelivered,
-    NotificationForwarded, NotificationId, NotificationOwner, Section, SourceActionRequested,
-    SourceRequest,
+    NotificationForwarded, NotificationId, NotificationKind, NotificationOwner, Section,
+    SourceActionRequested, SourceRequest,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId};
@@ -23,6 +23,7 @@ use serde_json::json;
 
 use super::{DeviceSender, NotificationService};
 use crate::db::Database;
+use crate::enrolment::{DatabaseWrongMatchLog, ReportedBy, WrongMatchLog, WrongMatchLogEntry};
 
 const START: i64 = 1_000_000;
 const HOUR_MS: i64 = 3_600_000;
@@ -552,4 +553,104 @@ fn post_to_person_makes_a_plain_notification_of_the_assistant() {
     );
     assert_eq!(item.source_name, "assistant");
     assert!(!item.needs_answer);
+}
+
+#[test]
+fn a_wrong_match_report_is_stored_for_the_admins_only() {
+    let db = Database::open_in_memory().unwrap();
+    let Setup {
+        service, inboxes, ..
+    } = setup_on(db.clone());
+    let mut hand_over = rule(RuleWhat::Everything, "ian-phone");
+    hand_over.targets = vec![RuleTarget::Person(PersonId("sam".to_owned()))];
+    service.set_rules(vec![hand_over]);
+
+    service.post_voice_match_report(7);
+
+    assert!(inboxes.take("sam-phone").is_empty());
+    let Setup { service, .. } = setup_on(db);
+    let stored = service.list_for(&ian_owner(), Some(&ian()));
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].kind, NotificationKind::VoiceMatchReport);
+    assert_eq!(stored[0].notification_id.0, "voice-match-report:7:ian");
+    let sam = PersonId("sam".to_owned());
+    let sams = NotificationOwner::Person {
+        person: sam.clone(),
+    };
+    assert!(service.list_for(&sams, Some(&sam)).is_empty());
+}
+
+#[test]
+fn removing_a_wrong_match_notice_removes_the_snippet_only() {
+    let db = Database::open_in_memory().unwrap();
+    let sam = PersonId("sam".to_owned());
+    let directory = MemoryDirectory::new()
+        .add_person(ian(), "Ian", true)
+        .add_person(sam.clone(), "Sam", true)
+        .add_device(device("ian-phone"), "Ian's phone", Some(ian()), true)
+        .add_device(device("sam-phone"), "Sam's phone", Some(sam.clone()), true);
+    let clock = Arc::new(FakeClock::new(Timestamp(START)));
+    let service_with = |directory: MemoryDirectory| {
+        NotificationService::new(
+            db.clone(),
+            clock.clone(),
+            Arc::new(directory),
+            Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
+            Arc::new(Inboxes::default()),
+        )
+        .unwrap()
+    };
+    let service = service_with(directory);
+    let log = Arc::new(DatabaseWrongMatchLog::new(db.clone(), clock.clone()));
+    let report = log
+        .record(WrongMatchLogEntry {
+            at: Timestamp(START),
+            device: device("tablet"),
+            assistant: AssistantId("home".to_owned()),
+            matched_person: sam.clone(),
+            report_method: ReportedBy::Touch,
+            snippet_sent: true,
+            matched_utterance: Some(Vec::new()),
+            snippet_kept_until: Some(Timestamp(START + HOUR_MS)),
+        })
+        .unwrap();
+    service.post_voice_match_report(report.0);
+    let notice = NotificationId(format!("voice-match-report:{}:ian", report.0));
+    let delete = acted(&notice, NotificationAction::Delete);
+    let has_snippet = || log.reports().unwrap()[0].1.matched_utterance.is_some();
+
+    // Another admin cannot remove it.
+    let sams_actor = Actor {
+        device: device("sam-phone"),
+        person: Some(sam.clone()),
+        role: Some(Role::Admin),
+    };
+    assert!(service.handle(&sams_actor, &delete));
+    assert!(has_snippet());
+    drop(service);
+
+    // Sam is no admin any more: only Sam's own notice goes.
+    let service = service_with(
+        MemoryDirectory::new()
+            .add_person(ian(), "Ian", true)
+            .add_person(sam.clone(), "Sam", false)
+            .add_device(device("ian-phone"), "Ian's phone", Some(ian()), true)
+            .add_device(device("sam-phone"), "Sam's phone", Some(sam.clone()), true),
+    );
+    let sams = NotificationOwner::Person {
+        person: sam.clone(),
+    };
+    let sams_notice = NotificationId(format!("voice-match-report:{}:sam", report.0));
+    assert!(service.handle(
+        &sams_actor,
+        &acted(&sams_notice, NotificationAction::Delete)
+    ));
+    assert!(service.list_for(&sams, Some(&sam)).is_empty());
+    assert!(has_snippet());
+
+    assert!(service.handle(&actor("ian-phone"), &delete));
+
+    assert!(!has_snippet());
+    assert_eq!(log.reports().unwrap().len(), 1);
+    assert!(service.list_for(&ian_owner(), Some(&ian())).is_empty());
 }

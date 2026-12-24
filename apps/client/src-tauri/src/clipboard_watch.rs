@@ -238,6 +238,30 @@ fn found<T>(read: Result<T, arboard::Error>, unknown_is_missing: bool) -> Option
     }
 }
 
+/// How arboard 3.7 words the `Unknown` it gives on X11 when the owner answered
+/// with another kind than the one asked for. `xclip` does that: it sends what it
+/// holds whatever is asked. A busy or unreachable clipboard is worded otherwise.
+#[cfg(desktop)]
+const ANSWERED_WITH_ANOTHER_KIND: &str = "incorrect type received from clipboard";
+
+/// `found`, for the reads besides the text: an answer of another kind means the
+/// clipboard holds none of this one. The text read does not take this, so a text
+/// that was not read never lets go of the app's secrets.
+#[cfg(desktop)]
+fn found_besides_text<T>(
+    read: Result<T, arboard::Error>,
+    unknown_is_missing: bool,
+) -> Option<Option<T>> {
+    match read {
+        Err(arboard::Error::Unknown { description })
+            if description == ANSWERED_WITH_ANOTHER_KIND =>
+        {
+            Some(None)
+        }
+        read => found(read, unknown_is_missing),
+    }
+}
+
 /// What is on the system clipboard now: a file, else text and html, else an
 /// image. `None` when it cannot be read: the watcher then records nothing for
 /// this change, and the app's secrets stay marked.
@@ -248,7 +272,7 @@ fn read_system() -> Option<SystemCopy> {
         *guard = arboard::Clipboard::new().ok();
     }
     let clipboard = guard.as_mut()?;
-    if let Some(file) = found(clipboard.get().file_list(), false)?
+    if let Some(file) = found_besides_text(clipboard.get().file_list(), false)?
         .and_then(|files| files.into_iter().find(|file| file.is_file()))
     {
         lock(&SECRET_TEXTS).read(None);
@@ -260,11 +284,11 @@ fn read_system() -> Option<SystemCopy> {
     }
     // On Linux and macOS a missing kind is `ContentNotAvailable`; on Windows
     // a clipboard without HTML gives `Unknown`, so a plain-text copy counts.
-    let html =
-        found(clipboard.get().html(), cfg!(target_os = "windows"))?.filter(|html| !html.is_empty());
+    let html = found_besides_text(clipboard.get().html(), cfg!(target_os = "windows"))?
+        .filter(|html| !html.is_empty());
     if text.is_none()
         && html.is_none()
-        && let Some(image) = found(clipboard.get_image(), false)?
+        && let Some(image) = found_besides_text(clipboard.get_image(), false)?
     {
         return Some(SystemCopy::Image {
             width: image.width,
@@ -686,6 +710,26 @@ mod tests {
             found(Err::<String, _>(arboard::Error::ContentNotAvailable), false),
             Some(None)
         );
+    }
+
+    #[test]
+    fn an_answer_of_another_kind_is_missing_only_besides_the_text() {
+        let another_kind = || {
+            Err::<String, _>(arboard::Error::Unknown {
+                description: ANSWERED_WITH_ANOTHER_KIND.to_owned(),
+            })
+        };
+        // An `xclip` copy: no file list and no HTML, so its text is kept. The
+        // text read stays strict.
+        assert_eq!(found_besides_text(another_kind(), false), Some(None));
+        assert_eq!(found(another_kind(), false), None);
+        // A busy clipboard, or another failure, is tried again at the next poll.
+        let busy = Err::<String, _>(arboard::Error::ClipboardOccupied);
+        assert_eq!(found_besides_text(busy, false), None);
+        let failed = Err::<String, _>(arboard::Error::Unknown {
+            description: "connection reset".to_owned(),
+        });
+        assert_eq!(found_besides_text(failed, false), None);
     }
 
     #[test]

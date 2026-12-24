@@ -1271,7 +1271,10 @@ impl NotificationHub {
         let personal = matches!(notification.owner, NotificationOwner::Person { .. });
         let owner_only = personal && placement.household;
         if owner_only {
-            if notification.kind == NotificationKind::Approval {
+            if matches!(
+                notification.kind,
+                NotificationKind::Approval | NotificationKind::VoiceMatchReport
+            ) {
                 return None;
             }
             // The name of a forwarded application can say too much.

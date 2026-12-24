@@ -38,9 +38,7 @@ use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
 use crate::email::{BackgroundModels, EmailService, email_tools};
 use crate::enrolment::speaker::{SpeakerReports, TurnSpeakers};
-use crate::enrolment::{
-    DatabaseVoiceStore, DatabaseWrongMatchLog, NoAdminNotices, WrongMatchReporter,
-};
+use crate::enrolment::{DatabaseVoiceStore, DatabaseWrongMatchLog, WrongMatchReporter};
 use crate::feedback::{FeedbackService, GitHubIssues, ServerLogAttachments};
 use crate::figures::FigureCatalog;
 use crate::identity::{Identity, Permissions, SystemClock};
@@ -428,7 +426,7 @@ impl AppState {
             summoner.clone(),
             WrongMatchReporter::new(
                 wrong_match_log.clone(),
-                Arc::new(NoAdminNotices),
+                notifications.clone(),
                 clock.clone(),
             ),
             SqliteSettingStore::new(database.clone()),

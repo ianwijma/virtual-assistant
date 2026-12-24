@@ -20,7 +20,27 @@ use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
 use super::store::SqliteNotificationStore;
 use crate::db::Database;
+use crate::enrolment::{WrongMatchReportId, delete_snippet};
 use crate::identity::secrets::new_id;
+
+const VOICE_MATCH_REPORT_PREFIX: &str = "voice-match-report:";
+
+/// The id of one admin's notice of a wrong voice match:
+/// `voice-match-report:<report key>:<admin>`.
+fn voice_match_report_id(report_key: i64, admin: &PersonId) -> NotificationId {
+    NotificationId(format!(
+        "{VOICE_MATCH_REPORT_PREFIX}{report_key}:{}",
+        admin.0
+    ))
+}
+
+/// The report key in the id of a notice of a wrong voice match, if it is one.
+fn voice_match_report_key(id: &NotificationId) -> Option<i64> {
+    let (key, _admin) =
+        id.0.strip_prefix(VOICE_MATCH_REPORT_PREFIX)?
+            .split_once(':')?;
+    key.parse().ok()
+}
 
 /// Where the service sends what it has to say to a device.
 ///
@@ -181,6 +201,33 @@ impl NotificationService {
                     let _order = self.send_order.lock().unwrap();
                     let mut hub = self.hub.lock().unwrap();
                     let snoozes = matches!(message.action, NotificationAction::Snooze { .. });
+                    // The snippet goes only with the notice of someone who is
+                    // an admin now; a former admin removes only the notice.
+                    let removed_report = matches!(message.action, NotificationAction::Delete)
+                        .then(|| voice_match_report_key(&message.notification_id))
+                        .flatten()
+                        .filter(|_| {
+                            actor
+                                .person
+                                .as_ref()
+                                .is_some_and(|who| self.directory.admins().contains(who))
+                        });
+                    if let Some(report_key) = removed_report {
+                        let removed = self.remove_with_snippet(
+                            &hub,
+                            actor,
+                            &message.notification_id,
+                            report_key,
+                            now,
+                        );
+                        if let Err(error) = removed {
+                            // Both stay, so the admin can try again.
+                            tracing::error!(
+                                "cannot remove the notice and snippet of report {report_key}: {error}"
+                            );
+                            return true;
+                        }
+                    }
                     let result = hub.act(
                         &actor.device,
                         actor.person.as_ref(),
@@ -216,6 +263,36 @@ impl NotificationService {
             return true;
         }
         false
+    }
+
+    /// Save the removal of a wrong-match notice and of its report's snippet in
+    /// one transaction. The log entry stays. The removal is made on a copy of
+    /// the hub, so a failed save leaves the notice where it was. Called with
+    /// the hub locked. A removal the hub refuses saves nothing.
+    fn remove_with_snippet(
+        &self,
+        hub: &NotificationHub,
+        actor: &Actor,
+        notice: &NotificationId,
+        report_key: i64,
+        now: Timestamp,
+    ) -> Result<(), PortError> {
+        let mut after =
+            NotificationHub::restore(self.directory.clone(), Box::new(new_id), hub.export());
+        let removed = after.act(
+            &actor.device,
+            actor.person.as_ref(),
+            notice,
+            NotificationAction::Delete,
+            now,
+            self.calendar.as_ref(),
+        );
+        if removed.is_err() {
+            return Ok(());
+        }
+        self.store.save_with(&after.export(), |transaction| {
+            delete_snippet(transaction, WrongMatchReportId(report_key))
+        })
     }
 
     /// Say how to find the other open rings of a ring's occurrence. Set once.
@@ -478,6 +555,41 @@ impl NotificationService {
         drop(hub);
         self.send_envelopes(sends);
         id
+    }
+
+    /// Post the notice of a wrong voice match to every admin, one each, and to
+    /// no one else. The report's key is the only thing of the report it holds,
+    /// in its id: see `voice_match_report_id`.
+    pub fn post_voice_match_report(&self, report_key: i64) {
+        let now = self.clock.now();
+        let at = self.calendar.local_time(now);
+        let _order = self.send_order.lock().unwrap();
+        let mut hub = self.hub.lock().unwrap();
+        let mut out = Vec::new();
+        for person in self.directory.admins() {
+            let id = voice_match_report_id(report_key, &person);
+            let new = NewNotification {
+                owner: NotificationOwner::Person { person },
+                kind: NotificationKind::VoiceMatchReport,
+                source_name: "Voice".to_owned(),
+                title: "Wrong voice match reported".to_owned(),
+                body: String::new(),
+                needs_answer: false,
+                forwarded_from: None,
+                arrival_override: None,
+                timer_ring: None,
+                has_login_code: false,
+                approval_view: None,
+                list_ref: None,
+                feedback_report_key: None,
+                also_to_desktops: false,
+            };
+            out.extend(hub.post_with_id(id, new, now, at).1);
+        }
+        let sends = self.envelopes(out);
+        self.save(&hub);
+        drop(hub);
+        self.send_envelopes(sends);
     }
 
     /// Post a plain notification to a person, with the normal routing.

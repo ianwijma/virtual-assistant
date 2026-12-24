@@ -20,9 +20,8 @@ run-name: Release ${{ inputs.version_bump }} ${{ inputs.release_type }}${{ input
 #    starting the workflow is the approval.
 # 4. `licences` makes the third-party list (THIRD-PARTY.txt, licences.json).
 #    `server` builds the tag, 2 architectures, and packs THIRD-PARTY.txt next
-#    to the binary. `storybook` builds the Storybook. `glass-trial` builds
-#    the glass trial, while it exists. `android` builds the signed APK, with
-#    the licences.json of `licences` in its Licences screen.
+#    to the binary. `storybook` builds the Storybook. `android` builds the
+#    signed APK, with the licences.json of `licences` in its Licences screen.
 # 5. `publish` creates the GitHub release with the files.
 # 6. `pages` puts the Storybook on GitHub Pages, after `publish`.
 #
@@ -422,19 +421,6 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  # The glass trial, the first build task: a .deb and an AppImage. Temporary:
-  # removed with apps/glass-trial once the glass is chosen.
-  glass-trial:
-    name: Glass trial
-    needs: [plan, version]
-    uses: ./.github/workflows/glass-trial.yml
-    permissions:
-      contents: read
-    with:
-      # In a dry run the tag was never pushed: build this commit instead.
-      ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
-      tag: ${{ needs.plan.outputs.tag }}
-
   # The universal APK, signed with the fixed, public sideload test key.
   android:
     name: Android
@@ -496,7 +482,7 @@ jobs:
 
   publish:
     name: Publish ${{ needs.plan.outputs.prerelease == 'true' && 'pre-release' || 'release' }}
-    needs: [plan, server, storybook, glass-trial, android]
+    needs: [plan, server, storybook, android]
     # A dry run ends with the build: there is no tag to release.
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-24.04
@@ -515,11 +501,6 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: storybook
-          path: dist
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: glass-trial
           path: dist
 
       - uses: actions/download-artifact@v8
