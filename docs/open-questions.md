@@ -192,41 +192,11 @@ the owner.
 
 ### Reset and sign out on the clients
 
-14. When does the household tablet show the dangerous section?
-    Reading: while home cannot be reached, the tablet shows the section
-    to everyone, with Reset only, because Sign out needs home. While home
-    can be reached, it shows only after an admin's code.
-    [household tablet]
-15. How does Sign out on the household tablet differ from Reset?
-    Reading: Sign out on the tablet needs the admin's code as Reset does,
-    and removes and clears the tablet in the same way. The three kept
-    choices do not exist there, so the difference is that Sign out needs
-    home. [household tablet]
-16. What does Sign out do when the server answers with an error?
-    Suggested answer: it stops, shows the error and clears nothing, since
-    Sign out needs home. [settings]
-17. What does the Sign out row say on the household tablet, where nobody
-    is signed in?
-    Suggested answer: "Removes this tablet from the household."
-    [household tablet]
-18. How long do five wrong admin codes block the tablet?
-    Suggested answer: 10 minutes, the life of a code.
-    [household tablet]
-19. What does the page say when a device cannot be cleared?
-    Suggested answer: "This device could not be cleared", with "Some of
-    what it held is still here, so Heem did not start. Try again, or
-    close Heem and open it again." and a button "Try again". [settings]
-20. Which rules hold for Reset and Sign out on a desktop that is set up as
-    a household device? The design says that a reset on a household device
-    is for an admin; now anyone can reset such a desktop, and Sign out is
-    always refused by the server.
-    Suggested answer: the tablet's rules: the row "For an admin" and an
-    admin's code; without home, anyone can reset after typing the word.
-    [settings]
-21. What can a person do when Sign out cannot finish because the device's
-    store is damaged, so that "Try again" keeps failing?
-    Suggested answer: the page also gets a button "Reset this app", which
-    clears everything including the three choices. [settings]
+14. Does a refusal for a missing admin code count as a server error on the
+    household tablet?
+    Reading: on the household tablet, a refusal because there is no valid
+    admin code is not such an error. The tablet then clears nothing and
+    asks for the code again. [household tablet]
 
 ## 1. Now
 
