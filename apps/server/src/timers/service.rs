@@ -13,10 +13,11 @@ use heem_core::ports::event_log::{Appended, NewEvent};
 use heem_core::ports::permission::Actor;
 use heem_core::timers::{
     DeviceRingRecord, Forgotten, NewTimer, NoOwnCopies, RingPlan, RingRecord, Timer, TimerBook,
-    TimerCopyHolders, TimerError, TimerId, TimerKind, TimerState, Timers, plan_ring,
-    timer_from_set, timer_key, timer_set_payload,
+    TimerCopyHolders, TimerEdit, TimerError, TimerId, TimerKind, TimerState, Timers, plan_ring,
+    timer_changed_payload, timer_from_set, timer_key, timer_set_payload,
 };
 use heem_protocol::Envelope;
+use heem_protocol::calendar_date::CalendarDate;
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Timestamp, Version};
 use heem_protocol::notifications::TimerRingRef;
 use heem_protocol::notifications::{
@@ -850,6 +851,31 @@ impl TimerService {
         }
     }
 
+    /// The household's time zone changed: the alarms and reminders that wait keep
+    /// their day and time on the wall. Each that moves is logged as changed, so
+    /// every device follows.
+    pub fn follow_new_zone(&self) {
+        let mut live = self.book.lock().unwrap();
+        let mut book = live.clone();
+        let moved = book.follow_new_zone(self.clock.now(), self.calendar.as_ref());
+        if moved.is_empty() {
+            return;
+        }
+        let events: Events = moved
+            .iter()
+            .map(|timer| {
+                let changed = timer_changed_payload(timer, &TimerEdit::default());
+                (timer.log(), event(TIMER_CHANGED, &timer.id, None, &changed))
+            })
+            .collect();
+        // A failure is logged by `commit`, and the timers stay as they were.
+        let appended = self.commit(&mut live, book, &events);
+        drop(live);
+        if appended.is_ok_and(|appended| any_stored(&appended)) {
+            self.wake_followers();
+        }
+    }
+
     /// Tell the live connections that a timer event was stored, so they read it now.
     fn wake_followers(&self) {
         if let Some(connections) = &self.connections {
@@ -1409,6 +1435,10 @@ impl Timers for TimerService {
         drop(live);
         self.wake_followers();
         Ok(timer)
+    }
+
+    fn local_date(&self, at: Timestamp) -> CalendarDate {
+        self.calendar.local_date(at)
     }
 
     async fn list(&self, actor: &Actor) -> Result<Vec<Timer>, PortError> {

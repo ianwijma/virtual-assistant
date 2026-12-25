@@ -177,17 +177,29 @@ pub(super) fn chat_body(
     reasoning: &ReasoningStore,
 ) -> Result<ChatBody, PortError> {
     let markers = takes_cache_markers(&request.model);
-    let last_system = request
+    // The end of the fixed start: the system messages before all others. A later
+    // one, such as the note with the time, is different in every turn.
+    let fixed_start = request
         .messages
         .iter()
-        .rposition(|message| message.role == ChatRole::System);
-    let last = request.messages.len().checked_sub(1);
+        .take_while(|message| message.role == ChatRole::System)
+        .count()
+        .checked_sub(1);
+    // The end of what is said: the next turn starts with the same, without the
+    // notes that follow it.
+    let last_said = request
+        .messages
+        .iter()
+        .rposition(|message| message.role != ChatRole::System)
+        .filter(|index| {
+            matches!(
+                request.messages[*index].role,
+                ChatRole::User | ChatRole::Tool
+            )
+        });
     let mut messages = Vec::with_capacity(request.messages.len());
     for (index, message) in request.messages.iter().enumerate() {
-        let marked = markers
-            && (Some(index) == last_system
-                || (Some(index) == last
-                    && matches!(message.role, ChatRole::User | ChatRole::Tool)));
+        let marked = markers && (Some(index) == fixed_start || Some(index) == last_said);
         messages.push(wire_message(message, marked, reasoning)?);
     }
     let tools = request

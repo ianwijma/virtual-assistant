@@ -109,8 +109,9 @@ impl ViewTimer {
             }
             TimerState::Done => {
                 // A finished one-shot alarm switched on again waits for the next
-                // occurrence the server counted.
-                if changed.switched_on == Some(true)
+                // occurrence the server counted. A finished reminder has no
+                // switch: a new day or time sets it again.
+                if (changed.switched_on == Some(true) || self.set.kind == TimerKind::Reminder)
                     && let Some(due) = changed.next_due_at
                 {
                     self.run_until(due);

@@ -156,7 +156,7 @@ impl Tool for SetTool {
             }
         };
         let timer = self.timers.set(&ctx.actor, new).await?;
-        Ok(describe(&timer))
+        Ok(describe(self.timers.as_ref(), &timer))
     }
 }
 
@@ -182,6 +182,7 @@ impl Tool for ListTool {
 
     async fn call(&self, ctx: &ToolContext, _args: Value) -> Result<Value, PortError> {
         let timers = self.timers.list(&ctx.actor).await?;
+        let describe = |timer| describe(self.timers.as_ref(), timer);
         Ok(Value::Array(timers.iter().map(describe).collect()))
     }
 }
@@ -292,14 +293,20 @@ fn parse_days(args: &Value) -> Result<Vec<Weekday>, PortError> {
     Ok(days)
 }
 
-/// A timer as the tools show it.
-fn describe(timer: &Timer) -> Value {
+/// A timer as the tools show it. `date` is the day it rings next, which for one
+/// that repeats is not the day it starts on. One that does not ring again has
+/// the day it had.
+fn describe(timers: &dyn Timers, timer: &Timer) -> Value {
+    let date = match timer.next_due_at {
+        Some(at) if timer.kind != TimerKind::Timer => Some(timers.local_date(at)),
+        _ => timer.due_date,
+    };
     json!({
         "id": timer.id.0,
         "kind": timer.kind.as_str(),
         "label": timer.label,
         "due_at": timer.next_due_at.map(|at| at.0),
-        "date": timer.due_date.map(|date| format!("{:?} {date}", Weekday::of(date))),
+        "date": date.map(|date| format!("{:?} {date}", Weekday::of(date))),
         "time": timer.minute_of_day.map(|minute| format!("{:02}:{:02}", minute / 60, minute % 60)),
         "repeat_days": timer.repeat_days,
         "switched_on": timer.switched_on,
@@ -313,6 +320,7 @@ mod tests {
     use std::sync::Mutex;
 
     use futures::executor::block_on;
+    use heem_core::notifications::schedule::{FixedOffsetCalendar, LocalCalendar};
     use heem_core::ports::permission::Actor;
     use heem_protocol::ids::{AssistantId, Timestamp};
 
@@ -327,7 +335,9 @@ mod tests {
     impl Timers for Recording {
         async fn set(&self, _actor: &Actor, new: NewTimer) -> Result<Timer, PortError> {
             self.requests.lock().unwrap().push(new.clone());
+            let now = CAL.moment_at("2026-12-26".parse().unwrap(), 600);
             Ok(Timer {
+                next_due_at: Some(heem_core::timers::first_due(&new, now, &CAL).unwrap()),
                 id: TimerId("t-1".to_string()),
                 kind: new.kind,
                 label: new.label,
@@ -339,7 +349,6 @@ mod tests {
                 due_date: new.due_date,
                 repeat_days: new.repeat_days,
                 state: heem_core::timers::TimerState::Running,
-                next_due_at: Some(Timestamp(1000)),
                 remaining_ms: None,
                 finished_by_device_ring: false,
                 switched_on: true,
@@ -352,10 +361,16 @@ mod tests {
             Ok(Vec::new())
         }
 
+        fn local_date(&self, at: Timestamp) -> CalendarDate {
+            CAL.local_date(at)
+        }
+
         async fn cancel(&self, _actor: &Actor, _id: &TimerId) -> Result<(), PortError> {
             Ok(())
         }
     }
+
+    const CAL: FixedOffsetCalendar = FixedOffsetCalendar { offset_minutes: 60 };
 
     #[test]
     fn timers_tools_parse_the_arguments() {
@@ -374,11 +389,12 @@ mod tests {
 
         let result = block_on(find("timers.set_alarm").call(
             &ctx,
-            json!({ "time": "07:30", "repeat_days": ["mon", "fri"] }),
+            json!({ "time": "07:30", "repeat_days": ["mon", "fri"], "date": "2027-01-16" }),
         ))
         .unwrap();
         assert_eq!(result["kind"], "alarm");
-        assert_eq!(result["due_at"], 1000);
+        // It starts on a Saturday: the day told is that of the first ring.
+        assert_eq!(result["date"], "Monday 2027-01-18");
         assert_eq!(result["state"], "running");
         let requests = recording.requests.lock().unwrap();
         assert_eq!(requests[0].minute_of_day, Some(450));

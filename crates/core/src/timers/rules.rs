@@ -150,9 +150,11 @@ impl Timer {
         cal: &dyn LocalCalendar,
     ) -> Result<(), TimerError> {
         // A one-shot alarm that has gone off is Done, and it can still be switched off
-        // and on again: switching it on schedules its next occurrence.
+        // and on again: switching it on schedules its next occurrence. So does a
+        // new day or time, for a reminder too.
         let alarm_switch = self.kind == TimerKind::Alarm && edit.switched_on.is_some();
-        if self.state == TimerState::Done && !alarm_switch {
+        let set_again = self.is_set_again(edit);
+        if self.state == TimerState::Done && !alarm_switch && !set_again {
             return Err(invalid("a finished timer cannot be edited"));
         }
         match self.kind {
@@ -222,6 +224,8 @@ impl Timer {
         }
         if let Some(on) = edit.switched_on {
             timer.switched_on = on;
+        } else if set_again {
+            timer.switched_on = true;
         }
         if !timer.switched_on {
             // An alarm that is off has no next occurrence. Switching it off ends the
@@ -247,9 +251,9 @@ impl Timer {
             // that has no occurrence after the one that rings gets one only when
             // it repeats.
             let switched_on_again = edit.switched_on == Some(true);
-            if timer.state == TimerState::Done && switched_on_again {
-                // A finished one-shot alarm switched on again waits for its next
-                // occurrence, counted from now.
+            if timer.state == TimerState::Done && (switched_on_again || set_again) {
+                // A finished one-shot alarm switched on or set again waits for its
+                // next occurrence, counted from now.
                 timer.state = TimerState::Running;
                 timer.finished_by_device_ring = false;
                 timer.remaining_ms = None;
@@ -270,6 +274,23 @@ impl Timer {
         }
         *self = timer;
         Ok(())
+    }
+
+    /// Whether this edit gives an alarm or reminder that is over a new day, time
+    /// or weekdays, so that it rings again. An edit that repeats what it has, or
+    /// that switches it off, does not.
+    pub(super) fn is_set_again(&self, edit: &TimerEdit) -> bool {
+        let new = |changed: bool| changed && edit.switched_on != Some(false);
+        self.state == TimerState::Done
+            && self.kind != TimerKind::Timer
+            && new(
+                (edit.minute_of_day.is_some() && edit.minute_of_day != self.minute_of_day)
+                    || (edit.due_date.is_some() && edit.due_date != self.due_date)
+                    || edit
+                        .repeat_days
+                        .as_ref()
+                        .is_some_and(|days| *days != self.repeat_days),
+            )
     }
 
     /// Work out again when an alarm or reminder is due, after an edit or a

@@ -49,17 +49,20 @@ export function useDayChoice(
   minuteOfDay: number | undefined,
   /** The day it already has, when one is changed. */
   startDay: string | undefined,
+  /** The time it already has, in minutes since midnight. */
+  startMinute: number | undefined,
 ): DayChoice {
   const [picked, setPicked] = useState<string | undefined>();
   const [typedDate, setTypedDate] = useState("");
   const [touched, setTouched] = useState(false);
   // The form takes its start when it opens, not when the clock or the copy moves on.
-  const startRef = useRef({ startDay, now });
-  startRef.current = { startDay, now };
+  const startRef = useRef({ startDay, startMinute, now });
+  startRef.current = { startDay, startMinute, now };
   useEffect(() => {
     if (!open) return;
-    const { startDay: day, now: at } = startRef.current;
-    const ahead = day !== undefined && day >= isoDay(new Date(at));
+    const { startDay: day, startMinute: minute, now: at } = startRef.current;
+    // One that has rung has no day ahead: it starts as a new one does.
+    const ahead = day !== undefined && !hasPassed(day, minute ?? 0, at);
     const listed = ahead && weekFrom(at).includes(day);
     setPicked(!ahead ? undefined : listed ? day : anotherDate);
     setTypedDate(ahead && !listed ? day : "");

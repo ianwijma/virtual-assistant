@@ -80,7 +80,13 @@ export function NewReminderSheet({
   }, [open]);
 
   const minuteOfDay = parseClock(time);
-  const choice = useDayChoice(open, now, minuteOfDay, start?.dueDate);
+  const choice = useDayChoice(
+    open,
+    now,
+    minuteOfDay,
+    start?.dueDate,
+    start?.minuteOfDay,
+  );
   const repeats = repeat !== "never";
   const passed = !repeats && choice.passed;
   const ready =

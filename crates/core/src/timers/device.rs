@@ -923,9 +923,16 @@ impl DeviceTimers {
         change: ChangeId,
         cal: &dyn LocalCalendar,
     ) -> Result<LocalEdit, PortError> {
+        // An alarm that is over and gets a new day or time is switched on by it:
+        // the change says so, for the devices that follow.
+        let mut edit = edit.clone();
+        let before = self.held(timer_id)?.to_timer();
+        if before.kind == TimerKind::Alarm && before.is_set_again(&edit) {
+            edit.switched_on = Some(true);
+        }
         let (timer_after, timer) =
-            self.edited(timer_id, |timer| timer.edit(edit, None, None, now, cal))?;
-        let mut changed = timer_changed_payload(&timer, edit);
+            self.edited(timer_id, |timer| timer.edit(&edit, None, None, now, cal))?;
+        let mut changed = timer_changed_payload(&timer, &edit);
         changed.made_on = Some(self.made_on(now));
         Ok(LocalEdit {
             change: change_timer_change(change, timer.log(), timer_after.version, &changed),

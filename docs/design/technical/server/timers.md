@@ -26,9 +26,11 @@ Status: draft. Only the outline is decided.
   next time. For one that repeats, a day is the first day it may ring. A
   day and time that have passed are refused, and so is a day that does not
   exist, such as 29 February 2027. The household's calendar decides which
-  moment it is, not the server's own time zone.
+  moment it is, not the server's own time zone. When the household's time
+  zone changes, those that wait keep their day and time on the wall.
 - **An edit or the switch keeps the day while its time is ahead.** An old
-  alarm that is switched on again rings at its next time.
+  alarm that is switched on again rings at its next time. A new day or
+  time on an alarm or a reminder that has rung sets it again.
 - **When the clock changes, an alarm keeps its time on the wall,** and
   rings once on every day. A time that is skipped when summer time starts
   is an hour later: 02:30 becomes 03:30. A time that comes twice when it
@@ -39,7 +41,8 @@ Status: draft. Only the outline is decided.
 - **A finished timer, alarm or reminder is deleted after 7 days.** An
   alarm that rang once shows as off until then, and can be switched on
   again. One with a ring that nobody answered yet, such as a due reminder
-  that still waits, is not deleted. The server looks once an hour and logs
+  that still waits or an alarm a device rang and nobody stopped, is not
+  deleted. The server looks once an hour and logs
   `timer.cancelled`, so every device removes it too. The settled rings of
   one that repeats go after 7 days as well (decision 2258).
 - **A repeat that was missed for days rings once,** when the server or the

@@ -264,19 +264,6 @@ the owner.
     then, as if it had never been removed.
     (from the review of #822) [lists]
 
-### Alarms and reminders on a later day
-
-26. What does a day mean for an alarm or a reminder that repeats?
-    Reading: it is the first day it may ring. "Every Monday" from Friday
-    15 January first rings on Monday 18 January.
-    (from decision 2256) [timers]
-27. A daily alarm was missed for some days, because the server or the
-    device was off. How often does it ring when that is back? The design
-    says a missed alarm rings once.
-    Reading: once for all the missed days together, and then at its next
-    time.
-    (from decision 2258) [timers]
-
 ## 1. Now
 
 ## 2. Next

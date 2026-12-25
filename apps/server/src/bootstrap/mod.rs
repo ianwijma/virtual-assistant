@@ -349,12 +349,15 @@ const NOTIFICATION_TICK: Duration = Duration::from_secs(60);
 /// Read the notification settings into the running server. Done at start and
 /// every minute; public so a test can store a setting and load it at once.
 pub fn load_notification_settings(state: &AppState) {
-    notifications::load_notification_settings(
+    let zone_changed = notifications::load_notification_settings(
         &SqliteSettingStore::new(state.database.clone()),
         &state.notifications,
         &state.notification_calendar,
         &notifications::TableDirectory::new(state.database.clone()),
     );
+    if zone_changed {
+        state.timers.follow_new_zone();
+    }
 }
 
 /// Read the wake sensitivity into the running server. Done at start and every

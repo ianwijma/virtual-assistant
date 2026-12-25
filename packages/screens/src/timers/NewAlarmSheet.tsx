@@ -72,7 +72,13 @@ export function NewAlarmSheet({
   }, [open]);
 
   const minuteOfDay = parseClock(time);
-  const choice = useDayChoice(open, now, minuteOfDay, start.dueDate);
+  const choice = useDayChoice(
+    open,
+    now,
+    minuteOfDay,
+    start.dueDate,
+    start.minuteOfDay,
+  );
   const repeats = days.length > 0;
   const passed = !repeats && choice.passed;
   const ready =

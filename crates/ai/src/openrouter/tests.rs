@@ -377,6 +377,7 @@ async fn cache_markers_only_for_models_that_take_them() {
     let messages = vec![
         message(ChatRole::System, "Be short."),
         message(ChatRole::User, "Hi"),
+        message(ChatRole::System, "It is Friday, 07:05."),
     ];
     collect(
         &provider,
@@ -391,6 +392,8 @@ async fn cache_markers_only_for_models_that_take_them() {
     assert_eq!(marked["messages"][0]["content"][0]["text"], "Be short.");
     assert_eq!(marked["messages"][0]["content"][0]["cache_control"], marker);
     assert_eq!(marked["messages"][1]["content"][0]["cache_control"], marker);
+    // The note changes every turn: it has no mark and takes none away.
+    assert_eq!(marked["messages"][2]["content"], "It is Friday, 07:05.");
 
     let plain: Value = serde_json::from_str(&received[1].1).unwrap();
     assert_eq!(plain["messages"][0]["content"], "Be short.");
