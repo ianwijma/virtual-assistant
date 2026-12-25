@@ -230,6 +230,9 @@ is used.
   The assistant admin message carries it as a field of its own, and the
   admin handler writes it to that table. The time is allowed from 1 to 60
   seconds; the admin handler refuses a value outside that range.
+- **Where the strictness of voice recognition is kept:** in a table of its
+  own too, `assistant_recognition_strictness`. See
+  [speaker identification](speaker-identification.md#settings).
 
 ## Open questions
 

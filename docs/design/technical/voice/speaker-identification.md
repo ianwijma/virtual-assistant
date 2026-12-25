@@ -206,6 +206,16 @@ Members missed in noise:
   guests, and the report is logged. It has no link to a
   [summoning](summoning.md) decision for now. A report is found by its
   device, assistant and time.
+- **What a recognised person says runs as that person,** with their role as
+  it is at that moment, their memory and their approvals. A card shown in
+  such a turn is theirs, and is answered on that device for as long as
+  their chip shows.
+- **An accepted report takes effect at once.** The server sends the device
+  `speaker.guest`. An answer that still runs with that person's permissions
+  is stopped, with its tools. Until the conversation closes nobody is
+  recognised in it again: each later voice is a guest, or is refused where
+  guests are not allowed. A stale report changes nothing, and nothing is
+  sent back.
 - **A report starts a separate flow.** Every report sends a notice to
   the admins only, as an item in
   [Notifications](../server/notifications-and-routing.md). The notice
@@ -393,8 +403,28 @@ The defaults of the enrolment recorder are not; they are in
   -1 to 1. The value was chosen by the owner and not measured at the
   1-in-1,000 point of the research. It is replaced after a test in a
   real room.
+- **Where the strictness is kept.** The settings table holds only
+  household, person and device values, so the strictness has a table of its
+  own, `assistant_recognition_strictness`, as the listening time has: one
+  row per assistant, `assistant_id` (the key) and `strictness_percent`, the
+  similarity in hundredths. An assistant with no row uses the default. The
+  assistant messages of the admin panel carry it as `strictness_percent`.
+  It is read for each request, for the assistant that was woken.
 
 ## Open questions
 
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
+- What happens to what was already said and done under the wrong name when
+  a match is reported: the lines in that person's conversation, and an
+  approval that waits for them?
+  Suggested answer: they stay. The person can see them, and answers the
+  approval themselves.
+- Whose rights does text typed on a household device have while a
+  recognised person's chip shows?
+  Suggested answer: a guest's, as now, so typing never opens a person's
+  things. The typed line is then not in the memory of the spoken
+  conversation.
+- Who may change the strictness of an assistant, and within which range?
+  Suggested answer: only an admin, also for a person's own assistant, from
+  1 to 100, where 60 is the default.
