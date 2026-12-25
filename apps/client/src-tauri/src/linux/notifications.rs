@@ -175,6 +175,7 @@ impl NotificationService {
             title,
             body,
             needs_answer: false,
+            can_reply: false,
         };
         if state.signed_in {
             let _ = self.inner.forwarded.unbounded_send(message);
