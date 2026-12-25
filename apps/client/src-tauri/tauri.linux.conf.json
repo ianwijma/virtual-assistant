@@ -35,7 +35,8 @@
         "recommends": [
           "gstreamer1.0-plugins-base",
           "gstreamer1.0-plugins-good",
-          "gstreamer1.0-libav"
+          "gstreamer1.0-libav",
+          "libgtk-layer-shell0"
         ],
         "files": {
           "/usr/share/applications/app.heem.client.desktop": "../../../packaging/desktop/app.heem.client.desktop",
