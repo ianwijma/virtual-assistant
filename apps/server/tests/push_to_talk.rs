@@ -228,6 +228,10 @@ async fn a_held_key_talks_to_the_last_picked_assistant() {
         "{}",
         heard.text_from(Speaker::Assistant)
     );
+    // The words of the person and of the assistant both name it.
+    for line in &heard.texts {
+        assert_eq!(line.assistant.as_ref(), Some(&picked.id), "{line:?}");
+    }
     setup.server.shutdown().await;
 }
 

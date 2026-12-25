@@ -70,6 +70,13 @@ reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
+1. What does the screen show when a person speaks to another assistant
+   than the one on the screen, by its wake phrase or with the
+   push-to-talk key?
+   Reading: it changes to the assistant that is spoken to, so its answer
+   stands under its own name, and stays there until another one is picked
+   or spoken to. This does not change "the last one picked".
+   (from the review of #820) [visual design] [desktop]
 2. What does decision 727 mean by "until then GNOME shows the system's
    notifications"? On GNOME the app also needs to be the notification
    service.

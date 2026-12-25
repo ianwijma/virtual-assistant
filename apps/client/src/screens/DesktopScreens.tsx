@@ -51,6 +51,7 @@ import {
   CardHost,
   type CardHostParts,
   type ChatTextSize,
+  FoldedCall,
   type MediaPlayback,
   PlayingRow,
   type SideBarPerson,
@@ -59,6 +60,7 @@ import {
 } from "@heem/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { unreachableWords, useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "./AssistantFigure";
 import { EnrolmentCards } from "./EnrolmentCards";
@@ -126,6 +128,15 @@ export type DesktopScreensProps = {
   onOpenPlayer: (playerId: string) => void;
   /** Another page, such as Settings, stands in front of these screens. */
   covered?: boolean;
+  /**
+   * The place on that page for the folded call, so that a call never runs
+   * without its Mute and End. The page makes it while `onLiveChange` says
+   * that a call or conversation is on.
+   */
+  coveredCallPlace?: HTMLElement | null;
+  onLiveChange?: (live: boolean) => void;
+  /** The call was unfolded on that page: the page makes way. */
+  onUncover?: () => void;
 };
 
 /** The four of a household tablet with none saved: the assistant, Lists, Timeline and Chat. */
@@ -182,7 +193,10 @@ export function DesktopScreens({
   playback,
   onCard,
   onOpenPlayer,
-  covered,
+  covered = false,
+  coveredCallPlace,
+  onLiveChange,
+  onUncover,
 }: DesktopScreensProps) {
   // Made once for a bridge: a new one draws every card afresh.
   const drawnFromHome = useMemo<CardHostParts>(
@@ -391,10 +405,17 @@ export function DesktopScreens({
   useEffect(() => {
     if (!call.callOn) setCallAssistant(undefined);
   }, [call.callOn]);
+  useEffect(() => {
+    onLiveChange?.(live);
+    return () => onLiveChange?.(false);
+  }, [live, onLiveChange]);
+  // Words were spoken, and the conversation has not closed since: by the wake
+  // phrase or the key, also where it does not open the stage.
+  const [spokenOpen, setSpokenOpen] = useState(false);
   // To talk to another assistant a person ends the call first: the name has no
-  // menu while one is on.
+  // menu while a call or a spoken conversation is on.
   const assistantChoice = {
-    assistants: live ? [] : shown.assistants,
+    assistants: live || spokenOpen ? [] : shown.assistants,
     assistantId,
     onChooseAssistant: shown.pick,
   };
@@ -436,11 +457,21 @@ export function DesktopScreens({
       // ends, or the late end of an earlier call.
       bridge.on("voice.closed", (_, envelope) => {
         if (ofThisCall(envelope.re)) resetCall();
+        setSpokenOpen(false);
+      }),
+      bridge.on("voice.text", (message) => {
+        if (message.from === "heard") setSpokenOpen(true);
       }),
       // The connection dropped: the call is lost with it.
-      bridge.on("session.connect_failed", () => resetCall()),
+      bridge.on("session.connect_failed", () => {
+        resetCall();
+        setSpokenOpen(false);
+      }),
       // A new session (after a lost connection) starts with no call.
-      bridge.on("session.welcome", () => resetCall()),
+      bridge.on("session.welcome", () => {
+        resetCall();
+        setSpokenOpen(false);
+      }),
     ];
     return () => {
       for (const stop of stops) stop();
@@ -532,20 +563,23 @@ export function DesktopScreens({
     captionsOn,
     onToggleCaptions: () => setCaptionsOn((on) => !on),
   } as const;
-  // While another area is open the call goes on, folded.
+  // While another area or page is open the call goes on, folded.
   const foldedCall =
-    live && openKey !== "assistant"
+    live && (covered || openKey !== "assistant")
       ? {
           face: (
             <AssistantFigure
               bridge={bridge}
               assistantId={assistantId}
-              faceSize={widthClass === "narrow" ? 44 : 40}
+              faceSize={covered || widthClass === "narrow" ? 44 : 40}
             />
           ),
           name: assistantName,
           state: callState,
-          onUnfold: () => setOpenKey("assistant"),
+          onUnfold: () => {
+            setOpenKey("assistant");
+            if (covered) onUncover?.();
+          },
           onMute: toggleMute,
           onEnd: endConversation,
         }
@@ -556,6 +590,10 @@ export function DesktopScreens({
   // On a narrow screen Chat has the folded call at its top.
   const foldedInChat = widthClass === "narrow" && openKey === "chat";
   const person = householdDevice ? undefined : sidePerson;
+  const coveredCall =
+    covered && foldedCall && coveredCallPlace
+      ? createPortal(<FoldedCall {...foldedCall} />, coveredCallPlace)
+      : null;
 
   const onOpen = (key: string) => {
     if (key === "settings" && onOpenSettings) {
@@ -596,6 +634,7 @@ export function DesktopScreens({
             onSend={conversation.sendTyped}
           />
           {emailSheet}
+          {coveredCall}
         </CardHost>
       </QuietProvider>
     );
@@ -616,7 +655,7 @@ export function DesktopScreens({
       dotKeys={hasUnseen(notifications, personId) ? ["overview"] : []}
       person={person}
       pinsChangeable={!householdDevice}
-      foldedCall={foldedInChat ? undefined : foldedCall}
+      foldedCall={foldedInChat || covered ? undefined : foldedCall}
       playingRow={
         // An open call or conversation lies over it.
         musicPlayer && !(live && openKey === "assistant") ? (
@@ -727,7 +766,7 @@ export function DesktopScreens({
           onDraftChange={emailWords.setDraft}
           notice={chatNotice}
           onCall={session.signedIn ? startCall : undefined}
-          foldedCall={foldedInChat ? foldedCall : undefined}
+          foldedCall={foldedInChat && !covered ? foldedCall : undefined}
           textSize={chatTextSize}
         />
       ) : openKey === "lists" || listIdOfSlotKey(openKey) !== undefined ? (
@@ -758,6 +797,7 @@ export function DesktopScreens({
         {layout}
         {emailSheet}
         {review.sheet}
+        {coveredCall}
       </CardHost>
     </QuietProvider>
   );

@@ -9,7 +9,7 @@ import {
 
 test("another assistant starts with an empty conversation", () => {
   const lines = applyVoiceText([], message({ append: "Hello" }));
-  const kept = { assistantId: "juno", lines, cards: [] };
+  const kept = [{ assistantId: "juno", lines, cards: [] }];
   expect(conversationOf(kept, "juno").lines).toEqual(lines);
   expect(conversationOf(kept, "mira").lines).toEqual([]);
 });

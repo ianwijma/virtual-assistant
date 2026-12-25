@@ -85,6 +85,8 @@ export function TabletRoot({
   }, []);
   // The tablet's own settings, over the areas.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The place in the settings for the folded call.
+  const [callPlace, setCallPlace] = useState<HTMLElement | null>(null);
   // The small playing row was touched: back to the player's card in Chat.
   const [areaRequest, setAreaRequest] = useState<{ key: string; at: number }>();
   const openPlayer = (playerId: string) => {
@@ -247,6 +249,8 @@ export function TabletRoot({
         onCard={onCard}
         onOpenPlayer={openPlayer}
         covered={settingsOpen}
+        coveredCallPlace={callPlace}
+        onUncover={() => setSettingsOpen(false)}
         areaRequest={areaRequest}
         startArea={conversationOpen ? "assistant" : "overview"}
         speakerChip={
@@ -279,20 +283,25 @@ export function TabletRoot({
           <div
             // The settings are as high as the window by themselves: here they
             // take the room under the bar, inside the system bars and cutouts.
-            className="absolute inset-[0] z-20 bg-bg pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[var(--safe-bottom,0px)] pl-[var(--safe-left,0px)] text-text [&>*]:h-full!"
+            className="absolute inset-[0] z-20 flex flex-col bg-bg pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[var(--safe-bottom,0px)] pl-[var(--safe-left,0px)] text-text"
             onPointerDownCapture={armReturn}
             onChangeCapture={armReturn}
             onInputCapture={armReturn}
             onFocusCapture={armReturn}
             onKeyDownCapture={armReturn}
           >
-            <TabletSettings
-              bridge={bridge}
-              reset={reset}
-              accent={accent}
-              onAdminSheetOpenChange={onAdminSheetOpenChange}
-              onClose={() => setSettingsOpen(false)}
-            />
+            <div className="min-h-[0] flex-1 [&>*]:h-full!">
+              <TabletSettings
+                bridge={bridge}
+                reset={reset}
+                accent={accent}
+                onAdminSheetOpenChange={onAdminSheetOpenChange}
+                onClose={() => setSettingsOpen(false)}
+              />
+            </div>
+            {conversationOpen ? (
+              <div ref={setCallPlace} className="flex-none p-3" />
+            ) : null}
           </div>
         ) : null}
         {computer ? null : (

@@ -313,7 +313,7 @@ impl Conversations {
             .locks
             .lock()
             .unwrap()
-            .entry((assistant, person.clone()))
+            .entry((assistant.clone(), person.clone()))
             .or_default()
             .clone();
         let Ok(_one_at_a_time) = lock.try_lock() else {
@@ -323,7 +323,9 @@ impl Conversations {
             return;
         };
         if let Some(line) = self.save_reminder(conversation_id, &device, sentence) {
-            output::Output::new(sink).reminder_line(line, sentence);
+            output::Output::new(sink)
+                .with_assistant(&assistant)
+                .reminder_line(line, sentence);
         }
     }
 

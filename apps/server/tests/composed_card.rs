@@ -287,6 +287,8 @@ async fn turn(setup: &mut Setup, held_replies: usize) -> Seen {
         if let Some(Ok(card)) = envelope.decode::<ComposedCard>() {
             seen.cards.push(card);
         } else if let Some(Ok(line)) = envelope.decode::<VoiceText>() {
+            // Every line names its assistant, also after a card is answered.
+            assert_eq!(line.assistant.as_ref(), Some(&setup.assistant.id));
             seen.lines.push((line.from, line.append));
         } else if envelope.decode::<Closed>().is_some() {
             seen.closed = true;

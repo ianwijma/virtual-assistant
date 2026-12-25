@@ -236,6 +236,10 @@ export function App(props: { walk?: boolean }) {
     });
   };
 
+  // A call goes on in Settings too: its folded row has a place there.
+  const [callLive, setCallLive] = useState(false);
+  const [callPlace, setCallPlace] = useState<HTMLElement | null>(null);
+
   // The phone: open the screen the person chose, once, when it is read. A
   // `?area=` at start wins.
   const {
@@ -425,6 +429,9 @@ export function App(props: { walk?: boolean }) {
               onCard={onCard}
               onOpenPlayer={openPlayer}
               covered={screen !== "main"}
+              coveredCallPlace={callPlace}
+              onLiveChange={setCallLive}
+              onUncover={() => leaveSettingsThen(() => setScreen("main"))}
               onOpenYourVoice={() => {
                 setYourVoiceRequest((count) => count + 1);
                 openSettings();
@@ -465,12 +472,17 @@ export function App(props: { walk?: boolean }) {
             active={screen === "settings" && !cardListOpen}
             onLeave={goBack}
             playingRow={
-              musicPlayer ? (
-                <PlayingRow
-                  playback={playback}
-                  player={musicPlayer}
-                  onOpen={openPlayer}
-                />
+              musicPlayer || callLive ? (
+                <div className="flex flex-col gap-2">
+                  {musicPlayer ? (
+                    <PlayingRow
+                      playback={playback}
+                      player={musicPlayer}
+                      onOpen={openPlayer}
+                    />
+                  ) : null}
+                  {callLive ? <div ref={setCallPlace} /> : null}
+                </div>
               ) : undefined
             }
             hideListening={phone}

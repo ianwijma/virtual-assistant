@@ -141,7 +141,7 @@ export type SettingsViewProps = {
   showVibration?: boolean;
   /** Leave out settings for a desktop only (the phone has no launcher). */
   hideDesktopOnly?: boolean;
-  /** The small row of what plays, under the page and in a place of its own. */
+  /** The small rows of what plays and of a call, under the page and in a place of their own. */
   playingRow?: ReactNode;
   /**
    * The group "Feedback", to report a bug or suggest a feature. Without it

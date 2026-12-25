@@ -155,9 +155,9 @@ with four fields:
   piece of text to add, and a mark when the line is complete. The
   numbers count on within one conversation: the first typed line is 1,
   the assistant's answer 2, the next turn 3 and 4. A new conversation
-  starts at 1 again. The lines of a typed turn name the assistant it was
-  typed to (`typed_to`), so a device that shows another one by then
-  leaves them out.
+  starts at 1 again. Every line names its assistant (`assistant`): the
+  one that speaks, or that was spoken or typed to. A device that shows
+  another one leaves the line out.
 - **A typed turn that fails** shows as one fixed short sentence from the
   assistant as its line, "Sorry, something went wrong.", and the device
   goes back to idle. This holds when the assistant is unknown or not on

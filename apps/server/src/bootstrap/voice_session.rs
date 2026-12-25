@@ -22,7 +22,7 @@ use heem_protocol::character::TagEvent;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use heem_protocol::signin::DeviceKind;
 use heem_protocol::speaker::{SpeakerGuest, SpeakerRecognised};
-use heem_protocol::voice::{Closed, DeviceState, VoiceState};
+use heem_protocol::voice::{Closed, DeviceState, Speaker as LineSpeaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
 use heem_voice::stream::{
     AnnouncementEnd, AnswerOutcome, AnswerStart, InterruptionSettings, SpeechGate, SummonCheck,
@@ -831,6 +831,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             .assistant(device)
             .cloned()
             .unwrap_or_else(|| self.assistant.clone());
+        self.state_sink.begin_answer_of(&assistant);
         // Each assistant answers as itself: its voice and its figure's tags (decision 1436).
         let record = match self.assistants.get(&assistant) {
             Ok(record) => record,
@@ -1016,6 +1017,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             .assigned_to(device)
             .is_ok_and(|assigned| assigned.iter().any(|one| one.assistant == speaker.id));
         let voice = voice_for(&self.settings, &speaker);
+        self.state_sink.begin_answer_of(&speaker.id);
         let follow_up_assistant = if on_device {
             speaker.id
         } else {
@@ -1903,6 +1905,11 @@ pub struct DeviceStateSink {
     summoner: Arc<Mutex<Summoner>>,
     /// What the device was last told: the state and whether it winds down.
     last_sent: Mutex<(DeviceState, bool, bool)>,
+    /// The assistant that speaks the answer or announcement started last.
+    answering: Mutex<Option<AssistantId>>,
+    /// The line of the assistant's words sent last, and whose words they are: what is still
+    /// to come of a cut answer keeps its name when the next answer has started.
+    named_line: Mutex<Option<(u32, Option<AssistantId>)>>,
     /// The answer carried the `listen` tag.
     listen_heard: AtomicBool,
     /// The answer in the loop is the fixed refusal. The loop does not finish an answer
@@ -1927,10 +1934,34 @@ impl DeviceStateSink {
             inner,
             summoner,
             last_sent: Mutex::new((DeviceState::Idle, false, false)),
+            answering: Mutex::new(None),
+            named_line: Mutex::new(None),
             listen_heard: AtomicBool::new(false),
             refusal_answering: AtomicBool::new(false),
             closed: Mutex::new(false),
             upper: OnceLock::new(),
+        }
+    }
+
+    /// The words that follow are this assistant's.
+    fn begin_answer_of(&self, assistant: &AssistantId) {
+        *self.answering.lock().unwrap() = Some(assistant.clone());
+    }
+
+    /// The assistant a spoken line belongs to: the one that was spoken to, or that speaks.
+    fn assistant_of_line(&self, text: &VoiceText) -> Option<AssistantId> {
+        if text.from != LineSpeaker::Assistant {
+            let summoner = self.summoner.lock().unwrap();
+            return summoner.assistant(&self.device).cloned();
+        }
+        let mut named = self.named_line.lock().unwrap();
+        match &*named {
+            Some((line, assistant)) if *line == text.line => assistant.clone(),
+            _ => {
+                let assistant = self.answering.lock().unwrap().clone();
+                *named = Some((text.line, assistant.clone()));
+                assistant
+            }
         }
     }
 
@@ -2060,6 +2091,13 @@ impl VoiceSink for DeviceStateSink {
                 && event.tag == "listen"
             {
                 self.listen_heard.store(true, Ordering::SeqCst);
+            }
+        } else if envelope.kind == VoiceText::TYPE
+            && let Some(Ok(mut text)) = envelope.decode::<VoiceText>()
+        {
+            text.assistant = self.assistant_of_line(&text);
+            if let Ok(body) = serde_json::to_value(&text) {
+                envelope.body = body;
             }
         } else if envelope.kind == VoiceState::TYPE
             && let Some(Ok(mut message)) = envelope.decode::<VoiceState>()

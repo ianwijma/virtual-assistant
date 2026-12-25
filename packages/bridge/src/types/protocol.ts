@@ -756,10 +756,10 @@ append: string,
  */
 done: boolean, 
 /**
- * The assistant of a typed turn, so a device that shows another one by then leaves the
- * line out. Absent on every other line: it belongs to what the device shows.
+ * The assistant whose words these are, or that the person spoke or typed to. A device
+ * that shows another one leaves the line out. Absent only when the server knows none.
  */
-typed_to?: AssistantId, };
+assistant?: AssistantId, };
 
 export type DeviceState = "idle" | "listening" | "thinking" | "speaking" | "follow_up" | "refusing" | "ringing";
 

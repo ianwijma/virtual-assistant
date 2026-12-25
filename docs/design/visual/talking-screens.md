@@ -58,6 +58,8 @@ drawn on their pages (2 December 2026).
 - **On a narrow screen the folded call stands above the tab bar** in every
   other area, so a person always sees that the call is on. Chat keeps it
   at its top.
+- **Settings shows the folded call too,** as a row under the page, at
+  every width. A call never runs without its Mute and End in sight.
 - **The folded call shows the live face of the figure,** the head alone,
   in a circle.
 - **A call that ends or is lost while another area is open** takes the
@@ -119,14 +121,25 @@ drawn on their pages (2 December 2026).
 - **Picking another assistant from the menu on the name shows that
   assistant's own conversation.** The screen starts empty after a switch.
 - **A person picks another assistant after the call, not during it.**
-  While a call or a spoken conversation is on, the name has no menu. The
-  call keeps its assistant until it ends, also when that one is taken off
-  the device meanwhile.
+  While a call or a spoken conversation is on, the name has no menu. A
+  spoken conversation is on from the first words that are heard until it
+  closes, also on a desktop, where it does not open the stage. The call
+  keeps its assistant until it ends, also when that one is taken off the
+  device meanwhile.
 - **A switch while an answer comes in is made at once.** The earlier
   assistant finishes out of sight: the rest of its answer, and its cards,
-  do not show in the conversation of the new one.
+  do not show in the conversation of the new one. A person who goes back
+  before saying anything to the new one finds the whole answer.
+- **(reading)** Speaking to another assistant, by its wake phrase or with
+  the push-to-talk key, shows that assistant, so its answer stands under
+  its own name. This is not a pick: it does not change "the last one
+  picked".
 
 ## Open questions
 
+- What does the screen show when a person speaks to another assistant than
+  the one on the screen?
+  Reading: it changes to the assistant that is spoken to, and stays there
+  until another one is picked or spoken to.
 - Where does an archived conversation show, and how long after it is
   archived is it deleted?

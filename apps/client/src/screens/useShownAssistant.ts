@@ -88,6 +88,15 @@ function storeOf(bridge: Bridge): Store {
   stores.set(bridge, store);
   // The launcher's page follows what the main window shows.
   onShownAssistantChanged(want);
+  // A person spoke to another assistant, by its wake phrase or the key: that
+  // one is shown, so its answer stands under its own name. It is not a pick,
+  // so it is not saved.
+  bridge.on("voice.text", (message) => {
+    if (message.from !== "heard" || message.assistant === undefined) return;
+    if (message.assistant === store.wantedId) return;
+    want(message.assistant);
+    announceShownAssistant(message.assistant);
+  });
   return store;
 }
 

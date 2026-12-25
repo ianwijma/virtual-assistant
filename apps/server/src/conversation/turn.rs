@@ -129,8 +129,7 @@ impl Conversations {
         words: &PersonsWords,
         sink: Arc<dyn ReplySink>,
     ) {
-        let mut out = Output::new(sink);
-        out.typed_to(assistant_id);
+        let mut out = Output::new(sink).with_assistant(assistant_id);
         let tag_section = self.offer_tags(from, assistant_id, &mut out);
         // Set once the typed entry is saved, so a failed turn can be saved whole.
         let mut conversation = None;
@@ -176,7 +175,7 @@ impl Conversations {
         saved: SavedAnswer,
         sink: Arc<dyn ReplySink>,
     ) {
-        let mut out = Output::new(sink);
+        let mut out = Output::new(sink).with_assistant(&saved.assistant);
         let tag_section = self.offer_tags(from, &saved.assistant, &mut out);
         // The device numbers lines per conversation: going back to another one
         // than the latest, its lines must not join those it shows.
@@ -242,6 +241,9 @@ impl Conversations {
         sink: Arc<dyn ReplySink>,
     ) {
         let mut out = Output::new(sink);
+        if let Ok(Some((assistant, _))) = self.store.speaker(conversation) {
+            out = out.with_assistant(&assistant);
+        }
         let mut saved_in = None;
         let outcome = AssertUnwindSafe(self.converse_after_approval(
             from,

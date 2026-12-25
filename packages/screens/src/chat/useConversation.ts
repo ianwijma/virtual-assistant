@@ -40,11 +40,9 @@ export function useConversation(
 ) {
   const onCardRef = useRef(onCard);
   onCardRef.current = onCard;
-  const [kept, setKept] = useState<AssistantConversation>({
-    assistantId,
-    lines: [],
-    cards: [],
-  });
+  // The conversation shown, and those of other assistants that are not let go
+  // yet: see `changeConversation`.
+  const [kept, setKept] = useState<AssistantConversation[]>([]);
   // Another assistant shows its own conversation, which starts empty.
   const { lines, cards } = useMemo(
     () => conversationOf(kept, assistantId),
@@ -63,7 +61,9 @@ export function useConversation(
     (change: (current: ConversationCard[]) => ConversationCard[]) =>
       // The conversation that is kept may not be the open one: a result or a
       // timer finds its card by id, and never changes whose conversation it is.
-      setKept((current) => ({ ...current, cards: change(current.cards) })),
+      setKept((current) =>
+        current.map((one) => ({ ...one, cards: change(one.cards) })),
+      ),
     [],
   );
   const { answer, answerAgain } = useCardAnswers(
@@ -72,54 +72,62 @@ export function useConversation(
     connected,
   );
 
-  // The assistant that was still at work when the person picked another one:
-  // the cards of that answer are left out, as its lines are.
-  const leftAtWork = useRef<string>(undefined);
-  const atWork = useRef(false);
-  const shownAssistant = useRef(assistantId);
-  useEffect(() => {
-    if (shownAssistant.current === assistantId) return;
-    leftAtWork.current =
-      atWork.current && shownAssistant.current !== ""
-        ? shownAssistant.current
-        : undefined;
-    shownAssistant.current = assistantId;
-  }, [assistantId]);
+  // The assistants that were spoken or typed to and have not finished their
+  // answer.
+  const atWork = useRef(new Set<string>());
 
   useEffect(() => {
+    // Change the conversation of one assistant. Words in the one shown let go
+    // of the others, but not of one whose answer still comes in: coming back
+    // to it shows the whole answer.
+    const changeConversation = (
+      whose: string,
+      change: (own: AssistantConversation) => AssistantConversation,
+    ) => {
+      const stay = new Set(atWork.current);
+      setKept((current) => [
+        ...current.filter(
+          (one) =>
+            one.assistantId !== whose &&
+            (whose !== assistantId || stay.has(one.assistantId)),
+        ),
+        change(conversationOf(current, whose)),
+      ]);
+    };
     const stops = [
       bridge.on("voice.text", (message) => {
-        // Typed to an assistant that is no longer the one shown.
-        if (message.typed_to !== undefined && message.typed_to !== assistantId)
-          return;
         const number = conversation.current;
-        setKept((current) => {
-          const own = conversationOf(current, assistantId);
-          return { ...own, lines: applyVoiceText(own.lines, message, number) };
-        });
+        // Each line goes to its own assistant, shown or not.
+        const whose = message.assistant ?? assistantId;
+        if (message.from !== "assistant") atWork.current.add(whose);
+        else if (message.done) atWork.current.delete(whose);
+        changeConversation(whose, (own) => ({
+          ...own,
+          lines: applyVoiceText(own.lines, message, number),
+        }));
       }),
-      // A wake phrase can call another assistant: its words show here, and so
-      // do its cards.
+      // A card of an assistant that is not shown and not at work shows here:
+      // nobody left it.
       bridge.on("a2ui.card", (composed) => {
-        if (composed.assistant === leftAtWork.current) return;
-        setKept((current) => {
-          const own = conversationOf(current, assistantId);
-          return {
-            ...own,
-            cards: addCard(own.cards, composed, own.lines.length),
-          };
-        });
+        const whose = atWork.current.has(composed.assistant)
+          ? composed.assistant
+          : assistantId;
+        changeConversation(whose, (own) => ({
+          ...own,
+          cards: addCard(own.cards, composed, own.lines.length),
+        }));
         onCardRef.current?.(composed);
       }),
       bridge.on("voice.state", (message) => {
         setDeviceState(message.state);
         setMuted(message.muted ?? false);
-        atWork.current = message.state !== "idle";
-        if (message.state === "idle") leftAtWork.current = undefined;
+        // An answer that was cut off is never marked complete. With several at
+        // work an idle does not say whose turn ended.
+        if (message.state === "idle" && atWork.current.size === 1)
+          atWork.current.clear();
       }),
       bridge.on("voice.closed", () => {
-        atWork.current = false;
-        leftAtWork.current = undefined;
+        atWork.current.clear();
         conversation.current += 1;
         setDeviceState("idle");
         setMuted(false);
@@ -150,7 +158,7 @@ export function useConversation(
 
   const sendTyped = useCallback(
     (text: string) => {
-      atWork.current = true;
+      atWork.current.add(assistantId);
       bridge.send("voice.typed", { assistant: assistantId, text });
     },
     [bridge, assistantId],
