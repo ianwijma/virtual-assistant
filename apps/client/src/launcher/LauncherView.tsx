@@ -1,4 +1,4 @@
-import { Sparkle, Timer } from "@heem/assets/icons";
+import { CloudSlash, Sparkle, Timer } from "@heem/assets/icons";
 import type { Bridge, HouseholdTimer, Notification } from "@heem/bridge";
 import {
   defaultBarKeys,
@@ -13,6 +13,7 @@ import {
   AllAreasSheet,
   ApprovalButtons,
   ApprovalView,
+  Banner,
   Field,
   Icon,
   LauncherFoot,
@@ -101,6 +102,25 @@ type RowAction = {
 
 type Entry = { row: LauncherResultRow; actions: RowAction[] };
 type EntryGroup = { label?: string; entries: Entry[] };
+
+/**
+ * Words can be sent back: it needs an answer, or the application it came from
+ * takes a reply. An approval is answered with Approve or Deny, never with words.
+ */
+function takesReply(notification: Notification): boolean {
+  if (notification.answer_text !== undefined) return false;
+  if (notification.kind === "approval") return false;
+  return (
+    notification.needs_answer ||
+    (notification.section !== "settled" &&
+      notification.forwarded_from?.can_reply === true)
+  );
+}
+
+/** The text of a reply that did not reach the application, when there is one. */
+function undeliveredReply(notification: Notification): string | undefined {
+  return notification.forwarded_from?.undelivered_reply;
+}
 
 const enterHint = "↵";
 
@@ -213,8 +233,11 @@ export function LauncherView({
   const notifications = useDeliveredNotifications(bridge);
   // The reply sent and not yet settled: its message id, and its notification.
   const sentReply = useRef<
-    { id: number; notificationId: string; timeout: number } | undefined
+    | { id: number; notificationId: string; text: string; timeout: number }
+    | undefined
   >(undefined);
+  // The keyboard is in the reply field.
+  const [replyFocused, setReplyFocused] = useState(false);
   const { timers, now } = useRunningTimers(bridge, active);
   // Approve and Deny of the notification that is open.
   const approval = useApprovalAnswer(bridge, readingId ?? "", signedIn);
@@ -234,6 +257,9 @@ export function LauncherView({
     // Not connected: the reply would be lost, so the draft and the read view stay.
     // One reply at a time: the next waits for the answer to this one.
     if (text === "" || !signedIn || sentReply.current) return;
+    // Somebody replied before, or a reply did not arrive: no other is taken.
+    if (notification.answer_text !== undefined) return;
+    if (undeliveredReply(notification) !== undefined) return;
     const id = sendActed(bridge, notification.notification_id, {
       type: "reply",
       text,
@@ -244,6 +270,7 @@ export function LauncherView({
     sentReply.current = {
       id,
       notificationId: notification.notification_id,
+      text,
       timeout: window.setTimeout(() => {
         sentReply.current = undefined;
       }, replyWaitMs),
@@ -257,12 +284,21 @@ export function LauncherView({
     const answered = notifications.find(
       (entry) => entry.notification_id === sent.notificationId,
     );
-    if (answered && answered.answer_text === undefined) return;
+    const failed = answered && undeliveredReply(answered);
+    const outcome = answered?.answer_text ?? failed;
+    if (answered && outcome === undefined) return;
     window.clearTimeout(sent.timeout);
     sentReply.current = undefined;
     // Another question may be open by now: its draft and view are not touched.
     if (readingId !== sent.notificationId) return;
+    // The notification is gone, or another device replied first: the draft stays.
+    if (outcome !== sent.text) return;
     setReplyText("");
+    // The read view stays, and says that the reply did not arrive.
+    if (failed !== undefined) {
+      setReplyFocused(false);
+      return;
+    }
     showView("notifications");
     focusLine();
   }, [notifications]);
@@ -446,6 +482,7 @@ export function LauncherView({
 
   const showView = (next: View) => {
     setView(next);
+    setReplyFocused(false);
     setQuery("");
     setHighlightedId(undefined);
     setPanelOpen(false);
@@ -497,17 +534,12 @@ export function LauncherView({
       setPanelOpen(false);
       setReplyText("");
     };
-    // An approval is answered with Approve or Deny, never with words.
-    const canReply =
-      notification.needs_answer &&
-      notification.answer_text === undefined &&
-      notification.kind !== "approval";
     return [
       ...(reading
         ? []
         : [{ id: "open", label: "Open", keyHint: enterHint, run: open }]),
-      // The read view of a question puts the keyboard in its reply field.
-      ...(canReply
+      // The read view puts the keyboard in the reply field.
+      ...(takesReply(notification)
         ? [
             {
               id: "reply",
@@ -583,7 +615,10 @@ export function LauncherView({
           id: notification.notification_id,
           icon: kindIcons[notification.kind],
           title: notification.title,
-          description: notification.source_name,
+          description:
+            undeliveredReply(notification) === undefined
+              ? notification.source_name
+              : `${notification.source_name}: your reply did not arrive`,
         },
         actions: notificationActions(notification, false),
       });
@@ -704,11 +739,18 @@ export function LauncherView({
         (notification) => notification.notification_id === readingId,
       )
     : undefined;
+  // What the person types never goes away under them: the field stays when the
+  // notification is settled, answered, closed or removed elsewhere meanwhile.
   const replying =
     view === "notification" &&
-    reading?.needs_answer === true &&
-    reading.answer_text === undefined;
-  // The question opened: the keyboard goes to its reply field.
+    ((reading !== undefined && takesReply(reading)) ||
+      replyFocused ||
+      replyText.trim() !== "");
+  const answeredByOther =
+    reading?.answer_text !== undefined &&
+    replyText.trim() !== "" &&
+    replyText.trim() !== reading.answer_text;
+  // It opened: the keyboard goes to its reply field.
   useEffect(() => {
     if (replying) focusReply();
   }, [replying, readingId]);
@@ -850,9 +892,33 @@ export function LauncherView({
               {reading.body}
             </p>
             {reading.answer_text !== undefined ? (
-              <p className="type-body mt-3 whitespace-pre-wrap text-text-2">
-                Your answer: {reading.answer_text}
-              </p>
+              <>
+                <p className="type-body mt-3 whitespace-pre-wrap text-text-2">
+                  Your answer: {reading.answer_text}
+                </p>
+                {reading.waiting_for_source ? (
+                  <p className="type-caption mt-1 flex items-center gap-1 text-text-2">
+                    <Icon icon={CloudSlash} small />
+                    Not sent yet. It goes out when the computer it came from is
+                    back.
+                  </p>
+                ) : null}
+                {answeredByOther ? (
+                  <p className="type-caption mt-1 text-text-2">
+                    This was answered first. Your text below was not sent.
+                  </p>
+                ) : null}
+              </>
+            ) : undeliveredReply(reading) !== undefined ? (
+              <>
+                <Banner kind="error" className="mt-3 rounded-md">
+                  Your reply did not reach {reading.source_name}. The message is
+                  no longer open there.
+                </Banner>
+                <p className="type-body mt-3 whitespace-pre-wrap text-text-2">
+                  Your reply: {undeliveredReply(reading)}
+                </p>
+              </>
             ) : reading.kind === "approval" ? (
               // Its call is read back above: only Approve or Deny answers it.
               <div className="mt-3">
@@ -864,32 +930,36 @@ export function LauncherView({
                   onDeny={() => approval.answer("refuse")}
                 />
               </div>
-            ) : reading.needs_answer ? (
-              <div data-reply className="mt-3">
-                <Field
-                  multiline
-                  aria-label="Your reply"
-                  placeholder="Reply, then Enter to send"
-                  value={replyText}
-                  onValueChange={setReplyText}
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape") {
-                      event.preventDefault();
-                      showView("notifications");
-                      focusLine();
-                      return;
-                    }
-                    if (event.key !== "Enter" || event.shiftKey) return;
-                    event.preventDefault();
-                    sendReply(reading);
-                  }}
-                />
-              </div>
             ) : null}
           </>
         ) : (
           <p className="type-body text-text-2">This notification is gone.</p>
         )}
+        {/* One place for every state, so a change never takes the keyboard. */}
+        {replying ? (
+          <div data-reply className="mt-3">
+            <Field
+              multiline
+              aria-label="Your reply"
+              placeholder="Reply, then Enter to send"
+              value={replyText}
+              onValueChange={setReplyText}
+              onFocus={() => setReplyFocused(true)}
+              onBlur={() => setReplyFocused(false)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  showView("notifications");
+                  focusLine();
+                  return;
+                }
+                if (event.key !== "Enter" || event.shiftKey) return;
+                event.preventDefault();
+                if (reading) sendReply(reading);
+              }}
+            />
+          </div>
+        ) : null}
       </div>
     );
   } else if (view === "clipboard") {

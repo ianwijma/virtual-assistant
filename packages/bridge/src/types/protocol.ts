@@ -984,7 +984,12 @@ source_key: string,
 /**
  * The application takes a reply to it. A reply is offered, never required.
  */
-can_reply?: boolean, };
+can_reply?: boolean, 
+/**
+ * A reply that did not reach the application. The notification is open again,
+ * and takes no other reply.
+ */
+undelivered_reply?: string, };
 
 export type ApprovalValueKind = "text" | "placeholder";
 
@@ -1239,6 +1244,32 @@ source_key: string,
  * What to do.
  */
 request: SourceRequest, };
+
+export type NotificationSourceStarted = { 
+/**
+ * What every `source_key` of this run begins with.
+ */
+key_prefix: string, };
+
+export type NotificationSourceClosed = { 
+/**
+ * The device's own key for it.
+ */
+source_key: string, 
+/**
+ * The application put another one in its place, which is forwarded on its own.
+ */
+was_replaced: boolean, };
+
+export type NotificationReplyNotDelivered = { 
+/**
+ * The notification.
+ */
+notification_id: NotificationId, 
+/**
+ * The device's own key for it.
+ */
+source_key: string, };
 
 export type WindowActionKind = "bring_forward" | "minimize" | "maximize" | "close";
 
@@ -5755,6 +5786,9 @@ export type Messages = {
   "notifications.acted": NotificationActed,
   "notifications.answer_not_sent": NotificationAnswerNotSent,
   "notifications.source_action": SourceActionRequested,
+  "notifications.source_started": NotificationSourceStarted,
+  "notifications.source_closed": NotificationSourceClosed,
+  "notifications.reply_not_delivered": NotificationReplyNotDelivered,
   "device_control.command": DeviceCommand,
   "device_control.outcome": DeviceCommandOutcome,
   "layouts.held": LayoutsHeld,

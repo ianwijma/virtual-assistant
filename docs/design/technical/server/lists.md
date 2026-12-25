@@ -85,7 +85,9 @@ Status: draft. Only the outline is decided.
   two items fit, it asks which one.
 - **A removal by the assistant is undone with "put it back",** in the
   same conversation. It removes at once and says what it removed. The
-  item comes back at the end of the list, with its tick.
+  item comes back at the end of the list, with its tick. It shows the
+  person who asked to put it back as the one who added it, not the person
+  who added it first (decision 2265).
 - **The assistant does not rename a list to a name that another list the
   person can see already has.** It says so and asks for another name.
 - **An admin's read of the household's lists** is the message
@@ -109,10 +111,6 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
-- An item the assistant removed is put back. Who shows as the one who
-  added it? Today it is the person who asked to put it back.
-  Suggested answer: the person who added it first, with the time of
-  then, as if it had never been removed.
 - The Lists admin page is not designed. A page built on a reading stays
   in pull request #168 as a read-only placeholder (decision 1459):
   household lists only (private lists are not shown), nothing is
