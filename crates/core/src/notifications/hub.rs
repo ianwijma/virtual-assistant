@@ -625,6 +625,11 @@ impl NotificationHub {
         })
     }
 
+    /// Whether a device is connected.
+    pub fn is_connected(&self, device: &DeviceId) -> bool {
+        self.connected.contains(device)
+    }
+
     /// A notification that was to be spoken on a device was not: it alerts there with a
     /// sound, as a new delivery. One that is settled or gone does not.
     pub fn alert_with_sound(

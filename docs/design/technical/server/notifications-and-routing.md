@@ -53,15 +53,19 @@ approvals and questions from an assistant. How it looks is in
 - **Settled things are kept for a month by default.** The household can
   change the time. A settled thing older than that leaves Notifications
   and stays in the history, under the history's own limit. Nothing is
-  erased by this setting. A client shows them per day.
+  erased by this setting. A client shows them per day. The month counts
+  from when it was settled.
 - **A running timer is under being worked on.** A ringing timer or alarm
   is under needs attention until it is stopped. A reminder appears only
   when it is due. See [timers](timers.md).
 - **A change that was refused after it waited** is an item under needs
   attention, with the person's own value and the one that stands. See
   [data and sync](data-and-sync.md).
-- **An approval that expired** stays in the settled section, marked
-  expired. See [approvals](approvals.md).
+- **A settled approval says how it was answered,** in the Overview and in
+  the Timeline: a label at the end of its row, green for Approved and red
+  for Refused. One that expired stays in the settled section too, with a
+  grey label. In the Overview the label takes the place of the time. See
+  [approvals](approvals.md).
 - **A report of a wrong voice match** gives an item to the admins only,
   which reads "Voice" with "Wrong voice match reported". Each admin has
   an item of their own. It refers to the stored report by its key, unless
@@ -211,19 +215,17 @@ approvals and questions from an assistant. How it looks is in
   their own copy seen, and nothing more: no reply, snooze or delete.
   A personal approval or question is never handed on, and never goes to
   another person's device; when the rules leave none of the owner's own
-  devices, it goes to the owner's phone (decision 1740). See
-  [approvals](approvals.md).
+  devices, it goes to the owner's phone (decision 1740). An owner without
+  a phone, and without a desktop it reaches, gets it on every device of
+  their own, such as a tablet. See [approvals](approvals.md).
 - **A notification a tool sends to a device** belongs to the person the
   device belongs to, or to the household for a household device. A
   household item that no rule matches goes to the phone of every admin,
   with a sound, as the fallback says.
 - **An announcement is a notification that arrives spoken.** Sent to a
   person, it goes where that person's rules send it, but is spoken. See
-  [modules](../modules/README.md). The server speaks it over the voice
-  path, like any answer, so a device with a voice path needs nothing of
-  its own. This is not built yet and is work for the notifications area
-  ("Notifications wired in the server"). Until then the Android phone
-  shows it on the audible notification channel and does not speak it.
+  [modules](../modules/README.md). See
+  [spoken notifications](#spoken-notifications).
 - An admin can view and change another person's routing in the admin
   panel, to help when notifications do not arrive.
 - **The Routing admin page** is a list of people. For each person it shows
@@ -234,6 +236,41 @@ approvals and questions from an assistant. How it looks is in
 - The system does not rely on guessing the nearest device, because that is
   unreliable.
 
+## Spoken notifications
+
+The server speaks a notification that arrives spoken over the voice path,
+like any answer (decision 1519). The device shows it at once, without a
+sound of its own, so it is never heard twice. Cloud voices and their
+fallback work for it as for an answer.
+
+| Situation | What happens |
+|---|---|
+| The device is free | It is spoken at once |
+| It is in a conversation, a call or a turn | It is spoken when that is over, if that is within 10 minutes of its arrival. It never breaks in and never ends a conversation |
+| It was held back by quiet hours, or the device was away | It is spoken when it arrives within those 10 minutes, and else it makes the normal sound |
+| The rule names several devices | Every one of them speaks it |
+| The device's sounds are switched off | It is only shown |
+| The device has no way to speak now: no speaker, no voice on the server, or a phone whose voice service does not run | It makes the normal sound |
+| The speech fails, or nothing of it is played | It comes again, with the normal sound |
+| Its person has seen it, or it is settled, before its turn comes | It is not spoken |
+
+- **The assistant that sent it speaks it,** in its own voice. When no
+  assistant sent it, such as an email or a reminder, the first assistant
+  of the device does.
+- **It says the title and the text,** up to about 400 characters of the
+  text. A household device says less, see
+  [household devices](#household-devices).
+- **Only "stop" cuts it.** People who talk in the room do not.
+- **A timer or an alarm is never spoken:** it rings.
+- **It is no line of a conversation.** It is not shown in the chat and
+  leaves no request in the logs.
+- After it, a household device listens for a moment. The assistant is
+  told what the device just said, so "what does it say?" is understood.
+  Of a notification no assistant sent, it is only told who it was for and
+  what kind it is, as its text comes from outside the house.
+- **What waits to be spoken is kept in memory and forgotten on a
+  restart.** The notification itself is stored, and the device has it.
+
 ## Household devices
 
 A household device says only who a personal notification is for, such as
@@ -242,6 +279,13 @@ devices, unless that person has allowed the device to say more. The
 device gives that person the content when they ask for it with the wake
 word and their voice is recognised. It never reads content out
 unprompted because it knows the person is there.
+
+A person allows this per household device. That device then shows and says
+the same as their own phone: the title and the text. For an email the
+level chosen for that mailbox still counts. Only the person themselves can
+allow it, not an admin, and it never holds for a personal approval. The
+server keeps and follows the choice; the screen to make it is not built
+yet.
 
 For a personal notification forwarded from an application on a person's
 desktop, the device says only who it is for, such as "Ian, you have a
@@ -435,6 +479,12 @@ row, and never changes the `notifications` table.
   notification; the hub drops a notification's rows itself. A held
   delivery in `notification_deliveries` was never sent and has no
   delivery id.
+- **`notification_settlements`** holds when a notification was settled.
+- **`notification_sending_assistants`** holds the assistant that sent it.
+- **`past_notifications`** is the history: what left Notifications some
+  time after it was settled, with its answer. Nothing shows it yet.
+- **`person_devices_that_say_more`** holds the household devices a person
+  allows to say more, a row per device.
 - The code handles one reply and one snooze per notification for now.
 - **The running server hooks up the notifications service** in a small
   backend package of its own, "Notifications wired in the server": one

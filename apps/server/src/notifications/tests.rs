@@ -6,22 +6,23 @@ use std::sync::{Arc, Mutex};
 use futures::executor::block_on;
 use heem_core::fakes::FakeClock;
 use heem_core::notifications::{
-    FixedOffsetCalendar, MemoryDirectory, RoutingRule, RuleTarget, RuleWhat, RuleWhen, Weekday,
-    WeeklySchedule, WeeklyWindow,
+    FixedOffsetCalendar, MemoryDirectory, NotificationSender, RoutingRule, RuleTarget, RuleWhat,
+    RuleWhen, SendRequest, SendTarget, Weekday, WeeklySchedule, WeeklyWindow,
 };
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::ports::tool::ToolContext;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     Arrival, NotificationActed, NotificationAction, NotificationChanged, NotificationDelivered,
-    NotificationForwarded, NotificationId, NotificationKind, NotificationOwner, Section,
-    SourceActionRequested, SourceRequest,
+    NotificationForwarded, NotificationId, NotificationKind, NotificationOwner,
+    NotificationRemoved, Section, SourceActionRequested, SourceRequest,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId};
+use heem_voice::stream::AnnouncementEnd;
 use serde_json::json;
 
-use super::{DeviceSender, NotificationService};
+use super::{DeviceSender, NotificationService, SpeechPath, SpokenNotice};
 use crate::db::Database;
 use crate::enrolment::{DatabaseWrongMatchLog, ReportedBy, WrongMatchLog, WrongMatchLogEntry};
 
@@ -578,6 +579,197 @@ fn a_wrong_match_report_is_stored_for_the_admins_only() {
         person: sam.clone(),
     };
     assert!(service.list_for(&sams, Some(&sam)).is_empty());
+}
+
+/// A way to speak that a test steers: it keeps what it is given to say.
+#[derive(Default)]
+struct FakeSpeech {
+    silent: Mutex<bool>,
+    busy: Mutex<bool>,
+    given: Mutex<Vec<(DeviceId, SpokenNotice)>>,
+}
+
+impl SpeechPath for FakeSpeech {
+    fn can_speak(&self, _device: &DeviceId) -> bool {
+        !*self.silent.lock().unwrap()
+    }
+
+    fn is_free(&self, _device: &DeviceId) -> bool {
+        !*self.busy.lock().unwrap()
+    }
+
+    fn speak(&self, device: &DeviceId, notice: SpokenNotice) {
+        self.given.lock().unwrap().push((device.clone(), notice));
+    }
+}
+
+impl FakeSpeech {
+    /// What is said now, taken out: the test ends it.
+    fn take(&self) -> Vec<(DeviceId, SpokenNotice)> {
+        std::mem::take(&mut self.given.lock().unwrap())
+    }
+}
+
+fn setup_speaking() -> (Setup, Arc<FakeSpeech>) {
+    let setup = setup();
+    let speech = Arc::new(FakeSpeech::default());
+    let path: Arc<dyn SpeechPath> = speech.clone();
+    setup.service.set_speech_path(Arc::downgrade(&path));
+    (setup, speech)
+}
+
+fn announce(service: &NotificationService, target: SendTarget, title: &str) {
+    let request = SendRequest {
+        target,
+        title: title.to_owned(),
+        body: String::new(),
+        announcement: true,
+        kind: NotificationKind::Notification,
+        timer_ring: None,
+        list_ref: None,
+        sent_by_assistant: Some(AssistantId("juno".to_owned())),
+    };
+    block_on(service.send(&actor("ian-phone"), request)).unwrap();
+}
+
+fn arrivals(inboxes: &Inboxes, device: &str) -> Vec<Arrival> {
+    inboxes
+        .take_of::<NotificationDelivered>(device)
+        .into_iter()
+        .map(|delivered| delivered.arrival)
+        .collect()
+}
+
+#[test]
+fn an_announcement_is_spoken_once_by_its_assistant_after_the_conversation() {
+    let (setup, speech) = setup_speaking();
+    let Setup {
+        service, inboxes, ..
+    } = &setup;
+    *speech.busy.lock().unwrap() = true;
+    announce(service, SendTarget::Person("Ian".to_owned()), "Dinner");
+    // It shows at once, without a sound, and does not cut in.
+    assert_eq!(arrivals(inboxes, "ian-phone"), [Arrival::Spoken]);
+    service.speak_waiting();
+    assert!(speech.take().is_empty());
+
+    *speech.busy.lock().unwrap() = false;
+    service.speak_waiting();
+    let (device_spoken, notice) = speech.take().remove(0);
+    assert_eq!(device_spoken, device("ian-phone"));
+    assert_eq!(notice.text, "Dinner.");
+    assert_eq!(
+        notice.sent_by_assistant,
+        Some(AssistantId("juno".to_owned()))
+    );
+    // The loop was in the middle of something: it is tried again.
+    notice.end(AnnouncementEnd::Busy);
+    service.speak_waiting();
+    speech.take().remove(0).1.end(AnnouncementEnd::Spoken);
+    service.speak_waiting();
+    assert!(speech.take().is_empty());
+    assert!(inboxes.take("ian-phone").is_empty());
+}
+
+#[test]
+fn what_is_not_spoken_alerts_with_a_sound() {
+    let (setup, speech) = setup_speaking();
+    let Setup {
+        service,
+        inboxes,
+        clock,
+    } = &setup;
+    let to_ian = || SendTarget::Person("Ian".to_owned());
+    // No voice path: it never arrives as spoken.
+    *speech.silent.lock().unwrap() = true;
+    announce(service, to_ian(), "One");
+    assert_eq!(arrivals(inboxes, "ian-phone"), [Arrival::Sound]);
+
+    // The connection closed before a word was heard.
+    *speech.silent.lock().unwrap() = false;
+    announce(service, to_ian(), "Two");
+    drop(speech.take());
+    service.speak_waiting();
+    assert_eq!(
+        arrivals(inboxes, "ian-phone"),
+        [Arrival::Spoken, Arrival::Sound]
+    );
+
+    // The conversation went on for more than ten minutes.
+    *speech.busy.lock().unwrap() = true;
+    announce(service, to_ian(), "Three");
+    assert_eq!(arrivals(inboxes, "ian-phone"), [Arrival::Spoken]);
+    clock.advance(11 * 60_000);
+    service.speak_waiting();
+    assert_eq!(arrivals(inboxes, "ian-phone"), [Arrival::Sound]);
+    assert!(speech.take().is_empty());
+
+    // The device was away for longer than that.
+    *speech.busy.lock().unwrap() = false;
+    service.device_disconnected(&device("ian-phone"));
+    announce(service, to_ian(), "Four");
+    clock.advance(11 * 60_000);
+    service.device_connected(&device("ian-phone"));
+    assert!(!arrivals(inboxes, "ian-phone").contains(&Arrival::Spoken));
+    assert!(speech.take().is_empty());
+}
+
+#[test]
+fn a_shared_device_says_only_who_a_personal_one_is_for() {
+    let (setup, speech) = setup_speaking();
+    let Setup { service, .. } = &setup;
+    let mut to_tablet = rule(RuleWhat::Everything, "tablet");
+    to_tablet.arrival = Arrival::Spoken;
+    service.set_rules(vec![to_tablet]);
+    service.post_to_person_from(ian(), "email", "Dentist", "Your results are in");
+    let (_, notice) = speech.take().remove(0);
+    assert_eq!(notice.text, "Ian, you have a new email.");
+    assert_eq!(notice.said_for_follow_up, "Ian, you have a new email.");
+    notice.end(AnnouncementEnd::Spoken);
+
+    // The household's own is said as it is.
+    service.speak_waiting();
+    announce(service, SendTarget::Device("tablet".to_owned()), "Dinner");
+    assert_eq!(speech.take().remove(0).1.text, "Dinner.");
+}
+
+#[test]
+fn a_settled_notification_leaves_for_the_history_after_the_days_kept() {
+    let db = Database::open_in_memory().unwrap();
+    let Setup {
+        service,
+        inboxes,
+        clock,
+    } = setup_on(db.clone());
+    let id = service.post_to_person(ian(), "Backup", "Done");
+    let open = service.post_to_person(ian(), "Still open", "");
+    let phone = actor("ian-phone");
+    assert!(service.handle(&phone, &acted(&id, NotificationAction::Acknowledge)));
+    service.set_settled_kept_days(2);
+    clock.advance(47 * HOUR_MS as u64);
+    service.tick();
+    assert!(service.notification(&id).is_some());
+
+    inboxes.take("ian-phone");
+    clock.advance(HOUR_MS as u64);
+    service.tick();
+    assert!(service.notification(&id).is_none());
+    assert!(service.notification(&open).is_some());
+    let removed = inboxes.take_of::<NotificationRemoved>("ian-phone");
+    assert_eq!(removed.len(), 1);
+    let kept: (String, i64) = db
+        .with(|connection| {
+            connection.query_row(
+                "SELECT title, settled_at FROM past_notifications",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+        })
+        .unwrap();
+    assert_eq!(kept, ("Backup".to_owned(), START));
+    // Gone after a restart too.
+    let Setup { service, .. } = setup_on(db);
+    assert!(service.notification(&id).is_none());
 }
 
 #[test]

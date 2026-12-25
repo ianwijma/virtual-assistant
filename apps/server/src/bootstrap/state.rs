@@ -24,6 +24,7 @@ use super::approvals::{
 use super::device_control::RegistryDeviceCommands;
 use super::notifications::{HouseholdCalendar, RegistryDeviceSender, TableDirectory};
 use super::speech::models_dir;
+use super::spoken_notifications::VoiceSpeechPath;
 use super::voice::{build_summoner, default_wake_sensitivity};
 use super::voice_session::VoiceWiring;
 use super::{ServerConfig, StartError};
@@ -48,7 +49,7 @@ use crate::layouts::{LayoutService, built_in_layouts};
 use crate::lists::{ListService, ListsEventLog, SqliteListStore};
 use crate::media::{MediaService, SqliteMediaSourceStore};
 use crate::models::Models;
-use crate::notifications::NotificationService;
+use crate::notifications::{NotificationService, SpeechPath};
 use crate::pairing::{Announcer, DeviceInvites, SignInCodes, WaitingDevices};
 use crate::settings::SqliteSettingStore;
 use crate::settings::{DeviceAccessOwners, SettingsService};
@@ -147,6 +148,8 @@ pub struct AppState {
     pub models: Arc<Models>,
     /// Notifications and their routing.
     pub notifications: Arc<NotificationService>,
+    /// How a notification is spoken on a device. The notifications hold it weakly.
+    pub speech_path: Arc<dyn SpeechPath>,
     /// The newest layout of each screen.
     pub layouts: LayoutService,
     /// The household's calendar, as notifications read it. Its zone comes from settings.
@@ -457,8 +460,17 @@ impl AppState {
                 .upgrade()
                 .is_some_and(|voice| voice.may_show_person(device, person))
         }));
+        let speech_path: Arc<dyn SpeechPath> = Arc::new(VoiceSpeechPath::new(
+            voice.clone(),
+            assistants.clone(),
+            identity.clone(),
+            SqliteSettingStore::new(database.clone()),
+            connections.clone(),
+        ));
+        notifications.set_speech_path(Arc::downgrade(&speech_path));
         Ok(Self {
             voice,
+            speech_path,
             cards,
             admin,
             access_log,

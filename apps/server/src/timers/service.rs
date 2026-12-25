@@ -994,6 +994,7 @@ impl TimerService {
                         due_at,
                     }),
                     list_ref: None,
+                    sent_by_assistant: None,
                 };
                 match self.notifications.send(&actor, request).await {
                     Ok(notification_id) => rings.push(RingRecord {

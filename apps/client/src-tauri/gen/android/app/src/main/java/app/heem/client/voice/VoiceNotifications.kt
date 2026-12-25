@@ -40,6 +40,7 @@ object VoiceNotifications {
   private const val CHANNEL_NOTIFICATIONS_SOUND = "notifications_sound"
   private const val CHANNEL_NOTIFICATIONS_SILENT = "notifications_silent"
   private const val ARRIVAL_SILENT = "silent"
+  private const val ARRIVAL_SPOKEN = "spoken"
   private const val PREFERENCES = "notifications"
   private const val KEY_SHOWN = "shown_deliveries"
   private const val KEY_WRITTEN = "written_deliveries"
@@ -462,9 +463,9 @@ object VoiceNotifications {
       .activeNotifications
       .any { it.notification.extras.getString(EXTRA_DELIVERY_ID) == deliveryId }
 
-  // Silent notifications arrive quietly; one with a sound or spoken aloud arrives
-  // audibly. Who speaks a spoken one is decision 1519: the phone only shows it.
-  // Returns where it was posted, or null when it was not: the person switched
+  // One with a sound arrives audibly. A silent one arrives quietly, and so does a
+  // spoken one: the server speaks it over the voice path (decision 1519), and
+  // sends it again with a sound when that did not work out. Returns where it was posted, or null when it was not: the person switched
   // notifications, or this channel, off.
   private fun notify(
     context: Context,
@@ -478,7 +479,7 @@ object VoiceNotifications {
     // Sounds off in this device's settings: the silent channel, for all. Such
     // a notification is also posted silent, so a silent channel the person
     // made alert in the system settings cannot sound (or vibrate) for it.
-    val quiet = arrival == ARRIVAL_SILENT || !otherSounds
+    val quiet = arrival == ARRIVAL_SILENT || arrival == ARRIVAL_SPOKEN || !otherSounds
     val channel = if (quiet) CHANNEL_NOTIFICATIONS_SILENT else CHANNEL_NOTIFICATIONS_SOUND
     if (!post(context, notificationId, deliveryId, title, body, channel, silent = quiet)) return null
     return Posted(channel, quiet)

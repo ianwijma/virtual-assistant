@@ -75,12 +75,12 @@ impl Sounds {
         let _ = self.jobs.send(Box::new(move || job(&player)));
     }
 
-    /// A delivery is shown for the first time. `silent` plays nothing;
-    /// `sound` and `spoken` play when other sounds are on (the desktop
-    /// speaks nothing yet). The voice drops one that arrives while the
+    /// A delivery is shown for the first time. `sound` plays when other sounds
+    /// are on. `silent` plays nothing, and neither does `spoken`: the server
+    /// speaks it (decision 1519). The voice drops one that arrives while the
     /// sound of an earlier one is still heard.
     pub fn notification(&self, arrival: Arrival) {
-        if arrival == Arrival::Silent {
+        if arrival != Arrival::Sound {
             return;
         }
         self.later(|player| {
@@ -187,7 +187,7 @@ mod tests {
         for (arrival, other_sounds, expected) in [
             (Arrival::Silent, true, 0),
             (Arrival::Sound, true, 1),
-            (Arrival::Spoken, true, 1),
+            (Arrival::Spoken, true, 0),
             (Arrival::Sound, false, 0),
             (Arrival::Spoken, false, 0),
         ] {

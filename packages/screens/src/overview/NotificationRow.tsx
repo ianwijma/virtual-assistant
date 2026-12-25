@@ -8,6 +8,7 @@ import {
   SnoozedLine,
 } from "@heem/ui";
 import type { ReactNode } from "react";
+import { ApprovalOutcome, approvalOutcome } from "./ApprovalOutcome";
 import { kindIcons, kindWords } from "./kinds";
 import { isSnoozed } from "./sections";
 
@@ -115,7 +116,14 @@ export function NotificationRow({
           notification.body
         )
       }
-      end={buttons ?? <RowTime>{clock(notification.arrived_at)}</RowTime>}
+      end={
+        buttons ??
+        (approvalOutcome(notification) ? (
+          <ApprovalOutcome outcome={approvalOutcome(notification)} />
+        ) : (
+          <RowTime>{clock(notification.arrived_at)}</RowTime>
+        ))
+      }
     />
   );
 }

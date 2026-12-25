@@ -25,6 +25,10 @@ pub trait Directory: SendOutsideWasm + SyncOutsideWasm {
     fn may_say_more(&self, _device: &DeviceId, _person: &PersonId) -> bool {
         false
     }
+    /// The name of a person, to say who a notification is for.
+    fn person_name(&self, _person: &PersonId) -> Option<String> {
+        None
+    }
     /// The person with this id or name, ignoring case.
     fn find_person(&self, name_or_id: &str) -> Option<PersonId>;
     /// The device with this id or name, ignoring case.
@@ -154,6 +158,13 @@ impl Directory for MemoryDirectory {
 
     fn people(&self) -> Vec<PersonId> {
         self.people.iter().map(|entry| entry.id.clone()).collect()
+    }
+
+    fn person_name(&self, person: &PersonId) -> Option<String> {
+        self.people
+            .iter()
+            .find(|entry| &entry.id == person)
+            .map(|entry| entry.name.clone())
     }
 
     fn may_say_more(&self, device: &DeviceId, person: &PersonId) -> bool {
