@@ -1333,14 +1333,17 @@ service_restart_proof() {
   same_connection "the screens use the connection of the service" "$pid" "$ports"
   shot 03-opened-after-restart
 
-  # The recorder dies: Android's audio server is started again, which needs an
-  # emulator image with root. (The emulator has no way to make the recorder fail
-  # several times in a row, so the notification of that is not covered.)
+  # The recorder dies: Android's audio server is away for 30 seconds, which
+  # needs an emulator image with root. A shorter absence is repaired inside
+  # Android. (The emulator has no way to make the recorder fail several times in
+  # a row, so the notification of that is not covered.)
   close_screens || return 1
   adb root >/dev/null
   adb wait-for-device
   adb logcat -c
-  adb shell setprop ctl.restart audioserver
+  adb shell setprop ctl.stop audioserver
+  sleep 30
+  adb shell setprop ctl.start audioserver
   if wait_for 60 "the microphone to work again" 'adb logcat -d -s HeemVoice >"$EVIDENCE/logcat-microphone-fails.txt" && grep -q "trying again in" "$EVIDENCE/logcat-microphone-fails.txt" && grep -q "the microphone works again" "$EVIDENCE/logcat-microphone-fails.txt"'; then
     clause "a microphone that fails is opened again" ok
   else
