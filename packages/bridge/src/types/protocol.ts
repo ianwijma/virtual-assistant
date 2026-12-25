@@ -1307,7 +1307,7 @@ a2ui_layout: unknown, };
 
 export type TagEvent = { 
 /**
- * The tag's name, such as `smile`, `listen` or `pause`.
+ * The tag's name, such as `smile` or `listen`.
  */
 tag: string, 
 /**
@@ -1916,7 +1916,13 @@ export type AssistantsListed = {
 /**
  * The assistants.
  */
-assistants: Array<AssistantRecord>, };
+assistants: Array<AssistantRecord>, 
+/**
+ * The cloud voice company of the household's voice, which speaks for every
+ * assistant without a voice of its own. Absent when that voice runs on the
+ * server.
+ */
+household_voice_company?: string, };
 
 export type GetAssistant = { 
 /**
@@ -2072,11 +2078,31 @@ download_bytes?: number,
  */
 favourite: boolean, };
 
+export type CloudVoiceState = "not_set_up" | "loading" | "ready" | "key_refused" | "unreachable";
+
+export type CloudVoiceProvider = { 
+/**
+ * The provider's name, as in [`ListedVoice::provider_name`].
+ */
+provider_name: string, 
+/**
+ * The name its key has in the vault.
+ */
+key_secret_name: string, 
+/**
+ * Whether its voices can be used.
+ */
+state: CloudVoiceState, };
+
 export type VoicesListed = { 
 /**
  * The voices. Empty while the server has none.
  */
-voices: Array<ListedVoice>, };
+voices: Array<ListedVoice>, 
+/**
+ * The cloud voice companies the server knows.
+ */
+cloud_providers: Array<CloudVoiceProvider>, };
 
 export type Favourite = { "type": "voice", 
 /**

@@ -1,5 +1,6 @@
-import { Banner, LeaveSheetLayer, PageHead, SaveBar } from "@heem/ui";
+import { Banner, LeaveSheetLayer, PageHead } from "@heem/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { PageSaveBar } from "../../frame/PageSaveBar";
 import type { DraftState } from "./useDraft";
 
 /** The props of the pure view each page exports: the draft and a way to change it. */
@@ -117,16 +118,17 @@ export function FeaturePage<T extends object>({
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-4">
       <PageHead path={path} title={title} sentence={sentence} />
-      {problem ? <Banner kind="error">{problem}</Banner> : null}
       {draft === undefined ? (
-        problem ? null : (
+        problem ? (
+          <Banner kind="error">{problem}</Banner>
+        ) : (
           <p className="type-body text-text-2">Loading</p>
         )
       ) : (
         children(draft, setDraft)
       )}
-      <SaveBar
-        className="sticky bottom-3 z-[2]"
+      <PageSaveBar
+        problem={draft === undefined ? "" : problem}
         changeCount={changeCount}
         saving={saving}
         onDiscard={discard}

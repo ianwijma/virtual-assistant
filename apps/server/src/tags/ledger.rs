@@ -132,6 +132,12 @@ impl AnswerTags {
         });
     }
 
+    /// The text of a clause, as the voice got it.
+    pub fn clause_text(&self, id: u32) -> Option<String> {
+        let clause = self.clauses.iter().find(|clause| clause.id == id)?;
+        Some(clause.text.clone())
+    }
+
     /// Where the clauses without sound stand in the text, as byte ranges.
     pub fn silent_ranges(&self) -> Vec<Range<usize>> {
         self.clauses
@@ -200,12 +206,37 @@ impl AnswerTags {
         Some((self.clauses[index].clone(), taken))
     }
 
+    /// The pauses in a clause: where each stands in the clause's text (0 is before its
+    /// words) and its length in milliseconds. They stand before the clause's end, so they
+    /// are known when the clause is given to the voice.
+    pub fn pauses_in(&self, id: u32) -> Vec<(usize, u32)> {
+        let Some(index) = self.clauses.iter().position(|clause| clause.id == id) else {
+            return Vec::new();
+        };
+        let start = self.clauses[index].start;
+        self.kept
+            .iter()
+            .filter(|tag| self.place_of(tag) == TagPlace::Clause(index))
+            .filter_map(|tag| match tag.offered {
+                OfferedTag::System(SystemTag::Pause { ms }) => {
+                    Some((tag.placed.offset.saturating_sub(start), ms))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The voice is done. Gives the character tags and pauses that come after the answer.
-    /// Those of a clause that never got its last chunk are dropped.
     pub fn take_after_speech(&mut self) -> Vec<KeptTag> {
         self.take_where(|ledger, tag| {
             !tag.is_listen_or_end() && ledger.place_of(tag) == TagPlace::AfterAnswer
         })
+    }
+
+    /// The voice is done. Gives the tags that never got a moment: their clause was not
+    /// found in the text, or never got its last chunk.
+    pub fn take_never_placed(&mut self) -> Vec<KeptTag> {
+        self.take_where(|_, tag| !tag.is_listen_or_end())
     }
 
     /// The text has ended. Gives the `listen` and `end` tags, for after the answer.

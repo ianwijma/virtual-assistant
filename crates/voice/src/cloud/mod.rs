@@ -3,6 +3,7 @@
 //! - [`DeepgramSpeechToText`]: Deepgram's live websocket.
 //! - [`ElevenLabsTextToSpeech`]: ElevenLabs' streaming endpoint with timestamps.
 //! - [`CartesiaTextToSpeech`]: Cartesia's websocket with word timestamps.
+//! - [`elevenlabs_voices`] and [`cartesia_voices`]: the voices a key gives.
 //!
 //! All three speak and listen in 16 kHz mono 16-bit sound, so nothing is
 //! resampled. They need a tokio runtime. A failure before the sound starts is an
@@ -13,9 +14,11 @@ mod cartesia;
 mod deepgram;
 mod elevenlabs;
 mod frames;
+mod voices;
 mod websocket;
 
 use std::future::Future;
+use std::sync::Arc;
 
 use futures::stream;
 use heem_core::ports::PortError;
@@ -25,6 +28,11 @@ use crate::cancel::OutputDropped;
 pub use cartesia::CartesiaTextToSpeech;
 pub use deepgram::DeepgramSpeechToText;
 pub use elevenlabs::ElevenLabsTextToSpeech;
+pub use voices::{CloudVoice, cartesia_voices, elevenlabs_voices};
+
+/// Told why a voice stopped on the way, which its stream of sound cannot say. The reason
+/// never holds the key.
+pub type FailureReport = Arc<dyn Fn(PortError) + Send + Sync>;
 
 /// The error for a refused or failed request, by its HTTP status.
 fn status_error(provider: &str, status: u16) -> PortError {

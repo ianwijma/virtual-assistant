@@ -137,6 +137,7 @@ function scriptedBridge() {
               installed: true,
               favourite: false,
             })),
+            cloud_providers: [],
           });
         case "ai_providers.list_models":
           return answer("ai_providers.models_listed", {

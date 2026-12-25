@@ -79,22 +79,26 @@ function server(first: ModelState["stage"], alwaysListed = false) {
   } as unknown as Bridge;
   const speechApi: SpeechApi = {
     ...createFakeSpeechApi(),
-    voices: async () => {
+    voiceList: async () => {
       if (connection.lost) {
         answered.interrupted += 1;
         return new Promise(() => {});
       }
-      if (!alwaysListed && states[1]?.stage.type !== "installed") return [];
+      if (!alwaysListed && states[1]?.stage.type !== "installed")
+        return { voices: [], companies: [] };
       answered.installed += 1;
-      return [
-        {
-          voiceId: VOICE_ID,
-          name: "ljspeech",
-          providerName: "local",
-          language: "en",
-          installed: true,
-        },
-      ];
+      return {
+        voices: [
+          {
+            voiceId: VOICE_ID,
+            name: "ljspeech",
+            providerName: "local",
+            language: "en",
+            installed: true,
+          },
+        ],
+        companies: [],
+      };
     },
   };
   const reconnect = () =>

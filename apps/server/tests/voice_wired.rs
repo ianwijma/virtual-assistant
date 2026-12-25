@@ -263,13 +263,15 @@ async fn wake_word_speech_gets_a_spoken_reply() {
     let mut setup = setup(vec!["Hey Jeff, what time is it", ""]).await;
     say(&mut setup.client, 6, 4).await;
     let mut heard = Heard::default();
+    // The voice makes one frame of 20 ms for each of the 31 words, and `[[pause:500]]` is
+    // 25 frames of silence.
+    let whole_answer = 31 + 25;
     collect(
         &mut setup.client,
         &mut heard,
         Duration::from_secs(5),
         |heard| {
-            heard.binaries > 0
-                && heard.tags.iter().any(|tag| tag.tag == "pause")
+            heard.binaries >= whole_answer
                 && heard.tags.iter().any(|tag| tag.tag == "smile")
                 && heard
                     .texts
@@ -285,8 +287,9 @@ async fn wake_word_speech_gets_a_spoken_reply() {
     assert!(!answer.contains("[["), "no tag text in the lines: {answer}");
     assert!(heard.states.contains(&DeviceState::Thinking));
     assert!(heard.states.contains(&DeviceState::Speaking));
-    assert!(heard.binaries > 0, "speech frames arrive");
-    assert!(heard.tags.iter().any(|tag| tag.tag == "pause"));
+    assert_eq!(heard.binaries, whole_answer, "the words and the pause");
+    // The pause is in the sound, so the device is not told of it.
+    assert!(!heard.tags.iter().any(|tag| tag.tag == "pause"));
     // The figure's own tag arrives too: the offer was built from the bee's manifest.
     assert!(
         heard.tags.iter().any(|tag| tag.tag == "smile"),

@@ -545,6 +545,7 @@ impl TextToSpeech for VoiceWithoutTimings {
                 clause: clause.id,
                 frames,
                 last: true,
+                restarts: false,
                 timings: None,
             }
         })))
@@ -962,6 +963,7 @@ impl TextToSpeech for VoiceEndingEarly {
             clause: clause.id,
             frames: vec![AudioFrame::silence(); 2],
             last: clause.id == 0,
+            restarts: false,
             timings: None,
         })))
     }
@@ -1004,6 +1006,7 @@ impl TextToSpeech for VoiceFailingOnSecondClause {
                 Vec::new()
             },
             last: true,
+            restarts: false,
             timings: None,
         })))
     }
