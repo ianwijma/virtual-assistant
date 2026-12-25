@@ -21,6 +21,8 @@ import {
   Toggle,
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { keptTyped, unsavedFields } from "../../typed/keptTyped";
+import { useKeptWhileOpen } from "../../typed/useTyped";
 import {
   type AiProvider,
   type AiProvidersApi,
@@ -83,6 +85,12 @@ const HOUSEHOLD_OWNER = "";
 
 const toOptions = (choices: readonly SpeechChoice[]) =>
   choices.map((choice) => ({ value: choice.value, label: choice.title }));
+
+/** Before an assistant's id: the name of its unsaved changes, kept for the tab. */
+export const ASSISTANT_FORMS = "panel/assistants/";
+
+/** Stands for the assistant that is being added where an id would be. */
+export const NEW_ASSISTANT = "new";
 
 /** The page of one assistant, or of a new one. Changes wait for Save. */
 export function AssistantPage({
@@ -218,8 +226,21 @@ function AssistantForm(props: {
         }
       : blank;
   });
-  const [draft, setDraft] = useState<NewAssistant>(saved);
-  const [phrase, setPhrase] = useState("");
+  // What the browser threw away with the page is put back.
+  const formName = ASSISTANT_FORMS + (assistant?.assistantId ?? NEW_ASSISTANT);
+  const [kept] = useState(() =>
+    keptTyped<{ fields?: Partial<NewAssistant>; phrase: string }>(formName),
+  );
+  const [draft, setDraft] = useState<NewAssistant>({
+    ...saved,
+    ...kept?.fields,
+  });
+  const [phrase, setPhrase] = useState(kept?.phrase ?? "");
+  const fields = unsavedFields(saved, draft);
+  useKeptWhileOpen(
+    formName,
+    fields || phrase !== "" ? { fields, phrase } : undefined,
+  );
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState("");
   const [removeProblem, setRemoveProblem] = useState("");

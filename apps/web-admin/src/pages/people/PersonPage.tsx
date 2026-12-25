@@ -19,8 +19,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { keptTyped } from "../../typed/keptTyped";
 import type { IssuedCode, PeopleApi, PersonDetail } from "./api";
-import { PersonAccentPage } from "./PersonAccentPage";
+import { ACCENT_FORMS, PersonAccentPage } from "./PersonAccentPage";
 
 /** What the open sheet is for. */
 type Open = { kind: "remove" } | { kind: "code"; issued: IssuedCode };
@@ -97,7 +98,8 @@ export function PersonPage(props: PersonPageProps) {
     setAccentRead(false);
     setAccentFailed(false);
     setAssistants([]);
-    setEditingAccent(false);
+    // After a reload an accent that is not saved is open again.
+    setEditingAccent(keptTyped(ACCENT_FORMS + person) !== undefined);
     setProblem("");
     setOpen(undefined);
     load();

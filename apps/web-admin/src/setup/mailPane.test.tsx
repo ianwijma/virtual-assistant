@@ -10,7 +10,10 @@ import { createFakeAssistantInterface } from "./assistants";
 import { passwordToSend } from "./MailPane";
 import { SetupScreen } from "./SetupScreen";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+});
 
 // jsdom has no matchMedia or ResizeObserver; the components ask for them.
 beforeAll(() => {

@@ -70,8 +70,37 @@ state of the screen, and every visit loads from the server.
   panel's credential, and where the page was, for example the step of the
   first set-up. The server keeps nothing extra for this: no cookie and no
   set-up progress.
-- **No household data and no setting of the system is stored in the
-  browser.**
+- **What a person typed and has not saved is kept in the same temporary
+  storage,** because a phone may throw a page away while another app is in
+  front. It is cleared when it is saved or dropped, when the set-up is
+  done, and at sign-out. The set-up, the sign-in, and the People,
+  Assistants, AI providers, Email, Notifications, Clipboard and Backups
+  pages do this. The other pages follow.
+- **Passwords and keys are never kept.** After the browser loaded the page
+  again a form asks for them again, with a line such as "Type the password
+  again." or "Enter the API key again." under the field.
+- **Nothing else of the household's data and no setting of the system is
+  stored in the browser.**
+
+### A lost connection
+
+A phone drops the connection while another app is in front. That never
+costs what was typed.
+
+- **The connection comes back by itself, without loading the page
+  again,** also before a sign-in. When the page is seen again, or the
+  device is back online, it is tried at once. The page then also asks the
+  server for a sign of life, since a phone may close a connection without
+  a word.
+- **"Home cannot be reached" is said after 20 seconds.** Until then the
+  page stays as it is. What is asked of the server waits up to five
+  seconds, until the next try to connect has failed at the latest: then it
+  is reported as failed and never sent later. After the 20 seconds the
+  panel is hidden, with all that was typed still in it.
+- **The page is loaded again only** when the welcome is for someone else,
+  or when the server was updated and nothing is being typed.
+- **A page nobody types in is read again** when its reads were cut off, or
+  after more than a minute without a connection.
 
 ### Signing in and out
 
