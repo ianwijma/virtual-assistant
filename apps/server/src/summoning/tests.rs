@@ -541,6 +541,28 @@ fn a_call_takes_over_a_held_key_and_the_release_does_not_end_it() {
 }
 
 #[test]
+fn late_words_of_a_hold_cut_the_answer_and_the_call_hears_them() {
+    let (mut summoner, _clock, _log) = setup();
+    let hall = device("hall");
+    let other = AssistantId("other".to_string());
+    summoner.on_typed(&hall, heem(), Speaker::Guest);
+    // Held and let go while it thinks; Call comes before the words are recognised.
+    summoner.on_push_to_talk_pressed(&hall, heem());
+    summoner.on_call_started(&hall, other.clone(), None);
+    summoner.on_push_to_talk_listening(&hall, heem());
+    assert_eq!(summoner.state(&hall), SummoningState::Listening);
+    assert_eq!(summoner.assistant(&hall), Some(&other));
+
+    // The words are the call's first request, and it listens again after the answer.
+    summoner.on_request_end(&hall, true);
+    assert_eq!(summoner.state(&hall), SummoningState::Thinking);
+    summoner.on_push_to_talk_ended(&hall, false);
+    summoner.on_answer_failed(&hall);
+    assert_eq!(summoner.state(&hall), SummoningState::Listening);
+    assert!(summoner.in_call(&hall));
+}
+
+#[test]
 fn a_closed_connection_ends_the_call_so_the_conversation_can_close() {
     let (mut summoner, clock, _log) = setup();
     let hall = device("hall");

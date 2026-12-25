@@ -700,15 +700,13 @@ impl Summoner {
 
     /// The device listens for the held key now: words were heard over a reply, a reply
     /// ended by itself during the hold, or the held request is about to be checked.
-    /// Nothing changes, and nothing is logged, when it listens already, rings or is in
-    /// a call.
+    /// Nothing changes, and nothing is logged, when it listens already or rings. In a call
+    /// this is the end of a hold from before it: a press during a call starts none.
     pub fn on_push_to_talk_listening(&mut self, device: &DeviceId, assistant: AssistantId) {
-        if self.in_call(device)
-            || matches!(
-                self.state(device),
-                SummoningState::Listening | SummoningState::Ringing
-            )
-        {
+        if matches!(
+            self.state(device),
+            SummoningState::Listening | SummoningState::Ringing
+        ) {
             return;
         }
         self.listen_for_push_to_talk(device, assistant, SummoningReason::PushToTalkListening);
