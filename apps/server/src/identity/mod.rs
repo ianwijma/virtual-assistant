@@ -19,7 +19,7 @@ pub use clock::SystemClock;
 pub use device_forms::{desktops_in, phone_in};
 pub use devices::{Device, DeviceRecord, NewDevice};
 pub use household::DEFAULT_HOUSEHOLD_NAME;
-pub use names::person_name_in;
+pub use names::{LONGEST_NAME, name_fits, person_name_in};
 pub use people::{Person, PersonChange, normalize_email};
 pub use permission::{Permissions, area_of_kind};
 pub use rooms::{RoomChange, RoomRemoval};

@@ -6,6 +6,7 @@ import {
   type NightScreen,
 } from "@heem/screens";
 import { useEffect, useState } from "react";
+import { readOwnDeviceSettings } from "../screens/ownDeviceSettings";
 import { readDeviceSetting } from "../screens/usePinnedAreas";
 import { useRoomLight } from "./useRoomLight";
 
@@ -53,10 +54,9 @@ export function useNightSettings(
   useEffect(() => {
     let stopped = false;
     const read = () => {
-      bridge
-        .request("device_copy.settings_read", {})
-        .then((answer) => {
-          if (!stopped) setSettings(settingsOf(answer.body as DeviceSettings));
+      readOwnDeviceSettings(bridge)
+        .then((own) => {
+          if (!stopped) setSettings(settingsOf(own));
         })
         .catch((error) => console.warn("night: could not read", error));
     };

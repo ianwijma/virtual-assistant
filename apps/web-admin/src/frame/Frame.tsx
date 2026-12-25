@@ -60,6 +60,7 @@ import {
 } from "../pages/assistants/api";
 import {
   createDevicesApi,
+  DEVICE_FORMS,
   DevicePage,
   DevicesList,
   HouseholdInviteSheet,
@@ -306,12 +307,15 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   );
   // After a reload the page with unsaved changes, or the features page that was
   // open, else the landing place.
+  const [unsavedDevice] = useState(() => keptFormAfter(DEVICE_FORMS));
   const [unsavedDestination] = useState(() =>
     keptFormAfter(ASSISTANT_FORMS) !== undefined
       ? "Assistants"
       : !member && keptTyped(AI_PROVIDERS_FORM)
         ? "AI providers"
-        : undefined,
+        : unsavedDevice !== undefined
+          ? "Devices"
+          : undefined,
   );
   const [destination, setDestination] = useState(
     () =>
@@ -329,7 +333,20 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     onServer && (!member || destination === "Devices"),
     destination === "Devices",
     member,
+    unsavedDevice,
   );
+  // Removed elsewhere: its unsaved changes would open this place for ever.
+  const { devices: listedDevices, setChosen: chooseDevice } = devicesState;
+  useEffect(() => {
+    if (
+      unsavedDevice === undefined ||
+      listedDevices.length === 0 ||
+      listedDevices.some((one) => one.device === unsavedDevice && !one.revoked)
+    )
+      return;
+    chooseDevice((now) => (now === unsavedDevice ? undefined : now));
+    forgetTyped(DEVICE_FORMS + unsavedDevice);
+  }, [unsavedDevice, listedDevices, chooseDevice]);
   // The connection was away: the lists are read again, and the page below
   // starts again. Never while something is being typed.
   const refreshCount = useRefreshCount();

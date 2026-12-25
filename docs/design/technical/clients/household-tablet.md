@@ -56,8 +56,13 @@ tablet.
   Try again." The message and its handling are work for the pairing and
   server area. In the admin panel, the device page of the tablet has a
   "Kiosk mode" switch: switched off, the server tells the tablet and it
-  leaves kiosk mode. The switch and the server message are work for the
-  admin area (the admin panel and the server).
+  leaves kiosk mode; switched on, it is held again. The switch is the
+  device setting `kiosk_mode`, which reaches the tablet with the sync like
+  its other settings, so a tablet that was offline follows when it is
+  back. The app leaves only on what the server sent, not because the page
+  asks. An admin who left with a code is not held again by a change of
+  another setting, only when the app starts again or the switch is put off
+  and on. With the switch off, the swipe from the top edge does nothing.
 - **iPad:** the app listens while it is open in the foreground, so it runs
   as a kiosk.
 - **A household computer has no kiosk mode: its household screen is full

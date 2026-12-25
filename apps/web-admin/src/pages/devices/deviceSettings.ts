@@ -1,14 +1,24 @@
 import type { DeviceForm, DeviceKind, SettingValue } from "@heem/bridge";
+import { keysToPinnedAreas, pinnedAreasToKeys } from "@heem/screens";
 import { CONVERSATION_MODES } from "../features/features";
 
-/** The value of one device setting: a choice, a switch or a number of seconds. */
-export type SettingState = string | boolean | number;
+/**
+ * The value of one device setting: a choice, a switch, a number of seconds, or
+ * the keys of the pinned areas by place ("" is a place with nothing picked).
+ */
+export type SettingState = string | boolean | number | string[];
 export type SettingsState = Record<string, SettingState>;
 
 export type SettingLine = {
   key: string;
   title: string;
-  control: "segmented" | "select" | "switch" | "seconds" | "time";
+  control:
+    | "segmented"
+    | "select"
+    | "switch"
+    | "seconds"
+    | "time"
+    | "pinned_areas";
   options?: { value: string; label: string }[];
   description?: string;
   /** The line shows only while another line has this value. */
@@ -205,10 +215,48 @@ const VIBRATION: SettingLine = {
   fallback: "off",
 };
 
+/** What the device is, as its own screens name it: "this phone". */
+export function formWord(form?: DeviceForm): string {
+  return form === "phone"
+    ? "phone"
+    : form === "desktop"
+      ? "computer"
+      : "tablet";
+}
+
+/** Whether a household device is held in the app: a computer never is. */
+function kioskGroup(form?: DeviceForm): SettingGroup {
+  return {
+    heading: "Kiosk mode",
+    lines: [
+      {
+        key: "kiosk_mode",
+        title: "Kiosk mode",
+        control: "switch",
+        description: `Switch off: the ${formWord(form)} leaves kiosk mode within seconds.`,
+        fallback: true,
+      },
+    ],
+  };
+}
+
+/** The four on the bar of a household device, of any form. */
+const PINNED_AREAS: SettingGroup = {
+  heading: "Pinned areas",
+  lines: [
+    {
+      key: "pinned_areas",
+      title: "Shown on its bar",
+      control: "pinned_areas",
+      fallback: ["assistant", "lists", "timeline", "chat"],
+    },
+  ],
+};
+
 /**
- * The setting groups of a kind of device. Vibration is only for a phone.
- * Provisional: `devices.record` does not carry the form, so the page passes
- * none yet and a personal device shows no vibration.
+ * The setting groups of a kind of device. Vibration is only for a phone, a
+ * household one too. A device that never said its form counts as a tablet when
+ * it is the household's.
  */
 export function groupsOf(
   kind: DeviceKind,
@@ -216,7 +264,17 @@ export function groupsOf(
   /** The personal device belongs to whoever looks at the page. */
   own = false,
 ): SettingGroup[] {
-  if (kind === "household") return HOUSEHOLD_GROUPS;
+  if (kind === "household") {
+    return [
+      ...HOUSEHOLD_GROUPS.map((group) =>
+        form === "phone" && group.heading === "Sound and motion"
+          ? { ...group, lines: [VIBRATION, ...group.lines] }
+          : group,
+      ),
+      PINNED_AREAS,
+      ...(form === "desktop" ? [] : [kioskGroup(form)]),
+    ];
+  }
   return [
     {
       heading: "Display",
@@ -261,6 +319,14 @@ export function stateOf(
     const found = values.find(
       (one) => one.setting_key === wireKey(line.key),
     )?.value;
+    if (line.control === "pinned_areas") {
+      const keys = pinnedAreasToKeys(found);
+      // Four places always, so one that holds nothing can be filled.
+      state[line.key] = keys
+        ? [0, 1, 2, 3].map((at) => keys[at] ?? "")
+        : line.fallback;
+      continue;
+    }
     const sent =
       wireKey(line.key) !== line.key &&
       typeof found === "object" &&
@@ -331,17 +397,33 @@ export function changedWithFollowing(
   return changed;
 }
 
+/** Whether two values of a line are the same, a list by its entries. */
+export function isSameState(
+  one: SettingState | undefined,
+  other: SettingState | undefined,
+): boolean {
+  return Array.isArray(one) && Array.isArray(other)
+    ? one.length === other.length && one.every((key, at) => key === other[at])
+    : one === other;
+}
+
 /** The values that differ from what is saved, to send with `settings.write`. */
 export function changedValues(
   saved: SettingsState,
   draft: SettingsState,
 ): SettingValue[] {
   const differing = Object.keys(draft).filter(
-    (key) => saved[key] !== draft[key],
+    (key) => !isSameState(saved[key], draft[key]),
   );
   const changed: SettingValue[] = differing
     .filter((key) => !NIGHT_FIELDS.includes(key))
-    .map((key) => ({ setting_key: key, value: draft[key] }));
+    .map((key) => {
+      const value = draft[key];
+      return {
+        setting_key: key,
+        value: Array.isArray(value) ? keysToPinnedAreas(value) : value,
+      };
+    });
   // All three fields go together, so one changed field does not blank the others.
   // Night screen is also the server's own key for the group, so it is a field here too.
   if (differing.some((key) => NIGHT_FIELDS.includes(key))) {

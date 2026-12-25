@@ -134,6 +134,7 @@ stored, at which scope and what it starts as.
 | The four pinned areas | Device | A new person: Overview, the assistant, Timeline and Chat. A household tablet: the assistant, Lists, Timeline and Chat | See [the four areas](#the-four-pinned-areas) |
 | The screen the app opens on | Device | | Chosen in the app's settings on the phone |
 | Sync copies from a password manager | Device, on a desktop | Off | A copy a password manager marks stays on the device unless this is on. See [clipboard](clipboard.md) |
+| Kiosk mode | Device, on a household tablet or phone | On | Set by an admin on the device's page. Off lets the device leave kiosk mode. See [household tablet](../clients/household-tablet.md#what-it-is) |
 | How long a card that was asked for stays large | Household, device | 10 seconds | |
 | Whether the idle figure changes by itself | Household, device | Off | When on, it changes every 10 to 15 minutes |
 | How a conversation started by the wake word goes on after an answer | Household, device | The assistant decides | The other choice is Continuous. Each household device can differ from the household. A personal device never follows it: only its owner turns it on there. A call started with a button, and a typed conversation, have none. Key `conversation_mode`. See [summoning](../voice/summoning.md#how-a-conversation-closes) |
@@ -259,6 +260,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | The four pinned areas (wire key `pinned_areas`: a list of `{ pin_position, pinned_kind, pinned_key }`) | `device_pinned_areas`, a row each | `device_id`, `pin_position`, `pinned_kind`, `pinned_key` | `TEXT`; `INTEGER` 1 to 4; `TEXT`: `area`, `list`, `module_screen`; `TEXT` |
 | The screen the app opens on | device | `opening_screen` | `TEXT`, one of `overview`, `assistant`, `timeline` or `chat` |
 | Sync copies from a password manager (off when not set) | device | `sync_password_manager_copies` | switch |
+| Kiosk mode (on when not set) | device | `kiosk_mode` | switch |
 | How long a card that was asked for stays large | household, device | `card_large_seconds` | `INTEGER` |
 | Whether the idle figure changes by itself | household, device | `idle_figure_changes` | switch |
 | How a conversation started by the wake word goes on after an answer | household, device | `conversation_mode` | `TEXT`: `assistant_decides`, `continuous` |
@@ -295,8 +297,10 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
   admin can set them for a household device. A person's second device
   starts with the default four, not with those of the first.
 - **On a personal device the person chooses them,** on that device.
-- **On a household tablet an admin sets them,** from the admin panel. A
-  tablet starts with the assistant, Lists, Timeline and Chat. The
+- **On a household device an admin sets them,** from the admin panel: a
+  tablet, a phone and a computer alike. It
+  starts with the assistant, Lists, Timeline and Chat, and a change shows
+  on it at once. The
   tablet shows no sign that they were set by an admin and no pencil to
   change them.
 - Anything can be pinned: an area, a single list such as Shopping, and

@@ -234,7 +234,8 @@ export type WatchedMailboxes = {
   people: {
     personId: string;
     personName: string;
-    /** The name the server calls them by in a notification. None: not set. */
+    email: string;
+    /** The name that is set, which a notification calls them by. None: not set. */
     notificationName?: string;
     /** Removed from the household: no mailbox is moved to them. */
     removed?: boolean;
@@ -671,8 +672,18 @@ const SEED_MAILBOXES: WatchedMailboxes = {
     seedMailbox("mailbox-3", "person-1", "alex@home.example", 7),
   ],
   people: [
-    { personId: "person-1", personName: "Alex", notificationName: "Alex" },
-    { personId: "person-2", personName: "Sam", notificationName: "Sam" },
+    {
+      personId: "person-1",
+      personName: "Alex",
+      email: "alex@home.example",
+      notificationName: "Alex",
+    },
+    {
+      personId: "person-2",
+      personName: "Sam",
+      email: "sam@home.example",
+      notificationName: "Sam",
+    },
   ],
   backgroundModel: null,
 };

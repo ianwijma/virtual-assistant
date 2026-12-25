@@ -448,6 +448,10 @@ person: PersonId,
  */
 email: string, 
 /**
+ * The name of the person. Absent when no name is set.
+ */
+name?: string, 
+/**
  * What the person may do.
  */
 role: Role, };
@@ -1730,6 +1734,10 @@ name: string,
  */
 kind: DeviceKind, 
 /**
+ * Whether it is a phone, a tablet or a desktop. Absent when it never said.
+ */
+form?: DeviceForm, 
+/**
  * The person the device belongs to. Absent for a household device.
  */
 person?: PersonId, 
@@ -2865,6 +2873,24 @@ export type HouseholdLists = {
  * The lists.
  */
 lists: Array<HouseholdList>, };
+
+export type HouseholdListNamesRead = Record<string, never>;
+
+export type HouseholdListName = { 
+/**
+ * The list's id.
+ */
+list_id: ListId, 
+/**
+ * Its name.
+ */
+list_name: string, };
+
+export type HouseholdListNames = { 
+/**
+ * The lists.
+ */
+lists: Array<HouseholdListName>, };
 
 export type ListsSendTargetsRead = { 
 /**
@@ -5793,6 +5819,8 @@ export type Messages = {
   "admin_link.created": AdminLinkCreated,
   "lists.household_read": HouseholdListsRead,
   "lists.household": HouseholdLists,
+  "lists.household_names_read": HouseholdListNamesRead,
+  "lists.household_names": HouseholdListNames,
   "lists.send_targets_read": ListsSendTargetsRead,
   "lists.send_targets": ListsSendTargets,
   "lists.send": ListsSend,

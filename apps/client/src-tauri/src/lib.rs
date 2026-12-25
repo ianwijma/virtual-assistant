@@ -1047,6 +1047,7 @@ pub fn run() {
         app_settings::open_app_settings,
         open_page::open_page,
         kiosk_exit::leave_kiosk,
+        kiosk_exit::leave_kiosk_if_switched_off,
         stated_capabilities::device_capabilities,
         app_log_lines::app_log_lines_keep,
         reset::reset_begin,
