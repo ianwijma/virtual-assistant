@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use heem_core::lists::{
-    FIRST_SHOPPING_LIST, LIST_CREATED, LIST_ITEM_ADDED, LIST_ITEM_CHANGED, LIST_KIND_CHANGED,
-    ListCreated, ListEditor, ListItemAdded, ListItemChanged, ListKindChanged, item_key, kind_name,
-    list_key,
+    FIRST_SHOPPING_LIST, LIST_CREATED, LIST_ITEM_ADDED, LIST_ITEM_CHANGED, LIST_ITEM_REMOVED,
+    LIST_KIND_CHANGED, LIST_RENAMED, ListCreated, ListEditor, ListItemAdded, ListItemChanged,
+    ListItemRemoved, ListKindChanged, ListRenamed, item_key, kind_name, list_key,
 };
 use heem_core::ports::PortError;
 use heem_core::ports::event_log::{Appended, NewEvent};
@@ -222,6 +222,70 @@ impl ListEditor for ListService {
             }),
         )?;
         self.item(actor, list, item)
+    }
+
+    async fn remove_item(
+        &self,
+        actor: &Actor,
+        list: &ListId,
+        item: &str,
+    ) -> Result<ListItem, PortError> {
+        let summary = self.visible(actor, list)?;
+        let removed = self.item(actor, list, item)?;
+        self.record(
+            actor,
+            &summary.owner,
+            LIST_ITEM_REMOVED,
+            item_key(list, item),
+            payload(ListItemRemoved {
+                list_id: list.clone(),
+                item_id: item.to_string(),
+                based_on_change: None,
+                based_on_log: None,
+            }),
+        )?;
+        Ok(removed)
+    }
+
+    async fn rename_list(
+        &self,
+        actor: &Actor,
+        list: &ListId,
+        name: &str,
+    ) -> Result<ListSummary, PortError> {
+        let summary = self.visible(actor, list)?;
+        if actor.person.is_none() {
+            return Err(PortError::refused(
+                "only a person the assistant recognises may rename a list",
+            ));
+        }
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(PortError::refused("a list needs a name"));
+        }
+        let taken = self
+            .store
+            .visible_lists(actor.person.as_ref())?
+            .into_iter()
+            .any(|other| other.id != *list && other.name.to_lowercase() == name.to_lowercase());
+        if taken {
+            return Err(PortError::refused(format!(
+                "there is already a list called {name}; ask for another name"
+            )));
+        }
+        self.record(
+            actor,
+            &summary.owner,
+            LIST_RENAMED,
+            list_key(list),
+            payload(ListRenamed {
+                list_id: list.clone(),
+                list_name: name.to_string(),
+                based_on_change: None,
+                based_on_log: None,
+            }),
+        )?;
+        self.visible(actor, list)
     }
 
     async fn set_kind(
