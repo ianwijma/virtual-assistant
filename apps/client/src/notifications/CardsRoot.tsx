@@ -18,6 +18,7 @@ import { cardEntry } from "./NotificationCards";
 import { useRingingTimers } from "./ringingTimers";
 import { useNotificationCards } from "./useNotificationCards";
 import { useSentItems } from "./useSentItems";
+import { useSignInEnded } from "./useSignInEnded";
 
 const inTauri = "__TAURI_INTERNALS__" in window;
 
@@ -60,8 +61,9 @@ export function CardsRoot() {
   const [{ bridge, feed, deviceOwner }] = useState(wire);
   useShownAccent(bridge, deviceOwner, false);
   const { locked, timers_in_sight } = useCardSurroundings();
-  const { cards, showCard, listOpen, setListOpen, holdCards } =
+  const { cards, showCard, listOpen, setListOpen, holdCards, clearCards } =
     useNotificationCards(feed, playNotificationSound);
+  useSignInEnded(bridge, clearCards);
   useSentItems(bridge, showCard, playSentItemSound);
   const ringing = useRingingTimers(bridge);
 

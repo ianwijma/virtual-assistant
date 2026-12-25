@@ -1008,7 +1008,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(discovery::Searching::default());
     #[cfg(desktop)]
-    let builder = builder.invoke_handler(tauri::generate_handler![
+    let builder = builder.invoke_handler(card_window::guarded(tauri::generate_handler![
         heem_bridge::tauri::bridge_send,
         heem_bridge::tauri::bridge_ready,
         heem_bridge::tauri::bridge_closed,
@@ -1053,7 +1053,7 @@ pub fn run() {
         reset::reset_restart,
         reset::start_again,
         reset::reset_instead
-    ]);
+    ]));
     // The phone opens the admin panel's one-time link in its browser. The
     // desktop opens its links itself (`open_page`).
     #[cfg(target_os = "android")]

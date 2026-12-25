@@ -10,12 +10,16 @@
 //!
 //! On X11 the app places the window itself. On Wayland it is a layer surface
 //! (`layer_shell`). Where neither works, such as GNOME on Wayland, there is no
-//! such window and the main window draws the cards.
+//! such window and the main window draws the cards. A ringing timer is then a
+//! system notification while the main window is not in front
+//! (`system_notification`).
 
 #[cfg(target_os = "linux")]
 mod layer_shell;
+#[cfg(target_os = "linux")]
+mod system_notification;
 
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use serde::Serialize;
 use tauri::{
@@ -60,11 +64,58 @@ pub struct CardSurroundings {
 
 /// The surroundings, in the app's state.
 #[derive(Default)]
-pub struct Surroundings(Mutex<CardSurroundings>);
+pub struct Surroundings {
+    now: Mutex<CardSurroundings>,
+    /// Whether the cards have a window of their own, once it is known. It
+    /// stays unknown on a household computer, whose full screen has them.
+    apart: OnceLock<bool>,
+}
 
 impl Surroundings {
     fn lock(&self) -> MutexGuard<'_, CardSurroundings> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.now.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Whether only the main window can show the cards, so that nothing shows while
+/// it is closed.
+pub fn only_in_main_window(app: &AppHandle) -> bool {
+    app.try_state::<Surroundings>()
+        .is_some_and(|surroundings| surroundings.apart.get() == Some(&false))
+}
+
+/// The commands the page of the cards calls. It gets no other one of the app's.
+const CARD_COMMANDS: [&str; 10] = [
+    "bridge_send",
+    "bridge_ready",
+    "bridge_closed",
+    "app_log_lines_keep",
+    "card_surroundings",
+    "cards_show",
+    "cards_hide",
+    "timer_card_click",
+    "notification_sound",
+    "clipboard_arrival_sound",
+];
+
+/// Whether the page of the window `label` may call this command. Opening the
+/// Timers area is the one thing of the launcher that a card does.
+fn may_call(label: &str, command: &str) -> bool {
+    label != CARDS_WINDOW || CARD_COMMANDS.contains(&command) || command == "launcher_hand_over"
+}
+
+/// The app's commands, with those the page of the cards does not use refused
+/// to it.
+pub fn guarded(
+    commands: impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static,
+) -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    move |invoke| {
+        let message = &invoke.message;
+        if may_call(message.webview_ref().label(), message.command()) {
+            return commands(invoke);
+        }
+        invoke.resolver.reject("not a command of the cards");
+        true
     }
 }
 
@@ -72,17 +123,10 @@ impl Surroundings {
 /// before the main window is made: the main window draws the cards itself when
 /// this one does not exist.
 pub fn create(app: &tauri::App) {
-    if !can_be_placed() {
-        eprintln!(
-            "heem: this desktop lets no app place a window, so the main window has the cards"
-        );
-        return;
-    }
-    if let Err(error) = build(app) {
-        eprintln!("heem: could not make the window of the cards: {error}");
-        if let Some(window) = app.get_webview_window(CARDS_WINDOW) {
-            let _ = window.destroy();
-        }
+    let made = can_be_placed() && made(app);
+    let _ = app.state::<Surroundings>().apart.set(made);
+    if !made {
+        eprintln!("heem: the cards have no window here, so the main window has them");
         return;
     }
     // What arrives before the page is ready is kept for it.
@@ -100,6 +144,99 @@ pub fn create(app: &tauri::App) {
         }
     });
 }
+
+/// Build the window. False when that failed, and then there is none.
+fn made(app: &tauri::App) -> bool {
+    let Err(error) = build(app) else {
+        return true;
+    };
+    eprintln!("heem: could not make the window of the cards: {error}");
+    if let Some(window) = app.get_webview_window(CARDS_WINDOW) {
+        let _ = window.destroy();
+    }
+    false
+}
+
+/// A timer rings. Where the cards have no window of their own, a system
+/// notification says so whenever the main window is not in front, until
+/// `still_rings` ends. A click on it does what a click on the card does.
+#[cfg(target_os = "linux")]
+pub async fn notify_of_ring(
+    app: AppHandle,
+    ringing: crate::timers::Ringing,
+    still_rings: impl Fn() -> bool,
+) {
+    // A timer that is due at the start can ring before the windows are made.
+    for _ in 0..100 {
+        if app.state::<Surroundings>().apart.get().is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    if !only_in_main_window(&app) {
+        return;
+    }
+    let in_front = || {
+        app.get_webview_window("main")
+            .is_some_and(|window| window.is_focused().unwrap_or(false))
+    };
+    while in_front() {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        if !still_rings() {
+            return;
+        }
+    }
+    let opens = timer_card_click(app.clone()) == "open_timers";
+    let title = match ringing.label.as_str() {
+        "" => "Timer",
+        label => label,
+    };
+    let words = system_notification::Words {
+        title,
+        text: if opens {
+            "It is ringing. Click to open Timers."
+        } else {
+            "It is ringing. Click to stop it."
+        },
+        click: if opens { "Open Timers" } else { "Stop" },
+    };
+    let id = format!("ringing-{}", ringing.timer_id);
+    match system_notification::show_until_clicked(&id, words, || !still_rings()).await {
+        Ok(true) if opens => on_main_thread(&app, |app| {
+            let timers = crate::launcher::LauncherCommand::OpenArea {
+                area_key: "timers".to_owned(),
+            };
+            if let Err(error) = crate::launcher::launcher_hand_over(app.clone(), timers) {
+                eprintln!("heem: could not open Timers: {error}");
+            }
+        }),
+        Ok(true) => stop_ring(&app, ringing).await,
+        Ok(false) => {}
+        Err(error) => eprintln!("heem: could not show a ringing timer: {error}"),
+    }
+}
+
+/// Stop the ring the way a page does.
+#[cfg(target_os = "linux")]
+async fn stop_ring(app: &AppHandle, ringing: crate::timers::Ringing) {
+    use heem_protocol::ids::{TimerId, Timestamp};
+    let stop = heem_protocol::device_copy::DeviceTimerStop {
+        timer_id: TimerId(ringing.timer_id),
+        due_at: Timestamp(ringing.due_at),
+    };
+    let message = heem_protocol::Envelope::new(heem_protocol::MessageId(STOP_ID), &stop)
+        .and_then(|envelope| envelope.to_json());
+    let (Ok(message), Some(bridge)) = (message, app.try_state::<heem_bridge::Bridge>()) else {
+        return;
+    };
+    if let Err(error) = bridge.send(&message).await {
+        eprintln!("heem: could not stop the timer: {error}");
+    }
+}
+
+/// The id of the stop above, past the ids of every page. Nobody reads its answer.
+#[cfg(target_os = "linux")]
+const STOP_ID: u32 = 4_000_000_000;
 
 fn build(app: &tauri::App) -> tauri::Result<()> {
     let (width, height) = BUILT_SIZE;

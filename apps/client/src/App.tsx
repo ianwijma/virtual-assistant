@@ -24,6 +24,7 @@ import {
   useNotificationCards,
   useRingingTimers,
   useSentItems,
+  useSignInEnded,
   useTimersInSight,
 } from "./notifications";
 import {
@@ -176,6 +177,7 @@ export function App(props: { walk?: boolean }) {
   const {
     cards,
     showCard,
+    clearCards,
     listOpen: cardListOpen,
     setListOpen,
     holdCards,
@@ -339,6 +341,7 @@ export function App(props: { walk?: boolean }) {
   );
   const ringing = useRingingTimers(notificationHub.bridge, ownCards);
   useSentItems(notificationHub.bridge, showCard, playSentItemSound, ownCards);
+  useSignInEnded(notificationHub.bridge, clearCards);
   // The household tablet keeps a person's accent for a conversation only
   // (TabletRoot), so the page's root leaves it out there.
   const { householdAccent, accentWhenFollowing } = useShownAccent(

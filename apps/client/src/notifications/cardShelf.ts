@@ -29,6 +29,8 @@ export type CardShelf = {
   update(notification: Notification): void;
   /** Removes a card now. */
   dismiss(id: NotificationId): void;
+  /** Removes every card now. */
+  clear(): void;
   /**
    * While the list is open no card leaves. When it closes, every card
    * that can time out gets a fresh CARD_STAY_MS. With no cards the list
@@ -115,6 +117,13 @@ export function createCardShelf(): CardShelf {
     },
     dismiss(id) {
       if (shown.some((card) => card.notification_id === id)) remove(id);
+    },
+    clear() {
+      if (shown.length === 0) return;
+      for (const card of shown) stop(card.notification_id);
+      shown = [];
+      isListOpen = false;
+      changed();
     },
     setListOpen(open) {
       if (open === isListOpen || (open && shown.length === 0)) return;

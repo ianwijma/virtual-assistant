@@ -4,9 +4,11 @@ import type { Bridge, HouseholdTimer } from "@heem/bridge";
 import { act, renderHook } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { CARD_STAY_MS, createCardShelf, type SentItemCard } from "./cardShelf";
+import { sampleQuestion } from "./feed.fake";
 import { cardEntry } from "./NotificationCards";
 import { ringingHere } from "./ringingTimers";
-import { useSentItems } from "./useSentItems";
+import { NAME_WAIT_MS, useSentItems } from "./useSentItems";
+import { useSignInEnded } from "./useSignInEnded";
 
 function timer(
   timerId: string,
@@ -74,6 +76,52 @@ test("a sent item is a card with the name of its device, and one sound", async (
     "Another device sent you an item.",
   ]);
   expect(played).toHaveBeenCalledTimes(2);
+});
+
+test("a sent item whose name never comes still has its card and sound", async () => {
+  vi.useFakeTimers();
+  let arrive: (body: unknown) => void = () => {};
+  const bridge = {
+    on: (_type: string, listener: (body: unknown) => void) => {
+      arrive = listener;
+      return () => {};
+    },
+    // The connection dropped: nobody answers.
+    request: () => new Promise(() => {}),
+  } as unknown as Bridge;
+  const shown: SentItemCard[] = [];
+  const played = vi.fn();
+  renderHook(() => useSentItems(bridge, (card) => shown.push(card), played));
+  arrive({ clipboard_item_id: "i1", from_device_id: "p1" });
+  await vi.advanceTimersByTimeAsync(NAME_WAIT_MS - 1);
+  expect(shown).toHaveLength(0);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(shown.map((card) => card.sending_device_name)).toEqual([
+    "Another device",
+  ]);
+  expect(played).toHaveBeenCalledTimes(1);
+  vi.useRealTimers();
+});
+
+test("the cards go when the sign-in is removed or somebody else signs in", () => {
+  const heard = new Map<string, (body: unknown) => void>();
+  const bridge = {
+    on: (type: string, listener: (body: unknown) => void) => {
+      heard.set(type, listener);
+      return () => {};
+    },
+  } as unknown as Bridge;
+  const shelf = createCardShelf();
+  renderHook(() => useSignInEnded(bridge, shelf.clear));
+  const ends = (type: string, body: unknown) => {
+    shelf.add({ ...sampleQuestion });
+    heard.get(type)?.(body);
+    return shelf.cards().length === 0;
+  };
+  // A reconnect of the same device keeps them.
+  expect(ends("session.welcome", { device: "desktop" })).toBe(false);
+  expect(ends("session.welcome", {})).toBe(true);
+  expect(ends("signin.granted", { device: "desktop" })).toBe(true);
 });
 
 test("a card that comes while the computer is locked has its full time after", () => {

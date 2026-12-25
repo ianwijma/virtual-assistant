@@ -422,6 +422,12 @@ impl Notifications {
 /// The service of the running app, set by [`start`].
 static SERVICE: OnceLock<NotificationService> = OnceLock::new();
 
+/// Whether this app is the desktop's notification service now. Then nothing
+/// draws a notification that is sent to the service.
+pub fn app_is_the_service() -> bool {
+    SERVICE.get().is_some_and(NotificationService::owns_name)
+}
+
 /// The connection to the server that is ready now, and the one the server
 /// signed this device in on, if any.
 struct Connections {

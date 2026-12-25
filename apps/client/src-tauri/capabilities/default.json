@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "What the Heem windows may do",
-  "windows": ["main", "launcher", "cards"],
+  "windows": ["main", "launcher"],
   "permissions": ["core:default"]
 }

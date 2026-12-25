@@ -89,7 +89,9 @@ export function useRingingTimers(bridge: Bridge, enabled = true): CardEntry[] {
   useEffect(() => {
     if (!enabled) return;
     let latest = 0;
+    let removed = false;
     const read = () => {
+      if (removed) return;
       latest += 1;
       const mine = latest;
       bridge
@@ -109,10 +111,21 @@ export function useRingingTimers(bridge: Bridge, enabled = true): CardEntry[] {
         .catch((error) => console.warn("cards: could not read who", error));
     };
     read();
-    const stop = bridge.on("device_copy.timers_changed", read);
+    // A device the server no longer knows shows nothing of its old sign-in.
+    const signedIn = (known: boolean) => {
+      removed = !known;
+      latest += 1;
+      if (!known) setTimers([]);
+      read();
+    };
+    const stops = [
+      bridge.on("device_copy.timers_changed", read),
+      bridge.on("session.welcome", (body) => signedIn(!!body.device)),
+      bridge.on("signin.granted", () => signedIn(true)),
+    ];
     return () => {
       latest = -1;
-      stop();
+      for (const stop of stops) stop();
       setTimers([]);
     };
   }, [bridge, enabled]);

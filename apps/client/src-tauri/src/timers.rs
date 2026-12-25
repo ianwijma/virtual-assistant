@@ -46,28 +46,42 @@ pub trait RingSink: Send + Sync {
     fn ring(&self, ringing: Ringing);
 }
 
+/// How long the alarm sounds at most where the cards have no window of their
+/// own: nothing on the screen may be there to stop it.
+#[cfg(desktop)]
+const SOUND_WITHOUT_CARDS: Duration = Duration::from_secs(5 * 60);
+
 /// The desktop's sink: the alarm sound, repeated until the ring ends. The card
 /// needs nothing from here: the pages read what rings from the device's copy,
 /// also after a restart.
 #[cfg(desktop)]
 struct AlarmRingSink {
+    app: AppHandle,
+    store: Arc<DeviceStore>,
     alarm: crate::sounds::Alarm,
 }
 
 #[cfg(desktop)]
 impl AlarmRingSink {
     fn new(app: AppHandle, store: Arc<DeviceStore>) -> Self {
+        let (sound_app, asked_app, asked_store) = (app.clone(), app.clone(), store.clone());
         let play = move || {
             // Without the state (no speaker) nothing plays.
-            if let Some(sounds) = tauri::Manager::try_state::<Arc<crate::sounds::Sounds>>(&app) {
+            if let Some(sounds) =
+                tauri::Manager::try_state::<Arc<crate::sounds::Sounds>>(&sound_app)
+            {
                 sounds.alarm();
             }
         };
+        let still_sounds = move |timer_id: &str, due_at: i64| {
+            let most = crate::card_window::only_in_main_window(&asked_app)
+                .then(|| Timestamp(now().0 - SOUND_WITHOUT_CARDS.as_millis() as i64));
+            rings_now(&asked_store, timer_id, due_at, most)
+        };
         Self {
-            alarm: crate::sounds::Alarm::new(
-                move |timer_id, due_at| rings_now(&store, timer_id, due_at),
-                play,
-            ),
+            app,
+            store,
+            alarm: crate::sounds::Alarm::new(still_sounds, play),
         }
     }
 }
@@ -79,22 +93,50 @@ impl RingSink for AlarmRingSink {
             "heem: timer {} rings ({}), due at {}",
             ringing.timer_id, ringing.label, ringing.due_at
         );
-        self.alarm.ring(ringing.timer_id, ringing.due_at);
+        self.alarm.ring(ringing.timer_id.clone(), ringing.due_at);
+        #[cfg(target_os = "linux")]
+        {
+            let (store, rung) = (self.store.clone(), ringing.clone());
+            tauri::async_runtime::spawn(crate::card_window::notify_of_ring(
+                self.app.clone(),
+                ringing,
+                move || rings_now(&store, &rung.timer_id, rung.due_at, None),
+            ));
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = (&self.app, &self.store);
     }
 }
 
 /// Whether the occurrence due at `due_at` still rings on this device: nobody
-/// stopped, snoozed, paused or cancelled it, here or on another device. A store
+/// stopped, snoozed, paused or cancelled it, here or on another device, or
+/// moved it to another device, and this device is still signed in. With
+/// `rang_after`, a ring that began before that moment does not count. A store
 /// that cannot be read ends no ring.
 #[cfg(desktop)]
-fn rings_now(store: &DeviceStore, timer_id: &str, due_at: i64) -> bool {
-    match store.load_timers() {
-        Ok(timers) => timers.iter().any(|timer| {
+fn rings_now(
+    store: &DeviceStore,
+    timer_id: &str,
+    due_at: i64,
+    rang_after: Option<Timestamp>,
+) -> bool {
+    let read = store.signed_in_generation().and_then(|generation| {
+        let Some(generation) = generation else {
+            return Ok(false);
+        };
+        Ok(store.load_timers()?.iter().any(|timer| {
+            let rings_on = timer.ring_on_device_id.as_ref();
             timer.timer_id.0 == timer_id
+                && rings_on.unwrap_or(&timer.set_on_device_id) == &generation.device
                 && timer.snoozed.is_none()
                 && timer.timer_state != heem_core::timers::TimerState::Paused
-                && timer.ringing.is_some_and(|ring| ring.due_at.0 == due_at)
-        }),
+                && timer.ringing.is_some_and(|ring| {
+                    ring.due_at.0 == due_at && rang_after.is_none_or(|after| ring.rang_at > after)
+                })
+        }))
+    });
+    match read {
+        Ok(rings) => rings,
         Err(error) => {
             eprintln!("heem: could not read whether a timer still rings: {error}");
             true
@@ -622,6 +664,74 @@ mod tests {
 
             assert!(stop_timer(&store, &id, due_at).unwrap());
             assert!(store.load_timers().unwrap()[0].snoozed.is_none());
+        });
+    }
+
+    /// A real store with the timer `a` rung at 70 000, and then this event of
+    /// the server, if any.
+    fn rings_after(event: Option<(&str, serde_json::Value)>) -> impl Fn(Option<i64>) -> bool {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, _sink, runner) = runner_with_a_timer(&dir);
+        futures::executor::block_on(async {
+            runner.step(Timestamp(70_000), &CAL).await.unwrap();
+            if let Some((kind, data)) = event {
+                let event = LogEvent {
+                    seq: Seq(2),
+                    kind: kind.into(),
+                    data,
+                    ..set_event()
+                };
+                runner
+                    .sync
+                    .on_events(Events {
+                        log: LogId::Household,
+                        events: vec![event],
+                    })
+                    .await
+                    .unwrap();
+                runner.step(Timestamp(71_000), &CAL).await.unwrap();
+            }
+        });
+        move |after| {
+            let _kept = &dir;
+            rings_now(&store, "a", 60_000, after.map(Timestamp))
+        }
+    }
+
+    #[test]
+    fn a_ring_ends_here_when_it_is_stopped_or_moved_elsewhere_or_takes_too_long() {
+        use heem_protocol::timers::{TIMER_CHANGED, TIMER_STOPPED};
+        let rings = rings_after(None);
+        assert!(rings(None));
+        assert!(rings(Some(69_999)));
+        assert!(!rings(Some(70_000)));
+
+        let stopped = serde_json::json!({
+            "timer_id": "a",
+            "due_at": 60_000,
+            "stopped_by_person": true,
+        });
+        assert!(!rings_after(Some((TIMER_STOPPED, stopped)))(None));
+
+        let moved = serde_json::json!({
+            "timer_id": "a",
+            "ring_on": { "kind": "device", "device_id": "d2" },
+        });
+        assert!(!rings_after(Some((TIMER_CHANGED, moved)))(None));
+    }
+
+    #[test]
+    fn a_snoozed_ring_is_not_heard_until_it_returns() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, _sink, runner) = runner_with_a_timer(&dir);
+        futures::executor::block_on(async {
+            runner.step(Timestamp(70_000), &CAL).await.unwrap();
+            let id = TimerId("a".into());
+            assert!(snooze_timer(&store, &id, Timestamp(60_000), Timestamp(71_000)).unwrap());
+            assert!(!rings_now(&store, "a", 60_000, None));
+            let back = Timestamp(71_000 + heem_core::timers::SNOOZE_MS);
+            runner.step(back, &CAL).await.unwrap();
+            assert!(rings_now(&store, "a", 60_000, None));
         });
     }
 

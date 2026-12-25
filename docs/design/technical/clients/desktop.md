@@ -298,7 +298,17 @@ hidden, or while another area is open, shows such a card with the alarm
 sound, and nothing more. The card stays, and the sound repeats, until
 the ring is stopped, snoozed or cancelled on any device. A click on the
 card stops the ring. A setting of the device makes a click open Timers
-instead.
+instead. This is the owner's choice of 26 December 2026, and changes
+decision 1662, which said a system notification.
+
+Where the cards have no window of their own (GNOME with Wayland, or a
+Wayland desktop without `libgtk-layer-shell`), the timer is a system
+notification whenever the main window is not in front. A click on it does
+the same as a click on the card. The alarm sound then ends by itself
+after 5 minutes. Other cards show only in the main window there.
+
+When an admin removes this desktop, or somebody signs in anew, every card
+goes at once.
 
 A clipboard item that another device sends here shows a card that names
 that device, such as "Phone sent you an item.", with the notification
@@ -690,9 +700,13 @@ may be lowered.
 
 - Where do the cards show on GNOME with Wayland? That desktop lets no app
   place a window, and gives a new window the keyboard focus.
-  Reading: in the main window, as before, so not while it is closed. The
-  sounds of a ringing timer come also then. Cards at the top right wait
+  Reading: in the main window, as before, so not while it is closed. A
+  ringing timer is a system notification then. Cards at the top right wait
   for the step that places windows through our GNOME extension.
+- Do cards show their text while the screen is shared, such as in a video
+  call? No desktop tells an app simply that its screen is shared.
+  Suggested answer: yes, for the first release. Later a switch "Hide the
+  text of cards" that a person turns on before sharing.
 - What happens to a timer that still rings when the app starts again?
   Reading: its card shows again, so that it can be stopped, but the alarm
   sound does not start again.

@@ -26,6 +26,8 @@ export type NotificationCards = {
   cardsHeld: boolean;
   /** Remove a card now, such as one that needs an answer. */
   dismiss(id: NotificationId): void;
+  /** Remove every card now. */
+  clearCards(): void;
 };
 
 /** Feed -> shelf and history -> React state. */
@@ -93,5 +95,6 @@ export function useNotificationCards(
     holdCards: shelf.holdCards,
     cardsHeld,
     dismiss: shelf.dismiss,
+    clearCards: shelf.clear,
   };
 }

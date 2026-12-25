@@ -2,6 +2,12 @@ import type { Bridge, ClipboardSendTargets } from "@heem/bridge";
 import { useEffect, useRef } from "react";
 import type { SentItemCard } from "./cardShelf";
 
+/**
+ * How long the card waits for the name of the device. The server knows it, and
+ * a request is never answered when the connection drops.
+ */
+export const NAME_WAIT_MS = 2000;
+
 /** The name of a device of the person, or undefined when it is not known. */
 async function deviceName(
   bridge: Bridge,
@@ -32,7 +38,12 @@ export function useSentItems(
     if (!enabled) return;
     return bridge.on("clipboard.device_arrived", (arrived) => {
       const arrivedAt = Date.now();
-      deviceName(bridge, arrived.from_device_id)
+      Promise.race([
+        deviceName(bridge, arrived.from_device_id),
+        new Promise<undefined>((resolve) => {
+          setTimeout(() => resolve(undefined), NAME_WAIT_MS);
+        }),
+      ])
         .catch(() => undefined)
         .then((name) => {
           show.current({
