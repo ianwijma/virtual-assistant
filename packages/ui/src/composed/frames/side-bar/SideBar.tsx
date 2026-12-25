@@ -3,7 +3,7 @@ import {
   PencilSimple,
   type Icon as PhosphorIcon,
 } from "@heem/assets/icons";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Avatar } from "../../../core/avatar/Avatar";
 import { Badged, Count } from "../../../core/badge/Badge";
 import { Button } from "../../../core/button/Button";
@@ -98,6 +98,8 @@ export type SideBarProps = {
   onSearchChange?: (value: string) => void;
   /** In the rail: the search icon was touched. */
   onSearchOpen?: () => void;
+  /** Stands above the person and stays while the groups scroll, such as the folded call. */
+  abovePerson?: ReactNode;
   person?: SideBarPerson;
   /** The name of the person's button for a screen reader. */
   personLabel?: string;
@@ -330,6 +332,7 @@ export function SideBar({
   searchValue,
   onSearchChange,
   onSearchOpen,
+  abovePerson,
   person,
   personLabel = "Account menu",
   onPerson,
@@ -536,6 +539,9 @@ export function SideBar({
         >
           {tip.label}
         </span>
+      ) : null}
+      {abovePerson ? (
+        <div className="flex-none self-stretch">{abovePerson}</div>
       ) : null}
       {person ? (
         <SideBarPersonButton

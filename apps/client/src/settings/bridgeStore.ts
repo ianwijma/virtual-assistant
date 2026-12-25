@@ -12,7 +12,9 @@ import type {
 import { accentFromWire, accentToWire } from "@heem/screens";
 import { builtInAccents } from "@heem/ui";
 import {
+  assistantSettings,
   followHousehold,
+  lastPicked,
   overlayOnDefaults,
   type SavedSetting,
   type SaveOutcome,
@@ -32,6 +34,8 @@ function fromWire(
   settingKey: string,
   value: unknown,
 ): SettingValue | undefined {
+  if (assistantSettings.includes(settingKey) && value === null)
+    return lastPicked;
   if (settingKey !== "accent")
     return typeof value === "boolean" || typeof value === "string"
       ? value
@@ -44,6 +48,8 @@ function fromWire(
 }
 
 function toWire(settingKey: string, value: SettingValue): unknown {
+  if (assistantSettings.includes(settingKey) && value === lastPicked)
+    return null;
   if (settingKey !== "accent") return value;
   if (value === followHousehold) return null;
   return accentToWire(
