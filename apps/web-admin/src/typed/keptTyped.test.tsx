@@ -36,6 +36,42 @@ test("a password is never kept, only that it has to be typed again", () => {
   expect(again.result.current.typeAgain).toBe(false);
 });
 
+test("a draft that keeps its base is saved against that, and Discard shows what is newest", async () => {
+  type Stored = { rules: string[]; phone: string };
+  const saves: { draft: Stored; base: Stored }[] = [];
+  const open = async (server: Stored) => {
+    const controller = createDraftController(
+      async () => server,
+      async (draft: Stored, base: Stored) => {
+        saves.push({ draft, base });
+        throw new Error("Changed in another session.");
+      },
+      "features/routing/ada",
+      true,
+    );
+    await controller.load();
+    return controller;
+  };
+  const first = await open({ rules: ["a"], phone: "old" });
+  first.setDraft({ rules: ["a", "mine"], phone: "old" });
+
+  const newest = { rules: ["a", "theirs"], phone: "new" };
+  const again = await open(newest);
+  await again.save();
+  expect(saves).toEqual([
+    {
+      draft: { rules: ["a", "mine"], phone: "new" },
+      base: { rules: ["a"], phone: "new" },
+    },
+  ]);
+  again.discard();
+  expect(again.getSnapshot()).toMatchObject({
+    saved: newest,
+    draft: newest,
+    changeCount: 0,
+  });
+});
+
 test("the unsaved fields of a page's draft come back over what the server holds", async () => {
   const stored = {
     loginName: "ada",
