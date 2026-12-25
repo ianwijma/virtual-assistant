@@ -64,6 +64,11 @@ function timeOptions(current: string): { value: string; label: string }[] {
   return times.sort().map((time) => ({ value: time, label: time }));
 }
 
+/** Whether a personal device belongs to the viewer: a member sees only their own. */
+function isOwn(owner?: string, viewer?: string, member?: boolean): boolean {
+  return member === true || (owner !== undefined && owner === viewer);
+}
+
 /**
  * One device: its name and room, its settings by kind, and removing it. The
  * changes are saved together with the Save bar: only what changed is sent.
@@ -83,8 +88,11 @@ export function DevicePage(props: {
    * server refuses them to a member.
    */
   member?: boolean;
+  /** The person who looks at the page. Some settings of a device are its owner's alone. */
+  viewer?: string;
 }) {
-  const { api, device, onChanged, onRemoved, connected, member } = props;
+  const { api, device, onChanged, onRemoved, connected, member, viewer } =
+    props;
   const [loaded, setLoaded] = useState<Loaded>();
   const [draft, setDraft] = useState<Draft>();
   const [saving, setSaving] = useState(false);
@@ -107,7 +115,11 @@ export function DevicePage(props: {
     setProblem("");
     (async () => {
       const record = await api.getDevice(device);
-      const groups = groupsOf(record.device.kind);
+      const groups = groupsOf(
+        record.device.kind,
+        undefined,
+        isOwn(record.device.person, viewer, member),
+      );
       const followingKeys = groups
         .flatMap((group) => group.lines)
         .filter((line) => line.followsHousehold)
@@ -151,14 +163,18 @@ export function DevicePage(props: {
     return () => {
       current = false;
     };
-  }, [api, device, member]);
+  }, [api, device, member, viewer]);
 
   if (!loaded || !draft) {
     return problem ? <Banner kind="error">{problem}</Banner> : null;
   }
   const { record, saved, household: householdValues } = loaded;
   const kind = record.device.kind;
-  const groups = groupsOf(kind);
+  const groups = groupsOf(
+    kind,
+    undefined,
+    isOwn(record.device.person, viewer, member),
+  );
   const settingChanges = changedWithFollowing(saved, draft);
   const nameChanged = draft.name.trim() !== saved.name;
   const roomChanged = draft.roomName.trim() !== saved.roomName;

@@ -93,7 +93,9 @@ impl Tagging {
                     self.kept.push(KeptTag {
                         after_answer: matches!(
                             offered,
-                            OfferedTag::System(SystemTag::Listen | SystemTag::End)
+                            OfferedTag::System(
+                                SystemTag::Listen | SystemTag::End | SystemTag::Converse
+                            )
                         ),
                         offset: placed.offset,
                         sent: false,

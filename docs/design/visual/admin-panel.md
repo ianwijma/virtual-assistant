@@ -320,9 +320,10 @@ Status: agreed.
 - **The Conversations page holds the household's two conversation
   settings** (decision 2222): "After an answer" (The assistant decides /
   Continuous) and "Closes after a silence of" in seconds. It is a
-  side-bar destination of its own. The page of every device, also a
-  personal one, has the same two fields in a group "Spoken
-  conversations", following the household.
+  side-bar destination of its own. The page of a household device has the
+  same two fields in a group "Spoken conversations", following the
+  household. On a personal device only its owner sees "After an answer",
+  and it does not follow the household (decision 2235).
 
 ## Open questions
 

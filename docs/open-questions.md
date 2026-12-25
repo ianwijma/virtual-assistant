@@ -267,6 +267,21 @@ the owner.
     (from decision 1135 and issue #130)
     [reply tags](design/technical/voice/reply-tags.md)
 
+### A conversation that listens on
+
+25. In "Continuous" the assistant asks something back. Does it check again
+    who answers? The owner: "Depends if Alex started the conversation"
+    (decision 2236).
+    Reading: when the person who is asked also started the conversation,
+    whoever answers has their permissions, also a visitor. When somebody
+    else started it, the voice is matched again. The same holds for
+    talking over an answer. (from decision 2236) [summoning]
+26. A person can ask for a conversation that listens on ("let's have a
+    conversation"). Does that also work on a personal phone or computer,
+    where only the owner turns "Continuous" on (decision 2235)?
+    Reading: no, not while the owner has not turned it on there.
+    (from the owner, 26 December 2026) [summoning]
+
 ## 1. Now
 
 ## 2. Next

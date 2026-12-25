@@ -409,7 +409,7 @@ fn a_reported_wrong_match_holds_for_the_whole_continuous_conversation() {
     make_continuous(&mut summoner, &hall);
     open_conversation_on(&mut summoner, &clock, &hall);
     summoner.on_wrong_match(&hall);
-    for _ in 0..3 {
+    for _ in 0..2 {
         clock.advance(25_000);
         summoner.tick();
         summoner.on_speech(&hall);
@@ -471,6 +471,142 @@ fn a_continuous_conversation_ends_by_silence_by_goodbye_or_by_stop() {
     summoner.on_stop_word(&hall);
     assert_eq!(summoner.state(&hall), SummoningState::Idle);
     assert_eq!(summoner.take_closed().len(), 3);
+}
+
+#[test]
+fn a_voice_that_is_refused_does_not_keep_the_conversation_open() {
+    let (mut summoner, clock, _log) = setup();
+    let hall = device("hall");
+    make_continuous(&mut summoner, &hall);
+    open_conversation_on(&mut summoner, &clock, &hall);
+    clock.advance(29_000);
+    summoner.on_speech_began(&hall);
+    summoner.on_speech(&hall);
+    summoner.on_request_end(&hall, true);
+    summoner.on_speaker(&hall, SpeakerMatch::Unrecognised, &no_guests());
+    clock.advance(1_000);
+    summoner.on_refusal_spoken(&hall);
+    summoner.tick();
+    assert_eq!(summoner.state(&hall), SummoningState::Idle);
+    assert!(!summoner.conversation_open(&hall));
+}
+
+/// A turn of a conversation that listens on, answered with a question or not.
+fn turn(
+    summoner: &mut Summoner,
+    hall: &DeviceId,
+    matched: SpeakerMatch,
+    asks: bool,
+) -> Option<Speaker> {
+    summoner.on_speech(hall);
+    summoner.on_request_end(hall, true);
+    summoner.on_speaker(hall, matched, &guests());
+    let speaker = summoner.speaker(hall).cloned();
+    summoner.on_answer_ready(hall, &guests());
+    summoner.on_speaking_done(hall, asks);
+    speaker
+}
+
+#[test]
+fn three_turns_in_a_row_from_unknown_voices_end_a_continuous_conversation() {
+    let (mut summoner, clock, log) = setup();
+    let hall = device("hall");
+    make_continuous(&mut summoner, &hall);
+    open_conversation_on(&mut summoner, &clock, &hall);
+    let unknown = SpeakerMatch::Unrecognised;
+    turn(&mut summoner, &hall, unknown.clone(), false);
+    turn(&mut summoner, &hall, unknown.clone(), false);
+    // A person who is recognised starts the count again.
+    turn(&mut summoner, &hall, SpeakerMatch::Person(person()), true);
+    // A television that answers the questions counts too, though it speaks for the person.
+    turn(&mut summoner, &hall, unknown.clone(), true);
+    turn(&mut summoner, &hall, unknown.clone(), true);
+    assert_eq!(summoner.state(&hall), SummoningState::FollowUp);
+    turn(&mut summoner, &hall, unknown, true);
+    assert_eq!(summoner.state(&hall), SummoningState::Idle);
+    assert!(!summoner.conversation_open(&hall));
+    assert_eq!(
+        log.entries().last().unwrap().reason,
+        SummoningReason::UnknownVoicesOnly
+    );
+}
+
+#[test]
+fn only_a_question_to_the_one_who_started_is_answered_with_their_rights_by_another_voice() {
+    let (mut summoner, clock, _log) = setup();
+    let hall = device("hall");
+    let sam = || SpeakerMatch::Person(PersonId("sam".to_string()));
+    make_continuous(&mut summoner, &hall);
+    // Alex starts, Sam joins and is asked something: an unknown voice answers as a guest.
+    open_conversation_on(&mut summoner, &clock, &hall);
+    turn(&mut summoner, &hall, sam(), true);
+    let answered = turn(&mut summoner, &hall, SpeakerMatch::Unrecognised, false);
+    assert_eq!(answered, Some(Speaker::Guest));
+    // Alex, who started, is asked: whoever answers speaks for Alex.
+    turn(&mut summoner, &hall, SpeakerMatch::Person(person()), true);
+    let answered = turn(&mut summoner, &hall, SpeakerMatch::Unrecognised, false);
+    assert_eq!(answered, Some(Speaker::Person(person())));
+
+    // The same holds for a voice that talks over Sam's answer.
+    summoner.on_speech(&hall);
+    summoner.on_request_end(&hall, true);
+    summoner.on_speaker(&hall, sam(), &guests());
+    summoner.on_answer_ready(&hall, &guests());
+    summoner.on_talked_over(&hall);
+    assert_eq!(summoner.speaker(&hall), None);
+}
+
+#[test]
+fn a_sentence_longer_than_the_silence_is_heard_to_its_end() {
+    let (mut summoner, clock, _log) = setup();
+    let hall = device("hall");
+    summoner.set_conversation_rules(
+        &hall,
+        ConversationRules {
+            mode: ConversationMode::Continuous,
+            silence_ms: 5_000,
+        },
+    );
+    open_conversation_on(&mut summoner, &clock, &hall);
+    clock.advance(4_000);
+    summoner.on_speech_began(&hall);
+    clock.advance(20_000);
+    summoner.tick();
+    summoner.on_speech(&hall);
+    assert_eq!(summoner.state(&hall), SummoningState::Listening);
+
+    // Sound without words is no reason to stay open once it is over.
+    summoner.on_request_end(&hall, false);
+    summoner.on_speech_began(&hall);
+    summoner.tick();
+    assert!(summoner.conversation_open(&hall));
+    summoner.on_speech_without_words(&hall);
+    summoner.tick();
+    assert!(!summoner.conversation_open(&hall));
+}
+
+#[test]
+fn a_mute_ends_with_the_conversation_and_an_unmute_starts_the_silence_again() {
+    let (mut summoner, clock, _log) = setup();
+    let hall = device("hall");
+    open_conversation_on(&mut summoner, &clock, &hall);
+    summoner.set_muted(&hall, true);
+    clock.advance(600_000);
+    summoner.tick();
+    assert!(summoner.conversation_open(&hall));
+    summoner.set_muted(&hall, false);
+    clock.advance(29_999);
+    summoner.tick();
+    assert!(summoner.conversation_open(&hall));
+    clock.advance(1);
+    summoner.tick();
+    assert!(!summoner.conversation_open(&hall));
+
+    make_continuous(&mut summoner, &hall);
+    open_conversation_on(&mut summoner, &clock, &hall);
+    summoner.set_muted(&hall, true);
+    summoner.on_stop_word(&hall);
+    assert!(!summoner.muted(&hall));
 }
 
 #[test]

@@ -161,10 +161,13 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   (decision 2223).
 - **The long silence is a setting per household,** with an override per
   device, which overrides the household's value. Its default length is
-  30 seconds, and it can be 5 seconds to an hour. Its key is
+  30 seconds, and it can be 5 seconds to 5 minutes (decision 2238). Its key is
   `conversation_silence_seconds`, and the value of a device is set on the
   device's page in the admin panel. A pressed card, and an answer that is
-  still worked on, are no silence. Silence while muted does not count.
+  still worked on, are no silence. A voice that is refused does not start
+  the silence again. Nothing closes while somebody is speaking. Silence
+  while muted does not count: it starts again at the unmute, and the mute
+  ends with the conversation.
 - **How it goes on after an answer is a setting per household,** with an
   override per device. Its key is `conversation_mode`. It applies to
   conversations started by the wake word only.
@@ -177,11 +180,33 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
     assistant remembers what was said (decision 2221).
   - **"Continuous":** it listens on without the wake word until a long
     silence or a spoken end. Anyone in the room may speak.
+- **A person can ask for one conversation that listens on.** On "let's
+  have a conversation" the assistant answers with the `[[converse]]` tag.
+  That conversation then goes on as in "Continuous" until it closes,
+  whatever the household has set. This is offered on household devices
+  only.
 - **In "Continuous" every new voice is matched again.** It speaks with
   its own permissions, an unknown voice is a guest under the usual rules,
-  and nothing of the person before is kept. Only an answer to a question
-  of the assistant (`[[listen]]`) has the permissions of the person who
-  was asked. A reported wrong match holds until the conversation closes.
+  and nothing of the person before is kept. A reported wrong match holds
+  until the conversation closes.
+- **A question of the assistant in "Continuous" (`[[listen]]`)** depends
+  on who started the conversation (decision 2236). Reading: when the
+  person who is asked also started it, whoever answers has their
+  permissions, as elsewhere. When somebody else started it, the voice is
+  matched again. The same holds for talking over an answer.
+- **Three turns in a row from voices nobody recognises end a "Continuous"
+  conversation** (decision 2237), so a television cannot keep it open. A
+  recognised voice starts the count again. An answer to a question counts
+  as the voice it is.
+- **A personal phone or computer is "Continuous" only when its owner turns
+  it on there** (decision 2235). It never follows the household, and an
+  admin cannot turn it on for somebody else. Every voice is matched then:
+  the owner has their permissions, and any other voice, also of another
+  member, is a guest under the usual rules. It works only once the owner
+  has recorded their voice. A held key and a call stay the owner's.
+- **A wake word goes first, also while the device listens on.** The device
+  joins the choosing round, so another device that heard it better
+  answers, and another assistant can be called.
 - **A request with the push-to-talk key does not listen on,** since the
   microphone closes with the key.
 - **A typed conversation stops two minutes after its last message**
@@ -282,6 +307,15 @@ How a held key is handled, as the bullet above says.
 
 ## Open questions
 
+- In "Continuous", who may answer a question of the assistant (decision
+  2236)?
+  Reading: when the person who is asked also started the conversation,
+  whoever answers has their permissions, also a visitor. When somebody
+  else started it, the voice is matched again. The same holds for talking
+  over an answer.
+- May a person also ask for a conversation that listens on
+  (`[[converse]]`) on a personal phone or computer?
+  Reading: no, not while its owner has not turned on "Continuous" there.
 - A reminder that an approval waits comes after 30 seconds of silence. A
   spoken conversation closes after the same 30 seconds, so there the
   reminder has no conversation left to come in, unless the household's

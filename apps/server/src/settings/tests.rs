@@ -408,6 +408,46 @@ fn household_device_settings_follow_the_comfort_and_glance_bar_rules() {
 }
 
 #[test]
+fn only_its_owner_makes_a_personal_device_listen_on() {
+    block_on(async {
+        let db = Database::open_in_memory().unwrap();
+        let devices = Arc::new(MemoryDevices::new());
+        let phone = DeviceId("phone".to_string());
+        let member = PersonId("member".to_string());
+        devices.set(phone.clone(), Some(DeviceAccess::Personal(member.clone())));
+        add_device(&db, "phone");
+        add_person(&db, "member");
+        let clock = Arc::new(FakeClock::new(Timestamp(1000)));
+        let log = Arc::new(SqliteEventLog::new(
+            db.clone(),
+            devices.clone(),
+            clock.clone(),
+        ));
+        let service =
+            SettingsService::new(db, log, clock, Arc::new(DeviceAccessOwners::new(devices)));
+        let actor = |id: &str, role: Role| Actor {
+            device: phone.clone(),
+            person: Some(PersonId(id.to_string())),
+            role: Some(role),
+        };
+        let listen_on = |id: &str| SettingWrite {
+            owner: SettingOwner::Device(phone.clone()),
+            ..write(id, "conversation_mode", json!("continuous"), None)
+        };
+        let by_admin = service
+            .save(&actor("admin", Role::Admin), vec![listen_on("c1")])
+            .await
+            .unwrap();
+        assert_eq!(by_admin.denied.len(), 1);
+        let by_owner = service
+            .save(&actor("member", Role::Member), vec![listen_on("c2")])
+            .await
+            .unwrap();
+        assert_eq!(by_owner.applied.len(), 1);
+    });
+}
+
+#[test]
 fn an_admin_may_change_and_undo_a_members_personal_setting_another_member_may_not() {
     block_on(async {
         let db = Database::open_in_memory().unwrap();

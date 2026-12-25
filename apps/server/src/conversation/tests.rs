@@ -1065,6 +1065,34 @@ async fn a_conversation_that_goes_on_by_typing_outlives_the_spoken_one() {
     assert_ne!(setup.type_a_message(person_origin()).await, conversation);
 }
 
+#[test]
+fn the_model_gets_the_newest_part_of_a_long_conversation_from_a_persons_words_on() {
+    let setup = memory_setup();
+    let store = &setup.conversations.store;
+    let conversation = store
+        .continue_or_start(&setup.assistant.id, None, None)
+        .unwrap();
+    let origin = guest_origin();
+    for number in 0..40 {
+        for role in [ChatRole::User, ChatRole::Assistant] {
+            let text = format!("{number} {}", "x".repeat(1_000));
+            store
+                .append(&conversation, turn::entry(&origin, role, text))
+                .unwrap();
+        }
+    }
+    let sent = store.messages_for_model(&conversation).unwrap();
+    assert_eq!(sent[0].role, ChatRole::User);
+    assert!(sent.last().unwrap().text.starts_with("39 "));
+    let size: usize = sent.iter().map(|message| message.text.len()).sum();
+    assert!(size <= 60_000 && size > 50_000, "{size}");
+    // Everything stays in the history, and one long turn is never cut.
+    assert_eq!(store.messages(&conversation).unwrap().len(), 80);
+    let long = turn::entry(&origin, ChatRole::User, "y".repeat(100_000));
+    store.append(&conversation, long).unwrap();
+    assert_eq!(store.messages_for_model(&conversation).unwrap().len(), 1);
+}
+
 #[tokio::test]
 async fn a_guest_who_types_keeps_no_persons_conversation_on_the_screen() {
     let setup = memory_setup();

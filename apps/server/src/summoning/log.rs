@@ -68,6 +68,8 @@ pub enum SummoningReason {
     ConversationClosed,
     /// The answer ended the conversation, for example after "goodbye".
     ConversationEnded,
+    /// The conversation listened on, and only voices nobody recognises spoke for some turns.
+    UnknownVoicesOnly,
     /// The speaker match took too long, so the voice counts as unrecognised.
     SpeakerMatchTimedOut,
     /// The device's connection closed.
@@ -131,6 +133,7 @@ impl SummoningReason {
             Self::EventIgnored { .. } => "event_ignored",
             Self::ConversationClosed => "conversation_closed",
             Self::ConversationEnded => "conversation_ended",
+            Self::UnknownVoicesOnly => "unknown_voices_only",
             Self::SpeakerMatchTimedOut => "speaker_match_timed_out",
             Self::ConnectionClosed => "connection_closed",
             Self::CallEnded => "call_ended",
@@ -191,6 +194,9 @@ impl SummoningReason {
             Self::EventIgnored { event } => format!("{event} ignored, not its state"),
             Self::ConversationClosed => "conversation closed after silence".to_string(),
             Self::ConversationEnded => "the answer ended the conversation".to_string(),
+            Self::UnknownVoicesOnly => {
+                "conversation closed, only voices nobody recognises".to_string()
+            }
             Self::SpeakerMatchTimedOut => {
                 "speaker match took too long, counts as unrecognised".to_string()
             }

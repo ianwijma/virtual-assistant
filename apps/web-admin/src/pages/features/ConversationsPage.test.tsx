@@ -59,7 +59,7 @@ it("shows the defaults, refuses a silence that is too short and saves both", asy
   await user.clear(silence);
   await user.type(silence, "2");
   await user.click(screen.getByRole("button", { name: "Save" }));
-  await screen.findByText("The silence must be 5 to 3600 whole seconds.");
+  await screen.findByText("The silence must be 5 to 300 whole seconds.");
   expect(stored.size).toBe(0);
 
   await user.type(silence, "0");

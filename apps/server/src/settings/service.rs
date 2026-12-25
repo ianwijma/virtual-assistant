@@ -7,8 +7,8 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::{
-    ACCENT, COMFORT_KEYS, GLANCE_BAR_LISTS, SETTING_CHANGED, SettingChanged, SettingOwner,
-    definition, record_key,
+    ACCENT, COMFORT_KEYS, CONVERSATION_MODE, GLANCE_BAR_LISTS, SETTING_CHANGED, SettingChanged,
+    SettingOwner, definition, record_key,
 };
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, Seq, Version};
 use serde_json::Value;
@@ -212,8 +212,10 @@ impl SettingsService {
                 || actor.person.as_ref() == Some(person))
             .then(|| LogId::Person(person.clone())),
             SettingOwner::Device(device) => match self.device_owners.log_of(device)? {
-                // A personal device: the person it belongs to, and an admin.
-                LogId::Person(person) => (Self::is_admin(actor)
+                // A personal device: the person it belongs to, and an admin. Whether it
+                // listens on without the wake word is for its person alone.
+                LogId::Person(person) => ((Self::is_admin(actor)
+                    && setting_key != CONVERSATION_MODE)
                     || actor.person.as_ref() == Some(&person))
                 .then_some(LogId::Person(person)),
                 // A household device: an admin, or the open keys below.

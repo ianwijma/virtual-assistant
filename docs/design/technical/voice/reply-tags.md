@@ -85,7 +85,13 @@ started the conversation, whoever gives it. This is the explicit
 follow-up state of [summoning](summoning.md): it is entered for a stated reason and has a
 visible end. In the continuous mode, too, anyone may speak without the
 wake word, but there each voice is matched again and has its own
-permissions.
+permissions. A question of the assistant is the exception, when it is
+asked to the person who started the conversation.
+
+A person can also ask for it: "let's have a conversation". The assistant
+answers with `[[converse]]`, and that one conversation listens on after
+every answer until it closes. See
+[summoning](summoning.md#how-a-conversation-closes).
 
 ## Settings
 
@@ -108,6 +114,7 @@ in normal speech and is easy to cut out of text that is still arriving.
 |---|---|---|
 | `[[listen]]` | Keep listening for an answer | Always |
 | `[[end]]` | End the conversation and stop listening, such as after the person says goodbye. The next request starts fresh | Always |
+| `[[converse]]` | Go on listening after every answer, without the wake word, until the conversation ends. For when the person asks to have a conversation | A spoken turn on a household device |
 | `[[pause:ms]]` | A silence of that length, from 0 to 5000 ms. A pause outside that range is removed and logged | The device speaks |
 | `[[smile]]`, `[[laugh]]`, `[[think]]`, `[[surprised]]`, `[[sad]]`, `[[wink]]`, `[[eye-roll]]`, `[[nod]]`, `[[shake]]` | An expression of the character | The device shows a character, and the figure has the tag |
 | A figure's own tags | What the figure declares | The device shows a character |

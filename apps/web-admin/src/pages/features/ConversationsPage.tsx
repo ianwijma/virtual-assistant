@@ -30,7 +30,7 @@ export function ConversationsView({
   return (
     <SettingsGroup
       heading="Spoken conversations"
-      sentence="A device can have its own choice, on its page under Devices. A call always goes on until End."
+      sentence="A device can have its own choice, on its page under Devices. A personal phone or computer is Continuous only when its owner turns that on there. A call always goes on until End."
     >
       <SettingsLine>
         <SettingsField
@@ -55,7 +55,7 @@ export function ConversationsView({
           type="number"
           unit="seconds"
           min={5}
-          max={3600}
+          max={300}
           value={draft.silenceSeconds}
           onValueChange={(silenceSeconds) =>
             onChange({ ...draft, silenceSeconds })
@@ -72,8 +72,8 @@ export function ConversationsPage(props: PageProps<FeaturesInterface>) {
     () => features.loadConversations(),
     (draft) => {
       const seconds = Number(draft.silenceSeconds);
-      if (!Number.isInteger(seconds) || seconds < 5 || seconds > 3600) {
-        throw new Error("The silence must be 5 to 3600 whole seconds.");
+      if (!Number.isInteger(seconds) || seconds < 5 || seconds > 300) {
+        throw new Error("The silence must be 5 to 300 whole seconds.");
       }
       return features.saveConversations(draft);
     },

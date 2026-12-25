@@ -274,7 +274,7 @@ test("people and devices on a real server", async ({ browser }) => {
     await expect(admin.getByText("Dark from")).toBeVisible();
     await expect(admin.getByText("Light from")).toBeVisible();
     await admin.getByRole("radio", { name: "Figure asleep" }).click();
-    await expect(admin.getByText("Conversation closes after")).toBeVisible();
+    await expect(admin.getByText("Closes after a silence of")).toBeVisible();
     await shot(admin, "tablet-settings", true);
     const saveTablet = admin.getByRole("button", {
       name: "Save",

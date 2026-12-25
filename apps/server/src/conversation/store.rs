@@ -13,6 +13,20 @@ use super::{CONVERSATION_STOPS_AFTER, EntryMarks};
 use crate::db::Database;
 use crate::identity::secrets::new_id;
 
+/// How much of a conversation is sent to the model with a request, in bytes of text: about
+/// 15,000 tokens. The whole text stays in the history.
+const HISTORY_FOR_MODEL_BYTES: usize = 60_000;
+
+/// The bytes a message costs: its words and the arguments of its tool calls.
+fn message_size(message: &ChatMessage) -> usize {
+    let calls: usize = message
+        .tool_calls
+        .iter()
+        .map(|call| call.name.len() + call.args.to_string().len())
+        .sum();
+    message.text.len() + calls
+}
+
 /// What is added to a conversation.
 pub struct NewEntry {
     /// Who wrote it. Never the system role: the system prompt is not saved.
@@ -202,6 +216,30 @@ impl ConversationStore {
             }
             Ok(merged)
         })
+    }
+
+    /// The newest part of [`Self::messages`], for the model: at most
+    /// [`HISTORY_FOR_MODEL_BYTES`], so a conversation of hours stays quick and does not
+    /// outgrow the model. It begins with words of the person, so no tool result comes
+    /// without its call. The newest turn is always whole.
+    pub fn messages_for_model(&self, conversation: &str) -> Result<Vec<ChatMessage>, PortError> {
+        let mut messages = self.messages(conversation)?;
+        let mut size = 0;
+        let mut keep_from = messages.len();
+        for (index, message) in messages.iter().enumerate().rev() {
+            size += message_size(message);
+            if size > HISTORY_FOR_MODEL_BYTES && keep_from < messages.len() {
+                break;
+            }
+            if message.role == ChatRole::User {
+                keep_from = index;
+            }
+        }
+        // Without any words of the person nothing can be cut safely.
+        if keep_from < messages.len() {
+            messages.drain(..keep_from);
+        }
+        Ok(messages)
     }
 
     /// Who spoke in the conversation (no person means a guest) and the device of

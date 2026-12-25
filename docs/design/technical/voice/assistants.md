@@ -104,7 +104,8 @@ device. A household can have several, each a distinct character.
   in the app. Nothing is forgotten by itself.
 - **A long conversation is summarised for the model** when it no longer
   fits, and the full text stays in the history. This also comes after
-  the first release.
+  the first release. Until then the model gets only the newest part, about
+  15,000 tokens, beginning with words of the person.
 - **A person can ask for the same data in two forms:** said out loud, or
   shown on the display.
 - **A household display shows a person's own data when that person

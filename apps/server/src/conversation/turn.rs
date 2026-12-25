@@ -231,7 +231,7 @@ impl Conversations {
             system.push_str(tag_section);
         }
         let mut messages = vec![chat(ChatRole::System, &system)];
-        messages.extend(self.store.messages(&saved.conversation)?);
+        messages.extend(self.store.messages_for_model(&saved.conversation)?);
         // The saved answer, the last entry, is what this turn adds.
         let fresh = (messages.len() - 1, saved.earlier_saved_until);
         self.run_steps(
@@ -396,7 +396,7 @@ impl Conversations {
         open_lines(out, line, words);
         out.state(DeviceState::Thinking);
 
-        let remembered = self.store.messages(&conversation)?;
+        let remembered = self.store.messages_for_model(&conversation)?;
         let earlier_saved_until = self.store.last_entry_at(&conversation)?;
         let mut entries = vec![entry(from, ChatRole::User, words.told_text.clone())];
         // The calls and results that follow the person's words.
@@ -486,7 +486,7 @@ impl Conversations {
         out.state(DeviceState::Thinking);
         *saved_in = Some(conversation.to_string());
 
-        let remembered = self.store.messages(conversation)?;
+        let remembered = self.store.messages_for_model(conversation)?;
         let earlier_saved_until = self.store.last_entry_at(conversation)?;
         let mut messages = vec![chat(
             ChatRole::System,

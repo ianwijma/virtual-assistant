@@ -321,6 +321,11 @@ impl Enrolment {
         Ok(())
     }
 
+    /// Whether this person can be told by their voice. An error counts as no.
+    pub fn knows_voice_of(&self, person: &PersonId) -> bool {
+        matches!(self.store.voiceprint(person), Ok(Some(_)))
+    }
+
     /// Who spoke. An error from the matcher counts as not recognised.
     pub async fn identify(&self, utterance: &[AudioFrame], strictness: f32) -> SpeakerMatch {
         let Ok(enrolled) = self.store.voiceprints() else {

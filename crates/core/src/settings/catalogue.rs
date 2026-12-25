@@ -284,7 +284,7 @@ pub const SETTINGS: &[SettingDefinition] = &[
         "conversation_silence_seconds",
         ColumnType::Integer {
             min: 5,
-            max: Some(3600)
+            max: Some(300)
         }
     ),
     SettingDefinition {

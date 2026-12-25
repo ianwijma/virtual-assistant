@@ -14,9 +14,9 @@ ALTER TABLE device_settings ADD COLUMN conversation_mode TEXT
 
 -- The long silence that ends it.
 ALTER TABLE household_settings ADD COLUMN conversation_silence_seconds INTEGER
-    CHECK (conversation_silence_seconds BETWEEN 5 AND 3600);
+    CHECK (conversation_silence_seconds BETWEEN 5 AND 300);
 ALTER TABLE device_settings ADD COLUMN conversation_silence_seconds INTEGER
-    CHECK (conversation_silence_seconds BETWEEN 5 AND 3600);
+    CHECK (conversation_silence_seconds BETWEEN 5 AND 300);
 
 -- When the conversation was ended, in milliseconds since 1970. Null while it was not:
 -- it then stops by itself two minutes after its last entry. The next request after

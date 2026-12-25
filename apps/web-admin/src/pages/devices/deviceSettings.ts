@@ -41,6 +41,14 @@ const CHAT_TEXT_SIZE: SettingLine = {
 };
 
 /** How a spoken conversation goes on and ends: any device can be spoken to. */
+const CONVERSATION_SILENCE: SettingLine = {
+  key: "conversation_silence_seconds",
+  title: "Closes after a silence of",
+  control: "seconds",
+  followsHousehold: true,
+  fallback: 30,
+};
+
 const CONVERSATIONS: SettingGroup = {
   heading: "Spoken conversations",
   lines: [
@@ -54,14 +62,19 @@ const CONVERSATIONS: SettingGroup = {
         "Continuous: the device listens on, and anyone can speak without the wake word.",
       fallback: "assistant_decides",
     },
-    {
-      key: "conversation_silence_seconds",
-      title: "Closes after a silence of",
-      control: "seconds",
-      followsHousehold: true,
-      fallback: 30,
-    },
+    CONVERSATION_SILENCE,
   ],
+};
+
+/** On a personal device only its owner chooses this, and it never follows the household. */
+const OWN_CONVERSATION_MODE: SettingLine = {
+  key: "conversation_mode",
+  title: "After an answer",
+  control: "segmented",
+  options: CONVERSATION_MODES,
+  description:
+    "Continuous: the device listens on without the wake word, and checks that it is your voice. It works once you have recorded your voice.",
+  fallback: "assistant_decides",
 };
 
 /** The device-scope keys of the catalogue the page shows for a household device. */
@@ -197,14 +210,24 @@ const VIBRATION: SettingLine = {
  * Provisional: `devices.record` does not carry the form, so the page passes
  * none yet and a personal device shows no vibration.
  */
-export function groupsOf(kind: DeviceKind, form?: DeviceForm): SettingGroup[] {
+export function groupsOf(
+  kind: DeviceKind,
+  form?: DeviceForm,
+  /** The personal device belongs to whoever looks at the page. */
+  own = false,
+): SettingGroup[] {
   if (kind === "household") return HOUSEHOLD_GROUPS;
   return [
     {
       heading: "Display",
       lines: form === "phone" ? [VIBRATION, CHAT_TEXT_SIZE] : [CHAT_TEXT_SIZE],
     },
-    CONVERSATIONS,
+    {
+      heading: CONVERSATIONS.heading,
+      lines: own
+        ? [OWN_CONVERSATION_MODE, CONVERSATION_SILENCE]
+        : [CONVERSATION_SILENCE],
+    },
   ];
 }
 

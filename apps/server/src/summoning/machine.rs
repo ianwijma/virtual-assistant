@@ -7,6 +7,7 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::speaker_match::SpeakerMatch;
 use heem_core::ports::wake_word::WakeDetection;
 use heem_protocol::ids::{AssistantId, DeviceId, Timestamp};
+use heem_voice::stream::MAX_UTTERANCE;
 
 use super::log::{SummoningLog, SummoningLogEntry, SummoningReason};
 use super::picker::{DevicePicker, WakeCandidate};
@@ -25,6 +26,11 @@ pub struct SummoningSettings {
     /// How long a ready answer waits for the speaker match before the voice
     /// counts as unrecognised.
     pub speaker_wait_ms: u64,
+    /// The longest speech that keeps a conversation from closing, from when it began.
+    pub longest_speech_ms: u64,
+    /// After this many turns in a row from voices nobody recognises, a conversation that
+    /// listens on ends.
+    pub unknown_turns_end: u32,
 }
 
 impl Default for SummoningSettings {
@@ -38,6 +44,10 @@ impl Default for SummoningSettings {
             follow_up_ms: 8_000,
             // Decided by the owner, summoning.md: 2 seconds.
             speaker_wait_ms: 2_000,
+            // The voice loop keeps no longer utterance.
+            longest_speech_ms: MAX_UTTERANCE.as_millis() as u64,
+            // Decided by the owner, summoning.md: 3 turns.
+            unknown_turns_end: 3,
         }
     }
 }
@@ -54,6 +64,8 @@ struct DeviceSlot {
     /// The turn was held with the push-to-talk key. The microphone closes with the key, so
     /// the device does not listen on after the answer.
     held_key: bool,
+    /// When the speech began that the device hears in a follow-up, until it ends.
+    speech_began_ms: Option<u64>,
     /// The answer came before the speaker was identified.
     answer_waiting: bool,
     /// When the answer started waiting.
@@ -76,6 +88,13 @@ struct DeviceSlot {
     /// The number of the conversation in which a wrong match was reported. Every voice in
     /// it counts as unrecognised. A later conversation has another number.
     wrong_match_serial: Option<u64>,
+    /// Who started the open conversation: the first voice that was accepted in it.
+    starter: Option<Speaker>,
+    /// The person asked for this conversation to listen on, whatever the settings say.
+    asked_to_listen_on: bool,
+    /// The turns in a row from voices nobody recognised, in a conversation that listens on.
+    unknown_turns: u32,
+    /// When the long silence began: the last accepted turn, or the end of its answer.
     last_speech_ms: u64,
     /// How a conversation goes on and ends on this device.
     rules: ConversationRules,
@@ -106,6 +125,7 @@ impl DeviceSlot {
             follow_up_until_ms: 0,
             follow_up_reason: None,
             held_key: false,
+            speech_began_ms: None,
             answer_waiting: false,
             answer_waiting_since_ms: 0,
             answer_policy: None,
@@ -116,6 +136,9 @@ impl DeviceSlot {
             conversation_opened_by_turn: false,
             conversation_serial: 0,
             wrong_match_serial: None,
+            starter: None,
+            asked_to_listen_on: false,
+            unknown_turns: 0,
             last_speech_ms: 0,
             rules: ConversationRules::default(),
             close_to_tell: false,
@@ -124,6 +147,33 @@ impl DeviceSlot {
             call_after_answer: None,
             wake: None,
         }
+    }
+
+    /// The device listens on after this turn without the wake word, so anyone in the room
+    /// can speak next. Not in a call, and not after a held key.
+    fn listens_on(&self) -> bool {
+        (self.rules.mode == ConversationMode::Continuous || self.asked_to_listen_on)
+            && !self.call
+            && !self.held_key
+    }
+
+    /// No conversation is open: the next one starts with nothing of the last.
+    fn forget_who_spoke(&mut self) {
+        self.starter = None;
+        self.asked_to_listen_on = false;
+        self.unknown_turns = 0;
+    }
+
+    /// Whether whoever speaks next, without the wake word, speaks for the person of this
+    /// turn. In a conversation that listens on, only for the one who started it.
+    fn next_voice_keeps_speaker(&self) -> bool {
+        !self.listens_on() || (self.speaker.is_some() && self.speaker == self.starter)
+    }
+
+    /// Somebody is speaking in the follow-up. Endless sound counts for `longest_ms` only.
+    fn hears_speech(&self, now: u64, longest_ms: u64) -> bool {
+        self.speech_began_ms
+            .is_some_and(|began| now < began.saturating_add(longest_ms))
     }
 }
 
@@ -187,8 +237,8 @@ impl Summoner {
         std::mem::take(&mut self.closed)
     }
 
-    /// The devices whose time to answer a question ran out since the last call: nothing
-    /// else tells them their new state.
+    /// The devices that stopped listening since the last call, because the time to answer a
+    /// question ran out or another device answers: nothing else tells them their new state.
     pub fn take_timed_out(&mut self) -> Vec<DeviceId> {
         std::mem::take(&mut self.timed_out)
     }
@@ -233,12 +283,26 @@ impl Summoner {
         slot.conversation_open.then_some(slot.conversation_serial)
     }
 
-    /// A wake word was heard on a device.
+    /// Whether every voice is matched before it is answered, also on a device that belongs
+    /// to one person: anyone in the room can speak there without the wake word.
+    pub fn checks_every_voice(&self, device: &DeviceId) -> bool {
+        self.slots.get(device).is_some_and(|slot| slot.listens_on())
+    }
+
+    /// A wake word was heard on a device. One that listens in a follow-up joins the choosing
+    /// round as an Idle one does, so another device that heard it better can answer.
     pub fn on_wake(&mut self, device: &DeviceId, detection: WakeDetection) {
-        if self.state(device) != SummoningState::Idle {
+        if !matches!(
+            self.state(device),
+            SummoningState::Idle | SummoningState::FollowUp
+        ) {
             self.ignore(device, SummoningReason::WakeIgnoredBusy);
             return;
         }
+        // The voice after a wake word is matched afresh, whoever was asked something.
+        let slot = self.slot(device);
+        slot.speaker = None;
+        slot.keep_speaker = false;
         let now = self.clock.monotonic_ms();
         let assistant = detection.assistant.clone();
         let score = detection.score;
@@ -246,7 +310,6 @@ impl Summoner {
         let woke_at = self.clock.now();
         self.slot(device).wake = Some((detection.clone(), woke_at));
         self.slot(device).held_key = false;
-        self.refresh_conversation(device);
         self.rounds
             .entry(assistant)
             .or_insert_with(|| Round {
@@ -310,6 +373,8 @@ impl Summoner {
                             answering_device: winner_device.clone(),
                         },
                     );
+                    // It may have listened in a follow-up: it is told that this is over.
+                    self.timed_out.push(candidate.device.clone());
                 }
             }
         }
@@ -318,7 +383,9 @@ impl Summoner {
             .slots
             .iter()
             .filter(|(_, slot)| {
-                slot.state == SummoningState::FollowUp && now >= slot.follow_up_until_ms
+                slot.state == SummoningState::FollowUp
+                    && now >= slot.follow_up_until_ms
+                    && !slot.hears_speech(now, self.settings.longest_speech_ms)
             })
             .map(|(device, _)| device.clone())
             .collect();
@@ -363,9 +430,10 @@ impl Summoner {
         }
     }
 
-    /// Close the conversations that had their long silence. A question that was asked with
-    /// "keep listening" gets its own time first.
+    /// Close the conversations that had their long silence, but never while somebody is
+    /// speaking. A question that was asked with "keep listening" gets its own time first.
     fn tick_conversations(&mut self, now: u64) {
+        let longest_speech_ms = self.settings.longest_speech_ms;
         let mut devices: Vec<DeviceId> = self
             .slots
             .iter()
@@ -376,6 +444,7 @@ impl Summoner {
                     && (slot.state == SummoningState::Idle
                         || slot.follow_up_reason == Some(FollowUpReason::Continuous))
                     && now >= slot.last_speech_ms.saturating_add(slot.rules.silence_ms)
+                    && !slot.hears_speech(now, longest_speech_ms)
             })
             .map(|(device, _)| device.clone())
             .collect();
@@ -391,11 +460,13 @@ impl Summoner {
         self.change(device, SummoningState::Idle, reason);
     }
 
-    /// No conversation is open any more. The caller changes the state.
+    /// No conversation is open any more, and its mute goes with it: a muted device would not
+    /// hear the wake word. The caller changes the state.
     fn forget_conversation(&mut self, device: &DeviceId) {
         let slot = self.slot(device);
         slot.conversation_open = false;
         slot.last_speech_ms = 0;
+        slot.muted = false;
     }
 
     /// The speaker of the request was identified. It may arrive after the
@@ -406,13 +477,7 @@ impl Summoner {
         let kept = slot.keep_speaker && slot.speaker.is_some();
         // A second result for a turn that already knows its speaker is not needed.
         let known_while_thinking = state == SummoningState::Thinking && slot.speaker.is_some();
-        if !matches!(state, SummoningState::Listening | SummoningState::Thinking)
-            || kept
-            || known_while_thinking
-        {
-            self.ignore(device, SummoningReason::SpeakerResultIgnored);
-            return;
-        }
+        let in_turn = matches!(state, SummoningState::Listening | SummoningState::Thinking);
         // After a reported wrong match nobody is recognised in the conversation again.
         let matched = if slot.conversation_open
             && slot.wrong_match_serial == Some(slot.conversation_serial)
@@ -421,6 +486,18 @@ impl Summoner {
         } else {
             matched
         };
+        // A voice that answers for somebody else counts as the voice it is: a television
+        // that answers every question must not keep the conversation open.
+        if in_turn && (kept || !known_while_thinking) && slot.listens_on() {
+            slot.unknown_turns = match matched {
+                SpeakerMatch::Person(_) => 0,
+                SpeakerMatch::Unrecognised => slot.unknown_turns.saturating_add(1),
+            };
+        }
+        if !in_turn || kept || known_while_thinking {
+            self.ignore(device, SummoningReason::SpeakerResultIgnored);
+            return;
+        }
         let accepted = match matched {
             SpeakerMatch::Person(person) => {
                 slot.speaker = Some(Speaker::Person(person));
@@ -447,6 +524,13 @@ impl Summoner {
                 false
             }
         };
+        if accepted {
+            let slot = self.slot(device);
+            if slot.starter.is_none() {
+                slot.starter = slot.speaker.clone();
+            }
+            self.refresh_conversation(device);
+        }
         if accepted && state == SummoningState::Thinking && self.slot(device).answer_waiting {
             self.slot(device).answer_waiting = false;
             self.change(
@@ -482,6 +566,7 @@ impl Summoner {
         let slot = self.slot(device);
         slot.wrong_match_serial = Some(slot.conversation_serial);
         slot.speaker = None;
+        slot.starter = None;
         slot.keep_speaker = false;
         // A refusal later in this turn must not close the conversation: a new one would
         // recognise the voice again.
@@ -658,11 +743,21 @@ impl Summoner {
             return;
         }
         self.refresh_conversation(device);
-        // A call listens again whatever the tags said: it has no follow-up window.
-        if keep_listening && !self.slot(device).call {
+        // A call listens again whatever the tags said: it has no follow-up window. A
+        // conversation with unknown voices only ends, also when it asked something.
+        if keep_listening && !self.slot(device).call && !self.only_unknown_voices(device) {
             self.open_follow_up(device, FollowUpReason::KeepListening);
         } else {
             self.end_turn(device, SummoningReason::SpeakingDone);
+        }
+    }
+
+    /// The person asked to have a conversation (`[[converse]]`): the open one listens on
+    /// after every answer, as in the continuous mode, until it closes.
+    pub fn on_conversation_asked(&mut self, device: &DeviceId) {
+        let slot = self.slot(device);
+        if slot.conversation_open {
+            slot.asked_to_listen_on = true;
         }
     }
 
@@ -704,16 +799,21 @@ impl Summoner {
             _ => return,
         }
         let now = self.clock.monotonic_ms();
+        let longest_speech_ms = self.settings.longest_speech_ms;
         let slot = self.slot(device);
-        if now >= slot.follow_up_until_ms {
+        if now >= slot.follow_up_until_ms && !slot.hears_speech(now, longest_speech_ms) {
             self.ignore(device, SummoningReason::FollowUpSpeechTooLate);
             return;
         }
         // Whoever answers a question speaks for the person it was asked. In a conversation
-        // that listens on, anyone may speak: each voice is matched again and speaks with
-        // its own permissions.
-        slot.keep_speaker = slot.follow_up_reason != Some(FollowUpReason::Continuous);
-        self.refresh_conversation(device);
+        // that listens on that holds only for the one who started it. Any other voice there
+        // is matched again and speaks with its own permissions. The silence goes on until
+        // the voice is accepted.
+        slot.keep_speaker = slot.follow_up_reason != Some(FollowUpReason::Continuous)
+            && slot.next_voice_keeps_speaker();
+        if !slot.keep_speaker {
+            slot.speaker = None;
+        }
         self.change(
             device,
             SummoningState::Listening,
@@ -721,13 +821,18 @@ impl Summoner {
         );
     }
 
-    /// Speech began on the device. A sentence that begins just before the long silence is
-    /// over is no silence. Only a conversation that listens on hears it: on an Idle device
-    /// speech without the wake word keeps nothing open.
+    /// Speech began on the device. In a follow-up nothing closes until it ends. It does not
+    /// start the silence again: it may be nobody's request.
     pub fn on_speech_began(&mut self, device: &DeviceId) {
-        if self.slot(device).follow_up_reason == Some(FollowUpReason::Continuous) {
-            self.refresh_conversation(device);
+        let now = self.clock.monotonic_ms();
+        if self.state(device) == SummoningState::FollowUp {
+            self.slot(device).speech_began_ms = Some(now);
         }
+    }
+
+    /// The speech ended with no words in it.
+    pub fn on_speech_without_words(&mut self, device: &DeviceId) {
+        self.slot(device).speech_began_ms = None;
     }
 
     /// "Stop" was said. It cuts an answer or a ring. Said while the device listens for more,
@@ -747,10 +852,14 @@ impl Summoner {
 
     /// The person talked over the answer.
     // Decided: the next turn keeps the permissions of the person who started,
-    // as in a follow-up (summoning.md).
+    // as in a follow-up (summoning.md). The same limit holds as there.
     pub fn on_talked_over(&mut self, device: &DeviceId) {
         if self.state(device) == SummoningState::Speaking {
-            self.slot(device).keep_speaker = true;
+            let slot = self.slot(device);
+            slot.keep_speaker = slot.next_voice_keeps_speaker();
+            if !slot.keep_speaker {
+                slot.speaker = None;
+            }
             self.refresh_conversation(device);
             self.change(
                 device,
@@ -857,8 +966,12 @@ impl Summoner {
         self.slots.get(device).is_some_and(|slot| slot.muted)
     }
 
-    /// Mute or unmute the device's conversation. A turn in progress is not changed.
+    /// Mute or unmute the device's conversation. A turn in progress is not changed. The
+    /// silence starts again at the unmute: nobody could be heard before it.
     pub fn set_muted(&mut self, device: &DeviceId, muted: bool) {
+        if self.muted(device) && !muted {
+            self.refresh_conversation(device);
+        }
         self.slot(device).muted = muted;
     }
 
@@ -873,6 +986,7 @@ impl Summoner {
         slot.conversation_open = false;
         slot.last_speech_ms = 0;
         slot.close_to_tell = false;
+        slot.forget_who_spoke();
         if self.state(device) == SummoningState::Idle {
             return;
         }
@@ -938,20 +1052,29 @@ impl Summoner {
             .or_insert_with(DeviceSlot::new)
     }
 
-    /// A request was heard: the conversation opens.
+    /// A request was heard: the conversation opens. In one that is open already the silence
+    /// starts again only once the voice is accepted.
     fn open_conversation(&mut self, device: &DeviceId) {
         let now = self.clock.monotonic_ms();
         let slot = self.slot(device);
         if !slot.conversation_open {
             slot.conversation_opened_by_turn = true;
             slot.conversation_serial = slot.conversation_serial.wrapping_add(1);
+            slot.last_speech_ms = now;
         }
         slot.conversation_open = true;
         slot.conversation_assistant = slot.assistant.clone();
-        slot.last_speech_ms = now;
     }
 
-    /// Speech on an open conversation keeps it alive. It never opens one.
+    /// Whether the last turns of a conversation that listens on all came from voices nobody
+    /// recognised, so many that it ends.
+    fn only_unknown_voices(&mut self, device: &DeviceId) -> bool {
+        let unknown_turns_end = self.settings.unknown_turns_end;
+        let slot = self.slot(device);
+        slot.listens_on() && slot.unknown_turns >= unknown_turns_end
+    }
+
+    /// An open conversation is in use: its silence starts again. It never opens one.
     fn refresh_conversation(&mut self, device: &DeviceId) {
         let now = self.clock.monotonic_ms();
         let slot = self.slot(device);
@@ -980,18 +1103,28 @@ impl Summoner {
     /// A turn is over. The device goes Idle, and needs the wake word again; its
     /// conversation stays open until the long silence. In the continuous mode the device
     /// listens on, with no wake word, until the conversation closes. A call listens again
-    /// until the call ends. The reason is the one the Idle entry would have had.
+    /// until the call ends. The reason is the one the Idle entry would have had. The silence
+    /// starts again, unless the voice was refused or nothing was said.
     fn end_turn(&mut self, device: &DeviceId, idle_reason: SummoningReason) {
+        if !matches!(
+            idle_reason,
+            SummoningReason::RefusalSpoken
+                | SummoningReason::FalseWake
+                | SummoningReason::FollowUpTimedOut
+        ) {
+            self.refresh_conversation(device);
+        }
         let slot = self.slot(device);
         if !slot.call {
-            let listens_on = slot.conversation_open
-                && slot.rules.mode == ConversationMode::Continuous
-                && !slot.held_key;
-            if !listens_on {
+            if !(slot.conversation_open && slot.listens_on()) {
                 self.change(device, SummoningState::Idle, idle_reason);
                 return;
             }
             self.stay(device, idle_reason);
+            if self.only_unknown_voices(device) {
+                self.close_conversation(device, SummoningReason::UnknownVoicesOnly);
+                return;
+            }
             // The next voice may be anyone's: nothing of this turn's speaker is kept.
             let slot = self.slot(device);
             slot.speaker = None;
@@ -1055,6 +1188,10 @@ impl Summoner {
         slot.state = to;
         if to != SummoningState::FollowUp {
             slot.follow_up_reason = None;
+            slot.speech_began_ms = None;
+        }
+        if to == SummoningState::Idle && !slot.conversation_open {
+            slot.forget_who_spoke();
         }
         match to {
             // Nothing of a conversation shows yet, or it is not about one.
