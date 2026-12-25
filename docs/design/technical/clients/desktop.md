@@ -509,13 +509,25 @@ client. See [the figure framework](../figure/README.md).
   holds the set-up and the chat. A person can resize it; this is built
   before the first release. The launcher's sizes are set when the
   Launcher package builds it.
-- **Typed text in the chat goes to the assistant of the reference
-  conversation,** until the message of M1 tells the device which
-  assistants it has.
 - **With several assistants assigned, the desktop supports them the way
-  the phone does,** not only one. See
-  [the phone](../../visual/phone.md). Building it is work for the
-  desktop thread.
+  the phone does,** not only one: the name in the top bar opens a menu of
+  them. See [the talking screens](../../visual/talking-screens.md).
+  `useShownAssistant` decides which one the desktop, the phone, the
+  tablet and the launcher show.
+- **Which assistant the app starts with is a setting of the device,**
+  "Assistant at start" in the Look group: the last one picked, which is
+  the default, or one chosen assistant. A change holds from the next
+  start.
+- **Which assistant the push-to-talk key talks to is a setting too,**
+  "Talks to" on the Listening page: the last one picked, which is the
+  default, or one chosen assistant. A conversation that is open keeps its
+  own assistant. See
+  [summoning](../voice/summoning.md#push-to-talk-with-the-message).
+- **Both rows show only on a device with several assistants.** The last
+  one picked is the one a person last chose in the menu, not the one the
+  app started with.
+- **An assistant that is taken off the device** gives way to the oldest
+  one that is left.
 - **The set-up has no microphone toggle.** A desktop's microphone can
   disappear, so when a person starts talking to the assistant, the device
   checks whether it has a microphone and shows a warning or an error when
@@ -666,14 +678,6 @@ may be lowered.
 
 ## Open questions
 
-- When more than one assistant is assigned to a desktop device, which
-  one does the desktop show? Today it shows only the oldest assigned one
-  (`apps/client/src/screens/useSession.ts:69`).
-  Reading: the desktop supports several assigned assistants the same way
-  the phone does, instead of showing only one. The phone's way is in
-  [the phone](../../visual/phone.md) (with several assistants, the name
-  in the top bar opens a menu of them) and
-  [the talking screens](../../visual/talking-screens.md).
 - What does decision 727 mean by "until then GNOME shows the system's
   notifications"?
   Reading: with our GNOME extension enabled, the app is the notification

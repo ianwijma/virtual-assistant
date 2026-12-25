@@ -2,15 +2,16 @@ import {
   type AllAreasLink,
   AllAreasSheet,
   Backdrop,
-  SideBar,
-  type SideBarEntry,
+  FoldedCall,
+  type FoldedCallCardProps,
   type SideBarPerson,
   type TabArea,
   TabBar,
 } from "@heem/ui";
-import { type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { QuietFramed } from "../quiet/QuietProvider";
 import { QuietTop } from "../quiet/QuietTop";
+import { AppSideBar } from "./AppSideBar";
 import { placeInSlot } from "./areas";
 import { useWidthClass, type WidthClass } from "./width";
 
@@ -59,11 +60,19 @@ export type AppLayoutProps = {
    * has a place of its own, so the page gets less room and nothing is covered.
    */
   playingRow?: ReactNode;
+  /**
+   * The call that runs while this area is open: a card in the side bar above
+   * the person, or a row above the tab bar (narrow).
+   */
+  foldedCall?: Omit<FoldedCallCardProps, "rail">;
   /** The open area's page. */
   children: ReactNode;
 };
 
-const keyOf = (area: TabArea) => area.key;
+// How high a row over the tab bar is, with its gap: the small playing row, and
+// the folded call (its face with the padding and the border).
+const playingRoom = " + var(--row-h) + var(--s-4)";
+const foldedCallRoom = " + var(--s-10) + var(--s-1) + var(--s-6) + 2px";
 
 /**
  * The frame of the app by width. Below 600: the page and the floating tab bar
@@ -87,6 +96,7 @@ export function AppLayout({
   person,
   pinsChangeable = true,
   playingRow,
+  foldedCall,
   children,
 }: AppLayoutProps) {
   const measured = useWidthClass();
@@ -147,13 +157,16 @@ export function AppLayout({
     return (
       <Backdrop className="relative h-[calc(100dvh-var(--away-bar-h,0px))] overflow-hidden [--bar-safe:var(--safe-bottom,0px)]">
         <div
-          className={`absolute inset-[0px] overflow-y-auto ${
-            // Every narrow page keeps clear of the system bar by this one
-            // variable, so the row's room is added to it.
-            playingRow
-              ? "[--safe-bottom:calc(var(--bar-safe)+var(--row-h)+var(--s-4))]"
-              : ""
-          } pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[calc(var(--s-16)+var(--s-8)+var(--safe-bottom,0px))] pl-[var(--safe-left,0px)]`}
+          className="absolute inset-[0px] overflow-y-auto pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[calc(var(--s-16)+var(--s-8)+var(--safe-bottom,0px))] pl-[var(--safe-left,0px)]"
+          // Every narrow page keeps clear of the system bar by this one
+          // variable, so the room of the rows is added to it.
+          style={
+            playingRow || foldedCall
+              ? ({
+                  "--safe-bottom": `calc(var(--bar-safe)${playingRow ? playingRoom : ""}${foldedCall ? foldedCallRoom : ""})`,
+                } as CSSProperties)
+              : undefined
+          }
         >
           {children}
         </div>
@@ -161,8 +174,9 @@ export function AppLayout({
           className={`absolute flex flex-col gap-2 right-[calc(0.5rem+var(--safe-right,0px))] bottom-[calc(0.75rem+var(--safe-bottom,0px))] left-[calc(0.5rem+var(--safe-left,0px))] ${editing ? "z-[6]" : "z-[3]"}`}
         >
           {/* While the bar is changed it stands over the sheet of all areas,
-              and the row would cover that sheet's tiles. */}
+              and the rows would cover that sheet's tiles. */}
           {editing ? null : playingRow}
+          {foldedCall && !editing ? <FoldedCall {...foldedCall} /> : null}
           <TabBar
             areas={tabAreas}
             openKey={openKey}
@@ -212,47 +226,34 @@ export function AppLayout({
     );
   }
 
-  const entryOf = (area: TabArea): SideBarEntry => ({
-    id: area.key,
-    label: area.label,
-    icon: area.icon,
-  });
-  const rest = areas.filter((area) => !barKeys.includes(area.key));
   return (
     <Backdrop className="flex h-[calc(100dvh-var(--away-bar-h,0px))] gap-3 overflow-hidden pt-[calc(0.75rem+var(--safe-top,0px))] pr-[calc(0.75rem+var(--safe-right,0px))] pb-[calc(0.75rem+var(--safe-bottom,0px))] pl-[calc(0.75rem+var(--safe-left,0px))]">
-      <SideBar
-        rail={width === "rail"}
-        className="h-full"
-        selectedId={openKey}
+      <AppSideBar
+        areas={areas}
+        barKeys={barKeys}
+        openKey={openKey}
         person={person}
-        groups={[
-          {
-            id: "pinned",
-            label: "Pinned",
-            entries: barAreas.map(entryOf),
-            lineAfter: true,
-            editLabel: pinsChangeable ? "Change the four" : undefined,
-            onEdit: pinsChangeable
-              ? () => {
+        rail={width === "rail"}
+        foldedCall={foldedCall}
+        pinEditing={
+          pinsChangeable
+            ? {
+                editLabel: "Change the four",
+                onEdit: () => {
                   setChosenSlot(1);
                   setEditing(true);
-                }
-              : undefined,
-            editing,
-            onDone: stopEditing,
-            chosenSlot,
-            onChooseSlot: chooseSlot,
-          },
-          {
-            id: "rest",
-            label: "All areas",
-            entries: rest.map(entryOf),
-          },
-        ]}
-        onSelect={(areaKey) => {
+                },
+                editing,
+                onDone: stopEditing,
+                chosenSlot,
+                onChooseSlot: chooseSlot,
+              }
+            : undefined
+        }
+        onOpen={(areaKey) => {
           if (editing) {
             // Changing the four: an area of the other group goes in the chosen slot.
-            if (rest.map(keyOf).includes(areaKey)) {
+            if (!barKeys.includes(areaKey)) {
               onBarChange(placeInSlot(barKeys, chosenSlot, areaKey));
             }
             return;

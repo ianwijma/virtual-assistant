@@ -51,6 +51,19 @@ drawn on their pages (2 December 2026).
   during a call folds the call.** The call keeps running, folded, and the
   picked area shows. Unfolding the call returns to the stage. The folded
   call is a small card in the side bar, above the person.
+- **The card has two rows:** the assistant's face, name and state, and
+  under them Mute and End. A touch anywhere else on the card unfolds the
+  call. In the rail of icons (600 to 899) it is the face, Mute and End
+  under each other, with no words.
+- **On a narrow screen the folded call stands above the tab bar** in every
+  other area, so a person always sees that the call is on. Chat keeps it
+  at its top.
+- **Settings shows the folded call too,** as a row under the page, at
+  every width. A call never runs without its Mute and End in sight.
+- **The folded call shows the live face of the figure,** the head alone,
+  in a circle.
+- **A call that ends or is lost while another area is open** takes the
+  card away and leaves the area open.
 - **The assistant screen at a medium and a wide width is the figure
   alone,** as on the phone: the figure large in the room beside the side
   bar, its name and state, and the one line on how to start. A Chat
@@ -107,6 +120,26 @@ drawn on their pages (2 December 2026).
   name,** for example "Message Juno", on every screen that has the bar.
 - **Picking another assistant from the menu on the name shows that
   assistant's own conversation.** The screen starts empty after a switch.
+- **A person picks another assistant after the call, not during it.**
+  While a call or a spoken conversation is on, the name has no menu. A
+  spoken conversation is on from the first words that are heard until it
+  closes, also on a desktop, where it does not open the stage. The call
+  keeps its assistant until it ends, also when that one is taken off the
+  device meanwhile.
+- **A switch while an answer comes in is made at once.** The earlier
+  assistant finishes out of sight: the rest of its answer, and its cards,
+  do not show in the conversation of the new one. A person who goes back
+  finds the whole answer. What an assistant said while another one was
+  shown is kept until it has been shown.
+- **Speaking to another assistant shows that assistant,** by its wake
+  phrase or with the push-to-talk key, so its answer stands under its own
+  name. It stays until another one is picked or spoken to. This is not a
+  pick: it does not change "the last one picked".
+- **A conversation with the push-to-talk key has End where a call has
+  it:** beside Chat on the assistant screen, and in every other area and
+  in Settings on the card or row of the folded call. The same holds for a
+  wake word on a device that does not open the stage for it. Between two
+  requests the card says "Ready", as the microphone is closed then.
 
 ## Open questions
 
