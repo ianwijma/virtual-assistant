@@ -52,8 +52,8 @@ test("the unsaved fields of a page's draft come back over what the server holds"
     return controller;
   };
   const first = await open(stored);
-  first.setDraft({ ...stored, loginName: "ada2", newAppPassword: "secret" });
-  expect(JSON.stringify({ ...sessionStorage })).not.toContain("secret");
+  first.setDraft({ ...stored, loginName: "ada2", newAppPassword: "abcd" });
+  expect(JSON.stringify({ ...sessionStorage })).not.toContain("abcd");
   expect(keptFormAfter("features/email/")).toBe("m1");
 
   // Someone else changed another field meanwhile: that one is the server's.

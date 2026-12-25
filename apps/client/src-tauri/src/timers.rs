@@ -7,7 +7,6 @@
 //! device store.
 
 use std::collections::BTreeMap;
-use std::error::Error;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -55,10 +54,12 @@ pub trait RingSink: Send + Sync {
 }
 
 /// The app's sink: logs the ring and emits `heem-timers:ringing` to the webview.
+#[cfg_attr(target_os = "android", allow(dead_code))]
 pub struct TauriRingSink {
     app: AppHandle,
 }
 
+#[cfg_attr(target_os = "android", allow(dead_code))]
 impl TauriRingSink {
     pub fn new(app: AppHandle) -> Self {
         Self { app }
@@ -397,7 +398,8 @@ fn device_in(text: &str) -> Option<heem_protocol::ids::DeviceId> {
 }
 
 /// Keeps the device's own id from the messages the relay sends to the page.
-fn keep_device_ids(app: &AppHandle, store: Arc<DeviceStore>) {
+/// A device that signs in anew does so with a page open.
+pub fn keep_device_ids(app: &AppHandle, store: Arc<DeviceStore>) {
     app.listen_any(BRIDGE_EVENT, move |event| {
         // The event payload is the message text, JSON-encoded once more.
         let Ok(text) = serde_json::from_str::<String>(event.payload()) else {
@@ -411,21 +413,42 @@ fn keep_device_ids(app: &AppHandle, store: Arc<DeviceStore>) {
     });
 }
 
-/// Starts the timers runner: keeps the device id and runs a step every second.
-/// A desktop rings its timers; a phone (`rings` false) only keeps its copy up
-/// to date for the Timers area, the server rings its timers.
+/// Starts the timers runner of a desktop: keeps the device id and rings its
+/// timers.
+#[cfg(desktop)]
 pub fn start(
     app: &AppHandle,
     store: Arc<DeviceStore>,
     notice: Arc<crate::device_copy::TimersNotice>,
-    rings: bool,
-) -> Result<(), Box<dyn Error>> {
+) {
     keep_device_ids(app, store.clone());
-    let mut runner =
-        DesktopTimers::new(store, Arc::new(TauriRingSink::new(app.clone()))).with_notice(notice);
-    if !rings {
-        runner = runner.without_rings();
-    }
+    run_every_second(
+        DesktopTimers::new(store, Arc::new(TauriRingSink::new(app.clone()))).with_notice(notice),
+    );
+}
+
+/// The sink of a phone, which rings nothing.
+#[cfg(target_os = "android")]
+struct NoRings;
+
+#[cfg(target_os = "android")]
+impl RingSink for NoRings {
+    fn ring(&self, _ringing: Ringing) {}
+}
+
+/// Starts the timers runner of a phone: it only keeps the copy up to date for
+/// the Timers area, also without the screens. The server rings its timers.
+#[cfg(target_os = "android")]
+pub fn start_without_rings(store: Arc<DeviceStore>, notice: Arc<crate::device_copy::TimersNotice>) {
+    run_every_second(
+        DesktopTimers::new(store, Arc::new(NoRings))
+            .with_notice(notice)
+            .without_rings(),
+    );
+}
+
+/// Runs a step of the runner every second.
+fn run_every_second(runner: DesktopTimers) {
     tauri::async_runtime::spawn_blocking(move || {
         loop {
             if let Err(error) = futures::executor::block_on(runner.step(now(), &system_calendar()))
@@ -435,7 +458,6 @@ pub fn start(
             std::thread::sleep(STEP_EVERY);
         }
     });
-    Ok(())
 }
 
 #[cfg(test)]

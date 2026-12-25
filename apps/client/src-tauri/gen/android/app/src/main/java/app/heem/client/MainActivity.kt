@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.provider.Settings
+import android.util.Log
 import android.view.View
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
@@ -27,6 +28,7 @@ import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.File
+import uniffi.heem_client_lib.listensWithoutScreens
 
 // The app draws behind the status bar and the navigation bar (edge to edge).
 // Two things keep it usable:
@@ -44,6 +46,7 @@ class MainActivity : TauriActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
+    openScreens += 1
     super.onCreate(savedInstanceState)
     // Before the page, which may only be the first-run screen. A tablet that
     // was locked when it restarted is held again.
@@ -73,31 +76,43 @@ class MainActivity : TauriActivity() {
       insets
     }
 
-    startVoiceService()
+    askPermissions()
+  }
+
+  override fun onStart() {
+    seenScreens += 1
+    super.onStart()
+  }
+
+  override fun onStop() {
+    seenScreens -= 1
+    super.onStop()
   }
 
   // The voice service needs the microphone; notifications need their own
-  // permission. The service starts once the microphone is allowed.
-  private fun startVoiceService() {
+  // permission. `onResume` starts the service, also after this question.
+  private fun askPermissions() {
     val missing = arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
       .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-    if (missing.isEmpty()) {
-      VoiceService.start(this)
-    } else {
+    if (missing.isNotEmpty()) {
       ActivityCompat.requestPermissions(this, missing.toTypedArray(), VOICE_PERMISSIONS)
     }
   }
 
-  override fun onRequestPermissionsResult(
-    requestCode: Int,
-    permissions: Array<out String>,
-    grantResults: IntArray,
-  ) {
-    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-    if (requestCode == VOICE_PERMISSIONS &&
-      checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+  // Each time the app comes to the front: the microphone may have been allowed
+  // in the system settings meanwhile. A service that runs only looks whether
+  // its microphone can be had now.
+  private fun startVoiceService() {
+    if (restartAsked ||
+      checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
     ) {
+      return
+    }
+    try {
       VoiceService.start(this)
+    } catch (error: RuntimeException) {
+      // The app went to the background just now; the next time tries again.
+      Log.w("HeemVoice", "could not start the voice service", error)
     }
   }
 
@@ -159,16 +174,35 @@ class MainActivity : TauriActivity() {
     finish()
   }
 
-  private companion object {
-    const val VOICE_PERMISSIONS = 1
-    const val HOLD_AFTER_RESTART = "hold_kiosk_after_restart"
-    const val END_PROCESS_AFTER_MILLIS = 3_000L
+  // The screens close. Only a phone that is signed in goes on listening
+  // (decision 2206). The service stops before Rust hears of the closing: Rust
+  // then ends the process, and Android does not make the service again.
+  override fun onDestroy() {
+    openScreens -= 1
+    if (openScreens == 0 && !isChangingConfigurations && !listensWithoutScreens()) {
+      stopService(Intent(this, VoiceService::class.java))
+    }
+    super.onDestroy()
+  }
+
+  companion object {
+    private const val VOICE_PERMISSIONS = 1
+    private const val HOLD_AFTER_RESTART = "hold_kiosk_after_restart"
+    private const val END_PROCESS_AFTER_MILLIS = 3_000L
 
     // For the whole process, also across activities. Main thread only.
-    val mainHandler = Handler(Looper.getMainLooper())
-    val endProcess = Runnable { Process.killProcess(Process.myPid()) }
-    var restartAsked = false
-    var restartWaitsForResume = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val endProcess = Runnable { Process.killProcess(Process.myPid()) }
+    private var restartAsked = false
+    private var restartWaitsForResume = false
+
+    // How many of these activities exist: 0 when the screens are closed.
+    var openScreens = 0
+      private set
+
+    // How many of them a person can see now.
+    var seenScreens = 0
+      private set
   }
 
   override fun onWebViewCreate(webView: WebView) {
@@ -189,6 +223,7 @@ class MainActivity : TauriActivity() {
       return
     }
     Kiosk.retryHold(this)
+    startVoiceService()
   }
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
