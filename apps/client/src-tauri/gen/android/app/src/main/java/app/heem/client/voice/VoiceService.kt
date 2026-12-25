@@ -718,6 +718,10 @@ class VoiceService : Service() {
     // An answer began and its one stopped report has not gone out yet.
     private var stopReportOwed = false
     private var lastReport = 0L
+    // Where the head stood when speech was written after silence, until it is
+    // first heard; -1 otherwise. That report does not wait its turn: the
+    // figure's mouth starts with it.
+    private var startHead = -1L
     private var generation = 0L
     // The PCM the track accepted in this run, from sample `unplayedFrom` of the
     // run on (trimmed by the playback head), so a dead track's unplayed part
@@ -733,6 +737,7 @@ class VoiceService : Service() {
     private fun startNewRun() {
       unplayed = ByteArray(0)
       unplayedFrom = 0
+      startHead = -1
       generation += 1
       voiceSpeechReset(generation.toULong())
       trackState = TrackState(audio, generation, audio.playbackHeadPosition.toLong() and HEAD_MASK)
@@ -899,6 +904,8 @@ class VoiceService : Service() {
           // Register the bytes at once, on the run they were written to.
           voiceSpeechWritten(chunk, this.generation.toULong())
           unplayed += chunk
+          val headNow = head()
+          if (headNow >= written) startHead = headNow
           written += accepted / 2
           offset += accepted
         } else {
@@ -931,7 +938,8 @@ class VoiceService : Service() {
       }
     }
 
-    // Progress about every 100 ms while playing. When the track has played
+    // Progress about every 100 ms while playing, and at once when speech after
+    // silence is first heard. When the track has played
     // everything it was given, the full position goes on being sent at the same
     // pace until the server leaves `speaking` (`stop`/`cut` zero `written`), so
     // a report the bridge dropped is made up. Progress is a maximum on the
@@ -941,8 +949,10 @@ class VoiceService : Service() {
       trimUnplayed()
       if (written == 0L || broken) return
       val now = System.nanoTime() / 1_000_000
-      if (now - lastReport < REPORT_MILLIS) return
       val head = head()
+      val firstHeard = startHead >= 0 && head > startHead
+      if (!firstHeard && now - lastReport < REPORT_MILLIS) return
+      if (firstHeard) startHead = -1
       if (head >= written && !writing && events.isEmpty()) {
         reportPlayed(answerBase + written, 0, false)
       } else {

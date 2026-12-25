@@ -292,9 +292,12 @@ impl PhoneRelay {
         app.manage(enrolment::EnrolmentLink(Arc::new(
             android_voice::enrolment_command,
         )));
-        // The page times the figure's tags by what the person hears.
+        // The page times the figure's tags by what the person hears, and moves
+        // its mouth by how loud that is.
         let heard_by = handle.clone();
-        android_voice::set_heard_watcher(move |played| crate::emit_heard(&heard_by, played));
+        android_voice::set_heard_watcher(move |played, loudness| {
+            crate::emit_heard(&heard_by, played, loudness);
+        });
         heem_bridge::tauri::attach_pages(handle, self.bridge.clone(), self.pages.clone());
     }
 }
