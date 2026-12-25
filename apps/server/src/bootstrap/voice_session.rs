@@ -203,6 +203,7 @@ impl VoiceWiring {
         };
         for device in timed_out {
             if let Some(link) = self.current_link(&device) {
+                link.take_mute_of_summoner();
                 link.state_sink.refresh();
             }
         }
@@ -1084,7 +1085,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         let device = &self.origin.actor.device;
         self.link.take_matched_answer();
         // The tags send `listen` and `end` before the loop calls `finish`.
-        let after = self.state_sink.take_after_answer();
+        let mut after = self.state_sink.take_after_answer();
         let asked_to_converse = self.state_sink.take_converse_heard();
         // Whether the answer that ends is the refusal itself. It no longer waits for its end.
         let refusal_answer = self.state_sink.take_refusal_answer();
@@ -1096,6 +1097,14 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             && !self.conversations.voice_conversation_read_outside(device)
         {
             self.summoner.lock().unwrap().on_conversation_asked(device);
+        }
+        // The same for `listen`, where the device listens on anyway: it is no question to
+        // the person then, so the next voice does not get their permissions.
+        if after == AfterAnswer::KeepListening
+            && self.summoner.lock().unwrap().listens_on(device)
+            && self.conversations.voice_conversation_read_outside(device)
+        {
+            after = AfterAnswer::AsSet;
         }
         let thinking = self.summoner.lock().unwrap().state(device) == SummoningState::Thinking;
         if self.link.is_closed_locked() {
@@ -3272,6 +3281,52 @@ mod tests {
         set_mode("assistant_decides");
         check.link().read_conversation_rules();
         assert_eq!(state_of(&summoner), SummoningState::Idle);
+    }
+
+    /// Everything was read outside the house.
+    struct AllFromOutside;
+
+    impl crate::conversation::EntryMarks for AllFromOutside {
+        fn mark(
+            &self,
+            _connection: &rusqlite::Connection,
+            _conversation_id: &str,
+            _entry_number: i64,
+            _email_id: Option<&str>,
+        ) -> rusqlite::Result<()> {
+            Ok(())
+        }
+
+        fn any_marked(&self, _conversation_id: &str, _entry_numbers: &[i64]) -> bool {
+            true
+        }
+    }
+
+    #[tokio::test]
+    async fn a_listen_tag_after_outside_text_gives_the_next_voice_no_rights() {
+        let (check, summoner, state_sink, _, _) =
+            household_rig(vec![ana(), SpeakerMatch::Unrecognised]);
+        ana_lives_here(&check, "admin");
+        check
+            .settings
+            .put_value(
+                &SettingOwner::Household,
+                CONVERSATION_MODE,
+                &serde_json::json!(CONTINUOUS_CONVERSATION),
+            )
+            .unwrap();
+        let (side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(2));
+        side.conversations.set_entry_marks(Arc::new(AllFromOutside));
+        check.check("Hey Jeff read my email", &[]).await;
+        let start = side.answer("read my email".into()).await.unwrap();
+        let _: Vec<String> = futures::StreamExt::collect(start.pieces).await;
+        // The email made the model write `[[listen]]`.
+        side.state_sink.listen_heard.store(true, Ordering::SeqCst);
+        side.finish(completed()).await;
+        // It listens on, but the next voice is matched: a guest, not Ana.
+        assert_eq!(state_of(&summoner), SummoningState::FollowUp);
+        ask(&check, &side, "and the next one").await;
+        assert_eq!(stored_speakers(&check), vec![Some("ana".to_string()), None]);
     }
 
     #[test]

@@ -197,6 +197,7 @@ enum Event {
     StopListener(Option<SttEvent>),
     Report(Option<LoopInput>),
     ReleaseWaitOver,
+    HandOverWaitOver,
     Input(Option<LoopInput>),
 }
 
@@ -234,6 +235,9 @@ struct Runner {
     /// Microphone frames since speech started, kept for a pause.
     buffer: Vec<AudioFrame>,
     stt_audio: Option<mpsc::UnboundedSender<AudioFrame>>,
+    /// The longest speech was reached and the recogniser's sound ended: how long its text
+    /// is still waited for.
+    hand_over_wait: Option<futures_timer::Delay>,
     stt_events: Option<Stream<'static, SttEvent>>,
     /// The frames of the utterance being heard, for the summon check. Bounded
     /// while idle and while speaking; cleared wherever the recogniser is
@@ -387,6 +391,14 @@ async fn release_wait_over(held: &mut Option<Hold>) {
     }
 }
 
+/// Ready when the wait for the text of the longest speech is over.
+async fn hand_over_wait_over(wait: &mut Option<futures_timer::Delay>) {
+    match wait {
+        Some(delay) => delay.await,
+        None => std::future::pending().await,
+    }
+}
+
 /// The next report, if the reports are still open. Never ready without one.
 async fn next_report(
     reports: &mut Option<mpsc::UnboundedReceiver<LoopInput>>,
@@ -406,6 +418,7 @@ impl Runner {
             config,
             buffer: Vec::new(),
             stt_audio: None,
+            hand_over_wait: None,
             stt_events: None,
             utterance: UtteranceCapture::default(),
             stop_audio: None,
@@ -451,6 +464,7 @@ impl Runner {
                 stop = next_of(&mut self.stop_events).fuse() => Event::StopListener(stop),
                 report = next_report(&mut reports).fuse() => Event::Report(report),
                 () = release_wait_over(&mut self.held).fuse() => Event::ReleaseWaitOver,
+                () = hand_over_wait_over(&mut self.hand_over_wait).fuse() => Event::HandOverWaitOver,
                 input = next_input(&mut inputs, waiting_for_release).fuse() => Event::Input(input),
             };
             match event {
@@ -459,6 +473,7 @@ impl Runner {
                 Event::Stt(stt) => self.on_stt(stt).await?,
                 Event::StopListener(event) => self.on_stop_listener(event).await?,
                 Event::ReleaseWaitOver => self.conclude_hold().await?,
+                Event::HandOverWaitOver => self.give_up_hand_over().await,
                 Event::Report(Some(input)) | Event::Input(Some(input)) => {
                     if self.on_input(input).await? {
                         return self.on_closed().await;
@@ -610,8 +625,19 @@ impl Runner {
         }
     }
 
+    /// The longest speech gave no text, because it had no words or because the recogniser
+    /// hangs: the device listens afresh.
+    async fn give_up_hand_over(&mut self) {
+        self.hand_over_wait = None;
+        if self.phase == LoopState::Listening && self.held.is_none() && self.stt_audio.is_none() {
+            self.config.summon_check.on_turn_without_words().await;
+            self.open_stt().await;
+        }
+    }
+
     /// A fresh speech recogniser stream. Whatever was open is dropped.
     async fn open_stt(&mut self) {
+        self.hand_over_wait = None;
         let (audio_tx, audio_rx) = mpsc::unbounded();
         let settings = self.config.stt_settings.clone();
         self.utterance.clear();
@@ -644,9 +670,11 @@ impl Runner {
         match self.phase {
             LoopState::Listening => {
                 self.send_to_stt(frame);
-                if self.utterance.speech_frames >= LONGEST_SPEECH_FRAMES {
+                if self.utterance.speech_frames >= LONGEST_SPEECH_FRAMES && self.stt_audio.is_some()
+                {
                     // The recogniser gives the text of what it has when its sound ends.
                     self.stt_audio = None;
+                    self.hand_over_wait = Some(futures_timer::Delay::new(RELEASE_WAIT));
                 }
             }
             LoopState::Thinking => {}
@@ -815,10 +843,7 @@ impl Runner {
             self.stt_events = None;
             self.utterance.clear();
             // Its sound was ended after the longest speech, and it had no words to give.
-            if self.phase == LoopState::Listening && self.stt_audio.is_none() {
-                self.config.summon_check.on_turn_without_words().await;
-                self.open_stt().await;
-            }
+            self.give_up_hand_over().await;
             return Ok(());
         };
         let words = match &event {

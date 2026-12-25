@@ -109,6 +109,8 @@ struct DeviceSlot {
     /// The conversation is a call: it never closes for silence, only when the
     /// person ends it. Memory only.
     call: bool,
+    /// The call began with a known person, on their own device: they speak all of it.
+    call_speaker_known: bool,
     /// The assistant and the speaker of a call that started during an answer. The
     /// answer goes on as it was, and they count from the moment the device listens.
     call_after_answer: Option<(AssistantId, Option<Speaker>)>,
@@ -148,6 +150,7 @@ impl DeviceSlot {
             close_to_tell: false,
             muted: false,
             call: false,
+            call_speaker_known: false,
             call_after_answer: None,
             wake: None,
         }
@@ -718,6 +721,7 @@ impl Summoner {
         slot.without_wake = false;
         // A preset person is the speaker of the whole call: a later match keeps it.
         slot.keep_speaker = speaker.is_some();
+        slot.call_speaker_known = speaker.is_some();
         slot.speaker = speaker;
         self.open_conversation(device);
     }
@@ -845,6 +849,7 @@ impl Summoner {
         // that listens on that holds only for the one who started it. Any other voice there
         // is matched again and speaks with its own permissions. The silence goes on until
         // the voice is accepted.
+        slot.held_key = false;
         slot.keep_speaker = slot.follow_up_reason != Some(FollowUpReason::Continuous)
             && slot.next_voice_keeps_speaker();
         if !slot.keep_speaker {
@@ -893,6 +898,8 @@ impl Summoner {
     // talks over every answer ends the conversation too.
     pub fn on_talked_over(&mut self, device: &DeviceId) {
         if self.state(device) == SummoningState::Speaking {
+            // The key belonged to the turn that is cut.
+            self.slot(device).held_key = false;
             if self.only_unknown_voices(device) {
                 self.close_conversation(device, SummoningReason::UnknownVoicesOnly);
                 return;
@@ -1186,9 +1193,11 @@ impl Summoner {
             self.open_follow_up(device, FollowUpReason::Continuous);
             return;
         }
-        // The next request is identified afresh, unless the speaker is kept.
-        if !slot.keep_speaker {
+        // The next request is identified afresh, unless the call has one known speaker. A
+        // speaker kept for one turn, after a talk-over, is not kept for the rest of the call.
+        if !(slot.call_speaker_known && slot.keep_speaker) {
             slot.speaker = None;
+            slot.keep_speaker = false;
         }
         slot.answer_waiting = false;
         slot.wake = None;
@@ -1242,6 +1251,8 @@ impl Summoner {
         }
         if to == SummoningState::Idle && !slot.conversation_open {
             slot.forget_who_spoke();
+            // A device that is still muted would not hear the wake word.
+            slot.muted = false;
         }
         match to {
             // Nothing of a conversation shows yet, or it is not about one.

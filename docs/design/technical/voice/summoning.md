@@ -198,7 +198,8 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   asked also started it, whoever answers has their permissions, also a
   visitor: a visitor's "yes" to "Shall I read your next email?" reads it.
   When somebody else started it, the voice is matched again. The same
-  holds for talking over an answer.
+  holds for talking over an answer. In a conversation that holds text
+  from outside the house the tag is no question: the voice is matched.
 - **Three turns in a row from voices nobody recognises end a "Continuous"
   conversation** (decision 2237), so a television cannot keep it open. A
   recognised voice starts the count again. An answer to a question counts

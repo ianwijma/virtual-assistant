@@ -807,6 +807,35 @@ fn a_call_listens_again_after_an_answer_and_needs_no_wake_word() {
 }
 
 #[test]
+fn a_talk_over_in_a_call_keeps_the_speaker_for_one_turn_only() {
+    let (mut summoner, _clock, _log) = setup();
+    let hall = device("hall");
+    let answered = |summoner: &mut Summoner| {
+        summoner.on_request_end(&hall, true);
+        summoner.on_answer_ready(&hall, &guests());
+    };
+    // On a household device.
+    summoner.on_call_started(&hall, heem(), None);
+    summoner.on_speaker(&hall, SpeakerMatch::Person(person()), &guests());
+    answered(&mut summoner);
+    summoner.on_talked_over(&hall);
+    assert_eq!(summoner.speaker(&hall), Some(&Speaker::Person(person())));
+    answered(&mut summoner);
+    summoner.on_speaking_done(&hall, false);
+    summoner.on_speaker(&hall, SpeakerMatch::Unrecognised, &guests());
+    assert_eq!(summoner.speaker(&hall), Some(&Speaker::Guest));
+    summoner.on_call_ended(&hall);
+
+    // On a person's own device they speak the whole call.
+    summoner.on_call_started(&hall, heem(), Some(Speaker::Person(person())));
+    answered(&mut summoner);
+    summoner.on_talked_over(&hall);
+    answered(&mut summoner);
+    summoner.on_speaking_done(&hall, false);
+    assert_eq!(summoner.speaker(&hall), Some(&Speaker::Person(person())));
+}
+
+#[test]
 fn a_call_on_a_household_device_has_no_speaker_until_it_is_identified() {
     let (mut summoner, _clock, _log) = setup();
     let hall = device("hall");
