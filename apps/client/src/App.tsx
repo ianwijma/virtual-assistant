@@ -90,11 +90,9 @@ const noFeed: NotificationFeed = {
   onConnected: () => () => {},
   sendReceived: () => {},
 };
-const feed = cardsApart
-  ? noFeed
-  : import.meta.env.DEV && inMock
-    ? devNotificationFeed()
-    : notificationHub.feed;
+const pageFeed =
+  import.meta.env.DEV && inMock ? devNotificationFeed() : notificationHub.feed;
+const feed = cardsApart ? noFeed : pageFeed;
 // The listening setting: the desktop's commands, or a fake in a browser. In a
 // browser `?listening=set` and the like start in a state of the design.
 const listeningPreview =
