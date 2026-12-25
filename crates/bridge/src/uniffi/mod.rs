@@ -98,6 +98,11 @@ pub trait VoiceListener: Send + Sync {
     /// track generation (`voice_speech_reset`).
     fn voice_session_ended(&self);
 
+    /// The server no longer knows this phone's sign-in, such as after an
+    /// admin removed it. Without the screens, stop the voice service: there
+    /// is nothing left to listen for. Must return quickly.
+    fn sign_in_refused(&self);
+
     /// A connection to the server became ready (`true`) or ended (`false`).
     /// Also told once, with the current state, when the listener is
     /// registered. Must return quickly.
@@ -1062,6 +1067,14 @@ pub fn session_ended() {
     hub().session_ended();
 }
 
+/// The server no longer knows this phone's sign-in. Chain it into the relay's
+/// refused sign-in observer. Must not block.
+pub fn sign_in_refused() {
+    if let Some(listener) = hub().listener() {
+        listener.sign_in_refused();
+    }
+}
+
 /// Tell where the enrolment recorder's events go. Call it once at start. The
 /// recorder does nothing before.
 pub fn set_enrolment_events(events: EnrolmentEvents) {
@@ -1275,6 +1288,10 @@ mod tests {
 
         fn voice_session_ended(&self) {
             self.states.send("session_ended".into()).unwrap();
+        }
+
+        fn sign_in_refused(&self) {
+            self.states.send("sign_in_refused".into()).unwrap();
         }
 
         fn show_notification(

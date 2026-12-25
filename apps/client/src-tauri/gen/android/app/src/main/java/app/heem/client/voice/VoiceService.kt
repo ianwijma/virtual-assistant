@@ -18,10 +18,12 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
+import app.heem.client.MainActivity
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -196,11 +198,15 @@ class VoiceService : Service() {
     captureStamp = servedRun
     VoiceNotifications.serviceStarted()
     running = true
-    // From now on closing the screens does not end the process.
     voiceServiceRuns(true)
-    if (intent == null) startRelay()
     // Start-up counts as no connection: the clock starts now.
     applyConnection()
+    // Without the screens the microphone opens only once there is a relay.
+    if (intent == null) startRelay() else startWorkers()
+    return stickiness()
+  }
+
+  private fun startWorkers() {
     try {
       wakeLock = getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "heem:voice")
@@ -211,7 +217,6 @@ class VoiceService : Service() {
       Log.e(TAG, "could not start listening", error)
       workerFailed()
     }
-    return stickiness()
   }
 
   private fun stickiness() = if (forListening) START_STICKY else START_NOT_STICKY
@@ -229,11 +234,31 @@ class VoiceService : Service() {
         Log.e(TAG, "could not start the relay", error)
         false
       }
-      if (!started) {
-        Log.w(TAG, "no relay without the screens, not listening")
-        mainHandler.post { if (!destroyed) stopSelf() }
+      mainHandler.post {
+        if (destroyed) return@post
+        // Screens that opened meanwhile have started a relay of their own.
+        if (started || MainActivity.openScreens > 0) {
+          startWorkers()
+        } else {
+          Log.w(TAG, "no relay without the screens, not listening")
+          stopSelf()
+        }
       }
     }, "heem-relay-start").start()
+  }
+
+  // Main thread. Neither screens nor a service: nothing is left to run for, and
+  // the relay goes with the process. Android does not make a stopped service
+  // again. A little later, so that Android knows of the stop, and only when
+  // nothing was opened since.
+  private fun endProcessWithoutScreens() {
+    if (MainActivity.openScreens > 0) return
+    mainHandler.postDelayed({
+      if (MainActivity.openScreens == 0 && active == null && !startPending) {
+        Log.i(TAG, "no screens and no voice service: ending the process")
+        Process.killProcess(Process.myPid())
+      }
+    }, END_PROCESS_AFTER_MILLIS)
   }
 
   override fun onDestroy() {
@@ -244,6 +269,7 @@ class VoiceService : Service() {
       active = null
       voiceServiceRuns(false)
       VoiceNotifications.serviceStopped()
+      endProcessWithoutScreens()
     }
     // Bound to the run this service served, never to a newer one. One
     // retired for the end of a run is not a failure of the next run.
@@ -750,6 +776,7 @@ class VoiceService : Service() {
     private const val MAX_RECOVERIES = 3
 
     private const val NO_CONNECTION_MILLIS = 10_000L
+    private const val END_PROCESS_AFTER_MILLIS = 1_000L
     private const val TITLE_LISTENING = "Listening"
     private const val TITLE_NO_CONNECTION = "No connection to the server. Trying again…"
 
@@ -805,6 +832,13 @@ class VoiceService : Service() {
         return true
       }
       return false
+    }
+
+    // Main thread. There is nothing left to listen for, and no screens: the
+    // service stops and the process ends with it.
+    fun stopForGood(context: Context) {
+      Log.i(TAG, "the server does not know this phone: stopping")
+      context.stopService(Intent(context, VoiceService::class.java))
     }
 
     // Main thread. An enrolment run that started the service ended: stop it,

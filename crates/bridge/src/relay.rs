@@ -317,6 +317,7 @@ pub struct RelayCore {
     removal_observer: Option<RemovalObserver>,
     /// Told whether the device the server signed in has a person.
     sign_in_observer: Option<SignInObserver>,
+    refused_sign_in_observer: Option<RefusedSignInObserver>,
     /// Told of this app's checks of an admin's code and of an accepted one.
     code_check_observer: Option<CodeCheckObserver>,
     /// Told each time a pause before the next try begins.
@@ -352,6 +353,9 @@ type RemovalObserver = Arc<dyn Fn(OwnRemoval) + Send + Sync>;
 
 /// What the host does with whether a signed-in device has a person.
 type SignInObserver = Arc<dyn Fn(bool) + Send + Sync>;
+
+/// What the host does when the server no longer knows this device's sign-in.
+type RefusedSignInObserver = Arc<dyn Fn() + Send + Sync>;
 
 /// What the host does with this app's checks of an admin's code.
 type CodeCheckObserver = Arc<dyn Fn(OwnCodeCheck) + Send + Sync>;
@@ -582,6 +586,7 @@ impl RelayCore {
             session_observer: None,
             removal_observer: None,
             sign_in_observer: None,
+            refused_sign_in_observer: None,
             code_check_observer: None,
             pause_observer: None,
             pause_told: Mutex::new(()),
@@ -684,6 +689,19 @@ impl RelayCore {
         observer: impl Fn(bool) + Send + Sync + 'static,
     ) -> Self {
         self.sign_in_observer = Some(Arc::new(observer));
+        self
+    }
+
+    /// Call `observer` when the server answers a hello that carried this
+    /// device's credential with a welcome that names no device: it looked the
+    /// credential up and does not know it, such as after an admin removed the
+    /// device. A welcome to a hello without a credential says nothing. It must
+    /// not block.
+    pub fn with_refused_sign_in_observer(
+        mut self,
+        observer: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
+        self.refused_sign_in_observer = Some(Arc::new(observer));
         self
     }
 
@@ -1108,23 +1126,26 @@ impl RelayCore {
             None => self.capabilities.clone(),
         };
         let mut hello_generation = 0;
+        let mut hello_had_credential = false;
         let hello = {
             let mut state = lock(&self.state);
             if state.attempt == attempt {
                 let id = state.wire_ids.next();
                 // The generation of the credential the hello carries.
                 hello_generation = state.sign_in_generation;
+                // Only the credential of this very server and key.
+                let credential = state
+                    .credentials
+                    .get(url)
+                    .filter(|(pin, _)| *pin == key)
+                    .map(|(_, credential)| credential.clone());
+                hello_had_credential = credential.is_some();
                 Some(Envelope::new(
                     id,
                     &Hello {
                         version: PROTOCOL_VERSION,
                         app_version: crate::APP_VERSION.to_owned(),
-                        // Only the credential of this very server and key.
-                        credential: state
-                            .credentials
-                            .get(url)
-                            .filter(|(pin, _)| *pin == key)
-                            .map(|(_, credential)| credential.clone()),
+                        credential,
                         capabilities,
                     },
                 ))
@@ -1267,6 +1288,13 @@ impl RelayCore {
                         }
                     }
                     ui.flush();
+                }
+                if hello_had_credential
+                    && matches!(envelope.decode::<Welcome>(), Some(Ok(welcome)) if welcome.device.is_none())
+                    && lock(&self.state).attempt == attempt
+                    && let Some(observer) = &self.refused_sign_in_observer
+                {
+                    observer();
                 }
                 if let Some(device) = signed_in_device(&envelope) {
                     let (open, first) = {
@@ -2127,6 +2155,45 @@ mod tests {
         let read = got.iter().find(|e| e.is::<DeviceEnrolment>()).unwrap();
         let read = read.decode::<DeviceEnrolment>().unwrap().unwrap();
         assert!(read.state.is_none());
+    }
+
+    #[test]
+    fn only_a_welcome_to_a_credential_can_refuse_the_sign_in() {
+        let unknown = r#"{"type":"session.welcome","id":1,"body":{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h"}}"#;
+        let known = r#"{"type":"session.welcome","id":1,"body":{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h","device":"d"}}"#;
+        for (with_credential, welcome, refused) in [
+            (true, unknown, 1),
+            (true, known, 0),
+            // Not signed in yet: the set-up gets this welcome too.
+            (false, unknown, 0),
+        ] {
+            let address = "wss://example/connection";
+            let network = Arc::new(FakeNetwork::new());
+            let count = Arc::new(Mutex::new(0));
+            let counted = count.clone();
+            let mut relay = RelayCore::new(network.clone(), address)
+                .with_refused_sign_in_observer(move || *counted.lock().unwrap() += 1);
+            if with_credential {
+                relay = relay.with_credential(address, None, Credential("kept".into()));
+            }
+            let relay = Arc::new(relay);
+            let bridge = Bridge::new(relay.clone());
+            let got = collect(&bridge);
+            block_on(async {
+                let script = async {
+                    let mut server = network.take_server_end().unwrap();
+                    server.recv().await.expect("a hello");
+                    server.send(Frame::Text(welcome.to_owned())).unwrap();
+                    wait_until(|| count_of(&got, Welcome::TYPE) == 1).await;
+                };
+                run_until_done(relay.run(bridge.ui()), script).await;
+            });
+            assert_eq!(
+                *count.lock().unwrap(),
+                refused,
+                "{with_credential} {welcome}"
+            );
+        }
     }
 
     #[test]

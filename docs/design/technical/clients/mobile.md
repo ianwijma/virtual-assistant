@@ -136,12 +136,19 @@ from the screens that Tauri draws. It covers:
 The core has an entry point that works without the screens. A phone has
 one relay, which belongs to the app's process and not to its screens:
 
-- **Closing the screens keeps the relay** for as long as the voice service
-  runs. Screens opened again use the same connection.
+- **Swiping the app away keeps the phone listening.** The relay and the
+  microphone go on for as long as the voice service runs, and its
+  "Listening" notification stays in the shade. Screens opened again use the
+  same connection. On a phone that is not signed in, swiping the app away
+  ends all of it.
 - **When the process dies, Android makes the voice service again** in a new
   one, without the screens. The service starts the relay from the kept
   sign-in and connects by itself. Screens that open later take that relay.
   A phone that is not signed in stops the service instead.
+- **A phone that an admin removes while its screens are closed stops
+  listening** as soon as the server answers its sign-in with "not known":
+  the service stops and the process ends. What the device keeps stays, for
+  the screens to act on.
 - **Without screens only the latest session state is kept for them.** The
   rest they read from the device's own copy when they open.
 

@@ -274,8 +274,30 @@ enter_text() { # x, y, text
   on_screen "$3" 30
 }
 
+app_pid() { adb shell pidof app.heem.client | tr -d '\r'; }
+no_screens() { ! adb shell dumpsys activity activities | grep -q 'ActivityRecord.*app.heem.client/.MainActivity'; }
+close_screens() { # the person swipes the app away in the recent apps
+  adb shell input keyevent KEYCODE_APP_SWITCH
+  sleep 3
+  adb shell input swipe 540 1200 540 100 150
+  sleep 3
+  adb shell input keyevent KEYCODE_HOME
+  wait_for 20 "the screens to be gone" no_screens
+}
+nothing_runs() {
+  [ -z "$(app_pid)" ] && ! adb shell dumpsys activity services app.heem.client | grep -q 'ServiceRecord.*VoiceService'
+}
+stays_stopped() { wait_for 20 "the app to stop" nothing_runs && sleep 15 && nothing_runs; }
+
 say "pairing the app through its own screens"
 on_screen "Get started"
+if [ "$SCENARIO" = service-restart ]; then
+  # Swiped away before the sign-in: nothing may stay behind.
+  UNPAIRED=failed
+  if close_screens && stays_stopped; then UNPAIRED=ok; fi
+  adb shell am start -n app.heem.client/.MainActivity
+  on_screen "Get started"
+fi
 # A tap is sometimes lost on a busy host: press again until the next page shows.
 press_until() { # x, y, text of the next page
   local _
@@ -288,7 +310,9 @@ press_until() { # x, y, text of the next page
 press_until 540 1552 "Server address" # Get started
 sleep 2
 enter_text 540 1405 "10.0.2.2:$HTTPS_PORT" # server address
-press_until 540 1162 "We will email you a code" # Continue (the keyboard is up)
+press_until 540 1162 "Whose device is this" # Continue (the keyboard is up)
+sleep 2
+press_until 540 1697 "We will email you a code" # Continue: Personal is chosen
 sleep 2
 enter_text 540 1405 "$EMAIL" # email
 shot pair-2-email
@@ -1238,23 +1262,14 @@ fi
 # client ports on the server's HTTPS port tell which connections there are.
 client_ports() { ss -Htn state established "( sport = :$HTTPS_PORT )" | awk '{print $4}' | sort | paste -sd' '; }
 one_connection() { [ "$(client_ports | wc -w)" -eq 1 ]; }
-app_pid() { adb shell pidof app.heem.client | tr -d '\r'; }
-no_screens() { ! adb shell dumpsys activity activities | grep -q 'ActivityRecord.*app.heem.client/.MainActivity'; }
 screens_show() { screen_has "Overview"; }
-close_screens() { # the person swipes the app away in the recent apps
-  adb shell input keyevent KEYCODE_APP_SWITCH
-  sleep 3
-  adb shell input swipe 540 1200 540 100 150
-  sleep 3
-  adb shell input keyevent KEYCODE_HOME
-  wait_for 20 "the screens to be gone" no_screens
-}
 same_connection() { # clause name, process id, client ports
   echo "$1: process $(app_pid) (was $2), connections $(client_ports) (was $3)" | tee -a "$EVIDENCE/connections.txt"
   if [ "$(app_pid)" = "$2" ] && [ "$(client_ports)" = "$3" ]; then clause "$1" ok; else clause "$1" failed; fi
 }
 service_restart_proof() {
   local pid ports old_pid
+  clause "closing the app before the sign-in stops everything" "$UNPAIRED"
   skip_voice_step || true
   wait_for 60 "one connection" one_connection || return 1
   pid="$(app_pid)"
@@ -1297,6 +1312,11 @@ service_restart_proof() {
   sleep 5
   same_connection "the screens use the connection of the service" "$pid" "$ports"
   shot 03-opened-after-restart
+
+  # An admin removes the phone while its screens are closed.
+  close_screens || return 1
+  bun scripts/proof-second-device.ts "$HTTPS_PORT" "$ADMIN_FILE" revoke "$phone_id"
+  if stays_stopped; then clause "a phone removed with its screens closed stops" ok; else clause "a phone removed with its screens closed stops" failed; fi
   adb logcat -d >"$EVIDENCE/logcat-full.txt" || true
 }
 if [ "$SCENARIO" = service-restart ]; then

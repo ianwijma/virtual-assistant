@@ -27,6 +27,7 @@ import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.File
+import uniffi.heem_client_lib.listensWithoutScreens
 
 // The app draws behind the status bar and the navigation bar (edge to edge).
 // Two things keep it usable:
@@ -44,6 +45,7 @@ class MainActivity : TauriActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
+    openScreens += 1
     super.onCreate(savedInstanceState)
     // Before the page, which may only be the first-run screen. A tablet that
     // was locked when it restarted is held again.
@@ -159,16 +161,31 @@ class MainActivity : TauriActivity() {
     finish()
   }
 
-  private companion object {
-    const val VOICE_PERMISSIONS = 1
-    const val HOLD_AFTER_RESTART = "hold_kiosk_after_restart"
-    const val END_PROCESS_AFTER_MILLIS = 3_000L
+  // The screens close. Only a phone that is signed in goes on listening
+  // (decision 2206). The service stops before Rust hears of the closing: Rust
+  // then ends the process, and Android does not make the service again.
+  override fun onDestroy() {
+    openScreens -= 1
+    if (openScreens == 0 && !isChangingConfigurations && !listensWithoutScreens()) {
+      stopService(Intent(this, VoiceService::class.java))
+    }
+    super.onDestroy()
+  }
+
+  companion object {
+    private const val VOICE_PERMISSIONS = 1
+    private const val HOLD_AFTER_RESTART = "hold_kiosk_after_restart"
+    private const val END_PROCESS_AFTER_MILLIS = 3_000L
 
     // For the whole process, also across activities. Main thread only.
-    val mainHandler = Handler(Looper.getMainLooper())
-    val endProcess = Runnable { Process.killProcess(Process.myPid()) }
-    var restartAsked = false
-    var restartWaitsForResume = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val endProcess = Runnable { Process.killProcess(Process.myPid()) }
+    private var restartAsked = false
+    private var restartWaitsForResume = false
+
+    // How many of these activities exist: 0 when the screens are closed.
+    var openScreens = 0
+      private set
   }
 
   override fun onWebViewCreate(webView: WebView) {

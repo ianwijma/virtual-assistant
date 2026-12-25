@@ -18,9 +18,10 @@ use heem_bridge::android_voice;
 use heem_bridge::relay::SessionEvent;
 use heem_bridge::tauri::ServedPages;
 use heem_protocol::session::{Capabilities, CharacterView};
-use tauri::{App, AppHandle, Manager, RunEvent};
+use tauri::{App, AppHandle, Manager, RunEvent, WindowEvent};
 
 use crate::kiosk_exit::KioskExit;
+use crate::phone_sign_in::RefusedSignIn;
 use crate::reset::{self, ReadyFolder, ServerRemoval};
 use crate::stated_capabilities::StatedCapabilities;
 use crate::storage::DeviceStore;
@@ -31,6 +32,15 @@ static RELAY: Mutex<Option<PhoneRelay>> = Mutex::new(None);
 
 /// Whether the voice service runs, as Kotlin says.
 static SERVICE_RUNS: AtomicBool = AtomicBool::new(false);
+
+/// Whether the server refused this phone's sign-in.
+static REFUSED: RefusedSignIn = RefusedSignIn::new();
+
+/// The server let a pinned screen go while there was no window to do it.
+static KIOSK_RELEASE_WAITS: AtomicBool = AtomicBool::new(false);
+
+/// An activity that could not get its window yet: the old one was not gone.
+static WAITING_ACTIVITY: Mutex<Option<i32>> = Mutex::new(None);
 
 struct PhoneRelay {
     bridge: Bridge,
@@ -85,6 +95,21 @@ pub fn voice_service_runs(runs: bool) {
     SERVICE_RUNS.store(runs, Ordering::Relaxed);
 }
 
+/// Whether the voice service goes on when the screens close: only on a phone
+/// that is signed in, and that the server did not refuse.
+#[uniffi::export]
+pub fn listens_without_screens() -> bool {
+    REFUSED.listens_without_screens(sign_in_kept())
+}
+
+/// Whether the running relay's store keeps a sign-in.
+fn sign_in_kept() -> bool {
+    lock(&RELAY).as_ref().is_some_and(|relay| {
+        let generation = relay.store.signed_in_generation();
+        generation.ok().flatten().is_some()
+    })
+}
+
 fn signed_in(data_dir: &Path) -> Result<bool, Box<dyn Error>> {
     let store = crate::open_device_store(data_dir)?;
     let generation = store.signed_in_generation().map_err(|e| e.to_string())?;
@@ -114,29 +139,60 @@ pub fn open_screens(app: &App) -> Result<Result<(), &'static str>, Box<dyn Error
 /// in the same process.
 pub fn on_run_event(app: &AppHandle, event: RunEvent) {
     match event {
+        // The first window is there.
+        RunEvent::Ready => release_kiosk_if_waiting(app),
         // The screens closed. The voice service goes on, on the same relay.
         RunEvent::ExitRequested {
             code: None, api, ..
-        } if SERVICE_RUNS.load(Ordering::Relaxed) && lock(&RELAY).is_some() => api.prevent_exit(),
-        // Opened again: this activity needs a window of its own.
+        } if SERVICE_RUNS.load(Ordering::Relaxed) && listens_without_screens() => {
+            api.prevent_exit();
+        }
+        // Opened again: this activity needs a window of its own. While the old
+        // window is not gone yet, the activity waits for that.
         RunEvent::ActivityRequested { activity_id, .. } => {
-            let signed_in = lock(&RELAY).as_ref().is_some_and(|relay| {
-                let generation = relay.store.signed_in_generation();
-                generation.ok().flatten().is_some()
-            });
-            // The set-up may have ended in an earlier window: the messages that
-            // said so do not come again.
-            let page = if signed_in {
-                "index.html?view=main"
+            if app.get_webview_window("main").is_some() {
+                *lock(&WAITING_ACTIVITY) = Some(activity_id);
             } else {
-                "index.html"
-            };
-            let window = crate::main_window(app, page).activity_id(activity_id);
-            if let Err(error) = window.build() {
-                eprintln!("heem: could not open the screens again: {error}");
+                open_again(app, activity_id);
+            }
+        }
+        RunEvent::WindowEvent {
+            event: WindowEvent::Destroyed,
+            ..
+        } => {
+            let waiting = lock(&WAITING_ACTIVITY).take();
+            if let Some(activity_id) = waiting {
+                open_again(app, activity_id);
             }
         }
         _ => {}
+    }
+}
+
+/// A new window for an activity that has none.
+fn open_again(app: &AppHandle, activity_id: i32) {
+    // The set-up may have ended in an earlier window: the messages that said
+    // so do not come again.
+    let page = if sign_in_kept() {
+        "index.html?view=main"
+    } else {
+        "index.html"
+    };
+    let window = crate::main_window(app, page).activity_id(activity_id);
+    if let Err(error) = window.build() {
+        eprintln!("heem: could not open the screens again: {error}");
+        return;
+    }
+    release_kiosk_if_waiting(app);
+}
+
+/// Let the pinned screen go when that waited for a window.
+fn release_kiosk_if_waiting(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main")
+        && KIOSK_RELEASE_WAITS.swap(false, Ordering::SeqCst)
+        && let Err(error) = app_settings::call_activity(&window, "leaveKiosk")
+    {
+        eprintln!("heem: could not leave kiosk mode: {error}");
     }
 }
 
@@ -172,6 +228,11 @@ impl PhoneRelay {
                 other_sounds: settings.other_sounds,
                 vibration: settings.vibration,
             }
+        });
+        // An admin may remove this phone while its screens are closed.
+        let core = core.with_refused_sign_in_observer(|| {
+            REFUSED.refused();
+            android_voice::sign_in_refused();
         });
         let core = crate::observed_core(core, &removal, &kiosk_exit);
         // The phone's microphone frames and playback reports go out on the
@@ -225,7 +286,7 @@ fn voice_taps() -> VoiceTaps {
         session: Some(Box::new(|event| match event {
             SessionEvent::Started(sender) => android_voice::session_started(sender),
             SessionEvent::Ended(_) => android_voice::session_ended(),
-            SessionEvent::SignedIn(_) => {}
+            SessionEvent::SignedIn(_) => REFUSED.signed_in(),
         })),
         capabilities: Some(Capabilities {
             screen: true,
@@ -241,7 +302,8 @@ fn voice_taps() -> VoiceTaps {
 
 /// Lets a pinned screen go when the server says that this device is no
 /// household device: it was removed, or it is a person's. The page cannot ask
-/// for that itself. Without screens nothing is pinned.
+/// for that itself. The lock may outlive the window, so without one the
+/// release waits for the next.
 fn feed_kiosk_release(
     mut taps: VoiceTaps,
     app: Arc<OnceLock<AppHandle>>,
@@ -255,12 +317,15 @@ fn feed_kiosk_release(
                     .get()
                     .is_some_and(|store| store.signed_in_generation().ok().flatten().is_some())
             };
-            if let Some(app) = app.get()
-                && kiosk_exit::ends_kiosk(message, signed_in)
-                && let Some(window) = app.get_webview_window("main")
-                && let Err(error) = app_settings::call_activity(&window, "leaveKiosk")
-            {
-                eprintln!("heem: could not leave kiosk mode: {error}");
+            if kiosk_exit::ends_kiosk(message, signed_in) {
+                // Asked first: a window that comes now takes it up itself.
+                KIOSK_RELEASE_WAITS.store(true, Ordering::SeqCst);
+                if let Some(app) = app.get() {
+                    release_kiosk_if_waiting(app);
+                }
+            } else if message.contains("session.welcome") || message.contains("signin.granted") {
+                // A household device after all: a release that waits is old.
+                KIOSK_RELEASE_WAITS.store(false, Ordering::SeqCst);
             }
         }));
     }

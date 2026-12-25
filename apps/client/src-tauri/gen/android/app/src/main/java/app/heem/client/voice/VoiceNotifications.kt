@@ -16,6 +16,7 @@ import java.util.concurrent.Executors
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import app.heem.client.MainActivity
 import app.heem.client.R
 import uniffi.heem_bridge.VoiceListener
 import uniffi.heem_bridge.voiceAlertSettings
@@ -175,6 +176,14 @@ object VoiceNotifications {
     override fun voiceSessionEnded() {
       conversation.reset()
       VoiceService.active?.sessionEnded()
+    }
+
+    // An admin removed this phone. With the screens open they say so; without
+    // them there is nothing left to listen for.
+    override fun signInRefused() {
+      mainHandler.post {
+        if (MainActivity.openScreens == 0) VoiceService.stopForGood(application)
+      }
     }
 
     // A run of the enrolment recorder started (`wanted`) or ended. The calls

@@ -732,6 +732,8 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_heem_client_lib_checksum_func_listens_without_screens(
+    ): Int
     external fun uniffi_heem_client_lib_checksum_func_start_relay_without_screens(
     ): Int
     external fun uniffi_heem_client_lib_checksum_func_voice_service_runs(
@@ -752,6 +754,8 @@ internal object UniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_heem_client_lib_fn_func_listens_without_screens(uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_heem_client_lib_fn_func_start_relay_without_screens(`dataDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_heem_client_lib_fn_func_voice_service_runs(`runs`: Byte,uniffi_out_err: Pointer, 
@@ -875,6 +879,9 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_heem_client_lib_checksum_func_listens_without_screens() and 0xFFFF) != 38119) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_heem_client_lib_checksum_func_start_relay_without_screens() and 0xFFFF) != 16413) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1053,6 +1060,20 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
         buf.put(byteBuf)
     }
 }
+        /**
+         * Whether the voice service goes on when the screens close: only on a phone
+         * that is signed in, and that the server did not refuse.
+         */ fun `listensWithoutScreens`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_client_lib_fn_func_listens_without_screens(
+    
+        _status)
+}
+    )
+    }
+    
+
         /**
          * Start the relay for a voice service that Android made again without the
          * screens. False when this phone is not signed in, or its data may not be
