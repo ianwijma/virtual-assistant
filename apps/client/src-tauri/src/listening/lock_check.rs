@@ -7,11 +7,20 @@ use super::ListeningControl;
 /// Start watching the lock state and tell the control of every change. The
 /// first state read is always reported.
 pub fn start_lock_check(control: ListeningControl) {
+    watch_lock(move |locked| match locked {
+        Some(locked) => control.on_lock_changed(locked),
+        None => control.on_lock_unreadable(),
+    });
+}
+
+/// Watch the lock state and report the first one read and every change. None
+/// is a state that cannot be read; a system without a check reports nothing.
+pub fn watch_lock(report: impl Fn(Option<bool>) + Send + 'static) {
     #[cfg(target_os = "linux")]
-    linux::start(control);
+    linux::start(report);
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = control;
+        let _ = report;
         eprintln!("heem: no lock check on this system yet, so the computer counts as locked");
     }
 }
@@ -22,8 +31,6 @@ mod linux {
 
     use dbus::blocking::Connection;
     use dbus::blocking::stdintf::org_freedesktop_dbus::Properties;
-
-    use super::ListeningControl;
 
     /// How often the lock state is read.
     const POLL: Duration = Duration::from_millis(500);
@@ -48,7 +55,7 @@ mod linux {
         Ok(locked)
     }
 
-    pub fn start(control: ListeningControl) {
+    pub fn start(report: impl Fn(Option<bool>) + Send + 'static) {
         let spawned = std::thread::Builder::new()
             .name("heem-lock-check".to_owned())
             .spawn(move || {
@@ -56,7 +63,6 @@ mod linux {
                 let mut failed_before = false;
                 let mut connection: Option<Connection> = None;
                 loop {
-                    // A state that cannot be read counts as locked.
                     let locked = match read_locked(&mut connection) {
                         Ok(locked) => {
                             failed_before = false;
@@ -72,10 +78,7 @@ mod linux {
                     };
                     if reported != Some(locked) {
                         reported = Some(locked);
-                        match locked {
-                            Some(locked) => control.on_lock_changed(locked),
-                            None => control.on_lock_unreadable(),
-                        }
+                        report(locked);
                     }
                     std::thread::sleep(POLL);
                 }

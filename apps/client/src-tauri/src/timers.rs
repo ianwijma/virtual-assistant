@@ -21,20 +21,16 @@ use heem_protocol::Envelope;
 use heem_protocol::ids::{ChangeId, LogId, Seq, Timestamp};
 use heem_protocol::session::Welcome;
 use heem_protocol::signin::Granted;
-use serde::Serialize;
-use tauri::{AppHandle, Emitter, Listener};
+use tauri::{AppHandle, Listener};
 
 use crate::storage::DeviceStore;
 use crate::storage::signed_in_device::SignedInGeneration;
-
-/// The event the webview gets when a timer rings on this device.
-pub const RINGING_EVENT: &str = "heem-timers:ringing";
 
 /// How often the runner looks for a timer that is due.
 const STEP_EVERY: Duration = Duration::from_secs(1);
 
 /// A timer that rings now.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ringing {
     /// The timer's id.
     pub timer_id: String,
@@ -45,35 +41,63 @@ pub struct Ringing {
 }
 
 /// Where a ringing timer goes.
-///
-/// How a ring reaches the person (sound, an OS notification, a screen) is an
-/// open question: nothing listens to the app's sink yet.
 pub trait RingSink: Send + Sync {
     /// A timer rings.
     fn ring(&self, ringing: Ringing);
 }
 
-/// The app's sink: logs the ring and emits `heem-timers:ringing` to the webview.
-#[cfg_attr(target_os = "android", allow(dead_code))]
-pub struct TauriRingSink {
-    app: AppHandle,
+/// The desktop's sink: the alarm sound, repeated until the ring ends. The card
+/// needs nothing from here: the pages read what rings from the device's copy,
+/// also after a restart.
+#[cfg(desktop)]
+struct AlarmRingSink {
+    alarm: crate::sounds::Alarm,
 }
 
-#[cfg_attr(target_os = "android", allow(dead_code))]
-impl TauriRingSink {
-    pub fn new(app: AppHandle) -> Self {
-        Self { app }
+#[cfg(desktop)]
+impl AlarmRingSink {
+    fn new(app: AppHandle, store: Arc<DeviceStore>) -> Self {
+        let play = move || {
+            // Without the state (no speaker) nothing plays.
+            if let Some(sounds) = tauri::Manager::try_state::<Arc<crate::sounds::Sounds>>(&app) {
+                sounds.alarm();
+            }
+        };
+        Self {
+            alarm: crate::sounds::Alarm::new(
+                move |timer_id, due_at| rings_now(&store, timer_id, due_at),
+                play,
+            ),
+        }
     }
 }
 
-impl RingSink for TauriRingSink {
+#[cfg(desktop)]
+impl RingSink for AlarmRingSink {
     fn ring(&self, ringing: Ringing) {
         eprintln!(
             "heem: timer {} rings ({}), due at {}",
             ringing.timer_id, ringing.label, ringing.due_at
         );
-        if let Err(error) = self.app.emit(RINGING_EVENT, ringing) {
-            eprintln!("heem: could not emit {RINGING_EVENT}: {error}");
+        self.alarm.ring(ringing.timer_id, ringing.due_at);
+    }
+}
+
+/// Whether the occurrence due at `due_at` still rings on this device: nobody
+/// stopped, snoozed, paused or cancelled it, here or on another device. A store
+/// that cannot be read ends no ring.
+#[cfg(desktop)]
+fn rings_now(store: &DeviceStore, timer_id: &str, due_at: i64) -> bool {
+    match store.load_timers() {
+        Ok(timers) => timers.iter().any(|timer| {
+            timer.timer_id.0 == timer_id
+                && timer.snoozed.is_none()
+                && timer.timer_state != heem_core::timers::TimerState::Paused
+                && timer.ringing.is_some_and(|ring| ring.due_at.0 == due_at)
+        }),
+        Err(error) => {
+            eprintln!("heem: could not read whether a timer still rings: {error}");
+            true
         }
     }
 }
@@ -422,9 +446,8 @@ pub fn start(
     notice: Arc<crate::device_copy::TimersNotice>,
 ) {
     keep_device_ids(app, store.clone());
-    run_every_second(
-        DesktopTimers::new(store, Arc::new(TauriRingSink::new(app.clone()))).with_notice(notice),
-    );
+    let sink = Arc::new(AlarmRingSink::new(app.clone(), store.clone()));
+    run_every_second(DesktopTimers::new(store, sink).with_notice(notice));
 }
 
 /// The sink of a phone, which rings nothing.

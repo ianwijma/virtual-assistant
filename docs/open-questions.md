@@ -277,6 +277,25 @@ the owner.
     on the Feedback page.
     (from decision 2219) [vault](design/technical/server/vault.md)
 
+### Cards on the desktop
+
+26. Where do the cards show on GNOME with Wayland? That desktop lets no
+    app place a window, and gives a new window the keyboard focus.
+    Reading: in the main window, as before, so not while it is closed.
+    The sounds of a ringing timer come also then. Cards at the top right
+    wait for the step that places windows through our GNOME extension.
+    (from issue #620) [desktop]
+27. What happens to a timer that still rings when the app starts again?
+    Reading: its card shows again, so that it can be stopped, but the
+    alarm sound does not start again.
+    (from issue #473) [desktop]
+28. How does the opened list of cards close, when a click outside it
+    never reaches the app?
+    Reading: with "Show less", or by itself 8 seconds after the pointer
+    left the cards. The window never has the keyboard, so Esc does not
+    close it.
+    (from issue #620) [desktop]
+
 ## 1. Now
 
 ## 2. Next

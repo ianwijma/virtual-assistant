@@ -15,6 +15,9 @@ mod applications;
 // "Open settings" on the phone: the app's page in the system settings.
 #[cfg(mobile)]
 mod app_settings;
+// The window of the notification cards, apart from the main window.
+#[cfg(desktop)]
+mod card_window;
 // What a program the app starts gets as environment, out of an AppImage too.
 mod child_environment;
 mod clipboard_contents;
@@ -154,6 +157,12 @@ fn main_window<'a, M: Manager<tauri::Wry>>(
         .title("Heem")
         .inner_size(960.0, 640.0)
         .decorations(true);
+    // The cards have a window of their own: this page draws none.
+    #[cfg(desktop)]
+    let window = match manager.get_webview_window(card_window::CARDS_WINDOW) {
+        Some(_) => window.initialization_script(card_window::CARDS_APART_SCRIPT),
+        None => window,
+    };
     // After a wipe, the page storage is cleared too.
     match manager.try_state::<reset::PageStorageToken>() {
         Some(token) => window.initialization_script(token.page_storage_script()),
@@ -884,8 +893,14 @@ pub fn run() {
                 enrolment::page_gone(window.app_handle(), window.label());
                 #[cfg(desktop)]
                 listening::call::page_gone(window.app_handle(), window.label());
+                #[cfg(desktop)]
+                if window.label() == "main" {
+                    card_window::main_window_gone(window.app_handle());
+                }
             }
         });
+    #[cfg(desktop)]
+    let builder = builder.manage(card_window::Surroundings::default());
     #[cfg(mobile)]
     let builder = builder.manage(kiosk_exit::KioskExit::of_process());
     // Toggles that come before the controller exists are counted here.
@@ -966,6 +981,12 @@ pub fn run() {
                     }
                 }
             }
+            // Before the main window, which draws the cards itself without it.
+            // A household computer has them in its full screen.
+            #[cfg(desktop)]
+            if !household {
+                card_window::create(app);
+            }
             build_main_window(app, &page)?;
             #[cfg(target_os = "linux")]
             if household {
@@ -997,6 +1018,12 @@ pub fn run() {
         listening::commands::listening_set_always,
         listening::commands::listening_set_push_to_talk_keys,
         sounds::player::notification_sound,
+        sounds::player::clipboard_arrival_sound,
+        card_window::card_surroundings,
+        card_window::cards_show,
+        card_window::cards_hide,
+        card_window::timers_in_sight,
+        card_window::timer_card_click,
         microphone::microphone_inputs,
         microphone::microphone_chosen,
         microphone::microphone_choose,

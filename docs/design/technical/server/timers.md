@@ -217,8 +217,9 @@ Status: draft. Only the outline is decided.
   once, not at the next reconnect (decision 1399). See
   [work packages](../../../implementation-packages.md).
 - **A timer that rings on the desktop while the window is hidden, or
-  while another area is open,** shows a system notification with the
-  alarm sound, and nothing more. See
+  while another area is open,** shows a notification card with the alarm
+  sound, and nothing more. A click on the card stops the ring, or opens
+  Timers when the device is set so. See
   [the desktop client](../clients/desktop.md#notifications).
 
 ## Open questions

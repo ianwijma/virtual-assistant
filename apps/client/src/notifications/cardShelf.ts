@@ -3,14 +3,28 @@ import type { Notification, NotificationId } from "@heem/bridge";
 /** How long a card stays at the top right, in milliseconds. */
 export const CARD_STAY_MS = 8000;
 
+/** What a card says of a clipboard item another device sent here. It is no
+ * notification of the server: only this device knows it, and only as a card. */
+export type SentItemCard = {
+  notification_id: NotificationId;
+  /** The name of the device that sent the item. */
+  sending_device_name: string;
+  arrived_at: number;
+  needs_answer: false;
+  section: "needs_attention";
+};
+
+/** What the shelf holds. */
+export type ShelfCard = Notification | SentItemCard;
+
 /** A card that needs an answer stays until it is answered. */
-export function needsAnswer(notification: Notification): boolean {
-  return notification.needs_answer;
+export function needsAnswer(card: ShelfCard): boolean {
+  return card.needs_answer;
 }
 
 export type CardShelf = {
   /** Shows a card on top. A card with the same id is replaced. */
-  add(notification: Notification): void;
+  add(card: ShelfCard): void;
   /** Replaces a card still shown, where it is. No card is added. A settled one is dismissed. */
   update(notification: Notification): void;
   /** Removes a card now. */
@@ -31,7 +45,7 @@ export type CardShelf = {
   /** Whether the cards are held. */
   cardsHeld(): boolean;
   /** The cards shown, the newest first. A new array on every change. */
-  cards(): readonly Notification[];
+  cards(): readonly ShelfCard[];
   subscribe(listener: () => void): () => void;
   /** Stops every timer. */
   dispose(): void;
@@ -39,7 +53,7 @@ export type CardShelf = {
 
 /** The cards on screen and the timers that remove them. No framework. */
 export function createCardShelf(): CardShelf {
-  let shown: readonly Notification[] = [];
+  let shown: readonly ShelfCard[] = [];
   let isListOpen = false;
   let isHeld = false;
   const timers = new Map<NotificationId, ReturnType<typeof setTimeout>>();
@@ -59,10 +73,10 @@ export function createCardShelf(): CardShelf {
     if (shown.length === 0) isListOpen = false;
     changed();
   };
-  const start = (notification: Notification) => {
-    const id = notification.notification_id;
+  const start = (card: ShelfCard) => {
+    const id = card.notification_id;
     stop(id);
-    if (isListOpen || isHeld || needsAnswer(notification)) return;
+    if (isListOpen || isHeld || needsAnswer(card)) return;
     timers.set(
       id,
       setTimeout(() => remove(id), CARD_STAY_MS),
@@ -74,14 +88,12 @@ export function createCardShelf(): CardShelf {
   };
 
   return {
-    add(notification) {
+    add(card) {
       shown = [
-        notification,
-        ...shown.filter(
-          (c) => c.notification_id !== notification.notification_id,
-        ),
+        card,
+        ...shown.filter((c) => c.notification_id !== card.notification_id),
       ];
-      start(notification);
+      start(card);
       changed();
     },
     update(notification) {

@@ -204,9 +204,8 @@ item. A new feature adds commands, and they can be bound at once.
   [Device control](../modules/README.md).
 - **Clipboard:** history, search and sync. See
   [clipboard](../server/clipboard.md). Its preview is the only one for
-  now. The short notice when an item is sent to the desktop shows in the
-  launcher's clipboard view for now. Once the desktop shows local
-  notices, it shows as a desktop notification card.
+  now. An item that another device sends to the desktop shows a card. See
+  [notifications](#notifications).
 - **Notifications:** see and act on notifications. The desktop is the
   notification service of the machine: it shows local notifications at
   once and forwards them to the server. On KDE Plasma, Plasma stays the
@@ -270,7 +269,7 @@ item. A new feature adds commands, and they can be bound at once.
 ### Notifications
 
 A notification appears outside the launcher, at the top right of the
-screen, as a card. Several stack downward in windows of their own, the
+screen, as a card. Several stack downward in a window of their own, the
 newest on top. A card leaves by itself after about 8 seconds. One that
 needs an answer stays until it is answered or dismissed. The card does
 not take the keyboard, so it must never take focus from what the person
@@ -278,9 +277,32 @@ is typing in. Either way the notification is in Notifications
 afterwards. As long as the app runs, a card and its sound come also when
 the main window is closed.
 
-A timer that rings on the desktop while the window is hidden, or while
-another area is open, shows a system notification with the alarm sound,
-and nothing more.
+- **The cards show on one screen:** the one with the pointer when the
+  first card comes. They stay there until the last one is gone.
+- **Cards show over a full-screen application,** such as a film, with
+  their sound.
+- **While the computer is locked no card shows.** The sound comes at
+  once, and the card shows after the unlock, for its full 8 seconds. A
+  lock state that cannot be read does not hold a card back.
+- **The window of the cards** is a page of the app's bundle, made hidden
+  at the start. On X11 the app places it, as a window of the type
+  notification. On Wayland it is a layer surface, through the system's
+  `libgtk-layer-shell`, which is loaded only there. The page keeps which
+  deliveries it showed, so nothing shows or sounds twice. What comes
+  before the page is ready is kept for it.
+- **A household computer** has no such window: it shows the cards in its
+  full screen, and the app ends when that is closed.
+
+A timer or an alarm that rings on this desktop while the window is
+hidden, or while another area is open, shows such a card with the alarm
+sound, and nothing more. The card stays, and the sound repeats, until
+the ring is stopped, snoozed or cancelled on any device. A click on the
+card stops the ring. A setting of the device makes a click open Timers
+instead.
+
+A clipboard item that another device sends here shows a card that names
+that device, such as "Phone sent you an item.", with the notification
+sound. A setting of the device turns that sound off.
 
 Notifications is a view of the launcher, opened like any other, and its
 rows are used with the keyboard like any list. It shows the delivered
@@ -666,6 +688,19 @@ may be lowered.
 
 ## Open questions
 
+- Where do the cards show on GNOME with Wayland? That desktop lets no app
+  place a window, and gives a new window the keyboard focus.
+  Reading: in the main window, as before, so not while it is closed. The
+  sounds of a ringing timer come also then. Cards at the top right wait
+  for the step that places windows through our GNOME extension.
+- What happens to a timer that still rings when the app starts again?
+  Reading: its card shows again, so that it can be stopped, but the alarm
+  sound does not start again.
+- How does the opened list of cards close, when a click outside it never
+  reaches the app?
+  Reading: with "Show less", or by itself 8 seconds after the pointer
+  left the cards. The window never has the keyboard, so Esc does not
+  close it.
 - When more than one assistant is assigned to a desktop device, which
   one does the desktop show? Today it shows only the oldest assigned one
   (`apps/client/src/screens/useSession.ts:69`).

@@ -1,5 +1,4 @@
 import { Monitor } from "@heem/assets/icons";
-import type { NotificationDelivered } from "@heem/bridge";
 import { createResetRunner, usePlayback, watchQuietState } from "@heem/screens";
 import { type AllAreasLink, PlayingRow, useMusicPlayer } from "@heem/ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -16,9 +15,16 @@ import { onLauncherCommand } from "./launcher/launcherHost";
 import { mediaRelay } from "./media/mediaRelay";
 import { createNotificationHub } from "./notificationHub";
 import {
+  cardsApart,
   NotificationCards,
+  type NotificationFeed,
   openCardList,
+  playNotificationSound,
+  playSentItemSound,
   useNotificationCards,
+  useRingingTimers,
+  useSentItems,
+  useTimersInSight,
 } from "./notifications";
 import {
   backStep,
@@ -63,13 +69,7 @@ const phone = isPhone();
 // The desktop's own notification sound, for a delivery shown for the first
 // time. The phone plays its own in Kotlin; a browser has none.
 const desktopNotificationSound =
-  !phone && !inMock
-    ? (arrival: NotificationDelivered["arrival"]) => {
-        void import("@tauri-apps/api/core")
-          .then(({ invoke }) => invoke("notification_sound", { arrival }))
-          .catch(() => {});
-      }
-    : undefined;
+  !phone && !inMock ? playNotificationSound : undefined;
 // One subscription to the notification messages feeds the card shelf and the
 // Overview list, so a notification sent before the screens mount reaches both.
 const notificationHub = createNotificationHub(bridge);
@@ -78,10 +78,22 @@ const notificationHub = createNotificationHub(bridge);
 // the hub's bridge, so the store is watched on that same one.
 watchSession(notificationHub.bridge);
 watchQuietState(notificationHub.bridge);
-// The fake feed is for a development build in a browser; the app and a
-// release build read the bridge.
-const feed =
-  import.meta.env.DEV && inMock ? devNotificationFeed() : notificationHub.feed;
+// The feed of the cards this page draws. On a personal desktop the cards have a
+// window of their own (CardsRoot), so there are none here. The fake feed is for
+// a development build in a browser.
+const noFeed: NotificationFeed = {
+  onDelivered: () => () => {},
+  onChanged: () => () => {},
+  onRemoved: () => () => {},
+  onConfirmed: () => () => {},
+  onConnected: () => () => {},
+  sendReceived: () => {},
+};
+const feed = cardsApart
+  ? noFeed
+  : import.meta.env.DEV && inMock
+    ? devNotificationFeed()
+    : notificationHub.feed;
 // The listening setting: the desktop's commands, or a fake in a browser. In a
 // browser `?listening=set` and the like start in a state of the design.
 const listeningPreview =
@@ -163,6 +175,7 @@ export function App(props: { walk?: boolean }) {
   const goBack = () => setScreen(before.current.pop() ?? "setup");
   const {
     cards,
+    showCard,
     listOpen: cardListOpen,
     setListOpen,
     holdCards,
@@ -318,6 +331,14 @@ export function App(props: { walk?: boolean }) {
     identityKnown &&
     !unauthenticated &&
     household === true;
+  // A desktop that lets no app place a window, such as GNOME on Wayland, has
+  // every card in this page: also a ringing timer and a sent clipboard item.
+  const ownCards = !cardsApart && !phone && !inMock && !kiosk;
+  const timersInSight = useTimersInSight(
+    screen === "main" && openKey === "timers",
+  );
+  const ringing = useRingingTimers(notificationHub.bridge, ownCards);
+  useSentItems(notificationHub.bridge, showCard, playSentItemSound, ownCards);
   // The household tablet keeps a person's accent for a conversation only
   // (TabletRoot), so the page's root leaves it out there.
   const { householdAccent, accentWhenFollowing } = useShownAccent(
@@ -426,7 +447,7 @@ export function App(props: { walk?: boolean }) {
               areaRequest={areaRequest}
               sheetOpen={phone ? sheetOpen : undefined}
               onSheetOpenChange={phone ? setSheetOpen : undefined}
-              onOpenKeyChange={phone ? setOpenKey : undefined}
+              onOpenKeyChange={setOpenKey}
               links={phone && personId !== undefined ? [adminLink] : undefined}
             />
           )}
@@ -503,6 +524,7 @@ export function App(props: { walk?: boolean }) {
       )}
       <NotificationCards
         cards={cards}
+        ringing={timersInSight ? undefined : ringing}
         listOpen={cardListOpen}
         held={cardsHeld}
         onListOpenChange={(open) => {

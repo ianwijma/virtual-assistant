@@ -12,22 +12,31 @@ keepPageLogLines();
 // The walk is for development builds only.
 const params = new URLSearchParams(location.search);
 const walk = import.meta.env.DEV && params.has("walk");
-// The launcher is a window of its own, with its own page of this bundle. Each
-// page loads only its own root: `App` opens the app's bridge when it loads.
-const launcher = params.get("window") === "launcher";
-const root = document.getElementById("root");
-if (root) {
-  const page = launcher
-    ? import("./launcher/LauncherRoot").then(({ LauncherRoot }) => (
+// The launcher and the notification cards are windows of their own, each with
+// its own page of this bundle. Each page loads only its own root: `App` opens
+// the app's bridge when it loads.
+function loadPage() {
+  switch (params.get("window")) {
+    case "launcher":
+      return import("./launcher/LauncherRoot").then(({ LauncherRoot }) => (
         <LauncherRoot />
-      ))
-    : import("./App").then(({ App }) => (
+      ));
+    case "cards":
+      return import("./notifications/CardsRoot").then(({ CardsRoot }) => (
+        <CardsRoot />
+      ));
+    default:
+      return import("./App").then(({ App }) => (
         // No `light` or `dark` class: the tokens follow the device's appearance.
         <div className="min-h-screen bg-bg text-text">
           <App walk={walk} />
         </div>
       ));
-  page.then((content) => {
+  }
+}
+const root = document.getElementById("root");
+if (root) {
+  loadPage().then((content) => {
     createRoot(root).render(
       <ReducedMotionProvider reduced={false}>
         <HeemIconProvider>{content}</HeemIconProvider>

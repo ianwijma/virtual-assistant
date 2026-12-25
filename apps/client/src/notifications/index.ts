@@ -1,4 +1,10 @@
 export { CARD_STAY_MS, type CardShelf, createCardShelf } from "./cardShelf";
+export {
+  cardsApart,
+  playNotificationSound,
+  playSentItemSound,
+  useTimersInSight,
+} from "./cardWindow";
 export { bridgeNotificationFeed, type NotificationFeed } from "./feed";
 // Kept so the app root's import stays as it is until the wiring pull request.
 export {
@@ -11,7 +17,9 @@ export {
 export { createNotificationHistory, type NotificationHistory } from "./history";
 export { NotificationCards } from "./NotificationCards";
 export { openCardList } from "./openCardList";
+export { useRingingTimers } from "./ringingTimers";
 export {
   type NotificationCards as NotificationCardsState,
   useNotificationCards,
 } from "./useNotificationCards";
+export { useSentItems } from "./useSentItems";

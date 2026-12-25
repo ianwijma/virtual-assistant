@@ -296,12 +296,12 @@ export function ClipboardLauncherView({
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  // The names of the person's other devices, for the preview's "Copied on" and
-  // the arrival notice. Read when the view is on show and when an item arrives.
+  // The names of the person's other devices, for the preview's "Copied on". Read
+  // when the view is on show and when an item arrives.
   const [deviceNames, setDeviceNames] = useState<Map<string, string>>(
     () => new Map(),
   );
-  const readDeviceNames = (): Promise<Map<string, string>> =>
+  const readDeviceNames = (): Promise<void> =>
     bridge
       .request("clipboard.send_targets_read", {})
       .then((answer) => {
@@ -311,28 +311,21 @@ export function ClipboardLauncherView({
             .send_targets)
             names.set(target.device_id, target.device_name);
         setDeviceNames(names);
-        return names;
       })
       .catch((error) => {
         console.warn("launcher: could not read your devices", error);
-        return new Map<string, string>();
       });
   useEffect(() => {
     if (active) void readDeviceNames();
   }, [active]);
 
-  // An item another device sent here: a short notice naming the sender, and the
-  // list is read again so the item is in it.
+  // An item another device sent here: the list is read again so the item is in
+  // it. The notice is a card at the top right (notifications/useSentItems).
   useEffect(
     () =>
-      bridge.on("clipboard.device_arrived", (arrived) => {
+      bridge.on("clipboard.device_arrived", () => {
         reload();
-        void readDeviceNames().then((names) =>
-          setNotice({
-            kind: "neutral",
-            words: `${names.get(arrived.from_device_id) ?? "Another device"} sent you an item.`,
-          }),
-        );
+        void readDeviceNames();
       }),
     [bridge],
   );

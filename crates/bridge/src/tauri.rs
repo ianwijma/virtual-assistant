@@ -27,7 +27,7 @@
 //! it never stops, so nothing piles up. Without a page only the latest session
 //! state is kept, for the page that comes later.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use ::tauri::plugin::{Builder, TauriPlugin};
@@ -54,9 +54,25 @@ const SESSION_STATE_TYPES: [&str; 5] = [
     "session.page_location",
 ];
 
+/// The messages that alert the person once. One of these is kept for an awaited
+/// page that is not ready: nobody sends it again.
+const ALERT_TYPES: [&str; 5] = [
+    "notifications.delivered",
+    "notifications.changed",
+    "notifications.removed",
+    "notifications.confirmed",
+    "clipboard.device_arrived",
+];
+
+/// The most messages kept for one awaited page. The oldest go first.
+const MOST_KEPT_ALERTS: usize = 1024;
+
 /// The pages being served.
 #[derive(Default)]
 struct Served {
+    /// The pages that show the alerts, by label, with the alerts that came
+    /// while the page was not ready.
+    awaited: HashMap<String, VecDeque<String>>,
     /// The labels of the webviews that called `bridge_ready` and did not leave.
     labels: BTreeSet<String>,
     /// Whether the core's subscription is running.
@@ -95,6 +111,13 @@ impl ServedPages {
         self.forward_from(bridge);
     }
 
+    /// The page with this label shows the alerts, such as the notification
+    /// cards. While it is not ready, before its first load or during a reload,
+    /// the alerts are kept for it. Call it before the main page is made.
+    pub fn await_page(&self, label: &str) {
+        self.served().awaited.entry(label.to_owned()).or_default();
+    }
+
     /// Give every message of the core to the pages.
     fn forward_from(&self, bridge: &Bridge) {
         let pages = self.clone();
@@ -126,7 +149,24 @@ impl ServedPages {
     fn receivers(&self, message: &str) -> Vec<String> {
         let mut served = self.served();
         let asker = envelope_number(message, "re").and_then(|re| served.asked.remove(&re));
-        if let Some(kind) = envelope_type(message)
+        let kind = envelope_type(message);
+        if kind
+            .as_deref()
+            .is_some_and(|kind| ALERT_TYPES.contains(&kind))
+        {
+            let Served {
+                awaited, labels, ..
+            } = &mut *served;
+            for (label, kept) in awaited.iter_mut() {
+                if !labels.contains(label) {
+                    kept.push_back(message.to_owned());
+                    if kept.len() > MOST_KEPT_ALERTS {
+                        kept.pop_front();
+                    }
+                }
+            }
+        }
+        if let Some(kind) = kind
             && SESSION_STATE_TYPES.contains(&kind.as_str())
         {
             served.latest_state.retain(|(kept, _)| *kept != kind);
@@ -227,6 +267,12 @@ pub fn bridge_ready<R: Runtime>(
                 let _ = app.emit_to(webview.label(), EVENT, text);
             }
         }
+        // The alerts that came while this page was not ready, in order.
+        if let Some(kept) = served.awaited.get_mut(webview.label()) {
+            for text in kept.drain(..) {
+                let _ = app.emit_to(webview.label(), EVENT, text);
+            }
+        }
         if webview.label() != MAIN_WINDOW || served.subscribed {
             return;
         }
@@ -282,6 +328,21 @@ mod tests {
             vec!["launcher".to_owned(), "main".to_owned()]
         );
         assert_eq!(pages.receivers(r#"{"type":"c","id":3,"body":{}}"#).len(), 2);
+    }
+
+    #[test]
+    fn an_awaited_page_that_is_not_ready_keeps_the_alerts_only() {
+        let pages = ServedPages::default();
+        pages.await_page("cards");
+        pages.served().labels.insert("main".into());
+        let delivered = r#"{"type":"notifications.delivered","id":1,"body":{}}"#;
+        assert_eq!(pages.receivers(delivered), ["main"]);
+        pages.receivers(r#"{"type":"voice.state","id":2,"body":{}}"#);
+        assert_eq!(pages.served().awaited["cards"], [delivered]);
+        // Ready: it is a receiver, and nothing more is kept.
+        pages.served().labels.insert("cards".into());
+        assert_eq!(pages.receivers(delivered), ["cards", "main"]);
+        assert_eq!(pages.served().awaited["cards"].len(), 1);
     }
 
     #[test]

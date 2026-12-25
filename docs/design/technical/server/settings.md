@@ -252,6 +252,8 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | See-through launcher | device | `see_through_launcher` | switch |
 | Sounds of a conversation | device | `conversation_sounds` | switch |
 | Other sounds | device | `other_sounds` | switch |
+| The sound of a clipboard item sent to a desktop (on when not set) | device | `clipboard_arrival_sound` | switch |
+| What a click on a desktop's card of a ringing timer does (stop when not set) | device | `timer_card_click` | `TEXT`: `stop`, `open_timers` |
 | Vibration | device | `vibration` | `TEXT`: `on`, `off_in_conversation`, `off` |
 | Reduced motion | device | `reduced_motion` | switch |
 | Chat text size | device | `chat_text_size` | `TEXT`: `small`, `medium`, `large` |

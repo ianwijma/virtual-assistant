@@ -193,6 +193,27 @@ export const settingDefinitions: SettingDefinition[] = [
     starts_as: true,
   },
   {
+    // A desktop only (desktopOnlySettings).
+    setting_key: "clipboard_arrival_sound",
+    label: "Sound of a sent item",
+    description:
+      "When another device sends you a clipboard item. Needs Other sounds.",
+    group_id: "sound",
+    starts_as: true,
+  },
+  {
+    // A desktop only (desktopOnlySettings).
+    setting_key: "timer_card_click",
+    label: "Click on a ringing timer",
+    description: "What a click on its card does.",
+    group_id: "sound",
+    choices: [
+      { value: "stop", label: "Stop it" },
+      { value: "open_timers", label: "Open Timers" },
+    ],
+    starts_as: "stop",
+  },
+  {
     // A phone only: the view hides this row unless `showVibration` is set.
     // The three words are those of the admin panel (deviceSettings.ts).
     setting_key: "vibration",
@@ -243,6 +264,13 @@ export const settingDefinitions: SettingDefinition[] = [
     starts_as: "overview",
   },
 ];
+
+/** The settings of something only a desktop has: the view hides them on a phone. */
+export const desktopOnlySettings: ReadonlySet<string> = new Set([
+  "see_through_launcher",
+  "clipboard_arrival_sound",
+  "timer_card_click",
+]);
 
 export function startingSettings(): SavedSetting[] {
   return settingDefinitions.map((definition) => ({

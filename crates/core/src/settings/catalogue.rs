@@ -148,6 +148,8 @@ const SPEECH_TO_TEXT_PROVIDERS: &[&str] = &[super::LOCAL_SPEECH_PROVIDER];
 const TEXT_TO_SPEECH_PROVIDERS: &[&str] = &[super::LOCAL_SPEECH_PROVIDER, "elevenlabs", "cartesia"];
 const GLASS_LEVELS: &[&str] = &["clear", "thicker", "solid"];
 const VIBRATIONS: &[&str] = &["on", "off_in_conversation", "off"];
+/// What a click on the desktop's card of a ringing timer does.
+const TIMER_CARD_CLICKS: &[&str] = &["stop", "open_timers"];
 const TEXT_SIZES: &[&str] = &["small", "medium", "large"];
 /// The screens the phone can open on: the four of a new person's bar.
 const OPENING_SCREENS: &[&str] = &["overview", "assistant", "timeline", "chat"];
@@ -224,6 +226,18 @@ pub const SETTINGS: &[SettingDefinition] = &[
         ColumnType::Switch
     ),
     single!("other_sounds", DEVICE, "other_sounds", ColumnType::Switch),
+    single!(
+        "clipboard_arrival_sound",
+        DEVICE,
+        "clipboard_arrival_sound",
+        ColumnType::Switch
+    ),
+    single!(
+        "timer_card_click",
+        DEVICE,
+        "timer_card_click",
+        ColumnType::Choice(TIMER_CARD_CLICKS)
+    ),
     single!(
         "vibration",
         DEVICE,

@@ -105,10 +105,13 @@ added to its address. The owner has approved them.
   several notifications that arrive at once, one sound is heard: a
   notification that arrives while the sound plays does not start it
   again. A card and its sound come as long as the app runs, also when its
-  main window is closed. The windows this needs are in
-  [desktop](../technical/clients/desktop.md#notifications). Those
-  windows are built apart from the package "Sounds and vibration"
-  (decision 2005, issue 620).
+  main window is closed or the computer is locked. See
+  [desktop](../technical/clients/desktop.md#notifications).
+- **A clipboard item sent to the desktop has the notification sound.** It
+  has a switch of its own, on at first. It is one of the other sounds, so
+  it is off too when those are off.
+- **The alarm repeats every 1.5 seconds until the ring ends.** Several
+  timers that ring make one sound.
 - **On the phone Android plays our sound with the notification,** so the
   phone's volume and Do Not Disturb keep working. Every new notification
   that is not silent plays it, also while an earlier one is still in the
