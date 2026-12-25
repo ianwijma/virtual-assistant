@@ -57,6 +57,14 @@ export class HeardSpeechClock {
     return this.floorSeconds;
   }
 
+  /**
+   * Whether speech is heard now, as far as the reports tell. Not when the next
+   * report is late: the speech waits for more sound, or the connection is lost.
+   */
+  isRunning(nowMs: number): boolean {
+    return this.reported && nowMs - this.reportedAtMs < MAX_AHEAD_MS;
+  }
+
   /** Playback stopped or the reply ended. */
   clear(): void {
     this.reported = false;

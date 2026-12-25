@@ -1,7 +1,12 @@
-import type { Bridge, DeviceFigurePackage } from "@heem/bridge";
+import type {
+  Bridge,
+  DeviceFigurePackage,
+  FigurePackageRef,
+} from "@heem/bridge";
 import {
   createDrivePlayer,
   type DrivePlayer,
+  type FigureRest,
   VOICE_SAMPLE_RATE_HZ,
 } from "@heem/figure-view";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
@@ -14,21 +19,35 @@ function FigureFallback({ style }: { style: CSSProperties }) {
   return <div className="rounded-full bg-accent-soft" style={style} />;
 }
 
-/** The package loaded last, kept across mounts, keyed by assistant and hash. */
-let loaded: { assistantId: string; packageHash?: string; url: string } | null =
-  null;
+/** The figure of an assistant: which one, the choices made, and its package. */
+interface LoadedFigure {
+  assistantId: string;
+  figure: FigurePackageRef;
+  /** The package, as an object URL. */
+  url: string;
+}
+
+/** The figure loaded last, kept across mounts. */
+let loaded: LoadedFigure | null = null;
+
+/** Whether two references choose the same for every option. */
+function sameChoices(a: FigurePackageRef, b: FigurePackageRef): boolean {
+  const names = new Set([...Object.keys(a.choices), ...Object.keys(b.choices)]);
+  return [...names].every((name) => a.choices[name] === b.choices[name]);
+}
 
 /**
- * The address of the assistant's figure package, an object URL read from the
- * device store (`device_copy.figure_package_read`). `null` while it loads and
- * when the assistant keeps no package.
+ * The assistant's figure, read from the device store
+ * (`device_copy.figure_package_read`). `null` while it loads and when the
+ * assistant keeps no package. The same object as long as the package and the
+ * choices stay the same.
  */
-function useFigurePackageUrl(
+function useLoadedFigure(
   bridge: Bridge,
   assistantId: string,
-): string | null {
-  const [url, setUrl] = useState<string | null>(
-    loaded?.assistantId === assistantId ? loaded.url : null,
+): LoadedFigure | null {
+  const [shown, setShown] = useState<LoadedFigure | null>(
+    loaded?.assistantId === assistantId ? loaded : null,
   );
   // Bumped when the core stores a package for this assistant: read it again.
   const [storedCount, setStoredCount] = useState(0);
@@ -40,32 +59,35 @@ function useFigurePackageUrl(
     });
   }, [bridge, assistantId]);
   useEffect(() => {
-    setUrl(loaded?.assistantId === assistantId ? loaded.url : null);
+    setShown(loaded?.assistantId === assistantId ? loaded : null);
     if (assistantId === "") return;
     let stopped = false;
     bridge
       .request("device_copy.figure_package_read", { assistant_id: assistantId })
       .then((answer) => {
-        const body = answer.body as DeviceFigurePackage;
+        const { figure, package_base64 } = answer.body as DeviceFigurePackage;
         if (stopped) return;
         // The assistant keeps no package now: drop the one shown before.
-        if (body.package_base64 === undefined) {
+        if (figure === undefined || package_base64 === undefined) {
           if (loaded?.assistantId === assistantId) {
             URL.revokeObjectURL(loaded.url);
             loaded = null;
           }
-          setUrl(null);
+          setShown(null);
           return;
         }
-        // The same package as the one already loaded: keep its address.
+        // The same package as the one already loaded: keep its address. With
+        // other choices the figure is a new one, so that it is drawn again.
         if (
           loaded?.assistantId === assistantId &&
-          loaded.packageHash === body.package_hash
+          loaded.figure.package_hash === figure.package_hash
         ) {
-          setUrl(loaded.url);
+          if (!sameChoices(loaded.figure, figure))
+            loaded = { ...loaded, figure };
+          setShown(loaded);
           return;
         }
-        const text = atob(body.package_base64);
+        const text = atob(package_base64);
         const bytes = new Uint8Array(text.length);
         for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
         const made = URL.createObjectURL(
@@ -73,27 +95,29 @@ function useFigurePackageUrl(
         );
         // A player reads its package when it starts, so the old address may go.
         if (loaded) URL.revokeObjectURL(loaded.url);
-        loaded = { assistantId, packageHash: body.package_hash, url: made };
-        setUrl(made);
+        loaded = { assistantId, figure, url: made };
+        setShown(loaded);
       })
       .catch(() => {});
     return () => {
       stopped = true;
     };
   }, [bridge, assistantId, storedCount]);
-  return url;
+  return shown;
 }
 
 /**
  * The assistant's figure, driven by the server: `voice.state` sets what it
- * is doing and `character.tag` plays the tags of the reply. Without a package,
- * or when it cannot be drawn, a soft shape stands in.
+ * is doing and `character.tag` plays the tags of the reply. Its mouth follows
+ * the speech the device plays. Without a package, or when it cannot be drawn,
+ * a soft shape stands in.
  */
 export function AssistantFigure({
   bridge,
   assistantId,
   shownReply,
   faceSize,
+  rest = "awake",
 }: {
   bridge: Bridge;
   assistantId: string;
@@ -105,8 +129,10 @@ export function AssistantFigure({
    * Missing while no transcript is shown.
    */
   shownReply?: { id: string; chars: number };
+  /** How it rests on the idle screen: asleep at night, not drawn in the dark. */
+  rest?: FigureRest;
 }) {
-  const packageUrl = useFigurePackageUrl(bridge, assistantId);
+  const shownFigure = useLoadedFigure(bridge, assistantId);
   const framing = faceSize === undefined ? "whole" : "face";
   const style =
     faceSize === undefined ? figureSize : { height: faceSize, width: faceSize };
@@ -123,9 +149,17 @@ export function AssistantFigure({
     reportRef.current?.();
   }, [shownId, shownChars]);
 
+  const playerRef = useRef<DrivePlayer | null>(null);
+  const restRef = useRef(rest);
+  useEffect(() => {
+    restRef.current = rest;
+    playerRef.current?.setRest(rest);
+  }, [rest]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!packageUrl || !canvas) return;
+    if (!shownFigure || !canvas) return;
+    const { figure, url } = shownFigure;
     setFailed(false);
     canvas.removeAttribute("data-figure-drawn");
     let stopped = false;
@@ -133,7 +167,13 @@ export function AssistantFigure({
     const stops: (() => void)[] = [];
     // The mark is set by the player's render path, after a frame was drawn
     // without an error. The joined run reads it.
-    createDrivePlayer(canvas, packageUrl, null, { framing }, () => {
+    const reference = {
+      id: figure.figure_id,
+      version: figure.figure_version,
+      hash: figure.package_hash,
+      options: figure.choices,
+    };
+    createDrivePlayer(canvas, url, reference, { framing }, () => {
       if (!stopped) canvas.setAttribute("data-figure-drawn", "true");
     })
       .then((made) => {
@@ -142,6 +182,8 @@ export function AssistantFigure({
           return;
         }
         player = made;
+        playerRef.current = made;
+        made.setRest(restRef.current);
         // How many characters of the reply the page shows (the committed
         // chat text, tags removed): the tags at a text offset fire when the
         // count reaches them. Nothing is reported while no transcript is
@@ -166,6 +208,10 @@ export function AssistantFigure({
                   VOICE_SAMPLE_RATE_HZ,
                 ),
           ),
+          // How loud that speech is, for the mouth.
+          bridge.on("voice.speech_loudness", (body) =>
+            made.reportSpeechLoudness(body.from_sample, body.loudness),
+          ),
           bridge.on("character.tag", (body) => made.addTagEvent(body)),
         );
       })
@@ -174,11 +220,12 @@ export function AssistantFigure({
       stopped = true;
       for (const stop of stops) stop();
       reportRef.current = null;
+      playerRef.current = null;
       player?.dispose();
     };
-  }, [bridge, packageUrl, framing]);
+  }, [bridge, shownFigure, framing]);
 
-  if (!packageUrl || failed) return <FigureFallback style={style} />;
+  if (!shownFigure || failed) return <FigureFallback style={style} />;
   // The assistant and the package the canvas draws, for the joined run to read.
   return (
     <canvas
@@ -186,7 +233,7 @@ export function AssistantFigure({
       className={framing === "face" ? "rounded-full bg-accent-soft" : undefined}
       style={style}
       data-assistant-id={assistantId}
-      data-figure-package={packageUrl}
+      data-figure-package={shownFigure.url}
     />
   );
 }

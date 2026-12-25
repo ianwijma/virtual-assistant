@@ -147,9 +147,10 @@ impl FigurePackageStore for DeviceStore {
 }
 
 impl DeviceStore {
-    /// The package each assistant is told to show, for the assistants whose
-    /// package is kept: what a read of an assistant's figure package returns.
-    pub fn readable_figure_packages(&self) -> BTreeMap<AssistantId, String> {
+    /// The figure each assistant is told to show, with the choices made, for the
+    /// assistants whose package is kept: what a read of an assistant's figure
+    /// package returns.
+    pub fn readable_figure_packages(&self) -> BTreeMap<AssistantId, FigurePackageRef> {
         let kept = |package_hash: &str| {
             self.lock()
                 .and_then(|connection| {
@@ -169,8 +170,8 @@ impl DeviceStore {
         self.assistant_figures()
             .into_iter()
             .filter_map(|assistant| {
-                let hash = assistant.figure?.package_hash;
-                kept(&hash).then_some((assistant.assistant_id, hash))
+                let figure = assistant.figure?;
+                kept(&figure.package_hash).then_some((assistant.assistant_id, figure))
             })
             .collect()
     }

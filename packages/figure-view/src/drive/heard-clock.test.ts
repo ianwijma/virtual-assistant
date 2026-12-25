@@ -21,6 +21,18 @@ describe("HeardSpeechClock", () => {
     expect(clock.positionSeconds(5000)).toBeCloseTo(held);
   });
 
+  it("runs until the next report is late or playback stops", () => {
+    const clock = new HeardSpeechClock();
+    expect(clock.isRunning(0)).toBe(false);
+    clock.report(16000, 16000, 1000);
+    expect(clock.isRunning(1100)).toBe(true);
+    expect(clock.isRunning(1000 + MAX_AHEAD_MS)).toBe(false);
+    clock.report(17600, 16000, 1200);
+    expect(clock.isRunning(1210)).toBe(true);
+    clock.clear();
+    expect(clock.isRunning(1210)).toBe(false);
+  });
+
   it("has no position once cleared", () => {
     const clock = new HeardSpeechClock();
     clock.report(8000, 16000, 0);

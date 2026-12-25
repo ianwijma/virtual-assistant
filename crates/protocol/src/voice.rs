@@ -115,6 +115,23 @@ impl Message for Played {
     const TYPE: &'static str = "voice.played";
 }
 
+/// Core to page: how loud the speech is from about where it is heard now to a little
+/// further on, for the figure's mouth. Sent just before each `voice.played` that is not a
+/// stop, and it replaces the one before it. Only the loudness, never the sound. It stays on
+/// the device: the server does not get it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SpeechLoudness {
+    /// Where the first value starts, in samples of the answer, as `voice.played` counts them.
+    #[ts(type = "number")]
+    pub from_sample: u64,
+    /// The loudness (RMS, 0 to 1) of each 20 ms of speech from there on, as far as it came.
+    pub loudness: Vec<f32>,
+}
+
+impl Message for SpeechLoudness {
+    const TYPE: &'static str = "voice.speech_loudness";
+}
+
 /// Server to device: the conversation has closed, for whatever reason: after a long
 /// silence, by a goodbye, or with End. The one that ends a call answers (`re`) the
 /// `call.start` of that call. One without `re` ends no call.
