@@ -6,7 +6,6 @@ import { AssistantFigure } from "../screens/AssistantFigure";
 import { DesktopScreens } from "../screens/DesktopScreens";
 import { useSession } from "../screens/useSession";
 import { deviceForm } from "../setup/device-form";
-import { enterKiosk } from "./kiosk";
 import { LeaveKioskSheet } from "./LeaveKioskSheet";
 import type { TabletAccent } from "./TabletAccentPage";
 import type { TabletReset } from "./TabletAdminSection";
@@ -15,6 +14,7 @@ import { TabletSpeakerChip } from "./TabletSpeakerChip";
 import { useComfortSettings } from "./useComfortSettings";
 import { useFullScreen } from "./useFullScreen";
 import { useGlanceBars } from "./useGlanceBars";
+import { useKioskMode } from "./useKioskMode";
 import { useNightSettings } from "./useNightSettings";
 import {
   accentNameOf,
@@ -91,14 +91,14 @@ export function TabletRoot({
     playback.showCard(playerId);
     setAreaRequest({ key: "chat", at: Date.now() });
   };
-  useEffect(() => enterKiosk(), []);
   // A household computer is full screen, and has no kiosk mode to leave.
   const computer = deviceForm() === "desktop";
   useFullScreen(computer);
+  const kioskMode = useKioskMode(bridge, !computer);
   // A swipe down from the top edge asks an admin to confirm leaving kiosk mode.
   const [leaving, setLeaving] = useState(false);
   const openLeaving = useCallback(() => setLeaving(true), []);
-  useTopEdgeSwipe(computer ? undefined : openLeaving);
+  useTopEdgeSwipe(computer || !kioskMode ? undefined : openLeaving);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);

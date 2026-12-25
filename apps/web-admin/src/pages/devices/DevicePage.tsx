@@ -19,19 +19,31 @@ import {
 } from "@heem/ui";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { PageSaveBar } from "../../frame/PageSaveBar";
+import { keptTyped, unsavedFields } from "../../typed/keptTyped";
+import { useKeptWhileOpen } from "../../typed/useTyped";
 import type { DeviceRecord, DevicesApi } from "./api";
 import { kindIcon, kindLabel } from "./DevicesList";
 import {
   changedWithFollowing,
   type Following,
   groupsOf,
+  isSameState,
   keysOf,
   type SettingLine,
+  type SettingState,
   type SettingsState,
   stateWithHousehold,
   wireKey,
 } from "./deviceSettings";
+import {
+  EMPTY_PLACE,
+  type PinnableList,
+  PinnedAreasPicker,
+} from "./PinnedAreasPicker";
 import { problemLine } from "./SheetOverlay";
+
+/** Before a device's id: the name of its unsaved changes, kept for the tab. */
+export const DEVICE_FORMS = "panel/devices/";
 
 /** What the page keeps: the typed name and room, and the settings. */
 type Draft = {
@@ -50,7 +62,45 @@ type Loaded = {
   saved: Draft;
   /** The household's value of each line that can follow it. */
   household: SettingsState;
+  /** The household's lists, which can be pinned; undefined when they could not be read. */
+  lists: PinnableList[] | undefined;
 };
+
+/** What of a draft is not saved, setting by setting. */
+type Unsaved = {
+  name?: string;
+  roomName?: string;
+  settings?: Partial<SettingsState>;
+  following?: Partial<Following>;
+};
+
+/** What is typed and not saved; undefined when nothing is. */
+function unsavedOf(saved: Draft, draft: Draft): Unsaved | undefined {
+  const fields = unsavedFields(saved, draft);
+  return (
+    fields && {
+      ...fields,
+      settings: unsavedFields(saved.settings, draft.settings),
+      following: unsavedFields(saved.following, draft.following),
+    }
+  );
+}
+
+/** The saved values with the kept ones over them, of the lines the page has. */
+function draftWith(saved: Draft, kept: Unsaved | undefined): Draft {
+  const known = <T extends object>(base: T, over?: Partial<T>): T => ({
+    ...base,
+    ...Object.fromEntries(
+      Object.entries(over ?? {}).filter(([key]) => key in base),
+    ),
+  });
+  return {
+    name: kept?.name ?? saved.name,
+    roomName: kept?.roomName ?? saved.roomName,
+    settings: known<SettingsState>(saved.settings, kept?.settings),
+    following: known<Following>(saved.following, kept?.following),
+  };
+}
 
 const ROOM_LIST_ID = "device-room-names";
 
@@ -90,6 +140,8 @@ export function DevicePage(props: {
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [problem, setProblem] = useState("");
+  // What was typed before the browser loaded the page again.
+  const [kept] = useState(() => keptTyped<Unsaved>(DEVICE_FORMS + device));
 
   // An answer that arrives after the page is gone is ignored.
   const mounted = useRef(true);
@@ -107,25 +159,30 @@ export function DevicePage(props: {
     setProblem("");
     (async () => {
       const record = await api.getDevice(device);
-      const groups = groupsOf(record.device.kind);
+      const groups = groupsOf(record.device.kind, record.device.form);
       const followingKeys = groups
         .flatMap((group) => group.lines)
         .filter((line) => line.followsHousehold)
         .map((line) => line.key);
-      const [rooms, values, householdValues, signedInAs] = await Promise.all([
-        member ? api.listRooms().catch(() => []) : api.listRooms(),
-        api.readSettings(device, keysOf(groups)),
-        followingKeys.length > 0 && !member
-          ? api.readHouseholdSettings(followingKeys)
-          : Promise.resolve([]),
-        member
-          ? Promise.resolve("You")
-          : record.device.person
-            ? api
-                .personEmail(record.device.person)
-                .catch(() => record.device.person as string)
-            : Promise.resolve("Household"),
-      ]);
+      const [rooms, values, householdValues, signedInAs, lists] =
+        await Promise.all([
+          member ? api.listRooms().catch(() => []) : api.listRooms(),
+          api.readSettings(device, keysOf(groups)),
+          followingKeys.length > 0 && !member
+            ? api.readHouseholdSettings(followingKeys)
+            : Promise.resolve([]),
+          member
+            ? Promise.resolve("You")
+            : record.device.person
+              ? api
+                  .personName(record.device.person)
+                  .catch(() => record.device.person as string)
+              : Promise.resolve("Household"),
+          // Without the lists the areas can still be picked.
+          record.device.kind === "household"
+            ? api.listPinnableLists().catch(() => undefined)
+            : Promise.resolve([]),
+        ]);
       const shown = stateWithHousehold(groups, values, householdValues);
       const saved: Draft = {
         name: record.device.name,
@@ -139,26 +196,33 @@ export function DevicePage(props: {
         signedInAs,
         saved,
         household: shown.household,
+        lists,
       };
     })().then(
       (found) => {
         if (!current) return;
         setLoaded(found);
-        setDraft(found.saved);
+        setDraft(draftWith(found.saved, kept));
       },
       (error: unknown) => current && setProblem(problemLine(error)),
     );
     return () => {
       current = false;
     };
-  }, [api, device, member]);
+  }, [api, device, member, kept]);
+
+  // Until the page is loaded, what was kept stays kept.
+  useKeptWhileOpen(
+    DEVICE_FORMS + device,
+    loaded && draft ? unsavedOf(loaded.saved, draft) : kept,
+  );
 
   if (!loaded || !draft) {
     return problem ? <Banner kind="error">{problem}</Banner> : null;
   }
   const { record, saved, household: householdValues } = loaded;
-  const kind = record.device.kind;
-  const groups = groupsOf(kind);
+  const { kind, form } = record.device;
+  const groups = groupsOf(kind, form);
   const settingChanges = changedWithFollowing(saved, draft);
   const nameChanged = draft.name.trim() !== saved.name;
   const roomChanged = draft.roomName.trim() !== saved.roomName;
@@ -166,6 +230,11 @@ export function DevicePage(props: {
     settingChanges.length + (nameChanged ? 1 : 0) + (roomChanged ? 1 : 0);
 
   const save = async () => {
+    const four = draft.settings.pinned_areas;
+    if (Array.isArray(four) && four.includes(EMPTY_PLACE)) {
+      setProblem("Pick four areas for the bar first.");
+      return;
+    }
     setSaving(true);
     setProblem("");
     // What was written so far becomes the saved state, also when a later call fails.
@@ -230,7 +299,7 @@ export function DevicePage(props: {
     );
   };
 
-  const setSetting = (key: string, value: string | boolean | number) =>
+  const setSetting = (key: string, value: SettingState) =>
     setDraft({
       ...draft,
       settings: { ...draft.settings, [key]: value },
@@ -303,12 +372,28 @@ export function DevicePage(props: {
 
   const renderControl = (line: SettingLine) => {
     const value = draft.settings[line.key];
-    const changed = saved.settings[line.key] !== value;
+    const changed = !isSameState(saved.settings[line.key], value);
     if (
       line.onlyWhen &&
       draft.settings[line.onlyWhen.key] !== line.onlyWhen.value
     ) {
       return null;
+    }
+    if (line.control === "pinned_areas") {
+      return (
+        <SettingsLine key={line.key}>
+          <PinnedAreasPicker
+            title={line.title}
+            changed={changed}
+            keys={value as string[]}
+            lists={loaded.lists}
+            onKeysChange={(keys) => {
+              setProblem("");
+              setSetting(line.key, keys);
+            }}
+          />
+        </SettingsLine>
+      );
     }
     if (line.control === "time") {
       return (
@@ -393,10 +478,10 @@ export function DevicePage(props: {
       <PageHead
         path={["Devices", saved.name]}
         title={saved.name}
-        sentence={`${kindLabel(kind)} · ${online ? "Online" : "Offline"}`}
+        sentence={`${kindLabel(kind, form)} · ${online ? "Online" : "Offline"}`}
         leading={
           <IconBox large>
-            <Icon icon={kindIcon(kind)} />
+            <Icon icon={kindIcon(kind, form)} />
           </IconBox>
         }
         status={
@@ -420,7 +505,7 @@ export function DevicePage(props: {
             value={draft.roomName}
             onValueChange={(roomName) => setDraft({ ...draft, roomName })}
           />
-          <Field label="Kind" readOnly value={kindLabel(kind)} />
+          <Field label="Kind" readOnly value={kindLabel(kind, form)} />
           {member ? null : (
             <Field label="Signed in as" readOnly value={loaded.signedInAs} />
           )}

@@ -3,6 +3,7 @@ import type {
   Bridge,
   Envelope,
   PermissionDenied,
+  PersonChanged,
   PersonFound,
   PersonRecord,
   SettingsValues,
@@ -116,7 +117,37 @@ async function answerInTime(
   }
 }
 
-/** A name to show: the server keeps no name yet, so the email's local part stands in. */
-export function nameOf(record: Pick<PersonRecord, "email">): string {
-  return record.email.split("@")[0] || record.email;
+/** A name to show: with none set, the email's local part stands in. */
+export function nameOf(record: Pick<PersonRecord, "email" | "name">): string {
+  return record.name || record.email.split("@")[0] || record.email;
+}
+
+/**
+ * A person in a choice, where two may have the same name: the name that is set
+ * and the email, or the email alone.
+ */
+export function nameAndEmail(
+  person: Pick<PersonRecord, "email" | "name">,
+): string {
+  return person.name ? `${person.name} (${person.email})` : person.email;
+}
+
+/** Sets a person's name; a blank one clears it. Gives the person as they are now. */
+export async function setPersonName(
+  bridge: Bridge,
+  person: string,
+  name: string,
+): Promise<PersonRecord> {
+  const answer = await answerInTime(
+    bridge,
+    bridge.request("people.set_name", { person, name }),
+  );
+  if (
+    answer.type === "admin.refused" &&
+    (answer.body as Partial<AdminRefused>).reason === "invalid_value"
+  ) {
+    throw new Error("A name has at most 80 characters, on one line.");
+  }
+  expect(answer, "people.changed");
+  return (answer.body as PersonChanged).person;
 }

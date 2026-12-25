@@ -1,6 +1,7 @@
-import type { Bridge, DeviceSettings } from "@heem/bridge";
+import type { Bridge } from "@heem/bridge";
 import type { ChatTextSize } from "@heem/ui";
 import { useEffect, useState } from "react";
+import { readOwnDeviceSettings } from "../screens/ownDeviceSettings";
 import { readDeviceSetting } from "../screens/usePinnedAreas";
 
 declare global {
@@ -39,11 +40,9 @@ export function useComfortSettings(bridge: Bridge): {
   useEffect(() => {
     let stopped = false;
     const read = () => {
-      bridge
-        .request("device_copy.settings_read", {})
-        .then((answer) => {
+      readOwnDeviceSettings(bridge)
+        .then((reply) => {
           if (stopped) return;
-          const reply = answer.body as DeviceSettings;
           const brightness = percentOf(
             readDeviceSetting(reply, "brightness").value,
           );
