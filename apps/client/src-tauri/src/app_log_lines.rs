@@ -8,7 +8,7 @@
 //! [`app_log_lines_keep`] (`apps/client/src/appLogLines.ts`).
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::{Mutex, Once};
 
 /// How many lines are kept: the last ones.
 const LINES_KEPT: usize = 200;
@@ -48,12 +48,16 @@ pub fn recent() -> Vec<String> {
 }
 
 /// Keep the message and place of every panic, then do what was done before.
+/// Asked again, it does nothing.
 pub fn keep_panics() {
-    let previous = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |panic| {
-        keep(&panic.to_string());
-        previous(panic);
-    }));
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |panic| {
+            keep(&panic.to_string());
+            previous(panic);
+        }));
+    });
 }
 
 /// Lines from the page, the oldest first.
