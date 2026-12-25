@@ -25,6 +25,8 @@ import { ask } from "./ask";
 import {
   type BackupCopies,
   type ClipboardHistory,
+  type ConversationSettings,
+  DEFAULT_CONVERSATIONS,
   type FeaturesInterface,
   type FeedbackReport,
   type FeedbackReports,
@@ -1287,6 +1289,61 @@ function createClipboard(bridge: Bridge) {
   };
 }
 
+// Conversations.
+
+const MODE_KEY = "conversation_mode";
+const SILENCE_KEY = "conversation_silence_seconds";
+
+function createConversations(bridge: Bridge) {
+  const owner = { type: "household" } as const;
+  const loadConversations = async (): Promise<ConversationSettings> => {
+    const { values } = (await ask(
+      bridge,
+      "settings.read",
+      { owner, setting_keys: [MODE_KEY, SILENCE_KEY] } as never,
+      "settings.values",
+    )) as SettingsValues;
+    const stored = (key: string) =>
+      values.find((one) => one.setting_key === key)?.value;
+    const silence = stored(SILENCE_KEY);
+    return {
+      mode:
+        stored(MODE_KEY) === "continuous"
+          ? "continuous"
+          : DEFAULT_CONVERSATIONS.mode,
+      silenceSeconds:
+        typeof silence === "number"
+          ? String(silence)
+          : DEFAULT_CONVERSATIONS.silenceSeconds,
+    };
+  };
+  return {
+    loadConversations,
+    async saveConversations({ mode, silenceSeconds }: ConversationSettings) {
+      const { denied } = (await ask(
+        bridge,
+        "settings.write",
+        {
+          owner,
+          values: [
+            { setting_key: MODE_KEY, value: mode },
+            { setting_key: SILENCE_KEY, value: Number(silenceSeconds) },
+          ],
+        } as never,
+        "settings.written",
+      )) as SettingsWritten;
+      const now = await loadConversations();
+      if (denied.length > 0) {
+        throw new PartialSaveError(
+          "The server did not save every change.",
+          now,
+        );
+      }
+      return now;
+    },
+  };
+}
+
 const NO_WRITE = "The server has no message to change this yet.";
 
 /** A lost change: the server may have stored it before the connection went. */
@@ -1313,7 +1370,7 @@ function changing<Args extends unknown[], T>(
 
 /**
  * The features of the real server: routing, feedback, wallpapers, backups,
- * timers, lists, email and the clipboard. Timers and lists are read-only: the
+ * timers, lists, email, the clipboard and conversations. Timers and lists are read-only: the
  * server has no admin write message for them.
  */
 export function createServerFeaturesInterface(
@@ -1332,6 +1389,7 @@ export function createServerFeaturesInterface(
   const backups = createBackups(bridge);
   const mailboxes = createMailboxes(bridge);
   const clipboard = createClipboard(bridge);
+  const conversations = createConversations(bridge);
   return {
     canEdit: { timers: false, lists: false },
     ...routing,
@@ -1351,6 +1409,8 @@ export function createServerFeaturesInterface(
     removeMailbox: changing(mailboxes.removeMailbox),
     ...clipboard,
     saveClipboard: changing(clipboard.saveClipboard),
+    ...conversations,
+    saveConversations: changing(conversations.saveConversations),
     async saveTimers() {
       throw new Error(NO_WRITE);
     },

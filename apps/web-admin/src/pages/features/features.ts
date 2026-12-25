@@ -268,6 +268,30 @@ export type ClipboardHistory = {
   keptTextBytes: number;
 };
 
+// Conversations.
+
+/** The choices of `conversation_mode`, as every page shows them. */
+export const CONVERSATION_MODES = [
+  { value: "assistant_decides", label: "The assistant decides" },
+  { value: "continuous", label: "Continuous" },
+];
+
+export type ConversationMode = "assistant_decides" | "continuous";
+
+/** The household's choice for conversations that are not calls. */
+export type ConversationSettings = {
+  /** How one goes on after an answer. */
+  mode: ConversationMode;
+  /** The long silence that ends one, as it is typed. */
+  silenceSeconds: string;
+};
+
+/** What holds while the household has chosen nothing. */
+export const DEFAULT_CONVERSATIONS: ConversationSettings = {
+  mode: "assistant_decides",
+  silenceSeconds: "30",
+};
+
 export interface FeaturesInterface {
   /** Pages the server has no write message for show their data read-only. */
   canEdit: { timers: boolean; lists: boolean };
@@ -315,6 +339,10 @@ export interface FeaturesInterface {
   loadClipboard(): Promise<ClipboardHistory>;
   /** Stores the limit. Gives back the counts after it. */
   saveClipboard(clipboard: ClipboardHistory): Promise<ClipboardHistory>;
+  loadConversations(): Promise<ConversationSettings>;
+  saveConversations(
+    conversations: ConversationSettings,
+  ): Promise<ConversationSettings>;
 }
 
 /** A small gradient picture as a data address, so no binary file is needed. */
@@ -646,6 +674,7 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
   const lists = makeStore(SEED_LISTS);
   const mailboxes = makeStore(SEED_MAILBOXES);
   const clipboard = makeStore(SEED_CLIPBOARD);
+  const conversations = makeStore(DEFAULT_CONVERSATIONS);
 
   return {
     canEdit: { timers: true, lists: true },
@@ -736,5 +765,7 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
       })),
     loadClipboard: clipboard.load,
     saveClipboard: clipboard.save,
+    loadConversations: conversations.load,
+    saveConversations: conversations.save,
   };
 }

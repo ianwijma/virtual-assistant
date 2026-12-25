@@ -1,4 +1,5 @@
 import type { DeviceForm, DeviceKind, SettingValue } from "@heem/bridge";
+import { CONVERSATION_MODES } from "../features/features";
 
 /** The value of one device setting: a choice, a switch or a number of seconds. */
 export type SettingState = string | boolean | number;
@@ -37,6 +38,30 @@ const CHAT_TEXT_SIZE: SettingLine = {
     { value: "large", label: "Large" },
   ],
   fallback: "medium",
+};
+
+/** How a spoken conversation goes on and ends: any device can be spoken to. */
+const CONVERSATIONS: SettingGroup = {
+  heading: "Spoken conversations",
+  lines: [
+    {
+      key: "conversation_mode",
+      title: "After an answer",
+      control: "segmented",
+      options: CONVERSATION_MODES,
+      followsHousehold: true,
+      description:
+        "Continuous: the device listens on, and anyone can speak without the wake word.",
+      fallback: "assistant_decides",
+    },
+    {
+      key: "conversation_silence_seconds",
+      title: "Closes after a silence of",
+      control: "seconds",
+      followsHousehold: true,
+      fallback: 30,
+    },
+  ],
 };
 
 /** The device-scope keys of the catalogue the page shows for a household device. */
@@ -132,6 +157,7 @@ const HOUSEHOLD_GROUPS: SettingGroup[] = [
       },
     ],
   },
+  CONVERSATIONS,
   {
     heading: "Cards and figure",
     lines: [
@@ -141,13 +167,6 @@ const HOUSEHOLD_GROUPS: SettingGroup[] = [
         control: "seconds",
         followsHousehold: true,
         fallback: 10,
-      },
-      {
-        key: "conversation_close_seconds",
-        title: "Conversation closes after",
-        control: "seconds",
-        followsHousehold: true,
-        fallback: 30,
       },
       {
         key: "idle_figure_changes",
@@ -176,7 +195,7 @@ const VIBRATION: SettingLine = {
 /**
  * The setting groups of a kind of device. Vibration is only for a phone.
  * Provisional: `devices.record` does not carry the form, so the page passes
- * none yet and a personal device shows only the chat text size.
+ * none yet and a personal device shows no vibration.
  */
 export function groupsOf(kind: DeviceKind, form?: DeviceForm): SettingGroup[] {
   if (kind === "household") return HOUSEHOLD_GROUPS;
@@ -185,6 +204,7 @@ export function groupsOf(kind: DeviceKind, form?: DeviceForm): SettingGroup[] {
       heading: "Display",
       lines: form === "phone" ? [VIBRATION, CHAT_TEXT_SIZE] : [CHAT_TEXT_SIZE],
     },
+    CONVERSATIONS,
   ];
 }
 
