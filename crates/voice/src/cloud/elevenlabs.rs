@@ -7,7 +7,7 @@ use heem_protocol::audio::AudioFrame;
 use serde::Deserialize;
 
 use super::frames::{ClauseAudio, middle_chunk, silent_chunk};
-use super::{runtime, status_error, until_dropped};
+use super::{FailureReport, runtime, status_error, until_dropped};
 use crate::cancel::{OutputDropped, watch};
 use crate::tts::timings::timings_from_character_times;
 
@@ -21,9 +21,28 @@ pub struct ElevenLabsTextToSpeech {
     api_key: String,
     model: String,
     client: reqwest::Client,
+    on_failure: Option<FailureReport>,
 }
 
 impl ElevenLabsTextToSpeech {
+    /// Tell `report` why the voice stopped, when it stops on the way.
+    pub fn reporting(mut self, report: FailureReport) -> Self {
+        self.on_failure = Some(report);
+        self
+    }
+
+    /// Report a failure. Gives `false`: the stream must end.
+    fn failed(&self, error: PortError) -> bool {
+        if let Some(report) = &self.on_failure {
+            report(error);
+        }
+        false
+    }
+
+    fn unreadable(&self) -> bool {
+        self.failed(PortError::other("elevenlabs: the sound cannot be read"))
+    }
+
     /// With the default model.
     pub fn new(api_key: String) -> Self {
         Self::with_model(api_key, DEFAULT_MODEL.to_string())
@@ -35,6 +54,7 @@ impl ElevenLabsTextToSpeech {
             api_key,
             model,
             client: reqwest::Client::new(),
+            on_failure: None,
         }
     }
 
@@ -72,6 +92,7 @@ impl TextToSpeech for ElevenLabsTextToSpeech {
             api_key: self.api_key.clone(),
             model: self.model.clone(),
             client: self.client.clone(),
+            on_failure: self.on_failure.clone(),
         };
         runtime.spawn(async move {
             while let Some(clause) = dropped.next_of(&mut clauses).await {
@@ -117,18 +138,19 @@ impl ElevenLabsTextToSpeech {
         }
         let response = match until_dropped(dropped, self.send_request(voice, clause)).await {
             Some(Ok(response)) => response,
-            _ => return false,
+            Some(Err(error)) => return self.failed(error),
+            None => return false,
         };
         let mut body = Box::pin(response.bytes_stream());
         let mut lines = LineBuffer::default();
         let mut spoken = SpokenClause::default();
         while let Some(next) = dropped.next_of(&mut body).await {
             let Ok(bytes) = next else {
-                return false;
+                return self.failed(PortError::unavailable("elevenlabs: the sound broke off"));
             };
             for line in lines.push(&bytes) {
                 let Some(frames) = spoken.absorb(&line) else {
-                    return false;
+                    return self.unreadable();
                 };
                 if !frames.is_empty()
                     && chunks.unbounded_send(middle_chunk(clause, frames)).is_err()
@@ -142,7 +164,7 @@ impl ElevenLabsTextToSpeech {
         }
         if let Some(line) = lines.rest() {
             let Some(frames) = spoken.absorb(&line) else {
-                return false;
+                return self.unreadable();
             };
             if !frames.is_empty() && chunks.unbounded_send(middle_chunk(clause, frames)).is_err() {
                 return false;

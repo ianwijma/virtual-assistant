@@ -29,6 +29,11 @@ use super::{VoiceEngines, VoiceWiring};
 use crate::admin::{Admin, SpeechEngines, VoiceLoader};
 use crate::db::Database;
 use crate::settings::SqliteSettingStore;
+use crate::vault::Vault;
+use crate::voice::{CloudCompany, CloudSpeech, CloudVoiceTest, OwnVoice, real_cloud_engines};
+
+/// The voice the first set-up downloads.
+const DEFAULT_LOCAL_VOICE: &str = "en_US-ljspeech-medium";
 
 /// The folder with the speech models.
 pub fn models_dir(data_dir: &Path) -> PathBuf {
@@ -133,21 +138,33 @@ type VoiceLoadFn = Arc<dyn Fn(&str) -> Result<Arc<dyn TextToSpeech>, String> + S
 /// The load of one voice: set once, to the engine or to None when it failed.
 type VoiceCell = Arc<tokio::sync::OnceCell<Option<Arc<dyn TextToSpeech>>>>;
 
-/// Speaks each turn with the voice the turn asks for. Engines are loaded once,
-/// the first time a voice is asked for, off the async thread, and kept by voice
-/// id; a voice that failed is not tried again. The household voice, and any
-/// voice that cannot load, use the household engine.
+/// Speaks each turn with the voice the turn asks for. A cloud voice speaks
+/// through `cloud`. Engines of local voices are loaded once, the first time a
+/// voice is asked for, off the async thread, and kept by voice id; a voice that
+/// failed is not tried again. A local voice that cannot load uses the server's
+/// own voice, never the cloud: its text was not meant to leave the house.
 struct PerVoiceTextToSpeech {
     household_voice: Option<String>,
-    household: Arc<dyn TextToSpeech>,
+    cloud: Arc<dyn TextToSpeech>,
+    own_voice: Option<OwnVoice>,
     loaded: std::sync::Mutex<std::collections::HashMap<String, VoiceCell>>,
     load: VoiceLoadFn,
 }
 
 impl PerVoiceTextToSpeech {
-    async fn engine_for(&self, voice_id: &str) -> Arc<dyn TextToSpeech> {
-        if voice_id.trim().is_empty() || self.household_voice.as_deref() == Some(voice_id) {
-            return self.household.clone();
+    /// The engine for a voice. `None` when it cannot load and no other voice is
+    /// installed.
+    async fn engine_for(&self, voice_id: &str) -> Option<Arc<dyn TextToSpeech>> {
+        if CloudCompany::of_voice(voice_id).is_some() {
+            return Some(self.cloud.clone());
+        }
+        let own_engine = || self.own_voice.as_ref().map(|own| own.engine.clone());
+        if self
+            .own_voice
+            .as_ref()
+            .is_some_and(|own| own.voice_id == voice_id)
+        {
+            return own_engine();
         }
         // One cell per voice: concurrent asks wait for the one load, and a
         // failed load is remembered (None) for the wrapper's lifetime.
@@ -170,14 +187,14 @@ impl PerVoiceTextToSpeech {
                     Ok(engine) => Some(engine),
                     Err(reason) => {
                         tracing::warn!(
-                            "voice {voice_id} cannot load, the household voice speaks: {reason}"
+                            "voice {voice_id} cannot load, the server's own voice speaks: {reason}"
                         );
                         None
                     }
                 }
             })
             .await;
-        loaded.clone().unwrap_or_else(|| self.household.clone())
+        loaded.clone().or_else(own_engine)
     }
 }
 
@@ -185,22 +202,37 @@ impl PerVoiceTextToSpeech {
 impl TextToSpeech for PerVoiceTextToSpeech {
     async fn speak(
         &self,
-        voice: Voice,
+        mut voice: Voice,
         clauses: Stream<'static, Clause>,
     ) -> Result<Stream<'static, SpeechChunk>, PortError> {
-        self.engine_for(&voice.id).await.speak(voice, clauses).await
+        if let Some(household_voice) = &self.household_voice
+            && voice.id.trim().is_empty()
+        {
+            voice.id = household_voice.clone();
+        }
+        self.engine_for(&voice.id)
+            .await
+            .ok_or_else(|| PortError::unavailable("no voice is installed on this server"))?
+            .speak(voice, clauses)
+            .await
     }
 }
 
 /// The text to speech of the voice slot: it follows the turn's voice.
 fn per_voice_text_to_speech(
-    household: Arc<dyn TextToSpeech>,
     household_voice: Option<String>,
+    own_voice: Option<OwnVoice>,
+    vault: Vault,
     models_dir: PathBuf,
 ) -> Arc<dyn TextToSpeech> {
     Arc::new(PerVoiceTextToSpeech {
         household_voice,
-        household,
+        cloud: Arc::new(CloudSpeech::new(
+            vault,
+            real_cloud_engines(),
+            own_voice.clone(),
+        )),
+        own_voice,
         loaded: Default::default(),
         load: Arc::new(move |voice| {
             load_text_to_speech(&models_dir, voice)
@@ -217,6 +249,66 @@ fn load_speech_to_text(models_dir: &Path) -> Result<LocalSpeechToText, String> {
     .map_err(|error| format!("cannot load the speech to text models: {}", error.message))
 }
 
+/// Load a voice of this server.
+fn load_own_voice(models_dir: &Path, voice_id: &str) -> Result<OwnVoice, String> {
+    let engine = load_text_to_speech(models_dir, voice_id)?;
+    Ok(OwnVoice {
+        voice_id: voice_id.to_string(),
+        engine: Arc::new(engine),
+    })
+}
+
+/// The voice that goes on when a cloud voice fails: the default voice, or else
+/// the first installed one that loads. `None` when there is none.
+fn load_standby_voice(models_dir: &Path) -> Option<OwnVoice> {
+    let mut voice_ids: Vec<String> = installed_voices(models_dir)
+        .into_iter()
+        .map(|voice| voice.voice_id)
+        .collect();
+    voice_ids.sort_by_key(|voice_id| voice_id != DEFAULT_LOCAL_VOICE);
+    let standby =
+        voice_ids
+            .iter()
+            .find_map(|voice_id| match load_own_voice(models_dir, voice_id) {
+                Ok(voice) => Some(voice),
+                Err(reason) => {
+                    tracing::warn!("{reason}");
+                    None
+                }
+            });
+    if standby.is_none() {
+        tracing::warn!("no voice is installed to go on when the cloud voice fails");
+    }
+    standby
+}
+
+/// The engines and the server's own voice, as built.
+#[derive(Clone, Default)]
+struct Built {
+    engines: SpeechEngines,
+    /// The household voice when it runs on this server, or else the one that
+    /// goes on when a cloud voice fails.
+    own_voice: Option<OwnVoice>,
+}
+
+/// Build the text to speech side for a voice.
+fn build_text_to_speech(
+    voice: Option<&str>,
+    vault: &Vault,
+    models_dir: &Path,
+) -> Result<(Arc<dyn TextToSpeech>, Option<OwnVoice>), String> {
+    let voice = voice
+        .filter(|voice| !voice.trim().is_empty())
+        .ok_or("no speech voice is set")?;
+    if CloudCompany::of_voice(voice).is_some() {
+        let own_voice = load_standby_voice(models_dir);
+        let engine = CloudSpeech::new(vault.clone(), real_cloud_engines(), own_voice.clone());
+        return Ok((Arc::new(engine), own_voice));
+    }
+    let own_voice = load_own_voice(models_dir, voice)?;
+    Ok((own_voice.engine.clone(), Some(own_voice)))
+}
+
 /// Build the engines for what is wanted, a side at a time. A side without a
 /// provider has no engine. A side that cannot be built keeps what `current`
 /// holds, and the reason is logged. The flag is false when a side failed.
@@ -224,9 +316,13 @@ fn load_speech_to_text(models_dir: &Path) -> Result<LocalSpeechToText, String> {
 fn build_speech_engines(
     wanted: &Wanted,
     models_dir: &Path,
-    current: Option<SpeechEngines>,
-) -> (SpeechEngines, bool) {
-    let current = current.unwrap_or_default();
+    vault: &Vault,
+    current: Built,
+) -> (Built, bool) {
+    let Built {
+        engines: current,
+        own_voice: current_own_voice,
+    } = current;
     let mut complete = true;
     let is_local = |provider: &Option<String>| provider.as_deref() == Some(LOCAL_SPEECH_PROVIDER);
 
@@ -249,37 +345,28 @@ fn build_speech_engines(
         current.speech_to_text.clone()
     };
 
-    let (text_to_speech, voice_id) = if wanted.text_to_speech_provider.is_none() {
-        (None, None)
+    // The voice's id says where it runs; the provider only turns the side on.
+    let (text_to_speech, voice_id, own_voice) = if wanted.text_to_speech_provider.is_none() {
+        (None, None, None)
     } else {
-        let built = if !is_local(&wanted.text_to_speech_provider) {
-            Err("unknown provider".to_string())
-        } else {
-            match wanted
-                .voice
-                .as_deref()
-                .filter(|voice| !voice.trim().is_empty())
-            {
-                None => Err("no speech voice is set".to_string()),
-                Some(voice) => load_text_to_speech(models_dir, voice)
-                    .map(|engine| (Arc::new(engine) as Arc<dyn TextToSpeech>, voice.to_string())),
-            }
-        };
-        match built {
-            Ok((engine, voice)) => (Some(engine), Some(voice)),
+        match build_text_to_speech(wanted.voice.as_deref(), vault, models_dir) {
+            Ok((engine, own_voice)) => (Some(engine), wanted.voice.clone(), own_voice),
             Err(reason) => {
                 tracing::warn!("text to speech stays as it was: {reason}");
                 complete = false;
-                (current.text_to_speech.clone(), current.voice_id.clone())
+                (current.text_to_speech, current.voice_id, current_own_voice)
             }
         }
     };
 
     (
-        SpeechEngines {
-            text_to_speech,
-            speech_to_text,
-            voice_id,
+        Built {
+            engines: SpeechEngines {
+                text_to_speech,
+                speech_to_text,
+                voice_id,
+            },
+            own_voice,
         },
         complete,
     )
@@ -318,10 +405,17 @@ fn load_voice_models(models_dir: &Path) -> Result<VoiceModels, String> {
 }
 
 /// How the admin loads a voice that is not saved yet, for a voice test.
-pub fn voice_loader(models_dir: PathBuf) -> VoiceLoader {
+/// A cloud voice is always tested through this: the test says why it fails, and
+/// never plays another voice.
+pub fn voice_loader(models_dir: PathBuf, vault: Vault) -> VoiceLoader {
     Arc::new(move |voice: String| {
         let models_dir = models_dir.clone();
+        let vault = vault.clone();
         Box::pin(async move {
+            if CloudCompany::of_voice(&voice).is_some() {
+                let test = CloudVoiceTest::new(vault, real_cloud_engines());
+                return Ok(Arc::new(test) as Arc<dyn TextToSpeech>);
+            }
             tokio::task::spawn_blocking(move || {
                 load_text_to_speech(&models_dir, &voice)
                     .map(|engine| Arc::new(engine) as Arc<dyn TextToSpeech>)
@@ -380,6 +474,9 @@ fn spawn_reloads(
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
         let settings = SqliteSettingStore::new(database);
+        let vault = admin.vault.clone();
+        // The server's own voice of the last build.
+        let mut own_voice: Option<OwnVoice> = None;
         let mut attempted: Option<Wanted> = None;
         // Loaded once, when the first complete pair of engines exists.
         let mut voice_models: Option<VoiceModels> = None;
@@ -421,15 +518,21 @@ fn spawn_reloads(
             if attempted.as_ref() == Some(&wanted) {
                 continue;
             }
-            let current = admin.speech_engines();
+            let current = Built {
+                engines: admin.speech_engines().unwrap_or_default(),
+                own_voice: own_voice.clone(),
+            };
             let build_dir = models_dir.clone();
+            let build_vault = vault.clone();
             let for_build = wanted.clone();
             match tokio::task::spawn_blocking(move || {
-                build_speech_engines(&for_build, &build_dir, current)
+                build_speech_engines(&for_build, &build_dir, &build_vault, current)
             })
             .await
             {
-                Ok((engines, complete)) => {
+                Ok((built, complete)) => {
+                    let engines = built.engines;
+                    own_voice = built.own_voice;
                     admin.set_speech_engines(engines.clone());
                     tracing::info!("the speech engines are built");
                     // The selection is complete only when the speech sides and the
@@ -437,7 +540,7 @@ fn spawn_reloads(
                     let mut complete = complete;
                     if let Some(voice) = &voice {
                         let mut voice_ready = false;
-                        if let (Some(speech_to_text), Some(text_to_speech)) =
+                        if let (Some(speech_to_text), Some(_)) =
                             (engines.speech_to_text, engines.text_to_speech)
                         {
                             if voice_models.is_none() {
@@ -456,8 +559,9 @@ fn spawn_reloads(
                                 slot_owned_at = voice.set_engines(VoiceEngines {
                                     speech_to_text,
                                     text_to_speech: per_voice_text_to_speech(
-                                        text_to_speech,
                                         engines.voice_id.clone(),
+                                        own_voice.clone(),
+                                        vault.clone(),
                                         models_dir.clone(),
                                     ),
                                     speaker_matcher: models.speaker_matcher.clone(),
@@ -559,8 +663,12 @@ mod tests {
         let loads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counted = loads.clone();
         let engine = PerVoiceTextToSpeech {
-            household_voice: Some("house".to_string()),
-            household: Arc::new(Named("house")),
+            household_voice: Some("elevenlabs:sarah".to_string()),
+            cloud: Arc::new(Named("cloud")),
+            own_voice: Some(OwnVoice {
+                voice_id: "house".to_string(),
+                engine: Arc::new(Named("house")),
+            }),
             loaded: Default::default(),
             load: Arc::new(move |voice| {
                 counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -570,9 +678,13 @@ mod tests {
                 }
             }),
         };
+        // No voice of its own: the household's, which runs in the cloud here.
+        assert_eq!(spoken_by(&engine, "").await, "cloud");
+        assert_eq!(spoken_by(&engine, "cartesia:daniel").await, "cloud");
         assert_eq!(spoken_by(&engine, "house").await, "house");
         assert_eq!(spoken_by(&engine, "other").await, "other");
         assert_eq!(spoken_by(&engine, "other").await, "other");
+        // A local voice that cannot load is never replaced by a cloud voice.
         assert_eq!(spoken_by(&engine, "broken").await, "house");
         assert_eq!(spoken_by(&engine, "broken").await, "house");
         // One load per voice: the good one and the failed one.
@@ -585,7 +697,8 @@ mod tests {
         let counted = loads.clone();
         let engine = PerVoiceTextToSpeech {
             household_voice: None,
-            household: Arc::new(Named("house")),
+            cloud: Arc::new(Named("cloud")),
+            own_voice: None,
             loaded: Default::default(),
             load: Arc::new(move |_| {
                 counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);

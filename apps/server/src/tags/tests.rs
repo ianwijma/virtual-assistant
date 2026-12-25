@@ -818,6 +818,89 @@ async fn estimated_or_unaligned_word_times_fall_back_to_the_tags_own_place() {
 }
 
 #[tokio::test]
+async fn a_pause_is_silence_in_the_sound_and_moves_the_tags_after_it() {
+    let ledger = Arc::new(Mutex::new(super::AnswerTags::default()));
+    let (sent_tx, mut sent) = mpsc::unbounded_channel();
+    let sink = Arc::new(super::TagSink::new(Arc::new(CollectingSink(sent_tx))));
+    let assistant = super::TaggedAssistant::new(
+        Arc::new(AnswersWith(
+            "[[pause:100]][[smile]]One. Two [[pause:200]] [[wink]] three. [[pause:300]]",
+            Arc::default(),
+        )),
+        ledger.clone(),
+        Arc::new(TagOffer::new(
+            true,
+            Some(figure_tags_from_manifest(BEE, &[]).unwrap()),
+        )),
+        sink.clone(),
+        TagLogContext {
+            assistant: "test".into(),
+            figure: Some("bee".into()),
+            model: "test".into(),
+        },
+    );
+    let mut pieces = assistant.answer("hello".into()).await.unwrap().pieces;
+    while pieces.next().await.is_some() {}
+
+    let clause = |id, text: &str| Clause {
+        id,
+        text: text.to_owned(),
+    };
+    let speech = super::TaggedSpeech::new(Arc::new(LoudVoiceWithoutTimings), ledger, sink);
+    let voice = Voice {
+        id: "test".into(),
+        language: "en".into(),
+    };
+    let clauses = boxed(futures::stream::iter([
+        clause(0, "One."),
+        clause(1, "Two three."),
+    ]));
+    let chunks: Vec<SpeechChunk> = speech.speak(voice, clauses).await.unwrap().collect().await;
+
+    // Each clause has three loud frames: 100 ms (5 frames) and 200 ms (10) come with them,
+    // and the pause after the last word adds nothing.
+    let frame_counts: Vec<usize> = chunks.iter().map(|chunk| chunk.frames.len()).collect();
+    assert_eq!(frame_counts, [8, 13]);
+    let is_silent = |frame: &AudioFrame| frame.samples.iter().all(|sample| *sample == 0);
+    assert!(chunks[0].frames[..5].iter().all(is_silent));
+    assert!(!is_silent(&chunks[0].frames[5]));
+    assert!(!is_silent(&chunks[1].frames[0]));
+
+    let mut seen = Vec::new();
+    while let Ok(next) = sent.try_recv() {
+        seen.push(next);
+    }
+    let events = tag_events(&seen);
+    // The device hears of the smile and the wink only. "three." starts at 4 of the 10
+    // characters of 60 ms, and the wink comes after the 200 ms of silence.
+    let moments: Vec<(&str, TagMoment)> = events
+        .iter()
+        .map(|event| (event.tag.as_str(), event.moment.clone()))
+        .collect();
+    assert_eq!(
+        moments,
+        [
+            (
+                "smile",
+                TagMoment::InClause {
+                    clause: 0,
+                    clause_start_sample: 0,
+                    at_ms: 100,
+                }
+            ),
+            (
+                "wink",
+                TagMoment::InClause {
+                    clause: 1,
+                    clause_start_sample: 8 * FRAME_SAMPLES as u64,
+                    at_ms: 24 + 200,
+                }
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn an_interrupted_answer_never_keeps_the_end_tags_in_the_history() {
     let told = history_after(
         "Hi. Ready. [[listen]]",

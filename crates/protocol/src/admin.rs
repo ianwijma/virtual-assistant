@@ -621,11 +621,40 @@ pub struct ListedVoice {
     pub favourite: bool,
 }
 
+/// Whether the voices of a cloud voice company can be used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum CloudVoiceState {
+    /// The vault holds no key for it.
+    NotSetUp,
+    /// The server is asking the company for its voices. Ask again in a moment.
+    Loading,
+    /// Its voices are listed.
+    Ready,
+    /// The company refuses the key.
+    KeyRefused,
+    /// The company cannot be reached now. The voices listed before stay.
+    Unreachable,
+}
+
+/// A company whose voices run in the cloud: what is spoken is sent to it as text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct CloudVoiceProvider {
+    /// The provider's name, as in [`ListedVoice::provider_name`].
+    pub provider_name: String,
+    /// The name its key has in the vault.
+    pub key_secret_name: String,
+    /// Whether its voices can be used.
+    pub state: CloudVoiceState,
+}
+
 /// Server to device: the voices. Answers `speech.list_voices`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct VoicesListed {
     /// The voices. Empty while the server has none.
     pub voices: Vec<ListedVoice>,
+    /// The cloud voice companies the server knows.
+    pub cloud_providers: Vec<CloudVoiceProvider>,
 }
 
 impl Message for VoicesListed {
