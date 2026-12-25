@@ -129,7 +129,6 @@ const HOUSEHOLD_PERSON_DEVICE: &[SettingScope] = &[
     SettingScope::Person,
     SettingScope::Device,
 ];
-const HOUSEHOLD_PERSON: &[SettingScope] = &[SettingScope::Household, SettingScope::Person];
 const PERSON_DEVICE: &[SettingScope] = &[SettingScope::Person, SettingScope::Device];
 
 const ACCENTS: &[&str] = &[
@@ -156,6 +155,7 @@ const GLASS_LEVELS: &[&str] = &["clear", "thicker", "solid"];
 const VIBRATIONS: &[&str] = &["on", "off_in_conversation", "off"];
 /// What a click on the desktop's card of a ringing timer does.
 const TIMER_CARD_CLICKS: &[&str] = &["stop", "open_timers"];
+const CONVERSATION_MODES: &[&str] = &["assistant_decides", super::CONTINUOUS_CONVERSATION];
 const TEXT_SIZES: &[&str] = &["small", "medium", "large"];
 /// The screens the phone can open on: the four of a new person's bar.
 const OPENING_SCREENS: &[&str] = &["overview", "assistant", "timeline", "chat"];
@@ -294,18 +294,18 @@ pub const SETTINGS: &[SettingDefinition] = &[
         ColumnType::Switch
     ),
     single!(
-        "conversation_close_seconds",
+        "conversation_mode",
         HOUSEHOLD_DEVICE,
-        "conversation_close_seconds",
-        COUNT
+        "conversation_mode",
+        ColumnType::Choice(CONVERSATION_MODES)
     ),
     single!(
-        "conversation_memory_seconds",
-        HOUSEHOLD_PERSON,
-        "conversation_memory_seconds",
+        "conversation_silence_seconds",
+        HOUSEHOLD_DEVICE,
+        "conversation_silence_seconds",
         ColumnType::Integer {
-            min: 0,
-            max: Some(3600)
+            min: 5,
+            max: Some(300)
         }
     ),
     SettingDefinition {

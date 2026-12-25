@@ -917,6 +917,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               api={devicesApi}
               device={devicesState.chosen}
               member={member}
+              viewer={opened.person}
               connected={
                 devicesState.devices.find(
                   (one) => one.device === devicesState.chosen,

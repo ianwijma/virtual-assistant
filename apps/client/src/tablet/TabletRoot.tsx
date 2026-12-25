@@ -37,15 +37,6 @@ export const AREAS_RETURN_TO_IDLE_MS = 60_000;
  */
 export const ADMIN_SHEET_RETURN_TO_IDLE_MS = 10 * 60_000;
 
-/**
- * How long a conversation stays idle before the idle screen returns, when the
- * server has not sent `voice.closed`. Just over the server's default close
- * after silence (30 s). A workaround: it waits for the "To confirm" question
- * on `voice.closed` after silence (docs/open-questions.md), and goes when the
- * server sends `voice.closed` then.
- */
-export const CONVERSATION_QUIET_RETURN_MS = 35_000;
-
 /** The idle screen, or the areas after a touch. */
 type TabletMode = "idle" | "areas";
 
@@ -105,31 +96,16 @@ export function TabletRoot({
     return () => window.clearInterval(timer);
   }, []);
 
-  // A conversation opens with the voice and closes with `voice.closed`. The
-  // server does not send `voice.closed` when the conversation closes after its
-  // silence (only for End and for a closing answer), so a conversation that
-  // stays idle for a little longer than that silence (30 s by default) is taken
-  // as closed: the idle screen returns.
+  // A conversation opens with the voice and closes with `voice.closed`, which
+  // the server sends however it ends. An answer stays on the screen until then,
+  // also while the voice is idle.
   useEffect(() => {
-    let quiet: number | undefined;
     const stops = [
       bridge.on("voice.state", (body) => {
-        window.clearTimeout(quiet);
-        // A call a button started stays open, quiet or not: it ends with End
-        // or `voice.closed`. A typed turn in it also sends `idle`.
-        if (body.state === "idle" && buttonCall.current !== undefined) {
-          setConversationOpen(true);
-        } else if (body.state === "idle" && conversationOpenRef.current) {
-          // Only a conversation that is open goes quiet: an `idle` with none
-          // open (the state at connect) must not send the areas, or the
-          // settings, back to the idle screen.
-          quiet = window.setTimeout(() => {
-            setConversationOpen(false);
-            setMode("idle");
-          }, CONVERSATION_QUIET_RETURN_MS);
-        } else if (body.state !== "ringing") {
-          setConversationOpen(true);
-        }
+        // An `idle` opens nothing: it is also the state at connect. A typed
+        // turn in a call a button started sends it too, and the call is on.
+        if (body.state === "idle" && buttonCall.current === undefined) return;
+        if (body.state !== "ringing") setConversationOpen(true);
       }),
       bridge.on("voice.closed", (_, envelope) => {
         // Not of the call that is on: a typed turn in it, or an earlier call.
@@ -138,18 +114,16 @@ export function TabletRoot({
           envelope.re !== buttonCall.current
         )
           return;
-        window.clearTimeout(quiet);
+        // With no conversation on the screen there is nothing to leave: the
+        // areas, or the settings, that somebody uses stay.
+        if (!conversationOpenRef.current) return;
         setConversationOpen(false);
         setMode("idle");
       }),
       // The session is lost: the conversation is lost with it.
-      bridge.on("session.connect_failed", () => {
-        window.clearTimeout(quiet);
-        setConversationOpen(false);
-      }),
+      bridge.on("session.connect_failed", () => setConversationOpen(false)),
     ];
     return () => {
-      window.clearTimeout(quiet);
       for (const stop of stops) stop();
     };
   }, [bridge]);
@@ -186,7 +160,7 @@ export function TabletRoot({
   const wallpaper = useWallpaper(bridge);
   const { chip, reportWrongMatch, clearChip } = useSpeakerChip(bridge);
   // The chip belongs to one conversation. It goes when the conversation ends
-  // by any way: `voice.closed`, the 35 s fallback or the loss of the session.
+  // by any way: `voice.closed` or the loss of the session.
   // A refused later voice does not end it, so the chip stays through that.
   useEffect(() => {
     if (!conversationOpen) clearChip();

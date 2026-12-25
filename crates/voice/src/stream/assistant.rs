@@ -15,6 +15,9 @@ pub enum AnswerOutcome {
         /// The whole clauses that were played before the stop.
         heard_text: String,
     },
+    /// No voice could speak it, not even the server's own: nothing was heard, and nobody
+    /// spoke over it.
+    NotSpoken,
 }
 
 /// The start of one answer: its text and who speaks it. Each answer carries
