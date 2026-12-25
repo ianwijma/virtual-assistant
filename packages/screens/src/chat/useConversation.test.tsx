@@ -46,7 +46,11 @@ function fakeBridge() {
     send: (type: string, body: unknown) => sent.push([type, body]),
     on: (type: string, listener: (body: unknown) => void) => {
       listeners.set(type, [...(listeners.get(type) ?? []), listener]);
-      return () => {};
+      // As the real bridge: a listener that stopped hears nothing more.
+      return () => {
+        const others = listeners.get(type)?.filter((one) => one !== listener);
+        listeners.set(type, others ?? []);
+      };
     },
   } as unknown as Bridge;
   // The id of a sent message is its place in `sent`, counted from 1.
@@ -190,6 +194,41 @@ test("another assistant's card shows, and is answered to that assistant", async 
   await nameField();
   await press("Save");
   expect(sent).toMatchObject([["a2ui.answer", { assistant: "mira" }]]);
+});
+
+test("an answer stays with its assistant when another one is picked meanwhile", () => {
+  const { bridge, bring } = fakeBridge();
+  const view = render(<Chat bridge={bridge} open />);
+  const typed = { line: 1, from: "typed", append: "Hi", done: true };
+  const answer = { line: 2, from: "assistant", assistant: "juno" };
+  bring("voice.text", { ...typed, assistant: "juno" });
+  bring("voice.text", { ...answer, append: "One, ", done: false });
+  view.rerender(<Chat bridge={bridge} open assistantId="mira" />);
+  bring("voice.text", { ...answer, append: "two, ", done: false });
+  bring("a2ui.card", composed);
+  expect(screen.queryByText(/two/)).toBeNull();
+  expect(screen.queryByLabelText("Name")).toBeNull();
+  // Words with the new one do not take the answer that still comes in.
+  bring("voice.text", { ...answer, append: "Mine", assistant: "mira" });
+  expect(screen.getByText("Mine")).toBeTruthy();
+  view.rerender(<Chat bridge={bridge} open />);
+  bring("voice.text", { ...answer, append: "three.", done: true });
+  expect(screen.getByText("One, two, three.")).toBeTruthy();
+});
+
+test("an answer nobody typed for is kept until its assistant is shown", () => {
+  const { bridge, bring } = fakeBridge();
+  const view = render(<Chat bridge={bridge} open />);
+  const answer = { line: 4, from: "assistant", assistant: "juno" };
+  const typed = { from: "typed", assistant: "mira", append: "Hi", done: true };
+  // As after an approval: only the assistant's own line comes.
+  bring("voice.text", { ...answer, append: "One, ", done: false });
+  view.rerender(<Chat bridge={bridge} open assistantId="mira" />);
+  bring("voice.text", { ...typed, line: 1 });
+  bring("voice.text", { ...answer, append: "two.", done: true });
+  bring("voice.text", { ...typed, line: 3 });
+  view.rerender(<Chat bridge={bridge} open />);
+  expect(screen.getByText("One, two.")).toBeTruthy();
 });
 
 test("a result settles its card while another assistant's Chat is open", async () => {

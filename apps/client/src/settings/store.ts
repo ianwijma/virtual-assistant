@@ -119,8 +119,54 @@ export const settingsGroups: SettingsGroupDefinition[] = [
 /** The word for "no accent of its own" in the draft; on the wire it is null. */
 export const followHousehold = "follow_household";
 
+/** The word for "the last one picked" in the draft; on the wire it is null. */
+export const lastPicked = "last_picked";
+
+/** The two settings that name an assistant: their choices grow with the assistants. */
+export const assistantSettings = [
+  "starting_assistant_id",
+  "push_to_talk_assistant_id",
+];
+
+const lastPickedChoice = { value: lastPicked, label: "Last one picked" };
+
+/**
+ * The definition with the assistants of this device added to its choices. A
+ * chosen one that is no longer here stays in the list, so the row says so.
+ */
+export function withAssistants(
+  definition: SettingDefinition,
+  assistants: { assistantId: string; name: string }[],
+  value?: SettingValue,
+): SettingDefinition {
+  if (!assistantSettings.includes(definition.setting_key)) return definition;
+  const choices = [
+    lastPickedChoice,
+    ...assistants.map((entry) => ({
+      value: entry.assistantId,
+      label: entry.name,
+    })),
+  ];
+  if (
+    typeof value === "string" &&
+    !choices.some((choice) => choice.value === value)
+  )
+    choices.push({ value, label: "Not on this device" });
+  return { ...definition, choices };
+}
+
 /** The desktop settings of the device table in settings.md. */
 export const settingDefinitions: SettingDefinition[] = [
+  {
+    // A row of the Listening page (the desktop), with several assistants.
+    setting_key: "push_to_talk_assistant_id",
+    label: "Talks to",
+    description: "The assistant that hears you when you hold the key.",
+    group_id: "voice",
+    choices: [lastPickedChoice],
+    menu: true,
+    starts_as: lastPicked,
+  },
   {
     // The view shows this one as a row that opens a page (DeviceAccentPage).
     setting_key: "accent",
@@ -226,6 +272,16 @@ export const settingDefinitions: SettingDefinition[] = [
       { value: "large", label: "Large" },
     ],
     starts_as: "medium",
+  },
+  {
+    // Shown when the device has several assistants.
+    setting_key: "starting_assistant_id",
+    label: "Assistant at start",
+    description: "The assistant the app starts with.",
+    group_id: "look",
+    choices: [lastPickedChoice],
+    menu: true,
+    starts_as: lastPicked,
   },
   {
     // The phone only: the view hides this row unless `showOpeningScreen` is set.

@@ -4,14 +4,14 @@ import {
   type DrivePlayer,
   VOICE_SAMPLE_RATE_HZ,
 } from "@heem/figure-view";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 
 /** The size the figure and its stand-in are drawn at. */
 const figureSize = { height: "min(40dvh, 320px)", aspectRatio: "1" };
 
 /** A soft shape for an assistant without a figure, or while it loads. */
-function FigureFallback() {
-  return <div className="rounded-full bg-accent-soft" style={figureSize} />;
+function FigureFallback({ style }: { style: CSSProperties }) {
+  return <div className="rounded-full bg-accent-soft" style={style} />;
 }
 
 /** The package loaded last, kept across mounts, keyed by assistant and hash. */
@@ -93,9 +93,12 @@ export function AssistantFigure({
   bridge,
   assistantId,
   shownReply,
+  faceSize,
 }: {
   bridge: Bridge;
   assistantId: string;
+  /** Draw only the face, in a circle of this many pixels (the folded call). */
+  faceSize?: number;
   /**
    * The newest assistant line of the transcript on the page, as committed:
    * its id and its length in characters (code points, as the server counts).
@@ -104,6 +107,9 @@ export function AssistantFigure({
   shownReply?: { id: string; chars: number };
 }) {
   const packageUrl = useFigurePackageUrl(bridge, assistantId);
+  const framing = faceSize === undefined ? "whole" : "face";
+  const style =
+    faceSize === undefined ? figureSize : { height: faceSize, width: faceSize };
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
   const shownRef = useRef(shownReply);
@@ -127,7 +133,7 @@ export function AssistantFigure({
     const stops: (() => void)[] = [];
     // The mark is set by the player's render path, after a frame was drawn
     // without an error. The joined run reads it.
-    createDrivePlayer(canvas, packageUrl, null, undefined, () => {
+    createDrivePlayer(canvas, packageUrl, null, { framing }, () => {
       if (!stopped) canvas.setAttribute("data-figure-drawn", "true");
     })
       .then((made) => {
@@ -170,14 +176,15 @@ export function AssistantFigure({
       reportRef.current = null;
       player?.dispose();
     };
-  }, [bridge, packageUrl]);
+  }, [bridge, packageUrl, framing]);
 
-  if (!packageUrl || failed) return <FigureFallback />;
+  if (!packageUrl || failed) return <FigureFallback style={style} />;
   // The assistant and the package the canvas draws, for the joined run to read.
   return (
     <canvas
       ref={canvasRef}
-      style={figureSize}
+      className={framing === "face" ? "rounded-full bg-accent-soft" : undefined}
+      style={style}
       data-assistant-id={assistantId}
       data-figure-package={packageUrl}
     />
