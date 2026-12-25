@@ -1,4 +1,4 @@
-export { AdminReach } from "./AdminReach";
+export { AdminReach, useRefreshCount } from "./AdminReach";
 export { AwayFrame } from "./AwayFrame";
 export { type Quiet, QuietProvider, useQuiet } from "./QuietProvider";
 export { QuietTop } from "./QuietTop";

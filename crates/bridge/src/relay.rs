@@ -295,6 +295,8 @@ pub struct RelayCore {
     network: Arc<dyn Network>,
     /// The `wss` URL to connect to. None: wait for `session.connect`.
     address: Option<String>,
+    /// Try `address` again also when it has not signed this device in.
+    retries_start_address: bool,
     state: Arc<Mutex<State>>,
     /// Where the sign-in is kept, when the host gives a store.
     sign_in_store: Option<Arc<dyn SignInStore>>,
@@ -568,6 +570,7 @@ impl RelayCore {
         Self {
             network,
             address,
+            retries_start_address: false,
             state: Arc::new(Mutex::new(State {
                 connecting: true,
                 ..State::default()
@@ -888,6 +891,24 @@ impl RelayCore {
         }
     }
 
+    /// Try the start address again after a lost connection also when it has not
+    /// signed this device in. For the web admin: its page has one server, and
+    /// the first set-up and the sign-in run before any sign-in.
+    pub fn retrying_start_address(mut self) -> Self {
+        self.retries_start_address = true;
+        self
+    }
+
+    /// The server to try again after a lost connection, if any.
+    fn url_to_retry(&self, state: &State) -> Option<String> {
+        let start = || {
+            self.address
+                .clone()
+                .filter(|_| self.retries_start_address)
+        };
+        state.retry_url.clone().or_else(start)
+    }
+
     /// Load the kept sign-in into the credentials, and give the kept page location.
     async fn load_kept(&self) -> Option<String> {
         if let Some(store) = &self.sign_in_store
@@ -987,7 +1008,8 @@ impl RelayCore {
     /// 30 s, again from 1 s after the server signed the device in). A new
     /// `session.connect` replaces that server and ends the wait, and a
     /// `session.retry` ends it and tries the same server at once. A server
-    /// that never signed in is not tried again.
+    /// that never signed in is not tried again, except the start address after
+    /// [`retrying_start_address`](Self::retrying_start_address).
     pub async fn run(&self, ui: Ui) {
         let Some(mut inbox) = lock(&self.connect_inbox).take() else {
             return;
@@ -1030,7 +1052,7 @@ impl RelayCore {
                     next = Some(self.accept(request));
                     continue;
                 }
-                if lock(&self.state).retry_url.is_none() {
+                if self.url_to_retry(&lock(&self.state)).is_none() {
                     continue;
                 }
                 let (retry_now, retry_asked) = oneshot::channel();
@@ -1052,7 +1074,7 @@ impl RelayCore {
                         }
                         let mut state = lock(&self.state);
                         // A `session.connect` may have cleared it meanwhile.
-                        if let Some(url) = state.retry_url.clone() {
+                        if let Some(url) = self.url_to_retry(&state) {
                             state.connecting = true;
                             next = Some((url, None, state.attempt));
                         }
@@ -2846,6 +2868,43 @@ mod tests {
                 // Longer than the first wait to reconnect.
                 Delay::new(RECONNECT_FIRST_WAIT * 3 / 2).await;
                 assert!(network.take_server_end().is_none());
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    #[test]
+    fn the_web_admins_server_is_tried_again_before_a_sign_in() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection").retrying_start_address(),
+        );
+        let bridge = Bridge::new(relay.clone());
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                text(server.recv().await);
+                wait_until(|| lock(&relay.state).ready.is_some()).await;
+                // The page asks for a new connection: the old one is replaced.
+                bridge.send(&connect_json(1, "example")).await.unwrap();
+                let mut second = loop {
+                    if let Some(server) = network.take_server_end() {
+                        break server;
+                    }
+                    turns(1).await;
+                };
+                text(second.recv().await);
+                wait_until(|| lock(&relay.state).ready.is_some()).await;
+                // That one is lost: it is tried again by itself.
+                network.cut();
+                let mut third = loop {
+                    if let Some(server) = network.take_server_end() {
+                        break server;
+                    }
+                    turns(1).await;
+                };
+                assert_eq!(text(third.recv().await).kind, "session.hello");
             };
             run_until_done(relay.run(bridge.ui()), script).await;
         });
