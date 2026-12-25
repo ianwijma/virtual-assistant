@@ -179,8 +179,10 @@ struct State {
     /// How many session numbers were issued: the next one is this plus one.
     sessions_issued: u64,
     /// The server signed this device in since `run` last looked: it resets
-    /// the reconnect wait. A server that only accepts the hello does not.
-    was_signed_in: bool,
+    /// the reconnect wait. A server that only accepts the hello does not. With
+    /// `retries_start_address` a welcome is enough: the set-up runs before any
+    /// sign-in.
+    resets_wait: bool,
     /// Envelopes from the UI that wait for the connection of the newest
     /// attempt (`attempt`). They are kept only while a connection is being
     /// made (`connecting`) and dropped when it fails. Each `session.connect`
@@ -1041,7 +1043,7 @@ impl RelayCore {
             if next.is_none() {
                 // The connection ended. Go to the server the UI has asked
                 // for, else try the last signed-in server again after a wait.
-                if std::mem::take(&mut lock(&self.state).was_signed_in) {
+                if std::mem::take(&mut lock(&self.state).resets_wait) {
                     wait = RECONNECT_FIRST_WAIT;
                 }
                 if let Ok(request) = inbox.try_recv() {
@@ -1282,6 +1284,7 @@ impl RelayCore {
                                 .is_some_and(|ready| Arc::ptr_eq(ready, &connection));
                         if open {
                             state.clear_enrolment(ui);
+                            state.resets_wait |= self.retries_start_address;
                         }
                     }
                     ui.flush();
@@ -1299,7 +1302,7 @@ impl RelayCore {
                         if open {
                             state.signed_in = true;
                             state.retry_url = Some(url.to_owned());
-                            state.was_signed_in = true;
+                            state.resets_wait = true;
                             state.own_device = Some(device);
                             state.own_revoke = None;
                             state.own_code_check = None;
@@ -2891,7 +2894,11 @@ mod tests {
                     turns(1).await;
                 };
                 text(second.recv().await);
-                wait_until(|| lock(&relay.state).ready.is_some()).await;
+                // A welcome, without a sign-in, is enough to start the wait anew.
+                assert!(!lock(&relay.state).resets_wait);
+                let welcome = r#"{"type":"session.welcome","id":2,"body":{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h"}}"#;
+                second.send(Frame::Text(welcome.to_owned())).unwrap();
+                wait_until(|| lock(&relay.state).resets_wait).await;
                 // That one is lost: it is tried again by itself.
                 network.cut();
                 let mut third = loop {

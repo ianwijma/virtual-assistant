@@ -73,12 +73,12 @@ state of the screen, and every visit loads from the server.
 - **What a person typed and has not saved is kept in the same temporary
   storage,** because a phone may throw a page away while another app is in
   front. It is cleared when it is saved or dropped, when the set-up is
-  done, and at sign-out. The set-up, the sign-in, and the Email,
-  Notifications, Clipboard and Backups pages do this. The other pages
-  follow.
+  done, and at sign-out. The set-up, the sign-in, and the People,
+  Assistants, AI providers, Email, Notifications, Clipboard and Backups
+  pages do this. The other pages follow.
 - **Passwords and keys are never kept.** After the browser loaded the page
-  again the set-up asks for them again, with "Type the password again."
-  or "Enter the API key again." under the field.
+  again a form asks for them again, with a line such as "Type the password
+  again." or "Enter the API key again." under the field.
 - **Nothing else of the household's data and no setting of the system is
   stored in the browser.**
 
@@ -93,8 +93,10 @@ costs what was typed.
   server for a sign of life, since a phone may close a connection without
   a word.
 - **"Home cannot be reached" is said after 20 seconds.** Until then the
-  page stays as it is, and what is asked of the server waits. After that
-  the panel is hidden, with all that was typed still in it.
+  page stays as it is. What is asked of the server waits up to five
+  seconds, until the next try to connect has failed at the latest: then it
+  is reported as failed and never sent later. After the 20 seconds the
+  panel is hidden, with all that was typed still in it.
 - **The page is loaded again only** when the welcome is for someone else,
   or when the server was updated and nothing is being typed.
 - **A page nobody types in is read again** when its reads were cut off, or

@@ -34,7 +34,12 @@ const MOCK_MODELS: ModelState[] = [
 ];
 
 /** What the fake core and server remember over a reload of the tab. */
-type FakeTab = { signedIn?: boolean; mailSet?: boolean; location?: string };
+type FakeTab = {
+  signedIn?: boolean;
+  mailSet?: boolean;
+  setUp?: boolean;
+  location?: string;
+};
 
 const TAB_KEY = "heem.fake-tab";
 
@@ -74,6 +79,7 @@ export function createFakeServerTransport(
       household_name: "Heem",
       ...(tab.signedIn ? SIGNED_IN_AS : {}),
     });
+    if (tab.setUp) return;
     send("setup.needed", { mail_account_set: tab.mailSet ?? false });
   };
 
@@ -126,6 +132,8 @@ export function createFakeServerTransport(
         break;
       case "setup.household":
       case "setup.speech":
+        // The last step.
+        if (sent.type === "setup.speech") remember({ setUp: true });
         send("setup.saved", {}, sent.id);
         break;
       case "models.list":

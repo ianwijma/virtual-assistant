@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { keepTyped, keptFormAfter } from "../../typed/keptTyped";
 import { EmailPage } from "./EmailPage";
 import { createFakeFeaturesInterface } from "./features";
 import { PartialSaveError } from "./useDraft";
@@ -30,7 +31,10 @@ beforeAll(() => {
     }) as unknown as MediaQueryList;
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+});
 
 function show(features = createFakeFeaturesInterface()) {
   render(
@@ -43,6 +47,31 @@ function show(features = createFakeFeaturesInterface()) {
 
 const row = (address: string) =>
   screen.findByRole("button", { name: new RegExp(address) });
+
+it("asks for an app password again that the browser threw away with the page", async () => {
+  const { mailboxes } = await createFakeFeaturesInterface().loadMailboxes();
+  const alex = mailboxes.find((one) => one.emailAddress.startsWith("alex@"));
+  keepTyped(`features/email/${alex?.mailboxKey}`, {
+    fields: {},
+    secretTyped: true,
+  });
+  show();
+  await screen.findByText("Type the app password again.");
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+    "alex@home.example",
+  );
+});
+
+it("opens as usual when the mailbox with unsaved changes was removed", async () => {
+  keepTyped("features/email/gone", {
+    fields: { loginName: "x" },
+    secretTyped: false,
+  });
+  show();
+  await waitFor(() => expect(keptFormAfter("features/email/")).toBeUndefined());
+  await row("alex@home.example");
+  expect(screen.queryByText(/did not find this mailbox/)).toBeNull();
+});
 
 it("warns about a summary without a model, and about another account", async () => {
   const user = show();

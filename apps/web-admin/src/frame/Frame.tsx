@@ -41,13 +41,18 @@ import {
   useRef,
   useState,
 } from "react";
-import { AiProvidersPage } from "../pages/ai";
+import { AI_PROVIDERS_FORM, AiProvidersPage } from "../pages/ai";
 import {
   type AiProvider,
   createFakeAiProvidersApi,
   createServerAiProvidersApi,
 } from "../pages/ai/api";
-import { AssistantPage, AssistantsList } from "../pages/assistants";
+import {
+  ASSISTANT_FORMS,
+  AssistantPage,
+  AssistantsList,
+  NEW_ASSISTANT,
+} from "../pages/assistants";
 import {
   type Assistant,
   createFakeAssistantsApi,
@@ -87,6 +92,7 @@ import {
 import { MemberPage } from "../pages/member/MemberPage";
 import {
   createPeopleApi,
+  INVITE_FORM,
   InviteSheet,
   keptCredential,
   PeopleList,
@@ -115,7 +121,7 @@ import {
   peopleOf,
   signOut,
 } from "../setup/firstRun";
-import { forgetTyped } from "../typed/keptTyped";
+import { forgetTyped, keptFormAfter, keptTyped } from "../typed/keptTyped";
 import {
   createMemberAiProvidersApi,
   createMemberSpeechApi,
@@ -207,8 +213,12 @@ function useAssistants(
   );
   const [assistants, setAssistants] = useState<Assistant[]>([]);
   const [providers, setProviders] = useState<AiProvider[]>([]);
-  const [chosenId, setChosenId] = useState<string | undefined>();
-  const [adding, setAdding] = useState(false);
+  // After a reload the assistant with unsaved changes is open again.
+  const [unsaved] = useState(() => keptFormAfter(ASSISTANT_FORMS));
+  const [chosenId, setChosenId] = useState<string | undefined>(
+    unsaved === NEW_ASSISTANT ? undefined : unsaved,
+  );
+  const [adding, setAdding] = useState(unsaved === NEW_ASSISTANT);
 
   const reload = useCallback(async () => {
     const [listed, listedProviders] = await Promise.all([
@@ -217,7 +227,15 @@ function useAssistants(
     ]);
     setAssistants(listed);
     setProviders(listedProviders);
-  }, [apis, member]);
+    // Removed elsewhere: its unsaved changes would open this place for ever.
+    if (
+      unsaved !== undefined &&
+      unsaved !== NEW_ASSISTANT &&
+      !listed.some((one) => one.assistantId === unsaved)
+    ) {
+      forgetTyped(ASSISTANT_FORMS + unsaved);
+    }
+  }, [apis, member, unsaved]);
 
   // Listed on each visit, so a changed AI provider shows.
   const refreshCount = useRefreshCount();
@@ -269,7 +287,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   useShownAccent(bridge, opened.person, member);
   // Only an admin on the real server asks for the people and devices.
   const peopleState = usePeople(peopleApi, onServer && !member);
-  const [sheet, setSheet] = useState<"person" | "device">();
+  const [sheet, setSheet] = useState<"person" | "device" | undefined>(() =>
+    !member && keptTyped(INVITE_FORM) ? "person" : undefined,
+  );
   const [signingOut, setSigningOut] = useState(false);
   const [signOutProblem, setSignOutProblem] = useState("");
   const phone = useMedia(PHONE_QUERY);
@@ -283,13 +303,23 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     member ? "member" : "admin",
     DESTINATIONS,
   );
-  // After a reload the features page that was open, else the landing place.
+  // After a reload the page with unsaved changes, or the features page that was
+  // open, else the landing place.
+  const [unsavedDestination] = useState(() =>
+    keptFormAfter(ASSISTANT_FORMS) !== undefined
+      ? "Assistants"
+      : !member && keptTyped(AI_PROVIDERS_FORM)
+        ? "AI providers"
+        : undefined,
+  );
   const [destination, setDestination] = useState(
     () =>
+      unsavedDestination ??
       (member
         ? undefined
         : SHOWN_PAGES.find((page) => page.name === opened.featureName)
-            ?.title) ?? landingFor(member ? "member" : "admin"),
+            ?.title) ??
+      landingFor(member ? "member" : "admin"),
   );
   // While the Devices destination is open, the waiting list is read again
   // every few seconds. A member reads only the devices list.
@@ -318,7 +348,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   // On a phone one level shows at a time. Arrival shows the People list, or
   // the person page that was open before a reload.
   const [level, setLevel] = useState<"destinations" | "list" | "page">(
-    opened.personId === undefined && !member ? "list" : "page",
+    opened.personId === undefined && !member && !unsavedDestination
+      ? "list"
+      : "page",
   );
   // The way back inside a features page that shows its own second level.
   const innerBack = useRef<(() => void) | null>(null);

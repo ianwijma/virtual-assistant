@@ -52,6 +52,20 @@ export function forgetTyped(...starts: string[]) {
   write(Object.fromEntries(left));
 }
 
+/** The fields of a draft that differ from what is saved, if any. */
+export function unsavedFields<T extends object>(
+  saved: T,
+  draft: T,
+): Partial<T> | undefined {
+  const before = saved as Record<string, unknown>;
+  const unsaved = Object.entries(draft).filter(
+    ([field, value]) => JSON.stringify(before[field]) !== JSON.stringify(value),
+  );
+  return unsaved.length === 0
+    ? undefined
+    : (Object.fromEntries(unsaved) as Partial<T>);
+}
+
 /** The rest of the name of the first kept form that starts with `start`. */
 export function keptFormAfter(start: string): string | undefined {
   return Object.keys(read())

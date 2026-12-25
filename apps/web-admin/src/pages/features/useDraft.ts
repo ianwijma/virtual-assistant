@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import { keepTyped, keptTyped } from "../../typed/keptTyped";
+import { keepTyped, keptTyped, unsavedFields } from "../../typed/keptTyped";
 
 /** What `useDraft` gives a page. `saved` and `draft` are undefined until the load is done. */
 export type DraftState<T> = {
@@ -14,6 +14,8 @@ export type DraftState<T> = {
   saving: boolean;
   /** A sentence about what went wrong, or an empty string. */
   problem: string;
+  /** A password was typed before the browser loaded the page again: it is asked for again. */
+  secretLost: boolean;
   /** Resolves with true when the server stored the draft. */
   save: () => Promise<boolean>;
   /** `save`, after the save that already runs. True when stored and no change is left. */
@@ -81,23 +83,17 @@ export function countChanges(saved: object, draft: object): number {
   return count;
 }
 
-/** Fields that are never kept for the tab: a password is typed again. */
-const SECRET_FIELDS: ReadonlySet<string> = new Set(["newAppPassword"]);
+/** The field that is never kept for the tab: a password is typed again. */
+const SECRET_FIELD = "newAppPassword";
 
-/** The fields of the draft that are not saved. Undefined: there are none to keep. */
-function unsavedFields<T extends object>(
-  saved: T,
-  draft: T,
-): Partial<T> | undefined {
-  const before = saved as Record<string, unknown>;
-  const unsaved = Object.entries(draft).filter(
-    ([field, value]) =>
-      !SECRET_FIELDS.has(field) &&
-      JSON.stringify(before[field]) !== JSON.stringify(value),
-  );
-  return unsaved.length === 0
-    ? undefined
-    : (Object.fromEntries(unsaved) as Partial<T>);
+/** What is kept of a draft: its unsaved fields, and whether a password was one. */
+type KeptDraft<T> = { fields: Partial<T>; secretTyped: boolean };
+
+function keptPartOf<T extends object>(saved: T, draft: T): KeptDraft<T> {
+  const fields: Record<string, unknown> = { ...unsavedFields(saved, draft) };
+  const secretTyped = SECRET_FIELD in fields;
+  delete fields[SECRET_FIELD];
+  return { fields: fields as Partial<T>, secretTyped };
 }
 
 /**
@@ -149,8 +145,11 @@ export function createDraftController<T extends object>(
     changeCount: 0,
     saving: false,
     problem: "",
+    secretLost: false,
   };
   const listeners = new Set<() => void>();
+  // The page is gone: what a late save says is not kept any more.
+  let closed = false;
 
   const set = (next: Partial<Omit<DraftSnapshot<T>, "changeCount">>): void => {
     const merged = { ...snapshot, ...next };
@@ -161,8 +160,14 @@ export function createDraftController<T extends object>(
           ? 0
           : countChanges(merged.saved, merged.draft),
     };
-    if (formName !== undefined && merged.saved && merged.draft) {
-      keepTyped(formName, unsavedFields(merged.saved, merged.draft));
+    if (formName !== undefined && !closed && merged.saved && merged.draft) {
+      const kept = keptPartOf(merged.saved, merged.draft);
+      // Typed again: it is not lost any more.
+      if (kept.secretTyped) snapshot.secretLost = false;
+      kept.secretTyped ||= snapshot.secretLost;
+      const nothing =
+        !kept.secretTyped && Object.keys(kept.fields).length === 0;
+      keepTyped(formName, nothing ? undefined : kept);
     }
     for (const listener of listeners) listener();
   };
@@ -180,15 +185,24 @@ export function createDraftController<T extends object>(
         listeners.delete(listener);
       };
     },
+    /** The page closes: it has saved or dropped its draft. */
+    close(): void {
+      closed = true;
+      if (formName !== undefined) keepTyped(formName, undefined);
+    },
     async load(): Promise<void> {
+      closed = false;
       try {
         const loaded = await load();
         // Edits the browser threw away with the page are put back.
-        const unsaved =
-          formName === undefined ? undefined : keptTyped<Partial<T>>(formName);
+        const kept =
+          formName === undefined || closed
+            ? undefined
+            : keptTyped<KeptDraft<T>>(formName);
         set({
           saved: loaded,
-          draft: { ...structuredClone(loaded), ...unsaved },
+          draft: { ...structuredClone(loaded), ...kept?.fields },
+          secretLost: kept?.secretTyped ?? false,
         });
       } catch (error) {
         set({ problem: wordsOf(error) });
@@ -216,6 +230,7 @@ export function createDraftController<T extends object>(
           saved: stored,
           draft: untouched ? structuredClone(stored) : snapshot.draft,
           saving: false,
+          secretLost: false,
         });
         settle(true);
         return true;
@@ -258,7 +273,11 @@ export function createDraftController<T extends object>(
     discard(): void {
       leaving += 1;
       if (snapshot.saved !== undefined) {
-        set({ draft: structuredClone(snapshot.saved), problem: "" });
+        set({
+          draft: structuredClone(snapshot.saved),
+          problem: "",
+          secretLost: false,
+        });
       } else {
         set({ problem: "" });
       }
@@ -313,6 +332,7 @@ export function useDraft<T extends object>(
   );
   useEffect(() => {
     void controller.load();
+    return () => controller.close();
   }, [controller]);
   const snapshot = useSyncExternalStore(
     controller.subscribe,

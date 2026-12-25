@@ -9,6 +9,8 @@ import {
   SettingsLine,
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { keptTyped } from "../../typed/keptTyped";
+import { useKeptWhileOpen } from "../../typed/useTyped";
 import type { SpeechApi } from "../speech/api";
 import {
   type AiProvider,
@@ -21,6 +23,16 @@ import {
   BACKGROUND_MODEL_HEADING,
   BackgroundModelGroup,
 } from "./BackgroundModelGroup";
+
+/** The name of what is not saved on this page, kept for the tab. */
+export const AI_PROVIDERS_FORM = "panel/ai-providers";
+
+type KeptPage = {
+  openedName: ProviderName | null;
+  address?: string;
+  keyTyped: boolean;
+  modelEdit?: ChosenModel | null;
+};
 
 const SHARED_USE_RISK =
   "A subscription is meant for ordinary, individual use. Shared household use can lead to the vendor closing the account.";
@@ -53,6 +65,8 @@ function SignInRisks({ providerName }: { providerName: ProviderName }) {
 function ProviderOpened(props: {
   provider: AiProvider;
   keyDraft: string;
+  /** A key was typed before the browser loaded the page again. */
+  keyLost: boolean;
   onKeyDraft: (key: string) => void;
   working: boolean;
   onSignIn: () => void;
@@ -71,6 +85,11 @@ function ProviderOpened(props: {
             provider.setUp
               ? "A key is kept. Type to replace it."
               : "Paste the key"
+          }
+          message={
+            props.keyLost && keyDraft === ""
+              ? "Enter the key again."
+              : undefined
           }
           onValueChange={onKeyDraft}
         />
@@ -144,16 +163,21 @@ export function AiProvidersPage({
   saveRequest?: number;
 }) {
   const [providers, setProviders] = useState<AiProvider[]>([]);
+  // What the browser threw away with the page is put back. A key never is.
+  const [kept] = useState(() => keptTyped<KeptPage>(AI_PROVIDERS_FORM));
   const [openedName, setOpenedName] = useState<ProviderName | null>(
-    initialOpened,
+    kept?.openedName ?? initialOpened,
   );
-  const [keyDraft, setKeyDraft] = useState("");
+  const [keyDraft, setKeyDraft] = useState(kept?.address ?? "");
+  const [keyLost, setKeyLost] = useState(kept?.keyTyped ?? false);
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState("");
   // The stored model for background work: undefined while it is read.
   const [savedModel, setSavedModel] = useState<ChosenModel | null>();
   // The choice that is not saved yet: undefined is none.
-  const [modelEdit, setModelEdit] = useState<ChosenModel | null>();
+  const [modelEdit, setModelEdit] = useState<ChosenModel | null | undefined>(
+    kept?.modelEdit,
+  );
   // Why the stored model could not be read; stays in the group's place.
   const [modelReadProblem, setModelReadProblem] = useState("");
   // A save left the choice of a model unsaved: the stored one is still in use.
@@ -189,6 +213,7 @@ export function AiProvidersPage({
   const open = (provider: AiProvider) => {
     const closing = provider.providerName === openedName;
     setOpenedName(closing ? null : provider.providerName);
+    setKeyLost(false);
     setProblem("");
     // An address is not secret: the kept one (or the default) fills the field.
     setKeyDraft(
@@ -230,6 +255,22 @@ export function AiProvidersPage({
   const changeCount = Number(keyChanged) + Number(modelChanged);
 
   const changed = changeCount > 0;
+  // Until the providers are read nothing is known to be changed: what was kept stays.
+  const isAddress = openedName === "ollama";
+  const typed: KeptPage = {
+    openedName,
+    address: isAddress ? keyDraft : undefined,
+    keyTyped: !isAddress && (keyChanged || keyLost),
+    modelEdit,
+  };
+  useKeptWhileOpen(
+    AI_PROVIDERS_FORM,
+    providers.length === 0
+      ? kept
+      : changed || keyLost || modelEdit !== undefined
+        ? typed
+        : undefined,
+  );
   useEffect(() => {
     onChangedChange?.(changed);
   }, [changed, onChangedChange]);
@@ -320,7 +361,11 @@ export function AiProvidersPage({
                 <ProviderOpened
                   provider={provider}
                   keyDraft={keyDraft}
-                  onKeyDraft={setKeyDraft}
+                  keyLost={keyLost}
+                  onKeyDraft={(key) => {
+                    setKeyDraft(key);
+                    setKeyLost(false);
+                  }}
                   working={working}
                   onSignIn={() =>
                     run(() => aiProvidersApi.signIn(provider.providerName))
@@ -358,6 +403,7 @@ export function AiProvidersPage({
         saving={working}
         onDiscard={() => {
           setKeyDraft(startValue);
+          setKeyLost(false);
           setModelEdit(undefined);
           setModelNotSaved(false);
           setProblem("");

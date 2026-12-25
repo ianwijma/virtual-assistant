@@ -164,6 +164,59 @@ test("a web admin that is seen again connects at once, and what was asked meanwh
   expect(reload).not.toHaveBeenCalled();
 });
 
+test("a save whose caller may have given up is never sent later", async () => {
+  vi.useFakeTimers();
+  const asked = vi.fn(() => ({}));
+  const core = fakeCore({ "settings.write": asked });
+  render(
+    <AdminReach bridge={core.bridge}>
+      <div />
+    </AdminReach>,
+  );
+  const save = () =>
+    core.bridge.request("settings.write", {} as never).then(
+      () => "sent",
+      () => "failed",
+    );
+  await core.start();
+  await core.stop();
+  // Callers give up at the next failed try, or after ten seconds.
+  const beforeFailedTry = save();
+  await core.stop();
+  expect(await beforeFailedTry).toBe("failed");
+  const waitedLong = save();
+  await act(() => vi.advanceTimersByTimeAsync(5100));
+  expect(await waitedLong).toBe("failed");
+  await core.start();
+  expect(asked).not.toHaveBeenCalled();
+});
+
+test("what a start-up asks at the welcome goes out, also after home was given up", async () => {
+  vi.useFakeTimers();
+  const asked = vi.fn(() => ({}));
+  const core = fakeCore({ "health.ping": asked });
+  // As the start-up: its effect runs first, and it asks once per welcome.
+  function StartUp() {
+    useEffect(
+      () =>
+        onWelcome(core.bridge, () => {
+          core.bridge.request("health.ping", {}).catch(() => {});
+        }),
+      [],
+    );
+    return null;
+  }
+  render(
+    <AdminReach bridge={core.bridge} panelOpen={false}>
+      <StartUp />
+    </AdminReach>,
+  );
+  await core.stop();
+  await waitForBanner();
+  await core.start();
+  expect(asked).toHaveBeenCalledTimes(1);
+});
+
 test("a connection that died without a word is replaced when the web admin is seen again", async () => {
   vi.useFakeTimers();
   const core = fakeCore();

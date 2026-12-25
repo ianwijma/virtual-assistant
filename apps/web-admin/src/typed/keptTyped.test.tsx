@@ -64,6 +64,9 @@ test("the unsaved fields of a page's draft come back over what the server holds"
     newAppPassword: "",
   });
   expect(again.getSnapshot().changeCount).toBe(1);
+  // The password is asked for again, until it is typed or the rest is saved.
+  expect(again.getSnapshot().secretLost).toBe(true);
   await again.save();
+  expect(again.getSnapshot().secretLost).toBe(false);
   expect(keptFormAfter("features/email/")).toBeUndefined();
 });

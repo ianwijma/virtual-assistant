@@ -192,8 +192,8 @@ function Screens(props: {
     if (routeScreen !== "setup" && routeScreen !== "welcome") {
       forgetTyped("setup/");
     }
-    if (!["people", "person", "feature"].includes(routeScreen)) {
-      forgetTyped("features/");
+    if (!["people", "person", "feature", "member"].includes(routeScreen)) {
+      forgetTyped("features/", "panel/");
     }
   }, [routeScreen]);
   useEffect(() => {

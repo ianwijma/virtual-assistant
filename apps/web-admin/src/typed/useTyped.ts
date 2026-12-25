@@ -17,6 +17,20 @@ export function useTyped<T>(formName: string, initial: T) {
 }
 
 /**
+ * Keeps what is typed in a page or a sheet for the tab, as long as it is open:
+ * one that closes has saved or dropped it. The page starts from `keptTyped`.
+ * Undefined: nothing is typed.
+ */
+export function useKeptWhileOpen(formName: string, typed: unknown) {
+  const text = JSON.stringify(typed) as string | undefined;
+  useEffect(() => {
+    keepTyped(formName, text === undefined ? undefined : JSON.parse(text));
+  }, [formName, text]);
+  // Not run when the browser throws the page away.
+  useEffect(() => () => keepTyped(formName, undefined), [formName]);
+}
+
+/**
  * `useState` for a password or a key. It is never kept: only that one was
  * typed is, so the form can ask for it again (`typeAgain`) after the browser
  * loaded the page again.

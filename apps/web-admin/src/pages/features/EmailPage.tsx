@@ -147,7 +147,10 @@ export function MailboxView({
   backgroundModel,
   onRemove,
   removing = false,
+  passwordLost = false,
 }: ViewProps<MailboxDraft> & {
+  /** An app password was typed before the browser loaded the page again. */
+  passwordLost?: boolean;
   /** What the server holds. None: the mailbox is being added. */
   saved?: Mailbox;
   people: WatchedMailboxes["people"];
@@ -226,7 +229,7 @@ export function MailboxView({
             }
             changed={saved !== undefined && draft.newAppPassword !== ""}
             message={
-              another && draft.newAppPassword.trim() === ""
+              (another || passwordLost) && draft.newAppPassword.trim() === ""
                 ? "Type the app password again."
                 : undefined
             }
@@ -600,6 +603,15 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
     async () => {
       const next = await features.loadMailboxes();
       setWatched(next);
+      if (
+        chosen !== undefined &&
+        chosen !== ADDING &&
+        !next.mailboxes.some((one) => one.mailboxKey === chosen)
+      ) {
+        // Removed elsewhere, while unsaved changes of it were kept.
+        setChosen(undefined);
+        return householdKeptOf(next);
+      }
       return editedIn(next);
     },
     save,
@@ -717,6 +729,7 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
             >
               <MailboxView
                 draft={draft}
+                passwordLost={state.secretLost}
                 saved={
                   draft.mailboxKey === undefined
                     ? undefined
