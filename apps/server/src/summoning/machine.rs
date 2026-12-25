@@ -153,6 +153,7 @@ impl DeviceSlot {
     /// can speak next. Not in a call, and not after a held key.
     fn listens_on(&self) -> bool {
         (self.rules.mode == ConversationMode::Continuous || self.asked_to_listen_on)
+            && self.rules.may_listen_on
             && !self.call
             && !self.held_key
     }
@@ -287,6 +288,13 @@ impl Summoner {
     /// to one person: anyone in the room can speak there without the wake word.
     pub fn checks_every_voice(&self, device: &DeviceId) -> bool {
         self.slots.get(device).is_some_and(|slot| slot.listens_on())
+    }
+
+    /// Whether a person can ask for a conversation that listens on, on this device.
+    pub fn may_listen_on(&self, device: &DeviceId) -> bool {
+        self.slots
+            .get(device)
+            .is_some_and(|slot| slot.rules.may_listen_on)
     }
 
     /// A wake word was heard on a device. One that listens in a follow-up joins the choosing

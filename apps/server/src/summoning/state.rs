@@ -75,6 +75,9 @@ pub struct ConversationRules {
     pub mode: ConversationMode,
     /// The long silence that ends it.
     pub silence_ms: u64,
+    /// The device can listen on, by the settings or because a person asks for it. Not on
+    /// a device of one person whose voice cannot be told from others.
+    pub may_listen_on: bool,
 }
 
 impl Default for ConversationRules {
@@ -83,6 +86,7 @@ impl Default for ConversationRules {
         Self {
             mode: ConversationMode::AssistantDecides,
             silence_ms: 30_000,
+            may_listen_on: true,
         }
     }
 }

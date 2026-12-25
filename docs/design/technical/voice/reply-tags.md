@@ -114,7 +114,7 @@ in normal speech and is easy to cut out of text that is still arriving.
 |---|---|---|
 | `[[listen]]` | Keep listening for an answer | Always |
 | `[[end]]` | End the conversation and stop listening, such as after the person says goodbye. The next request starts fresh | Always |
-| `[[converse]]` | Go on listening after every answer, without the wake word, until the conversation ends. For when the person asks to have a conversation | A spoken turn on a household device |
+| `[[converse]]` | Go on listening after every answer, without the wake word, until the conversation ends. For when the person asks to have a conversation | A spoken turn on a household device, or on a personal one whose owner has recorded their voice |
 | `[[pause:ms]]` | A silence of that length, from 0 to 5000 ms. A pause outside that range is removed and logged | The device speaks |
 | `[[smile]]`, `[[laugh]]`, `[[think]]`, `[[surprised]]`, `[[sad]]`, `[[wink]]`, `[[eye-roll]]`, `[[nod]]`, `[[shake]]` | An expression of the character | The device shows a character, and the figure has the tag |
 | A figure's own tags | What the figure declares | The device shows a character |

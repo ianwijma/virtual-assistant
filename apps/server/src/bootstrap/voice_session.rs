@@ -577,8 +577,8 @@ pub(crate) fn guests_allowed_by(settings: &SqliteSettingStore, owner: &SettingOw
 
 /// How a conversation goes on and ends on the device, as the settings say now: the device's
 /// own value, else the household's, else the default. One that cannot be read counts as not
-/// set. A device of one person listens on only when that person turned it on there, never
-/// because the household does, and only when their voice can be told from others:
+/// set. A device of one person listens on only when that person turned it on there or asks
+/// for it, never because the household does, and only when their voice can be told from others:
 /// `owner_voice_known` says so, and is `None` on a household device.
 fn conversation_rules_of(
     settings: &SqliteSettingStore,
@@ -610,6 +610,7 @@ fn conversation_rules_of(
             .or_else(|| at_household(CONVERSATION_SILENCE_SECONDS))
             .and_then(|seconds| seconds.as_u64())
             .map_or(default.silence_ms, |seconds| seconds.saturating_mul(1000)),
+        may_listen_on: owner_voice_known.unwrap_or(true),
     }
 }
 
@@ -979,8 +980,8 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             self.policy,
         );
         let mut offer = tag_offer_for(record.as_ref().and_then(|record| record.figure.as_ref()));
-        // A device of one person listens on only when its owner turned that on.
-        if self.origin.actor.person.is_none() {
+        // On a device of one person only once their voice can be told from others.
+        if self.summoner.lock().unwrap().may_listen_on(device) {
             offer = offer.with_converse();
         }
         let origin = match self.origin_of(speaker.as_ref()) {
@@ -1586,6 +1587,15 @@ impl SummonerCheck {
     async fn take_request(&self, request_text: String, utterance: &[AudioFrame]) -> SummonVerdict {
         // A request ends the wait of a lone wake word or of a talk-over.
         self.link.cancel_listen_timer();
+        let checks_every_voice = || {
+            self.summoner
+                .lock()
+                .unwrap()
+                .checks_every_voice(&self.device)
+        };
+        // Read before the settings: this was said while the device listened on, also when
+        // that was turned off, or the owner's voice was removed, since the last request.
+        let was_listening_on = checks_every_voice();
         self.read_conversation_rules();
         // A lone wake phrase before the request is matched and reported with it.
         let mut frames = self.link.take_wake_utterance();
@@ -1609,12 +1619,8 @@ impl SummonerCheck {
         // Without the engines the summoner's time-out decides.
         // On a device of one person the voice is taken as theirs, but not while the device
         // listens on: then anyone in the room can be the one who speaks.
-        let owner_is_checked = self.speaker.owner.is_some()
-            && self
-                .summoner
-                .lock()
-                .unwrap()
-                .checks_every_voice(&self.device);
+        let owner_is_checked =
+            self.speaker.owner.is_some() && (was_listening_on || checks_every_voice());
         let voice_match = match (&self.speaker.owner, &self.household) {
             (Some(_), _) if !owner_is_checked => None,
             (owner, Some(household)) => {
@@ -3029,6 +3035,7 @@ mod tests {
             ConversationRules {
                 mode: ConversationMode::AssistantDecides,
                 silence_ms: 60_000,
+                may_listen_on: true,
             }
         );
         put(&device, CONVERSATION_SILENCE_SECONDS, 10.into());
@@ -3151,6 +3158,64 @@ mod tests {
         summoner.lock().unwrap().on_stop_word(&kitchen());
         check.check("Hey Jeff what time is it", &[]).await;
         assert!(!summoner.lock().unwrap().checks_every_voice(&kitchen()));
+    }
+
+    /// Ana asks for a conversation on her own phone, and it listens on.
+    async fn ask_to_converse_on_anas_phone(
+        check: &SummonerCheck,
+        summoner: &Mutex<Summoner>,
+        side: &ConversationVoiceAssistant,
+    ) {
+        check
+            .check("Hey Jeff let us have a conversation", &[])
+            .await;
+        let start = side.answer("let us have a conversation".into()).await;
+        let start = start.unwrap();
+        let offer = start.tag_offer.unwrap();
+        assert!(offer.prompt_section().contains("[[converse]]"));
+        let _: Vec<String> = futures::StreamExt::collect(start.pieces).await;
+        side.state_sink.converse_heard.store(true, Ordering::SeqCst);
+        side.finish(completed()).await;
+        assert_eq!(state_of(summoner), SummoningState::FollowUp);
+    }
+
+    #[tokio::test]
+    async fn on_a_personal_device_a_conversation_can_be_asked_for_once_the_voice_is_recorded() {
+        let ana_id = PersonId("ana".into());
+        let (check, summoner, state_sink, _, _) =
+            voices_rig(Some(ana_id.clone()), vec![SpeakerMatch::Unrecognised]);
+        let (mut side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(3));
+        side.origin.actor.person = Some(ana_id);
+        // No voice recorded yet: it is not on offer.
+        check.check("Hey Jeff what time", &[]).await;
+        assert!(!summoner.lock().unwrap().may_listen_on(&kitchen()));
+        answer_ready(&summoner);
+        end_turn(&summoner, completed(), false);
+
+        ana_lives_here(&check, "admin");
+        ask_to_converse_on_anas_phone(&check, &summoner, &side).await;
+        // The settings do not say Continuous, and a visitor is a guest all the same.
+        ask(&check, &side, "read my last email").await;
+        assert_eq!(stored_speakers(&check), vec![Some("ana".to_string()), None]);
+    }
+
+    #[tokio::test]
+    async fn a_voice_that_is_removed_while_the_device_listens_on_opens_nothing_to_others() {
+        let ana_id = PersonId("ana".into());
+        let (check, summoner, state_sink, _, _) = voices_rig(Some(ana_id.clone()), vec![ana()]);
+        ana_lives_here(&check, "admin");
+        let (mut side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(2));
+        side.origin.actor.person = Some(ana_id);
+        ask_to_converse_on_anas_phone(&check, &summoner, &side).await;
+        check
+            .link()
+            .database
+            .with(|connection| connection.execute("DELETE FROM voiceprints", []))
+            .unwrap();
+        ask(&check, &side, "read my last email").await;
+        assert_eq!(stored_speakers(&check), vec![Some("ana".to_string()), None]);
+        // And it no longer listens on.
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
     }
 
     #[test]

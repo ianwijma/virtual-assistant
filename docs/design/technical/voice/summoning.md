@@ -183,17 +183,19 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 - **A person can ask for one conversation that listens on.** On "let's
   have a conversation" the assistant answers with the `[[converse]]` tag.
   That conversation then goes on as in "Continuous" until it closes,
-  whatever the household has set. This is offered on household devices
-  only.
+  whatever is set (decision 2251). On a personal phone or computer this
+  works once the owner has recorded their voice, also with "Continuous"
+  off. Every voice is matched then, as below.
 - **In "Continuous" every new voice is matched again.** It speaks with
   its own permissions, an unknown voice is a guest under the usual rules,
   and nothing of the person before is kept. A reported wrong match holds
   until the conversation closes.
 - **A question of the assistant in "Continuous" (`[[listen]]`)** depends
-  on who started the conversation (decision 2236). Reading: when the
-  person who is asked also started it, whoever answers has their
-  permissions, as elsewhere. When somebody else started it, the voice is
-  matched again. The same holds for talking over an answer.
+  on who started the conversation (decision 2236). When the person who is
+  asked also started it, whoever answers has their permissions, also a
+  visitor: a visitor's "yes" to "Shall I read your next email?" reads it.
+  When somebody else started it, the voice is matched again. The same
+  holds for talking over an answer.
 - **Three turns in a row from voices nobody recognises end a "Continuous"
   conversation** (decision 2237), so a television cannot keep it open. A
   recognised voice starts the count again. An answer to a question counts
@@ -307,15 +309,6 @@ How a held key is handled, as the bullet above says.
 
 ## Open questions
 
-- In "Continuous", who may answer a question of the assistant (decision
-  2236)?
-  Reading: when the person who is asked also started the conversation,
-  whoever answers has their permissions, also a visitor. When somebody
-  else started it, the voice is matched again. The same holds for talking
-  over an answer.
-- May a person also ask for a conversation that listens on
-  (`[[converse]]`) on a personal phone or computer?
-  Reading: no, not while its owner has not turned on "Continuous" there.
 - A reminder that an approval waits comes after 30 seconds of silence. A
   spoken conversation closes after the same 30 seconds, so there the
   reminder has no conversation left to come in, unless the household's
