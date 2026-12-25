@@ -34,6 +34,11 @@ use crate::runtime::FigureRuntime;
 
 /// A gesture that fires later than this after its moment is dropped, in seconds.
 const GESTURE_LATE_SECONDS: f64 = 0.5;
+/// The state of a sleeping figure.
+const ASLEEP_STATE: &str = "asleep";
+/// How long the fade to the asleep pose and the last swing of the springs take together, in
+/// seconds.
+const FALL_ASLEEP_SECONDS: f64 = 2.0;
 /// How many dropped tag names are remembered.
 const DROPPED_TAGS_KEPT: usize = 32;
 
@@ -69,6 +74,10 @@ pub struct FigureDriver {
     set_drivers: SetDrivers,
     gaze: Gaze,
     figure_state: String,
+    /// The figure state for the last voice state, shown unless the figure sleeps.
+    voice_figure_state: String,
+    /// The device asks the figure to sleep while nothing goes on.
+    asleep: bool,
     device_state: DeviceState,
     queue: Vec<QueuedTag>,
     /// The device cut its playback of this reply short: its tags are dropped.
@@ -151,6 +160,8 @@ impl FigureDriver {
         gaze.look_at_person(false);
         Ok(Self {
             figure_state: runtime.state().to_string(),
+            voice_figure_state: runtime.state().to_string(),
+            asleep: false,
             runtime,
             model,
             state_names,
@@ -203,22 +214,53 @@ impl FigureDriver {
                 DeviceState::Idle | DeviceState::Refusing | DeviceState::Ringing => "idle",
             }
         };
-        if self.state_names.iter().any(|name| name == wanted) {
+        if self.has_state(wanted) {
             wanted.to_string()
         } else {
             "idle".to_string()
         }
     }
 
+    fn has_state(&self, wanted: &str) -> bool {
+        self.state_names.iter().any(|name| name == wanted)
+    }
+
+    /// Shows the state the figure should be in now: asleep when the device asks for it and
+    /// nothing goes on, the voice's state otherwise. The figure changes only when that changes.
+    fn show_figure_state(&mut self) {
+        let wanted = if self.asleep
+            && self.device_state == DeviceState::Idle
+            && self.has_state(ASLEEP_STATE)
+        {
+            ASLEEP_STATE
+        } else {
+            &self.voice_figure_state
+        };
+        if wanted != self.figure_state && self.runtime.set_state(wanted).is_ok() {
+            self.figure_state = wanted.to_string();
+        }
+    }
+
+    /// Holds the asleep pose until it is called with `false`: the figure fades to it and back.
+    /// It wakes by itself while the device does something, such as ringing. A figure without
+    /// the asleep state keeps the pose it has.
+    pub fn set_asleep(&mut self, asleep: bool) {
+        self.asleep = asleep;
+        self.show_figure_state();
+    }
+
+    /// The figure sleeps and has come to rest in the pose, so a few frames a second are enough.
+    pub fn sleeps_soundly(&self) -> bool {
+        self.figure_state == ASLEEP_STATE && self.runtime.state_seconds() >= FALL_ASLEEP_SECONDS
+    }
+
     /// The server's new voice state. The figure changes state only when the mapped state changes.
     pub fn set_voice_state(&mut self, voice_state: &VoiceState) {
-        let figure_state = self.figure_state_for(voice_state);
-        if figure_state != self.figure_state && self.runtime.set_state(&figure_state).is_ok() {
-            self.figure_state = figure_state;
-        }
         let previous = self.device_state;
         let next = voice_state.state;
+        self.voice_figure_state = self.figure_state_for(voice_state);
         self.device_state = next;
+        self.show_figure_state();
         if previous == next {
             return;
         }
@@ -409,6 +451,12 @@ impl FigureDriver {
     /// The position, in seconds, the device reported as heard. Call it on each playback report.
     pub fn set_confirmed_heard_seconds(&mut self, seconds: f64) {
         self.confirmed_heard_seconds = Some(seconds);
+    }
+
+    /// The loudness (RMS) of the speech heard now, when the device plays it and the page has no
+    /// samples. The mouth follows it.
+    pub fn set_heard_loudness(&mut self, loudness: f64) {
+        self.runtime.set_heard_loudness(loudness);
     }
 
     /// Stops following speech.

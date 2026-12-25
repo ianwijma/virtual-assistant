@@ -30,8 +30,11 @@ declare module "#heem-figure-wasm" {
     hiddenParts(): string[];
     stateNames(): string[];
     setVoiceState(json: string): void;
+    setAsleep(asleep: boolean): void;
+    sleepsSoundly(): boolean;
     addTagEvent(json: string): void;
     setSpeech(samples: Float32Array, sampleRate: number): void;
+    setHeardLoudness(loudness: number): void;
     setTagSampleRate(sampleRate: number): void;
     setConfirmedHeardSeconds(seconds: number): void;
     setShownTextChars(shownChars: number): void;

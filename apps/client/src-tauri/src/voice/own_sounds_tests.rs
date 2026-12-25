@@ -125,7 +125,17 @@ async fn reply_with_tone(with_tone: bool) -> Outcome {
     let watched = reports.clone();
     let voice = voice
         .with_own_sounds(own.clone())
-        .with_heard_watcher(move |played| watched.lock().unwrap().push(played.clone()));
+        .with_heard_watcher(move |played, loudness| {
+            watched.lock().unwrap().push(played.clone());
+            // Every report but the stop comes with the loudness of the reply:
+            // here all of it is heard, so its last 20 ms, never the own sound.
+            assert_eq!(loudness.is_none(), played.playback_stopped);
+            if let Some(loudness) = loudness {
+                let last = loudness.from_sample + FRAME_SAMPLES as u64;
+                assert_eq!(last, played.samples_played);
+                assert_eq!(loudness.loudness, [0.055]);
+            }
+        });
     let task = tokio::spawn(voice.run(Arc::new(NoLink)));
     switch.set(true);
     let own_sounds = switch.own_sounds();

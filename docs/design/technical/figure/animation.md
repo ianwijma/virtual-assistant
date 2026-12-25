@@ -200,6 +200,14 @@ made by the framework from a few numbers, each frame.
   by `(loudness - 0.01) × 7`, kept between 0 and 1. Each frame it closes a
   share of the gap to that value, 18 × the frame time and at most the
   whole gap, so it opens and closes smoothly.
+- **Where the device plays the speech, it tells the page only how loud it
+  is,** never the sound. Just before each `voice.played`, every 100 ms,
+  the page gets `voice.speech_loudness`: the RMS of each 20 ms frame, from
+  the place that is heard to 400 ms further on. The mouth takes the frame
+  at the playback position. It closes in a pause, when playback stops, and
+  when the next report is late, so a lost connection never leaves it open.
+  It works the same for every voice, a cloud voice and a spoken
+  notification included, on the desktop and on Android.
 - **A state clip that does not loop holds its last frame** until the state
   changes, such as the axolotl's `listen` (`loops = false`).
 - **The 420 ms fade between two states runs along smoothstep:** it starts

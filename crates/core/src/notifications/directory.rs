@@ -20,6 +20,15 @@ pub trait Directory: SendOutsideWasm + SyncOutsideWasm {
     fn devices_of(&self, person: &PersonId) -> Vec<DeviceId>;
     /// Every person of the household.
     fn people(&self) -> Vec<PersonId>;
+    /// Whether the device was removed, or the person it belongs to. False when that is not
+    /// certain, as when the directory cannot be read.
+    fn device_is_removed(&self, _device: &DeviceId) -> bool {
+        false
+    }
+    /// Whether the person was removed for good. False when that is not certain.
+    fn person_is_removed(&self, _person: &PersonId) -> bool {
+        false
+    }
     /// Whether the person allowed this household device to show and say what their
     /// notifications hold. Without it the device only says who one is for.
     fn may_say_more(&self, _device: &DeviceId, _person: &PersonId) -> bool {
@@ -56,6 +65,8 @@ pub struct MemoryDirectory {
     devices: Vec<DeviceEntry>,
     /// The household devices that may say more, and for whom.
     say_more: Vec<(DeviceId, PersonId)>,
+    removed_devices: Vec<DeviceId>,
+    removed_people: Vec<PersonId>,
 }
 
 impl MemoryDirectory {
@@ -95,6 +106,18 @@ impl MemoryDirectory {
     /// The person allows this household device to say more.
     pub fn allow_more(mut self, device: DeviceId, person: PersonId) -> Self {
         self.say_more.push((device, person));
+        self
+    }
+
+    /// Add a device that was removed: no other question finds it.
+    pub fn add_removed_device(mut self, id: DeviceId) -> Self {
+        self.removed_devices.push(id);
+        self
+    }
+
+    /// Add a person who was removed: no other question finds them.
+    pub fn add_removed_person(mut self, id: PersonId) -> Self {
+        self.removed_people.push(id);
         self
     }
 
@@ -158,6 +181,14 @@ impl Directory for MemoryDirectory {
 
     fn people(&self) -> Vec<PersonId> {
         self.people.iter().map(|entry| entry.id.clone()).collect()
+    }
+
+    fn device_is_removed(&self, device: &DeviceId) -> bool {
+        self.removed_devices.contains(device)
+    }
+
+    fn person_is_removed(&self, person: &PersonId) -> bool {
+        self.removed_people.contains(person)
     }
 
     fn person_name(&self, person: &PersonId) -> Option<String> {
