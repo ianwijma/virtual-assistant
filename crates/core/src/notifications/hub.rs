@@ -799,6 +799,7 @@ impl NotificationHub {
                 device: from.clone(),
                 application: message.application,
                 source_key: message.source_key,
+                can_reply: message.can_reply,
             }),
             arrival_override: None,
             timer_ring: None,
@@ -2772,6 +2773,7 @@ mod tests {
             device: device("ian-desktop"),
             application: "chat".to_owned(),
             source_key: "k".to_owned(),
+            can_reply: false,
         });
         forwarded.timer_ring = Some(TimerRingRef {
             timer_id: heem_protocol::ids::TimerId("t1".to_owned()),
@@ -2868,6 +2870,7 @@ mod tests {
             device: device("ian-desktop"),
             application: "chat".to_owned(),
             source_key: "k".to_owned(),
+            can_reply: false,
         });
         let mut code = new_notification(ian(), "email");
         code.has_login_code = true;

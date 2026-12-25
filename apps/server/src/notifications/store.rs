@@ -592,6 +592,8 @@ fn forwarded_source_of(
                         device: DeviceId(row.get(0)?),
                         application: row.get(1)?,
                         source_key: row.get(2)?,
+                        // Not stored yet: its migration comes with the launcher's Reply (#524).
+                        can_reply: false,
                     },
                     row.get::<_, bool>(3)?,
                 ))
