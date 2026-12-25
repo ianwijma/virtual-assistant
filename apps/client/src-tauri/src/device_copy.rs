@@ -2661,7 +2661,7 @@ mod tests {
                 "device_copy.settings_save",
                 json!({ "changes": [{
                     "owner": { "type": "household" },
-                    "setting_key": "interface_language",
+                    "setting_key": "speech_language",
                     "value": "en",
                 }] }),
             )
@@ -2678,7 +2678,7 @@ mod tests {
             |s: &DeviceSettings| !s.settings.is_empty(),
         )
         .await;
-        assert_eq!(settings.settings[0].setting_key, "interface_language");
+        assert_eq!(settings.settings[0].setting_key, "speech_language");
         assert_eq!(settings.settings[0].value, json!("en"));
         assert_eq!(settings.settings[0].version, version);
 
@@ -2689,7 +2689,7 @@ mod tests {
                 "device_copy.settings_save",
                 json!({ "changes": [{
                     "owner": { "type": "household" },
-                    "setting_key": "interface_language",
+                    "setting_key": "speech_language",
                     "value": "nl",
                     "based_on_version": 0,
                 }] }),

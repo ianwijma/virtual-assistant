@@ -99,7 +99,7 @@ async fn a_device_waiting_for_approval_is_denied_the_rooms() {
     // With an accepted invite the rooms may be read before registering.
     let mut tablet = TestClient::connect(&server).await;
     tablet.hello(None).await;
-    tablet.send(&SignInInvite { code: invite.code }).await;
+    let _: SignInAccepted = tablet.ask(&SignInInvite { code: invite.code }).await;
     let _: RoomsListed = tablet.ask(&ListRooms {}).await;
 
     // Once registered, the device waits for approval and may not.

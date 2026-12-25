@@ -382,7 +382,13 @@ export type SetupHousehold = {
 /**
  * The name of the household.
  */
-household_name: string, };
+household_name: string, 
+/**
+ * The language of the welcome, a BCP 47 tag such as `en`. The server keeps
+ * it as the household's interface language, and keeps English in place of a
+ * language the interface does not have.
+ */
+interface_language: string, };
 
 export type SetupAiProvider = { 
 /**
