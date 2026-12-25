@@ -131,9 +131,10 @@ async function open(page: Page, destination: string) {
   await expect(page.locator("button[aria-current]")).toHaveCount(1);
 }
 
-async function filterByPerson(page: Page, name: string) {
+/** Nobody has a name set, so the choice shows their email. */
+async function filterByPerson(page: Page, email: string) {
   await page.getByRole("button", { name: "Person", exact: true }).click();
-  await page.getByRole("option", { name, exact: true }).click();
+  await page.getByRole("option", { name: email, exact: true }).click();
 }
 
 /** A local day as the date input writes it, "yyyy-mm-dd". */
@@ -202,7 +203,7 @@ test("the four logs show rows, a filter narrows them and a change is undone", as
     await expect(admin.getByText("e2e-kitchen").first()).toBeVisible();
     await expect(admin.getByText("e2e-hall").first()).toBeVisible();
     await shot(admin, "requests");
-    await filterByPerson(admin, "ada");
+    await filterByPerson(admin, ADMIN);
     await expect(admin.getByText("e2e-hall")).toBeHidden();
     await expect(admin.getByText("e2e-kitchen").first()).toBeVisible();
     await clearFilter(admin);
@@ -232,7 +233,7 @@ test("the four logs show rows, a filter narrows them and a change is undone", as
       admin.getByText("Nothing was said after the wake word."),
     ).toBeVisible();
     await shot(admin, "summoning");
-    await filterByPerson(admin, "ada");
+    await filterByPerson(admin, ADMIN);
     await expect(
       admin.getByText("Nothing was said after the wake word."),
     ).toBeHidden();
@@ -256,7 +257,7 @@ test("the four logs show rows, a filter narrows them and a change is undone", as
     const access = admin.getByText("ada read grace's things").first();
     await expect(access).toBeVisible();
     await shot(admin, "admin-access");
-    await filterByPerson(admin, "grace");
+    await filterByPerson(admin, MEMBER);
     await expect(access).toBeVisible();
     await clearFilter(admin);
 
@@ -264,7 +265,7 @@ test("the four logs show rows, a filter narrows them and a change is undone", as
     await open(admin, "Audit");
     await expect(admin.getByText(`${SETTING} of grace`).first()).toBeVisible();
     await shot(admin, "audit");
-    await filterByPerson(admin, "grace");
+    await filterByPerson(admin, MEMBER);
     await expect(admin.getByText(`${SETTING} of grace`).first()).toBeVisible();
     await clearFilter(admin);
     await admin.getByRole("button", { name: "Undo" }).click();
