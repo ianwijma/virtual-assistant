@@ -262,12 +262,12 @@ the owner.
 
 ### Summoning
 
-1. For the Summoning / Voice loop thread: build how a wake-word or typed
-   conversation goes on and ends (decisions 1498 to 1504). The code still
-   closes them after 30 seconds and still has the winding-down state, the
-   close-time setting and the two-minute memory. Button calls
-   (`call.start`) are built in package Call messages and stay open until
-   End. [summoning]
+1. A reminder that an approval waits comes after 30 seconds of silence
+   (`approval_reminder_on_silence`). A spoken conversation closes after
+   the same 30 seconds, so there the reminder has no conversation left to
+   come in, unless the household's silence is longer. Does it come
+   earlier in a spoken conversation, or is the notification enough?
+   [summoning] [approvals]
 
 ### Described screens
 

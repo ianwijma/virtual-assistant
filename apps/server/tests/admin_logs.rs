@@ -214,15 +214,15 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
     // The member writes a setting of their own, a change they could undo,
     // and still may not undo it through the logs.
     // Twice, so the second has an old value to go back to.
-    for seconds in [120, 240] {
+    for minute in [420, 480] {
         let written: SettingsWritten = member
             .ask(&WriteSettings {
                 owner: SettingOwner::Person {
                     person: member_id.clone(),
                 },
                 values: vec![SettingValue {
-                    setting_key: "conversation_memory_seconds".to_owned(),
-                    value: json!(seconds),
+                    setting_key: "morning_time".to_owned(),
+                    value: json!(minute),
                 }],
             })
             .await;
@@ -234,7 +234,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
                 person: Some(member_id.clone()),
                 ..LogFilter::default()
             },
-            setting_key: Some("conversation_memory_seconds".to_owned()),
+            setting_key: Some("morning_time".to_owned()),
             before: None,
         })
         .await;

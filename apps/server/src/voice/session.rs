@@ -204,7 +204,6 @@ impl DeviceSender {
         self.send_message(&VoiceState {
             state,
             muted: false,
-            winding_down: false,
             notification_arrived: false,
         });
     }

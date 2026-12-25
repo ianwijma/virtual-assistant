@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use heem_voice::stream::MAX_UTTERANCE;
+use heem_voice::stream::LONGEST_SPEECH;
 
 /// What the link does after an event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,8 +22,7 @@ pub(super) enum WaitAction {
 /// The wait of one lone wake word, or of one talk-over that nothing followed.
 ///
 /// The window is the assistant's listening time. A request begun within that time is heard
-/// to its end: the wait ends at the window or 30 seconds after the speech began, whichever
-/// is later.
+/// to its end: the wait ends at the window or after the longest speech, whichever is later.
 #[derive(Debug)]
 pub(super) struct LoneWakeWait {
     /// Counts the starts, so a timer knows whether it is still the one that waits.
@@ -45,7 +44,8 @@ impl LoneWakeWait {
             active: false,
             speech_since_ms: None,
             window_over: false,
-            longest_speech_ms: MAX_UTTERANCE.as_millis() as u64,
+            // The voice loop hands over longer speech, and needs a moment for its text.
+            longest_speech_ms: LONGEST_SPEECH.as_millis() as u64 + 15_000,
         }
     }
 
@@ -144,7 +144,7 @@ mod tests {
     use super::*;
 
     const WINDOW: u64 = 8_000;
-    const CAP: u64 = 30_000;
+    const CAP: u64 = 135_000;
 
     #[derive(Clone, Copy, Debug)]
     enum Event {

@@ -382,7 +382,6 @@ impl FakeServer {
             &VoiceState {
                 state,
                 muted: false,
-                winding_down: false,
                 notification_arrived: false,
             },
             None,
