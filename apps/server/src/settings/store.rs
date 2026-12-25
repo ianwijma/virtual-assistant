@@ -200,6 +200,21 @@ impl SqliteSettingStore {
                 })?;
                 SettingCells::QuietHours(schedule_from_rows(rows)?)
             }
+            SettingShape::DevicesThatSayMore => {
+                let SettingOwner::Person(person) = owner else {
+                    return Ok(None);
+                };
+                let devices = self.db.with(|connection| {
+                    connection
+                        .prepare(
+                            "SELECT device_id FROM person_devices_that_say_more \
+                             WHERE person_id = ?1 ORDER BY device_id",
+                        )?
+                        .query_map(params![person.0], |row| Ok(DeviceId(row.get(0)?)))?
+                        .collect::<Result<Vec<_>, _>>()
+                })?;
+                SettingCells::Devices(devices)
+            }
         };
         Ok(setting.value_from(&cells))
     }
@@ -321,6 +336,9 @@ impl SqliteSettingStore {
                     }
                 }
             }
+        }
+        if let SettingCells::Devices(allowed) = cells {
+            devices.extend(allowed.iter().map(|device| device.0.as_str()));
         }
         let mut galleries: Vec<&str> = Vec::new();
         if let SettingCells::Columns(columns) = cells {
@@ -546,6 +564,26 @@ impl SqliteSettingStore {
                     let transaction = connection.transaction()?;
                     transaction.execute(&delete, params![key])?;
                     insert_windows(&transaction, &insert, &key, schedule)?;
+                    transaction.commit()
+                })
+            }
+            (SettingShape::DevicesThatSayMore, SettingCells::Devices(devices)) => {
+                let SettingOwner::Person(person) = owner else {
+                    return Err(PortError::other("these devices are kept for a person"));
+                };
+                self.db.with(|connection| {
+                    let transaction = connection.transaction()?;
+                    transaction.execute(
+                        "DELETE FROM person_devices_that_say_more WHERE person_id = ?1",
+                        params![person.0],
+                    )?;
+                    for device in devices {
+                        transaction.execute(
+                            "INSERT INTO person_devices_that_say_more (person_id, device_id) \
+                             VALUES (?1, ?2)",
+                            params![person.0, device.0],
+                        )?;
+                    }
                     transaction.commit()
                 })
             }

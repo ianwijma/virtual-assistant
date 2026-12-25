@@ -71,7 +71,9 @@ pub enum Arrival {
     Silent,
     /// It appears and makes a sound.
     Sound,
-    /// It appears and is spoken aloud.
+    /// It appears without a sound, and the server speaks it over the voice path. The device
+    /// does nothing of its own to be heard. One that ends up not spoken comes again, as a
+    /// new delivery with a sound.
     Spoken,
 }
 

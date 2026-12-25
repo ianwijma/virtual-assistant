@@ -22,13 +22,14 @@ use heem_protocol::speaker::{SpeakerGuest, SpeakerRecognised};
 use heem_protocol::voice::{Closed, DeviceState, VoiceState};
 use heem_protocol::{Envelope, Message, MessageId};
 use heem_voice::stream::{
-    AnswerOutcome, AnswerStart, InterruptionSettings, SpeechGate, SummonCheck, SummonVerdict,
-    VoiceAssistant,
+    AnnouncementEnd, AnswerOutcome, AnswerStart, InterruptionSettings, SpeechGate, SummonCheck,
+    SummonVerdict, VoiceAssistant,
 };
 use heem_voice::wake::{WakeSensitivity, best_match};
 use rusqlite::OptionalExtension;
 
 use super::lone_wake::{self, LoneWakeWait, WaitAction};
+use super::spoken_notifications::Announcing;
 use crate::assistants::{Assistant, AssistantFigure, AssistantStore};
 use crate::connection::ConnectionId;
 use crate::conversation::{Conversations, GUESTS_REFUSED_SENTENCE, SpokenEnding, TurnOrigin};
@@ -36,6 +37,7 @@ use crate::db::Database;
 use crate::enrolment::speaker::{TurnSpeaker, TurnSpeakers, speaker_message};
 use crate::enrolment::{DatabaseVoiceStore, Enrolment, strictness_of};
 use crate::identity::Identity;
+use crate::notifications::SpokenNotice;
 use crate::settings::SqliteSettingStore;
 use crate::summoning::{GuestPolicy, Speaker, Summoner, SummoningState};
 use crate::tags::{TagLogContext, attach};
@@ -445,6 +447,33 @@ impl VoiceWiring {
         self.summoner.lock().unwrap().on_card_in_use(device);
     }
 
+    /// Whether a notification can be spoken on the device: the server has its engines, and
+    /// the device has a voice loop or one may be started for it.
+    pub fn can_announce(&self, device: &DeviceId, may_start: bool) -> bool {
+        let has_engines = self.slot.lock().unwrap().engines.is_some();
+        has_engines && (may_start || self.sessions.lock().unwrap().contains_key(device))
+    }
+
+    /// Whether the device is in no turn, call or open conversation.
+    pub fn is_free(&self, device: &DeviceId) -> bool {
+        is_free(&mut self.summoner.lock().unwrap(), device)
+    }
+
+    /// Hand the device's voice session a notification to say next. `false` when the
+    /// connection has no voice session: the notification is dropped, and so not spoken.
+    pub fn hand_announcement(
+        &self,
+        device: &DeviceId,
+        connection: ConnectionId,
+        notice: SpokenNotice,
+    ) -> bool {
+        let Some(link) = self.link_of(device, connection) else {
+            return false;
+        };
+        link.announcing.hand_over(notice);
+        true
+    }
+
     /// Where the device is now, for a turn that is stopped before it could say so.
     pub fn state_message(&self, device: &DeviceId) -> VoiceState {
         let summoner = self.summoner.lock().unwrap();
@@ -476,6 +505,15 @@ impl VoiceWiring {
     fn household_text(&self, setting_key: &str, fallback: &str) -> String {
         household_text(&self.settings, setting_key, fallback)
     }
+}
+
+/// Whether the device is in no turn, call or open conversation.
+fn is_free(summoner: &mut Summoner, device: &DeviceId) -> bool {
+    // A conversation that is due to close does not count as open.
+    summoner.tick();
+    summoner.state(device) == SummoningState::Idle
+        && !summoner.in_call(device)
+        && !summoner.conversation_open(device)
 }
 
 /// Guests are allowed for this owner (the household or a device), unless its setting says
@@ -807,9 +845,14 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         };
         // A refused voice never reaches the model: the fixed refusal is the answer, and
         // the answer side of the loop speaks it. No conversation turn is stored.
-        let (state, speaker) = {
+        let (state, speaker, notification_note) = {
             let summoner = self.summoner.lock().unwrap();
-            (summoner.state(device), summoner.speaker(device).cloned())
+            let serial = summoner.open_conversation_serial(device);
+            (
+                summoner.state(device),
+                summoner.speaker(device).cloned(),
+                self.link.announcing.prompt_note(serial),
+            )
         };
         if state == SummoningState::Refusing {
             self.state_sink.begin_refusal_answer();
@@ -846,7 +889,12 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         let turn = match self
             .conversations
             // The tag section comes from the answering assistant's tag offer (decision 1430).
-            .spoken(origin, assistant, request_text, offer.prompt_section())
+            .spoken(
+                origin,
+                assistant,
+                request_text,
+                offer.prompt_section() + &notification_note.unwrap_or_default(),
+            )
             .await
         {
             Ok(turn) => turn,
@@ -942,6 +990,70 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             ending.finish(outcome).await;
         }
     }
+
+    async fn start_announcement(&self) -> Option<AnswerStart> {
+        let announcing = &self.link.announcing;
+        let notice = announcing.take_ready()?;
+        // The assistant that sent it speaks, else the device's own.
+        let sender = notice
+            .sent_by_assistant
+            .as_ref()
+            .and_then(|sender| self.assistants.get(sender).ok().flatten());
+        let speaker = match sender {
+            Some(sender) => Some(sender),
+            None => self.assistants.get(&self.assistant).ok().flatten(),
+        };
+        let Some(speaker) = speaker else {
+            notice.end(AnnouncementEnd::NotSpoken);
+            return None;
+        };
+        let device = &self.origin.actor.device;
+        let on_device = self
+            .assistants
+            .assigned_to(device)
+            .is_ok_and(|assigned| assigned.iter().any(|one| one.assistant == speaker.id));
+        let voice = voice_for(&self.settings, &speaker);
+        let follow_up_assistant = if on_device {
+            speaker.id
+        } else {
+            self.assistant.clone()
+        };
+        let text = {
+            let mut summoner = self.summoner.lock().unwrap();
+            if self.link.is_closed() || !is_free(&mut summoner, device) {
+                drop(summoner);
+                notice.end(AnnouncementEnd::Busy);
+                return None;
+            }
+            announcing.begin(notice, follow_up_assistant)
+        };
+        Some(AnswerStart {
+            pieces: boxed(futures::stream::iter([text])),
+            voice,
+            tag_offer: None,
+            request_id: None,
+        })
+    }
+
+    async fn finish_announcement(&self, end: AnnouncementEnd) {
+        let said = self.link.announcing.end(end);
+        // A household device listens for a moment for a question about it.
+        if self.origin.actor.person.is_some() {
+            return;
+        }
+        let Some((said, assistant)) = said else {
+            return;
+        };
+        let device = &self.origin.actor.device;
+        let mut summoner = self.summoner.lock().unwrap();
+        if self.link.is_closed() || !is_free(&mut summoner, device) {
+            return;
+        }
+        summoner.on_notification_spoken(device, assistant);
+        if let Some(serial) = summoner.open_conversation_serial(device) {
+            self.link.announcing.note_said(serial, said);
+        }
+    }
 }
 
 /// Who speaks a request, as far as the device knows.
@@ -992,6 +1104,8 @@ pub struct SessionLink {
     /// reported wrong match withdraws it. Set under the summoner lock, where the report
     /// takes the person away.
     matched_answer: Mutex<Option<String>>,
+    /// The notification the session says.
+    announcing: Announcing,
 }
 
 impl SessionLink {
@@ -1018,6 +1132,7 @@ impl SessionLink {
             push_to_talk_assistant: Mutex::new(None),
             turns: OnceLock::new(),
             matched_answer: Mutex::new(None),
+            announcing: Announcing::default(),
         }
     }
 

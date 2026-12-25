@@ -6,6 +6,7 @@ mod lone_wake;
 pub(crate) mod notifications;
 mod routes;
 mod speech;
+mod spoken_notifications;
 mod state;
 mod voice;
 pub(crate) mod voice_session;
@@ -378,6 +379,8 @@ fn spawn_timer_ticks(state: AppState) -> JoinHandle<()> {
             }
             // A snooze returns at the time the person chose, within a second.
             state.notifications.return_due_snoozes();
+            // What waited for the end of a conversation is spoken now.
+            state.notifications.speak_waiting();
         }
     })
 }

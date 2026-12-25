@@ -286,42 +286,27 @@ fn admin_panel_builds_no_fake_in_production() {
     }
 }
 
-/// Stand-ins that are still shipped, each an open issue. The test prints this
-/// list every run and asserts each gap is still really there, so the entry
-/// goes stale loudly when the issue is fixed.
-const KNOWN_GAPS: &[(&str, &str)] = &[(
-    "#513",
-    "a spoken notification (decision 1519) is not spoken by the server: `Arrival::Spoken` is only set (notifications/service.rs:703, :755), nothing calls `on_notification_spoken`, and the phone only shows it",
-)];
-
-fn known_gap_is_still_open(issue: &str) -> bool {
-    match issue {
-        // The server only marks the arrival as spoken (notifications/service.rs);
-        // nothing outside the machine's own definition reports that a spoken
-        // notification was spoken, so no voice path ever speaks one.
-        "#513" => !shipped_files("apps/server/src", ".rs")
+/// "A notification that arrives spoken is shown on the phone and not spoken
+/// (decision 1519)": the server speaks it, and the summoner hears that it did.
+/// That it is heard on a device is tested in `voice_wired.rs`.
+fn a_spoken_notification_is_spoken_by_the_server() {
+    let server = shipped_files("apps/server/src", ".rs");
+    let calls = |what: &str, outside: &str| {
+        server
             .iter()
-            .any(|(name, text)| {
-                !name.ends_with("/summoning/machine.rs")
-                    && text.contains(".on_notification_spoken(")
-            }),
-        other => panic!("no check for the known gap {other}"),
-    }
-}
-
-fn known_gaps_are_listed_and_still_open() {
-    for (issue, what) in KNOWN_GAPS {
-        eprintln!("KNOWN GAP {issue}: {what}");
-        assert!(
-            known_gap_is_still_open(issue),
-            "known gap {issue} is fixed: remove it from KNOWN_GAPS and assert the row"
-        );
-    }
+            .any(|(name, text)| !name.ends_with(outside) && text.contains(what))
+    };
+    assert!(
+        calls(".set_speech_path(", "/notifications/speech.rs"),
+        "the server is not told how to speak a notification"
+    );
+    assert!(
+        calls(".on_notification_spoken(", "/summoning/machine.rs"),
+        "nothing says that a notification was spoken"
+    );
 }
 
 // Not asserted, on purpose:
-// - "A notification that arrives spoken is shown on the phone and not spoken
-//   (decision 1519)": a KNOWN_GAPS entry (#513), printed on every run.
 // - "No push-to-talk pressed / released voice message": belongs to milestone 3.
 
 #[test]
@@ -338,5 +323,5 @@ fn no_shipped_program_constructs_a_fake() {
     set_up_uses_mdns_and_the_servers_rooms();
     no_shipped_caller_passes_the_photo_stand_in();
     admin_panel_builds_no_fake_in_production();
-    known_gaps_are_listed_and_still_open();
+    a_spoken_notification_is_spoken_by_the_server();
 }

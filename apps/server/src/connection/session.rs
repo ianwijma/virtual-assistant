@@ -85,6 +85,7 @@ use crate::figures::assistants_and_figures_of_device;
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
+use crate::notifications::SpokenNotice;
 use crate::pairing::codes::{EMAILED, VALID_MS};
 use crate::pairing::{LiveConnection, WaitingRequest};
 use crate::settings::SettingWrite;
@@ -463,6 +464,23 @@ impl Session {
                 .start_session(self.connection, origin, assistant, sink);
     }
 
+    /// Speak a notification over the voice loop, which is started for it when none runs.
+    fn speak_notification(&mut self, notice: SpokenNotice) {
+        self.close_stale_voice_session();
+        if self.voice_session.is_none() {
+            self.start_voice_session(None);
+        }
+        // Without a voice loop the notice is dropped, which says it was not spoken.
+        if let (Some(principal), Some(voice_session)) = (&self.principal, &self.voice_session)
+            && self
+                .state
+                .voice
+                .hand_announcement(&principal.device, self.connection, notice)
+        {
+            voice_session.announce();
+        }
+    }
+
     /// The envelopes to send now, in order.
     pub fn take_outgoing(&mut self) -> Vec<Envelope> {
         std::mem::take(&mut self.outgoing)
@@ -615,6 +633,10 @@ impl Session {
             }
             // Written to the socket by the connection task, not here.
             Command::VoiceBinary(_) => Ok(()),
+            Command::SpeakNotification(notice) => {
+                self.speak_notification(notice);
+                Ok(())
+            }
             Command::Wake => self.send_new_events().await,
             Command::Close => {
                 self.closing = true;

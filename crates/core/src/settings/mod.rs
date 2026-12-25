@@ -26,6 +26,10 @@ pub const ACCENT: &str = "accent";
 /// The main action of a notification: a device's value wins over the person's.
 pub const NOTIFICATION_MAIN_ACTION: &str = "notification_main_action";
 
+/// The household devices a person allows to show and say what their notifications hold.
+/// Only the person themselves may change it.
+pub const HOUSEHOLD_DEVICES_THAT_SAY_MORE: &str = "household_devices_that_say_more";
+
 /// How long a conversation is remembered, in whole seconds. The person's value wins over the
 /// household's. A device has no value for it.
 pub const CONVERSATION_MEMORY_SECONDS: &str = "conversation_memory_seconds";
