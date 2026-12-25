@@ -118,7 +118,14 @@ const steps: Record<string, Step> = {
     await page.getByLabel("Name").fill(HOUSEHOLD_NAME);
     await next();
     await page.getByRole("radio", { name: "Ollama" }).click();
-    await page.getByLabel("Model").fill("stub");
+    await page.getByRole("button", { name: "Model", exact: true }).click();
+    const models = page.getByRole("dialog", { name: "Choose a model" });
+    await models.getByRole("button", { name: /Ollama/ }).click();
+    await models.getByRole("button", { name: /^Use a model by name/ }).click();
+    await models
+      .getByRole("textbox", { name: "Use a model by name" })
+      .fill("stub");
+    await models.getByRole("button", { name: "Use", exact: true }).click();
     await shot("panel-2-ai-provider");
     await next();
     await page.getByRole("heading", { name: "Speech" }).waitFor();

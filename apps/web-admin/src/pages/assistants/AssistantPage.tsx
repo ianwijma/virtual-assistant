@@ -52,6 +52,7 @@ import {
   withoutWakePhrase,
   withWakePhrase,
 } from "./assistantDraft";
+import { figureOptions } from "./figures";
 
 export type AssistantPageProps = {
   assistantsApi: AssistantsApi;
@@ -371,6 +372,15 @@ function AssistantForm(props: {
                 value={draft.assistantName}
                 changed={draft.assistantName !== saved.assistantName}
                 onValueChange={(assistantName) => change({ assistantName })}
+              />
+            </SettingsLine>
+            <SettingsLine>
+              <Select
+                label="Figure"
+                options={figureOptions(draft.figure)}
+                value={draft.figure}
+                changed={draft.figure !== saved.figure}
+                onValueChange={(figure) => change({ figure })}
               />
             </SettingsLine>
             <SettingsLine>

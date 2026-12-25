@@ -178,7 +178,7 @@ pub fn people_handed_to(
 ///
 /// A personal approval or question never goes to a device of another person.
 /// When the rules leave none of its owner's own devices, it goes to the
-/// owner's phone, as the fallback.
+/// owner's phone, as the fallback, and with `also_to_desktops` to their desktops.
 pub fn route(
     notification: &Notification,
     rules: &[RoutingRule],
@@ -201,8 +201,8 @@ pub fn route(
     let reaches_owner = routes
         .iter()
         .any(|(device, _)| directory.person_of_device(device).as_ref() == Some(owner));
-    if !reaches_owner && let Some(phone) = directory.phone_of(owner) {
-        add(&mut routes, &phone, Arrival::Sound);
+    if !reaches_owner {
+        add_own_devices(&mut routes, owner, directory, also_to_desktops);
     }
     routes
 }
