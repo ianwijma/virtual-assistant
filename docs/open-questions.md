@@ -266,24 +266,32 @@ the owner.
     on the Feedback page.
     (from decision 2219) [vault](design/technical/server/vault.md)
 
+### Lists
+
+25. An item the assistant removed is put back. Who shows as the one who
+    added it? Today it is the person who asked to put it back.
+    Suggested answer: the person who added it first, with the time of
+    then, as if it had never been removed.
+    (from the review of #822) [lists]
+
 ### Cards on the desktop
 
-25. Where do the cards show on GNOME with Wayland? That desktop lets no
+26. Where do the cards show on GNOME with Wayland? That desktop lets no
     app place a window, and gives a new window the keyboard focus.
     Reading: in the main window, as before, so not while it is closed. A
     ringing timer is a system notification then. Cards at the top right
     wait for the step that places windows through our GNOME extension.
     (from issue #620) [desktop]
-26. Do cards show their text while the screen is shared, such as in a
+27. Do cards show their text while the screen is shared, such as in a
     video call? No desktop tells an app simply that its screen is shared.
     Suggested answer: yes, for the first release. Later a switch "Hide
     the text of cards" that a person turns on before sharing.
     (from the review of #819) [desktop]
-27. What happens to a timer that still rings when the app starts again?
+28. What happens to a timer that still rings when the app starts again?
     Reading: its card shows again, so that it can be stopped, but the
     alarm sound does not start again.
     (from issue #473) [desktop]
-28. How does the opened list of cards close, when a click outside it
+29. How does the opened list of cards close, when a click outside it
     never reaches the app?
     Reading: with "Show less", or by itself 8 seconds after the pointer
     left the cards. The window never has the keyboard, so Esc does not
