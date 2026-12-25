@@ -372,4 +372,8 @@ reconnect, and the server does not ring it again. See
 
 ## Open questions
 
-None at the moment.
+- A household tablet has "Light and dark" set to Dark and "Night screen"
+  set to Figure asleep. Does the figure sleep all day, also at noon?
+  Suggested answer: no. The screen stays dark, and the figure sleeps only
+  when it is night: by the light in the room, or by the night hours
+  without a light sensor.

@@ -73,6 +73,11 @@ pub struct PlaybackMachine {
     /// Samples handed to the speaker since it was last stopped.
     received: u64,
     ticks_since_report: u32,
+    /// Speech came after silence, and nothing of it is reported yet. The first
+    /// report does not wait: the figure's mouth starts with it.
+    sound_starts: bool,
+    /// The speaker's position in the last report.
+    reported: u64,
 }
 
 impl PlaybackMachine {
@@ -82,6 +87,8 @@ impl PlaybackMachine {
             carried: 0,
             received: 0,
             ticks_since_report: 0,
+            sound_starts: false,
+            reported: 0,
         }
     }
 
@@ -95,6 +102,9 @@ impl PlaybackMachine {
     pub fn on_audio(&mut self, samples: usize) -> Vec<Command> {
         if self.phase == Phase::Idle {
             self.carried = 0;
+        }
+        if self.phase != Phase::Playing {
+            self.sound_starts = true;
         }
         self.received += samples as u64;
         self.phase = Phase::Playing;
@@ -139,6 +149,7 @@ impl PlaybackMachine {
         let total = self.carried + final_heard;
         self.received = 0;
         self.ticks_since_report = 0;
+        self.reported = 0;
         if held {
             let frame = FRAME_SAMPLES as u64;
             self.carried = total / frame * frame;
@@ -161,14 +172,20 @@ impl PlaybackMachine {
             // speaker is not stopped: this is progress, not a stop.
             self.phase = Phase::Drained;
             self.ticks_since_report = 0;
+            self.reported = heard;
             return vec![Command::Report {
                 samples_played: self.carried + heard,
                 must_keep: true,
             }];
         }
         self.ticks_since_report += 1;
-        if self.ticks_since_report >= TICKS_PER_REPORT {
+        let first_heard = self.sound_starts && heard > self.reported;
+        if first_heard || self.ticks_since_report >= TICKS_PER_REPORT {
+            if first_heard {
+                self.sound_starts = false;
+            }
             self.ticks_since_report = 0;
+            self.reported = heard;
             return vec![Command::Report {
                 samples_played: self.carried + heard,
                 must_keep: false,
@@ -184,6 +201,7 @@ impl PlaybackMachine {
         self.carried = 0;
         self.received = 0;
         self.ticks_since_report = 0;
+        self.reported = 0;
         vec![Command::StopSpeaker]
     }
 }
@@ -248,15 +266,25 @@ mod tests {
         for tick in 1..=10u64 {
             reports.extend(machine.on_tick(tick * FRAME as u64 / 2));
         }
+        // At once when the sound is first heard, then every five ticks.
+        let progress = |samples_played| Command::Report {
+            samples_played,
+            must_keep: false,
+        };
         assert_eq!(
-            reports[0],
-            Command::Report {
-                samples_played: 5 * FRAME as u64 / 2,
-                must_keep: false
-            }
+            reports,
+            [progress(FRAME as u64 / 2), progress(6 * FRAME as u64 / 2)]
         );
         let end = 10 * FRAME as u64;
         assert_eq!(machine.on_tick(end), drain(end));
         assert!(machine.on_tick(end).is_empty());
+
+        // After a gap too, once the new sound is heard and not before.
+        for _ in 0..10 {
+            machine.on_audio(FRAME);
+        }
+        assert!(machine.on_tick(end).is_empty());
+        assert_eq!(machine.on_tick(end + 100), [progress(end + 100)]);
+        assert!(machine.on_tick(end + 200).is_empty());
     }
 }

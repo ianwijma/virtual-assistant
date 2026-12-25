@@ -277,6 +277,16 @@ the owner.
     Suggested answer: yes, for the first release. Later a switch "Hide
     the text of cards" that a person turns on before sharing.
     (from the review of #819) [desktop]
+
+### The figure on the idle screen
+
+27. A household tablet has "Light and dark" set to Dark and "Night screen"
+    set to Figure asleep. Does the figure sleep all day, also at noon?
+    Suggested answer: no. The screen stays dark, and the figure sleeps only
+    when it is night: by the light in the room, or by the night hours
+    without a light sensor. A person chose a dark screen, not a sleeping
+    assistant.
+    (from the review of #826) [household tablet]
 27. What happens to a timer that still rings when the app starts again?
     Reading: its card shows again, so that it can be stopped, but the
     alarm sound does not start again.

@@ -23,8 +23,11 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 const FOV = 28;
 /** Springs are stepped at a fixed rate, whatever the frame rate. */
 const SPRING_STEP_SECONDS = 1 / 60;
-/** Longest frame time that is simulated; a longer pause is cut short. */
-const MAX_FRAME_SECONDS = 0.1;
+/**
+ * Longest frame time that is simulated; a longer pause is cut short. A sleeping
+ * figure has a frame every 0.2 s, and its springs keep up with it.
+ */
+const MAX_FRAME_SECONDS = 0.3;
 
 export interface FigureViewOptions {
   dark?: boolean;
