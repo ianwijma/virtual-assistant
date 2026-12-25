@@ -266,6 +266,19 @@ fn insert_notification(
                 n.waiting_for_source,
             ],
         )?;
+        if origin.can_reply {
+            transaction.execute(
+                "INSERT INTO notification_reply_marks (notification_id) VALUES (?1)",
+                [&n.notification_id.0],
+            )?;
+        }
+        if let Some(reply) = &origin.undelivered_reply {
+            transaction.execute(
+                "INSERT INTO notification_undelivered_replies (notification_id, reply_text) \
+                 VALUES (?1, ?2)",
+                params![n.notification_id.0, reply],
+            )?;
+        }
     }
     for person in &n.seen_by {
         transaction.execute(
@@ -583,7 +596,10 @@ fn forwarded_source_of(
 ) -> rusqlite::Result<(Option<ForwardOrigin>, bool)> {
     let found = connection
         .query_row(
-            "SELECT origin_device_id, origin_application, origin_source_key, waiting_for_source \
+            "SELECT origin_device_id, origin_application, origin_source_key, waiting_for_source, \
+             EXISTS (SELECT 1 FROM notification_reply_marks WHERE notification_id = ?1), \
+             (SELECT reply_text FROM notification_undelivered_replies \
+              WHERE notification_id = ?1) \
              FROM notification_forwarded_sources WHERE notification_id = ?1",
             [id],
             |row| {
@@ -592,8 +608,8 @@ fn forwarded_source_of(
                         device: DeviceId(row.get(0)?),
                         application: row.get(1)?,
                         source_key: row.get(2)?,
-                        // Not stored yet: its migration comes with the launcher's Reply (#524).
-                        can_reply: false,
+                        can_reply: row.get(4)?,
+                        undelivered_reply: row.get(5)?,
                     },
                     row.get::<_, bool>(3)?,
                 ))
