@@ -93,9 +93,7 @@ Status: agreed.
 - **The page of a household tablet also holds** in Display a "Night
   screen" choice (Clock / Figure asleep) and, when "Light and dark" is "By
   time", two time fields "Dark from" and "Light from" (with no hours
-  stored, the page starts with dark from 21:00 and light from 07:00); in "Cards and
-  figure" a row "Conversation closes after" in seconds (30 by default,
-  following the household); a "Kiosk mode" switch, which when switched
+  stored, the page starts with dark from 21:00 and light from 07:00); a "Kiosk mode" switch, which when switched
   off makes the tablet leave kiosk mode (work for the admin area); and "Pinned areas" as drawn in the agreed
   mockup ([admin.html](mockups/admin.html), Kitchen tablet). The wallpaper
   gallery is set by the wallpapers package.
@@ -318,10 +316,12 @@ Status: agreed.
   set-up pane and the accent picker** are in
   [components](components.md#the-composed-components).
 
-- **The fields for the conversation settings** (how a wake-word or typed
-  conversation goes on, and the long silence that ends it, per household
-  with an override per device) are not placed yet, except the long
-  silence of a device, which is set on the device's page.
+- **The Conversations page holds the household's two conversation
+  settings** (decision 2222): "After an answer" (The assistant decides /
+  Continuous) and "Closes after a silence of" in seconds. It is a
+  side-bar destination of its own. The page of every device, also a
+  personal one, has the same two fields in a group "Spoken
+  conversations", following the household.
 
 ## Open questions
 

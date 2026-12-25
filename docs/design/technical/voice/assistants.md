@@ -71,7 +71,8 @@ device. A household can have several, each a distinct character.
 - **There is no two-minute memory after a close.** It was made for a
   conversation that closes after a fixed time of silence, and is removed
   (see [summoning](summoning.md#how-a-conversation-closes)). The assistant remembers a
-  conversation while it is open.
+  conversation while it is open. A typed conversation is open until two
+  minutes after its last message (decision 2220).
 - **That memory is kept in memory, forgotten on restart.** After a
   restart of the server the next request starts fresh. The conversation's
   entries are stored anyway.
@@ -176,14 +177,13 @@ conversation with a start and an end, which the server tracks.
   person ends it,** with End or `call.end`. For the whole call the
   assistant listens without a wake word, for every request. The
   conversation setting below does not apply to it.
-- **A conversation started by the wake word, or typed,** goes on as the
-  household setting says (with an override per device): in "Continuous"
-  it stays open until a long silence or a spoken end, and anyone may
-  speak without the wake word; in "The assistant decides", the default,
-  it ends after each answer unless the reply carries `[[listen]]`. It
-  also ends with End where the device has one. The long silence is a
-  setting per household with an override per device. See
-  [summoning](summoning.md#how-a-conversation-closes).
+- **A conversation started by the wake word** stays open until a long
+  silence, a spoken end, or End where the device has one. How it goes on
+  after an answer is a household setting, with an override per device: in
+  "Continuous" anyone may speak without the wake word; in "The assistant
+  decides", the default, the wake word is needed again unless the reply
+  carries `[[listen]]`. The long silence is a setting of the same kind.
+  See [summoning](summoning.md#how-a-conversation-closes).
 - **The device sends three messages for a call:** `call.start`, which
   names the assistant, `call.mute`, with `muted` true or false, and
   `call.end`. The server answers with `voice.state`, `voice.text` and
@@ -218,8 +218,8 @@ is used.
 |---|---|
 | How long a device listens after a "keep listening" tag | 8 seconds |
 | How long a device listens for the request after a lone wake word | 8 seconds |
-| How a wake-word or typed conversation goes on | "The assistant decides". Set per household, with an override per device; the other value is "Continuous". See [summoning](summoning.md#how-a-conversation-closes) |
-| The long silence that ends a wake-word or typed conversation | 30 seconds by default. Set per household, with an override per device. Key `conversation_silence_seconds`, and a device's value is set on the device's page in the admin panel. See [summoning](summoning.md#how-a-conversation-closes) |
+| How a conversation started by the wake word goes on | "The assistant decides". Set per household, with an override per device; the other value is "Continuous". Key `conversation_mode`. See [summoning](summoning.md#how-a-conversation-closes) |
+| The long silence that ends a conversation started by the wake word | 30 seconds by default. Set per household, with an override per device. Key `conversation_silence_seconds`, and a device's value is set on the device's page in the admin panel. See [summoning](summoning.md#how-a-conversation-closes) |
 | The silence that suggests the person has finished, so an answer can be prepared early | 250 ms |
 | The silence that ends the person's turn | 600 ms |
 | How strict voice recognition is | Strict: when in doubt, the voice is unrecognised |

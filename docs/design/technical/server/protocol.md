@@ -172,7 +172,9 @@ with four fields:
   comes back the same way, so that every device shows it.
 - `voice.state` carries the state of the device with the flags muted,
   and a notification arrived.
-- `voice.closed` says the conversation has closed.
+- `voice.closed` says the conversation has closed. It is sent however the
+  conversation closes: by a long silence, by a goodbye, two minutes after
+  the last message of a typed one, or with End.
 - **A call has three messages from the device:** `call.start`, which names
   the assistant, `call.mute`, with `muted` true or false, and `call.end`.
   The server answers with `voice.state`, `voice.text` and `voice.closed`.

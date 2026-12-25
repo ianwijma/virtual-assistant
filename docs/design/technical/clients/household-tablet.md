@@ -219,15 +219,12 @@ Mute, Chat, End and the field to type. See
 [the clients](README.md).
 
 - **The conversation closes** when the person ends it with End, by a
-  spoken end, or, for a wake-word or typed conversation, by a long
-  silence or after an answer with no `[[listen]]` in "the assistant
-  decides" mode. The idle screen then returns. The server sends
-  `voice.closed` whenever a conversation closes, also by silence, and the
-  tablet goes back to the idle screen on it. Until the server does so
-  (work for the summoning area), the tablet goes back to the idle screen
-  35 seconds after the voice goes idle (the household's 30-second close
-  plus a margin), and that wait is removed then. A call started with a
-  button closes only with End. See
+  spoken end, or by a long silence. Every answer stays on the screen
+  until then, with its cards, in both modes (decision 2221). The server
+  sends `voice.closed` whenever a conversation closes, and the tablet
+  goes back to the idle screen on it; the tablet keeps no time of its
+  own. A typed conversation closes two minutes after its last message. A
+  call started with a button closes only with End. See
   [summoning](../voice/summoning.md#how-a-conversation-closes).
 - **No countdown is shown,** and the character does not wind down.
 - **The column is empty until something is said,** with one quiet line.

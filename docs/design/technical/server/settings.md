@@ -136,7 +136,8 @@ stored, at which scope and what it starts as.
 | Sync copies from a password manager | Device, on a desktop | Off | A copy a password manager marks stays on the device unless this is on. See [clipboard](clipboard.md) |
 | How long a card that was asked for stays large | Household, device | 10 seconds | |
 | Whether the idle figure changes by itself | Household, device | Off | When on, it changes every 10 to 15 minutes |
-| The long silence that ends a wake-word or typed conversation | Household, device | 30 seconds | One setting for the whole household, and each device can differ from it. A call started with a button has none. Key `conversation_silence_seconds`; a device's value is set on the device's page in the admin panel. See [summoning](../voice/summoning.md#how-a-conversation-closes) |
+| How a conversation started by the wake word goes on after an answer | Household, device | The assistant decides | The other choice is Continuous. Each device can differ from the household. A call started with a button, and a typed conversation, have none. Key `conversation_mode`. See [summoning](../voice/summoning.md#how-a-conversation-closes) |
+| The long silence that ends a conversation started by the wake word | Household, device | 30 seconds | One setting for the whole household, and each device can differ from it: 5 seconds to an hour. A call started with a button, and a typed conversation, have none. Key `conversation_silence_seconds`; a device's value is set on the device's page in the admin panel. See [summoning](../voice/summoning.md#how-a-conversation-closes) |
 | Archive old conversations | Household | Off | Only an admin can switch it on, and it holds for the whole household. A conversation not touched for a month, or for a time that can be set, is archived first and deleted later. See [assistants](../voice/assistants.md) |
 | A reminder that an approval is waiting, at the end of an answer | Person | On | Key `approval_reminder_after_answers`, true or false. Starts from the end of every third answer; the number is settled while building. See [approvals](approvals.md) |
 | A reminder that an approval is waiting, after silence | Person | On | Key `approval_reminder_on_silence`, true or false. Starts from 30 seconds of silence; the number is settled while building. See [approvals](approvals.md) |
@@ -260,7 +261,8 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | Sync copies from a password manager (off when not set) | device | `sync_password_manager_copies` | switch |
 | How long a card that was asked for stays large | household, device | `card_large_seconds` | `INTEGER` |
 | Whether the idle figure changes by itself | household, device | `idle_figure_changes` | switch |
-| The long silence that ends a wake-word or typed conversation | household, device | `conversation_silence_seconds` | `INTEGER` |
+| How a conversation started by the wake word goes on after an answer | household, device | `conversation_mode` | `TEXT`: `assistant_decides`, `continuous` |
+| The long silence that ends a conversation started by the wake word | household, device | `conversation_silence_seconds` | `INTEGER` 5 to 3600 |
 | Archive old conversations | household | `archive_old_conversations`; `archive_after_days`, `delete_archived_after_days` | switch; `INTEGER` each |
 | A reminder that an approval is waiting, at the end of every third answer | person | `approval_reminder_after_answers` | switch, on by default |
 | A reminder that an approval is waiting, after silence | person | `approval_reminder_on_silence` | switch, on by default |

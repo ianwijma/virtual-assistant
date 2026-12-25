@@ -122,9 +122,10 @@ Status: draft.
   settled section.
 - **A conversation counts as stopped two minutes after its last
   entry.** The two minutes are fixed, not a setting, and no longer tied
-  to how long the assistant remembers a conversation. From then on the
-  next request starts a new conversation. This is the moment its
-  unanswered approvals run out and the reminders stop.
+  to how long the assistant remembers a conversation. This is the moment
+  its unanswered approvals run out, also when the conversation was closed
+  before. A closed conversation gets no reminder: its approvals wait in
+  Notifications.
 - **A tool that needs an approval is not run until the approval is
   given.** The assistant asks first. The answer can come at once or
   later, and when it comes the assistant runs the tool.
