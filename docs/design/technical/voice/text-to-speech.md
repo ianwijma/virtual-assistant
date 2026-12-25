@@ -232,4 +232,8 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-None at the moment.
+- What is said aloud when a cloud voice fails in the middle of an answer?
+- Where does an admin give the key of a cloud voice company, such as
+  ElevenLabs or Cartesia?
+- How does the panel say that the assistant's words are sent to the
+  company of a cloud voice?
