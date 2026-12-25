@@ -277,12 +277,19 @@ enter_text() { # x, y, text
 app_pid() { adb shell pidof app.heem.client | tr -d '\r'; }
 no_screens() { ! adb shell dumpsys activity activities | grep -q 'ActivityRecord.*app.heem.client/.MainActivity'; }
 close_screens() { # the person swipes the app away in the recent apps
-  adb shell input keyevent KEYCODE_APP_SWITCH
-  sleep 3
-  adb shell input swipe 540 1200 540 100 150
-  sleep 3
-  adb shell input keyevent KEYCODE_HOME
-  wait_for 20 "the screens to be gone" no_screens
+  local _
+  # A swipe is sometimes lost on a busy host: swipe again.
+  for _ in 1 2 3 4; do
+    adb shell input keyevent KEYCODE_HOME
+    sleep 2
+    adb shell input keyevent KEYCODE_APP_SWITCH
+    sleep 4
+    adb shell input swipe 540 1200 540 100 150
+    sleep 3
+    adb shell input keyevent KEYCODE_HOME
+    wait_for 8 "the screens to be gone" no_screens && return 0
+  done
+  return 1
 }
 nothing_runs() {
   [ -z "$(app_pid)" ] && ! adb shell dumpsys activity services app.heem.client | grep -q 'ServiceRecord.*VoiceService'
