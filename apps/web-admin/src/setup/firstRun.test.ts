@@ -52,6 +52,24 @@ test("continue on the speech step sends setup.speech in the chosen language", as
   bridge.close();
 });
 
+test("the household step sends the language of the welcome", async () => {
+  const sent: unknown[] = [];
+  const bridge = {
+    request: async (...message: unknown[]) => {
+      sent.push(message);
+      return { type: "setup.saved", body: {} };
+    },
+  } as unknown as Parameters<typeof saveHousehold>[0];
+
+  await saveHousehold(bridge, "Lovelace", "en");
+  expect(sent).toEqual([
+    [
+      "setup.household",
+      { household_name: "Lovelace", interface_language: "en" },
+    ],
+  ]);
+});
+
 test("the first run goes from the welcome to the people page", async () => {
   const bridge = createBridge(createFakeServerTransport());
   const assistants = createFakeAssistantInterface();
@@ -70,7 +88,7 @@ test("the first run goes from the welcome to the people page", async () => {
     confirmCode(bridge, "ada@example.org", "000000"),
   ).rejects.toThrow("wrong");
   await confirmCode(bridge, "ada@example.org", "123456");
-  await saveHousehold(bridge, "Lovelace");
+  await saveHousehold(bridge, "Lovelace", "en");
   expect(assistants.made()).toEqual([]);
   // The assistant is made when the AI provider is saved, before the speech step.
   const household = await saveAiProvider(assistants, {

@@ -120,7 +120,11 @@ if (process.env.PROOF_ADMIN_FILE) {
     }),
   );
 }
-await ask("setup.household", { household_name: "Proof" }, "setup.saved");
+await ask(
+  "setup.household",
+  { household_name: "Proof", interface_language: "en" },
+  "setup.saved",
+);
 await ask(
   "setup.ai_provider",
   {
