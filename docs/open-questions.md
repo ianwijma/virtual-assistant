@@ -267,6 +267,16 @@ the owner.
     (from decision 1135 and issue #130)
     [reply tags](design/technical/voice/reply-tags.md)
 
+### Feedback token
+
+25. Does the vault page still show the admins' GitHub tokens, now that
+    another admin may not remove one? The owner (26 December 2026):
+    "Allow replacing it."
+    Reading: the page lists them, and any admin may replace one, also
+    another admin's. Nobody removes one there: each admin removes their own
+    on the Feedback page.
+    (from decision 2219) [vault](design/technical/server/vault.md)
+
 ## 1. Now
 
 ## 2. Next

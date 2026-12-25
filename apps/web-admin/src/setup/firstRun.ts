@@ -321,6 +321,7 @@ const PROVIDER_REFUSED_LINES: Record<string, string> = {
   admin_not_signed_in: "Confirm your email first.",
   api_key_missing: "Enter the API key.",
   vault_failed: "The server could not save the key. Try again.",
+  assistant_name_not_valid: "Give the assistant a name you can say.",
 };
 
 /**

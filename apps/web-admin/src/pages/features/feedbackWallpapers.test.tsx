@@ -13,9 +13,22 @@ function render(view: React.ReactNode) {
 }
 
 describe("FeedbackView", () => {
-  it("shows the first report as the issue, with Send to GitHub off", async () => {
+  it("shows the first report as the issue, with Send off for unsaved changes", async () => {
     const feedback = await createFakeFeaturesInterface().loadFeedback();
-    const html = render(<FeedbackView draft={feedback} onChange={noChange} />);
+    const html = render(
+      <FeedbackView
+        draft={feedback}
+        onChange={noChange}
+        sending={{
+          canSend: true,
+          tokenKnown: true,
+          unsaved: true,
+          onSend: noChange,
+          onAddToken: noChange,
+          onMarkReported: noChange,
+        }}
+      />,
+    );
     expect(html).toContain("The kitchen tablet does not wake when I speak");
     expect(html).toContain("wake word score 0.31");
     expect(html).toMatch(/<button[^>]*disabled[^>]*>[^<]*Send to GitHub/);

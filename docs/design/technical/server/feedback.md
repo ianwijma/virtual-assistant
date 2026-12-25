@@ -49,7 +49,38 @@ release.
   admin without a token can read reports but cannot send them on. No app
   carries a GitHub credential.
 - Duplicate reports are not detected. They are sorted out on GitHub.
-- **The admin panel explains how** to make a GitHub account and a token.
+- **The Feedback page has one line for the admin's own token,** at the
+  top: whether there is one, whether it works and the GitHub account it
+  belongs to. Its button opens a sheet with the steps and the field
+  (decision 2216).
+- **The admin panel explains how** to make a GitHub account and a token,
+  in that sheet. It first points the owner of the repository to a token
+  for only that repository. Anyone else needs a classic token with the
+  one right `public_repo`, as GitHub's newer tokens cannot create an issue
+  in a public repository of someone else. The sheet says that this right
+  can also change the code in all their public repositories.
+- **A token is checked before it is stored.** The server asks GitHub
+  whose it is and what it may do. A token GitHub does not take, or one
+  that may not create issues, is refused, and the earlier one stays. When
+  GitHub cannot be reached the token is stored, and the page says it was
+  not checked. For a token of chosen repositories GitHub does not say what
+  it may do, and the page says so.
+- **The token goes in and never comes out.** It is in the
+  [vault](vault.md), and no reply, log or browser storage holds it. An
+  admin reads the state of, uses and removes only their own.
+- **An admin who is removed or becomes a member loses their token:** it is
+  deleted from the vault, and a restore does not bring it back. It is a key
+  to their own GitHub account, and nobody else could remove it.
+- **Without a token the admin gets a link** to GitHub's page for a new
+  issue, with the report filled in. It holds what is left of the report. A
+  report too long for a link of 4,500 characters is cut: the oldest log
+  lines first, then the end of the person's words, and the issue says so.
+  GitHub loses a longer link when the admin still has to sign in.
+- **An admin can mark a report as reported,** as the server cannot see
+  that an issue was created by hand (decision 2218). The panel asks first.
+  The report then leaves the list and counts as sent, without the address
+  of an issue. This also clears a report whose send ended without an
+  answer from GitHub.
 - **The issue names who filed it,** in a chip, "From Sam", in the issue and
   in its preview. Until the server stores a person's name (decision 519),
   the chip says "From a member" or "From a guest", so no part of an email
