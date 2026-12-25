@@ -207,6 +207,20 @@ mod linux {
         OtherRecorder::Nobody
     }
 
+    /// Ask on the kept connection, or on a new one. One that failed is not kept.
+    fn who_records(
+        kept: &mut Option<SoundServer>,
+        own: &OwnProcess,
+    ) -> Result<OtherRecorder, AskError> {
+        let mut server = match kept.take() {
+            Some(server) => server,
+            None => SoundServer::connect()?,
+        };
+        let recorder = server.other_recorder(own)?;
+        *kept = Some(server);
+        Ok(recorder)
+    }
+
     pub fn start(control: ListeningControl) {
         let spawned = std::thread::Builder::new()
             .name("heem-recorder-check".to_owned())
@@ -216,15 +230,13 @@ mod linux {
                 let mut failed_before = false;
                 loop {
                     if control.asks_for_recorders() {
-                        let read = match kept.take() {
-                            Some(server) => Ok(server),
-                            None => SoundServer::connect(),
+                        let mut read = who_records(&mut kept, &own);
+                        // The sound server may just have started again: once more, on a
+                        // new connection, before the person is warned.
+                        if read.is_err() && !failed_before {
+                            std::thread::sleep(POLL);
+                            read = who_records(&mut kept, &own);
                         }
-                        .and_then(|mut server| {
-                            let recorder = server.other_recorder(&own)?;
-                            kept = Some(server);
-                            Ok(recorder)
-                        });
                         let recorder = match read {
                             Ok(recorder) => {
                                 failed_before = false;

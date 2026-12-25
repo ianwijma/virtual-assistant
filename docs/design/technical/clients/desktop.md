@@ -361,6 +361,8 @@ check this. Why, and what still works meanwhile, is in
   paused, one of the sound the computer plays, the volume meters of the
   sound settings, and the inner side of a noise filter. An application
   that records through the filter counts by itself.
+- **Known limit:** a `PULSE_SERVER` variable that points to a sound server
+  that is gone keeps always listening off.
 - **The Listening page names the application:** "Always listening is
   paused: Firefox uses the microphone."
 - **(reading)** When the sound server cannot be asked, always listening

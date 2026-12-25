@@ -287,6 +287,22 @@ fn run_checked(
     inputs: Vec<LoopInput>,
     summon_check: Arc<dyn SummonCheck>,
 ) -> Run {
+    let (mut input_tx, input_rx) = mpsc::channel(inputs.len() + 1);
+    for input in inputs {
+        input_tx.try_send(input).unwrap();
+    }
+    drop(input_tx);
+    run_on(stt, tts, pieces, input_rx, summon_check)
+}
+
+/// The loop on inputs that may still be coming.
+fn run_on(
+    stt: Arc<dyn SpeechToText>,
+    tts: Arc<dyn TextToSpeech>,
+    pieces: Vec<&'static str>,
+    input_rx: mpsc::Receiver<LoopInput>,
+    summon_check: Arc<dyn SummonCheck>,
+) -> Run {
     let assistant = Arc::new(ScriptedAssistant {
         pieces,
         outcomes: Mutex::new(Vec::new()),
@@ -310,11 +326,6 @@ fn run_checked(
         Arc::new(FakeClock::new(Timestamp(0))),
         QUICK,
     );
-    let (mut input_tx, input_rx) = mpsc::channel(inputs.len() + 1);
-    for input in inputs {
-        input_tx.try_send(input).unwrap();
-    }
-    drop(input_tx);
     let (output_tx, output_rx) = mpsc::channel(1024);
     // The tests send every input the same way; no reports come on their own.
     let (_report_tx, report_rx) = mpsc::unbounded();
@@ -682,6 +693,43 @@ fn a_pause_without_words_goes_on_from_where_it_was_played() {
     // Four frames, then the last two again from the played place.
     assert_eq!(run.speech_frames(), 6);
     assert_eq!(run.count(&LoopOutput::State(LoopState::Speaking)), 2);
+    assert_eq!(
+        run.outcomes,
+        [AnswerOutcome::Completed {
+            answer_text: "One two. Three four.".into()
+        }]
+    );
+}
+
+/// The one test here that waits on the clock: nothing but time passes.
+#[test]
+fn a_paused_answer_goes_on_when_the_microphone_closes() {
+    let (stt, _received) = RecordingStt::new(Vec::new());
+    let (mut input_tx, input_rx) = mpsc::channel(64);
+    let mut inputs = repeat(3, loud);
+    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.extend(repeat(30, loud));
+    // Too little silence to end the pause, and then no frame any more.
+    inputs.extend(repeat(5, quiet));
+    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
+    for input in inputs {
+        input_tx.try_send(input).unwrap();
+    }
+    let later = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        input_tx.try_send(played(4 * FRAME_SAMPLES as u64)).unwrap();
+        input_tx.try_send(LoopInput::Closed).unwrap();
+    });
+    let run = run_on(
+        Arc::new(stt),
+        Arc::new(FakeTextToSpeech::new()),
+        vec!["One two. ", "Three four."],
+        input_rx,
+        Arc::new(AlwaysForAssistant),
+    );
+    later.join().unwrap();
+
+    assert_eq!(run.speech_frames(), 6, "the last two again");
     assert_eq!(
         run.outcomes,
         [AnswerOutcome::Completed {

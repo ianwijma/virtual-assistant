@@ -3435,6 +3435,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_refused_wake_word_leaves_the_owners_question_open() {
+        let ana_id = PersonId("ana".into());
+        let (check, summoner, state_sink, _, _) = voices_rig(
+            Some(ana_id.clone()),
+            vec![ana(), SpeakerMatch::Unrecognised],
+        );
+        ana_lives_here(&check, "admin");
+        let (mut side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(2));
+        side.origin.actor.person = Some(ana_id.clone());
+        check.check("Hey Jeff what time", &[]).await;
+        answer_ready(&summoner);
+        end_turn(&summoner, completed(), true);
+
+        assert_eq!(
+            ask(&check, &side, "Hey Jeff read my last email").await,
+            VOICE_NOT_RECOGNISED_SENTENCE
+        );
+        assert_eq!(state_of(&summoner), SummoningState::FollowUp);
+        assert_eq!(check.check("yes", &[]).await, for_assistant("yes"));
+        assert_eq!(
+            summoner.lock().unwrap().speaker(&kitchen()),
+            Some(&Speaker::Person(ana_id))
+        );
+    }
+
+    #[tokio::test]
     async fn the_held_key_is_the_owners_also_after_a_strangers_wake_word() {
         let ana_id = PersonId("ana".into());
         let (check, summoner, _, _, _) = voices_rig(Some(ana_id.clone()), Vec::new());

@@ -279,7 +279,8 @@ A shortcut also mutes the microphone for the assistant.
   again. What is matched is what was said with the wake word in it, with
   the strictness of the assistant that was called. A voice that cannot be
   matched, for example because the speaker model is missing, is refused
-  too.
+  too. A refused voice does not end a question that the assistant asked:
+  it can be answered for the rest of its time.
 - **It can be turned on before the owner's voice is recorded**
   (decision 2262). The wake word is refused until then: "Sorry, I don't
   know your voice yet. Record it first, in Settings under Voice." The
