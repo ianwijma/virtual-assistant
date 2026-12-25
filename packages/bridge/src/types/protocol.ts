@@ -973,7 +973,11 @@ application: string,
 /**
  * The source device's own key for the notification.
  */
-source_key: string, };
+source_key: string, 
+/**
+ * The application takes a reply to it. A reply is offered, never required.
+ */
+can_reply?: boolean, };
 
 export type ApprovalValueKind = "text" | "placeholder";
 
@@ -1193,7 +1197,11 @@ body: string,
 /**
  * Whether it must be answered.
  */
-needs_answer: boolean, };
+needs_answer: boolean, 
+/**
+ * Whether the application takes a reply to it. It does not make the reply required.
+ */
+can_reply: boolean, };
 
 export type NotificationActed = { 
 /**
