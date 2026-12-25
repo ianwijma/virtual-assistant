@@ -332,8 +332,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         // `voice.played`, to time the figure's tags by what the person hears,
         // and the loudness of the speech from there on, to move its mouth.
         let handle = app.handle().clone();
-        let voice = voice
-            .with_heard_watcher(move |played, loudness| emit_heard(&handle, played, loudness));
+        let voice =
+            voice.with_heard_watcher(move |played, loudness| emit_heard(&handle, played, loudness));
         let voice = voice.with_enrolment(enrolment::emit_events(app.handle().clone()));
         tauri::async_runtime::spawn(voice.run(core.clone()));
     }

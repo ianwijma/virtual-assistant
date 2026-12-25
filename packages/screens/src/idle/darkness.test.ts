@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { darknessByHours, darknessFor } from "./darkness";
+import { darknessByHours, darknessFor, figureRestAt } from "./darkness";
 
 const at = (hours: number, minutes = 0) =>
   new Date(2026, 0, 10, hours, minutes);
@@ -30,6 +30,20 @@ describe("darknessByHours", () => {
     expect(darknessByHours(at(23), "21:00", "07:00", "figure_asleep")).toBe(
       "night",
     );
+  });
+});
+
+describe("figureRestAt", () => {
+  it("lets the figure sleep at night only, and never in the dark", () => {
+    expect(figureRestAt("day", false)).toBe("awake");
+    expect(figureRestAt("dusk", false)).toBe("awake");
+    expect(figureRestAt("night", false)).toBe("asleep");
+    expect(figureRestAt("dark", false)).toBe("hidden");
+  });
+
+  it("wakes it while something rings", () => {
+    expect(figureRestAt("night", true)).toBe("awake");
+    expect(figureRestAt("dark", true)).toBe("hidden");
   });
 });
 
