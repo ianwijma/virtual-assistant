@@ -10,7 +10,10 @@ use heem_protocol::ids::{AssistantId, DeviceId, Timestamp};
 
 use super::log::{SummoningLog, SummoningLogEntry, SummoningReason};
 use super::picker::{DevicePicker, WakeCandidate};
-use super::state::{FollowUpReason, GuestPolicy, RingKind, Speaker, SummoningState};
+use super::state::{
+    ConversationMode, ConversationRules, FollowUpReason, GuestPolicy, RingKind, Speaker,
+    SummoningState,
+};
 
 /// The times of summoning.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,29 +22,20 @@ pub struct SummoningSettings {
     pub choosing_window_ms: u64,
     /// How long a follow-up listens without the wake word.
     pub follow_up_ms: u64,
-    /// How long a conversation stays open without speech.
-    pub close_after_silence_ms: u64,
-    /// How long before the close the device shows the character winding down.
-    pub winding_down_before_ms: u64,
     /// How long a ready answer waits for the speaker match before the voice
     /// counts as unrecognised.
     pub speaker_wait_ms: u64,
 }
 
-impl SummoningSettings {
-    /// The decided values, with the time the design leaves open given by the
-    /// caller.
-    pub fn new(winding_down_before_ms: u64) -> Self {
+impl Default for SummoningSettings {
+    /// The decided values.
+    fn default() -> Self {
         Self {
             // summoning.md: the choosing round waits 200 ms.
             choosing_window_ms: 200,
             // The 8 s follow-up comes from docs/design/technical/voice/assistants.md
             // ("Settings of an assistant"), not summoning.md.
             follow_up_ms: 8_000,
-            // summoning.md, "How a conversation closes": 30 seconds.
-            close_after_silence_ms: 30_000,
-            // Not decided by the design: the caller chooses it.
-            winding_down_before_ms,
             // Decided by the owner, summoning.md: 2 seconds.
             speaker_wait_ms: 2_000,
         }
@@ -55,6 +49,11 @@ struct DeviceSlot {
     /// The turn carries on from an earlier one, so the starter's permissions stay.
     keep_speaker: bool,
     follow_up_until_ms: u64,
+    /// Why the device listens without the wake word, while it is in a follow-up.
+    follow_up_reason: Option<FollowUpReason>,
+    /// The turn was held with the push-to-talk key. The microphone closes with the key, so
+    /// the device does not listen on after the answer.
+    held_key: bool,
     /// The answer came before the speaker was identified.
     answer_waiting: bool,
     /// When the answer started waiting.
@@ -78,8 +77,10 @@ struct DeviceSlot {
     /// it counts as unrecognised. A later conversation has another number.
     wrong_match_serial: Option<u64>,
     last_speech_ms: u64,
-    winding_down: bool,
-    close_after_ms: Option<u64>,
+    /// How a conversation goes on and ends on this device.
+    rules: ConversationRules,
+    /// The device was shown a conversation, and was not told yet that it closed.
+    close_to_tell: bool,
     /// The device's sound is not taken. It belongs to the conversation, and the
     /// silence of a muted conversation does not close it.
     muted: bool,
@@ -103,6 +104,8 @@ impl DeviceSlot {
             speaker: None,
             keep_speaker: false,
             follow_up_until_ms: 0,
+            follow_up_reason: None,
+            held_key: false,
             answer_waiting: false,
             answer_waiting_since_ms: 0,
             answer_policy: None,
@@ -114,8 +117,8 @@ impl DeviceSlot {
             conversation_serial: 0,
             wrong_match_serial: None,
             last_speech_ms: 0,
-            winding_down: false,
-            close_after_ms: None,
+            rules: ConversationRules::default(),
+            close_to_tell: false,
             muted: false,
             call: false,
             call_after_answer: None,
@@ -138,6 +141,11 @@ pub struct Summoner {
     picker: Box<dyn DevicePicker>,
     slots: HashMap<DeviceId, DeviceSlot>,
     rounds: HashMap<AssistantId, Round>,
+    /// The devices whose conversation closed, until [`Summoner::take_closed`].
+    closed: Vec<DeviceId>,
+    /// The devices that stopped listening by themselves, until
+    /// [`Summoner::take_timed_out`].
+    timed_out: Vec<DeviceId>,
 }
 
 impl Summoner {
@@ -155,6 +163,8 @@ impl Summoner {
             picker,
             slots: HashMap::new(),
             rounds: HashMap::new(),
+            closed: Vec::new(),
+            timed_out: Vec::new(),
         }
     }
 
@@ -164,10 +174,23 @@ impl Summoner {
         self.slot(device).speaker_wait_ms = speaker_wait_ms;
     }
 
-    /// A device's own time without speech before its conversation closes.
-    /// `None` uses the server's value.
-    pub fn set_close_after(&mut self, device: &DeviceId, close_after_ms: Option<u64>) {
-        self.slot(device).close_after_ms = close_after_ms;
+    /// How a conversation goes on and ends on the device, from the settings as they are
+    /// now. It counts from here on, also for a conversation that is open.
+    pub fn set_conversation_rules(&mut self, device: &DeviceId, rules: ConversationRules) {
+        self.slot(device).rules = rules;
+    }
+
+    /// The devices whose conversation closed since the last call, for the server to tell
+    /// them and to end what the assistant remembers. A device that woke and heard nothing
+    /// is among them. A call that ends is not: its end is told at once.
+    pub fn take_closed(&mut self) -> Vec<DeviceId> {
+        std::mem::take(&mut self.closed)
+    }
+
+    /// The devices whose time to answer a question ran out since the last call: nothing
+    /// else tells them their new state.
+    pub fn take_timed_out(&mut self) -> Vec<DeviceId> {
+        std::mem::take(&mut self.timed_out)
     }
 
     /// The state of a device.
@@ -210,11 +233,6 @@ impl Summoner {
         slot.conversation_open.then_some(slot.conversation_serial)
     }
 
-    /// The device shows the character winding down.
-    pub fn winding_down(&self, device: &DeviceId) -> bool {
-        self.slots.get(device).is_some_and(|slot| slot.winding_down)
-    }
-
     /// A wake word was heard on a device.
     pub fn on_wake(&mut self, device: &DeviceId, detection: WakeDetection) {
         if self.state(device) != SummoningState::Idle {
@@ -227,6 +245,7 @@ impl Summoner {
         self.slot(device).assistant = Some(assistant.clone());
         let woke_at = self.clock.now();
         self.slot(device).wake = Some((detection.clone(), woke_at));
+        self.slot(device).held_key = false;
         self.refresh_conversation(device);
         self.rounds
             .entry(assistant)
@@ -305,11 +324,17 @@ impl Summoner {
             .collect();
         expired.sort();
         for device in expired {
-            self.change(
-                &device,
-                SummoningState::Idle,
-                SummoningReason::FollowUpTimedOut,
-            );
+            // Nobody spoke after a notification: that was no conversation yet.
+            if self.slot(&device).follow_up_reason == Some(FollowUpReason::NotificationSpoken) {
+                self.change(
+                    &device,
+                    SummoningState::Idle,
+                    SummoningReason::FollowUpTimedOut,
+                );
+            } else {
+                self.end_turn(&device, SummoningReason::FollowUpTimedOut);
+            }
+            self.timed_out.push(device);
         }
 
         self.tick_speaker_waits(now);
@@ -338,10 +363,9 @@ impl Summoner {
         }
     }
 
-    /// Wind down and close the conversations that are quiet.
+    /// Close the conversations that had their long silence. A question that was asked with
+    /// "keep listening" gets its own time first.
     fn tick_conversations(&mut self, now: u64) {
-        let server_close_after = self.settings.close_after_silence_ms;
-        let lead = self.settings.winding_down_before_ms;
         let mut devices: Vec<DeviceId> = self
             .slots
             .iter()
@@ -349,32 +373,29 @@ impl Summoner {
                 slot.conversation_open
                     && !slot.call
                     && !slot.muted
-                    && matches!(slot.state, SummoningState::Idle | SummoningState::FollowUp)
+                    && (slot.state == SummoningState::Idle
+                        || slot.follow_up_reason == Some(FollowUpReason::Continuous))
+                    && now >= slot.last_speech_ms.saturating_add(slot.rules.silence_ms)
             })
             .map(|(device, _)| device.clone())
             .collect();
         devices.sort();
         for device in devices {
-            let slot = self.slot(&device);
-            let close_after = slot.close_after_ms.unwrap_or(server_close_after);
-            let winding_at = slot
-                .last_speech_ms
-                .saturating_add(close_after.saturating_sub(lead));
-            let closing_at = slot.last_speech_ms.saturating_add(close_after);
-            let not_winding_yet = !slot.winding_down;
-            let state = slot.state;
-            if now >= winding_at && not_winding_yet {
-                self.slot(&device).winding_down = true;
-                self.stay(&device, SummoningReason::WindingDown);
-            }
-            if now >= closing_at {
-                self.change(&device, state, SummoningReason::ConversationClosed);
-                let slot = self.slot(&device);
-                slot.conversation_open = false;
-                slot.winding_down = false;
-                slot.last_speech_ms = 0;
-            }
+            self.close_conversation(&device, SummoningReason::ConversationClosed);
         }
+    }
+
+    /// The conversation is over and the device goes Idle: the wake word is needed again.
+    fn close_conversation(&mut self, device: &DeviceId, reason: SummoningReason) {
+        self.forget_conversation(device);
+        self.change(device, SummoningState::Idle, reason);
+    }
+
+    /// No conversation is open any more. The caller changes the state.
+    fn forget_conversation(&mut self, device: &DeviceId) {
+        let slot = self.slot(device);
+        slot.conversation_open = false;
+        slot.last_speech_ms = 0;
     }
 
     /// The speaker of the request was identified. It may arrive after the
@@ -416,10 +437,7 @@ impl Summoner {
                 slot.answer_waiting = false;
                 // A refused request does not leave its conversation open.
                 if slot.conversation_opened_by_turn && !slot.call {
-                    slot.conversation_open = false;
-                    slot.call = false;
-                    slot.winding_down = false;
-                    slot.last_speech_ms = 0;
+                    self.forget_conversation(device);
                 }
                 self.change(
                     device,
@@ -648,6 +666,16 @@ impl Summoner {
         }
     }
 
+    /// The answer was spoken to the end, and it ends the conversation (`[[end]]`): the
+    /// person said goodbye. A call goes on until the person ends it.
+    pub fn on_conversation_ended(&mut self, device: &DeviceId) {
+        if self.state(device) != SummoningState::Speaking || self.in_call(device) {
+            self.on_speaking_done(device, false);
+            return;
+        }
+        self.close_conversation(device, SummoningReason::ConversationEnded);
+    }
+
     /// A household device spoke a notification.
     pub fn on_notification_spoken(&mut self, device: &DeviceId, assistant: AssistantId) {
         if self.state(device) == SummoningState::Idle {
@@ -681,7 +709,10 @@ impl Summoner {
             self.ignore(device, SummoningReason::FollowUpSpeechTooLate);
             return;
         }
-        slot.keep_speaker = true;
+        // Whoever answers a question speaks for the person it was asked. In a conversation
+        // that listens on, anyone may speak: each voice is matched again and speaks with
+        // its own permissions.
+        slot.keep_speaker = slot.follow_up_reason != Some(FollowUpReason::Continuous);
         self.refresh_conversation(device);
         self.change(
             device,
@@ -690,13 +721,25 @@ impl Summoner {
         );
     }
 
-    /// "Stop" was said.
+    /// Speech began on the device. A sentence that begins just before the long silence is
+    /// over is no silence. Only a conversation that listens on hears it: on an Idle device
+    /// speech without the wake word keeps nothing open.
+    pub fn on_speech_began(&mut self, device: &DeviceId) {
+        if self.slot(device).follow_up_reason == Some(FollowUpReason::Continuous) {
+            self.refresh_conversation(device);
+        }
+    }
+
+    /// "Stop" was said. It cuts an answer or a ring. Said while the device listens for more,
+    /// it ends the conversation.
     pub fn on_stop_word(&mut self, device: &DeviceId) {
         if matches!(
             self.state(device),
             SummoningState::Speaking | SummoningState::Ringing
         ) {
             self.end_turn(device, SummoningReason::StopWord);
+        } else if self.state(device) == SummoningState::FollowUp {
+            self.close_conversation(device, SummoningReason::StopWord);
         } else {
             self.ignore(device, SummoningReason::WordIgnored);
         }
@@ -761,7 +804,7 @@ impl Summoner {
         self.listen_for_push_to_talk(device, assistant, SummoningReason::PushToTalkListening);
     }
 
-    /// The hold is over without a request: a device that still listens goes Idle. In any
+    /// The hold is over without a request: a device that still listens stops. In any
     /// other state nothing changes, and nothing is logged: after a tap the reply speaks
     /// on, after a request the device thinks, and a call that took over the hold listens on.
     pub fn on_push_to_talk_ended(&mut self, device: &DeviceId, cancelled: bool) {
@@ -787,8 +830,8 @@ impl Summoner {
             // A call's conversation closes with its connection, at once.
             if slot.call {
                 slot.conversation_open = false;
-                slot.winding_down = false;
                 slot.last_speech_ms = 0;
+                slot.close_to_tell = false;
             }
             slot.call = false;
             slot.call_after_answer = None;
@@ -819,16 +862,17 @@ impl Summoner {
         self.slot(device).muted = muted;
     }
 
-    /// The call was ended: the device goes Idle, the conversation closes and
-    /// mute is cleared. Nothing is logged when the device was already Idle.
+    /// The call, or another conversation with an End button, was ended: the device goes
+    /// Idle, the conversation closes and mute is cleared. Nothing is logged when the device
+    /// was already Idle. The caller tells the device.
     pub fn on_call_ended(&mut self, device: &DeviceId) {
         let slot = self.slot(device);
         slot.muted = false;
         slot.call = false;
         slot.call_after_answer = None;
         slot.conversation_open = false;
-        slot.winding_down = false;
         slot.last_speech_ms = 0;
+        slot.close_to_tell = false;
         if self.state(device) == SummoningState::Idle {
             return;
         }
@@ -856,7 +900,7 @@ impl Summoner {
         let alarm = self.state(device) == SummoningState::Ringing
             && self.slot(device).ring_kind == Some(RingKind::Alarm);
         if alarm {
-            self.change(device, SummoningState::Idle, SummoningReason::Snoozed);
+            self.end_turn(device, SummoningReason::Snoozed);
         } else {
             self.ignore(device, SummoningReason::WordIgnored);
         }
@@ -883,6 +927,7 @@ impl Summoner {
         slot.keep_speaker = slot.speaker.is_some();
         slot.answer_waiting = false;
         slot.wake = None;
+        slot.held_key = true;
         self.refresh_conversation(device);
         self.change(device, SummoningState::Listening, reason);
     }
@@ -904,37 +949,58 @@ impl Summoner {
         slot.conversation_open = true;
         slot.conversation_assistant = slot.assistant.clone();
         slot.last_speech_ms = now;
-        slot.winding_down = false;
     }
 
     /// Speech on an open conversation keeps it alive. It never opens one.
     fn refresh_conversation(&mut self, device: &DeviceId) {
         let now = self.clock.monotonic_ms();
         let slot = self.slot(device);
-        if !slot.conversation_open {
-            return;
+        if slot.conversation_open {
+            slot.last_speech_ms = now;
         }
-        slot.last_speech_ms = now;
-        slot.winding_down = false;
     }
 
     fn open_follow_up(&mut self, device: &DeviceId, reason: FollowUpReason) {
-        let until = self.clock.monotonic_ms() + self.settings.follow_up_ms;
+        let until = match reason {
+            // The long silence ends it, not a window.
+            FollowUpReason::Continuous => u64::MAX,
+            FollowUpReason::KeepListening | FollowUpReason::NotificationSpoken => {
+                self.clock.monotonic_ms() + self.settings.follow_up_ms
+            }
+        };
         self.slot(device).follow_up_until_ms = until;
         self.change(
             device,
             SummoningState::FollowUp,
             SummoningReason::FollowUpOpened(reason),
         );
+        self.slot(device).follow_up_reason = Some(reason);
     }
 
-    /// A turn is over. The device goes Idle, and needs the wake word again. A call
-    /// listens again instead, with no wake word, until the call ends. The reason is
-    /// the one the Idle entry would have had.
+    /// A turn is over. The device goes Idle, and needs the wake word again; its
+    /// conversation stays open until the long silence. In the continuous mode the device
+    /// listens on, with no wake word, until the conversation closes. A call listens again
+    /// until the call ends. The reason is the one the Idle entry would have had.
     fn end_turn(&mut self, device: &DeviceId, idle_reason: SummoningReason) {
         let slot = self.slot(device);
         if !slot.call {
-            self.change(device, SummoningState::Idle, idle_reason);
+            let listens_on = slot.conversation_open
+                && slot.rules.mode == ConversationMode::Continuous
+                && !slot.held_key;
+            if !listens_on {
+                self.change(device, SummoningState::Idle, idle_reason);
+                return;
+            }
+            self.stay(device, idle_reason);
+            // The next voice may be anyone's: nothing of this turn's speaker is kept.
+            let slot = self.slot(device);
+            slot.speaker = None;
+            slot.keep_speaker = false;
+            slot.answer_waiting = false;
+            slot.wake = None;
+            slot.ring_kind = None;
+            slot.conversation_opened_by_turn = false;
+            self.open_follow_up(device, FollowUpReason::Continuous);
             return;
         }
         // The next request is identified afresh, unless the speaker is kept.
@@ -987,6 +1053,21 @@ impl Summoner {
             reason,
         };
         slot.state = to;
+        if to != SummoningState::FollowUp {
+            slot.follow_up_reason = None;
+        }
+        match to {
+            // Nothing of a conversation shows yet, or it is not about one.
+            SummoningState::ChoosingDevice | SummoningState::Ringing => {}
+            SummoningState::Idle => {
+                if slot.close_to_tell && !slot.conversation_open {
+                    slot.close_to_tell = false;
+                    self.closed.push(device.clone());
+                }
+            }
+            _ => slot.close_to_tell = true,
+        }
+        let slot = self.slot(device);
         if to == SummoningState::Idle {
             slot.assistant = None;
             slot.wake = None;

@@ -764,10 +764,6 @@ state: DeviceState,
  */
 muted?: boolean, 
 /**
- * The conversation is about to end.
- */
-winding_down?: boolean, 
-/**
  * A notification has arrived.
  */
 notification_arrived?: boolean, };

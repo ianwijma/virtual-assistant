@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use heem_core::notifications::Directory;
 use heem_core::ports::ai::ChatRole;
@@ -367,11 +366,7 @@ fn service() -> OneConversation {
     let clock = Arc::new(SystemClock::new());
     let history = ConversationStore::new(database.clone(), clock.clone());
     let conversation = history
-        .continue_or_start(
-            &AssistantId("one".to_string()),
-            None,
-            Duration::from_secs(60),
-        )
+        .continue_or_start(&AssistantId("one".to_string()), None, None)
         .unwrap();
     let service = CardService::new(Arc::new(Registry::new()), database.clone(), clock);
     OneConversation {

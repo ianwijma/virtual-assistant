@@ -1,7 +1,6 @@
 //! Saving conversations. A conversation is a list of entries that only grows.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use heem_core::ports::PortError;
 use heem_core::ports::ai::{ChatMessage, ChatRole, ToolCall};
@@ -10,7 +9,7 @@ use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use rusqlite::{OptionalExtension, params};
 use serde_json::json;
 
-use super::EntryMarks;
+use super::{CONVERSATION_STOPS_AFTER, EntryMarks};
 use crate::db::Database;
 use crate::identity::secrets::new_id;
 
@@ -81,24 +80,28 @@ impl ConversationStore {
     }
 
     /// The conversation to continue: the newest one of this person (or of the
-    /// guests, for `None`) with this assistant, when it was active within
-    /// `memory`. Otherwise a new conversation is started.
+    /// guests, for `None`) with this assistant that has not stopped and was not
+    /// ended. `open_by_voice` is the one that is open on the device they speak
+    /// at: it goes on however long nobody spoke. Otherwise a new conversation is
+    /// started.
     pub fn continue_or_start(
         &self,
         assistant: &AssistantId,
         person: Option<&PersonId>,
-        memory: Duration,
+        open_by_voice: Option<&str>,
     ) -> Result<String, PortError> {
         let now = self.clock.now().0;
-        let oldest = now.saturating_sub(i64::try_from(memory.as_millis()).unwrap_or(i64::MAX));
+        let oldest = self.oldest_going_on();
         let person = person.map(|person| &person.0);
         self.db.with(|connection| {
             let recent: Option<String> = connection
                 .query_row(
                     "SELECT conversation_id FROM conversations
-                     WHERE assistant_id = ?1 AND person_id IS ?2 AND last_active_at >= ?3
-                     ORDER BY last_active_at DESC, started_at DESC LIMIT 1",
-                    params![assistant.0, person, oldest],
+                     WHERE assistant_id = ?1 AND person_id IS ?2 AND ended_at IS NULL
+                       AND (last_active_at >= ?3 OR conversation_id = ?4)
+                     ORDER BY conversation_id IS ?4 DESC, last_active_at DESC, started_at DESC
+                     LIMIT 1",
+                    params![assistant.0, person, oldest, open_by_voice],
                     |row| row.get(0),
                 )
                 .optional()?;
@@ -116,12 +119,17 @@ impl ConversationStore {
         })
     }
 
-    /// Whether the conversation has stopped: its last entry is older than
-    /// `memory`, so the next request would start a new one (the same rule as
-    /// [`Self::continue_or_start`]). An unknown conversation counts as stopped.
-    pub fn has_stopped(&self, conversation: &str, memory: Duration) -> Result<bool, PortError> {
-        let now = self.clock.now().0;
-        let oldest = now.saturating_sub(i64::try_from(memory.as_millis()).unwrap_or(i64::MAX));
+    /// The last-active time from which on a conversation has not stopped.
+    fn oldest_going_on(&self) -> i64 {
+        let stops_after = CONVERSATION_STOPS_AFTER.as_millis() as i64;
+        self.clock.now().0.saturating_sub(stops_after)
+    }
+
+    /// Whether the conversation has stopped: its last entry is two minutes old.
+    /// Its unanswered approvals run out then, also when it was ended earlier. An
+    /// unknown conversation counts as stopped.
+    pub fn has_stopped(&self, conversation: &str) -> Result<bool, PortError> {
+        let oldest = self.oldest_going_on();
         self.db.with(|connection| {
             let last_active_at: Option<i64> = connection
                 .query_row(
@@ -134,31 +142,28 @@ impl ConversationStore {
         })
     }
 
-    /// Ends the conversation: the next request starts a new one, whatever the memory.
+    /// Ends the conversation: the next request starts a new one.
     pub fn end(&self, conversation: &str) -> Result<(), PortError> {
+        let now = self.clock.now().0;
         self.db.with(|connection| {
             connection.execute(
-                "UPDATE conversations SET last_active_at = ?2 WHERE conversation_id = ?1",
-                params![conversation, i64::MIN],
+                "UPDATE conversations SET ended_at = ?2
+                 WHERE conversation_id = ?1 AND ended_at IS NULL",
+                params![conversation, now],
             )?;
             Ok(())
         })
     }
 
-    /// Who spoke in the conversation (no person means a guest). None when the
-    /// conversation is unknown.
-    pub fn person_of(&self, conversation: &str) -> Result<Option<Option<PersonId>>, PortError> {
+    /// Whether the conversation was ended.
+    pub fn was_ended(&self, conversation: &str) -> Result<bool, PortError> {
         self.db.with(|connection| {
-            connection
-                .query_row(
-                    "SELECT person_id FROM conversations WHERE conversation_id = ?1",
-                    params![conversation],
-                    |row| {
-                        let person: Option<String> = row.get(0)?;
-                        Ok(person.map(PersonId))
-                    },
-                )
-                .optional()
+            connection.query_row(
+                "SELECT EXISTS (SELECT 1 FROM conversations
+                                WHERE conversation_id = ?1 AND ended_at IS NOT NULL)",
+                [conversation],
+                |row| row.get(0),
+            )
         })
     }
 

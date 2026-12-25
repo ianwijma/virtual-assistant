@@ -1,6 +1,7 @@
 //! The typed conversation: a person types, the assistant answers, and the reply
 //! streams back to the device as it grows.
 
+mod on_device;
 mod output;
 pub mod providers;
 mod spoken;
@@ -19,7 +20,6 @@ use heem_core::ports::PortError;
 use heem_core::ports::ai::ChatRole;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
-use heem_core::settings::{CONVERSATION_MEMORY_SECONDS, SettingOwner, resolve};
 use heem_modules::Gateway;
 use heem_protocol::Envelope;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
@@ -34,13 +34,11 @@ pub use vendor_turn::{VendorTurn, VendorTurnStart, VendorTurns};
 
 use crate::assistants::AssistantStore;
 use crate::db::Database;
-use crate::settings::SqliteSettingStore;
 
-/// How long a conversation is remembered after its last entry, when no value is set.
-pub const DEFAULT_CONVERSATION_MEMORY: Duration = Duration::from_secs(2 * 60);
-
-/// The longest a conversation is remembered: a larger value is read as this.
-pub const MAX_CONVERSATION_MEMORY: Duration = Duration::from_secs(60 * 60);
+/// A conversation stops this long after its last entry: its unanswered approvals run out
+/// (decision 1504), and a typed one is over. One that is open by voice goes on until that
+/// closes.
+pub const CONVERSATION_STOPS_AFTER: Duration = Duration::from_secs(2 * 60);
 
 /// The most model requests one turn may make (25). The last one is sent without
 /// tools, so the model must answer in words.
@@ -219,7 +217,8 @@ pub struct Conversations {
     providers: AiProviders,
     gateway: Arc<Gateway>,
     store: ConversationStore,
-    settings: SqliteSettingStore,
+    clock: Arc<dyn Clock>,
+    on_devices: on_device::DeviceConversations,
     locks: Mutex<HashMap<SpeakerKey, Arc<tokio::sync::Mutex<()>>>>,
     approval_asker: OnceLock<Arc<dyn ApprovalAsker>>,
     reminder_hook: OnceLock<Arc<dyn ReminderHook>>,
@@ -241,8 +240,9 @@ impl Conversations {
             assistants,
             providers,
             gateway,
-            settings: SqliteSettingStore::new(db.clone()),
-            store: ConversationStore::new(db, clock),
+            store: ConversationStore::new(db, clock.clone()),
+            clock,
+            on_devices: on_device::DeviceConversations::default(),
             locks: Mutex::new(HashMap::new()),
             approval_asker: OnceLock::new(),
             reminder_hook: OnceLock::new(),
@@ -289,11 +289,20 @@ impl Conversations {
     /// Remind after silence, when the counters say so: a new assistant line, saved
     /// without moving the conversation's last-active time and sent to the device of
     /// the latest turn. Sending is best effort. When a turn of the same person and
-    /// assistant is running, nothing happens: the next tick tries again.
+    /// assistant is running, nothing happens: the next tick tries again. A conversation
+    /// that was ended is not reminded in: the device shows it no more.
     pub fn send_silence_reminder(&self, conversation_id: &str, sink: Arc<dyn ReplySink>) {
         let Some(hook) = self.reminder_hook.get() else {
             return;
         };
+        match self.store.was_ended(conversation_id) {
+            Ok(false) => {}
+            Ok(true) => return,
+            Err(error) => {
+                tracing::warn!(%error, "cannot read the conversation to remind");
+                return;
+            }
+        }
         let found = (|| {
             Ok::<_, PortError>((
                 self.store.speaker(conversation_id)?,
@@ -373,50 +382,10 @@ impl Conversations {
         &self.providers
     }
 
-    /// Whether the conversation has stopped: the assistant's memory of it has
-    /// run out (the setting's time after its last entry, read now; see
-    /// [`Self::memory_for`]). An unknown conversation counts as stopped.
+    /// Whether the conversation has stopped: [`CONVERSATION_STOPS_AFTER`] after its last
+    /// entry. An unknown conversation counts as stopped.
     pub fn has_stopped(&self, conversation_id: &str) -> Result<bool, PortError> {
-        let Some(person) = self.store.person_of(conversation_id)? else {
-            return Ok(true);
-        };
-        let memory = self.memory_for(person.as_ref())?;
-        self.store.has_stopped(conversation_id, memory)
-    }
-
-    /// How long a conversation is remembered for this person (none for a guest
-    /// or a speaker who is not recognised: the household's value).
-    ///
-    /// The setting `conversation_memory_seconds` is read from the tables each
-    /// time, so a change takes effect at once. The person's value is used, then
-    /// the household's (a device has none; the order is in
-    /// `heem_core::settings::resolve`). A value that is not a whole number of
-    /// at least 1 (the column also holds 0) is ignored, and the next value in
-    /// line is used; above an hour counts as an hour. With no
-    /// usable value it is [`DEFAULT_CONVERSATION_MEMORY`]. Only a database
-    /// error is returned as the error.
-    fn memory_for(&self, person: Option<&PersonId>) -> Result<Duration, PortError> {
-        let read = |owner: SettingOwner| -> Result<Option<Value>, PortError> {
-            Ok(self
-                .settings
-                .value(&owner, CONVERSATION_MEMORY_SECONDS)?
-                .filter(|value| value.as_u64().is_some_and(|seconds| seconds >= 1)))
-        };
-        let household = read(SettingOwner::Household)?;
-        let person = match person {
-            Some(person) => read(SettingOwner::Person(person.clone()))?,
-            None => None,
-        };
-        Ok(resolve(
-            CONVERSATION_MEMORY_SECONDS,
-            household.as_ref(),
-            None,
-            person.as_ref(),
-        )
-        .and_then(|value| value.as_u64())
-        .map_or(DEFAULT_CONVERSATION_MEMORY, |seconds| {
-            Duration::from_secs(seconds).min(MAX_CONVERSATION_MEMORY)
-        }))
+        self.store.has_stopped(conversation_id)
     }
 
     /// Run one typed turn, from the person's words to the end of the answer.

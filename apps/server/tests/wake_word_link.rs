@@ -65,7 +65,7 @@ fn summoner() -> (Summoner, Arc<FakeClock>, Arc<RecordingLog>) {
     let clock = Arc::new(FakeClock::new(Timestamp(1_000)));
     let log = Arc::new(RecordingLog::default());
     let summoner = Summoner::new(
-        SummoningSettings::new(5_000),
+        SummoningSettings::default(),
         clock.clone(),
         log.clone(),
         Box::new(HeardBest),

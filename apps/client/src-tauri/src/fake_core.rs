@@ -205,7 +205,6 @@ impl FakeCore {
                 steps.push(ReplyStep::State(VoiceState {
                     state,
                     muted: false,
-                    winding_down: false,
                     notification_arrived: false,
                 }));
             }

@@ -84,10 +84,6 @@ pub struct VoiceState {
     #[serde(default)]
     #[ts(as = "Option<bool>", optional)]
     pub muted: bool,
-    /// The conversation is about to end.
-    #[serde(default)]
-    #[ts(as = "Option<bool>", optional)]
-    pub winding_down: bool,
     /// A notification has arrived.
     #[serde(default)]
     #[ts(as = "Option<bool>", optional)]
@@ -114,8 +110,9 @@ impl Message for Played {
     const TYPE: &'static str = "voice.played";
 }
 
-/// Server to device: the conversation has closed. The one that ends a call
-/// answers (`re`) the `call.start` of that call. One without `re` ends no call.
+/// Server to device: the conversation has closed, for whatever reason: after a long
+/// silence, by a goodbye, or with End. The one that ends a call answers (`re`) the
+/// `call.start` of that call. One without `re` ends no call.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(type = "Record<string, never>")]
 pub struct Closed {}

@@ -64,10 +64,10 @@ pub enum SummoningReason {
     SpeechWithoutWakeWord,
     /// An event came in a state it does not belong to.
     EventIgnored { event: &'static str },
-    /// The conversation is about to close.
-    WindingDown,
-    /// The conversation closed after a time without speech.
+    /// The conversation closed after the long silence.
     ConversationClosed,
+    /// The answer ended the conversation, for example after "goodbye".
+    ConversationEnded,
     /// The speaker match took too long, so the voice counts as unrecognised.
     SpeakerMatchTimedOut,
     /// The device's connection closed.
@@ -129,8 +129,8 @@ impl SummoningReason {
             Self::FollowUpSpeechTooLate => "follow_up_speech_too_late",
             Self::SpeechWithoutWakeWord => "speech_without_wake_word",
             Self::EventIgnored { .. } => "event_ignored",
-            Self::WindingDown => "winding_down",
             Self::ConversationClosed => "conversation_closed",
+            Self::ConversationEnded => "conversation_ended",
             Self::SpeakerMatchTimedOut => "speaker_match_timed_out",
             Self::ConnectionClosed => "connection_closed",
             Self::CallEnded => "call_ended",
@@ -172,6 +172,9 @@ impl SummoningReason {
             Self::FollowUpOpened(FollowUpReason::NotificationSpoken) => {
                 "follow-up opened, notification spoken".to_string()
             }
+            Self::FollowUpOpened(FollowUpReason::Continuous) => {
+                "the conversation listens on".to_string()
+            }
             Self::FollowUpSpoken => "spoken in follow-up".to_string(),
             Self::FollowUpTimedOut => "follow-up timed out".to_string(),
             Self::StopWord => "stop word".to_string(),
@@ -186,8 +189,8 @@ impl SummoningReason {
             Self::FollowUpSpeechTooLate => "speech ignored, follow-up window over".to_string(),
             Self::SpeechWithoutWakeWord => "speech ignored, no wake word".to_string(),
             Self::EventIgnored { event } => format!("{event} ignored, not its state"),
-            Self::WindingDown => "conversation winding down".to_string(),
             Self::ConversationClosed => "conversation closed after silence".to_string(),
+            Self::ConversationEnded => "the answer ended the conversation".to_string(),
             Self::SpeakerMatchTimedOut => {
                 "speaker match took too long, counts as unrecognised".to_string()
             }

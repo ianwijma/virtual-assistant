@@ -55,6 +55,36 @@ pub enum FollowUpReason {
     KeepListening,
     /// A household device just spoke a notification.
     NotificationSpoken,
+    /// The conversation listens on after each turn, until the long silence.
+    Continuous,
+}
+
+/// How a conversation goes on after an answer. A call always listens on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConversationMode {
+    /// The wake word is needed again, unless the reply asked to keep listening.
+    AssistantDecides,
+    /// The device listens on without the wake word, to anyone.
+    Continuous,
+}
+
+/// How a conversation that is not a call goes on and ends on one device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConversationRules {
+    /// How it goes on after an answer.
+    pub mode: ConversationMode,
+    /// The long silence that ends it.
+    pub silence_ms: u64,
+}
+
+impl Default for ConversationRules {
+    /// The decided defaults (decisions 1499 and 1505).
+    fn default() -> Self {
+        Self {
+            mode: ConversationMode::AssistantDecides,
+            silence_ms: 30_000,
+        }
+    }
 }
 
 /// What is ringing.

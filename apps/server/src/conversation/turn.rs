@@ -18,6 +18,7 @@ use heem_protocol::voice::DeviceState;
 use serde_json::json;
 use tokio::task::JoinHandle;
 
+use super::on_device::TypedTurnGuard;
 use super::output::Output;
 use super::store::NewEntry;
 use super::{
@@ -129,6 +130,7 @@ impl Conversations {
         words: &PersonsWords,
         sink: Arc<dyn ReplySink>,
     ) {
+        let _typed = self.typed_turn(&from.actor.device);
         let mut out = Output::new(sink);
         let tag_section = self.offer_tags(from, assistant_id, &mut out);
         // Set once the typed entry is saved, so a failed turn can be saved whole.
@@ -168,6 +170,17 @@ impl Conversations {
         section
     }
 
+    /// A turn that follows a press runs. In the device's open voice conversation it is
+    /// part of that one and ends with it. Otherwise it counts as typed.
+    fn turn_beside_voice(
+        &self,
+        from: &TurnOrigin,
+        conversation: &str,
+    ) -> Option<TypedTurnGuard<'_>> {
+        let device = &from.actor.device;
+        (!self.is_open_by_voice(device, conversation)).then(|| self.typed_turn(device))
+    }
+
     /// Run the turn that follows a saved card answer, in the card's conversation.
     pub(super) async fn run_answer_turn(
         &self,
@@ -175,6 +188,7 @@ impl Conversations {
         saved: SavedAnswer,
         sink: Arc<dyn ReplySink>,
     ) {
+        let _typed = self.turn_beside_voice(from, &saved.conversation);
         let mut out = Output::new(sink);
         let tag_section = self.offer_tags(from, &saved.assistant, &mut out);
         // The device numbers lines per conversation: going back to another one
@@ -240,6 +254,7 @@ impl Conversations {
         conversation: &str,
         sink: Arc<dyn ReplySink>,
     ) {
+        let _typed = self.turn_beside_voice(from, conversation);
         let mut out = Output::new(sink);
         let mut saved_in = None;
         let outcome = AssertUnwindSafe(self.converse_after_approval(
@@ -365,11 +380,15 @@ impl Conversations {
         }
 
         // The conversation to continue, and the line numbers that follow from it.
+        let device = &from.actor.device;
+        let speaker = (assistant.id.clone(), from.actor.person.clone());
         let conversation = self.store.continue_or_start(
             &assistant.id,
             from.actor.person.as_ref(),
-            self.memory_for(from.actor.person.as_ref())?,
+            self.open_voice_conversation(device, &speaker).as_deref(),
         )?;
+        // Only a spoken turn leaves its last answer to the caller.
+        self.note_turn(device, speaker, &conversation, out.skip_final_answer);
         if let Some(hook) = self.reminder_hook.get() {
             hook.person_spoke(&conversation);
         }
