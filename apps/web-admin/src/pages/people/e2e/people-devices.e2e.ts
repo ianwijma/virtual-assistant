@@ -280,6 +280,9 @@ test("people and devices on a real server", async ({ browser }) => {
       name: "Save",
       exact: true,
     });
+    // Save floats at the foot of the screen, also with the page at its top.
+    await admin.locator("main").evaluate((page) => page.scrollTo(0, 0));
+    await expect(saveTablet).toBeInViewport({ ratio: 1 });
     await saveTablet.click();
     await expect(saveTablet).toBeHidden();
     expect(await admin.getByRole("alert").allTextContents()).toEqual([]);

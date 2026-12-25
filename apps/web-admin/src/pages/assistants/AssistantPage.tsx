@@ -9,18 +9,16 @@ import {
   Field,
   Icon,
   PageHead,
-  SaveBar,
-  SaveDock,
   Segmented,
   Select,
   Setting,
   SettingsField,
   SettingsGroup,
   SettingsLine,
-  saveRoom,
   Toggle,
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { PageSaveBar } from "../../frame/PageSaveBar";
 import { keptTyped, unsavedFields } from "../../typed/keptTyped";
 import { useKeptWhileOpen } from "../../typed/useTyped";
 import {
@@ -374,7 +372,7 @@ function AssistantForm(props: {
 
   const shownName = draft.assistantName.trim() || "New assistant";
   return (
-    <div className={`relative flex min-w-0 flex-col gap-4 ${saveRoom}`}>
+    <div className="flex min-w-0 flex-col gap-4">
       <PageHead
         path={["Assistants", shownName]}
         title={shownName}
@@ -382,7 +380,9 @@ function AssistantForm(props: {
       />
       <div className="flex min-w-0 flex-col gap-4 min-[900px]:flex-row-reverse min-[900px]:items-start">
         <CharacterCard
-          sticky
+          // In view while the settings scroll, only where it stands beside
+          // them. Above them it would lie over them.
+          className="min-[900px]:sticky min-[900px]:top-4"
           figure={<Character size={72} />}
           name={shownName}
           wakePhrase={draft.wakePhrases[0] ?? ""}
@@ -684,24 +684,18 @@ function AssistantForm(props: {
           )}
         </div>
       </div>
-      <SaveDock>
-        {problem || favouriteProblem ? (
-          <Banner kind="error" className="mb-2">
-            {problem || favouriteProblem}
-          </Banner>
-        ) : null}
-        <SaveBar
-          changeCount={changeCount}
-          saving={saving}
-          onDiscard={() => {
-            setDraft(saved);
-            setProblem("");
-            // A new draft was never stored, so Discard leaves it.
-            if (assistant === null) props.onDiscarded?.();
-          }}
-          onSave={save}
-        />
-      </SaveDock>
+      <PageSaveBar
+        problem={problem || favouriteProblem}
+        changeCount={changeCount}
+        saving={saving}
+        onDiscard={() => {
+          setDraft(saved);
+          setProblem("");
+          // A new draft was never stored, so Discard leaves it.
+          if (assistant === null) props.onDiscarded?.();
+        }}
+        onSave={save}
+      />
     </div>
   );
 }

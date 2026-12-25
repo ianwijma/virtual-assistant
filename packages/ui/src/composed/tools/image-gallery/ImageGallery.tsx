@@ -336,7 +336,8 @@ function HeldMenu({
       label="Picture"
       autoFocus="list"
       onClose={onClose}
-      className="fixed z-[3] w-[calc(var(--s-16)*3)]"
+      // Over a page's save bar (4).
+      className="fixed z-[5] w-[calc(var(--s-16)*3)]"
     >
       {children}
     </Menu>

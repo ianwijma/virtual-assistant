@@ -34,18 +34,21 @@ export function AssistantsList({
 }: AssistantsListProps) {
   return (
     <>
-      <List className="flex-1">
-        {assistants.map((assistant) => (
-          <Row
-            key={assistant.assistantId}
-            leading={<Avatar name={assistant.assistantName} />}
-            title={assistant.assistantName}
-            description={assistantSummary(assistant, providers)}
-            selected={assistant.assistantId === chosenId}
-            onClick={() => onChoose(assistant.assistantId)}
-          />
-        ))}
-      </List>
+      {/* A list clips what does not fit, so it scrolls in a box and never shrinks. */}
+      <div className="flex min-h-[0] flex-1 flex-col overflow-auto">
+        <List className="flex-none">
+          {assistants.map((assistant) => (
+            <Row
+              key={assistant.assistantId}
+              leading={<Avatar name={assistant.assistantName} />}
+              title={assistant.assistantName}
+              description={assistantSummary(assistant, providers)}
+              selected={assistant.assistantId === chosenId}
+              onClick={() => onChoose(assistant.assistantId)}
+            />
+          ))}
+        </List>
+      </div>
       <Button
         kind="quiet"
         icon={<Plus />}

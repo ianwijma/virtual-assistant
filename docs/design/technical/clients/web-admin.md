@@ -236,7 +236,13 @@ are a plain list under the search field.
 - **Settings pages are made by hand,** so that they belong together. A page
   generated from a feature's description is allowed where making one by
   hand is not worth it. See [A2UI](../a2ui.md).
-- **Changes are saved with the Save bar,** as in every client.
+- **Changes are saved with the Save bar,** as in every client. It floats at
+  the bottom of the screen on every page, wherever the page is scrolled to.
+  While the on-screen keyboard is open it sits right above the keyboard.
+- **The panel is exactly as high as the part of the screen that is
+  visible.** A phone's address bar, its own bar at the bottom and the
+  on-screen keyboard do not cover it. Each column scrolls inside itself, so
+  a long list or page never makes the panel taller.
 - **It shows the accent of the person signed in,** and the household's
   before anyone is signed in. It uses the compact density.
 - **Choosing an accent shows a preview.** The household's accent is
