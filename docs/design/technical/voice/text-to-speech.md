@@ -262,4 +262,5 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-None at the moment.
+- May a member choose a cloud voice for their own assistant? It spends the
+  household's paid key.

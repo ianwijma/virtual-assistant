@@ -535,6 +535,8 @@ detail.
 
 40. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
+41. May a member choose a cloud voice for their own assistant? It spends
+    the household's paid key. [text to speech]
 
 ### The mockups
 
