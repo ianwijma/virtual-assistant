@@ -10,38 +10,54 @@ import type {
   ClipboardHistoryLimit,
   EmailNotificationLevel,
   SmtpSecurity,
+  Weekday,
 } from "@heem/bridge";
+import { type WeekWindow, windowsFromServer } from "./weekSchedule";
 
 // Routing, per person.
 
 /** How a notification arrives. */
 export type RoutingHow = "silently" | "sound" | "spoken";
 
-/** Where a rule sends: the person's own devices, household devices or another person. */
+/**
+ * Where a rule sends: a device of the person, of the household or of someone
+ * else, or another person. `removed`: a device or person that is gone.
+ */
 export type RoutingTarget = {
-  targetKind: "own-devices" | "household-devices" | "person";
+  targetKind:
+    | "own-device"
+    | "household-device"
+    | "other-device"
+    | "person"
+    | "removed";
+  /** The id of the device or the person: names are not unique. */
+  targetId: string;
   targetName: string;
 };
 
+/** What a rule is for: every notification, or those of a source such as "email". */
+export type RuleWhat = "everything" | { sourceName: string };
+
 /** One rule: what, when, where, how. */
 export type RoutingRule = {
+  /** The id the server stores it under. A new rule gets its own when it is made. */
   ruleKey: string;
-  /** A source such as "Email", or "Everything". */
-  what: string;
-  /** "Always", or the name of a schedule. */
-  when: string;
+  what: RuleWhat;
+  /** When it holds. None: always. */
+  windows: WeekWindow[];
   where: RoutingTarget[];
   how: RoutingHow;
 };
 
 export type PersonRouting = {
   personName: string;
-  /** The device a notification that matches no rule goes to. */
+  /** The phone a notification that matches no rule goes to. Empty: no phone. */
   fallbackDeviceName: string;
-  /** Quiet hours, as "HH:MM". */
-  quietFrom: string;
-  quietTo: string;
+  fallbackDeviceId: string;
+  quietWindows: WeekWindow[];
   rules: RoutingRule[];
+  /** What a rule can send to. */
+  targetChoices: RoutingTarget[];
 };
 
 /** A person whose routing an admin can open. */
@@ -324,7 +340,9 @@ export interface FeaturesInterface {
   loadRouting(personEmail: string): Promise<PersonRouting>;
   saveRouting(
     personEmail: string,
-    routing: PersonRouting,
+    draft: PersonRouting,
+    /** What the draft was made from: only the difference is a change. */
+    base: PersonRouting,
   ): Promise<PersonRouting>;
   loadFeedback(): Promise<FeedbackReports>;
   saveFeedback(feedback: FeedbackReports): Promise<FeedbackReports>;
@@ -395,72 +413,116 @@ const SEED_PEOPLE: RoutingPerson[] = [
   { personEmail: "daan@home.example", personName: "Daan" },
 ];
 
+const seedTarget = (
+  targetKind: RoutingTarget["targetKind"],
+  targetName: string,
+): RoutingTarget => ({ targetKind, targetId: targetName, targetName });
+const seedShared = [
+  seedTarget("household-device", "Home-office desktop"),
+  seedTarget("household-device", "Kitchen tablet"),
+];
+const WORK_DAYS: Weekday[] = [
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+];
+
 const SEED_ROUTING: Record<string, PersonRouting> = {
   "ian@home.example": {
     personName: "Ian",
     fallbackDeviceName: "Ian's phone",
-    quietFrom: "22:30",
-    quietTo: "07:00",
+    fallbackDeviceId: "Ian's phone",
+    quietWindows: windowsFromServer([
+      { weekdays: WORK_DAYS, start_minute: 1350, end_minute: 420 },
+      { weekdays: ["saturday"], start_minute: 1380, end_minute: 540 },
+      { weekdays: ["wednesday"], start_minute: 780, end_minute: 870 },
+      { weekdays: ["sunday"], start_minute: 0, end_minute: 0 },
+    ]),
     rules: [
       {
         ruleKey: "rule-1",
-        what: "Email",
-        when: "Work hours",
-        where: [
-          {
-            targetKind: "household-devices",
-            targetName: "Home-office desktop",
-          },
-        ],
+        what: { sourceName: "email" },
+        windows: windowsFromServer([
+          { weekdays: WORK_DAYS, start_minute: 540, end_minute: 1020 },
+        ]),
+        where: [seedTarget("household-device", "Home-office desktop")],
         how: "sound",
       },
       {
         ruleKey: "rule-2",
-        what: "Everything",
-        when: "Always",
-        where: [{ targetKind: "own-devices", targetName: "Ian's phone" }],
+        what: "everything",
+        windows: [],
+        where: [seedTarget("own-device", "Ian's phone")],
         how: "silently",
       },
       {
         ruleKey: "rule-3",
-        what: "Timers",
-        when: "Always",
+        what: { sourceName: "Signal" },
+        windows: [],
         where: [
-          { targetKind: "household-devices", targetName: "Kitchen tablet" },
-          { targetKind: "person", targetName: "Sanne" },
+          seedTarget("household-device", "Kitchen tablet"),
+          seedTarget("person", "Sanne"),
         ],
         how: "spoken",
       },
+      {
+        ruleKey: "rule-4",
+        what: { sourceName: "Slack" },
+        windows: [],
+        where: [
+          {
+            targetKind: "removed",
+            targetId: "device:old",
+            targetName: "Removed device",
+          },
+        ],
+        how: "sound",
+      },
+    ],
+    targetChoices: [
+      seedTarget("own-device", "Ian's phone"),
+      seedTarget("own-device", "Ian's laptop"),
+      ...seedShared,
+      seedTarget("person", "Sanne"),
+      seedTarget("person", "Daan"),
     ],
   },
   "sanne@home.example": {
     personName: "Sanne",
     fallbackDeviceName: "Sanne's phone",
-    quietFrom: "23:00",
-    quietTo: "06:30",
+    fallbackDeviceId: "Sanne's phone",
+    quietWindows: windowsFromServer([
+      { weekdays: WORK_DAYS, start_minute: 1380, end_minute: 390 },
+    ]),
     rules: [
       {
         ruleKey: "rule-1",
-        what: "Everything",
-        when: "Always",
-        where: [{ targetKind: "own-devices", targetName: "Sanne's phone" }],
+        what: "everything",
+        windows: [],
+        where: [seedTarget("own-device", "Sanne's phone")],
         how: "sound",
       },
+    ],
+    targetChoices: [
+      seedTarget("own-device", "Sanne's phone"),
+      ...seedShared,
+      seedTarget("person", "Ian"),
+      seedTarget("person", "Daan"),
     ],
   },
   "daan@home.example": {
     personName: "Daan",
-    fallbackDeviceName: "Daan's phone",
-    quietFrom: "20:00",
-    quietTo: "07:30",
-    rules: [
-      {
-        ruleKey: "rule-1",
-        what: "Messages",
-        when: "Always",
-        where: [{ targetKind: "own-devices", targetName: "Daan's tablet" }],
-        how: "sound",
-      },
+    fallbackDeviceName: "",
+    fallbackDeviceId: "",
+    quietWindows: [],
+    rules: [],
+    targetChoices: [
+      seedTarget("own-device", "Daan's tablet"),
+      ...seedShared,
+      seedTarget("person", "Ian"),
+      seedTarget("person", "Sanne"),
     ],
   },
 };

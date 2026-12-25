@@ -187,9 +187,13 @@ export function TabletRoot({
       wallpaperUrl={wallpaper.url}
       now={now}
       bars={glanceBars}
-      figure={
-        <AssistantFigure bridge={bridge} assistantId={assistantId ?? ""} />
-      }
+      figure={(rest) => (
+        <AssistantFigure
+          bridge={bridge}
+          assistantId={assistantId ?? ""}
+          rest={rest}
+        />
+      )}
       assistants={assistants.map((entry) => ({ name: entry.name }))}
       activeAssistant={activeIndex}
       onSelectAssistant={(index) => {
@@ -197,6 +201,7 @@ export function TabletRoot({
         if (picked) pick(picked.assistantId);
       }}
       darkness={night.darkness}
+      night={night.isNight}
       nightScreen={night.nightScreen}
       onTouch={() => setMode("areas")}
     />

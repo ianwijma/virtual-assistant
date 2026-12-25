@@ -206,6 +206,7 @@ fn the_household_read_holds_a_private_reminder_nobody_else_sees() {
             label: "surprise".to_owned(),
             duration_ms: None,
             minute_of_day: Some(600),
+            due_date: None,
             repeat_days: Vec::new(),
             ring_on: None,
         },
@@ -385,6 +386,58 @@ fn a_timer_that_fell_due_while_the_server_was_down_rings_once() {
     );
 }
 
+#[test]
+fn a_finished_timer_is_deleted_after_a_week_and_an_alarm_ahead_keeps_its_day() {
+    use heem_core::timers::{FINISHED_KEPT_MS, NewTimer, TimerKind as CoreKind};
+    let s = setup();
+    set_timer(&s.timers, actor("kitchen", true));
+    let alarm = block_on(s.timers.set(
+        &actor("kitchen", true),
+        NewTimer {
+            kind: CoreKind::Alarm,
+            label: "airport".to_owned(),
+            duration_ms: None,
+            minute_of_day: Some(420),
+            due_date: "1970-02-28".parse().ok(),
+            repeat_days: Vec::new(),
+            ring_on: None,
+        },
+    ))
+    .unwrap();
+    s.clock.advance(60_000);
+    block_on(s.timers.tick());
+    let ring = s.inboxes.take_of::<NotificationDelivered>("kitchen");
+    let acted = Envelope::new(
+        MessageId(1),
+        &NotificationActed {
+            notification_id: ring[0].notification.notification_id.clone(),
+            action: NotificationAction::Acknowledge,
+        },
+    )
+    .unwrap();
+    assert!(s.timers.handle(&acted, true));
+
+    // Both survive a restart: the finished one for a week, with its time.
+    let restarted = s.restart();
+    let held = restarted.household_timers();
+    assert_eq!(held.len(), 2);
+    assert_eq!(held[0], alarm);
+    assert_eq!(held[1].finished_at, Some(Timestamp(START + 60_000)));
+    s.clock.advance(FINISHED_KEPT_MS as u64 - 1);
+    assert!(!block_on(restarted.tick()));
+    assert_eq!(restarted.household_timers().len(), 2);
+
+    // It looks once an hour, and tells the devices.
+    s.clock.advance(3_600_000);
+    assert!(block_on(restarted.tick()));
+    assert_eq!(restarted.household_timers(), vec![alarm]);
+    assert_eq!(
+        log_kinds(&s.db, &LogId::Household).last().unwrap(),
+        "timer.cancelled"
+    );
+    assert_eq!(s.restart().household_timers().len(), 1);
+}
+
 /// The kinds of the events in a log, in order.
 fn log_kinds(db: &Database, log: &LogId) -> Vec<String> {
     db.with(|c| {
@@ -431,6 +484,7 @@ fn pushed_set(id: &str) -> NewEvent {
         ring_on: Some(device("kitchen")),
         duration_ms: Some(60_000),
         minute_of_day: None,
+        due_date: None,
         repeat_days: Vec::new(),
         started_at: Some(Timestamp(START - 10_000)),
         next_due_at: None,

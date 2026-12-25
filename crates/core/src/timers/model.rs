@@ -1,5 +1,6 @@
 //! What a timer, an alarm and a reminder are.
 
+use heem_protocol::calendar_date::CalendarDate;
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::NotificationId;
 
@@ -96,6 +97,9 @@ pub struct Timer {
     pub duration_ms: Option<u64>,
     /// The local time of an alarm or reminder, in minutes since midnight.
     pub minute_of_day: Option<u16>,
+    /// The day an alarm or reminder that rings once is due. For one that
+    /// repeats, the first day it may ring, when a person chose one.
+    pub due_date: Option<CalendarDate>,
     /// The weekdays an alarm or reminder repeats on. Empty: it does not repeat.
     pub repeat_days: Vec<Weekday>,
     /// Where it is in its life.
@@ -113,6 +117,9 @@ pub struct Timer {
     pub switched_on: bool,
     /// When it was set.
     pub created_at: Timestamp,
+    /// When it finished. None while it is not Done. The server keeps it, to
+    /// delete a finished timer after a while.
+    pub finished_at: Option<Timestamp>,
 }
 
 /// A hand edit of a timer, alarm or reminder. What is given replaces.
@@ -126,6 +133,9 @@ pub struct TimerEdit {
     pub duration_ms: Option<u64>,
     /// The new time of day of an alarm or reminder, in minutes since midnight.
     pub minute_of_day: Option<u16>,
+    /// The day of an alarm or reminder after the edit. The day it already has
+    /// changes nothing.
+    pub due_date: Option<CalendarDate>,
     /// The new weekdays of an alarm or reminder. Some(empty): it does not repeat.
     pub repeat_days: Option<Vec<Weekday>>,
     /// Switch an alarm on or off.
@@ -143,6 +153,9 @@ pub struct NewTimer {
     pub duration_ms: Option<u64>,
     /// The local time of an alarm or reminder, in minutes since midnight.
     pub minute_of_day: Option<u16>,
+    /// The day it is due, or the first day a repeating one may ring. None: the
+    /// next time of day.
+    pub due_date: Option<CalendarDate>,
     /// The weekdays it repeats on. Empty: it does not repeat.
     pub repeat_days: Vec<Weekday>,
     /// The device to ring on, as a name or an id. None: where it was set.

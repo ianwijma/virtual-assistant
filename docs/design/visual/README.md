@@ -79,8 +79,9 @@ TypeScript. See [clients](../technical/clients/README.md).
   them all as one long list that stays anchored at the top and runs off
   the foot of the screen, where it scrolls. While it is open no card
   leaves by itself, and the 8 seconds start again when it folds back. It
-  closes with a touch outside, Esc, or a "Show less" pill; opening and
-  closing are animated. On a narrow screen it enters the top of the Overview's list.
+  closes with a touch outside, Esc, or a "Show less" pill; on the desktop
+  with "Show less", or by itself 8 seconds after the pointer left it.
+  Opening and closing are animated. On a narrow screen it enters the top of the Overview's list.
 - **The notification centre is the hub for everything that needs a
   person:** notifications, reminders, approvals and questions from an
   assistant. The hub is called "Notifications", and in the phone and

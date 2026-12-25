@@ -965,7 +965,7 @@ impl Desk {
         // What the app hands its pages: each report of how much was heard.
         let voice = voice.with_heard_watcher({
             let events = events.clone();
-            move |played| {
+            move |played, _loudness| {
                 events.lock().unwrap().push(ServerEvent {
                     at_ms: started.elapsed().as_millis() as u64,
                     kind: "voice.played".to_string(),

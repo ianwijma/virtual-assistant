@@ -74,6 +74,7 @@ pub fn protocol_ts() -> String {
     o.plain::<ids::Seq>();
     o.plain::<ids::Version>();
     o.plain::<ids::Timestamp>();
+    o.plain::<crate::calendar_date::CalendarDate>();
     // Session.
     o.plain::<session::ProtocolVersion>();
     o.plain::<session::CharacterView>();
@@ -162,6 +163,7 @@ pub fn protocol_ts() -> String {
     o.plain::<voice::DeviceState>();
     o.message::<voice::VoiceState>();
     o.message::<voice::Played>();
+    o.message::<voice::SpeechLoudness>();
     o.message::<voice::Closed>();
     // Call.
     o.message::<call::StartCall>();

@@ -73,6 +73,9 @@ Status: draft.
   person's reminder is never a bar. A due household reminder (set when
   nobody was recognised) is an urgent item. A notification of kind
   Timer is never a bar: the timer already gives its own bar.
+- **The bar of an alarm shows its time, and its day too when it is more
+  than a day ahead,** such as "15 Jan 07:00". An alarm further ahead is
+  not left out (decision 2257).
 - **The pinned bar is placed first.** A pinned kind shows its most
   pressing bar; a pinned list shows that list.
 - **The urgent items are the household notifications that need

@@ -8,8 +8,10 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::admin::SettingOwner;
+use crate::calendar_date::CalendarDate;
 use crate::enrolment::EnrolmentState;
 use crate::envelope::Message;
+use crate::figure_files::FigurePackageRef;
 use crate::ids::{
     AssistantId, ChangeId, DeviceId, GalleryId, ListId, PersonId, PictureId, TimerId, Timestamp,
     Version,
@@ -266,6 +268,11 @@ pub struct DeviceTimerSet {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub minute_of_day: Option<u16>,
+    /// The day an alarm or reminder is due, or the first day a repeating one may
+    /// ring. Absent: the next time of day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub due_date: Option<CalendarDate>,
     /// The weekdays it repeats on. Empty: it does not repeat.
     #[serde(default)]
     pub repeat_days: Vec<Weekday>,
@@ -273,10 +280,6 @@ pub struct DeviceTimerSet {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub ring_on: Option<DeviceId>,
-    /// The time of a one-off reminder on a chosen day.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub due_at: Option<Timestamp>,
 }
 
 impl Message for DeviceTimerSet {
@@ -361,6 +364,10 @@ pub struct DeviceTimerChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub minute_of_day: Option<u16>,
+    /// The new day of an alarm or reminder, when it changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub due_date: Option<CalendarDate>,
     /// The new repeat days, when they change. Empty: it does not repeat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -850,10 +857,11 @@ impl Message for DeviceFigurePackageRead {
 pub struct DeviceFigurePackage {
     /// The assistant.
     pub assistant_id: AssistantId,
-    /// The hash of the package. Absent when no package is kept.
+    /// Which figure it is, with the choices made for its options. Absent when no package is
+    /// kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub package_hash: Option<String>,
+    pub figure: Option<FigurePackageRef>,
     /// The bytes of the package (a zip), in base64. Absent when no package is kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -1148,6 +1156,7 @@ mod tests {
                     ring_on: Some(DeviceId("d1".into())),
                     duration_ms: None,
                     minute_of_day: Some(420),
+                    due_date: None,
                     repeat_days: vec![Weekday::Monday],
                     started_at: None,
                     next_due_at: Some(Timestamp(9)),
@@ -1281,12 +1290,17 @@ mod tests {
         });
         round_trip(DeviceFigurePackage {
             assistant_id: AssistantId("a1".into()),
-            package_hash: Some("abc".into()),
+            figure: Some(FigurePackageRef {
+                figure_id: "bee".into(),
+                figure_version: "1".into(),
+                package_hash: "abc".into(),
+                choices: [("kind".to_string(), "bumble".to_string())].into(),
+            }),
             package_base64: Some("AAEC".into()),
         });
         let none: DeviceFigurePackage =
             serde_json::from_str(r#"{"assistant_id":"a1","extra":1}"#).unwrap();
-        assert_eq!(none.package_hash, None);
+        assert_eq!(none.figure, None);
         assert_eq!(none.package_base64, None);
     }
 
@@ -1323,9 +1337,9 @@ mod tests {
             label: "Bins".into(),
             duration_ms: None,
             minute_of_day: Some(480),
+            due_date: "2027-01-15".parse().ok(),
             repeat_days: vec![Weekday::Monday],
             ring_on: None,
-            due_at: Some(Timestamp(9)),
         });
         round_trip(DeviceTimerExtend {
             timer_id: TimerId("t1".into()),

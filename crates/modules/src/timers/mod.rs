@@ -7,6 +7,7 @@ use heem_core::ports::PortError;
 use heem_core::ports::permission::Risk;
 use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
 use heem_core::timers::{NewTimer, Timer, TimerId, TimerKind, Timers};
+use heem_protocol::calendar_date::CalendarDate;
 use heem_protocol::ids::DeviceId;
 use serde_json::{Value, json};
 
@@ -41,6 +42,14 @@ impl Tool for SetTool {
         let device = json!({ "type": "string", "description": "The name of the device to ring on. Default: this device." });
         let label = json!({ "type": "string", "description": "What it is for. Optional." });
         let time = json!({ "type": "string", "description": "The local time, as HH:MM." });
+        let date = json!({
+            "type": "string",
+            "description": "The day, as YYYY-MM-DD, such as 2027-01-15. Leave out for the next \
+                time the clock reads `time`. With `repeat_days`: the first day it may ring. \
+                \"Friday\" is the first Friday to come; \"next Friday\" said on a Friday is a week \
+                later. When a day can mean two days, pick one. Always say the day and the date \
+                you set, so the person can correct it."
+        });
         let repeat_days = json!({
             "type": "array",
             "items": { "type": "string", "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] },
@@ -62,11 +71,12 @@ impl Tool for SetTool {
             ),
             TimerKind::Alarm => (
                 "timers.set_alarm",
-                "Set an alarm that rings at a time of day.",
+                "Set an alarm that rings at a time of day, today or on a later day.",
                 json!({
                     "type": "object",
                     "properties": {
                         "time": time,
+                        "date": date,
                         "repeat_days": repeat_days,
                         "label": label,
                         "device": device
@@ -76,11 +86,12 @@ impl Tool for SetTool {
             ),
             TimerKind::Reminder => (
                 "timers.set_reminder",
-                "Set a reminder: a notification at a time of day.",
+                "Set a reminder: a notification at a time of day, today or on a later day.",
                 json!({
                     "type": "object",
                     "properties": {
                         "time": time,
+                        "date": date,
                         "text": { "type": "string", "description": "What to remind about." },
                         "repeat_days": repeat_days
                     },
@@ -118,6 +129,7 @@ impl Tool for SetTool {
                     label: text(&args, "label"),
                     duration_ms: Some(duration_ms),
                     minute_of_day: None,
+                    due_date: None,
                     repeat_days: Vec::new(),
                     ring_on: device(&args),
                 }
@@ -137,13 +149,14 @@ impl Tool for SetTool {
                     label,
                     duration_ms: None,
                     minute_of_day: Some(parse_time(&args)?),
+                    due_date: parse_date(&args)?,
                     repeat_days: parse_days(&args)?,
                     ring_on: if reminder { None } else { device(&args) },
                 }
             }
         };
         let timer = self.timers.set(&ctx.actor, new).await?;
-        Ok(describe(&timer))
+        Ok(describe(self.timers.as_ref(), &timer))
     }
 }
 
@@ -169,6 +182,7 @@ impl Tool for ListTool {
 
     async fn call(&self, ctx: &ToolContext, _args: Value) -> Result<Value, PortError> {
         let timers = self.timers.list(&ctx.actor).await?;
+        let describe = |timer| describe(self.timers.as_ref(), timer);
         Ok(Value::Array(timers.iter().map(describe).collect()))
     }
 }
@@ -238,6 +252,21 @@ fn parse_time(args: &Value) -> Result<u16, PortError> {
     Ok(hours * 60 + minutes)
 }
 
+/// The `date` argument, "YYYY-MM-DD". Missing or empty: none. A day that does
+/// not exist, such as 29 February 2027, is refused.
+fn parse_date(args: &Value) -> Result<Option<CalendarDate>, PortError> {
+    let bad = || {
+        PortError::other("the argument `date` must be a day that exists, and look like 2027-01-15")
+    };
+    match args.get("date") {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => match value.as_str().ok_or_else(bad)?.trim() {
+            "" => Ok(None),
+            text => text.parse().map(Some).map_err(|_| bad()),
+        },
+    }
+}
+
 /// The `repeat_days` argument as weekdays, without doubles. Missing: none.
 fn parse_days(args: &Value) -> Result<Vec<Weekday>, PortError> {
     let Some(list) = args.get("repeat_days").filter(|value| !value.is_null()) else {
@@ -264,13 +293,23 @@ fn parse_days(args: &Value) -> Result<Vec<Weekday>, PortError> {
     Ok(days)
 }
 
-/// A timer as the tools show it.
-fn describe(timer: &Timer) -> Value {
+/// A timer as the tools show it. `date` is the day it rings next, which for one
+/// that repeats is not the day it starts on. One that does not ring again has
+/// the day it had.
+fn describe(timers: &dyn Timers, timer: &Timer) -> Value {
+    let date = match timer.next_due_at {
+        Some(at) if timer.kind != TimerKind::Timer => Some(timers.local_date(at)),
+        _ => timer.due_date,
+    };
     json!({
         "id": timer.id.0,
         "kind": timer.kind.as_str(),
         "label": timer.label,
         "due_at": timer.next_due_at.map(|at| at.0),
+        "date": date.map(|date| format!("{:?} {date}", Weekday::of(date))),
+        "time": timer.minute_of_day.map(|minute| format!("{:02}:{:02}", minute / 60, minute % 60)),
+        "repeat_days": timer.repeat_days,
+        "switched_on": timer.switched_on,
         "ring_on": timer.ring_on.as_ref().map(|device| device.0.clone()),
         "state": timer.state.as_str(),
     })
@@ -281,6 +320,7 @@ mod tests {
     use std::sync::Mutex;
 
     use futures::executor::block_on;
+    use heem_core::notifications::schedule::{FixedOffsetCalendar, LocalCalendar};
     use heem_core::ports::permission::Actor;
     use heem_protocol::ids::{AssistantId, Timestamp};
 
@@ -295,7 +335,9 @@ mod tests {
     impl Timers for Recording {
         async fn set(&self, _actor: &Actor, new: NewTimer) -> Result<Timer, PortError> {
             self.requests.lock().unwrap().push(new.clone());
+            let now = CAL.moment_at("2026-12-26".parse().unwrap(), 600);
             Ok(Timer {
+                next_due_at: Some(heem_core::timers::first_due(&new, now, &CAL).unwrap()),
                 id: TimerId("t-1".to_string()),
                 kind: new.kind,
                 label: new.label,
@@ -304,13 +346,14 @@ mod tests {
                 ring_on: new.ring_on,
                 duration_ms: new.duration_ms,
                 minute_of_day: new.minute_of_day,
+                due_date: new.due_date,
                 repeat_days: new.repeat_days,
                 state: heem_core::timers::TimerState::Running,
-                next_due_at: Some(Timestamp(1000)),
                 remaining_ms: None,
                 finished_by_device_ring: false,
                 switched_on: true,
                 created_at: Timestamp(0),
+                finished_at: None,
             })
         }
 
@@ -318,10 +361,16 @@ mod tests {
             Ok(Vec::new())
         }
 
+        fn local_date(&self, at: Timestamp) -> CalendarDate {
+            CAL.local_date(at)
+        }
+
         async fn cancel(&self, _actor: &Actor, _id: &TimerId) -> Result<(), PortError> {
             Ok(())
         }
     }
+
+    const CAL: FixedOffsetCalendar = FixedOffsetCalendar { offset_minutes: 60 };
 
     #[test]
     fn timers_tools_parse_the_arguments() {
@@ -340,11 +389,12 @@ mod tests {
 
         let result = block_on(find("timers.set_alarm").call(
             &ctx,
-            json!({ "time": "07:30", "repeat_days": ["mon", "fri"] }),
+            json!({ "time": "07:30", "repeat_days": ["mon", "fri"], "date": "2027-01-16" }),
         ))
         .unwrap();
         assert_eq!(result["kind"], "alarm");
-        assert_eq!(result["due_at"], 1000);
+        // It starts on a Saturday: the day told is that of the first ring.
+        assert_eq!(result["date"], "Monday 2027-01-18");
         assert_eq!(result["state"], "running");
         let requests = recording.requests.lock().unwrap();
         assert_eq!(requests[0].minute_of_day, Some(450));
@@ -359,5 +409,17 @@ mod tests {
         let too_large = json!({ "duration_seconds": u64::MAX });
         assert!(block_on(find("timers.set_timer").call(&ctx, too_large)).is_err());
         assert_eq!(recording.requests.lock().unwrap().len(), 1);
+
+        let result = block_on(find("timers.set_reminder").call(
+            &ctx,
+            json!({ "time": "09:00", "text": "Call the dentist", "date": "2027-01-15" }),
+        ))
+        .unwrap();
+        assert_eq!(result["date"], "Friday 2027-01-15");
+        assert_eq!(result["time"], "09:00");
+        // There is no 29 February in 2027.
+        let no_such_day = json!({ "time": "09:00", "text": "x", "date": "2027-02-29" });
+        assert!(block_on(find("timers.set_reminder").call(&ctx, no_such_day)).is_err());
+        assert_eq!(recording.requests.lock().unwrap().len(), 2);
     }
 }

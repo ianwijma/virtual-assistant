@@ -61,6 +61,7 @@ struct TimerRow {
     snoozed_until: Option<i64>,
     ringing_due_at: Option<i64>,
     ringing_rang_at: Option<i64>,
+    due_date: Option<String>,
     version: i64,
 }
 
@@ -78,7 +79,15 @@ impl TimerRow {
             })
             .transpose()?;
         let duration_ms = self.duration_ms.map(from_sql_integer).transpose()?;
+        let due_date = self
+            .due_date
+            .map(|date| {
+                date.parse()
+                    .map_err(|_| PortError::other("device store: not a day of the calendar"))
+            })
+            .transpose()?;
         Ok(DeviceTimer {
+            due_date,
             timer_id: TimerId(self.timer_id),
             timer_kind,
             label: self.label,
@@ -170,7 +179,8 @@ impl DeviceStore {
                         t.set_on_device_id, t.ring_on_device_id, t.duration_ms, t.minute_of_day,
                         t.started_at, t.next_due_at, t.timer_state, t.last_rang_due_at,
                         t.version, t.remaining_ms, t.finished_by_device_ring,
-                        s.due_at, s.snoozed_until, r.due_at, r.rang_at, t.switched_on
+                        s.due_at, s.snoozed_until, r.due_at, r.rang_at, t.switched_on,
+                        t.due_date
                  FROM timers t
                  LEFT JOIN timer_snoozes s ON s.timer_id = t.timer_id
                  LEFT JOIN timer_device_rings r ON r.timer_id = t.timer_id
@@ -201,6 +211,7 @@ impl DeviceStore {
                     ringing_due_at: row.get(17)?,
                     ringing_rang_at: row.get(18)?,
                     switched_on: row.get(19)?,
+                    due_date: row.get(20)?,
                 })
             })
             .map_err(port_error)?;
@@ -550,8 +561,9 @@ fn save_timer_in(connection: &Connection, timer: &DeviceTimer) -> Result<(), Por
                                      set_on_device_id, ring_on_device_id, duration_ms,
                                      minute_of_day, started_at, next_due_at, timer_state,
                                      last_rang_due_at, version, remaining_ms,
-                                     finished_by_device_ring, switched_on)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+                                     finished_by_device_ring, switched_on, due_date)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
+                         ?17)
                  ON CONFLICT (timer_id) DO UPDATE SET
                     timer_kind = excluded.timer_kind,
                     label = excluded.label,
@@ -567,7 +579,8 @@ fn save_timer_in(connection: &Connection, timer: &DeviceTimer) -> Result<(), Por
                     version = excluded.version,
                     remaining_ms = excluded.remaining_ms,
                     finished_by_device_ring = excluded.finished_by_device_ring,
-                    switched_on = excluded.switched_on",
+                    switched_on = excluded.switched_on,
+                    due_date = excluded.due_date",
             params![
                 timer.timer_id.0,
                 timer.timer_kind.as_str(),
@@ -584,7 +597,8 @@ fn save_timer_in(connection: &Connection, timer: &DeviceTimer) -> Result<(), Por
                 version,
                 timer.remaining_ms.map(to_sql_integer).transpose()?,
                 timer.finished_by_device_ring,
-                timer.switched_on
+                timer.switched_on,
+                timer.due_date.map(|date| date.to_string())
             ],
         )
         .map_err(port_error)?;

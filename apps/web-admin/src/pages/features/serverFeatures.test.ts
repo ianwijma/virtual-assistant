@@ -8,6 +8,7 @@ import {
   createDraftController,
   PartialSaveError,
 } from "./useDraft";
+import type { WeekWindow } from "./weekSchedule";
 
 /** A bridge that answers by message type and records every request. */
 function fakeBridge(answers: Record<string, unknown>) {
@@ -37,6 +38,13 @@ const DEVICES = {
       { device: "d2", name: "Kitchen tablet", kind: "household" },
     ],
   },
+};
+
+const NIGHT: WeekWindow = {
+  windowKey: "new-1",
+  weekdays: ["monday"],
+  startMinute: 1260,
+  endMinute: 420,
 };
 
 describe("the server features interface", () => {
@@ -106,7 +114,7 @@ describe("the server features interface", () => {
               setting_key: "quiet_hours",
               value: {
                 windows: [
-                  { weekdays: [], start_minute: 1350, end_minute: 420 },
+                  { weekdays: ["monday"], start_minute: 1350, end_minute: 420 },
                 ],
               },
             },
@@ -119,18 +127,17 @@ describe("the server features interface", () => {
     const routing = await features.loadRouting("ian@home.example");
     expect(routing.rules[0]).toMatchObject({
       ruleKey: "r1",
-      what: "Everything",
+      what: "everything",
       how: "sound",
-      where: [
-        { targetKind: "household-devices", targetName: "Kitchen tablet" },
-      ],
+      where: [{ targetKind: "household-device", targetName: "Kitchen tablet" }],
     });
-    expect(routing.quietFrom).toBe("22:30");
-    expect(routing.quietTo).toBe("07:00");
+    expect(routing.quietWindows).toMatchObject([
+      { startMinute: 1350, endMinute: 420 },
+    ]);
 
     const draft = structuredClone(routing);
     if (draft.rules[0]) draft.rules[0].how = "spoken";
-    await features.saveRouting("ian@home.example", draft);
+    await features.saveRouting("ian@home.example", draft, routing);
     const write = sent.find((one) => one.type === "settings.write");
     expect(write?.body).toEqual({
       owner: { type: "household" },
@@ -138,52 +145,6 @@ describe("the server features interface", () => {
         {
           setting_key: "notification_routing_rules",
           value: [{ ...rule, arrival: "spoken" }],
-        },
-      ],
-    });
-  });
-
-  it("routing: saving quiet hours keeps the windows the page did not edit", async () => {
-    const weekend = {
-      weekdays: ["saturday", "sunday"],
-      start_minute: 60,
-      end_minute: 600,
-    };
-    const weekdays = {
-      weekdays: ["monday", "tuesday"],
-      start_minute: 1350,
-      end_minute: 420,
-    };
-    const { bridge, sent } = fakeBridge({
-      "people.list": PEOPLE,
-      "devices.list": DEVICES,
-      "settings.read": {
-        type: "settings.values",
-        body: {
-          owner: { type: "household" },
-          values: [
-            {
-              setting_key: "quiet_hours",
-              value: { windows: [weekdays, weekend] },
-            },
-          ],
-        },
-      },
-      "settings.write": { type: "settings.written", body: { denied: [] } },
-    });
-    const features = createServerFeaturesInterface(bridge);
-    const routing = await features.loadRouting("ian@home.example");
-    await features.saveRouting("ian@home.example", {
-      ...routing,
-      quietFrom: "21:00",
-    });
-    const write = sent.find((one) => one.type === "settings.write");
-    expect(write?.body).toEqual({
-      owner: { type: "person", person: "p1" },
-      values: [
-        {
-          setting_key: "quiet_hours",
-          value: { windows: [{ ...weekdays, start_minute: 1260 }, weekend] },
         },
       ],
     });
@@ -245,10 +206,11 @@ describe("the server features interface", () => {
     const features = createServerFeaturesInterface(bridge);
     const routing = await features.loadRouting("ian@home.example");
     await expect(
-      features.saveRouting("ian@home.example", {
-        ...routing,
-        quietFrom: "21:00",
-      }),
+      features.saveRouting(
+        "ian@home.example",
+        { ...routing, quietWindows: [NIGHT] },
+        routing,
+      ),
     ).rejects.toThrow("quiet_hours");
   });
 
@@ -433,71 +395,6 @@ describe("the server features interface", () => {
     });
   });
 
-  it("routing: a new rule uses the person's own device of that name, and an unedited rule added elsewhere stays", async () => {
-    const other = {
-      rule_id: "r9",
-      owner: { type: "person", person: "p1" },
-      what: "everything",
-      when: "always",
-      targets: [{ device: "d2" }],
-      arrival: "sound",
-    };
-    const { bridge, sent } = fakeBridge({
-      "people.list": PEOPLE,
-      "devices.list": {
-        type: "devices.listed",
-        body: {
-          devices: [
-            { device: "dx", name: "Phone", kind: "personal", person: "p2" },
-            { device: "d1", name: "Phone", kind: "personal", person: "p1" },
-          ],
-        },
-      },
-      "settings.read": {
-        type: "settings.values",
-        body: { owner: { type: "household" }, values: [] },
-      },
-      "settings.write": { type: "settings.written", body: { denied: [] } },
-    });
-    const features = createServerFeaturesInterface(bridge);
-    const routing = await features.loadRouting("ian@home.example");
-    // Another session adds a rule after this page loaded.
-    const request = bridge.request.bind(bridge);
-    bridge.request = (async (type: string, body: unknown) =>
-      type === "settings.read" &&
-      (body as { owner: { type: string } }).owner.type === "household"
-        ? {
-            id: 1,
-            re: 1,
-            type: "settings.values",
-            body: {
-              owner: { type: "household" },
-              values: [
-                { setting_key: "notification_routing_rules", value: [other] },
-              ],
-            },
-          }
-        : request(type as never, body as never)) as never;
-    await features.saveRouting("ian@home.example", {
-      ...routing,
-      rules: [
-        {
-          ruleKey: "rule-1",
-          what: "Everything",
-          when: "Always",
-          where: [{ targetKind: "own-devices", targetName: "Phone" }],
-          how: "sound",
-        },
-      ],
-    });
-    const write = sent.find((one) => one.type === "settings.write");
-    const body = write?.body as { values: { value: unknown[] }[] };
-    const rules = body.values[0]?.value ?? [];
-    expect(rules).toHaveLength(2);
-    expect(rules[0]).toEqual(other);
-    expect(rules[1]).toMatchObject({ targets: [{ device: "d1" }] });
-  });
-
   it("routing: a rules write that stood and a quiet write that failed give a partial save", async () => {
     const { bridge } = fakeBridge({
       "people.list": PEOPLE,
@@ -523,31 +420,36 @@ describe("the server features interface", () => {
     const features = createServerFeaturesInterface(bridge);
     const routing = await features.loadRouting("ian@home.example");
     const error = await features
-      .saveRouting("ian@home.example", {
-        ...routing,
-        quietFrom: "21:00",
-        rules: [
-          {
-            ruleKey: "rule-1",
-            what: "Everything",
-            when: "Always",
-            where: [{ targetKind: "own-devices", targetName: "Ian's phone" }],
-            how: "sound",
-          },
-        ],
-      })
+      .saveRouting(
+        "ian@home.example",
+        {
+          ...routing,
+          quietWindows: [NIGHT],
+          rules: [
+            {
+              ruleKey: "rule-abc",
+              what: "everything",
+              windows: [],
+              where: routing.targetChoices.slice(0, 1),
+              how: "sound",
+            },
+          ],
+        },
+        routing,
+      )
       .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(PartialSaveError);
     // The stored rule has its permanent key, and only the quiet hours stay pending.
     const partial = error as PartialSaveError<{
       rules: { ruleKey: string }[];
-      quietFrom: string;
+      quietWindows: WeekWindow[];
     }>;
     expect(partial.stored.rules.map((rule) => rule.ruleKey)).toEqual([
-      "p1:rule-1",
+      "rule-abc",
     ]);
-    expect(partial.draft?.rules[0]?.ruleKey).toBe("p1:rule-1");
-    expect(partial.draft?.quietFrom).toBe("21:00");
+    expect(partial.stored.quietWindows).toEqual([]);
+    expect(partial.draft?.rules[0]?.ruleKey).toBe("rule-abc");
+    expect(partial.draft?.quietWindows).toEqual([NIGHT]);
   });
 
   const COPY = {
@@ -629,55 +531,6 @@ describe("the server features interface", () => {
       features.saveBackups({ copies: [], autoRemoveAfterDays: 30 }),
     ).rejects.toThrow(line);
     await expect(features.removeBackupCopy("x")).rejects.toThrow(line);
-  });
-
-  it("routing: a revoked device of the same name is never the target", async () => {
-    const { bridge, sent } = fakeBridge({
-      "people.list": PEOPLE,
-      "devices.list": {
-        type: "devices.listed",
-        body: {
-          devices: [
-            {
-              device: "old",
-              name: "Phone",
-              kind: "personal",
-              person: "p1",
-              revoked: true,
-            },
-            {
-              device: "new",
-              name: "Phone",
-              kind: "personal",
-              person: "p1",
-              revoked: false,
-            },
-          ],
-        },
-      },
-      "settings.read": {
-        type: "settings.values",
-        body: { owner: { type: "household" }, values: [] },
-      },
-      "settings.write": { type: "settings.written", body: { denied: [] } },
-    });
-    const features = createServerFeaturesInterface(bridge);
-    const routing = await features.loadRouting("ian@home.example");
-    await features.saveRouting("ian@home.example", {
-      ...routing,
-      rules: [
-        {
-          ruleKey: "rule-1",
-          what: "Everything",
-          when: "Always",
-          where: [{ targetKind: "own-devices", targetName: "Phone" }],
-          how: "sound",
-        },
-      ],
-    });
-    expect(
-      JSON.stringify(sent.find((one) => one.type === "settings.write")),
-    ).toContain('"device":"new"');
   });
 });
 
