@@ -85,9 +85,10 @@ The clipboard is a feature of the system. A
   devices on request, besides the automatic sharing of the newest item.
   The item is put in the clipboard history of the other device, with a
   short notice. `clipboard.sent` carries the sending device, which the
-  server fills, so the notice names the device that sent the item. The
-  launcher shows the notice when an item is sent to the desktop. Once the
-  desktop shows local notices it is a desktop notification card.
+  server fills, so the notice names the device that sent the item. On the
+  desktop the notice is a notification card with a sound, and the sound
+  can be switched off. See
+  [desktop](../clients/desktop.md#notifications).
 - **The desktop pastes PNG and JPEG images.** It converts the image to
   what the system clipboard needs before pasting.
 - **The Android app writes an item that arrives from another device to

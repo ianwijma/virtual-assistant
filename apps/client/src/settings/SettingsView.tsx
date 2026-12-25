@@ -56,6 +56,7 @@ import type { MicrophoneApi } from "./microphone";
 import { SettingNotices } from "./SettingNotices";
 import {
   assistantSettings,
+  desktopOnlySettings,
   type SettingDefinition,
   type SettingsStore,
   type SettingValue,
@@ -417,7 +418,7 @@ export function SettingsView({
           (showOpeningScreen || definition.setting_key !== "opening_screen") &&
           (showVibration || definition.setting_key !== "vibration") &&
           !(
-            hideDesktopOnly && definition.setting_key === "see_through_launcher"
+            hideDesktopOnly && desktopOnlySettings.has(definition.setting_key)
           ) &&
           (!search.trim() ||
             matches(definition.label, search) ||
