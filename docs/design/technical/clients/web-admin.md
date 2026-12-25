@@ -446,13 +446,14 @@ messages. They are listed in
 - The model is chosen from the list the provider gives, or typed by name.
   OpenRouter's list needs its key, so opening the list first keeps the
   typed key in the vault. For OpenRouter three examples stand under the
-  field, and a press on one chooses it. For Ollama a line says how to
-  fetch a first model. No model is chosen beforehand, and Continue asks
-  for one. (A reading, to confirm.)
+  field, and a press on one chooses it: `google/gemini-3.5-flash-lite`,
+  `openai/gpt-5.4-mini` and `anthropic/claude-haiku-5.5`. For Ollama a
+  line says how to fetch a first model, with `qwen3:8b` as the example.
+  No model is chosen beforehand, and Continue asks for one.
 - The mail account pane says under each field what goes in it. "Use
   Gmail" fills in Gmail's server, port and security, and shows in three
-  steps how to make an app password, with links to Google's pages.
-  (A reading, to confirm.)
+  steps how to make an app password, with links to Google's pages. Other
+  mail providers get no steps of their own.
 - The mail account uses encryption by default. Its settings have a
   switch with which an admin turns encryption off, for any mail server,
   not only one on the same machine.
@@ -588,13 +589,3 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   said nothing about signing out and removing.
   Reading: sign out and remove come later, in small pull requests of
   their own. (To confirm.)
-- How does the mail account step help someone who has never done this?
-  Reading: one line of help under each field, and a "Use Gmail" button
-  that fills in the server and shows how to make an app password. Other
-  mail providers get no steps of their own. (To confirm.)
-- May the set-up go on without a model, and which models does it name as
-  examples?
-  Reading: Continue asks for a model, and none is chosen beforehand. The
-  examples are `google/gemini-3.5-flash-lite`, `openai/gpt-5.4-mini` and
-  `anthropic/claude-haiku-5.5` for OpenRouter, and `qwen3:8b` for Ollama.
-  (To confirm.)
