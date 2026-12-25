@@ -382,7 +382,12 @@ export type SetupHousehold = {
 /**
  * The name of the household.
  */
-household_name: string, };
+household_name: string, 
+/**
+ * The language of the welcome, a BCP 47 tag such as `en`. The server keeps
+ * it as the household's interface language.
+ */
+interface_language: string, };
 
 export type SetupAiProvider = { 
 /**
@@ -408,7 +413,7 @@ api_key: string, };
 
 export type SetupSaved = Record<string, never>;
 
-export type SetupRefusedReason = "already_set_up" | "mail_failed" | "admin_not_signed_in" | "provider_not_supported" | "api_key_missing" | "vault_failed" | "assistant_name_not_valid";
+export type SetupRefusedReason = "already_set_up" | "mail_failed" | "admin_not_signed_in" | "provider_not_supported" | "api_key_missing" | "vault_failed" | "assistant_name_not_valid" | "language_not_supported";
 
 export type SetupRefused = { 
 /**

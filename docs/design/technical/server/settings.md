@@ -160,7 +160,7 @@ stored, at which scope and what it starts as.
 | The advanced mode of the chat's history | Person | Off | Shows that a screen was composed and which tools were used. See [A2UI](../a2ui.md) |
 | Wake word sensitivity | Household, device | 0.8, interim | Stored as `wake_word_threshold`, a number from 0 to 1: the lowest match score that wakes. The 0.8 is this threshold; the slider shows one minus it, so 0.2. Kept for the household and per device. On the Speech page of the admin panel. One per device, since rooms differ, with a household default. See [wake word](../voice/wake-word.md) |
 | Interruption numbers | Household | 2000 ms, 500 ms, 4000 ms | In an advanced, folded part of the Speech page. Changed by an admin only. The speech pauses after 2000 ms of the person's speech, a silence longer than 500 ms resets that count, and once paused 4000 ms without words makes the answer go on. The server reads them when a voice session starts. See [the core](../harness/core.md#interrupting) |
-| Interface language | Household, device | English | Chosen on the welcome of the setup. The first-run setup sets the household's, which is the start for every device, and also the default assistant's language. A later device's setup sets that device's only. A household tablet's welcome has no language choice: it takes the household's |
+| Interface language | Household, device | English | Chosen on the welcome of the setup. The first-run setup sets the household's, which is the start for every device, and also the default assistant's language. A later device's setup sets that device's only. A household tablet's welcome has no language choice: it takes the household's. English is the only language until there are translations, so the value is kept and changes nothing a person sees yet |
 | The feedback repository | Household | The project's feedback repository | Where feedback reports become issues. With the advanced settings, with a warning before it is changed. See [feedback](feedback.md) |
 
 The Speech page of the admin panel sets the provider of each side, one
@@ -495,4 +495,7 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- What does the server do when the set-up sends a language the interface
+  does not have?
+  Suggested answer: it refuses the step and saves nothing, so a language
+  is never kept that nothing can be shown in.

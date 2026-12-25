@@ -4,6 +4,7 @@ mod common;
 
 use common::client::{TestClient, code_sent_to};
 use common::{SmtpSink, start_server};
+use heem_core::settings::{INTERFACE_LANGUAGE, SettingOwner};
 use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::devices::{
     ApproveDevice, DeviceDone, ListWaitingDevices, RevokeDevice, WaitingDevices,
@@ -14,7 +15,9 @@ use heem_protocol::models::{ModelsList, ModelsStates};
 use heem_protocol::people::{ListPeople, PeopleListed, Role};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{Capabilities, Welcome};
-use heem_protocol::setup::{SetupAiProvider, SetupHousehold, SetupNeeded, SetupSaved};
+use heem_protocol::setup::{
+    SetupAiProvider, SetupHousehold, SetupNeeded, SetupRefused, SetupRefusedReason, SetupSaved,
+};
 use heem_protocol::signin::{
     CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
     SignInCode, SignInEmail, WaitingForApproval,
@@ -78,6 +81,7 @@ async fn the_first_admin_sets_up_the_server() {
     let _: SetupSaved = client
         .ask(&SetupHousehold {
             household_name: "Casa Test".to_string(),
+            interface_language: "en".to_string(),
         })
         .await;
     let _: CodeSent = client
@@ -143,6 +147,7 @@ async fn the_first_admin_sets_up_the_server() {
     let refused: heem_protocol::setup::SetupRefused = stranger
         .ask(&SetupHousehold {
             household_name: "Mine".to_string(),
+            interface_language: "en".to_string(),
         })
         .await;
     assert_eq!(
@@ -150,6 +155,49 @@ async fn the_first_admin_sets_up_the_server() {
         heem_protocol::setup::SetupRefusedReason::AlreadySetUp
     );
     assert_eq!(server.state.identity.household_name().unwrap(), "Casa Test");
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_language_of_the_welcome_becomes_the_households_and_an_unknown_one_is_refused() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    let household = |name: &str, language: &str| SetupHousehold {
+        household_name: name.to_string(),
+        interface_language: language.to_string(),
+    };
+    let stored = || {
+        server
+            .state
+            .settings
+            .values()
+            .value(&SettingOwner::Household, INTERFACE_LANGUAGE)
+            .unwrap()
+    };
+
+    // Refused before anything is stored: the name stays as it was too.
+    let refused: SetupRefused = admin.ask(&household("Casa Test", "xx")).await;
+    assert_eq!(refused.reason, SetupRefusedReason::LanguageNotSupported);
+    assert_eq!(stored(), None);
+    assert_eq!(server.state.identity.household_name().unwrap(), "Heem");
+
+    // A set-up that is started again saves again, and changes the language once.
+    for name in ["Casa Test", "Casa Nova"] {
+        let _: SetupSaved = admin.ask(&household(name, "en")).await;
+        assert_eq!(stored(), Some(json!("en")));
+        assert_eq!(server.state.identity.household_name().unwrap(), name);
+    }
+    let changes = server
+        .state
+        .settings
+        .audit()
+        .list(&Default::default())
+        .unwrap();
+    assert_eq!(changes.len(), 1);
+    assert!(changes[0].changed_by.is_some());
 
     server.shutdown().await;
 }

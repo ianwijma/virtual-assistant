@@ -18,7 +18,7 @@ pub enum ColumnType {
     Switch,
     /// A JSON string, one of these.
     Choice(&'static [&'static str]),
-    /// A JSON string, free: an id, an IANA zone, a BCP 47 tag, a repository.
+    /// A JSON string, free: an id, an IANA zone, a repository.
     Text,
     /// A JSON string `HH:MM`, from 00:00 to 23:59.
     TimeOfDay,
@@ -151,6 +151,9 @@ const DENSITIES: &[&str] = &["compact", "roomy"];
 /// until it can.
 const SPEECH_TO_TEXT_PROVIDERS: &[&str] = &[super::LOCAL_SPEECH_PROVIDER];
 const TEXT_TO_SPEECH_PROVIDERS: &[&str] = &[super::LOCAL_SPEECH_PROVIDER, "elevenlabs", "cartesia"];
+/// The languages the interface can be shown in: English only, until there are
+/// translations.
+const INTERFACE_LANGUAGES: &[&str] = &["en"];
 const GLASS_LEVELS: &[&str] = &["clear", "thicker", "solid"];
 const VIBRATIONS: &[&str] = &["on", "off_in_conversation", "off"];
 /// What a click on the desktop's card of a ringing timer does.
@@ -483,7 +486,7 @@ pub const SETTINGS: &[SettingDefinition] = &[
         "interface_language",
         HOUSEHOLD_DEVICE,
         "interface_language",
-        ColumnType::Text
+        ColumnType::Choice(INTERFACE_LANGUAGES)
     ),
     single!(
         "settled_notifications_kept_days",

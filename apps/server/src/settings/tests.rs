@@ -783,7 +783,7 @@ fn a_committed_household_write_is_noticed_and_an_invalid_one_is_not() {
         let first = service
             .save(
                 &actor,
-                vec![write("w2", "interface_language", json!("nl"), None)],
+                vec![write("w2", "speech_language", json!("nl"), None)],
             )
             .await
             .unwrap();
@@ -795,7 +795,7 @@ fn a_committed_household_write_is_noticed_and_an_invalid_one_is_not() {
                 &actor,
                 vec![write(
                     "w3",
-                    "interface_language",
+                    "speech_language",
                     json!("en"),
                     Some(first.applied[0].1.0),
                 )],
@@ -806,7 +806,7 @@ fn a_committed_household_write_is_noticed_and_an_invalid_one_is_not() {
         let entries = service
             .audit()
             .list(&AuditFilter {
-                setting_key: Some("interface_language".to_string()),
+                setting_key: Some("speech_language".to_string()),
                 ..AuditFilter::default()
             })
             .unwrap();

@@ -269,6 +269,14 @@ the owner.
     progress bar, leaves a settled notification each time.
     (from the review of #823) [notifications]
 
+### The language of the set-up
+
+26. What does the server do when the set-up sends a language the interface
+    does not have?
+    Suggested answer: it refuses the step and saves nothing, so a language
+    is never kept that nothing can be shown in.
+    (from #57) [settings]
+
 ## 1. Now
 
 ## 2. Next
