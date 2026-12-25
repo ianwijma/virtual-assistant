@@ -4,7 +4,7 @@ import { HeemIconProvider } from "@heem/assets/icons";
 import type { Bridge, DeviceForm, SettingValue } from "@heem/bridge";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, beforeAll, expect, test } from "vitest";
 import { createDevicesApi } from "./api";
 import { DevicePage } from "./DevicePage";
 import { groupsOf } from "./deviceSettings";
@@ -12,6 +12,22 @@ import { groupsOf } from "./deviceSettings";
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
+});
+
+// jsdom has no matchMedia or ResizeObserver; the components ask for them.
+beforeAll(() => {
+  window.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }) as unknown as MediaQueryList;
 });
 
 /** A server with one household tablet; it keeps what is written. */
