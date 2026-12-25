@@ -14,7 +14,8 @@ use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     ApprovalView, Arrival, Notification, NotificationActed, NotificationAction,
     NotificationForwarded, NotificationId, NotificationKind, NotificationOwner,
-    NotificationsConfirmed, NotificationsReceived, Section,
+    NotificationReplyNotDelivered, NotificationSourceClosed, NotificationsConfirmed,
+    NotificationsReceived, Section,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
@@ -208,6 +209,34 @@ impl NotificationService {
             }
             return true;
         }
+        if let Some(decoded) = envelope.decode::<NotificationSourceClosed>() {
+            match decoded {
+                Ok(message) => self.from_source(|hub, now| {
+                    hub.source_closed(
+                        &actor.device,
+                        &message.source_key,
+                        message.was_replaced,
+                        now,
+                    )
+                }),
+                Err(error) => tracing::warn!("bad notifications.source_closed: {error}"),
+            }
+            return true;
+        }
+        if let Some(decoded) = envelope.decode::<NotificationReplyNotDelivered>() {
+            match decoded {
+                Ok(message) => self.from_source(|hub, now| {
+                    hub.reply_not_delivered(
+                        &actor.device,
+                        &message.notification_id,
+                        &message.source_key,
+                        now,
+                    )
+                }),
+                Err(error) => tracing::warn!("bad notifications.reply_not_delivered: {error}"),
+            }
+            return true;
+        }
         if let Some(decoded) = envelope.decode::<NotificationActed>() {
             match decoded {
                 Ok(message) => {
@@ -279,6 +308,17 @@ impl NotificationService {
             return true;
         }
         false
+    }
+
+    /// Take in what a source device said of a notification it forwarded.
+    fn from_source(&self, change: impl FnOnce(&mut NotificationHub, Timestamp) -> Vec<Outgoing>) {
+        let now = self.clock.now();
+        let _order = self.send_order.lock().unwrap();
+        let mut hub = self.hub.lock().unwrap();
+        let sends = self.envelopes(change(&mut hub, now));
+        self.save(&hub);
+        drop(hub);
+        self.send_envelopes(sends);
     }
 
     /// Save the removal of a wrong-match notice and of its report's snippet in

@@ -78,6 +78,8 @@ pub enum NotificationError {
     NotAllowed,
     /// The notification needs an answer, not an acknowledgement.
     NeedsAnswer,
+    /// Somebody replied before: the first reply stands.
+    AlreadyAnswered,
     /// The notification was not forwarded, so it has no source.
     NoSource,
     /// The action is for the approvals to settle, not the hub.
@@ -92,6 +94,7 @@ impl std::fmt::Display for NotificationError {
             NotificationError::NotFound => "no such notification",
             NotificationError::NotAllowed => "not allowed to act on this notification",
             NotificationError::NeedsAnswer => "this notification needs an answer",
+            NotificationError::AlreadyAnswered => "somebody replied to this notification before",
             NotificationError::NoSource => "this notification has no source device",
             NotificationError::NotForHub => "the approvals settle this action",
             NotificationError::SettledRing => "a settled ring is not snoozed",
@@ -800,6 +803,7 @@ impl NotificationHub {
                 application: message.application,
                 source_key: message.source_key,
                 can_reply: message.can_reply,
+                undelivered_reply: None,
             }),
             arrival_override: None,
             timer_ring: None,
@@ -810,6 +814,101 @@ impl NotificationHub {
             also_to_desktops: false,
         };
         self.post(new, now, at)
+    }
+
+    /// The application on `from` has the notification it forwarded with this key no more:
+    /// no reply can reach it. One it replaced is done with: the new one stands for it.
+    pub fn source_closed(
+        &mut self,
+        from: &DeviceId,
+        source_key: &str,
+        was_replaced: bool,
+        now: Timestamp,
+    ) -> Vec<Outgoing> {
+        self.latest_now = now;
+        let mut out = Vec::new();
+        let found = self.notifications.iter().find(|(_, stored)| {
+            stored
+                .notification
+                .forwarded_from
+                .as_ref()
+                .is_some_and(|origin| &origin.device == from && origin.source_key == source_key)
+        });
+        let Some((id, stored)) = found else {
+            return out;
+        };
+        let id = id.clone();
+        let could_reply = stored
+            .notification
+            .forwarded_from
+            .as_ref()
+            .is_some_and(|origin| origin.can_reply);
+        let settles = was_replaced && stored.notification.section != Section::Settled;
+        if !could_reply && !settles {
+            return out;
+        }
+        self.edit(&id, |n| {
+            if let Some(origin) = &mut n.forwarded_from {
+                origin.can_reply = false;
+            }
+            if settles {
+                n.section = Section::Settled;
+                n.snoozed_until = None;
+            }
+        });
+        self.notify_changed(&id, &mut out);
+        out
+    }
+
+    /// The device `from` could not hand the reply to the application: the notification
+    /// opens again, new for who replied, with the text of the reply kept.
+    pub fn reply_not_delivered(
+        &mut self,
+        from: &DeviceId,
+        id: &NotificationId,
+        source_key: &str,
+        now: Timestamp,
+    ) -> Vec<Outgoing> {
+        self.latest_now = now;
+        let mut out = Vec::new();
+        let Some(stored) = self.notifications.get(id) else {
+            return out;
+        };
+        let from_its_source = stored
+            .notification
+            .forwarded_from
+            .as_ref()
+            .is_some_and(|origin| &origin.device == from && origin.source_key == source_key);
+        if !from_its_source || stored.notification.answer_text.is_none() {
+            return out;
+        }
+        let replied = stored
+            .answer
+            .as_ref()
+            .and_then(|answer| answer.answered_by.clone());
+        self.take_reply_back(id);
+        self.edit(id, |n| {
+            n.seen_by.retain(|who| Some(who) != replied.as_ref())
+        });
+        self.notify_changed(id, &mut out);
+        out
+    }
+
+    /// The reply of a notification did not reach its application, and no other will: it
+    /// is no answer, and its text is kept with the notification, which is open again.
+    fn take_reply_back(&mut self, id: &NotificationId) {
+        self.edit(id, |n| {
+            n.section = Section::NeedsAttention;
+            n.waiting_for_source = false;
+            let text = n.answer_text.take();
+            if let Some(origin) = &mut n.forwarded_from {
+                origin.can_reply = false;
+                origin.undelivered_reply = text;
+            }
+        });
+        if let Some(stored) = self.notifications.get_mut(id) {
+            stored.answer = None;
+        }
     }
 
     /// Do what a person asked with a notification.
@@ -844,7 +943,13 @@ impl NotificationHub {
             return Err(NotificationError::NotAllowed);
         }
         let needs_answer = stored.notification.needs_answer;
+        let answered = stored.notification.answer_text.is_some();
         let forwarded = stored.notification.forwarded_from.is_some();
+        let can_reply = stored
+            .notification
+            .forwarded_from
+            .as_ref()
+            .is_some_and(|origin| origin.can_reply);
         let mut out = Vec::new();
         match action {
             NotificationAction::Open => self.mark_seen(id, person),
@@ -859,6 +964,9 @@ impl NotificationHub {
                 self.mark_seen(id, person);
             }
             NotificationAction::Reply { text } => {
+                if answered {
+                    return Err(NotificationError::AlreadyAnswered);
+                }
                 self.mark_seen(id, person);
                 self.edit(id, |n| {
                     n.answer_text = Some(text.clone());
@@ -871,8 +979,11 @@ impl NotificationHub {
                         answered_at: now,
                     });
                 }
-                if forwarded {
-                    self.send_source_action(id, SourceRequest::Reply { text }, &mut out);
+                // The application may have closed it while the person typed.
+                let reaches_source = can_reply
+                    && self.send_source_action(id, SourceRequest::Reply { text }, &mut out);
+                if forwarded && !reaches_source {
+                    self.take_reply_back(id);
                 }
             }
             NotificationAction::Approve
@@ -1412,6 +1523,14 @@ impl NotificationHub {
         {
             return None;
         }
+        // Only its owner may reply: whom a rule handed it to only reads it.
+        if let NotificationOwner::Person { person: owner } = &notification.owner
+            && placement.person.as_ref() != Some(owner)
+            && let Some(origin) = &mut notification.forwarded_from
+        {
+            origin.can_reply = false;
+            origin.undelivered_reply = None;
+        }
         // The person may have allowed this device to say what it holds. That never opens up
         // a message of an application, nor an email with a login code.
         let private = notification.forwarded_from.is_some()
@@ -1852,21 +1971,23 @@ impl NotificationHub {
         queue.push(Queued::Removed(id.clone()));
     }
 
+    /// Ask the source device to do something, now or once it is back. False when it never
+    /// can.
     fn send_source_action(
         &mut self,
         id: &NotificationId,
         request: SourceRequest,
         out: &mut Vec<Outgoing>,
-    ) {
+    ) -> bool {
         let Some(stored) = self.notifications.get(id) else {
-            return;
+            return false;
         };
         // A revoked source can never take the request.
         let (Some(origin), Some(device)) = (
             stored.notification.forwarded_from.clone(),
             self.active_origin(&stored.notification),
         ) else {
-            return;
+            return false;
         };
         let action = SourceActionRequested {
             notification_id: id.clone(),
@@ -1886,6 +2007,7 @@ impl NotificationHub {
                 .or_default()
                 .push(Queued::SourceAction(action));
         }
+        true
     }
 }
 
@@ -2774,6 +2896,7 @@ mod tests {
             application: "chat".to_owned(),
             source_key: "k".to_owned(),
             can_reply: false,
+            undelivered_reply: None,
         });
         forwarded.timer_ring = Some(TimerRingRef {
             timer_id: heem_protocol::ids::TimerId("t1".to_owned()),
@@ -2871,6 +2994,7 @@ mod tests {
             application: "chat".to_owned(),
             source_key: "k".to_owned(),
             can_reply: false,
+            undelivered_reply: None,
         });
         let mut code = new_notification(ian(), "email");
         code.has_login_code = true;

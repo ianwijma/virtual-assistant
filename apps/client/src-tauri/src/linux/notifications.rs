@@ -17,7 +17,10 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use heem_bridge::relay::{SessionEvent, SessionId, SessionSender};
-use heem_protocol::notifications::{NotificationForwarded, SourceActionRequested, SourceRequest};
+use heem_protocol::notifications::{
+    NotificationForwarded, NotificationReplyNotDelivered, NotificationSourceClosed,
+    SourceActionRequested, SourceRequest,
+};
 use heem_protocol::{Envelope, Message};
 use zbus::connection::Builder;
 use zbus::fdo::{DBusProxy, RequestNameFlags, RequestNameReply};
@@ -46,11 +49,33 @@ struct State {
     next_id: u32,
     /// The notifications shown, by notification id.
     shown: BTreeMap<u32, Shown>,
-    /// Notifications that arrived while the device was not signed in. They
-    /// are sent, in order, when it signs in.
-    waiting_for_sign_in: Vec<NotificationForwarded>,
+    /// What happened while the device was not signed in. It is sent, in order,
+    /// when it signs in.
+    waiting_for_sign_in: Vec<ToServer>,
     /// Whether the server has signed this device in on the live connection.
     signed_in: bool,
+}
+
+/// What the service tells the server.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ToServer {
+    /// An application showed a notification.
+    Forwarded(NotificationForwarded),
+    /// An application has a forwarded notification no more.
+    Closed(NotificationSourceClosed),
+    /// A reply did not reach the application.
+    ReplyNotDelivered(NotificationReplyNotDelivered),
+}
+
+impl ToServer {
+    /// Send it on a connection. False when it did not go out.
+    async fn send_on(&self, sender: &SessionSender) -> bool {
+        match self {
+            ToServer::Forwarded(message) => sender.send_message(message).await,
+            ToServer::Closed(message) => sender.send_message(message).await,
+            ToServer::ReplyNotDelivered(message) => sender.send_message(message).await,
+        }
+    }
 }
 
 /// One notification an application sent.
@@ -60,6 +85,9 @@ struct Shown {
     sender: String,
     /// The action keys it offered.
     offered_actions: Vec<String>,
+    /// How often the application put another one in its place under the same id. It is
+    /// part of the key, so a reply to the message before never reaches the one after.
+    times_replaced: u32,
 }
 
 struct Inner {
@@ -68,8 +96,8 @@ struct Inner {
     /// for a key of another instance is not taken for one of ours.
     instance_id: String,
     state: Mutex<State>,
-    /// Where forwarded notifications go. The wiring sends them to the server.
-    forwarded: UnboundedSender<NotificationForwarded>,
+    /// Where the messages for the server go. The wiring sends them.
+    to_server: UnboundedSender<ToServer>,
     /// The bus connection, once there is one. Signals go out on it.
     connection: Mutex<Option<Connection>>,
     /// Whether this app owns the name now.
@@ -87,9 +115,9 @@ fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl NotificationService {
-    /// A service that sends each forwarded notification on `forwarded`. It
-    /// starts signed out: notifications wait until [`Self::set_signed_in`].
-    pub fn new(forwarded: UnboundedSender<NotificationForwarded>) -> Self {
+    /// A service that puts what it has to tell the server on `to_server`. It
+    /// starts signed out: all of it waits until [`Self::set_signed_in`].
+    pub fn new(to_server: UnboundedSender<ToServer>) -> Self {
         Self {
             inner: Arc::new(Inner {
                 instance_id: uuid::Uuid::new_v4().simple().to_string(),
@@ -99,7 +127,7 @@ impl NotificationService {
                     waiting_for_sign_in: Vec::new(),
                     signed_in: false,
                 }),
-                forwarded,
+                to_server,
                 connection: Mutex::new(None),
                 owns_name: AtomicBool::new(false),
             }),
@@ -113,9 +141,36 @@ impl NotificationService {
         state.signed_in = signed_in;
         if signed_in {
             for message in state.waiting_for_sign_in.drain(..) {
-                let _ = self.inner.forwarded.unbounded_send(message);
+                let _ = self.inner.to_server.unbounded_send(message);
             }
         }
+    }
+
+    /// Tell the server something: now, or when the device signs in. Called with the
+    /// state locked, so the order is kept.
+    fn tell(&self, state: &mut State, message: ToServer) {
+        if state.signed_in {
+            let _ = self.inner.to_server.unbounded_send(message);
+            return;
+        }
+        state.waiting_for_sign_in.push(message);
+        if state.waiting_for_sign_in.len() > MOST_REMEMBERED {
+            state.waiting_for_sign_in.remove(0);
+        }
+    }
+
+    /// The key the server knows a shown notification by.
+    fn source_key(&self, id: u32, times_replaced: u32) -> String {
+        format!("{}:{id}:{times_replaced}", self.inner.instance_id)
+    }
+
+    /// Tell the server that the application has this notification no more.
+    fn tell_closed(&self, state: &mut State, id: u32, shown: &Shown, was_replaced: bool) {
+        let closed = NotificationSourceClosed {
+            source_key: self.source_key(id, shown.times_replaced),
+            was_replaced,
+        };
+        self.tell(state, ToServer::Closed(closed));
     }
 
     /// Whether this app owns the notification name on the bus now.
@@ -123,9 +178,9 @@ impl NotificationService {
         self.inner.owns_name.load(Ordering::SeqCst)
     }
 
-    /// Put a notification that could not be sent back at the front of the
-    /// queue, so it goes out on the next sign-in.
-    fn requeue(&self, message: NotificationForwarded) {
+    /// Put a message that could not be sent back at the front of the queue, so
+    /// it goes out on the next sign-in.
+    fn requeue(&self, message: ToServer) {
         let mut state = lock(&self.inner.state);
         state.waiting_for_sign_in.insert(0, message);
         if state.waiting_for_sign_in.len() > MOST_REMEMBERED {
@@ -146,16 +201,23 @@ impl NotificationService {
         actions: &[String],
     ) -> u32 {
         let mut state = lock(&self.inner.state);
-        let replaced = state
+        let replaces = state
             .shown
             .get(&replaces_id)
             .is_some_and(|shown| shown.sender == sender);
-        let id = if replaced {
-            replaces_id
-        } else {
-            let id = state.next_id;
-            state.next_id = state.next_id.wrapping_add(1).max(1);
-            id
+        let replaced = replaces
+            .then(|| state.shown.remove(&replaces_id))
+            .flatten();
+        let (id, times_replaced) = match replaced {
+            Some(before) => {
+                self.tell_closed(&mut state, replaces_id, &before, true);
+                (replaces_id, before.times_replaced.wrapping_add(1))
+            }
+            None => {
+                let id = state.next_id;
+                state.next_id = state.next_id.wrapping_add(1).max(1);
+                (id, 0)
+            }
         };
         // The actions come as key, label, key, label.
         let offered_actions: Vec<String> = actions.iter().step_by(2).cloned().collect();
@@ -165,75 +227,89 @@ impl NotificationService {
             Shown {
                 sender: sender.to_owned(),
                 offered_actions,
+                times_replaced,
             },
         );
         while state.shown.len() > MOST_REMEMBERED {
-            state.shown.pop_first();
+            if let Some((oldest, forgotten)) = state.shown.pop_first() {
+                self.tell_closed(&mut state, oldest, &forgotten, false);
+            }
         }
         let message = NotificationForwarded {
             application,
-            source_key: format!("{}:{id}", self.inner.instance_id),
+            source_key: self.source_key(id, times_replaced),
             title,
             body,
             needs_answer: false,
             can_reply,
         };
-        if state.signed_in {
-            let _ = self.inner.forwarded.unbounded_send(message);
-        } else {
-            state.waiting_for_sign_in.push(message);
-            if state.waiting_for_sign_in.len() > MOST_REMEMBERED {
-                state.waiting_for_sign_in.remove(0);
-            }
-        }
+        self.tell(&mut state, ToServer::Forwarded(message));
         id
+    }
+
+    /// Take the notification a request is for out of what is shown, with the
+    /// connection to answer on. It is removed in the same lock that checks it, so two
+    /// requests for it cannot both act. The error says why there is none.
+    fn claim(&self, request: &SourceActionRequested) -> Result<(Connection, u32, Shown), String> {
+        let connection = lock(&self.inner.connection).clone();
+        let mut state = lock(&self.inner.state);
+        let id = request
+            .source_key
+            .strip_prefix(&format!("{}:", self.inner.instance_id))
+            .and_then(|rest| rest.split_once(':'))
+            .and_then(|(id, _)| id.parse::<u32>().ok())
+            .ok_or("the server asked for a notification with a key I did not give")?;
+        let wanted = match request.request {
+            SourceRequest::Open => DEFAULT_ACTION,
+            SourceRequest::Reply { .. } => INLINE_REPLY_ACTION,
+        };
+        let shown = state
+            .shown
+            .get(&id)
+            .filter(|shown| self.source_key(id, shown.times_replaced) == request.source_key)
+            .ok_or_else(|| {
+                format!("the server asked for notification {id}, which is gone or replaced")
+            })?;
+        if !shown.offered_actions.iter().any(|key| key == wanted) {
+            return Err(format!(
+                "the application of notification {id} did not offer the action the server asked for"
+            ));
+        }
+        let connection = connection.ok_or("no notification service on the bus to answer on")?;
+        let shown = state.shown.remove(&id).ok_or("it is gone")?;
+        Ok((connection, id, shown))
+    }
+
+    /// A request could not be carried out. For a reply the server must know: the person
+    /// thinks it was sent.
+    fn not_carried_out(&self, request: &SourceActionRequested, why: &str) {
+        eprintln!("heem: {why}");
+        if let Some(failed) = reply_not_delivered(request) {
+            self.tell(
+                &mut lock(&self.inner.state),
+                ToServer::ReplyNotDelivered(failed),
+            );
+        }
     }
 
     /// Do what the server asked on the application that showed the
     /// notification: open it (the `default` action) or reply to it (the KDE
-    /// inline reply). When the application did not offer that, log it. After
-    /// the application is told, the notification is closed (reason 2 of the
-    /// specification, "dismissed by the user": the person dealt with it) and
-    /// forgotten.
+    /// inline reply). A reply that does not reach the application is reported to
+    /// the server. After the application is told, the notification is closed
+    /// (reason 2 of the specification, "dismissed by the user": the person
+    /// dealt with it) and forgotten.
     pub async fn carry_out(&self, request: SourceActionRequested) {
-        let id = request
-            .source_key
-            .split_once(':')
-            .filter(|(instance, _)| *instance == self.inner.instance_id)
-            .and_then(|(_, id)| id.parse::<u32>().ok());
-        let Some(id) = id else {
-            eprintln!("heem: the server asked for a notification with a key I did not give");
-            return;
+        // Claimed before any await. When the send then fails, it stays removed.
+        let (connection, id, shown) = match self.claim(&request) {
+            Ok(claimed) => claimed,
+            Err(why) => return self.not_carried_out(&request, &why),
         };
-        let connection = lock(&self.inner.connection).clone();
-        let Some(connection) = connection else {
-            eprintln!("heem: no notification service on the bus to answer on");
-            return;
-        };
-        // Claim the notification before any await: it is removed in the same
-        // lock that checks it, so two requests for it cannot both act. When
-        // the send then fails, it stays removed (logged, not retried).
-        let peer = {
-            let mut state = lock(&self.inner.state);
-            let Some(shown) = state.shown.get(&id) else {
-                eprintln!("heem: the server asked for notification {id}, which is gone");
-                return;
-            };
-            let wanted = match request.request {
-                SourceRequest::Open => DEFAULT_ACTION,
-                SourceRequest::Reply { .. } => INLINE_REPLY_ACTION,
-            };
-            if !shown.offered_actions.iter().any(|key| key == wanted) {
-                eprintln!(
-                    "heem: the application of notification {id} did not offer the action the server asked for"
-                );
-                return;
-            }
-            let peer = shown.sender.clone();
-            state.shown.remove(&id);
-            peer
-        };
-        let result = match request.request {
+        let peer = shown.sender.clone();
+        // A signal to a program that has quit is dropped by the bus without an error.
+        if !is_on_the_bus(&connection, &peer).await {
+            return self.not_carried_out(&request, "the application of the notification has quit");
+        }
+        let result = match &request.request {
             SourceRequest::Open => {
                 emit(&connection, &peer, "ActionInvoked", &(id, DEFAULT_ACTION)).await
             }
@@ -248,12 +324,29 @@ impl NotificationService {
             }
         };
         if let Err(error) = result {
-            eprintln!("heem: could not tell the application about its notification: {error}");
-            return;
+            let why = format!("could not tell the application about its notification: {error}");
+            return self.not_carried_out(&request, &why);
         }
+        self.tell_closed(&mut lock(&self.inner.state), id, &shown, false);
         if let Err(error) = emit(&connection, &peer, "NotificationClosed", &(id, 2u32)).await {
             eprintln!("heem: could not tell the application its notification closed: {error}");
         }
+    }
+
+    /// The application `caller` takes its notification away. False when it has none with
+    /// this id.
+    fn close(&self, id: u32, caller: &str) -> bool {
+        let mut state = lock(&self.inner.state);
+        let owned = state
+            .shown
+            .get(&id)
+            .is_some_and(|shown| shown.sender == caller);
+        let closed = owned.then(|| state.shown.remove(&id)).flatten();
+        let Some(closed) = closed else {
+            return false;
+        };
+        self.tell_closed(&mut state, id, &closed, false);
+        true
     }
 
     /// Whether the notification with this id is still remembered.
@@ -332,6 +425,26 @@ impl NotificationService {
     }
 }
 
+/// What to tell the server when this request was not carried out: nothing for one that is
+/// no reply.
+fn reply_not_delivered(request: &SourceActionRequested) -> Option<NotificationReplyNotDelivered> {
+    matches!(request.request, SourceRequest::Reply { .. }).then(|| NotificationReplyNotDelivered {
+        notification_id: request.notification_id.clone(),
+        source_key: request.source_key.clone(),
+    })
+}
+
+/// Whether the program with this unique name is still connected to the bus.
+async fn is_on_the_bus(connection: &Connection, peer: &str) -> bool {
+    let Ok(name) = zbus::names::BusName::try_from(peer) else {
+        return false;
+    };
+    let Ok(bus) = DBusProxy::new(connection).await else {
+        return false;
+    };
+    bus.name_has_owner(name).await.unwrap_or(false)
+}
+
 /// Send a signal of the notification service to one peer only, not to every
 /// program on the bus.
 async fn emit<B>(connection: &Connection, peer: &str, signal: &str, body: &B) -> zbus::Result<()>
@@ -384,20 +497,7 @@ impl Notifications {
             .sender()
             .map(|name| name.as_str())
             .unwrap_or_default();
-        let owned = {
-            let mut state = lock(&self.service.inner.state);
-            if state
-                .shown
-                .get(&id)
-                .is_some_and(|shown| shown.sender == caller)
-            {
-                state.shown.remove(&id);
-                true
-            } else {
-                false
-            }
-        };
-        if !owned {
+        if !self.service.close(id, caller) {
             return Ok(());
         }
         emit(connection, caller, "NotificationClosed", &(id, 3u32))
@@ -464,10 +564,10 @@ pub fn start() {
     });
 }
 
-/// Send each forwarded notification on the connection the device is signed
-/// in on. A notification that cannot be sent goes back in the queue of the
-/// service, for the next sign-in.
-async fn send_to_server(mut to_send: UnboundedReceiver<NotificationForwarded>) {
+/// Send each message of the service on the connection the device is signed in
+/// on. One that cannot be sent goes back in the queue of the service, for the
+/// next sign-in.
+async fn send_to_server(mut to_send: UnboundedReceiver<ToServer>) {
     while let Some(message) = to_send.next().await {
         let (used, sender) = {
             let connections = lock(&SESSION);
@@ -477,7 +577,7 @@ async fn send_to_server(mut to_send: UnboundedReceiver<NotificationForwarded>) {
             )
         };
         let sent = match sender {
-            Some(sender) => sender.send_message(&message).await,
+            Some(sender) => message.send_on(&sender).await,
             None => false,
         };
         if !sent && let Some(service) = SERVICE.get() {
@@ -523,16 +623,21 @@ pub fn on_server_text(text: &str) {
     if !text.contains(SourceActionRequested::TYPE) {
         return;
     }
-    let Some(service) = SERVICE.get().cloned() else {
-        return;
-    };
     let Ok(envelope) = Envelope::from_json(text) else {
         return;
     };
     let Some(Ok(request)) = envelope.decode::<SourceActionRequested>() else {
         return;
     };
-    tauri::async_runtime::spawn(async move { service.carry_out(request).await });
+    if let Some(service) = SERVICE.get().cloned() {
+        tauri::async_runtime::spawn(async move { service.carry_out(request).await });
+        return;
+    }
+    // This run captures nothing (KDE Plasma): the notification is from an earlier one.
+    let sender = lock(&SESSION).ready.clone();
+    if let (Some(failed), Some(sender)) = (reply_not_delivered(&request), sender) {
+        tauri::async_runtime::spawn(async move { sender.send_message(&failed).await });
+    }
 }
 
 #[cfg(test)]
@@ -576,9 +681,74 @@ mod tests {
             );
         }
         let sent: Vec<(bool, bool)> = std::iter::from_fn(|| to_server.try_recv().ok())
+            .map(forwarded_one)
             .map(|message| (message.can_reply, message.needs_answer))
             .collect();
         assert_eq!(sent, [(true, false), (false, false)]);
+    }
+
+    /// The notification in a message that forwards one.
+    fn forwarded_one(message: ToServer) -> NotificationForwarded {
+        match message {
+            ToServer::Forwarded(forwarded) => forwarded,
+            other => panic!("not a forwarded notification: {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_reply_to_a_replaced_or_closed_message_reaches_nobody_and_is_reported() {
+        let (sender, mut to_server) = unbounded();
+        let service = NotificationService::new(sender);
+        service.set_signed_in(true);
+        let mut next = || to_server.try_recv().expect("a message for the server");
+        let show = |title: &str, replaces_id: u32| {
+            service.take_notification(
+                ":1.1",
+                replaces_id,
+                "Chat".to_owned(),
+                title.to_owned(),
+                "Dinner?".to_owned(),
+                &[INLINE_REPLY_ACTION.to_owned(), "Reply".to_owned()],
+            )
+        };
+        let closed = |source_key: &str, was_replaced: bool| {
+            ToServer::Closed(NotificationSourceClosed {
+                source_key: source_key.to_owned(),
+                was_replaced,
+            })
+        };
+        let reply_to = |source_key: &str| SourceActionRequested {
+            notification_id: heem_protocol::notifications::NotificationId("n1".to_owned()),
+            application: "Chat".to_owned(),
+            source_key: source_key.to_owned(),
+            request: SourceRequest::Reply {
+                text: "Yes".to_owned(),
+            },
+        };
+        let not_delivered = |source_key: &str| {
+            ToServer::ReplyNotDelivered(NotificationReplyNotDelivered {
+                notification_id: heem_protocol::notifications::NotificationId("n1".to_owned()),
+                source_key: source_key.to_owned(),
+            })
+        };
+
+        // The chat program puts Kim's message in the place of Sam's, under the same id.
+        let id = show("Sam", 0);
+        let sam = forwarded_one(next()).source_key;
+        assert_eq!(show("Kim", id), id);
+        assert_eq!(next(), closed(&sam, true));
+        let kim = forwarded_one(next()).source_key;
+        assert_ne!(sam, kim);
+        service.carry_out(reply_to(&sam)).await;
+        assert_eq!(next(), not_delivered(&sam));
+        assert!(service.is_shown(id), "the reply to Sam took Kim's message");
+
+        // Another program cannot close it; its own can.
+        assert!(!service.close(id, ":1.2"));
+        assert!(service.close(id, ":1.1"));
+        assert_eq!(next(), closed(&kim, false));
+        service.carry_out(reply_to(&kim)).await;
+        assert_eq!(next(), not_delivered(&kim));
     }
 
     /// A chat program offers the inline reply over the bus; the reply the server asks for
@@ -619,7 +789,7 @@ mod tests {
         )
         .await
         .expect("Notify failed");
-        let message = to_server.next().await.expect("nothing was forwarded");
+        let message = forwarded_one(to_server.next().await.expect("nothing was forwarded"));
         assert!(message.can_reply && !message.needs_answer);
 
         service
@@ -706,6 +876,7 @@ mod tests {
         let message = timeout(Duration::from_secs(10), to_server.next())
             .await
             .expect("no notification was forwarded")
+            .map(forwarded_one)
             .expect("the channel closed");
         assert_eq!(message.application, "Build");
         assert_eq!(message.title, "Build");
@@ -734,10 +905,10 @@ mod tests {
             })
             .expect("the hub did not ask the source device");
         // A key of another service instance is ignored.
-        let (_, local_id) = request.source_key.split_once(':').expect("scoped key");
+        let local_id = request.source_key.split(':').nth(1).expect("scoped key");
         let local_id: u32 = local_id.parse().expect("numeric id");
         let mut foreign = request.clone();
-        foreign.source_key = format!("other:{local_id}");
+        foreign.source_key = format!("other:{local_id}:0");
         service.carry_out(foreign).await;
         assert!(service.is_shown(local_id), "a foreign key closed it");
         assert!(

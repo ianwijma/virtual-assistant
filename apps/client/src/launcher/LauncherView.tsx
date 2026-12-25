@@ -1,4 +1,4 @@
-import { Sparkle, Timer } from "@heem/assets/icons";
+import { CloudSlash, Sparkle, Timer } from "@heem/assets/icons";
 import type { Bridge, HouseholdTimer, Notification } from "@heem/bridge";
 import {
   defaultBarKeys,
@@ -13,6 +13,7 @@ import {
   AllAreasSheet,
   ApprovalButtons,
   ApprovalView,
+  Banner,
   Field,
   Icon,
   LauncherFoot,
@@ -119,6 +120,11 @@ function takesReply(notification: Notification): boolean {
     (notification.section !== "settled" &&
       notification.forwarded_from?.can_reply === true)
   );
+}
+
+/** The text of a reply that did not reach the application, when there is one. */
+function undeliveredReply(notification: Notification): string | undefined {
+  return notification.forwarded_from?.undelivered_reply;
 }
 
 const enterHint = "↵";
@@ -277,12 +283,15 @@ export function LauncherView({
     const answered = notifications.find(
       (entry) => entry.notification_id === sent.notificationId,
     );
-    if (answered && answered.answer_text === undefined) return;
+    const failed = answered !== undefined && undeliveredReply(answered);
+    if (answered && answered.answer_text === undefined && !failed) return;
     window.clearTimeout(sent.timeout);
     sentReply.current = undefined;
     // Another question may be open by now: its draft and view are not touched.
     if (readingId !== sent.notificationId) return;
     setReplyText("");
+    // The read view stays, and says that the reply did not arrive.
+    if (failed) return;
     showView("notifications");
     focusLine();
   }, [notifications]);
@@ -598,7 +607,10 @@ export function LauncherView({
           id: notification.notification_id,
           icon: kindIcons[notification.kind],
           title: notification.title,
-          description: notification.source_name,
+          description:
+            undeliveredReply(notification) === undefined
+              ? notification.source_name
+              : `${notification.source_name}: your reply did not arrive`,
         },
         actions: notificationActions(notification, false),
       });
@@ -719,8 +731,17 @@ export function LauncherView({
         (notification) => notification.notification_id === readingId,
       )
     : undefined;
+  // A draft keeps its field when the notification is settled elsewhere, or its
+  // application closes it: what the person types never goes away under them.
+  const holdsDraft =
+    replyText.trim() !== "" &&
+    reading?.forwarded_from !== undefined &&
+    reading.answer_text === undefined &&
+    undeliveredReply(reading) === undefined;
   const replying =
-    view === "notification" && reading !== undefined && takesReply(reading);
+    view === "notification" &&
+    reading !== undefined &&
+    (takesReply(reading) || holdsDraft);
   // It opened: the keyboard goes to its reply field.
   useEffect(() => {
     if (replying) focusReply();
@@ -863,9 +884,28 @@ export function LauncherView({
               {reading.body}
             </p>
             {reading.answer_text !== undefined ? (
-              <p className="type-body mt-3 whitespace-pre-wrap text-text-2">
-                Your answer: {reading.answer_text}
-              </p>
+              <>
+                <p className="type-body mt-3 whitespace-pre-wrap text-text-2">
+                  Your answer: {reading.answer_text}
+                </p>
+                {reading.waiting_for_source ? (
+                  <p className="type-caption mt-1 flex items-center gap-1 text-text-2">
+                    <Icon icon={CloudSlash} small />
+                    Not sent yet. It goes out when the computer it came from is
+                    back.
+                  </p>
+                ) : null}
+              </>
+            ) : undeliveredReply(reading) !== undefined ? (
+              <>
+                <Banner kind="error" className="mt-3 rounded-md">
+                  Your reply did not reach {reading.source_name}. The message is
+                  no longer open there.
+                </Banner>
+                <p className="type-body mt-3 whitespace-pre-wrap text-text-2">
+                  Your reply: {undeliveredReply(reading)}
+                </p>
+              </>
             ) : reading.kind === "approval" ? (
               // Its call is read back above: only Approve or Deny answers it.
               <div className="mt-3">
@@ -877,7 +917,7 @@ export function LauncherView({
                   onDeny={() => approval.answer("refuse")}
                 />
               </div>
-            ) : takesReply(reading) ? (
+            ) : replying ? (
               <div data-reply className="mt-3">
                 <Field
                   multiline

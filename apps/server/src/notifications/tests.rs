@@ -15,7 +15,8 @@ use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     Arrival, NotificationActed, NotificationAction, NotificationChanged, NotificationDelivered,
     NotificationForwarded, NotificationId, NotificationKind, NotificationOwner,
-    NotificationRemoved, NotificationsReceived, Section, SourceActionRequested, SourceRequest,
+    NotificationRemoved, NotificationReplyNotDelivered, NotificationSourceClosed,
+    NotificationsReceived, Section, SourceActionRequested, SourceRequest,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId};
@@ -333,6 +334,132 @@ fn forwarded_notification_reaches_second_device_and_action_returns_to_source() {
         }
     );
     assert!(!service.notification(&id).unwrap().waiting_for_source);
+}
+
+/// The desktop of Ian forwards a chat message that takes a reply. Gives its id.
+fn chat_message(setup: &Setup, source_key: &str) -> NotificationId {
+    let forwarded = Envelope::new(
+        MessageId(1),
+        &NotificationForwarded {
+            application: "chat".to_owned(),
+            source_key: source_key.to_owned(),
+            title: "Sam".to_owned(),
+            body: "Dinner?".to_owned(),
+            needs_answer: false,
+            can_reply: true,
+        },
+    )
+    .unwrap();
+    assert!(setup.service.handle(&actor("ian-desktop"), &forwarded));
+    setup
+        .inboxes
+        .take_of::<NotificationDelivered>("ian-phone")
+        .remove(0)
+        .notification
+        .notification_id
+}
+
+#[test]
+fn a_reply_that_reached_nobody_opens_the_notification_again_with_its_text() {
+    let db = Database::open_in_memory().unwrap();
+    let setup = setup_on(db.clone());
+    let id = chat_message(&setup, "k1");
+    let service = &setup.service;
+    let reply = |text: &str| {
+        acted(
+            &id,
+            NotificationAction::Reply {
+                text: text.to_owned(),
+            },
+        )
+    };
+    let not_delivered = |from: &str| {
+        let message = NotificationReplyNotDelivered {
+            notification_id: id.clone(),
+            source_key: "k1".to_owned(),
+        };
+        service.handle(
+            &actor(from),
+            &Envelope::new(MessageId(3), &message).unwrap(),
+        );
+    };
+    service.handle(&actor("ian-phone"), &reply("On my way"));
+    // The first reply stands: the application gets one.
+    service.handle(&actor("ian-phone"), &reply("No"));
+    let asked = setup
+        .inboxes
+        .take_of::<SourceActionRequested>("ian-desktop");
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        service.notification(&id).unwrap().answer_text.as_deref(),
+        Some("On my way")
+    );
+
+    // Only the device it came from can say so.
+    not_delivered("ian-phone");
+    assert!(service.notification(&id).unwrap().answer_text.is_some());
+    not_delivered("ian-desktop");
+    let open = service.notification(&id).unwrap();
+    assert_eq!(open.section, Section::NeedsAttention);
+    assert_eq!(open.answer_text, None);
+    assert!(open.seen_by.is_empty());
+    let origin = open.forwarded_from.clone().unwrap();
+    assert_eq!(origin.undelivered_reply.as_deref(), Some("On my way"));
+    assert!(!origin.can_reply);
+    // And it is still so after a restart.
+    let restarted = setup_on(db);
+    assert_eq!(restarted.service.notification(&id), Some(open));
+}
+
+#[test]
+fn a_message_its_application_closed_takes_no_reply_and_a_replaced_one_is_settled() {
+    let setup = setup();
+    let service = &setup.service;
+    let closed = |source_key: &str, was_replaced: bool| {
+        let message = NotificationSourceClosed {
+            source_key: source_key.to_owned(),
+            was_replaced,
+        };
+        let envelope = Envelope::new(MessageId(2), &message).unwrap();
+        service.handle(&actor("ian-desktop"), &envelope);
+    };
+    let (first, second) = (chat_message(&setup, "k1"), chat_message(&setup, "k2"));
+    closed("k1", false);
+    closed("k2", true);
+    let first_now = service.notification(&first).unwrap();
+    assert_eq!(first_now.section, Section::NeedsAttention);
+    assert!(!first_now.forwarded_from.unwrap().can_reply);
+    let second_now = service.notification(&second).unwrap();
+    assert_eq!(second_now.section, Section::Settled);
+
+    // A reply that was typed meanwhile is never shown as sent.
+    let late = NotificationAction::Reply {
+        text: "Yes".to_owned(),
+    };
+    service.handle(&actor("ian-phone"), &acted(&first, late));
+    let sent = setup
+        .inboxes
+        .take_of::<SourceActionRequested>("ian-desktop");
+    assert!(sent.is_empty());
+    let first_now = service.notification(&first).unwrap();
+    assert_eq!(first_now.answer_text, None);
+    let origin = first_now.forwarded_from.unwrap();
+    assert_eq!(origin.undelivered_reply.as_deref(), Some("Yes"));
+}
+
+#[test]
+fn who_got_a_message_through_a_rule_is_offered_no_reply() {
+    let setup = setup();
+    let service = &setup.service;
+    service.set_rules(vec![
+        rule(RuleWhat::Everything, "ian-phone"),
+        rule(RuleWhat::Everything, "sam-phone"),
+    ]);
+    chat_message(&setup, "k1");
+    let for_sam = setup.inboxes.take_of::<NotificationDelivered>("sam-phone");
+    assert_eq!(for_sam.len(), 1);
+    let origin = for_sam[0].notification.forwarded_from.as_ref().unwrap();
+    assert!(!origin.can_reply);
 }
 
 /// Quiet hours on Thursday, from midnight to 06:00. The clock starts on a

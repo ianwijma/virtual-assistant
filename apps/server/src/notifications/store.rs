@@ -272,6 +272,13 @@ fn insert_notification(
                 [&n.notification_id.0],
             )?;
         }
+        if let Some(reply) = &origin.undelivered_reply {
+            transaction.execute(
+                "INSERT INTO notification_undelivered_replies (notification_id, reply_text) \
+                 VALUES (?1, ?2)",
+                params![n.notification_id.0, reply],
+            )?;
+        }
     }
     for person in &n.seen_by {
         transaction.execute(
@@ -590,7 +597,9 @@ fn forwarded_source_of(
     let found = connection
         .query_row(
             "SELECT origin_device_id, origin_application, origin_source_key, waiting_for_source, \
-             EXISTS (SELECT 1 FROM notification_reply_marks WHERE notification_id = ?1) \
+             EXISTS (SELECT 1 FROM notification_reply_marks WHERE notification_id = ?1), \
+             (SELECT reply_text FROM notification_undelivered_replies \
+              WHERE notification_id = ?1) \
              FROM notification_forwarded_sources WHERE notification_id = ?1",
             [id],
             |row| {
@@ -600,6 +609,7 @@ fn forwarded_source_of(
                         application: row.get(1)?,
                         source_key: row.get(2)?,
                         can_reply: row.get(4)?,
+                        undelivered_reply: row.get(5)?,
                     },
                     row.get::<_, bool>(3)?,
                 ))
