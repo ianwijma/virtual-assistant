@@ -169,15 +169,15 @@ GNOME 42 on X11), from his screenshot of release candidate v0.0.1-rc.2:
   around the launcher.
 - CSS `backdrop-filter` blurs the figure's WebGL canvas there.
 - That page ran at 60 frames per second (95th percentile frame time
-  17 ms), and the trial read 624 ms from the start of the program to just
-  after its first frame.
+  17 ms), and the trial app of that time read 624 ms from the start of the
+  program to just after its first frame.
 
 Verified on 2 December 2026, on the same machine, with release candidate
 v0.0.1-rc.3:
 
 - With the see-through background on, the applications behind the trial
-  stayed sharp in both ways of drawing. Only what the window itself
-  draws was blurred.
+  app of that time stayed sharp in both ways of drawing. Only what the
+  window itself draws was blurred.
 - The owner found that the canvas glass looks better than the CSS glass
   on our own elements.
 

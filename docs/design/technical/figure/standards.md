@@ -258,10 +258,9 @@ tool needs more of the file.
 
 The figure is drawn with three.js and three-vrm in the web view of each
 client, as set out in [rendering](rendering.md). The files above already
-load and play in three-vrm. The first build task tries the figure in
-the web view, in Tauri 2 on the owner's Linux machine, before more is
-built on it. See
-[the desktop client](../clients/desktop.md#the-first-build-task).
+load and play in three-vrm. What was seen in the web view on the owner's
+Linux machine is in
+[the desktop client](../clients/desktop.md#verified-and-assumed).
 
 ## Verified and assumed
 
@@ -313,8 +312,7 @@ Assumed:
 
 - That UniVRM reads our files. It was not run.
 - That three.js draws the figure fast enough in the web view of a tablet
-  of about five years old. Nothing was measured; the first build task
-  tries the figure in the web view first.
+  of about five years old. Nothing was measured.
 
 ## Open questions
 

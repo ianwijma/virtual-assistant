@@ -34,30 +34,17 @@ apps/
   client/      # the web app, with the one Tauri 2 project in src-tauri/
   web-admin/   # TypeScript, with the core built for the browser
   web-voice/   # TypeScript; empty until after the first release
-  glass-trial/ # the first build task; temporary; its removal is GitHub issue 30
 figures/       # the figure build scripts
 xtask/         # Rust build steps, created when the first one is needed
 docs/
 ```
 
-The glass trial is the one exception to the rules of the workspace,
-while it exists:
-
-- Its Rust crate, `apps/glass-trial/src-tauri`, stands outside the Cargo
-  workspace, with its own `Cargo.lock` and a throwaway identifier,
-  `dev.heem.glass-trial`. Its dependencies are not declared at the root,
-  and the workspace's checks do not cover it. Its
-  licences were checked by hand on 2 December 2026:
-  two are unusual, Zlib and Apache-2.0 with the LLVM exception,
-  and both allow GPLv3 and hardware that is sold. The desktop shell
-  brings Tauri into the workspace.
-- A built copy of the axolotl is kept in git in
-  `apps/glass-trial/public/figure`: `axolotl.vrm` and three clips, built
-  from `figures/axolotl`, because CI has no Blender. How built figures
-  are packaged is for the figure package to decide.
+A built copy of the axolotl (the model and three clips) is kept in
+`crates/figure/tests/fixtures/axolotl` for tests, because CI has no
+Blender.
 
 The desktop client's Rust crate, `apps/client/src-tauri`, is its own Cargo
-workspace for now, as `apps/glass-trial` is. Its dependency versions are
+workspace for now. Its dependency versions are
 written there and not in the root list. The checks of `ci.yml` install no
 WebKit or GTK packages, so the client's own workflow builds and tests it,
 and the root checks do not cover it yet.
@@ -381,7 +368,7 @@ Speed to a first working product comes before thorough testing.
 ## Test machines
 
 Testing happens on the development virtual machine, for now, with one
-exception: the first build task runs on the owner's Linux machine. CI
+exception: the first build task ran on the owner's Linux machine. CI
 builds the programs and publishes them as a release candidate on
 GitHub's releases page, and the owner downloads them from there. The
 virtual machine can run an Android emulator, to test the app including

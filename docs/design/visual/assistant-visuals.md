@@ -258,8 +258,8 @@ Verified on 29 November 2026:
 Assumed:
 
 - three.js and three-vrm draw a figure within the budget in the web view
-  of each client. The first build task tries it; see
-  [the desktop client](../technical/clients/desktop.md#the-first-build-task).
+  of each client. See
+  [the desktop client](../technical/clients/desktop.md#verified-and-assumed).
 - A VRM 0.x file can be converted to 1.0 by the server on import, without
   Blender. No converter in Rust was checked.
 - An agent can build a simple chibi figure through Blender's Python

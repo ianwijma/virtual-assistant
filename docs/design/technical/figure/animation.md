@@ -194,13 +194,12 @@ made by the framework from a few numbers, each frame.
   rest when the figure is loaded or fades to a new place.
 - **The blink:** the first blink comes 1.5 s after the figure loads, then
   one every 2 to 6 s, picked at random from the seeded generator. A blink
-  takes 0.18 s, closing and opening along half a sine wave. Taken from the
-  glass trial.
+  takes 0.18 s, closing and opening along half a sine wave.
 - **Loudness opens the mouth** on the `aa` shape. The loudness is the RMS
   of the last 21 ms of the sound at the playback position. The mouth opens
   by `(loudness - 0.01) × 7`, kept between 0 and 1. Each frame it closes a
   share of the gap to that value, 18 × the frame time and at most the
-  whole gap, so it opens and closes smoothly. Taken from the glass trial.
+  whole gap, so it opens and closes smoothly.
 - **A state clip that does not loop holds its last frame** until the state
   changes, such as the axolotl's `listen` (`loops = false`).
 - **The 420 ms fade between two states runs along smoothstep:** it starts

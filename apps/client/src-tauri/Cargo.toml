@@ -6,7 +6,7 @@ publish = false
 license = "GPL-3.0-or-later"
 
 # Not a member of the root workspace: CI has no WebKit packages, so Tauri
-# cannot build there. The demo and glass-trial are kept out for the same reason.
+# cannot build there. The bridge demo is kept out for the same reason.
 [workspace]
 
 [lib]
