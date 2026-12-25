@@ -157,8 +157,8 @@ pub struct NewNotification {
     pub list_ref: Option<ListRef>,
     /// The feedback report it is about.
     pub feedback_report_key: Option<String>,
-    /// A household notification that no rule matches also reaches the admins'
-    /// own desktops, not their phones alone.
+    /// A notification that no rule matches also reaches the own desktops of its
+    /// owner, or of the admins for a household one, not their phones alone.
     pub also_to_desktops: bool,
 }
 
@@ -1888,6 +1888,14 @@ mod tests {
         let plain = new_notification(NotificationOwner::Household, "email");
         let (_, out) = hub.post(plain, Timestamp(2), monday);
         assert_eq!(devices_of(out), [device("ian-phone")]);
+        // A personal one that wants desktops reaches its owner's.
+        let mut own = new_notification(ian(), "assistant");
+        own.also_to_desktops = true;
+        let (_, out) = hub.post(own, Timestamp(2), monday);
+        assert_eq!(
+            devices_of(out),
+            [device("ian-phone"), device("ian-desktop")]
+        );
         // A rule decides alone.
         let mut only_tablet = rule(RuleWhat::Everything, &["tablet"], Arrival::Sound);
         only_tablet.owner = NotificationOwner::Household;

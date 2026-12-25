@@ -29,10 +29,13 @@ pub(crate) use report::delete_snippet;
 pub use report::{
     AdminNotices, DatabaseWrongMatchLog, RecordingAdminNotices, ReportedBy,
     SNIPPET_KEEP_MILLISECONDS, WrongMatchLog, WrongMatchLogEntry, WrongMatchNotice,
-    WrongMatchReport, WrongMatchReportId,
+    WrongMatchReport, WrongMatchReportId, wrong_match_reported_since,
 };
 pub use store::{DatabaseVoiceStore, EnrolmentRecording, RecordedVoice, RecordingKind, VoiceStore};
-pub use strictness::{store_strictness_percent, stored_strictness_percent, strictness_of};
+pub use strictness::{
+    HIGHEST_STRICTNESS_PERCENT, LOWEST_STRICTNESS_PERCENT, store_strictness_percent,
+    stored_strictness_percent, strictness_of,
+};
 pub use voice_state::{
     AssistantWakeWords, phrases_to_record, send_voice_state_to_connected_people,
     send_voice_state_to_connection, send_voice_state_to_person, voice_state, wake_words_of_person,

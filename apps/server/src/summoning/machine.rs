@@ -435,6 +435,11 @@ impl Summoner {
         }
     }
 
+    /// A card of the open conversation was answered with a press: its silence starts again.
+    pub fn on_card_pressed(&mut self, device: &DeviceId) {
+        self.refresh_conversation(device);
+    }
+
     /// The person recognised on the device was reported as the wrong one. Their
     /// permissions end at once: a turn that runs with them is over, and every later voice
     /// in the open conversation counts as unrecognised, so it carries on as a guest or is

@@ -25,107 +25,30 @@ fn server_only_makes_the_kind_stricter() {
 #[test]
 fn who_may_answer_follows_the_kind() {
     let owner = PersonId("anna".to_string());
-    let kitchen = DeviceId("kitchen".to_string());
-    let hall = DeviceId("hall".to_string());
-    let phone = DeviceId("phone".to_string());
-    let asked_in_kitchen = ApprovalOrigin::Conversation {
-        conversation_id: "talk-1".to_string(),
-        device: kitchen.clone(),
+    let may = |kind, person, is_admin, on_household_device| {
+        may_answer(
+            kind,
+            &owner,
+            &answerer(person, is_admin, on_household_device),
+        )
     };
     let personal = ApprovalKind::Personal;
-    // Their own device.
-    assert!(may_answer(
-        personal,
-        &owner,
-        &asked_in_kitchen,
-        &answerer(Some("anna"), false, false),
-        &phone
-    ));
-    assert!(!may_answer(
-        personal,
-        &owner,
-        &asked_in_kitchen,
-        &answerer(Some("bo"), true, false),
-        &phone
-    ));
-    // At the household device it was asked on, in a conversation with them.
-    assert!(may_answer(
-        personal,
-        &owner,
-        &asked_in_kitchen,
-        &answerer(Some("anna"), false, true),
-        &kitchen
-    ));
-    // At another household device.
-    assert!(!may_answer(
-        personal,
-        &owner,
-        &asked_in_kitchen,
-        &answerer(Some("anna"), false, true),
-        &hall
-    ));
-    // A background approval has no device it was asked on.
-    assert!(!may_answer(
-        personal,
-        &owner,
-        &ApprovalOrigin::Background,
-        &answerer(Some("anna"), false, true),
-        &kitchen
-    ));
-    // Another person at the asking household device.
-    assert!(!may_answer(
-        personal,
-        &owner,
-        &asked_in_kitchen,
-        &answerer(Some("bo"), false, true),
-        &kitchen
-    ));
-    assert!(!may_answer(
-        personal,
-        &owner,
-        &asked_in_kitchen,
-        &answerer(None, false, false),
-        &phone
-    ));
+    // On their own device, and never on a household device.
+    assert!(may(personal, Some("anna"), false, false));
+    assert!(!may(personal, Some("anna"), false, true));
+    // Another person, or nobody known.
+    assert!(!may(personal, Some("bo"), true, false));
+    assert!(!may(personal, Some("bo"), false, true));
+    assert!(!may(personal, None, false, false));
 
     let household = ApprovalKind::Household;
-    assert!(may_answer(
-        household,
-        &owner,
-        &asked_in_kitchen,
-        &answerer(Some("bo"), false, true),
-        &hall
-    ));
-    assert!(!may_answer(
-        household,
-        &owner,
-        &asked_in_kitchen,
-        &answerer(None, false, true),
-        &hall
-    ));
+    assert!(may(household, Some("bo"), false, true));
+    assert!(!may(household, None, false, true));
 
     let admin = ApprovalKind::Admin;
-    assert!(may_answer(
-        admin,
-        &owner,
-        &asked_in_kitchen,
-        &answerer(Some("bo"), true, false),
-        &phone
-    ));
-    assert!(!may_answer(
-        admin,
-        &owner,
-        &asked_in_kitchen,
-        &answerer(Some("bo"), false, false),
-        &phone
-    ));
-    assert!(!may_answer(
-        admin,
-        &owner,
-        &asked_in_kitchen,
-        &answerer(Some("bo"), true, true),
-        &hall
-    ));
+    assert!(may(admin, Some("bo"), true, false));
+    assert!(!may(admin, Some("bo"), false, false));
+    assert!(!may(admin, Some("bo"), true, true));
 }
 
 #[test]

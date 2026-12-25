@@ -8,27 +8,34 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::client::{Received, TestClient};
-use common::{SmtpSink, https_request, start_server};
+use common::{SmtpSink, https_request, start_server_with_tools};
 use futures::StreamExt;
-use heem_core::fakes::{FakeTextToSpeech, ScriptedAiProvider};
-use heem_core::ports::ai::{AiEvent, StopReason};
+use heem_core::approvals::{Answerer, ApprovalAnswer, ApprovalKind};
+use heem_core::fakes::{FakeTextToSpeech, FakeTool, ScriptedAiProvider};
+use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
+use heem_core::ports::permission::Risk;
 use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher, Voiceprint};
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
+use heem_core::ports::tool::{Tool, ToolSpec};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Message;
+use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, CardAnswerResult};
 use heem_protocol::admin::{PersonChanged, SetPersonName};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
 use heem_protocol::enrolment::{Done, EnrolmentRecording, RecordingKind, Submit};
-use heem_protocol::ids::{DeviceId, PersonId};
+use heem_protocol::ids::{AssistantId, CardId, DeviceId, PersonId};
+use heem_protocol::notifications::{NotificationActed, NotificationAction, NotificationId};
+use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::{DeviceForm, DeviceKind, Granted, Register, WaitingForApproval};
 use heem_protocol::speaker::{ReportWrongMatch, SpeakerChipId, SpeakerGuest, SpeakerRecognised};
-use heem_protocol::voice::{DeviceState, Played, VoiceState};
+use heem_protocol::voice::{DeviceState, Played, VoiceState, VoiceText};
 use heem_server::assistants::{AssistantWakePhrase, NewAssistant};
 use heem_server::bootstrap::VoiceEngines;
 use heem_server::voice::encode_speech;
 use heem_voice::stream::LoudnessGate;
+use serde_json::json;
 
 /// How many frames a scripted turn waits for before it is heard.
 /// More than the 100 frames a kept snippet used to be cut to.
@@ -276,17 +283,38 @@ fn stored_frames(levels: &[(i16, usize)]) -> Vec<u8> {
     bytes
 }
 
-#[tokio::test]
-async fn a_household_device_is_told_who_spoke_and_a_touch_files_a_report() {
+/// A home with one person, an admin whose voice is enrolled, and an assistant that
+/// answers after `script`.
+struct Home {
+    server: heem_server::RunningServer,
+    admin: TestClient,
+    admin_granted: Granted,
+    person: PersonId,
+    assistant: AssistantId,
+    _folder: tempfile::TempDir,
+    _sink: SmtpSink,
+}
+
+/// An answer of the model in words.
+fn words(text: &str) -> Vec<AiEvent> {
+    vec![
+        AiEvent::Text(text.to_string()),
+        AiEvent::Done {
+            stop: StopReason::Finished,
+        },
+    ]
+}
+
+async fn home(script: Vec<Vec<AiEvent>>, tools: Vec<Arc<dyn Tool>>) -> Home {
     let folder = tempfile::tempdir().unwrap();
-    let server = start_server(folder.path()).await;
+    let server = start_server_with_tools(folder.path(), tools).await;
     let sink = SmtpSink::start().await;
     let mut admin = TestClient::connect(&server).await;
     admin.hello(None).await;
     admin.set_mail_account(&sink).await;
     let admin_granted = admin.sign_in_personal(&sink, "admin@example.org").await;
     let person = admin_granted.person.clone().expect("the admin is a person");
-    server
+    let assistant = server
         .state
         .assistants
         .create(NewAssistant {
@@ -296,24 +324,13 @@ async fn a_household_device_is_told_who_spoke_and_a_touch_files_a_report() {
             }],
             ..NewAssistant::default_household("Jeff", "scripted", "test-model")
         })
-        .unwrap();
-    let answer = || {
-        vec![
-            AiEvent::Text("It is half past three.".to_string()),
-            AiEvent::Done {
-                stop: StopReason::Finished,
-            },
-        ]
-    };
-    server.state.conversations.providers().insert(
-        "scripted",
-        Arc::new(ScriptedAiProvider::new(vec![
-            answer(),
-            answer(),
-            answer(),
-            answer(),
-        ])),
-    );
+        .unwrap()
+        .id;
+    server
+        .state
+        .conversations
+        .providers()
+        .insert("scripted", Arc::new(ScriptedAiProvider::new(script)));
     server.state.voice.set_engines(VoiceEngines {
         speech_to_text: Arc::new(ScriptedStt),
         text_to_speech: Arc::new(FakeTextToSpeech::new()),
@@ -321,7 +338,7 @@ async fn a_household_device_is_told_who_spoke_and_a_touch_files_a_report() {
         speech_gate: Arc::new(|| Box::new(LoudnessGate)),
     });
 
-    // The admin enrols a voice, and has a photo.
+    // The admin enrols a voice.
     let sound = vec![AudioFrame {
         samples: vec![1000; FRAME_SAMPLES],
     }];
@@ -341,6 +358,256 @@ async fn a_household_device_is_told_who_spoke_and_a_touch_files_a_report() {
         });
     }
     let _: Done = admin.ask(&Submit { recordings }).await;
+    Home {
+        server,
+        admin,
+        admin_granted,
+        person,
+        assistant,
+        _folder: folder,
+        _sink: sink,
+    }
+}
+
+/// The enrolled voice asks something on the device. Gives the chip it then shows.
+async fn speak_as_enrolled(device: &mut TestClient) -> SpeakerRecognised {
+    say(device, ENROLLED_VOICE, FRAMES_PER_TURN, 4).await;
+    wait_for::<SpeakerRecognised>(device, Duration::from_secs(5), &mut Vec::new())
+        .await
+        .expect("speaker.recognised arrives")
+}
+
+/// Report the chip as wrong, and wait until the device is told that a guest speaks.
+async fn report_wrong_match(device: &mut TestClient, chip: SpeakerChipId) {
+    device.send(&ReportWrongMatch { chip }).await;
+    wait_for::<SpeakerGuest>(device, Duration::from_secs(5), &mut Vec::new())
+        .await
+        .expect("speaker.guest arrives");
+}
+
+/// How many rows a query counts, once there is one.
+async fn counted(server: &heem_server::RunningServer, sql: &str) -> i64 {
+    let mut count = 0;
+    for _ in 0..100 {
+        count = server
+            .state
+            .database
+            .with(|connection| connection.query_row(sql, [], |row| row.get(0)))
+            .unwrap();
+        if count > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    count
+}
+
+/// The device says that it has stopped playing.
+async fn playback_stopped(device: &mut TestClient, samples_played: u64) {
+    device
+        .send(&Played {
+            samples_played,
+            output_delay_ms: 0,
+            playback_stopped: true,
+        })
+        .await;
+}
+
+const CARD: &str = "root = Column([name, ok])\n\
+name = TextField(\"Name\", $/form/name)\n\
+ok = Button(okText, Event(\"save\", {name: $/form/name}))\n\
+okText = Text(\"Save\")\n\
+$/form/name = \"\"\n";
+
+#[tokio::test]
+async fn a_recognised_persons_card_is_answered_on_the_tablet_until_a_report() {
+    let mut home = home(vec![words("Here it is."), words("Thank you.")], Vec::new()).await;
+    let (mut kitchen, kitchen_granted) =
+        household_device(&home.server, &mut home.admin, "Kitchen tablet").await;
+    let recognised = speak_as_enrolled(&mut kitchen).await;
+    assert_eq!(
+        speakers_of_conversations(&home.server, 1).await,
+        vec![Some(home.person.0.clone())]
+    );
+    // Two cards of her conversation are out on the tablet.
+    home.server
+        .state
+        .database
+        .with(|connection| {
+            for card_id in ["first", "second"] {
+                connection.execute(
+                    "INSERT INTO composed_cards (card_id, conversation_id, device_id,
+                                                 card_text, from_outside, shown_at)
+                     SELECT ?1, conversation_id, ?2, ?3, 0, 1 FROM conversations",
+                    [card_id, &kitchen_granted.device.0, CARD],
+                )?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    // The answer sounds and is played to its end, so its turn is over.
+    loop {
+        match kitchen.next_frame(Duration::from_secs(5)).await {
+            Received::Binary(_) => break,
+            Received::Envelope(_) => {}
+            Received::Quiet | Received::Closed => panic!("the answer is spoken"),
+        }
+    }
+    playback_stopped(&mut kitchen, 10_000_000).await;
+    let press = |card_id: &str| {
+        let object = |value: serde_json::Value| value.as_object().unwrap().clone();
+        CardAnswer {
+            card_id: CardId(card_id.to_string()),
+            assistant: home.assistant.clone(),
+            action_name: "save".to_string(),
+            action_values: object(json!({ "name": "Ada" })),
+            entered_values: object(json!({ "form": { "name": "Ada" } })),
+        }
+    };
+
+    kitchen.send(&press("first")).await;
+    let result = wait_for::<CardAnswerResult>(&mut kitchen, Duration::from_secs(5), &mut vec![])
+        .await
+        .expect("the press is answered");
+    assert_eq!(result.outcome, CardAnswerOutcome::Accepted);
+
+    report_wrong_match(&mut kitchen, recognised.chip).await;
+    kitchen.send(&press("second")).await;
+    let result = wait_for::<CardAnswerResult>(&mut kitchen, Duration::from_secs(5), &mut vec![])
+        .await
+        .expect("the press is answered");
+    assert_eq!(result.outcome, CardAnswerOutcome::CardUnknown);
+    home.server.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_approval_of_a_wrong_match_is_answered_by_the_person_and_not_shown_on_the_tablet() {
+    let tool = Arc::new(FakeTool::new(
+        ToolSpec {
+            name: "test.water_plants".to_string(),
+            module: "test".to_string(),
+            description: "Water the plants.".to_string(),
+            parameters: json!({}),
+            risk: Risk::Change,
+            approval: Some(ApprovalKind::Personal),
+            touches_admin_matters: false,
+        },
+        Ok(json!({ "watered": true })),
+    ));
+    let asks = vec![
+        AiEvent::ToolCall(ToolCall {
+            id: "call-1".to_string(),
+            name: "test.water_plants".to_string(),
+            args: json!({}),
+        }),
+        AiEvent::Done {
+            stop: StopReason::ToolCalls,
+        },
+    ];
+    let mut home = home(
+        vec![asks, words("I have asked."), words("All plants watered.")],
+        vec![tool],
+    )
+    .await;
+    let (mut kitchen, _) = household_device(&home.server, &mut home.admin, "Kitchen tablet").await;
+    let recognised = speak_as_enrolled(&mut kitchen).await;
+    assert_eq!(
+        counted(&home.server, "SELECT count(*) FROM approval_notifications").await,
+        1
+    );
+    // It goes to the person's own computer.
+    let own_device = home.admin_granted.device.0.clone();
+    assert!(
+        counted(
+            &home.server,
+            &format!(
+                "SELECT count(*) FROM notification_deliveries WHERE device_id = '{own_device}'"
+            )
+        )
+        .await
+            > 0
+    );
+
+    // A tap on the tablet does not answer it: not while the chip shows, not after a report.
+    let notification: String = home
+        .server
+        .state
+        .database
+        .with(|connection| {
+            connection.query_row(
+                "SELECT notification_id FROM approval_notifications",
+                [],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    let tap = NotificationActed {
+        notification_id: NotificationId(notification),
+        action: NotificationAction::Approve,
+    };
+    kitchen.send(&tap).await;
+    wait_for::<PermissionDenied>(&mut kitchen, Duration::from_secs(5), &mut vec![])
+        .await
+        .expect("the tap is refused while the chip shows");
+    report_wrong_match(&mut kitchen, recognised.chip).await;
+    // The answer that was being spoken is cut.
+    playback_stopped(&mut kitchen, 0).await;
+    kitchen.send(&tap).await;
+    wait_for::<PermissionDenied>(&mut kitchen, Duration::from_secs(5), &mut vec![])
+        .await
+        .expect("the tap is refused after the report");
+
+    let approval = home.server.state.approvals.pending().unwrap().remove(0);
+    home.server
+        .state
+        .approvals
+        .answer(
+            &approval.approval_id,
+            &Answerer {
+                person: Some(home.person.clone()),
+                is_admin: true,
+                on_household_device: false,
+            },
+            &home.admin_granted.device,
+            ApprovalAnswer::Yes,
+        )
+        .await
+        .unwrap();
+    // The answer is in her own conversation, and nothing of it reaches the tablet.
+    assert_eq!(
+        counted(
+            &home.server,
+            "SELECT count(*) FROM conversation_entries WHERE entry_text = 'All plants watered.'"
+        )
+        .await,
+        1
+    );
+    loop {
+        match kitchen.next_frame(Duration::from_millis(500)).await {
+            Received::Envelope(envelope) => {
+                if let Some(Ok(text)) = envelope.decode::<VoiceText>() {
+                    assert!(!text.append.contains("watered"), "{}", text.append);
+                }
+            }
+            Received::Binary(_) => {}
+            Received::Quiet | Received::Closed => break,
+        }
+    }
+    home.server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_household_device_is_told_who_spoke_and_a_touch_files_a_report() {
+    let answer = || words("It is half past three.");
+    let Home {
+        server,
+        mut admin,
+        admin_granted,
+        person,
+        _folder,
+        _sink,
+        ..
+    } = home(vec![answer(), answer(), answer(), answer()], Vec::new()).await;
     let bearer = format!("Bearer {}", admin_granted.credential.0);
     let put = https_request(
         &server,

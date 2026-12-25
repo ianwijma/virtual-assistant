@@ -207,15 +207,23 @@ Members missed in noise:
   [summoning](summoning.md) decision for now. A report is found by its
   device, assistant and time.
 - **What a recognised person says runs as that person,** with their role as
-  it is at that moment, their memory and their approvals. A card shown in
-  such a turn is theirs, and is answered on that device for as long as
-  their chip shows.
+  it is at that moment, and their memory. A card an assistant made for
+  them may be tapped by anyone at that device while their chip shows, and
+  not after it (decision 2200). A personal approval is not answered on a
+  household device: it goes to the person's own devices. See
+  [approvals](../server/approvals.md).
+- **Text typed on a household device always has a guest's rights,** also
+  while a recognised person's chip shows (decision 2197).
 - **An accepted report takes effect at once.** The server sends the device
   `speaker.guest`. An answer that still runs with that person's permissions
   is stopped, with its tools. Until the conversation closes nobody is
   recognised in it again: each later voice is a guest, or is refused where
   guests are not allowed. A stale report changes nothing, and nothing is
   sent back.
+- **What was said and asked before the report stays the person's**
+  (decision 2196): the lines stay in their conversation, and a waiting
+  approval stays theirs to answer. What comes of that approval goes to
+  their own conversation, never to the device that reported them.
 - **A report starts a separate flow.** Every report sends a notice to
   the admins only, as an item in
   [Notifications](../server/notifications-and-routing.md). The notice
@@ -410,21 +418,11 @@ The defaults of the enrolment recorder are not; they are in
   similarity in hundredths. An assistant with no row uses the default. The
   assistant messages of the admin panel carry it as `strictness_percent`.
   It is read for each request, for the assistant that was woken.
+- **Only an admin changes the strictness,** also for a person's own
+  assistant (decision 2198). It goes from 40 to 100, with 60 as the
+  default; the server refuses anything else (decision 2199).
 
 ## Open questions
 
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
-- What happens to what was already said and done under the wrong name when
-  a match is reported: the lines in that person's conversation, and an
-  approval that waits for them?
-  Suggested answer: they stay. The person can see them, and answers the
-  approval themselves.
-- Whose rights does text typed on a household device have while a
-  recognised person's chip shows?
-  Suggested answer: a guest's, as now, so typing never opens a person's
-  things. The typed line is then not in the memory of the spoken
-  conversation.
-- Who may change the strictness of an assistant, and within which range?
-  Suggested answer: only an admin, also for a person's own assistant, from
-  1 to 100, where 60 is the default.

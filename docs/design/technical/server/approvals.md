@@ -33,11 +33,10 @@ Status: draft.
      an admin must change: only an admin may approve. Such an approval is
      never shown or asked on a household device.
 
-  Nobody else approves, and not someone else at a household device for a
-  personal matter. The person a personal approval is for may answer it at
-  a household device only at the device it was asked on, in a
-  conversation with them. Otherwise they answer it only from their own
-  devices.
+  Nobody else approves. A personal approval is never answered on a
+  household device, also not by the person it is for while the device
+  recognises them: they answer it on a device of their own (decision
+  2200).
 
   A personal approval or question, also an admin's copy of an admin
   matter, never reaches someone who may not answer it (decision 1740). A
@@ -60,7 +59,10 @@ Status: draft.
   it touches devices, people, roles or server settings, whatever the
   tool says.
 - **Where it arrives depends on where it was asked.** An approval asked
-  inside a conversation arrives on the device the person is talking to.
+  inside a conversation arrives on the device the person is talking to. A
+  personal one asked on a household device arrives on the person's own
+  devices instead, and what comes of it goes back to the household device
+  only while that person's chip still shows there.
   One asked from background work, such as a scheduled task or anything
   that does not come from a conversation, arrives on the person's own
   devices: their desktop client and their phone. The background

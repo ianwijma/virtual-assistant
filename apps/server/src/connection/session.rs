@@ -65,8 +65,8 @@ use heem_protocol::speaker::{ReportWrongMatch, SpeakerChipId};
 use heem_protocol::sync::{Accepted, Follow, Push, ReadTo, RefusedChange};
 use heem_protocol::voice::{Closed, DeviceState, Played, Typed, VoiceState};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
-use tokio::sync::OwnedMutexGuard;
 use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::{Notify, OwnedMutexGuard};
 
 use super::admin_confirmation::{self, Confirmation};
 use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink};
@@ -141,9 +141,9 @@ pub struct Session {
     sync: Option<SyncSession>,
     /// The typed turns still to run, taken in order by one task. Made on the first one.
     turns: Option<TurnTask>,
-    /// A turn runs with the permissions of the person a household device recognised by
-    /// voice. A reported wrong match stops it.
-    recognised_turn_runs: Arc<AtomicBool>,
+    /// Wakes a turn that runs with the permissions of a person recognised by voice, when
+    /// that match is reported as wrong.
+    wrong_match_reported: Arc<Notify>,
     /// The voice loop of this device. Started on the first frame of sound.
     voice_session: Option<VoiceSession>,
     /// How many times the voice slot had changed when the voice loop started.
@@ -237,7 +237,10 @@ async fn run_email_turn(
 /// be running, the one that made the card among them: the answer is saved after
 /// it, and only then said to be accepted. A connection that ends stops it as
 /// it stops a typed turn: before the save the card stays open, after it the
-/// answer is in the history.
+/// answer is in the history. `still_theirs` is asked once the wait is over: a card
+/// that is no longer the person's to answer here is not saved. `result_sent` is set
+/// once the device is told what came of the answer.
+#[allow(clippy::too_many_arguments)]
 async fn run_card_answer(
     state: &AppState,
     origin: TurnOrigin,
@@ -246,11 +249,18 @@ async fn run_card_answer(
     assistant: AssistantId,
     card_id: CardId,
     pressed: PressedCard,
+    still_theirs: &(dyn Fn() -> bool + Sync),
+    result_sent: &AtomicBool,
 ) {
     let conversations = &state.conversations;
     let speaker = conversations
         .speaker_turn(&assistant, origin.actor.person.as_ref())
         .await;
+    if !still_theirs() {
+        result_sent.store(true, Ordering::SeqCst);
+        send_card_unknown(&sink, re, card_id);
+        return;
+    }
     let saved = conversations.save_answer(
         &speaker,
         &origin,
@@ -276,11 +286,45 @@ async fn run_card_answer(
         }
     };
     let result = CardAnswerResult { card_id, outcome };
+    result_sent.store(true, Ordering::SeqCst);
     if let Ok(envelope) = Envelope::reply(MessageId(0), re, &result) {
         sink.send(envelope);
     }
     if let Ok(Some(saved)) = saved {
         conversations.answered(speaker, origin, saved, sink).await;
+    }
+}
+
+/// Tell the device that the card is not one it may answer.
+fn send_card_unknown(sink: &ConnectionSink, re: MessageId, card_id: CardId) {
+    let result = CardAnswerResult {
+        card_id,
+        outcome: CardAnswerOutcome::CardUnknown,
+    };
+    if let Ok(envelope) = Envelope::reply(MessageId(0), re, &result) {
+        sink.send(envelope);
+    }
+}
+
+/// What a device is told when its turn was stopped.
+const IDLE: VoiceState = VoiceState {
+    state: DeviceState::Idle,
+    muted: false,
+    winding_down: false,
+    notification_arrived: false,
+};
+
+/// How often a running turn looks whether its person is still the recognised one.
+const MATCH_LOOK_EVERY: Duration = Duration::from_millis(100);
+
+/// Ready once the person is no longer the recognised one: the match was reported, which
+/// `reported` says at once, or the conversation closed.
+async fn match_ended(still_theirs: &(dyn Fn() -> bool + Sync), reported: &Notify) {
+    while still_theirs() {
+        tokio::select! {
+            () = reported.notified() => {}
+            () = tokio::time::sleep(MATCH_LOOK_EVERY) => {}
+        }
     }
 }
 
@@ -324,7 +368,7 @@ impl Session {
             pending_grant: None,
             sync: None,
             turns: None,
-            recognised_turn_runs: Arc::new(AtomicBool::new(false)),
+            wrong_match_reported: Arc::new(Notify::new()),
             voice_session: None,
             voice_slot_changes: 0,
             voice_tried_at: None,
@@ -1122,16 +1166,8 @@ impl Session {
         if let (Some(request_id), Some(voice_session)) = (running_answer, &self.voice_session) {
             voice_session.withdraw_answer(request_id);
         }
-        // The turn of a card's answer. Dropping the task stops it.
-        if self.recognised_turn_runs.swap(false, Ordering::SeqCst) {
-            self.turns = None;
-            self.send(&VoiceState {
-                state: DeviceState::Idle,
-                muted: false,
-                winding_down: false,
-                notification_arrived: false,
-            });
-        }
+        // The turn of a card's answer looks at once whether it may go on.
+        self.wrong_match_reported.notify_waiters();
     }
 
     /// Search the signed-in person's own copy history.
@@ -1378,6 +1414,10 @@ impl Session {
             checked = self.state.cards.answer(&actor, answer);
             person = Some(recognised);
             recognised_on = Some(self.connection);
+            if checked.is_ok() {
+                // The press is part of the conversation: its silence starts again.
+                self.state.voice.card_pressed(&device);
+            }
         }
         let outcome = match checked {
             Err(outcome) => outcome,
@@ -1435,7 +1475,7 @@ impl Session {
             let (queue, mut waiting) =
                 tokio::sync::mpsc::channel::<PendingTurn>(MAX_WAITING_TYPED_TURNS);
             let state = self.state.clone();
-            let recognised_turn_runs = self.recognised_turn_runs.clone();
+            let wrong_match_reported = self.wrong_match_reported.clone();
             let task = tokio::spawn(async move {
                 while let Some(turn) = waiting.recv().await {
                     // Who acts is decided now, not when the turn was typed.
@@ -1476,28 +1516,43 @@ impl Session {
                             card_id,
                             pressed,
                         } => {
-                            // Marked before the look: a report that comes after it stops
-                            // the turn, one that came before it is seen here.
-                            let still_theirs = turn.recognised_on.is_none_or(|connection| {
-                                recognised_turn_runs.store(true, Ordering::SeqCst);
-                                state.voice.recognised_person(&turn.device, connection)
-                                    == turn.person
-                            });
-                            if still_theirs {
-                                run_card_answer(
-                                    &state, origin, turn.sink, re, assistant, card_id, pressed,
-                                )
-                                .await;
-                            } else {
-                                let result = CardAnswerResult {
-                                    card_id,
-                                    outcome: CardAnswerOutcome::CardUnknown,
-                                };
-                                if let Ok(envelope) = Envelope::reply(MessageId(0), re, &result) {
-                                    turn.sink.send(envelope);
-                                }
+                            let still_theirs = || {
+                                turn.recognised_on.is_none_or(|connection| {
+                                    state.voice.recognised_person(&turn.device, connection)
+                                        == turn.person
+                                })
+                            };
+                            let result_sent = AtomicBool::new(false);
+                            let running = run_card_answer(
+                                &state,
+                                origin,
+                                turn.sink.clone(),
+                                re,
+                                assistant,
+                                card_id.clone(),
+                                pressed,
+                                &still_theirs,
+                                &result_sent,
+                            );
+                            if turn.recognised_on.is_none() {
+                                running.await;
+                                continue;
                             }
-                            recognised_turn_runs.store(false, Ordering::SeqCst);
+                            // The turn has the person's permissions only while they are the
+                            // recognised one. Only this turn stops: the queue goes on.
+                            tokio::select! {
+                                biased;
+                                () = match_ended(&still_theirs, &wrong_match_reported) => {
+                                    if !result_sent.load(Ordering::SeqCst) {
+                                        send_card_unknown(&turn.sink, re, card_id);
+                                    } else if let Ok(envelope) =
+                                        Envelope::new(MessageId(0), &IDLE)
+                                    {
+                                        turn.sink.send(envelope);
+                                    }
+                                }
+                                () = running => {}
+                            }
                         }
                     }
                 }

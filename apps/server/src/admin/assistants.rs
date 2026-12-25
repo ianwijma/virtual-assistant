@@ -25,7 +25,10 @@ use super::permit::{admin_only, admin_or_active_own_device};
 use crate::assistants::{
     Assistant, AssistantDevices, AssistantFigure, AssistantWakePhrase, Guarded, NewAssistant,
 };
-use crate::enrolment::{store_strictness_percent, stored_strictness_percent};
+use crate::enrolment::{
+    HIGHEST_STRICTNESS_PERCENT, LOWEST_STRICTNESS_PERCENT, store_strictness_percent,
+    stored_strictness_percent,
+};
 
 fn owner_of(owner: &AssistantOwner) -> Option<PersonId> {
     match owner {
@@ -744,9 +747,9 @@ impl Admin {
         let window_valid = draft
             .listen_after_wake_ms
             .is_none_or(|ms| (1_000..=60_000).contains(&ms));
-        let strictness_valid = draft
-            .strictness_percent
-            .is_none_or(|percent| (1..=100).contains(&percent));
+        let strictness_valid = draft.strictness_percent.is_none_or(|percent| {
+            (LOWEST_STRICTNESS_PERCENT..=HIGHEST_STRICTNESS_PERCENT).contains(&percent)
+        });
         let new = if modules_known && name_given && window_valid && strictness_valid {
             new_assistant(draft).ok()
         } else {
@@ -1031,14 +1034,17 @@ mod tests {
 
     #[tokio::test]
     async fn the_strictness_of_an_assistant_is_an_admins_to_set() {
-        use crate::enrolment::{DEFAULT_STRICTNESS, strictness_of};
+        use crate::enrolment::{
+            DEFAULT_STRICTNESS, HIGHEST_STRICTNESS_PERCENT, LOWEST_STRICTNESS_PERCENT,
+            strictness_of,
+        };
 
         let setup = setup();
         seed_household_assistant(&setup).await;
         let own = || draft(&setup.member, DeviceChoice::Chosen { devices: vec![] });
         // A member's own draft does not set it, also not when it is made.
         let mut loose = own();
-        loose.strictness_percent = Some(1);
+        loose.strictness_percent = Some(LOWEST_STRICTNESS_PERCENT);
         let id = create(&setup, &setup.member, loose.clone()).await;
         let database = &setup.harness.admin.database;
         assert_eq!(strictness_of(database, &id), DEFAULT_STRICTNESS);
@@ -1056,12 +1062,16 @@ mod tests {
         assert_eq!(reply.body["assistant"]["strictness_percent"], 80);
         assert_eq!(strictness_of(database, &id), 0.8);
         // A member's change, and an admin's change that does not name it, keep it.
-        setup.harness.send(&setup.member, change(Some(1))).await;
+        let lowest = change(Some(LOWEST_STRICTNESS_PERCENT));
+        setup.harness.send(&setup.member, lowest).await;
         assert_eq!(setup.harness.next().kind, "assistants.changed");
         setup.harness.send(&setup.admin, change(None)).await;
         assert_eq!(setup.harness.next().kind, "assistants.changed");
         assert_eq!(strictness_of(database, &id), 0.8);
-        for refused in [0, 101] {
+        for refused in [
+            LOWEST_STRICTNESS_PERCENT - 1,
+            HIGHEST_STRICTNESS_PERCENT + 1,
+        ] {
             setup
                 .harness
                 .send(&setup.admin, change(Some(refused)))

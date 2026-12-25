@@ -445,6 +445,13 @@ impl AppState {
             wake_sensitivity.clone(),
         ));
         voice.set_request_screens(cards.clone());
+        // Weak, as the voice wiring holds the cards.
+        let voice_of_cards = Arc::downgrade(&voice);
+        cards.set_person_check(Box::new(move |device, person| {
+            voice_of_cards
+                .upgrade()
+                .is_some_and(|voice| voice.may_show_person(device, person))
+        }));
         Ok(Self {
             voice,
             cards,

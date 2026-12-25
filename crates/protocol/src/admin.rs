@@ -123,7 +123,7 @@ pub struct AssistantDraft {
     #[ts(optional)]
     pub listen_after_wake_ms: Option<u32>,
     /// How strict it is in recognising a voice: the lowest similarity that
-    /// counts as a match, from 1 to 100. Absent keeps what is stored; a new
+    /// counts as a match, from 40 to 100. Absent keeps what is stored; a new
     /// assistant then uses the default of 60. Only an admin sets it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -173,7 +173,7 @@ pub struct AssistantRecord {
     #[ts(optional)]
     pub listen_after_wake_ms: Option<u32>,
     /// How strict it is in recognising a voice: the lowest similarity that
-    /// counts as a match, from 1 to 100. Absent means no stored row: the
+    /// counts as a match, from 40 to 100. Absent means no stored row: the
     /// default of 60 applies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

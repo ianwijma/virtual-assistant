@@ -17,6 +17,7 @@ use heem_core::settings::{GUESTS_ALLOWED, SPEECH_LANGUAGE, SPEECH_VOICE, Setting
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::character::TagEvent;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
+use heem_protocol::signin::DeviceKind;
 use heem_protocol::speaker::{SpeakerGuest, SpeakerRecognised};
 use heem_protocol::voice::{Closed, DeviceState, VoiceState};
 use heem_protocol::{Envelope, Message, MessageId};
@@ -406,6 +407,35 @@ impl VoiceWiring {
         summoner.tick();
         let serial = summoner.open_conversation_serial(device)?;
         self.turn_speakers.person(device, connection, serial)
+    }
+
+    /// Whether the device may be sent what belongs to this person now: always on a
+    /// personal device, and on a household device only while it shows the person's chip.
+    /// A device that is gone or cannot be read may not.
+    pub fn may_show_person(&self, device: &DeviceId, person: &PersonId) -> bool {
+        match self.identity.device_record(device) {
+            Ok(Some(record)) if record.kind != DeviceKind::Household => true,
+            Ok(Some(_)) => {
+                let owner = self
+                    .sessions
+                    .lock()
+                    .unwrap()
+                    .get(device)
+                    .map(|(connection, _)| *connection);
+                owner.and_then(|connection| self.recognised_person(device, connection))
+                    == Some(person.clone())
+            }
+            Ok(None) => false,
+            Err(error) => {
+                tracing::warn!(%error, "cannot read whose a device is");
+                false
+            }
+        }
+    }
+
+    /// A card of the open conversation was answered with a press on the device.
+    pub fn card_pressed(&self, device: &DeviceId) {
+        self.summoner.lock().unwrap().on_card_pressed(device);
     }
 
     /// The session of the device, when `connection` is the one that owns it: a late

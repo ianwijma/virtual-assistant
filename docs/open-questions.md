@@ -256,25 +256,6 @@ the owner.
     (from decision 2188)
     [household device](design/technical/clients/household-tablet.md)
 
-### A wrong voice match
-
-24. What happens to what was already said and done under the wrong name
-    when a match is reported: the lines in that person's conversation, and
-    an approval that waits for them?
-    Suggested answer: they stay. The person can see them, and answers the
-    approval themselves.
-    (from #387 and #551) [speaker identification]
-25. Whose rights does text typed on a household device have while a
-    recognised person's chip shows?
-    Suggested answer: a guest's, as now, so typing never opens a person's
-    things. The typed line is then not in the memory of the spoken
-    conversation.
-    (from #387) [speaker identification]
-26. Who may change the strictness of an assistant, and within which range?
-    Suggested answer: only an admin, also for a person's own assistant,
-    from 1 to 100, where 60 is the default.
-    (from #389) [speaker identification]
-
 ## 1. Now
 
 ## 2. Next

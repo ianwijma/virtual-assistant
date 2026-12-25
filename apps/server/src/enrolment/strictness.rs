@@ -8,6 +8,13 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use super::DEFAULT_STRICTNESS;
 use crate::db::Database;
 
+/// The lowest strictness an admin may set, in hundredths (decision 2199). The table
+/// takes 1 to 100.
+pub const LOWEST_STRICTNESS_PERCENT: u8 = 40;
+
+/// The highest strictness an admin may set, in hundredths.
+pub const HIGHEST_STRICTNESS_PERCENT: u8 = 100;
+
 /// The strictness when the stored one cannot be read: when in doubt, the voice is
 /// unrecognised.
 const STRICTEST: f32 = 1.0;

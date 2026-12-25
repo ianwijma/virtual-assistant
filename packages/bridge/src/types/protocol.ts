@@ -1623,10 +1623,10 @@ devices: DeviceChoice,
  * How long, in milliseconds, it listens after its wake word. Absent
  * means the default of 8 seconds.
  */
-listen_after_wake_ms?: number,
+listen_after_wake_ms?: number, 
 /**
  * How strict it is in recognising a voice: the lowest similarity that
- * counts as a match, from 1 to 100. Absent keeps what is stored; a new
+ * counts as a match, from 40 to 100. Absent keeps what is stored; a new
  * assistant then uses the default of 60. Only an admin sets it.
  */
 strictness_percent?: number, };
@@ -1692,10 +1692,10 @@ devices: DeviceChoice,
  * How long, in milliseconds, it listens after its wake word. Absent
  * means no stored row: the default of 8 seconds applies.
  */
-listen_after_wake_ms?: number,
+listen_after_wake_ms?: number, 
 /**
  * How strict it is in recognising a voice: the lowest similarity that
- * counts as a match, from 1 to 100. Absent means no stored row: the
+ * counts as a match, from 40 to 100. Absent means no stored row: the
  * default of 60 applies.
  */
 strictness_percent?: number, };
