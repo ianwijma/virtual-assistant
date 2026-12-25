@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createFakeFeaturesInterface } from "./features";
 import { createDraftController } from "./useDraft";
 
@@ -87,6 +87,51 @@ describe("createDraftController", () => {
       personName: "Sam",
       quietWindows: [],
     });
+  });
+
+  it("an edit made during a save keeps what another admin added, and Discard after a lost answer loads again", async () => {
+    type Page = { rules: { ruleKey: string; how: string }[] };
+    const [mine, theirs] = [
+      { ruleKey: "mine", how: "sound" },
+      { ruleKey: "theirs", how: "sound" },
+    ];
+    let stored: Page = { rules: [mine] };
+    let lost = false;
+    const controller = createDraftController<Page>(
+      async () => structuredClone(stored),
+      async (draft) => {
+        // The other admin's rule comes in with this save.
+        stored = {
+          rules: [
+            ...draft.rules.filter((one) => one.ruleKey !== "theirs"),
+            theirs,
+          ],
+        };
+        if (lost) throw new Error("The connection was lost.");
+        return structuredClone(stored);
+      },
+      undefined,
+      true,
+    );
+    await controller.load();
+    controller.setDraft({ rules: [{ ...mine, how: "spoken" }] });
+    const saving = controller.save();
+    controller.setDraft({ rules: [{ ...mine, how: "silently" }] });
+    await saving;
+    expect(controller.getSnapshot().draft?.rules).toEqual([
+      { ...mine, how: "silently" },
+      theirs,
+    ]);
+    expect(controller.getSnapshot().changeCount).toBe(1);
+
+    lost = true;
+    expect(await controller.save()).toBe(false);
+    controller.discard();
+    await vi.waitFor(() =>
+      expect(controller.getSnapshot().saved).toEqual(stored),
+    );
+    expect(controller.getSnapshot().draft).toEqual(stored);
+    expect(controller.getSnapshot().changeCount).toBe(0);
   });
 
   it("applyToBoth leaves the save bar empty and keeps other edits", async () => {

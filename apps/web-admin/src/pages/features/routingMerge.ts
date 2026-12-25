@@ -27,8 +27,7 @@ const ARRIVAL_OF_HOW: Record<RoutingHow, ServerRule["arrival"]> = {
   spoken: "spoken",
 };
 
-const CHANGED_ELSEWHERE =
-  "in another session. Discard your changes and reload to see it.";
+const CHANGED_ELSEWHERE = "in another session. Discard your changes to see it.";
 
 /** The end minute of a window, by its weekday and start: a row of the server's table. */
 type WindowRows = Map<string, number>;
@@ -179,8 +178,21 @@ export function mergedWindows(
   const wantedRows = pageRows(draft);
   const storedRows = rowsOf(stored);
   const sentRows = sent && pageRows(sent);
-  const isOurs = (key: string) =>
-    sentRows !== undefined && storedRows.get(key) === sentRows.get(key);
+  const isOurs = (key: string) => {
+    if (sent === undefined || sentRows === undefined) return false;
+    if (storedRows.get(key) !== sentRows.get(key)) return false;
+    if (storedRows.has(key)) return true;
+    // Gone from both: the earlier save took it away only when what that save
+    // put in its place is stored. Else someone else did.
+    const before = base.find((one) => pageRows([one]).has(key));
+    const moved = sent.find((one) => one.windowKey === before?.windowKey);
+    return (
+      moved === undefined ||
+      [...pageRows([moved]).keys()].every(
+        (one) => storedRows.get(one) === sentRows.get(one),
+      )
+    );
+  };
 
   // A window changed here whose old hours are gone was changed by both.
   for (const window of draft) {

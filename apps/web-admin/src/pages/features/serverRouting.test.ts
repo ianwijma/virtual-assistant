@@ -48,7 +48,8 @@ function server(rules: object[], windows: object[]) {
     quiet_hours: { windows },
   };
   // The answers of the next writes that are lost after they were stored.
-  const link = { lost: 0, writes: 0 };
+  // `down`: a write does not arrive at all.
+  const link = { lost: 0, writes: 0, down: false };
   const bridge = {
     request: async (type: string, body: never) => {
       const reply = (kind: string, answer: object) => ({
@@ -87,6 +88,7 @@ function server(rules: object[], windows: object[]) {
           })),
         });
       }
+      if (link.down) throw new Error("The connection was lost.");
       for (const one of (
         body as { values: { setting_key: string; value: unknown }[] }
       ).values) {
@@ -253,6 +255,29 @@ it("the same window or rule changed by both is refused, and nothing is stored", 
     two.saveRouting(IAN, { ...second, rules: [] }, second),
   ).rejects.toThrow("rule was changed in another session");
   expect(stored).toEqual(before);
+});
+
+it("a retry of a write that never arrived does not bring back what another admin removed", async () => {
+  const { stored, link, session } = server([], [NIGHT]);
+  const one = session();
+  const two = session();
+  const first = await one.loadRouting(IAN);
+  const second = await two.loadRouting(IAN);
+  const moved = {
+    ...first,
+    quietWindows: first.quietWindows.map((each) => ({
+      ...each,
+      startMinute: 1260,
+    })),
+  };
+  link.down = true;
+  await expect(one.saveRouting(IAN, moved, first)).rejects.toThrow("lost");
+  link.down = false;
+  await two.saveRouting(IAN, { ...second, quietWindows: [] }, second);
+  await expect(one.saveRouting(IAN, moved, first)).rejects.toThrow(
+    "quiet hours were changed in another session",
+  );
+  expect(stored.quiet_hours).toEqual({ windows: [] });
 });
 
 it("saves again after an answer was lost, also when the draft changed since", async () => {

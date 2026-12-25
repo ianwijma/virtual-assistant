@@ -276,7 +276,9 @@ approvals and questions from an assistant. How it looks is in
     changed the same rule or the same quiet hours, the second is told, and
     nothing of theirs is stored. That also holds after a phone's browser
     loaded the page again with unsaved changes. Quiet hours are compared
-    per day and start.
+    per day and start. The exception: when one moves quiet hours to
+    another start and the other removes them, the moved ones stay, and
+    nobody is told.
 - The system does not rely on guessing the nearest device, because that is
   unreliable.
 

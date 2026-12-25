@@ -53,11 +53,11 @@ type OpenSheet =
   | { kind: "quiet"; window: WeekWindow; before?: WeekWindow };
 
 /** What to say when the row of an open sheet is not what it was. */
-function noticeOf(what: string, before?: string, now?: string) {
+function noticeOf(gone: string, before?: string, now?: string) {
   if (before === undefined || before === now) return undefined;
   return now === undefined
-    ? `${what} removed in the meantime. Done adds it again.`
-    : `${what} changed in the meantime. Done replaces it with what is here.`;
+    ? gone
+    : "Changed in the meantime. Done replaces it with what is here.";
 }
 
 const isSame = (first: unknown, second: unknown) =>
@@ -197,7 +197,7 @@ export function RoutingView({
           isNew={ruleNow === undefined}
           changed={!isSame(ruleSheet.before, ruleSheet.rule)}
           notice={noticeOf(
-            "This rule was",
+            "Removed in the meantime. Done adds this rule again.",
             ruleSheet.before && ruleContent(ruleSheet.before),
             ruleNow && ruleContent(ruleNow),
           )}
@@ -228,7 +228,7 @@ export function RoutingView({
           isNew={windowNow === undefined}
           changed={!isSame(windowBefore, quietSheet.window)}
           notice={noticeOf(
-            "These quiet hours were",
+            "Changed or removed in the meantime. Done adds these hours next to what is there now.",
             windowBefore && windowContent(windowBefore),
             windowNow && windowContent(windowNow),
           )}
