@@ -9,7 +9,9 @@ use heem_core::ports::event_log::EventLog;
 use heem_core::ports::permission::{Action, Actor, Decision, Owner, Risk, Role as CheckRole};
 use heem_core::ports::sound::PlaybackPosition;
 use heem_core::ports::{PortError, PortErrorKind};
-use heem_core::settings::{INTERFACE_LANGUAGE, SETTING_CHANGED, SettingChanged};
+use heem_core::settings::{
+    ENGLISH, INTERFACE_LANGUAGE, INTERFACE_LANGUAGES, SETTING_CHANGED, SettingChanged,
+};
 use heem_core::sync::{Positions, SyncSession};
 use heem_modules::feedback::ReportKind;
 use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, CardAnswerResult};
@@ -2006,8 +2008,15 @@ impl Session {
                 self.refuse_setup(re);
                 return Ok(());
             }
-            // The language first: one the interface does not have refuses the
-            // step before the name is stored.
+            // The set-up never stops on a language: one the interface does not
+            // have becomes English.
+            let language = household.interface_language.as_str();
+            let language = if INTERFACE_LANGUAGES.contains(&language) {
+                language
+            } else {
+                tracing::warn!("the interface has no language {language:?}: English is kept");
+                ENGLISH
+            };
             let (person, device) = match (&self.principal, &self.confirmed_email) {
                 (Some(principal), _) => (principal.person.clone(), Some(principal.device.clone())),
                 (None, Some(email)) => (
@@ -2019,26 +2028,15 @@ impl Session {
                 ),
                 (None, None) => (None, None),
             };
-            let language = self
-                .state
+            self.state
                 .settings
                 .save_in_setup(
                     person.as_ref(),
                     device.as_ref(),
                     INTERFACE_LANGUAGE,
-                    household.interface_language.into(),
+                    language.into(),
                 )
                 .await?;
-            if let Err(reason) = language {
-                self.reply(
-                    re,
-                    &SetupRefused {
-                        reason: SetupRefusedReason::LanguageNotSupported,
-                        detail: Some(reason),
-                    },
-                );
-                return Ok(());
-            }
             self.state.connections.wake_all();
             let name = household.household_name.trim().to_string();
             self.state.identity.set_household_name(&name)?;

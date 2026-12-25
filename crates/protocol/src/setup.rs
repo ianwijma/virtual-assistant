@@ -61,7 +61,8 @@ pub struct SetupHousehold {
     /// The name of the household.
     pub household_name: String,
     /// The language of the welcome, a BCP 47 tag such as `en`. The server keeps
-    /// it as the household's interface language.
+    /// it as the household's interface language, and keeps English in place of a
+    /// language the interface does not have.
     pub interface_language: String,
 }
 
@@ -118,8 +119,6 @@ pub enum SetupRefusedReason {
     VaultFailed,
     /// The assistant's name has no letter or digit, so it cannot be called by it.
     AssistantNameNotValid,
-    /// The interface has no such language. Nothing of the message was saved.
-    LanguageNotSupported,
 }
 
 /// Server to device: a set-up message was refused.

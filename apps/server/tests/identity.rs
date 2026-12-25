@@ -15,9 +15,7 @@ use heem_protocol::models::{ModelsList, ModelsStates};
 use heem_protocol::people::{ListPeople, PeopleListed, Role};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{Capabilities, Welcome};
-use heem_protocol::setup::{
-    SetupAiProvider, SetupHousehold, SetupNeeded, SetupRefused, SetupRefusedReason, SetupSaved,
-};
+use heem_protocol::setup::{SetupAiProvider, SetupHousehold, SetupNeeded, SetupSaved};
 use heem_protocol::signin::{
     CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
     SignInCode, SignInEmail, WaitingForApproval,
@@ -160,7 +158,7 @@ async fn the_first_admin_sets_up_the_server() {
 }
 
 #[tokio::test]
-async fn the_language_of_the_welcome_becomes_the_households_and_an_unknown_one_is_refused() {
+async fn the_language_of_the_welcome_becomes_the_households_and_an_unknown_one_is_english() {
     let folder = tempfile::tempdir().unwrap();
     let server = start_server(folder.path()).await;
     let sink = SmtpSink::start().await;
@@ -178,15 +176,11 @@ async fn the_language_of_the_welcome_becomes_the_households_and_an_unknown_one_i
             .unwrap()
     };
 
-    // Refused before anything is stored: the name stays as it was too.
-    let refused: SetupRefused = admin.ask(&household("Casa Test", "xx")).await;
-    assert_eq!(refused.reason, SetupRefusedReason::LanguageNotSupported);
+    // A language the interface does not have becomes English. A set-up that is
+    // started again saves again, and changes the language once.
     assert_eq!(stored(), None);
-    assert_eq!(server.state.identity.household_name().unwrap(), "Heem");
-
-    // A set-up that is started again saves again, and changes the language once.
-    for name in ["Casa Test", "Casa Nova"] {
-        let _: SetupSaved = admin.ask(&household(name, "en")).await;
+    for (name, language) in [("Casa Test", "xx"), ("Casa Nova", "en")] {
+        let _: SetupSaved = admin.ask(&household(name, language)).await;
         assert_eq!(stored(), Some(json!("en")));
         assert_eq!(server.state.identity.household_name().unwrap(), name);
     }

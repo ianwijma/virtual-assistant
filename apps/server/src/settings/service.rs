@@ -332,17 +332,16 @@ impl SettingsService {
     /// The caller has checked that the set-up is open to the sender. Early in it there is
     /// no person or no device yet, so either may be absent. The value that is stored
     /// already is not written again: a set-up that is started again adds no change.
-    /// The inner error says why the value does not fit; nothing is stored then.
     pub async fn save_in_setup(
         &self,
         changed_by: Option<&PersonId>,
         changed_from_device: Option<&DeviceId>,
         setting_key: &str,
         value: Value,
-    ) -> Result<Result<(), String>, PortError> {
+    ) -> Result<(), PortError> {
         let owner = SettingOwner::Household;
         if self.values.value(&owner, setting_key)?.as_ref() == Some(&value) {
-            return Ok(Ok(()));
+            return Ok(());
         }
         let mut based_on = None;
         loop {
@@ -363,11 +362,11 @@ impl SettingsService {
             )
             .await?;
             if let Some(invalid) = outcome.invalid.pop() {
-                return Ok(Err(invalid.reason));
+                return Err(PortError::other(invalid.reason));
             }
             match outcome.refused.pop() {
                 Some(stale) => based_on = Some(stale.version),
-                None => return Ok(Ok(())),
+                None => return Ok(()),
             }
         }
     }

@@ -153,7 +153,7 @@ const SPEECH_TO_TEXT_PROVIDERS: &[&str] = &[super::LOCAL_SPEECH_PROVIDER];
 const TEXT_TO_SPEECH_PROVIDERS: &[&str] = &[super::LOCAL_SPEECH_PROVIDER, "elevenlabs", "cartesia"];
 /// The languages the interface can be shown in: English only, until there are
 /// translations.
-const INTERFACE_LANGUAGES: &[&str] = &["en"];
+pub const INTERFACE_LANGUAGES: &[&str] = &[super::ENGLISH];
 const GLASS_LEVELS: &[&str] = &["clear", "thicker", "solid"];
 const VIBRATIONS: &[&str] = &["on", "off_in_conversation", "off"];
 /// What a click on the desktop's card of a ringing timer does.

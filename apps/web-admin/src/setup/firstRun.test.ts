@@ -52,30 +52,22 @@ test("continue on the speech step sends setup.speech in the chosen language", as
   bridge.close();
 });
 
-test("the household step sends the language of the welcome, and says when it is refused", async () => {
+test("the household step sends the language of the welcome", async () => {
   const sent: unknown[] = [];
-  const answering = (type: string, body: unknown) =>
-    ({
-      request: async (...message: unknown[]) => {
-        sent.push(message);
-        return { type, body };
-      },
-    }) as unknown as Parameters<typeof saveHousehold>[0];
+  const bridge = {
+    request: async (...message: unknown[]) => {
+      sent.push(message);
+      return { type: "setup.saved", body: {} };
+    },
+  } as unknown as Parameters<typeof saveHousehold>[0];
 
-  await saveHousehold(answering("setup.saved", {}), "Lovelace", "en");
+  await saveHousehold(bridge, "Lovelace", "en");
   expect(sent).toEqual([
     [
       "setup.household",
       { household_name: "Lovelace", interface_language: "en" },
     ],
   ]);
-  await expect(
-    saveHousehold(
-      answering("setup.refused", { reason: "language_not_supported" }),
-      "Lovelace",
-      "xx",
-    ),
-  ).rejects.toThrow("does not have this language");
 });
 
 test("the first run goes from the welcome to the people page", async () => {

@@ -286,12 +286,7 @@ export async function saveHousehold(
     interface_language: language,
   });
   if (answer.type === "setup.refused") {
-    const { reason } = answer.body as { reason: string };
-    throw new Error(
-      reason === "language_not_supported"
-        ? "The server does not have this language."
-        : "The household is already set up.",
-    );
+    throw new Error("The household is already set up.");
   }
 }
 
