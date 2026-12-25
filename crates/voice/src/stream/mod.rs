@@ -16,7 +16,7 @@ mod voice_loop;
 #[cfg(test)]
 mod tests;
 
-pub use assistant::{AnswerOutcome, AnswerStart, VoiceAssistant};
+pub use assistant::{AnnouncementEnd, AnswerOutcome, AnswerStart, VoiceAssistant};
 pub use clauses::ClauseSplitter;
 pub use gate::{LoudnessGate, SpeechGate};
 pub use interruption::{InterruptionEvent, InterruptionSettings, InterruptionTracker};

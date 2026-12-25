@@ -20,6 +20,15 @@ pub trait Directory: SendOutsideWasm + SyncOutsideWasm {
     fn devices_of(&self, person: &PersonId) -> Vec<DeviceId>;
     /// Every person of the household.
     fn people(&self) -> Vec<PersonId>;
+    /// Whether the person allowed this household device to show and say what their
+    /// notifications hold. Without it the device only says who one is for.
+    fn may_say_more(&self, _device: &DeviceId, _person: &PersonId) -> bool {
+        false
+    }
+    /// The name of a person, to say who a notification is for.
+    fn person_name(&self, _person: &PersonId) -> Option<String> {
+        None
+    }
     /// The person with this id or name, ignoring case.
     fn find_person(&self, name_or_id: &str) -> Option<PersonId>;
     /// The device with this id or name, ignoring case.
@@ -45,6 +54,8 @@ struct DeviceEntry {
 pub struct MemoryDirectory {
     people: Vec<PersonEntry>,
     devices: Vec<DeviceEntry>,
+    /// The household devices that may say more, and for whom.
+    say_more: Vec<(DeviceId, PersonId)>,
 }
 
 impl MemoryDirectory {
@@ -78,6 +89,12 @@ impl MemoryDirectory {
             is_phone,
             is_desktop: false,
         });
+        self
+    }
+
+    /// The person allows this household device to say more.
+    pub fn allow_more(mut self, device: DeviceId, person: PersonId) -> Self {
+        self.say_more.push((device, person));
         self
     }
 
@@ -141,6 +158,19 @@ impl Directory for MemoryDirectory {
 
     fn people(&self) -> Vec<PersonId> {
         self.people.iter().map(|entry| entry.id.clone()).collect()
+    }
+
+    fn person_name(&self, person: &PersonId) -> Option<String> {
+        self.people
+            .iter()
+            .find(|entry| &entry.id == person)
+            .map(|entry| entry.name.clone())
+    }
+
+    fn may_say_more(&self, device: &DeviceId, person: &PersonId) -> bool {
+        self.say_more
+            .iter()
+            .any(|(allowed, by)| allowed == device && by == person)
     }
 
     fn find_person(&self, name_or_id: &str) -> Option<PersonId> {

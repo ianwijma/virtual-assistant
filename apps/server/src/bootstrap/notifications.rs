@@ -17,7 +17,7 @@ use serde::de::DeserializeOwned;
 use crate::connection::Registry;
 use crate::db::Database;
 use crate::identity::{desktops_in, phone_in};
-use crate::notifications::{DeviceSender, NotificationService};
+use crate::notifications::{DEFAULT_SETTLED_KEPT_DAYS, DeviceSender, NotificationService};
 use crate::settings::SqliteSettingStore;
 
 /// The household setting that holds the time zone, as an IANA name such as `Europe/Amsterdam`.
@@ -25,6 +25,10 @@ pub const HOUSEHOLD_TIME_ZONE_SETTING: &str = "household_time_zone";
 
 /// The household setting that holds the routing rules, as a JSON list.
 pub const NOTIFICATION_ROUTING_RULES_SETTING: &str = "notification_routing_rules";
+
+/// The household setting that holds after how many days a settled notification leaves for
+/// the history.
+const SETTLED_NOTIFICATIONS_KEPT_DAYS_SETTING: &str = "settled_notifications_kept_days";
 
 /// The person and device setting that holds the quiet hours, as a JSON weekly schedule.
 pub const QUIET_HOURS_SETTING: &str = "quiet_hours";
@@ -169,6 +173,29 @@ impl Directory for TableDirectory {
         .into_iter()
         .map(PersonId)
         .collect()
+    }
+
+    fn may_say_more(&self, device: &DeviceId, person: &PersonId) -> bool {
+        let result = self.db.with(|connection| {
+            connection.query_row(
+                "SELECT EXISTS (SELECT 1 FROM person_devices_that_say_more \
+                 WHERE person_id = ?1 AND device_id = ?2)",
+                params![person.0, device.0],
+                |row| row.get(0),
+            )
+        });
+        result.unwrap_or_else(|error| {
+            tracing::error!("cannot read what a household device may say: {error}");
+            false
+        })
+    }
+
+    fn person_name(&self, person: &PersonId) -> Option<String> {
+        self.one_string(
+            "SELECT person_name FROM people WHERE person_id = ?1 AND removed_at IS NULL \
+             AND person_name <> ''",
+            &person.0,
+        )
     }
 
     fn find_person(&self, name_or_id: &str) -> Option<PersonId> {
@@ -330,6 +357,12 @@ pub fn load_notification_settings(
         NOTIFICATION_ROUTING_RULES_SETTING,
     );
     service.set_rules(rules.unwrap_or_default());
+    let kept_days = stored::<u32>(
+        settings,
+        &SettingOwner::Household,
+        SETTLED_NOTIFICATIONS_KEPT_DAYS_SETTING,
+    );
+    service.set_settled_kept_days(kept_days.unwrap_or(DEFAULT_SETTLED_KEPT_DAYS));
     for person in directory.people() {
         let owner = SettingOwner::Person(person.clone());
         let schedule = stored::<WeeklySchedule>(settings, &owner, QUIET_HOURS_SETTING);
