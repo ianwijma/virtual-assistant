@@ -11,8 +11,10 @@ run-name: Release ${{ inputs.version_bump }} ${{ inputs.release_type }}${{ input
 #   release: the stable version (1.2.3 + minor -> 1.3.0; from 1.3.0-rc.1 +
 #     minor -> 1.3.0). Marked as the latest release.
 #
-# 1. `plan` works out the new version and writes a summary. It fails on
-#    blockers (the tag or the release already exists).
+# 1. `plan` works out the new version, writes the release notes
+#    (scripts/release-notes.ts) and a summary that holds them, and uploads
+#    them as the artifact `release-notes`. It fails on blockers (the tag or the
+#    release already exists).
 # 2. `checks` runs the same checks as ci.yml. Nothing is changed yet.
 # 3. `version` sets the version in Cargo.toml and Cargo.lock (and in the
 #    Cargo.lock of every Tauri `src-tauri` folder), commits it to the default
@@ -24,7 +26,7 @@ run-name: Release ${{ inputs.version_bump }} ${{ inputs.release_type }}${{ input
 #    signed APK, with the licences.json of `licences` in its Licences screen.
 #    server.yml also builds and tests the server's container image of each
 #    architecture, and `image-push` pushes those to ghcr.io under the version.
-# 5. `publish` creates the GitHub release with the files.
+# 5. `publish` creates the GitHub release with the files and the notes.
 # 6. `image-latest` moves the image's `latest` tag (stable releases only), and
 #    `pages` puts the Storybook on GitHub Pages, both after `publish`.
 #
@@ -129,6 +131,12 @@ jobs:
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # Before the version commit, so that commit is not in the list.
+      - name: Write the release notes
+        env:
+          TAG: ${{ steps.next.outputs.tag }}
+        run: bun scripts/release-notes.ts "$TAG" > "${RUNNER_TEMP}/release-notes.md"
+
       - name: Summarize and check for blockers
         env:
           GH_TOKEN: ${{ github.token }}
@@ -139,9 +147,6 @@ jobs:
           TAG: ${{ steps.next.outputs.tag }}
         run: |
           current="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
-          last_tag="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo none)"
-          if [[ "$last_tag" == none ]]; then range=HEAD; else range="${last_tag}..HEAD"; fi
-
           blockers=()
           # --exit-code: 0 = the tag exists, 2 = it does not, else the query failed.
           status=0
@@ -169,12 +174,19 @@ jobs:
             fi
             for b in "${blockers[@]}"; do echo "- BLOCKER: ${b}"; done
             echo
-            echo "### Changes since \`${last_tag}\`"
-            git log --no-merges -n 30 --format='- %s (`%h`)' "$range"
+            echo "### Release notes"
+            echo
+            cat "${RUNNER_TEMP}/release-notes.md"
           } >> "$GITHUB_STEP_SUMMARY"
 
           for b in "${blockers[@]}"; do echo "::error::${b}"; done
           (( ${#blockers[@]} == 0 ))
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes.md
+          if-no-files-found: error
 
   # The same checks as on a pull request, from ci.yml.
   checks:
@@ -508,6 +520,12 @@ jobs:
           name: desktop
           path: dist
 
+      # Not in `dist`: the notes are the release's text, not one of its files.
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: notes
+
       - name: Create the release, or add the files to it
         env:
           GH_TOKEN: ${{ github.token }}
@@ -519,11 +537,9 @@ jobs:
           if [[ "$PRERELEASE" == "true" ]]; then
             kind=(--prerelease)
             title="Release candidate ${TAG}"
-            notes="Release candidate ${TAG}. It is a release candidate, not a release."
           else
             kind=(--latest)
             title="Release ${TAG}"
-            notes="Release ${TAG}."
           fi
           # `release view` by tag does not find a draft: list releases instead.
           state="$(gh release list --limit 100 --json tagName,isDraft \
@@ -531,6 +547,7 @@ jobs:
           if [[ -n "$state" ]]; then
             # A re-run: the release exists, replace its files.
             gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --notes-file notes/release-notes.md
             # An earlier run may have stopped while the release was a draft.
             if [[ "$state" == "true" ]]; then
               gh release edit "$TAG" --draft=false "${kind[@]}"
@@ -540,7 +557,7 @@ jobs:
               --verify-tag \
               "${kind[@]}" \
               --title "$title" \
-              --notes "$notes"
+              --notes-file notes/release-notes.md
           fi
 
   # `latest` names a released stable version only, so it moves after `publish`.
