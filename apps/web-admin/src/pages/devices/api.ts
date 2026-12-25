@@ -5,7 +5,7 @@ import type {
   DeviceInviteCreated,
   DeviceInvitesListed,
   DevicesListed,
-  HouseholdLists,
+  HouseholdListNames,
   ListedDevice,
   ListedInvite,
   ListedRoom,
@@ -131,11 +131,13 @@ export function createDevicesApi(bridge: Bridge): DevicesApi {
       return nameOf((answer.body as PersonFound).person);
     },
     async listPinnableLists() {
-      const answer = await bridge.request("lists.household_read", {});
-      if (answer.type !== "lists.household") throw refusal(answer);
-      return (answer.body as HouseholdLists).lists
-        .filter((one) => one.owner === undefined)
-        .map((one) => ({ listId: one.list_id, listName: one.list_name }));
+      // Not `lists.household_read`: that one reads everyone's private lists.
+      const answer = await bridge.request("lists.household_names_read", {});
+      if (answer.type !== "lists.household_names") throw refusal(answer);
+      return (answer.body as HouseholdListNames).lists.map((one) => ({
+        listId: one.list_id,
+        listName: one.list_name,
+      }));
     },
     async createInvite(maxDevices, validUntil) {
       const answer = await bridge.request("devices.invite_create", {

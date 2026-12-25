@@ -16,7 +16,7 @@ use heem_protocol::ids::PersonId;
 
 use super::Admin;
 use super::permit::{admin_only, admin_or_self};
-use crate::identity::{Person, PersonChange};
+use crate::identity::{LONGEST_NAME, Person, PersonChange, name_fits};
 
 impl Admin {
     fn person_record(&self, person: Person) -> Result<PersonRecord, PortError> {
@@ -131,6 +131,17 @@ impl Admin {
                 // A person changes their own page; an admin anyone's.
                 if !admin_or_self(actor, &message.person) {
                     self.deny(actor, re, "you may only change your own name");
+                    return Ok(true);
+                }
+                if !name_fits(&message.name) {
+                    self.refuse(
+                        actor,
+                        re,
+                        AdminRefusedReason::InvalidValue,
+                        Some(format!(
+                            "a name has at most {LONGEST_NAME} characters, on one line"
+                        )),
+                    );
                     return Ok(true);
                 }
                 let change = self
@@ -319,6 +330,33 @@ mod tests {
         let changed: PersonChanged = w.harness.next().decode().unwrap().unwrap();
         assert_eq!(changed.person.name, None);
         assert_eq!(identity.person_name(&w.bob.id).unwrap(), None);
+
+        // The longest name fits, letters counted; more, or a second line, is refused.
+        for (name, fits) in [
+            ("é".repeat(80), true),
+            ("a".repeat(81), false),
+            ("Bob\nAdmin".to_string(), false),
+        ] {
+            w.harness
+                .send(
+                    &admin,
+                    SetPersonName {
+                        person: w.bob.id.clone(),
+                        name: name.clone(),
+                    },
+                )
+                .await;
+            let answer = w.harness.next();
+            assert_eq!(answer.kind == "people.changed", fits, "{name}");
+            if !fits {
+                let refused: AdminRefused = answer.decode().unwrap().unwrap();
+                assert_eq!(refused.reason, AdminRefusedReason::InvalidValue);
+            }
+        }
+        assert_eq!(
+            identity.person_name(&w.bob.id).unwrap(),
+            Some("é".repeat(80))
+        );
     }
 
     #[tokio::test]

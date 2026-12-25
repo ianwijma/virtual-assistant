@@ -2849,6 +2849,24 @@ export type HouseholdLists = {
  */
 lists: Array<HouseholdList>, };
 
+export type HouseholdListNamesRead = Record<string, never>;
+
+export type HouseholdListName = { 
+/**
+ * The list's id.
+ */
+list_id: ListId, 
+/**
+ * Its name.
+ */
+list_name: string, };
+
+export type HouseholdListNames = { 
+/**
+ * The lists.
+ */
+lists: Array<HouseholdListName>, };
+
 export type ListsSendTargetsRead = { 
 /**
  * The list.
@@ -5773,6 +5791,8 @@ export type Messages = {
   "admin_link.created": AdminLinkCreated,
   "lists.household_read": HouseholdListsRead,
   "lists.household": HouseholdLists,
+  "lists.household_names_read": HouseholdListNamesRead,
+  "lists.household_names": HouseholdListNames,
   "lists.send_targets_read": ListsSendTargetsRead,
   "lists.send_targets": ListsSendTargets,
   "lists.send": ListsSend,

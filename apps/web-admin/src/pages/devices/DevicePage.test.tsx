@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 /** A server with one household tablet; it keeps what is written. */
-function tablet() {
+function tablet(listsRead = true, pinned: SettingValue[] = []) {
   const written: SettingValue[] = [];
   const answers: Record<string, [string, unknown]> = {
     "devices.get": [
@@ -35,17 +35,14 @@ function tablet() {
       },
     ],
     "rooms.list": ["rooms.listed", { rooms: [] }],
-    "settings.read": ["settings.values", { values: [] }],
+    "settings.read": ["settings.values", { values: pinned }],
     "settings.write": ["settings.written", { denied: [] }],
-    "lists.household_read": [
-      "lists.household",
-      {
-        lists: [
-          { list_id: "l1", list_name: "Shopping", lines: [] },
-          { list_id: "l2", list_name: "Secret", owner: "p1", lines: [] },
-        ],
-      },
-    ],
+    "lists.household_names_read": listsRead
+      ? [
+          "lists.household_names",
+          { lists: [{ list_id: "l1", list_name: "Shopping" }] },
+        ]
+      : ["admin.refused", { reason: "service_failed" }],
   };
   const bridge = {
     request: async (type: string, body: { values?: SettingValue[] }) => {
@@ -75,8 +72,6 @@ test("a list takes the place of an area, and four are needed to save", async () 
   await user.click(
     await screen.findByRole("button", { name: "Take Timeline off the bar" }),
   );
-  // Someone's own list is not offered.
-  expect(screen.queryByText("Secret")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Save" }));
   screen.getByText("Pick four areas for the bar first.");
   expect(written).toEqual([]);
@@ -100,6 +95,17 @@ test("a list takes the place of an area, and four are needed to save", async () 
       { setting_key: "kiosk_mode", value: false },
     ]),
   );
+});
+
+test("lists that could not be read are not called gone", async () => {
+  const pinned = {
+    setting_key: "pinned_areas",
+    value: [{ pin_position: 1, pinned_kind: "list", pinned_key: "l1" }],
+  };
+  tablet(false, [pinned]).open();
+  await screen.findByText("The household's lists could not be read.");
+  screen.getByRole("button", { name: "Take A list off the bar" });
+  expect(screen.queryByText("A list that is gone")).toBeNull();
 });
 
 test("what was typed is there after the browser loaded the page again", async () => {

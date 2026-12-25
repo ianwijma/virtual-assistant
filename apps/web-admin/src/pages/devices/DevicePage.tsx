@@ -62,8 +62,8 @@ type Loaded = {
   saved: Draft;
   /** The household's value of each line that can follow it. */
   household: SettingsState;
-  /** The household's lists, which can be pinned. */
-  lists: PinnableList[];
+  /** The household's lists, which can be pinned; undefined when they could not be read. */
+  lists: PinnableList[] | undefined;
 };
 
 /** What of a draft is not saved, setting by setting. */
@@ -180,7 +180,7 @@ export function DevicePage(props: {
               : Promise.resolve("Household"),
           // Without the lists the areas can still be picked.
           record.device.kind === "household"
-            ? api.listPinnableLists().catch(() => [])
+            ? api.listPinnableLists().catch(() => undefined)
             : Promise.resolve([]),
         ]);
       const shown = stateWithHousehold(groups, values, householdValues);

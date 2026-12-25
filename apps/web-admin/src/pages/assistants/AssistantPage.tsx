@@ -27,6 +27,7 @@ import {
   usableProviders,
 } from "../ai/api";
 import { ModelSelector } from "../ai/ModelSelector";
+import { nameAndEmail } from "../member/memberCalls";
 import {
   LANGUAGES,
   type SpeechApi,
@@ -48,7 +49,7 @@ import type {
   AssistantsApi,
   NewAssistant,
 } from "./api";
-import { personLabel, sameOwner } from "./api";
+import { sameOwner } from "./api";
 import {
   draftProblem,
   isDraftChanged,
@@ -289,7 +290,7 @@ function AssistantForm(props: {
     ...(member ? [] : [{ value: HOUSEHOLD_OWNER, label: "Household" }]),
     ...people.map((one) => ({
       value: one.personId,
-      label: personLabel(one),
+      label: nameAndEmail({ name: one.personName, email: one.email }),
     })),
   ];
   // A stored owner who is no longer listed stays visible, as it is.

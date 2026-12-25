@@ -9,6 +9,7 @@ import {
   Slider,
 } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readOwnDeviceSettings } from "../screens/ownDeviceSettings";
 import {
   readDeviceSetting,
   type SavedSetting,
@@ -166,11 +167,9 @@ export function TabletSettings({
   useEffect(() => {
     let live = true;
     const read = () =>
-      bridge
-        .request("device_copy.settings_read", {})
-        .then((answer) => {
+      readOwnDeviceSettings(bridge)
+        .then((reply) => {
           if (!live) return;
-          const reply = answer.body as DeviceSettings;
           for (const key of [
             "volume",
             "brightness",

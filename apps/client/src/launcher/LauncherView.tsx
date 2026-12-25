@@ -1,11 +1,5 @@
 import { Sparkle, Timer } from "@heem/assets/icons";
-import type {
-  Bridge,
-  DeviceSettings,
-  HouseholdTimer,
-  Notification,
-  SettingOwner,
-} from "@heem/bridge";
+import type { Bridge, HouseholdTimer, Notification } from "@heem/bridge";
 import {
   defaultBarKeys,
   kindIcons,
@@ -42,6 +36,8 @@ import {
   sendActed,
   snoozeAction,
 } from "../screens/notificationActions";
+import { readOwnDeviceSettings } from "../screens/ownDeviceSettings";
+import { readDeviceSetting } from "../screens/usePinnedAreas";
 import {
   type LauncherAction,
   type LauncherContext,
@@ -396,19 +392,11 @@ export function LauncherView({
   );
   useEffect(() => {
     let live = true;
-    bridge
-      .request("device_copy.settings_read", {})
-      .then((reply) => {
+    readOwnDeviceSettings(bridge)
+      .then((own) => {
         if (!live || pinnedKnown.current) return;
-        const { settings, waiting_changes } = reply.body as DeviceSettings;
-        const isPinned = (entry: {
-          setting_key: string;
-          owner: SettingOwner;
-        }) =>
-          entry.setting_key === "pinned_areas" && entry.owner.type === "device";
         const keys = pinnedAreasToKeys(
-          waiting_changes.find(isPinned)?.value ??
-            settings.find(isPinned)?.value,
+          readDeviceSetting(own, "pinned_areas").value,
         );
         if (!keys) return;
         pinnedKnown.current = true;

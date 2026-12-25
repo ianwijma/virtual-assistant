@@ -241,6 +241,7 @@ export async function listPeopleOnServer(bridge: Bridge): Promise<Person[]> {
   return (body.people ?? []).map((one) => ({
     id: one.person,
     name: nameOf(one),
+    savedName: one.name,
     email: one.email,
     role: one.role === "admin" ? "Admin" : "Member",
   }));
@@ -392,7 +393,10 @@ export async function saveSpeech(bridge: Bridge, language: string) {
 export type Person = {
   /** The server's id of the person; absent on the mock. */
   id?: string;
+  /** The name to show: with none set, the email's local part stands in. */
   name: string;
+  /** The name that is set, if any. */
+  savedName?: string;
   email: string;
   role: "Admin" | "Member";
   /** Only known right after the set-up; the server does not list it. */

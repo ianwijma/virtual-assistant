@@ -16,6 +16,7 @@ import {
   announcePinnedAreas,
   requestPinnedAreas,
 } from "../launcher/launcherHost";
+import { readOwnDeviceSettings } from "./ownDeviceSettings";
 
 const SETTING_KEY = "pinned_areas";
 
@@ -24,22 +25,17 @@ export type SavedSetting = { owner?: SettingOwner; version?: Version };
 type SavedFour = SavedSetting;
 
 /**
- * The value, owner and version of one device setting in a
- * `device_copy.settings_read` reply. A change still waiting wins over the
- * stored value.
+ * The value, owner and version of one setting in what `readOwnDeviceSettings`
+ * gave. The newest change still waiting wins over the stored value.
  */
 export function readDeviceSetting(
-  reply: DeviceSettings,
+  own: DeviceSettings,
   settingKey: string,
 ): { value: unknown; saved: SavedSetting } {
-  const stored = reply.settings.find(
-    (entry) =>
-      entry.setting_key === settingKey && entry.owner.type === "device",
-  );
-  const kept = reply.waiting_changes.find(
-    (entry) =>
-      entry.setting_key === settingKey && entry.owner.type === "device",
-  );
+  const isSetting = (entry: { setting_key: string }) =>
+    entry.setting_key === settingKey;
+  const stored = own.settings.find(isSetting);
+  const kept = own.waiting_changes.filter(isSetting).at(-1);
   return {
     value: kept?.value ?? stored?.value,
     saved: {
@@ -115,13 +111,9 @@ export function usePinnedAreas(
   useEffect(() => {
     let live = true;
     const load = () =>
-      bridge
-        .request("device_copy.settings_read", {})
-        .then((reply) => {
-          const read = readDeviceSetting(
-            reply.body as DeviceSettings,
-            SETTING_KEY,
-          );
+      readOwnDeviceSettings(bridge)
+        .then((own) => {
+          const read = readDeviceSetting(own, SETTING_KEY);
           saved.current = read.saved;
           const keys = pinnedAreasToKeys(read.value);
           if (live) readDone.current = true;

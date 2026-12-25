@@ -24,16 +24,27 @@ function copyWith(first: boolean | undefined) {
   let value = first;
   let changed: (() => void) | undefined;
   const owner = { type: "device", device: "d1" };
+  // Another household tablet's switch is in the copy too, always the opposite.
+  const kitchen = {
+    owner: { type: "device", device: "kitchen" },
+    setting_key: "kiosk_mode",
+    version: 9,
+  };
   const bridge = {
-    request: async () => ({
-      body: {
-        settings:
-          value === undefined
-            ? []
-            : [{ owner, setting_key: "kiosk_mode", value, version: 1 }],
-        waiting_changes: [],
-      },
-    }),
+    request: async (type: string) =>
+      type === "device_copy.identity_read"
+        ? { body: { device_id: "d1" } }
+        : {
+            body: {
+              settings: [
+                { ...kitchen, value: value === false },
+                ...(value === undefined
+                  ? []
+                  : [{ owner, setting_key: "kiosk_mode", value, version: 1 }]),
+              ],
+              waiting_changes: [],
+            },
+          },
     on: (_: string, listener: () => void) => {
       changed = listener;
       return () => {};

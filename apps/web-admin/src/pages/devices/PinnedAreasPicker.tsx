@@ -26,13 +26,14 @@ export function PinnedAreasPicker(props: {
   changed: boolean;
   /** The four keys by place; `EMPTY_PLACE` where nothing is picked. */
   keys: string[];
-  lists: PinnableList[];
+  /** Undefined: they could not be read, so none is offered and none called gone. */
+  lists: PinnableList[] | undefined;
   onKeysChange: (keys: string[]) => void;
 }) {
   const { title, changed, keys, lists, onKeysChange } = props;
   const choices = [
     ...screenAreas,
-    ...lists.map((one) => ({
+    ...(lists ?? []).map((one) => ({
       key: listSlotKey(one.listId),
       label: one.listName,
       icon: ListChecks,
@@ -54,7 +55,8 @@ export function PinnedAreasPicker(props: {
                 const label =
                   key === EMPTY_PLACE
                     ? "Nothing picked"
-                    : (choice?.label ?? "A list that is gone");
+                    : (choice?.label ??
+                      (lists ? "A list that is gone" : "A list"));
                 return (
                   <Row
                     // The place is what the row is.
@@ -112,6 +114,11 @@ export function PinnedAreasPicker(props: {
               ))}
             </List>
           </Surface>
+          {lists ? null : (
+            <FieldMessage>
+              The household's lists could not be read.
+            </FieldMessage>
+          )}
         </div>
       </div>
     </SettingsField>

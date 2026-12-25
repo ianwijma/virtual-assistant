@@ -23,6 +23,7 @@ import { useEffect, useState } from "react";
 import { PHONE_QUERY, useMedia } from "../../frame/useMedia";
 import { keptFormAfter } from "../../typed/keptTyped";
 import { emailTextLine, NO_BACKGROUND_MODEL } from "../ai/api";
+import { nameAndEmail } from "../member/memberCalls";
 import {
   FeaturePage,
   type PageProps,
@@ -129,7 +130,10 @@ function ownerOptions(
 ) {
   const options = people
     .filter((one) => !one.removed || one.personId === savedId)
-    .map((one) => ({ value: one.personId, label: one.personName }));
+    .map((one) => ({
+      value: one.personId,
+      label: nameAndEmail({ name: one.notificationName, email: one.email }),
+    }));
   for (const id of new Set([savedId, draftId])) {
     if (id != null && !options.some((one) => one.value === id)) {
       options.push({ value: id, label: ownerName(people, id) });

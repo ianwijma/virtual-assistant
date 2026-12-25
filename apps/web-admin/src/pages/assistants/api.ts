@@ -41,13 +41,6 @@ export type AssistantPerson = {
   email: string;
 };
 
-/** A person in "Belongs to": the name and the email, or the email alone. */
-export function personLabel(person: AssistantPerson): string {
-  return person.personName
-    ? `${person.personName} (${person.email})`
-    : person.email;
-}
-
 /** A device an assistant can be put on. */
 export type AssistantDevice = { deviceId: string; deviceName: string };
 

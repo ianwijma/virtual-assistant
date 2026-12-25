@@ -112,7 +112,9 @@ Status: agreed.
   accent, devices and assistants. "Invite a person" opens a sheet for an
   email address and a role.
 - **A person is shown by name everywhere in the panel.** With no name set,
-  the first part of the email address stands in. The name is a field on
+  the first part of the email address stands in. Where a person is chosen,
+  the email address is shown too, as two people may have the same name.
+  The name is a field on
   the person's page, and on a member's own page, saved with the Save bar.
 - **An admin removes and restores a person on the person's page.**
   "Remove this person" is in the danger section at the foot of the page,

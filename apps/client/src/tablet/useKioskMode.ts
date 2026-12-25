@@ -1,5 +1,6 @@
-import type { Bridge, DeviceSettings } from "@heem/bridge";
+import type { Bridge } from "@heem/bridge";
 import { useEffect, useState } from "react";
+import { readOwnDeviceSettings } from "../screens/ownDeviceSettings";
 import { readDeviceSetting } from "../screens/usePinnedAreas";
 import { enterKiosk, leaveKioskIfSwitchedOff } from "./kiosk";
 
@@ -33,13 +34,10 @@ export function useKioskMode(bridge: Bridge, held: boolean): boolean {
     const read = () => {
       newest += 1;
       const mine = newest;
-      bridge.request("device_copy.settings_read", {}).then(
-        (answer) => {
+      readOwnDeviceSettings(bridge).then(
+        (own) => {
           if (stopped || mine !== newest) return;
-          const { value } = readDeviceSetting(
-            answer.body as DeviceSettings,
-            "kiosk_mode",
-          );
+          const { value } = readDeviceSetting(own, "kiosk_mode");
           follow(value !== false);
         },
         (error) => {
