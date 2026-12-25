@@ -21,6 +21,7 @@ import {
 } from "@heem/ui";
 import { useEffect, useState } from "react";
 import { PHONE_QUERY, useMedia } from "../../frame/useMedia";
+import { keptFormAfter } from "../../typed/keptTyped";
 import { emailTextLine, NO_BACKGROUND_MODEL } from "../ai/api";
 import {
   FeaturePage,
@@ -146,7 +147,10 @@ export function MailboxView({
   backgroundModel,
   onRemove,
   removing = false,
+  passwordLost = false,
 }: ViewProps<MailboxDraft> & {
+  /** An app password was typed before the browser loaded the page again. */
+  passwordLost?: boolean;
   /** What the server holds. None: the mailbox is being added. */
   saved?: Mailbox;
   people: WatchedMailboxes["people"];
@@ -225,7 +229,7 @@ export function MailboxView({
             }
             changed={saved !== undefined && draft.newAppPassword !== ""}
             message={
-              another && draft.newAppPassword.trim() === ""
+              (another || passwordLost) && draft.newAppPassword.trim() === ""
                 ? "Type the app password again."
                 : undefined
             }
@@ -499,6 +503,8 @@ function MailboxColumn({
 /** Stands for the mailbox that is being added where a key would be. */
 const ADDING = "adding";
 
+const FORM_NAME = "features/email/";
+
 type EmailDraft = MailboxDraft | HouseholdKept;
 
 /** The mailboxes, and one mailbox or the household's kept time. */
@@ -509,7 +515,10 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
   // The list is what the server last gave: it is not part of the draft.
   const [watched, setWatched] = useState<WatchedMailboxes>();
   // A mailbox's key, or `ADDING`. None: the page before a mailbox is chosen.
-  const [chosen, setChosen] = useState<string>();
+  // After a reload the one with unsaved changes is open again.
+  const [chosen, setChosen] = useState<string | undefined>(
+    () => keptFormAfter(FORM_NAME) || undefined,
+  );
   const [removingKey, setRemovingKey] = useState<string>();
 
   /** What the page edits, out of what the server holds. */
@@ -594,10 +603,20 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
     async () => {
       const next = await features.loadMailboxes();
       setWatched(next);
+      if (
+        chosen !== undefined &&
+        chosen !== ADDING &&
+        !next.mailboxes.some((one) => one.mailboxKey === chosen)
+      ) {
+        // Removed elsewhere, while unsaved changes of it were kept.
+        setChosen(undefined);
+        return householdKeptOf(next);
+      }
       return editedIn(next);
     },
     save,
     chosen,
+    FORM_NAME,
   );
   const { saved, saving, clearProblem, showProblem } = state;
   const mailbox = watched?.mailboxes.find((one) => one.mailboxKey === chosen);
@@ -710,6 +729,7 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
             >
               <MailboxView
                 draft={draft}
+                passwordLost={state.secretLost}
                 saved={
                   draft.mailboxKey === undefined
                     ? undefined

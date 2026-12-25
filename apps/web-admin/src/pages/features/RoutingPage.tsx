@@ -11,6 +11,7 @@ import {
   SettingsLine,
 } from "@heem/ui";
 import { useEffect, useState } from "react";
+import { keptFormAfter } from "../../typed/keptTyped";
 import {
   FeaturePage,
   type PageProps,
@@ -25,6 +26,8 @@ import type {
   RoutingRule,
 } from "./features";
 import { useDraft } from "./useDraft";
+
+const FORM_NAME = "features/routing/";
 
 const HOW_OPTIONS = [
   { value: "silently", label: "Silently" },
@@ -171,13 +174,19 @@ function RoutingBody(
   },
 ) {
   const { features, people, onUnsavedChanges, askToLeave } = props;
-  const [chosenEmail, setChosenEmail] = useState(people[0]?.personEmail ?? "");
+  // After a reload the person with unsaved changes is open again.
+  const [chosenEmail, setChosenEmail] = useState(() => {
+    const unsaved = keptFormAfter(FORM_NAME);
+    const first = people.find((one) => one.personEmail === unsaved);
+    return (first ?? people[0])?.personEmail ?? "";
+  });
   const person = people.find((one) => one.personEmail === chosenEmail);
   // The draft is one person's; another person drops it, so ask first.
   const state = useDraft(
     () => features.loadRouting(chosenEmail),
     (routing) => features.saveRouting(chosenEmail, routing),
     chosenEmail,
+    FORM_NAME,
   );
   const guard = useLeaveGuard(
     state,

@@ -191,6 +191,44 @@ async fn models_are_listed_during_set_up_for_the_confirmed_first_admin_only() {
 }
 
 #[tokio::test]
+async fn an_emailed_code_works_on_a_new_connection_and_keeps_its_count_of_tries() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let email = "admin@example.org".to_string();
+    let mut asked = TestClient::connect(&server).await;
+    asked.hello(None).await;
+    asked.set_mail_account(&sink).await;
+    let ask = SignInEmail {
+        email: email.clone(),
+    };
+    let _: CodeSent = asked.ask(&ask).await;
+    let enter = |code: String| SignInCode {
+        email: email.clone(),
+        code,
+    };
+
+    // Five wrong tries lock the code, also when each comes on a new connection.
+    for _ in 0..5 {
+        let mut other = TestClient::connect(&server).await;
+        other.hello(None).await;
+        let refused: Refused = other.ask(&enter("wrong".to_string())).await;
+        assert_eq!(refused.reason, RefusedReason::Wrong);
+    }
+    let locked = code_sent_to(&sink, &email);
+    let _: Refused = asked.ask(&enter(locked)).await;
+
+    // The connection that asked for a new code is gone when it is entered.
+    let _: CodeSent = asked.ask(&ask).await;
+    drop(asked);
+    let mut back = TestClient::connect(&server).await;
+    back.hello(None).await;
+    let _: SignInAccepted = back.ask(&enter(code_sent_to(&sink, &email))).await;
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_member_signs_in_and_may_not_approve_devices() {
     let folder = tempfile::tempdir().unwrap();
     let server = start_server(folder.path()).await;
