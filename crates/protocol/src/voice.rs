@@ -114,7 +114,8 @@ impl Message for Played {
     const TYPE: &'static str = "voice.played";
 }
 
-/// Server to device: the conversation has closed.
+/// Server to device: the conversation has closed. The one that ends a call
+/// answers (`re`) the `call.start` of that call. One without `re` ends no call.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(type = "Record<string, never>")]
 pub struct Closed {}

@@ -149,6 +149,9 @@ pub struct Session {
     /// The push-to-talk key is held: its voice loop has the press, maybe still in its
     /// queue, so it is not replaced until the release or the cancel.
     push_to_talk_held: bool,
+    /// The `call.start` of the call that is on: the `voice.closed` that ends the call
+    /// answers it.
+    call_start: Option<MessageId>,
 }
 
 /// How long to wait before a voice loop that could not start is tried again.
@@ -321,6 +324,7 @@ impl Session {
             voice_slot_changes: 0,
             voice_tried_at: None,
             push_to_talk_held: false,
+            call_start: None,
         }
     }
 
@@ -1444,6 +1448,8 @@ impl Session {
     /// Start a call: the device listens at once, without the wake word. The voice loop
     /// starts here when the device has not sent sound yet. A personal device's person
     /// speaks the call; a household device's speaker is identified as after a wake word.
+    /// A call takes over a held key: the loop hears the call, and what was said in the
+    /// hold is dropped. Without a voice loop the start is refused.
     fn on_call_start(&mut self, re: MessageId, assistant: AssistantId) {
         let Some(principal) = &self.principal else {
             self.deny(re, NOT_SIGNED_IN);
@@ -1460,6 +1466,13 @@ impl Session {
             .start_call(&device, self.connection, assistant, person)
         {
             self.deny(re, "voice is not available");
+            return;
+        }
+        self.call_start = Some(re);
+        if self.push_to_talk_held
+            && let Some(voice_session) = &self.voice_session
+        {
+            voice_session.on_push_to_talk(PushToTalkChange::Cancelled);
         }
     }
 
@@ -1481,24 +1494,34 @@ impl Session {
 
     /// End the call. Without a voice loop there is nothing to close, but the device is
     /// still told the conversation is closed. The ended session sends nothing more: it is
-    /// dropped, and a fresh one starts for the next call.
+    /// dropped, and a fresh one starts for the next call. A key that is still held is
+    /// pressed again there. The `voice.closed` answers the `call.start` it ends.
     fn on_call_end(&mut self, re: MessageId) {
         let Some(principal) = &self.principal else {
             self.deny(re, NOT_SIGNED_IN);
             return;
         };
+        let call_start = self.call_start.take();
         if !self
             .state
             .voice
-            .end_call(&principal.device, self.connection)
+            .end_call(&principal.device, self.connection, call_start)
         {
-            self.send(&Closed {});
+            match call_start {
+                Some(start) => self.reply(start, &Closed {}),
+                None => self.send(&Closed {}),
+            }
         } else {
             // Dropping it ends its loop, which cuts a running answer and a held request.
             self.voice_session = None;
             // The next call must not wait for the retry time.
             self.voice_tried_at = None;
             self.start_voice_session(None);
+            if self.push_to_talk_held
+                && let Some(voice_session) = &self.voice_session
+            {
+                voice_session.on_push_to_talk(PushToTalkChange::Pressed);
+            }
         }
     }
 

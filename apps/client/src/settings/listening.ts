@@ -3,6 +3,12 @@
 // an in-memory fake for a plain browser, and the key text helpers.
 import type { ListeningDraft } from "./listeningDraft";
 
+/**
+ * The command a person binds in the desktop's own keyboard settings (decision
+ * 1552). The flag is `TOGGLE_MICROPHONE_FLAG` of the desktop.
+ */
+export const toggleMicrophoneCommand = "heem-client --toggle-microphone";
+
 /** What the listening page shows. Mirrors `ListeningStatus` of the desktop. */
 export type ListeningStatus = {
   alwaysListeningOn: boolean;

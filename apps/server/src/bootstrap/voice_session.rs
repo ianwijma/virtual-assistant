@@ -331,7 +331,8 @@ impl VoiceWiring {
     /// Start a call on the device: it listens at once and the next speech is the request,
     /// with no wake word, and the device is told. `person` is the person of a personal
     /// device, who then speaks the whole call; a household device identifies the voice as
-    /// after a wake word. `false` when the device has no voice session.
+    /// after a wake word. During an answer the call listens once that is done. `false` when
+    /// the device has no voice session.
     pub fn start_call(
         &self,
         device: &DeviceId,
@@ -357,13 +358,18 @@ impl VoiceWiring {
     }
 
     /// End the device's call: the conversation closes, mute is cleared, speech stops and
-    /// the device is sent `voice.closed`. `false` when the connection has no voice
-    /// session, so nothing could be sent.
-    pub fn end_call(&self, device: &DeviceId, connection: ConnectionId) -> bool {
+    /// the device is sent `voice.closed`, as the answer to `call_start` when a call ends.
+    /// `false` when the connection has no voice session, so nothing could be sent.
+    pub fn end_call(
+        &self,
+        device: &DeviceId,
+        connection: ConnectionId,
+        call_start: Option<MessageId>,
+    ) -> bool {
         let Some(link) = self.link_of(device, connection) else {
             return false;
         };
-        link.end_call();
+        link.end_call(call_start);
         // The closed link is no longer the device's session: further call controls find
         // none. A newer session's entry stays.
         let mut sessions = self.sessions.lock().unwrap();
@@ -903,18 +909,18 @@ impl SessionLink {
 
     /// Start a call: the summoner listens at once, so the next speech goes to
     /// `take_request`, the way it does after a wake phrase alone. No listen timer runs: a
-    /// call never ends for silence.
+    /// call never ends for silence. During an answer the device is not told to listen: that
+    /// would stop the answer. It is told when the answer is done.
     fn start_call(&self, assistant: AssistantId, person: Option<PersonId>) {
-        // A busy summoner ignores the start: its own listen timer must keep running.
-        let started = self.summoner.lock().unwrap().on_call_started(
+        let listens = self.summoner.lock().unwrap().on_call_started(
             &self.device,
             assistant,
             person.map(Speaker::Person),
         );
-        if started {
-            self.cancel_listen_timer();
+        self.cancel_listen_timer();
+        if listens {
+            self.state_sink.refresh();
         }
-        self.state_sink.refresh();
     }
 
     /// Mute or unmute the conversation and tell the device. A turn in progress keeps the
@@ -928,7 +934,7 @@ impl SessionLink {
     /// End the call: the summoner closes the conversation and clears mute. Going Idle is
     /// what stops speech on the device; the close follows it, and nothing of this session
     /// is sent after it. The session is closed: the caller starts a fresh one.
-    fn end_call(&self) {
+    fn end_call(&self, call_start: Option<MessageId>) {
         self.cancel_listen_timer();
         {
             let mut summoner = self.summoner.lock().unwrap();
@@ -938,7 +944,7 @@ impl SessionLink {
         }
         self.muted.store(false, Ordering::SeqCst);
         self.state_sink.refresh();
-        self.state_sink.send_closed();
+        self.state_sink.send_closed(call_start);
         self.close();
     }
 
@@ -1729,13 +1735,14 @@ impl DeviceStateSink {
     }
 
     /// Tell the device the conversation has closed. Nothing is sent after it, by this
-    /// session's loop or by anything else.
-    fn send_closed(&self) {
+    /// session's loop or by anything else. It answers the `call.start` of a call it ends.
+    fn send_closed(&self, call_start: Option<MessageId>) {
         let mut closed = self.closed.lock().unwrap();
         if *closed {
             return;
         }
-        if let Ok(envelope) = Envelope::new(MessageId(0), &Closed {}) {
+        if let Ok(mut envelope) = Envelope::new(MessageId(0), &Closed {}) {
+            envelope.re = call_start;
             self.inner.send(envelope);
         }
         *closed = true;
@@ -2769,7 +2776,7 @@ mod tests {
         };
         assert_eq!(muted_sent(&sent), vec![true]);
 
-        link.end_call();
+        link.end_call(None);
         assert!(!summoner.lock().unwrap().muted(&kitchen()));
         assert!(!link.muted_flag().load(Ordering::SeqCst));
         assert_eq!(muted_sent(&sent), vec![true, false]);
@@ -2781,7 +2788,7 @@ mod tests {
     async fn nothing_of_an_ended_session_passes_or_moves_a_later_call() {
         let (check, summoner, sink, sent) = rig();
         let link = check.link();
-        link.end_call();
+        link.end_call(None);
         // Nothing follows voice.closed.
         let count = sent.0.lock().unwrap().len();
         sink.send_binary(vec![1, 2, 3]);

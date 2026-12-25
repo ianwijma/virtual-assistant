@@ -190,6 +190,11 @@ conversation with a start and an end, which the server tracks.
   `voice.closed`. See [the protocol](../server/protocol.md).
 - **A started call listens at once** for a request, as a desktop
   shortcut does. No wake word is needed to begin.
+- **A call started during an answer lets the answer finish** (decision
+  2201). The call starts and its screen opens, the assistant goes on
+  with its answer, and then the call listens. A ringing timer does not
+  stand in the way: the call starts, and the timer rings on until it is
+  stopped.
 - **Mute leaves a turn in progress running.** Only sound after Mute is
   dropped.
 - **The speaker of a call** is the device's person on a personal device.
