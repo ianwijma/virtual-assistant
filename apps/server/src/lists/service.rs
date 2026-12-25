@@ -263,6 +263,9 @@ impl ListEditor for ListService {
         if name.is_empty() {
             return Err(PortError::refused("a list needs a name"));
         }
+        if name == summary.name {
+            return Ok(summary);
+        }
         let taken = self
             .store
             .visible_lists(actor.person.as_ref())?

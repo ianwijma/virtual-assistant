@@ -600,12 +600,62 @@ fn the_tool_removes_only_the_item_named_and_puts_it_back_with_its_tick() {
 
         // The result of the removal is all that putting it back needs.
         removed.as_object_mut().unwrap().remove("list");
-        w.tool("lists.put_back_item", removed).await;
+        w.tool("lists.put_back_item", removed.clone()).await;
+        // Asked twice, it comes back once.
+        let again = w.tool("lists.put_back_item", removed).await;
+        assert!(again["notice"].is_string());
         let on_server = w.service.items(&w.context.actor, &list).await.unwrap();
         assert_eq!(
             texts(&on_server),
             vec![("eggs".to_string(), false), ("oat milk".to_string(), true)]
         );
+    });
+}
+
+#[test]
+fn the_tool_asks_when_no_item_or_more_than_one_fits_and_finds_an_untidy_text() {
+    block_on(async {
+        let w = world();
+        w.tool("lists.create_list", json!({ "name": "Shopping" }))
+            .await;
+        for text in [" Éclairs ", "berry", "milk", "Milk"] {
+            w.tool(
+                "lists.add_item",
+                json!({ "list": "Shopping", "text": text }),
+            )
+            .await;
+        }
+        let list = w.list_id().await;
+        let remove = |text: &str| json!({ "list_name": "Shopping", "item_text": text });
+
+        // "berries" is no part of "berry", nor the other way round.
+        for (text, candidate) in [("berries", "berry"), ("milk", "item-")] {
+            let error = w
+                .tool_as(None, "lists.remove_item", remove(text))
+                .await
+                .unwrap_err()
+                .message;
+            assert!(error.starts_with("nothing is removed"), "{error}");
+            assert!(error.contains(candidate), "{error}");
+            assert!(error.contains("Ask the person"), "{error}");
+        }
+        w.tool("lists.remove_item", remove("éclairs")).await;
+
+        // One of the two is removed and comes back, though the other is still there.
+        let items = w.service.items(&w.context.actor, &list).await.unwrap();
+        assert_eq!(items.len(), 3);
+        let second = &items[2].id;
+        let removed = w
+            .tool(
+                "lists.remove_item",
+                json!({ "list_name": "Shopping", "item_id": second }),
+            )
+            .await;
+        w.tool("lists.put_back_item", removed.clone()).await;
+        w.tool("lists.put_back_item", removed).await;
+        let items = w.service.items(&w.context.actor, &list).await.unwrap();
+        let names: Vec<&str> = items.iter().map(|item| item.text.as_str()).collect();
+        assert_eq!(names, ["berry", "milk", "Milk"]);
     });
 }
 
@@ -637,16 +687,16 @@ fn only_a_known_person_renames_a_list_and_not_to_a_name_they_already_see() {
             )
             .await;
         assert!(taken.is_err());
-        // Another person's private list is not there for Ada: not to rename, not to
-        // remove from, and its name is not given away.
-        for (tool, args) in [
-            ("lists.rename_list", rename("Presents", "Mine")),
-            (
-                "lists.remove_item",
-                json!({ "list_name": "Presents", "item_text": "book" }),
-            ),
-        ] {
-            assert!(w.tool_as(Some("ada"), tool, args).await.is_err());
+        // Another person's private list is not there for Ada: she hears the same as for a
+        // list that does not exist.
+        for tool in ["lists.rename_list", "lists.remove_item"] {
+            let mut heard = Vec::new();
+            for name in ["Presents", "Nowhere"] {
+                let args = json!({ "list_name": name, "new_name": "Mine", "item_text": "book" });
+                let error = w.tool_as(Some("ada"), tool, args).await.unwrap_err();
+                heard.push((error.kind, error.message.replace(name, "?")));
+            }
+            assert_eq!(heard[0], heard[1]);
         }
         w.tool_as(
             Some("ada"),

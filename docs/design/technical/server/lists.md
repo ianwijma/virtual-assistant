@@ -81,6 +81,8 @@ Status: draft. Only the outline is decided.
 - **The assistant removes only the item that was named.** When no item
   has exactly that text but a similar one exists, such as "oat milk" for
   "milk", it asks first and removes nothing until the person says yes.
+  Upper and lower case and spaces around the text make no difference. When
+  two items fit, it asks which one.
 - **A removal by the assistant is undone with "put it back",** in the
   same conversation. It removes at once and says what it removed. The
   item comes back at the end of the list, with its tick.
@@ -107,6 +109,10 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
+- An item the assistant removed is put back. Who shows as the one who
+  added it? Today it is the person who asked to put it back.
+  Suggested answer: the person who added it first, with the time of
+  then, as if it had never been removed.
 - The Lists admin page is not designed. A page built on a reading stays
   in pull request #168 as a read-only placeholder (decision 1459):
   household lists only (private lists are not shown), nothing is

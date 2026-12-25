@@ -74,6 +74,11 @@ fn named<'a>(args: &'a Value, id_arg: &str, text_arg_name: &str) -> Result<Named
     }
 }
 
+/// Whether two names or texts are the same, ignoring case and the spaces around them.
+fn same_text(one: &str, other: &str) -> bool {
+    one.trim().to_lowercase() == other.trim().to_lowercase()
+}
+
 /// The list with this id, or the one with this name, ignoring case. The error names the
 /// lists, for the model.
 async fn find_list(
@@ -100,7 +105,7 @@ async fn find_list(
     };
     let matching: Vec<&ListSummary> = all
         .iter()
-        .filter(|list| list.name.eq_ignore_ascii_case(name))
+        .filter(|list| same_text(&list.name, name))
         .collect();
     match matching.as_slice() {
         [list] => Ok((*list).clone()),
@@ -153,7 +158,7 @@ fn find_item<'a>(
     };
     let by_text: Vec<&ListItem> = items
         .iter()
-        .filter(|item| item.text.eq_ignore_ascii_case(wanted))
+        .filter(|item| same_text(&item.text, wanted))
         .collect();
     match by_text.as_slice() {
         [item] => Ok(item),
@@ -320,24 +325,20 @@ impl Tool for ChangeItem {
     }
 }
 
-/// The items whose text holds `wanted`, or is held by it, ignoring case: what a person may
-/// have meant when no item has exactly that text.
-fn close_items<'a>(items: &'a [ListItem], wanted: &str) -> Vec<&'a str> {
-    let wanted = wanted.trim().to_lowercase();
-    items
-        .iter()
-        .filter(|item| {
-            let text = item.text.trim().to_lowercase();
-            !wanted.is_empty()
-                && !text.is_empty()
-                && (text.contains(&wanted) || wanted.contains(&text))
-        })
-        .map(|item| item.text.as_str())
-        .collect()
+/// Why nothing was removed, told so that the model asks the person and does not try the
+/// next best item by itself.
+fn nothing_removed(error: PortError) -> PortError {
+    PortError::new(
+        error.kind,
+        format!(
+            "nothing is removed: {}. Ask the person which one they mean, and remove nothing before they answer",
+            error.message
+        ),
+    )
 }
 
-/// `lists.remove_item`: take an item off a list. Only an exact text removes; a close one
-/// is asked about first.
+/// `lists.remove_item`: take an item off a list. Only the item's own text removes it;
+/// anything else is asked about first.
 struct RemoveItem {
     lists: Arc<dyn ListEditor>,
 }
@@ -348,7 +349,7 @@ impl Tool for RemoveItem {
     fn spec(&self) -> ToolSpec {
         spec(
             "lists.remove_item",
-            "Remove an item from a list. Pass the item as the person said it. When the result says that only a similar item exists, ask the person before you remove that one. Afterwards say which item you removed; `lists.put_back_item` undoes it. Name the list by `list_id` or `list_name`, and the item by `item_id` or `item_text`, never both of a pair.",
+            "Remove an item from a list. Pass the item as the person said it. When nothing is removed because no item or more than one fits, ask the person which one they mean before you try again. Afterwards say which item you removed; `lists.put_back_item` undoes it. Name the list by `list_id` or `list_name`, and the item by `item_id` or `item_text`, never both of a pair.",
             json!({
                 "type": "object",
                 "properties": {
@@ -363,31 +364,23 @@ impl Tool for RemoveItem {
     }
 
     async fn call(&self, ctx: &ToolContext, args: Value) -> Result<Value, PortError> {
-        let list = find_list(&self.lists, ctx, named(&args, "list_id", "list_name")?).await?;
+        let list = find_list(&self.lists, ctx, named(&args, "list_id", "list_name")?)
+            .await
+            .map_err(nothing_removed)?;
         let wanted = named(&args, "item_id", "item_text")?;
         let items = self.lists.items(&ctx.actor, &list.id).await?;
-        if let Named::Text(text) = &wanted
-            && !items
-                .iter()
-                .any(|item| item.text.eq_ignore_ascii_case(text))
-        {
-            let close = close_items(&items, text);
-            if !close.is_empty() {
-                return Err(PortError::not_found(format!(
-                    "nothing is removed: there is no item {text} in {}, but there is: {}; ask the person whether they mean that before you remove it",
-                    list.name,
-                    close.join(", ")
-                )));
-            }
-        }
-        let item = find_item(&list, &items, wanted)?;
+        let item = find_item(&list, &items, wanted).map_err(nothing_removed)?;
         let removed = self
             .lists
             .remove_item(&ctx.actor, &list.id, &item.id)
             .await?;
+        let left = items
+            .iter()
+            .filter(|other| other.id != item.id && same_text(&other.text, &item.text))
+            .count();
         Ok(json!({
             "list_id": list.id.0, "list": list.name,
-            "removed_text": removed.text, "was_ticked": removed.done
+            "removed_text": removed.text, "was_ticked": removed.done, "same_text_left": left
         }))
     }
 }
@@ -410,9 +403,10 @@ impl Tool for PutBackItem {
                 "properties": {
                     "list_id": { "type": "string", "description": "The `list_id` of the removal." },
                     "removed_text": { "type": "string", "description": "The `removed_text` of the removal." },
-                    "was_ticked": { "type": "boolean", "description": "The `was_ticked` of the removal." }
+                    "was_ticked": { "type": "boolean", "description": "The `was_ticked` of the removal." },
+                    "same_text_left": { "type": "integer", "description": "The `same_text_left` of the removal." }
                 },
-                "required": ["list_id", "removed_text", "was_ticked"]
+                "required": ["list_id", "removed_text", "was_ticked", "same_text_left"]
             }),
             Risk::Change,
         )
@@ -421,16 +415,31 @@ impl Tool for PutBackItem {
     async fn call(&self, ctx: &ToolContext, args: Value) -> Result<Value, PortError> {
         let list = find_list(&self.lists, ctx, Named::Id(text_arg(&args, "list_id")?)).await?;
         let text = text_arg(&args, "removed_text")?;
-        let mut item = self.lists.add_item(&ctx.actor, &list.id, text).await?;
+        // More of them than the removal left: it is back already.
+        let left = args["same_text_left"].as_u64().unwrap_or(0);
+        let items = self.lists.items(&ctx.actor, &list.id).await?;
+        let now = items.iter().filter(|item| same_text(&item.text, text));
+        if now.count() as u64 > left {
+            return Ok(json!({
+                "list_id": list.id.0, "list": list.name, "text": text,
+                "notice": "It is on the list already, so nothing was added."
+            }));
+        }
+        let item = self.lists.add_item(&ctx.actor, &list.id, text).await?;
+        let mut result = json!({
+            "list_id": list.id.0, "list": list.name, "text": item.text, "ticked": false
+        });
         if args["was_ticked"].as_bool() == Some(true) {
-            item = self
+            let ticked = self
                 .lists
                 .change_item(&ctx.actor, &list.id, &item.id, None, Some(true))
-                .await?;
+                .await;
+            match ticked {
+                Ok(_) => result["ticked"] = json!(true),
+                Err(_) => result["notice"] = json!("It is put back, but without its tick."),
+            }
         }
-        Ok(json!({
-            "list_id": list.id.0, "list": list.name, "text": item.text, "ticked": item.done
-        }))
+        Ok(result)
     }
 }
 
