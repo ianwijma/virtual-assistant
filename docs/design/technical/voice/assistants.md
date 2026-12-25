@@ -20,8 +20,9 @@ device. A household can have several, each a distinct character.
   it, with the butterfly as its figure and the name "Heem", which an admin
   can change later. It starts with one wake phrase, "Hey" plus its name
   (for example "Hey Jeff"), following the name chosen in set-up. It is made when the AI provider pane of the set-up is
-  saved, with the `setup.ai_provider` message; the model is left empty
-  until the AI providers thread settles each provider's default. It is used by everyone and on every device, personal devices
+  saved, with the `setup.ai_provider` message, with the provider and the
+  model the admin chose there. Saving that pane again changes its
+  provider and model, and nothing else. It is used by everyone and on every device, personal devices
   included, until someone customises it or makes their own. It is a
   starting point, with every module switched on. It can be
   removed, provided other assistants cover what it did, such as answering

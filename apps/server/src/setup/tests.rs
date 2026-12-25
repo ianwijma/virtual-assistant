@@ -7,6 +7,7 @@ use heem_protocol::ids::Timestamp;
 use super::*;
 use crate::assistants::AssistantDevices;
 use crate::db::Database;
+use crate::figures::FigureCatalog;
 
 fn store() -> AssistantStore {
     AssistantStore::new(
@@ -34,14 +35,39 @@ fn the_default_assistant_has_everything_and_the_chosen_language() {
     assert!(made.serves_guests && made.owner.is_none());
     assert_eq!(made.modules, AssistantModules::All);
     assert_eq!(made.devices, AssistantDevices::Every);
+    let figure_id = &made.figure.as_ref().unwrap().figure_id;
+    assert_eq!(figure_id, "butterfly");
+    // The server can hand that figure to a device.
+    assert!(
+        FigureCatalog::shipped()
+            .unwrap()
+            .by_figure_id(figure_id)
+            .is_some()
+    );
     assert_eq!(store.list().unwrap(), vec![made]);
 }
 
 #[test]
-fn a_second_call_makes_no_second_assistant() {
+fn a_second_save_changes_only_the_provider_and_the_model() {
     let store = store();
     let first = make_default_assistant(&store, choice("en")).unwrap();
-    let second = make_default_assistant(&store, choice("nl")).unwrap();
-    assert_eq!(second, first);
-    assert_eq!(store.list().unwrap().len(), 1);
+    let mut renamed = NewAssistant::from(first.clone());
+    renamed.name = "Jeff".into();
+    let renamed = store.update(&first.id, renamed).unwrap().unwrap();
+    let second = make_default_assistant(
+        &store,
+        DefaultAssistantChoice {
+            provider_name: "ollama".into(),
+            model_name: "qwen3:8b".into(),
+            ..choice("nl")
+        },
+    )
+    .unwrap();
+    let expected = Assistant {
+        provider_name: "ollama".into(),
+        model_name: "qwen3:8b".into(),
+        ..renamed
+    };
+    assert_eq!(second, expected);
+    assert_eq!(store.list().unwrap(), vec![expected]);
 }

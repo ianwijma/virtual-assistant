@@ -49,6 +49,8 @@ export interface DrivePlayer {
    * fire by the device's playback position.
    */
   clearSpeechHeard(): void;
+  /** Stops the figure's time, for reduced motion: it stands as it is, and is still drawn. */
+  setStill(still: boolean): void;
   status(): DriveStatus;
   dispose(): void;
 }
@@ -100,6 +102,7 @@ export async function createDrivePlayer(
   let speaking = false;
   let stopped = false;
   let disposed = false;
+  let still = false;
   let frameRequest = 0;
   let lastFrameMs = -1;
   let latestSpeech = 0;
@@ -135,7 +138,7 @@ export async function createDrivePlayer(
       return;
     }
     const dt =
-      lastFrameMs < 0
+      lastFrameMs < 0 || still
         ? 0
         : Math.min(MAX_FRAME_SECONDS, (nowMs - lastFrameMs) / 1000);
     lastFrameMs = nowMs;
@@ -183,6 +186,9 @@ export async function createDrivePlayer(
       if (disposed) return;
       heardClock.clear();
       if (!speaking) handle.clearSpeech();
+    },
+    setStill: (on) => {
+      still = on;
     },
     status: () => JSON.parse(handle.status()) as DriveStatus,
     async speak(url, streamSampleRate) {

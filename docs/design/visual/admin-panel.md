@@ -85,9 +85,7 @@ Status: agreed.
   assistant.** It is the real butterfly figure, playing its wave in a
   loop, so it waves all the time. Its canvas holds only the butterfly,
   with no background or frame of its own. The welcome may grow taller for
-  it. It is done after the figure package (S7), tracked in
-  [issue #76](https://github.com/ianwijma/virtual-assistant/issues/76);
-  until then the welcome shows a placeholder.
+  it.
 - **The language is chosen on the welcome itself.**
 - **The page of a device also holds** its name and room, which an admin sets, and its kind, which is
   only shown, vibration
