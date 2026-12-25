@@ -95,6 +95,12 @@ assistant, where this part works. It is to be confirmed in Rust.
   with this voice is sent to ElevenLabs." A second line says why the voice
   does not speak, when the key is missing or refused, the company cannot be
   reached, or it no longer has the voice.
+  An assistant without a voice of its own shows the line when the
+  household's voice is a cloud voice. A member sees it on the page of their
+  own assistant too.
+- **Only an admin chooses a cloud voice,** also for a member's own
+  assistant, as it spends the household's key. The server keeps the stored
+  voice when a member sends another cloud voice.
 - **When a cloud voice fails, the server's own voice goes on.** It says the
   clause that broke off again from its start, and then the rest. A voice
   counts as failed on an error, or when no sound comes for 5 seconds. It is
@@ -262,5 +268,4 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- May a member choose a cloud voice for their own assistant? It spends the
-  household's paid key.
+None at the moment.

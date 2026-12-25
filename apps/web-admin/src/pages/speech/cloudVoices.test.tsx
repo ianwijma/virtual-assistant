@@ -6,7 +6,10 @@ import { ReducedMotionProvider } from "@heem/ui";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, expect, test } from "vitest";
-import { createServerSpeechApi } from "./api";
+import { createFakeAiProvidersApi } from "../ai/api";
+import { AssistantPage } from "../assistants/AssistantPage";
+import { createFakeAssistantsApi } from "../assistants/api";
+import { createFakeSpeechApi, createServerSpeechApi } from "./api";
 import { SpeechPage } from "./SpeechPage";
 
 afterEach(cleanup);
@@ -44,6 +47,7 @@ function scriptedServer(storedVoice: string, first: CloudVoiceState) {
     speech_voice: storedVoice,
   };
   let state = first;
+  let waits = 0;
   const answers: Record<string, (body: never) => [string, unknown]> = {
     "settings.read": ({ setting_keys }: { setting_keys: string[] }) => [
       "settings.values",
@@ -75,7 +79,12 @@ function scriptedServer(storedVoice: string, first: CloudVoiceState) {
           },
         ],
       };
-      if (state === "loading") state = "ready";
+      if (state === "loading") {
+        waits += 1;
+        // The first time it is asked again, the answer does not come through.
+        if (waits === 2) throw new Error("no answer");
+        if (waits === 3) state = "ready";
+      }
       return ["speech.voices_listed", listed];
     },
     "vault.set": (body) => {
@@ -116,9 +125,9 @@ test("a key brings the company's voices, and a chosen one is saved with its comp
   await user.click(await screen.findByRole("button", { name: /ElevenLabs/ }));
   await user.type(screen.getByLabelText("Key"), "good");
   await user.click(screen.getByRole("button", { name: /Save/ }));
-  // Its voices come a moment later, without a reload.
+  // Its voices come a moment later, without a reload, also after a failed try.
   expect(
-    await screen.findByText("1 voice", undefined, { timeout: 3000 }),
+    await screen.findByText("1 voice", undefined, { timeout: 4500 }),
   ).toBeTruthy();
   expect(screen.queryByText(NOTICE)).toBeNull();
 
@@ -132,6 +141,34 @@ test("a key brings the company's voices, and a chosen one is saved with its comp
   await user.click(screen.getByRole("button", { name: /Save/ }));
   await waitFor(() => expect(stored.speech_voice).toBe("elevenlabs:sarah"));
   expect(stored.text_to_speech_provider).toBe("elevenlabs");
+}, 10_000);
+
+test("an assistant without a voice of its own says where the household's voice sends the words", async () => {
+  for (const member of [false, true]) {
+    for (const company of [undefined, "elevenlabs"]) {
+      const assistantsApi = createFakeAssistantsApi(company);
+      const [assistant] = await assistantsApi.list();
+      render(
+        <ReducedMotionProvider reduced>
+          <HeemIconProvider>
+            <AssistantPage
+              assistantsApi={assistantsApi}
+              aiProvidersApi={createFakeAiProvidersApi()}
+              speechApi={createFakeSpeechApi()}
+              assistant={assistant ?? null}
+              onSaved={() => {}}
+              onRemoved={() => {}}
+              member={member}
+            />
+          </HeemIconProvider>
+        </ReducedMotionProvider>,
+      );
+      await screen.findByText("Wake phrases");
+      if (company) expect(await screen.findByText(NOTICE)).toBeTruthy();
+      else expect(screen.queryByText(NOTICE)).toBeNull();
+      cleanup();
+    }
+  }
 });
 
 test("a chosen cloud voice that cannot speak says why and what speaks instead", async () => {

@@ -133,6 +133,16 @@ export type VoiceSelectorProps = {
   onRetryList?: () => void;
 };
 
+/** Says that the text leaves the house, under a cloud voice (decision 2214). */
+export function SentToLine({ company }: { company: string }) {
+  return (
+    <span className="type-caption text-text-2">
+      Everything the assistant says with this voice is sent to{" "}
+      {companyTitle(company)}.
+    </span>
+  );
+}
+
 /** The voice selector of the assistant's page and the Speech page. Only the Speech page offers a download. */
 export function VoiceSelector(props: VoiceSelectorProps) {
   const { speechApi, voices, voiceId, language, favourites } = props;
@@ -250,12 +260,7 @@ export function VoiceSelector(props: VoiceSelectorProps) {
             });
         }}
       />
-      {chosenCompany ? (
-        <span className="type-caption text-text-2">
-          Everything the assistant says with this voice is sent to{" "}
-          {companyTitle(chosenCompany)}.
-        </span>
-      ) : null}
+      {chosenCompany ? <SentToLine company={chosenCompany} /> : null}
       {notSpeaking ? (
         <span className="type-caption text-danger">{notSpeaking}</span>
       ) : null}

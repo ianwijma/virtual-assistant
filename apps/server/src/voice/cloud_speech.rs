@@ -245,12 +245,14 @@ async fn go_on(
     // The word times of a clause count from the start of its sound, and the clause that
     // broke off has some already.
     let mut before_ms = rest.first_spoken_ms;
+    let mut restarts = before_ms > 0;
     loop {
         let chunk = tokio::select! {
             () = chunks.closed() => return,
             chunk = spoken.next() => chunk,
         };
         let Some(mut chunk) = chunk else { return };
+        chunk.restarts = std::mem::take(&mut restarts);
         if chunk.last {
             let before_ms = std::mem::take(&mut before_ms);
             for word in chunk
@@ -380,6 +382,7 @@ mod tests {
                 samples: vec![9000; heem_protocol::audio::FRAME_SAMPLES],
             }],
             last,
+            restarts: false,
             timings: None,
         }
     }
@@ -493,6 +496,54 @@ mod tests {
             .await;
         // "Two two." got one frame of 20 ms in the cloud.
         assert_eq!(starts, [vec![20, 40], vec![0]]);
+    }
+
+    /// Keeps its clauses and makes no sound.
+    struct KeepsClauses;
+
+    #[async_trait::async_trait]
+    impl TextToSpeech for KeepsClauses {
+        async fn speak(
+            &self,
+            _voice: Voice,
+            clauses: Stream<'static, Clause>,
+        ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+            Ok(boxed(clauses.filter_map(|_| async { None })))
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_interruption_stops_the_cloud_and_the_change_to_the_own_voice() {
+        // The cloud call hangs, or it was refused and the own voice is making its sound.
+        for company in [Company::Hangs, Company::Refuses] {
+            let folder = tempfile::tempdir().unwrap();
+            let engine = CloudSpeech::new(
+                vault_with_key(&folder),
+                Arc::new(move |_, _, _| Arc::new(company)),
+                Some(OwnVoice {
+                    voice_id: "own".into(),
+                    engine: Arc::new(KeepsClauses),
+                }),
+            );
+            let (clauses_tx, clauses) = unbounded();
+            let mut chunks = engine.speak(sarah(), boxed(clauses)).await.unwrap();
+            let clause = Clause {
+                id: 0,
+                text: "One.".into(),
+            };
+            clauses_tx.unbounded_send(clause).unwrap();
+            let wait = Duration::from_millis(100);
+            assert!(tokio::time::timeout(wait, chunks.next()).await.is_err());
+            assert!(!clauses_tx.is_closed());
+
+            // The person talks over the answer: the voice loop drops the sound.
+            drop(chunks);
+            tokio::time::sleep(wait).await;
+            assert!(clauses_tx.is_closed(), "nothing takes clauses any more");
+            // An interruption is no failure of the cloud voice.
+            let rests = matches!(company, Company::Refuses);
+            assert_eq!(engine.rests("elevenlabs:sarah", "key"), rests);
+        }
     }
 
     /// Lists the real voices and speaks one short sentence with the first of each company.

@@ -399,6 +399,12 @@ impl Message for ListAssistants {
 pub struct AssistantsListed {
     /// The assistants.
     pub assistants: Vec<AssistantRecord>,
+    /// The cloud voice company of the household's voice, which speaks for every
+    /// assistant without a voice of its own. Absent when that voice runs on the
+    /// server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub household_voice_company: Option<String>,
 }
 
 impl Message for AssistantsListed {

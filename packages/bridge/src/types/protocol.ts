@@ -1916,7 +1916,13 @@ export type AssistantsListed = {
 /**
  * The assistants.
  */
-assistants: Array<AssistantRecord>, };
+assistants: Array<AssistantRecord>, 
+/**
+ * The cloud voice company of the household's voice, which speaks for every
+ * assistant without a voice of its own. Absent when that voice runs on the
+ * server.
+ */
+household_voice_company?: string, };
 
 export type GetAssistant = { 
 /**

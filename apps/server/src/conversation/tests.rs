@@ -1585,7 +1585,8 @@ fn a_typed_tag_is_sent_as_the_stream_reaches_it() {
     out.finish();
     assert_eq!(
         order(&sink),
-        ["text:Hi ", "tag:smile", "text:there and ", "text:more."]
+        // The space at the end of a piece comes with the next one.
+        ["text:Hi ", "tag:smile", "text:there and", "text: more."]
     );
 }
 

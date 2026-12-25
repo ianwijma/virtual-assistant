@@ -35,9 +35,13 @@ import {
   type SpeechChoice,
   type SpeechVoice,
 } from "../speech/api";
-import { type CloudCompany, useVoiceList } from "../speech/cloudVoices";
+import {
+  type CloudCompany,
+  companyOfVoice,
+  useVoiceList,
+} from "../speech/cloudVoices";
 import { useFavourites } from "../speech/favourites";
-import { VoiceSelector } from "../speech/VoiceSelector";
+import { SentToLine, VoiceSelector } from "../speech/VoiceSelector";
 import type {
   Assistant,
   AssistantDevice,
@@ -245,6 +249,24 @@ function AssistantForm(props: {
   const [problem, setProblem] = useState("");
   const [removeProblem, setRemoveProblem] = useState("");
 
+  // The company that gets the words: that of its own voice, or the household's.
+  const [householdCompany, setHouseholdCompany] = useState<string>();
+  useEffect(() => {
+    let current = true;
+    assistantsApi.householdVoiceCompany().then(
+      (company) => {
+        if (current) setHouseholdCompany(company);
+      },
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [assistantsApi]);
+  const voiceCompany = draft.voice
+    ? companyOfVoice(draft.voice)
+    : householdCompany;
+
   const { favourites, setFavourite, favouriteProblem } =
     useFavourites(speechApi);
   const usable = usableProviders(providers);
@@ -435,9 +457,14 @@ function AssistantForm(props: {
                 />
                 {/* The selector has no place for "no voice of its own", so this stands beside it. */}
                 {draft.voice === null ? (
-                  <span className="type-caption text-text-3">
-                    Using the household voice.
-                  </span>
+                  <>
+                    <span className="type-caption text-text-3">
+                      Using the household voice.
+                    </span>
+                    {voiceCompany ? (
+                      <SentToLine company={voiceCompany} />
+                    ) : null}
+                  </>
                 ) : (
                   <Button
                     size="small"
@@ -449,6 +476,14 @@ function AssistantForm(props: {
                 )}
               </SettingsLine>
             )}
+            {/* A member chooses no voice, but may know where the words go. */}
+            {member && voiceCompany ? (
+              <SettingsLine>
+                <SettingsField label="Voice">
+                  <SentToLine company={voiceCompany} />
+                </SettingsField>
+              </SettingsLine>
+            ) : null}
             <SettingsLine>
               <Select
                 label="Language"

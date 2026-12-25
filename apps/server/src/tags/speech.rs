@@ -26,6 +26,10 @@ struct CurrentClause {
     start_sample: u64,
     /// The voice's own samples, without pauses.
     samples: Vec<i16>,
+    /// Where in `samples` the clause was started again by another voice, or 0.
+    restarted_at: usize,
+    /// The sound that was held back and dropped at a restart.
+    dropped_ms: u32,
     /// The pauses before its words, until they are given out with the first sound.
     lead: Vec<Pause>,
     /// The pauses between its words. With one, its sound is held until it is complete.
@@ -61,6 +65,8 @@ impl Watching {
             CurrentClause {
                 start_sample: self.samples_so_far,
                 samples: Vec::new(),
+                restarted_at: 0,
+                dropped_ms: 0,
                 lead,
                 inner,
             }
@@ -71,6 +77,22 @@ impl Watching {
     /// timed and sent.
     fn watch(&mut self, mut chunk: SpeechChunk) -> SpeechChunk {
         let mut current = self.take_current(chunk.clause);
+        if std::mem::take(&mut chunk.restarts) {
+            if current.inner.is_empty() {
+                current.restarted_at = current.samples.len();
+            } else {
+                // Held back, so nobody heard it: only the new voice is given out.
+                current.dropped_ms = length_ms(&current.samples);
+                current.samples.clear();
+            }
+        }
+        for word in chunk
+            .timings
+            .iter_mut()
+            .flat_map(|timings| &mut timings.words)
+        {
+            word.start_ms = word.start_ms.saturating_sub(current.dropped_ms);
+        }
         for frame in &chunk.frames {
             current.samples.extend_from_slice(&frame.samples);
         }
@@ -145,7 +167,10 @@ impl Watching {
             } else {
                 timings
                     .and_then(|timings| voice_time_ms(timings, &span.text, place))
-                    .unwrap_or_else(|| estimate_tag_ms(&span.text, place, samples))
+                    .unwrap_or_else(|| {
+                        let (before, whole) = samples.split_at(current.restarted_at);
+                        length_ms(before) + estimate_tag_ms(&span.text, place, whole)
+                    })
             };
             self.sink.send_tag(
                 &tag.placed.tag,
@@ -177,6 +202,10 @@ impl Watching {
             );
         }
     }
+}
+
+fn length_ms(samples: &[i16]) -> u32 {
+    (samples.len() as u64 * 1000 / u64::from(SAMPLE_RATE)) as u32
 }
 
 /// Audio quieter than this (of full scale) counts as silence, as in the voice's own estimate.

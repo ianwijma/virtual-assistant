@@ -76,6 +76,7 @@ export function CloudVoicesGroup(props: {
                 <Field
                   label="Key"
                   type="password"
+                  autoComplete="new-password"
                   value={props.keyDrafts[providerName] ?? ""}
                   placeholder={
                     state === "not_set_up"

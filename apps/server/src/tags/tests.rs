@@ -136,6 +136,7 @@ impl TextToSpeech for LoudVoiceWithoutTimings {
                     })
                     .collect(),
                 last: true,
+                restarts: false,
                 timings: None,
             }
         })))
@@ -777,6 +778,7 @@ impl TextToSpeech for LoudVoiceWithTimings {
                     })
                     .collect(),
                 last: true,
+                restarts: false,
                 timings: Some(timings.clone()),
             }
         })))
@@ -898,6 +900,82 @@ async fn a_pause_is_silence_in_the_sound_and_moves_the_tags_after_it() {
             ),
         ]
     );
+}
+
+#[tokio::test]
+async fn a_held_piece_is_dropped_when_another_voice_starts_the_clause_again() {
+    /// Gives two frames of each clause, then the whole clause with another voice.
+    struct ChangesVoice;
+
+    #[async_trait::async_trait]
+    impl TextToSpeech for ChangesVoice {
+        async fn speak(
+            &self,
+            _voice: Voice,
+            clauses: Stream<'static, Clause>,
+        ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+            Ok(boxed(clauses.flat_map(|clause| {
+                let chunk = |sample, frame_count, last| SpeechChunk {
+                    clause: clause.id,
+                    frames: vec![
+                        AudioFrame {
+                            samples: vec![sample; FRAME_SAMPLES],
+                        };
+                        frame_count
+                    ],
+                    last,
+                    restarts: last,
+                    timings: last.then(|| ClauseTimings {
+                        // "three" starts 20 ms into the new voice, after 40 ms of the old.
+                        words: vec![WordTime {
+                            text_start: 4,
+                            text_end: 9,
+                            start_ms: 60,
+                        }],
+                        source: TimingSource::Voice,
+                    }),
+                };
+                futures::stream::iter([chunk(9000, 2, false), chunk(5000, 3, true)])
+            })))
+        }
+    }
+
+    let ledger = Arc::new(Mutex::new(super::AnswerTags::default()));
+    let tag = |name: &str, value: Option<&str>| heem_core::character::PlacedTag {
+        offset: 4,
+        tag: heem_core::character::ReplyTag {
+            name: name.into(),
+            value: value.map(Into::into),
+        },
+    };
+    {
+        use heem_core::character::{OfferedTag, SystemTag};
+        let mut ledger = ledger.lock().unwrap();
+        ledger.keep(
+            tag("pause", Some("100")),
+            OfferedTag::System(SystemTag::Pause { ms: 100 }),
+        );
+        ledger.push_text("Two three.");
+    }
+    let (sent_tx, _sent) = mpsc::unbounded_channel();
+    let sink = Arc::new(super::TagSink::new(Arc::new(CollectingSink(sent_tx))));
+    let speech = super::TaggedSpeech::new(Arc::new(ChangesVoice), ledger, sink);
+    let voice = Voice {
+        id: "test".into(),
+        language: "en".into(),
+    };
+    let clauses = boxed(futures::stream::iter([Clause {
+        id: 0,
+        text: "Two three.".into(),
+    }]));
+    let chunks: Vec<SpeechChunk> = speech.speak(voice, clauses).await.unwrap().collect().await;
+    assert!(chunks[0].frames.is_empty());
+    // Three frames of the new voice and five of silence; nothing of the old voice.
+    let last = &chunks[1];
+    assert_eq!(last.frames.len(), 8);
+    let samples = || last.frames.iter().flat_map(|frame| &frame.samples);
+    assert!(samples().all(|sample| [0, 5000].contains(sample)));
+    assert_eq!(last.timings.as_ref().unwrap().words[0].start_ms, 120);
 }
 
 #[tokio::test]
