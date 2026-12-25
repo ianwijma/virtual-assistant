@@ -216,7 +216,7 @@ A building thread.
 - A trial app in its own folder, so it does not collide with the desktop shell.
 - Built by CI and published as a release candidate; you download and run it.
 
-Owns: `apps/glass-trial`.
+Owns: `apps/glass-trial`, removed since (decision 2192).
 
 Needs: The plan. Publishing its release candidate needs Set-up.
 

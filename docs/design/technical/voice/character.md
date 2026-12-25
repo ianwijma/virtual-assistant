@@ -143,7 +143,7 @@ Assumed, needing a build to confirm:
 - That three.js, which three-vrm builds on, is under the MIT licence as
   well. It is checked when it is added.
 - That three.js and three-vrm draw a figure within the budget in the web
-  view of each client. The first build task tries it. See
+  view of each client. See
   [desktop](../clients/desktop.md).
 - That a figure can be driven by its own tags, the state of the device
   and its flags, the behaviour model and the layout of the screen alone.

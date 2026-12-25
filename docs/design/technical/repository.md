@@ -368,7 +368,7 @@ Speed to a first working product comes before thorough testing.
 ## Test machines
 
 Testing happens on the development virtual machine, for now, with one
-exception: the first build task runs on the owner's Linux machine. CI
+exception: the first build task ran on the owner's Linux machine. CI
 builds the programs and publishes them as a release candidate on
 GitHub's releases page, and the owner downloads them from there. The
 virtual machine can run an Android emulator, to test the app including

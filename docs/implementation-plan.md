@@ -113,14 +113,10 @@ that other threads can build against.
 Running beside them:
 
 - **The first build task,** on the owner's machine: the launcher with
-  the glass in two forms, the figure and a long list, in a folder of its
-  own. See
-  [desktop](design/technical/clients/desktop.md).
-  It starts when the plan is agreed, beside the set-up. Only publishing
-  its release candidate needs the set-up's CI. CI builds it and
-  publishes it on GitHub's releases page, where the owner downloads it.
-  It ends with the owner's choice of glass. Only the glass layer and the
-  launcher wait for it.
+  the glass in two forms, the figure and a long list. Done: the owner
+  chose one canvas (decision 902), and the trial app is removed (decision
+  2192). See
+  [desktop](design/technical/clients/desktop.md#glass-over-the-desktop).
 - **Research threads,** each started by the owner:
   - the agent runtime (pull request 9, already open);
   - which model matches a speaker, with its licence. The wake word is

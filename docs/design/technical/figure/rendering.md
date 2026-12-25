@@ -87,8 +87,8 @@ the finished picture.
   per view, not per figure. In dark mode the fill is lower and cooler, so
   the figure sits in the dark backdrop. The numbers are: a camera with a
   28 degree field of view framing the whole figure, a hemisphere light of
-  2.4 as the fill and a key light of 1.7, with their own values in dark
-  mode. When the tablet darkens with the
+  2.4 as the fill and a key light of 1.7. In dark mode the fill is 1.5
+  and the key light 1.1. When the tablet darkens with the
   room, the figure darkens with it. The figure is also dimmed while the
   muted flag is set, as if the lights went off; its colours do not change
   otherwise.
