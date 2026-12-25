@@ -136,7 +136,8 @@ test("what was typed is there after the browser loaded the page again", async ()
   for (const [key, value] of Object.entries(kept))
     sessionStorage.setItem(key, value);
   open();
-  expect(await screen.findByLabelText("Room")).toHaveProperty(
+  // The label of a changed field also says "changed".
+  expect(await screen.findByLabelText(/^Room/)).toHaveProperty(
     "value",
     "Kitchen",
   );
