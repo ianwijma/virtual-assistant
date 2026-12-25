@@ -7,7 +7,9 @@ use std::collections::BTreeMap;
 
 use heem_core::ports::PortError;
 
-use crate::assistants::{Assistant, AssistantFigure, AssistantStore, Guarded, NewAssistant};
+use crate::assistants::{
+    Assistant, AssistantFigure, AssistantStore, AssistantWakePhrase, Guarded, NewAssistant,
+};
 
 /// The figure of the default assistant, as the shipped figures name it.
 pub const DEFAULT_FIGURE_ID: &str = "butterfly";
@@ -30,7 +32,8 @@ pub struct DefaultAssistantChoice {
 static MAKE_DEFAULT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Make the default household assistant: it serves guests, has every module,
-/// is on every device and has the butterfly as its figure.
+/// is on every device, has the butterfly as its figure and wakes to "Hey" plus
+/// its name.
 ///
 /// When the store already holds a household assistant (one without an owner),
 /// no second one is made: that one gets the chosen AI provider and model, and
@@ -65,12 +68,17 @@ pub fn make_default_assistant(
             )),
         };
     }
+    let wake_phrase = AssistantWakePhrase {
+        phrase: format!("Hey {}", choice.assistant_name.trim()),
+        other_spellings: Vec::new(),
+    };
     let mut new = NewAssistant::default_household(
         choice.assistant_name,
         choice.provider_name,
         choice.model_name,
     );
     new.language = choice.language;
+    new.wake_phrases = vec![wake_phrase];
     new.figure = Some(AssistantFigure {
         figure_id: DEFAULT_FIGURE_ID.to_string(),
         choices: BTreeMap::new(),

@@ -12,8 +12,8 @@ use heem_modules::feedback::{FeedbackFiler, FiledReport, ReportKey, ReportKind};
 use rusqlite::Transaction;
 use sha2::{Digest, Sha256};
 
-use super::github::{CreateIssueError, IssueTracker};
-use super::preview::{DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview};
+use super::github::{CreateIssueError, IssueTracker, TokenCheck};
+use super::preview::{DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview, new_issue_link};
 use super::store::{
     AttachmentContent, LogRemoval, NewReport, ReportEdit, ReportStatus, ReportSummary, SentIssue,
     SqliteFeedbackStore, StoredReport,
@@ -24,7 +24,7 @@ use crate::identity::Identity;
 use crate::identity::secrets::new_id;
 use crate::notifications::NotificationService;
 use crate::settings::SqliteSettingStore;
-use crate::vault::Vault;
+use crate::vault::{Vault, VaultError};
 
 /// What is attached to a report. The real source is not decided yet.
 pub trait ReportAttachments: Send + Sync {
@@ -116,6 +116,10 @@ pub enum FeedbackError {
     ReportChanged,
     /// The admin has not stored a GitHub token.
     NoGitHubToken,
+    /// GitHub does not take the token. It is not stored.
+    TokenNotAccepted,
+    /// The token may not create issues. It is not stored.
+    TokenLacksRight,
     /// The tracker refused or could not be reached. The report waits for review.
     Tracker(PortError),
     /// The issue may have been created. The report is not sent again.
@@ -134,6 +138,8 @@ impl fmt::Display for FeedbackError {
             Self::BadDeviceReportKey => write!(f, "the report's key is empty or too long"),
             Self::ReportChanged => write!(f, "the report changed; look at the preview again"),
             Self::NoGitHubToken => write!(f, "the admin has no GitHub token"),
+            Self::TokenNotAccepted => write!(f, "GitHub does not accept the token"),
+            Self::TokenLacksRight => write!(f, "the token may not create issues"),
             Self::Tracker(error) => write!(f, "the issue was not created: {error}"),
             Self::SendUncertain(error) => {
                 write!(
@@ -164,10 +170,21 @@ pub struct ReportReview {
     pub issue_url: Option<String>,
     /// Whether this admin has stored a GitHub token.
     pub has_github_token: bool,
+    /// GitHub's page for a new issue with the report filled in.
+    pub new_issue_link: String,
     /// A send ended without saying whether the issue was made.
     pub is_send_uncertain: bool,
     /// What one undo of the logs puts back.
     pub log_undo: Option<LogRemoval>,
+}
+
+/// The state of an admin's own GitHub token. Never the token.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TokenState {
+    /// What GitHub says of it. `None` when there is no token.
+    pub check: Option<TokenCheck>,
+    /// The repository reports go to, as `owner/name`.
+    pub repository: String,
 }
 
 /// A report whose send is running in this process. Dropping it ends that, also
@@ -325,8 +342,10 @@ impl FeedbackService {
             let uncertain = report.status == ReportStatus::Sending && !sending.contains(report_key);
             (report, uncertain)
         };
+        let repository = self.repository()?;
         Ok(ReportReview {
-            preview: build_preview(&report, &self.repository()?),
+            preview: build_preview(&report, &repository),
+            new_issue_link: new_issue_link(&report, &repository),
             issue_url: self.store.issue_url(report_key)?,
             has_github_token: self.vault.get(&github_token_secret_name(&person)).is_some(),
             is_send_uncertain,
@@ -411,12 +430,79 @@ impl FeedbackService {
         Ok(issue)
     }
 
-    /// Store the GitHub token of an admin.
-    pub fn set_github_token(&self, admin: &Actor, token: &str) -> Result<(), FeedbackError> {
+    /// Take a report off the ones that wait: the admin filed it on GitHub by
+    /// hand. Also for a report whose send ended without an answer, but not
+    /// while a send runs.
+    pub fn mark_reported(&self, report_key: &str, admin: &Actor) -> Result<(), FeedbackError> {
         let person = admin_person(admin)?;
+        // Held over the change, so no send starts meanwhile.
+        let sending = self.sending.lock().unwrap();
+        if sending.contains(report_key) {
+            return Err(FeedbackError::AlreadySent);
+        }
+        if self
+            .store
+            .mark_reported(report_key, &person, self.clock.now().0)?
+        {
+            return Ok(());
+        }
+        Err(match self.store.report(report_key)? {
+            Some(_) => FeedbackError::AlreadySent,
+            None => FeedbackError::NotFound,
+        })
+    }
+
+    /// Whether the admin has a GitHub token, and what GitHub says of it.
+    pub async fn github_token_state(&self, admin: &Actor) -> Result<TokenState, FeedbackError> {
+        let person = admin_person(admin)?;
+        let check = match self.vault.get(&github_token_secret_name(&person)) {
+            Some(token) => Some(self.tracker.check_token(&token).await),
+            None => None,
+        };
+        self.token_state(check)
+    }
+
+    /// Store the GitHub token of an admin, in place of an earlier one. A token
+    /// that GitHub does not take, or that may not create issues, is refused and
+    /// the earlier one stays. When GitHub cannot be asked it is stored.
+    pub async fn set_github_token(
+        &self,
+        admin: &Actor,
+        token: &str,
+    ) -> Result<TokenState, FeedbackError> {
+        let person = admin_person(admin)?;
+        let token = token.trim();
+        if token.is_empty() || !token.chars().all(|character| character.is_ascii_graphic()) {
+            return Err(FeedbackError::TokenNotAccepted);
+        }
+        let check = self.tracker.check_token(token).await;
+        match check {
+            TokenCheck::NotAccepted => return Err(FeedbackError::TokenNotAccepted),
+            TokenCheck::LacksRight { .. } => return Err(FeedbackError::TokenLacksRight),
+            TokenCheck::Works { .. }
+            | TokenCheck::RightsUnknown { .. }
+            | TokenCheck::NotChecked => {}
+        }
         self.vault
             .set(&github_token_secret_name(&person), token)
-            .map_err(|error| FeedbackError::Store(PortError::other(error.to_string())))
+            .map_err(vault_failed)?;
+        self.token_state(Some(check))
+    }
+
+    /// Remove the admin's own GitHub token. Fine when there is none.
+    pub fn remove_github_token(&self, admin: &Actor) -> Result<TokenState, FeedbackError> {
+        let person = admin_person(admin)?;
+        self.vault
+            .remove(&github_token_secret_name(&person))
+            .map_err(vault_failed)?;
+        self.token_state(None)
+    }
+
+    fn token_state(&self, check: Option<TokenCheck>) -> Result<TokenState, FeedbackError> {
+        Ok(TokenState {
+            check,
+            repository: self.repository()?,
+        })
     }
 
     /// The name shown for the person who files. People have no name yet and the
@@ -440,6 +526,10 @@ impl FeedbackService {
             .and_then(|value| value.as_str().map(str::to_string))
             .unwrap_or_else(|| DEFAULT_FEEDBACK_REPOSITORY.to_string()))
     }
+}
+
+fn vault_failed(error: VaultError) -> FeedbackError {
+    FeedbackError::Store(PortError::other(error.to_string()))
 }
 
 /// The error of a change that was not made.

@@ -92,10 +92,10 @@ export type GithubToken = {
   repository: string;
 };
 
-/** The end of a send: the issue, or the report as it is now and why. */
+/** The end of a send: it was sent, or the report as it is now and why not. */
 export type FeedbackSent =
-  | { issueLink: string }
-  | { report: FeedbackReport; problem: string };
+  | { sent: true; issueLink?: string }
+  | { sent: false; report: FeedbackReport; problem: string };
 
 // Wallpapers.
 
@@ -305,6 +305,8 @@ export interface FeaturesInterface {
   saveFeedback(feedback: FeedbackReports): Promise<FeedbackReports>;
   /** Creates the issue at once, with the admin's own token. */
   sendFeedback(report: FeedbackReport): Promise<FeedbackSent>;
+  /** The admin filed it on GitHub by hand: it leaves the list at once. */
+  markFeedbackReported(reportKey: string): Promise<void>;
   /** The state of the admin's own token. The server asks GitHub. */
   readGithubToken(): Promise<GithubToken>;
   /** Rejects when GitHub does not take the token: nothing is stored then. */
@@ -681,6 +683,11 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     ),
   );
   const feedback = makeStore(SEED_FEEDBACK);
+  const takeOffList = async (reportKey: string) => {
+    await feedback.change((current) => ({
+      reports: current.reports.filter((one) => one.reportKey !== reportKey),
+    }));
+  };
   const githubToken = makeStore<GithubToken>({
     check: "not_set",
     repository: FEEDBACK_REPOSITORY,
@@ -712,15 +719,13 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     loadFeedback: feedback.load,
     saveFeedback: feedback.save,
     async sendFeedback(report) {
-      await feedback.change((current) => ({
-        reports: current.reports.filter(
-          (one) => one.reportKey !== report.reportKey,
-        ),
-      }));
+      await takeOffList(report.reportKey);
       return {
+        sent: true,
         issueLink: `https://github.com/${report.repository}/issues/1`,
       };
     },
+    markFeedbackReported: takeOffList,
     readGithubToken: githubToken.load,
     // The mock takes every token, and keeps none.
     saveGithubToken: () =>

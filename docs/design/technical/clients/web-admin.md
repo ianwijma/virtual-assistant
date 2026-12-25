@@ -38,6 +38,8 @@ fulfils "a screen for every setting".
   that uses this secret stops working until it is set again.", with
   Cancel and Remove. "Add a secret" with a name that is already stored
   replaces the value without a warning, as the server's `vault.set` does.
+  An admin's GitHub token has only "Replace": its owner removes it on the
+  [Feedback](../server/feedback.md) page (decision 2219).
 
 The feature pages land in two steps (decision 1202): routing, feedback,
 timers and lists in milestone 2; wallpapers, the backup overview, email

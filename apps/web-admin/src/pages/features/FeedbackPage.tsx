@@ -18,6 +18,7 @@ import type {
   FeedbackReports,
 } from "./features";
 import {
+  AskSheet,
   canSendWith,
   GithubTokenGroup,
   useGithubToken,
@@ -156,6 +157,15 @@ function SendPart(props: { report: FeedbackReport; sending: Sending }) {
   const { report, sending } = props;
   const { canSend, tokenKnown, unsaved, sendingKey, onSend, onAddToken } =
     sending;
+  const markReported = (
+    <Button
+      size="small"
+      disabled={sendingKey !== undefined}
+      onClick={() => sending.onMarkReported(report)}
+    >
+      Mark as reported
+    </Button>
+  );
   if (report.sendState === "uncertain") {
     return (
       <div className="type-label flex flex-col items-start gap-2 text-text-2">
@@ -166,6 +176,8 @@ function SendPart(props: { report: FeedbackReport; sending: Sending }) {
         <GithubLink href={`https://github.com/${report.repository}/issues`}>
           Open the issues
         </GithubLink>
+        <p className="m-0 pt-2">Is it there?</p>
+        {markReported}
       </div>
     );
   }
@@ -205,9 +217,13 @@ function SendPart(props: { report: FeedbackReport; sending: Sending }) {
         <>
           <p className="type-label m-0 text-text-2">
             Or send this one without a token. GitHub opens with the report
-            filled in. A long log is cut. The report stays in this list.
+            filled in. A long log is cut.
           </p>
           <GithubLink href={report.newIssueLink}>Open on GitHub</GithubLink>
+          <p className="type-label m-0 pt-2 text-text-2">
+            Did you create the issue there?
+          </p>
+          {markReported}
         </>
       )}
     </div>
@@ -225,6 +241,7 @@ export type Sending = {
   sendingKey?: string;
   onSend: (report: FeedbackReport) => void;
   onAddToken: () => void;
+  onMarkReported: (report: FeedbackReport) => void;
 };
 
 /** The reports on the left, the issue preview of the chosen one on the right. */
@@ -287,22 +304,34 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
   const tokenState = useGithubToken(features, state.saved !== undefined);
   const [adding, setAdding] = useState(wasTypingToken);
   const [sendingKey, setSendingKey] = useState<string>();
-  const [issueLink, setIssueLink] = useState<string>();
+  // The line for what was just done, with the issue when there is one.
+  const [done, setDone] = useState<{ line: string; issueLink?: string }>();
+  // The report that is asked about before it is marked as reported.
+  const [marking, setMarking] = useState<FeedbackReport>();
+
+  const takeOffList = (reportKey: string) =>
+    state.applyToBoth((value) => ({
+      reports: value.reports.filter((one) => one.reportKey !== reportKey),
+    }));
+
+  const markReported = async (report: FeedbackReport) => {
+    await features.markFeedbackReported(report.reportKey);
+    state.clearProblem();
+    takeOffList(report.reportKey);
+    setDone({ line: "Marked as reported." });
+    setMarking(undefined);
+  };
 
   const send = async (report: FeedbackReport) => {
     if (sendingKey !== undefined) return;
     setSendingKey(report.reportKey);
-    setIssueLink(undefined);
+    setDone(undefined);
     state.clearProblem();
     try {
       const sent = await features.sendFeedback(report);
-      if ("issueLink" in sent) {
-        setIssueLink(sent.issueLink);
-        state.applyToBoth((value) => ({
-          reports: value.reports.filter(
-            (one) => one.reportKey !== report.reportKey,
-          ),
-        }));
+      if (sent.sent) {
+        setDone({ line: "The issue was created.", issueLink: sent.issueLink });
+        takeOffList(report.reportKey);
       } else {
         state.applyToBoth((value) => ({
           reports: value.reports.map((one) =>
@@ -328,12 +357,26 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
     >
       {(draft, onChange) => (
         <>
-          {issueLink === undefined ? null : (
+          {done === undefined ? null : (
             <Banner
-              action={<GithubLink href={issueLink}>Open issue</GithubLink>}
+              action={
+                done.issueLink ? (
+                  <GithubLink href={done.issueLink}>Open issue</GithubLink>
+                ) : undefined
+              }
             >
-              The issue was created.
+              {done.line}
             </Banner>
+          )}
+          {marking === undefined ? null : (
+            <AskSheet
+              title="Mark as reported?"
+              confirm="Mark as reported"
+              onConfirm={() => markReported(marking)}
+              onClose={() => setMarking(undefined)}
+            >
+              The report leaves this list. Heem sends nothing to GitHub.
+            </AskSheet>
           )}
           <GithubTokenGroup
             features={features}
@@ -351,6 +394,7 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
               sendingKey,
               onSend: (report) => void send(report),
               onAddToken: () => setAdding(true),
+              onMarkReported: setMarking,
             }}
           />
         </>

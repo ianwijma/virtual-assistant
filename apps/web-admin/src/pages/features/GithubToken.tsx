@@ -212,18 +212,23 @@ function TokenSheet(props: {
   );
 }
 
-/** Asks before the token is removed. */
-function RemoveSheet(props: {
-  onRemove: () => Promise<void>;
+/** Asks first, and stays open with what went wrong when it fails. */
+export function AskSheet(props: {
+  title: string;
+  /** The words on the button that does it. */
+  confirm: string;
+  danger?: boolean;
+  onConfirm: () => Promise<void>;
   onClose: () => void;
+  children: ReactNode;
 }) {
   const [waiting, setWaiting] = useState(false);
   const [problem, setProblem] = useState("");
-  const remove = async () => {
+  const confirm = async () => {
     setWaiting(true);
     setProblem("");
     try {
-      await props.onRemove();
+      await props.onConfirm();
     } catch (error) {
       setProblem(messageOf(error));
       setWaiting(false);
@@ -233,26 +238,23 @@ function RemoveSheet(props: {
     <Layer onDismiss={props.onClose}>
       <Sheet
         kind="form"
-        title="Remove your token?"
+        title={props.title}
         onClose={props.onClose}
         actions={
           <>
             <Button onClick={props.onClose}>Cancel</Button>
             <Button
-              kind="danger"
+              kind={props.danger ? "danger" : "primary"}
               disabled={waiting}
-              onClick={() => void remove()}
+              onClick={() => void confirm()}
             >
-              Remove
+              {props.confirm}
             </Button>
           </>
         }
       >
         {problem ? <Banner kind="error">{problem}</Banner> : null}
-        <p className="type-body m-[0]">
-          You cannot send reports from here until you add a new one. The token
-          still exists on GitHub: delete it there too.
-        </p>
+        <p className="type-body m-[0]">{props.children}</p>
       </Sheet>
     </Layer>
   );
@@ -366,13 +368,19 @@ export function GithubTokenGroup(props: {
         />
       ) : null}
       {removing ? (
-        <RemoveSheet
-          onRemove={async () => {
+        <AskSheet
+          title="Remove your token?"
+          confirm="Remove"
+          danger
+          onConfirm={async () => {
             setToken(await features.removeGithubToken());
             setRemoving(false);
           }}
           onClose={() => setRemoving(false)}
-        />
+        >
+          You cannot send reports from here until you add a new one. The token
+          still exists on GitHub: delete it there too.
+        </AskSheet>
       ) : null}
     </SettingsGroup>
   );
