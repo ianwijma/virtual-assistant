@@ -1896,8 +1896,19 @@ mod tests {
             devices_of(out),
             [device("ian-phone"), device("ian-desktop")]
         );
-        // A rule decides alone.
+        // Also an approval that the owner's rule sends to the tablet, which never gets it.
         let mut only_tablet = rule(RuleWhat::Everything, &["tablet"], Arrival::Sound);
+        only_tablet.owner = ian();
+        hub.set_rules(vec![only_tablet.clone()]);
+        let mut approval = new_notification(ian(), "assistant");
+        approval.kind = NotificationKind::Approval;
+        approval.also_to_desktops = true;
+        let (_, out) = hub.post(approval, Timestamp(2), monday);
+        assert_eq!(
+            devices_of(out),
+            [device("ian-phone"), device("ian-desktop")]
+        );
+        // A rule decides alone.
         only_tablet.owner = NotificationOwner::Household;
         hub.set_rules(vec![only_tablet]);
         let (_, out) = hub.post(report("Feedback"), Timestamp(3), monday);

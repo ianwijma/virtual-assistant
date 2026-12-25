@@ -63,7 +63,7 @@ use heem_protocol::signin::{
 };
 use heem_protocol::speaker::{ReportWrongMatch, SpeakerChipId};
 use heem_protocol::sync::{Accepted, Follow, Push, ReadTo, RefusedChange};
-use heem_protocol::voice::{Closed, DeviceState, Played, Typed, VoiceState};
+use heem_protocol::voice::{Closed, Played, Typed};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::{Notify, OwnedMutexGuard};
@@ -306,21 +306,19 @@ fn send_card_unknown(sink: &ConnectionSink, re: MessageId, card_id: CardId) {
     }
 }
 
-/// What a device is told when its turn was stopped.
-const IDLE: VoiceState = VoiceState {
-    state: DeviceState::Idle,
-    muted: false,
-    winding_down: false,
-    notification_arrived: false,
-};
-
 /// How often a running turn looks whether its person is still the recognised one.
 const MATCH_LOOK_EVERY: Duration = Duration::from_millis(100);
 
 /// Ready once the person is no longer the recognised one: the match was reported, which
-/// `reported` says at once, or the conversation closed.
-async fn match_ended(still_theirs: &(dyn Fn() -> bool + Sync), reported: &Notify) {
+/// `reported` says at once, or the conversation closed. `keep_open` is called for as long
+/// as they are: a turn that takes long is no silence.
+async fn match_ended(
+    still_theirs: &(dyn Fn() -> bool + Sync),
+    keep_open: &(dyn Fn() + Sync),
+    reported: &Notify,
+) {
     while still_theirs() {
+        keep_open();
         tokio::select! {
             () = reported.notified() => {}
             () = tokio::time::sleep(MATCH_LOOK_EVERY) => {}
@@ -1416,7 +1414,7 @@ impl Session {
             recognised_on = Some(self.connection);
             if checked.is_ok() {
                 // The press is part of the conversation: its silence starts again.
-                self.state.voice.card_pressed(&device);
+                self.state.voice.card_in_use(&device);
             }
         }
         let outcome = match checked {
@@ -1540,14 +1538,18 @@ impl Session {
                             }
                             // The turn has the person's permissions only while they are the
                             // recognised one. Only this turn stops: the queue goes on.
+                            let keep_open = || state.voice.card_in_use(&turn.device);
+                            let ended =
+                                match_ended(&still_theirs, &keep_open, &wrong_match_reported);
                             tokio::select! {
                                 biased;
-                                () = match_ended(&still_theirs, &wrong_match_reported) => {
+                                () = ended => {
                                     if !result_sent.load(Ordering::SeqCst) {
                                         send_card_unknown(&turn.sink, re, card_id);
-                                    } else if let Ok(envelope) =
-                                        Envelope::new(MessageId(0), &IDLE)
-                                    {
+                                    } else if let Ok(envelope) = Envelope::new(
+                                        MessageId(0),
+                                        &state.voice.state_message(&turn.device),
+                                    ) {
                                         turn.sink.send(envelope);
                                     }
                                 }

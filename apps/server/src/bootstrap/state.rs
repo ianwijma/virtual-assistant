@@ -18,7 +18,9 @@ use heem_voice::wake::WakeSensitivity;
 
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use super::approvals::{ApprovalReminders, ConversationApprovalTurns, NotificationApprovalItems};
+use super::approvals::{
+    ApprovalReminders, ConversationApprovalTurns, NotificationApprovalItems, TurnApprovalAsker,
+};
 use super::device_control::RegistryDeviceCommands;
 use super::notifications::{HouseholdCalendar, RegistryDeviceSender, TableDirectory};
 use super::speech::models_dir;
@@ -340,7 +342,10 @@ impl AppState {
             Arc::new(ConversationApprovalTurns::new(settled_sender)),
         )?);
         conversations.set_tool_input_watcher(cards.clone());
-        conversations.set_approval_asker(approvals.clone());
+        conversations.set_approval_asker(Arc::new(TurnApprovalAsker::new(
+            approvals.clone(),
+            identity.clone(),
+        )));
         conversations.set_entry_marks(email.entry_marks());
         conversations.set_reminder_hook(Arc::new(ApprovalReminders::new(
             database.clone(),

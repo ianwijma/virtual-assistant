@@ -433,9 +433,21 @@ impl VoiceWiring {
         }
     }
 
-    /// A card of the open conversation was answered with a press on the device.
-    pub fn card_pressed(&self, device: &DeviceId) {
-        self.summoner.lock().unwrap().on_card_pressed(device);
+    /// A card of the device's open conversation was pressed, or its answer is still
+    /// worked on.
+    pub fn card_in_use(&self, device: &DeviceId) {
+        self.summoner.lock().unwrap().on_card_in_use(device);
+    }
+
+    /// Where the device is now, for a turn that is stopped before it could say so.
+    pub fn state_message(&self, device: &DeviceId) -> VoiceState {
+        let summoner = self.summoner.lock().unwrap();
+        VoiceState {
+            state: shown_state(summoner.state(device)),
+            muted: summoner.muted(device),
+            winding_down: summoner.winding_down(device),
+            notification_arrived: false,
+        }
     }
 
     /// The session of the device, when `connection` is the one that owns it: a late
@@ -1864,17 +1876,24 @@ impl DeviceStateSink {
     /// The state the device shows for the summoner's state.
     fn device_state(&self) -> (DeviceState, bool) {
         let summoner = self.summoner.lock().unwrap();
-        let state = match summoner.state(&self.device) {
-            // Before the round ends the device is not yet called.
-            SummoningState::Idle | SummoningState::ChoosingDevice => DeviceState::Idle,
-            SummoningState::Listening => DeviceState::Listening,
-            SummoningState::Refusing => DeviceState::Refusing,
-            SummoningState::Thinking => DeviceState::Thinking,
-            SummoningState::Speaking => DeviceState::Speaking,
-            SummoningState::FollowUp => DeviceState::FollowUp,
-            SummoningState::Ringing => DeviceState::Ringing,
-        };
-        (state, summoner.winding_down(&self.device))
+        (
+            shown_state(summoner.state(&self.device)),
+            summoner.winding_down(&self.device),
+        )
+    }
+}
+
+/// The state a device shows for a state of the summoner.
+fn shown_state(state: SummoningState) -> DeviceState {
+    match state {
+        // Before the round ends the device is not yet called.
+        SummoningState::Idle | SummoningState::ChoosingDevice => DeviceState::Idle,
+        SummoningState::Listening => DeviceState::Listening,
+        SummoningState::Refusing => DeviceState::Refusing,
+        SummoningState::Thinking => DeviceState::Thinking,
+        SummoningState::Speaking => DeviceState::Speaking,
+        SummoningState::FollowUp => DeviceState::FollowUp,
+        SummoningState::Ringing => DeviceState::Ringing,
     }
 }
 

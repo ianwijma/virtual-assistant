@@ -36,7 +36,9 @@ Status: draft.
   Nobody else approves. A personal approval is never answered on a
   household device, also not by the person it is for while the device
   recognises them: they answer it on a device of their own (decision
-  2200).
+  2200). The assistant says to approve it there. When the person has no
+  device of their own, it says at once that it cannot do this, and why,
+  and nothing is asked (decision 2208).
 
   A personal approval or question, also an admin's copy of an admin
   matter, never reaches someone who may not answer it (decision 1740). A

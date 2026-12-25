@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use heem_core::approvals::{
     Answerer, ApprovalForm, ApprovalItems, ApprovalKind, ApprovalOrigin, ApprovalRequest,
-    ApprovalTurns, SettledApproval, Settlement, approval_view, may_answer,
+    ApprovalTurns, SettledApproval, Settlement, approval_view, may_answer, server_kind,
 };
 use heem_core::approvals::{ReminderOptions, ReminderTracker};
 use heem_core::ports::PortError;
@@ -15,7 +15,6 @@ use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{NotificationId, NotificationKind, NotificationOwner};
 use heem_protocol::people::Role;
 use heem_protocol::signin::DeviceKind;
-use heem_protocol::voice::{DeviceState, VoiceState};
 use heem_protocol::{Envelope, MessageId};
 use rusqlite::{OptionalExtension, params};
 use tokio::sync::mpsc::UnboundedSender;
@@ -271,10 +270,51 @@ impl ApprovalTurns for ConversationApprovalTurns {
     }
 }
 
+/// Asks the approvals of the turn loop.
+pub struct TurnApprovalAsker {
+    approvals: Arc<ApprovalService>,
+    identity: Identity,
+}
+
+impl TurnApprovalAsker {
+    /// An asker over the approvals. The identity tells whose the devices are.
+    pub fn new(approvals: Arc<ApprovalService>, identity: Identity) -> Self {
+        Self {
+            approvals,
+            identity,
+        }
+    }
+}
+
 #[async_trait::async_trait]
-impl ApprovalAsker for ApprovalService {
+impl ApprovalAsker for TurnApprovalAsker {
     async fn ask(&self, request: ApprovalRequest) -> Result<String, PortError> {
-        ApprovalService::ask(self, request).await
+        self.approvals.ask(request).await
+    }
+
+    fn answered_on_own_device(&self, request: &ApprovalRequest) -> Result<bool, PortError> {
+        let ApprovalOrigin::Conversation { device, .. } = &request.origin else {
+            return Ok(false);
+        };
+        let kind = server_kind(request.kind, request.touches_admin_matters);
+        let on_household_device = self
+            .identity
+            .device_record(device)?
+            .is_some_and(|record| record.kind == DeviceKind::Household);
+        if kind != ApprovalKind::Personal || !on_household_device {
+            return Ok(false);
+        }
+        let has_own_device =
+            self.identity.list_devices()?.into_iter().any(|record| {
+                !record.revoked && record.person.as_ref() == Some(&request.for_person)
+            });
+        if !has_own_device {
+            return Err(PortError::refused(
+                "it needs the person's approval, and they have no device of their own to \
+                 approve it on. Tell them so",
+            ));
+        }
+        Ok(true)
     }
 }
 
@@ -349,17 +389,12 @@ impl ReplySink for ApprovalTurnSink {
         }
         // A device that saw the turn start must not be left thinking.
         if *progress == SinkProgress::Started
-            && let Ok(idle) = Envelope::new(
+            && let Ok(state) = Envelope::new(
                 MessageId(0),
-                &VoiceState {
-                    state: DeviceState::Idle,
-                    muted: false,
-                    winding_down: false,
-                    notification_arrived: false,
-                },
+                &self.state.voice.state_message(&self.inner.device),
             )
         {
-            self.inner.send(idle);
+            self.inner.send(state);
         }
         *progress = SinkProgress::Withheld;
     }

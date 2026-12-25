@@ -435,8 +435,9 @@ impl Summoner {
         }
     }
 
-    /// A card of the open conversation was answered with a press: its silence starts again.
-    pub fn on_card_pressed(&mut self, device: &DeviceId) {
+    /// A card of the open conversation was pressed, or its answer is still worked on: the
+    /// silence starts again.
+    pub fn on_card_in_use(&mut self, device: &DeviceId) {
         self.refresh_conversation(device);
     }
 

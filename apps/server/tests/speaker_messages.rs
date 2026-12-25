@@ -429,12 +429,12 @@ async fn a_recognised_persons_card_is_answered_on_the_tablet_until_a_report() {
         speakers_of_conversations(&home.server, 1).await,
         vec![Some(home.person.0.clone())]
     );
-    // Two cards of her conversation are out on the tablet.
+    // Three cards of her conversation are out on the tablet.
     home.server
         .state
         .database
         .with(|connection| {
-            for card_id in ["first", "second"] {
+            for card_id in ["first", "second", "third"] {
                 connection.execute(
                     "INSERT INTO composed_cards (card_id, conversation_id, device_id,
                                                  card_text, from_outside, shown_at)
@@ -471,17 +471,56 @@ async fn a_recognised_persons_card_is_answered_on_the_tablet_until_a_report() {
         .expect("the press is answered");
     assert_eq!(result.outcome, CardAnswerOutcome::Accepted);
 
-    report_wrong_match(&mut kitchen, recognised.chip).await;
+    // The second press waits for another turn of hers when the match is reported: once
+    // that turn is over, nothing of the press is taken.
+    let other_turn = home
+        .server
+        .state
+        .conversations
+        .speaker_turn(&home.assistant, Some(&home.person))
+        .await;
     kitchen.send(&press("second")).await;
-    let result = wait_for::<CardAnswerResult>(&mut kitchen, Duration::from_secs(5), &mut vec![])
-        .await
-        .expect("the press is answered");
-    assert_eq!(result.outcome, CardAnswerOutcome::CardUnknown);
+    let early =
+        wait_for::<CardAnswerResult>(&mut kitchen, Duration::from_millis(500), &mut vec![]).await;
+    assert!(early.is_none(), "the press waits");
+    kitchen
+        .send(&ReportWrongMatch {
+            chip: recognised.chip,
+        })
+        .await;
+    // The report has taken effect once it is stored.
+    counted(&home.server, "SELECT count(*) FROM wrong_match_reports").await;
+    drop(other_turn);
+    // A press after the report is refused at once.
+    let third = press("third");
+    for waited in [true, false] {
+        if !waited {
+            kitchen.send(&third).await;
+        }
+        let result =
+            wait_for::<CardAnswerResult>(&mut kitchen, Duration::from_secs(5), &mut vec![])
+                .await
+                .expect("the press is answered");
+        assert_eq!(result.outcome, CardAnswerOutcome::CardUnknown);
+    }
+    let answered: i64 = home
+        .server
+        .state
+        .database
+        .with(|connection| {
+            connection.query_row(
+                "SELECT count(*) FROM composed_cards WHERE answer_entry_number IS NOT NULL",
+                [],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(answered, 1, "only the first press is saved");
     home.server.shutdown().await;
 }
 
-#[tokio::test]
-async fn an_approval_of_a_wrong_match_is_answered_by_the_person_and_not_shown_on_the_tablet() {
+/// A tool that needs the person's approval, and the model's reply that calls it.
+fn tool_that_needs_approval() -> (Arc<FakeTool>, Vec<AiEvent>) {
     let tool = Arc::new(FakeTool::new(
         ToolSpec {
             name: "test.water_plants".to_string(),
@@ -504,6 +543,38 @@ async fn an_approval_of_a_wrong_match_is_answered_by_the_person_and_not_shown_on
             stop: StopReason::ToolCalls,
         },
     ];
+    (tool, asks)
+}
+
+#[tokio::test]
+async fn without_a_device_of_their_own_nothing_is_asked_and_the_assistant_is_told_why() {
+    let (tool, asks) = tool_that_needs_approval();
+    let mut home = home(vec![asks, words("I cannot do that.")], vec![tool.clone()]).await;
+    let (mut kitchen, _) = household_device(&home.server, &mut home.admin, "Kitchen tablet").await;
+    // The person's only device is removed.
+    home.server
+        .state
+        .identity
+        .revoke_device(&home.admin_granted.device)
+        .unwrap();
+    speak_as_enrolled(&mut kitchen).await;
+    assert_eq!(
+        counted(
+            &home.server,
+            "SELECT count(*) FROM conversation_entries
+             WHERE role = 'tool' AND entry_text LIKE '%no device of their own%'"
+        )
+        .await,
+        1
+    );
+    assert!(home.server.state.approvals.pending().unwrap().is_empty());
+    assert!(tool.calls().is_empty());
+    home.server.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_approval_of_a_wrong_match_is_answered_by_the_person_and_not_shown_on_the_tablet() {
+    let (tool, asks) = tool_that_needs_approval();
     let mut home = home(
         vec![asks, words("I have asked."), words("All plants watered.")],
         vec![tool],
@@ -513,6 +584,16 @@ async fn an_approval_of_a_wrong_match_is_answered_by_the_person_and_not_shown_on
     let recognised = speak_as_enrolled(&mut kitchen).await;
     assert_eq!(
         counted(&home.server, "SELECT count(*) FROM approval_notifications").await,
+        1
+    );
+    // The assistant is told where it is answered.
+    assert_eq!(
+        counted(
+            &home.server,
+            "SELECT count(*) FROM conversation_entries
+             WHERE role = 'tool' AND entry_text LIKE '%not on this device%'"
+        )
+        .await,
         1
     );
     // It goes to the person's own computer.

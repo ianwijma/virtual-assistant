@@ -805,10 +805,10 @@ impl Conversations {
                             )
                             .await;
                         match asked {
-                            Ok(()) => {
+                            Ok(told) => {
                                 tools_off = true;
                                 out.asked_approval = true;
-                                outcome.for_model()
+                                told
                             }
                             Err(reason) => json!({ "error": reason }),
                         }
@@ -858,7 +858,8 @@ impl Conversations {
         Ok(())
     }
 
-    /// Ask for the approval a call needs. The error is the reason, for the model.
+    /// Ask for the approval a call needs. Gives what the model is told; the error is the
+    /// reason, for the model too.
     async fn ask_approval(
         &self,
         from: &TurnOrigin,
@@ -867,7 +868,7 @@ impl Conversations {
         call: &ToolCall,
         kind: ApprovalKind,
         touches_admin_matters: bool,
-    ) -> Result<(), String> {
+    ) -> Result<serde_json::Value, String> {
         let Some(asker) = self.approval_asker.get() else {
             return Err("approvals are not available".to_string());
         };
@@ -908,11 +909,20 @@ impl Conversations {
                 asking_assistant_name: assistant.name.clone(),
             }),
         };
-        asker
-            .ask(request)
-            .await
-            .map(|_| ())
-            .map_err(|error| format!("the approval could not be asked: {}", error.message))
+        let could_not_ask =
+            |error: PortError| format!("the approval could not be asked: {}", error.message);
+        let on_own_device = asker
+            .answered_on_own_device(&request)
+            .map_err(could_not_ask)?;
+        asker.ask(request).await.map_err(could_not_ask)?;
+        Ok(if on_own_device {
+            json!({
+                "approval": "asked",
+                "answer_it_on": "the person's own phone or computer, not on this device",
+            })
+        } else {
+            json!({ "approval": "asked" })
+        })
     }
 }
 

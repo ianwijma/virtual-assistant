@@ -634,6 +634,28 @@ fn a_press_listens_unless_a_reply_or_a_ring_is_busy_or_a_call_is_on() {
 }
 
 #[test]
+fn a_card_in_use_keeps_its_conversation_open_and_never_opens_one() {
+    let (mut summoner, clock, _log) = setup();
+    let hall = device("hall");
+    summoner.on_card_in_use(&hall);
+    assert!(!summoner.conversation_open(&hall));
+
+    summoner.on_typed(&hall, heem(), Speaker::Person(person()));
+    summoner.on_answer_ready(&hall, &guests());
+    summoner.on_speaking_done(&hall, false);
+    // Longer than the 30 seconds of silence, with the card in use.
+    for _ in 0..3 {
+        clock.advance(20_000);
+        summoner.tick();
+        summoner.on_card_in_use(&hall);
+    }
+    assert!(summoner.conversation_open(&hall));
+    clock.advance(30_000);
+    summoner.tick();
+    assert!(!summoner.conversation_open(&hall));
+}
+
+#[test]
 fn a_reported_match_leaves_a_call_open_and_its_next_voice_a_guest() {
     let (mut summoner, _clock, log) = setup();
     let hall = device("hall");
