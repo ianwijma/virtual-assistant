@@ -256,6 +256,13 @@ the owner.
     (from decision 2188)
     [household device](design/technical/clients/household-tablet.md)
 
+### Calls on the desktop
+
+24. What happens to a call when the computer locks?
+    Suggested answer: the microphone closes at the lock and the call stays
+    open. At unlock the microphone opens again, if the call is still on.
+    It is built this way for now. (from issue #767) [desktop]
+
 ## 1. Now
 
 ## 2. Next

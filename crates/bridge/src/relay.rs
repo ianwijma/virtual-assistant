@@ -28,6 +28,7 @@ use heem_protocol::admin_confirmation::{
     AdminConfirmationAccepted, AdminConfirmationCheckCode, AdminConfirmationNeeded,
     AdminConfirmationRequestCode,
 };
+use heem_protocol::call::{EndCall, StartCall};
 use heem_protocol::device_copy::{DeviceEnrolment, DeviceEnrolmentChanged, DeviceEnrolmentRead};
 use heem_protocol::devices::{DeviceDone, RevokeDevice};
 use heem_protocol::enrolment::EnrolmentState;
@@ -42,6 +43,7 @@ use heem_protocol::session::{
 };
 use heem_protocol::signin::{Granted, WaitingForApproval};
 use heem_protocol::sync::{Change, Events, Push, PushResult, RefusedChange};
+use heem_protocol::voice::Closed;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
 use crate::{Core, Ui};
@@ -53,6 +55,10 @@ impl<T: Fn(&Connect) + SendOutsideWasm + SyncOutsideWasm + 'static> ConnectHook 
 /// Told every credential the server grants.
 pub trait CredentialHook: Fn(&Credential) + SendOutsideWasm + SyncOutsideWasm + 'static {}
 impl<T: Fn(&Credential) + SendOutsideWasm + SyncOutsideWasm + 'static> CredentialHook for T {}
+
+/// Told when a call of this app starts (true) and when it is over (false).
+pub trait CallHook: Fn(bool) + SendOutsideWasm + SyncOutsideWasm + 'static {}
+impl<T: Fn(bool) + SendOutsideWasm + SyncOutsideWasm + 'static> CallHook for T {}
 
 /// Gives the verified key fingerprint of the connection the network made last.
 pub trait KeyHook: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 'static {}
@@ -216,6 +222,9 @@ struct State {
     /// The wire id of the newest `admin_confirmation.check_code` of this
     /// connection that waits for its answer. Forgotten with the connection.
     own_code_check: Option<MessageId>,
+    /// The wire id of the `call.start` of the call that is on. None: no call.
+    own_call: Option<MessageId>,
+    on_call: Option<Arc<dyn CallHook>>,
 }
 
 /// The kept voice state is changed and read only under the `state` lock, and
@@ -228,6 +237,24 @@ impl State {
         self.own_device = None;
         self.own_revoke = None;
         self.own_code_check = None;
+    }
+
+    /// A `call.start` goes out with this wire id. The host is told under the
+    /// lock, so a start and an end keep their order.
+    fn call_started(&mut self, wire: MessageId) {
+        let was_on = self.own_call.replace(wire).is_some();
+        if !was_on && let Some(hook) = &self.on_call {
+            hook(true);
+        }
+    }
+
+    /// The call is over, whoever ended it. False when there was none.
+    fn call_over(&mut self) -> bool {
+        let was_on = self.own_call.take().is_some();
+        if was_on && let Some(hook) = &self.on_call {
+            hook(false);
+        }
+        was_on
     }
 
     /// Keep a newer voice state, queue its frame and the notice.
@@ -800,8 +827,12 @@ impl RelayCore {
         }
     }
 
-    /// Tell the host what happened to a connection.
+    /// Tell the host what happened to a connection. A call ends with its
+    /// connection.
     fn tell_host(&self, event: SessionEvent) {
+        if matches!(event, SessionEvent::Ended(_)) {
+            lock(&self.state).call_over();
+        }
         if let Some(observer) = &self.session_observer {
             observer(event);
         }
@@ -941,6 +972,29 @@ impl RelayCore {
         lock(&self.state).on_credential = Some(Arc::new(hook));
     }
 
+    /// Call `hook` with true when a call the UI starts goes out, and with
+    /// false when it is over: ended here, closed or refused by the server, or
+    /// lost with its connection. It runs under the relay's lock: it must not
+    /// block, nor call the relay.
+    pub fn on_call(&self, hook: impl CallHook) {
+        lock(&self.state).on_call = Some(Arc::new(hook));
+    }
+
+    /// End the call that is on, for a host whose page went away. Nothing is
+    /// sent without one. The hook hears of the end before the server does.
+    pub async fn end_call(&self) {
+        let session = {
+            let mut state = lock(&self.state);
+            if !state.call_over() {
+                return;
+            }
+            state.session
+        };
+        if let Some(session) = session {
+            self.send_message_in(session, &EndCall {}).await;
+        }
+    }
+
     /// Tell the host about a `session.connect` and give the server to use.
     fn accept(&self, (id, connect, attempt): Request) -> Target {
         let hook = lock(&self.state).on_connect.clone();
@@ -964,6 +1018,8 @@ impl RelayCore {
             state.session = None;
             state.signed_in = false;
             state.forget_own_device();
+            // Also for an attempt that was dropped before it had a session.
+            state.call_over();
             state.connecting = false;
             state.waiting.clear();
             state.ui_ids.clear();
@@ -1366,6 +1422,16 @@ impl RelayCore {
                         self.tell_removal(answer);
                     }
                 }
+                {
+                    // The server closed the conversation, or refused the call.
+                    let mut state = lock(&self.state);
+                    let refused = envelope.is::<PermissionDenied>()
+                        && wire_re.is_some()
+                        && wire_re == state.own_call;
+                    if state.attempt == attempt && (refused || envelope.is::<Closed>()) {
+                        state.call_over();
+                    }
+                }
                 if let Some(Ok(enrolment)) = envelope.decode::<EnrolmentState>() {
                     // Checked, kept and queued under the lock a sign-out and a
                     // server switch clear under, so the frame and its notice
@@ -1635,6 +1701,11 @@ impl RelayCore {
             state.own_code_check = Some(wire);
             self.tell_code_check(OwnCodeCheck::Sent);
         }
+        if envelope.is::<StartCall>() {
+            state.call_started(wire);
+        } else if envelope.is::<EndCall>() {
+            state.call_over();
+        }
         envelope.id = wire;
         // A UI reply to a server message keeps its `re`: it is a server id.
         (envelope.to_json().ok(), own_removal)
@@ -1730,6 +1801,7 @@ impl Core for RelayCore {
                 let mut state = lock(&self.state);
                 state.credentials.clear();
                 state.retry_url = None;
+                state.call_over();
                 state.sign_in_generation += 1;
                 // Queued now, handed over with the reply below.
                 state.clear_enrolment(ui);
@@ -1764,6 +1836,7 @@ impl Core for RelayCore {
                     state.session = None;
                     state.signed_in = false;
                     state.forget_own_device();
+                    state.call_over();
                     state.retry_url = None;
                     state.connecting = true;
                     state.attempt += 1;
@@ -2714,6 +2787,76 @@ mod tests {
 
         use OwnCodeCheck::{Accepted, Sent};
         assert_eq!(*heard.lock().unwrap(), [Sent, Sent, Accepted, Sent]);
+    }
+
+    #[test]
+    fn the_call_hook_hears_a_start_and_every_way_a_call_ends() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&heard);
+        relay.on_call(move |on| sink.lock().unwrap().push(on));
+        let bridge = Bridge::new(relay.clone());
+        let heard_so_far = || std::mem::take(&mut *heard.lock().unwrap());
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                text(server.recv().await);
+                server.send(Frame::Text(granted_json())).unwrap();
+                wait_until(|| lock(&relay.state).signed_in).await;
+                let start = async |server: &mut ServerEnd| {
+                    let start = r#"{"type":"call.start","id":7,"body":{"assistant":"a"}}"#;
+                    bridge.send(start).await.unwrap();
+                    text(server.recv().await).id
+                };
+                let end = r#"{"type":"call.end","id":8,"body":{}}"#;
+                let denied = |wire| {
+                    let denied = PermissionDenied {
+                        reason: "no".to_owned(),
+                    };
+                    let denied = Envelope::reply(MessageId(2), wire, &denied).unwrap();
+                    Frame::Text(denied.to_json().unwrap())
+                };
+
+                // The person ends it. An end without a call is no news.
+                start(&mut server).await;
+                bridge.send(end).await.unwrap();
+                bridge.send(end).await.unwrap();
+                assert_eq!(heard_so_far(), [true, false], "End");
+                text(server.recv().await);
+                text(server.recv().await);
+
+                // The server closes it.
+                start(&mut server).await;
+                let closed = Envelope::new(MessageId(3), &Closed {}).unwrap();
+                server.send(Frame::Text(closed.to_json().unwrap())).unwrap();
+                wait_until(|| heard.lock().unwrap().len() == 2).await;
+                assert_eq!(heard_so_far(), [true, false], "voice.closed");
+
+                // The server refuses it. A refusal of something else is not one.
+                let wire = start(&mut server).await;
+                server.send(denied(MessageId(9999))).unwrap();
+                turns(20).await;
+                assert_eq!(heard_so_far(), [true], "another refusal");
+                server.send(denied(wire)).unwrap();
+                wait_until(|| !heard.lock().unwrap().is_empty()).await;
+                assert_eq!(heard_so_far(), [false], "refused");
+
+                // The page went away: the server is told too.
+                start(&mut server).await;
+                relay.end_call().await;
+                assert_eq!(heard_so_far(), [true, false], "page gone");
+                assert_eq!(text(server.recv().await).kind, "call.end");
+
+                // The connection is lost.
+                start(&mut server).await;
+                network.cut();
+                wait_until(|| heard.lock().unwrap().len() == 2).await;
+                assert_eq!(heard_so_far(), [true, false], "connection lost");
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
     }
 
     #[test]

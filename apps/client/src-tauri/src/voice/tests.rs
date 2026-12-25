@@ -239,7 +239,7 @@ pub(crate) struct RoomState {
     pub(crate) opens: usize,
     /// Microphone streams that are open now. The speaker runs on the
     /// microphone's tick while one is; with none, it has a tick of its own.
-    mics_open: usize,
+    pub(crate) mics_open: usize,
     /// Whether the speaker's own tick runs.
     speaker_ticking: bool,
 }
@@ -418,7 +418,7 @@ struct Report {
 
 /// The relay as the voice's link, which notes what the voice reported.
 pub(crate) struct RecordingLink {
-    relay: Arc<RelayCore>,
+    pub(crate) relay: Arc<RelayCore>,
     room: Room,
     played: Mutex<Vec<Report>>,
     /// Binary messages sent to the server.

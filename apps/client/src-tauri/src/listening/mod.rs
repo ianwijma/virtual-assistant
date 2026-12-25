@@ -1,7 +1,8 @@
 //! When the desktop's microphone is open. The person chooses ways to listen:
 //! always (off at first), push-to-talk on one or more global shortcuts (none
 //! at first), which hold the microphone open while one is pressed, and a
-//! command line flag that opens or closes it each time it is used. The
+//! command line flag that opens or closes it each time it is used. A call
+//! ([`call`]) holds it open too, for as long as the call lasts. The
 //! microphone is open only while the computer is known to be unlocked and one
 //! of these asks for it. A lock state that is not known counts as locked.
 //!
@@ -21,6 +22,7 @@
 //! it through [`commands`] and hears of every change through a notifier, which
 //! the app turns into the `heem-listening:status` event.
 
+pub mod call;
 pub mod commands;
 pub mod desktop_file;
 mod lock_check;
@@ -105,6 +107,9 @@ struct ListeningState {
     /// Whether the microphone was opened by the toggle command and not yet
     /// closed by it.
     toggled_open: bool,
+    /// Whether a call is on. Not a hold: the server listens for the whole
+    /// call by itself.
+    call_on: bool,
     /// Whether the computer is known to be unlocked. False until the lock
     /// check says so.
     unlocked: bool,
@@ -188,6 +193,7 @@ impl ListeningControl {
                 system_keys: setting.system_keys,
                 held_keys: HashSet::new(),
                 toggled_open: false,
+                call_on: false,
                 unlocked: false,
                 lock_state_known: false,
                 lock_read: false,
@@ -237,7 +243,17 @@ impl ListeningControl {
         if !household {
             state.toggled_open = false;
             state.pending_toggle = false;
+            state.call_on = false;
         }
+        self.apply(&mut state, PushToTalkChange::Released);
+    }
+
+    /// A call started or is over. The microphone is open during the call, and
+    /// afterwards only when something else asks for it. While the computer is
+    /// locked a call hears nothing; it hears again at unlock.
+    pub fn set_call(&self, on: bool) {
+        let mut state = self.state();
+        state.call_on = on;
         self.apply(&mut state, PushToTalkChange::Released);
     }
 
@@ -428,7 +444,7 @@ impl ListeningControl {
                 end
             });
         }
-        let wanted = talking || (state.unlocked && state.always_listening_on);
+        let wanted = talking || (state.unlocked && (state.always_listening_on || state.call_on));
         if wanted != state.microphone_on {
             state.microphone_on = wanted;
             self.switch.set(wanted);

@@ -12,9 +12,10 @@ use std::time::Duration;
 
 use std::collections::BTreeMap;
 
+use super::call::follow_calls;
 use super::{ListeningControl, MicrophoneToggles, SystemKeyReport, store};
 use crate::voice::tests::{
-    ANSWER_SAMPLES, Desk, HELD_WORDS, ONE_SECOND, REQUEST_AMPLITUDE, RealModels, wait_for,
+    ANSWER_SAMPLES, Desk, HELD_WORDS, ONE_SECOND, REQUEST_AMPLITUDE, RealModels, Room, wait_for,
 };
 use heem_protocol::push_to_talk::PushToTalkChange;
 
@@ -138,6 +139,107 @@ async fn a_hold_with_always_listening_on_gets_a_reply_and_the_microphone_stays_o
         "still open after the release"
     );
     assert_eq!(desk.room.state().opens, 1, "never closed and opened again");
+    desk.server.shutdown().await;
+}
+
+/// The page starts a call with the desk's assistant.
+async fn start_call(desk: &mut Desk) {
+    let assistant = desk.assistant.clone();
+    desk.ui()
+        .send("call.start", serde_json::json!({ "assistant": assistant }))
+        .await;
+}
+
+/// The microphone device itself is open (true) or let go (false) soon.
+async fn microphone_is(room: &Room, open: bool) -> bool {
+    wait_for(Duration::from_secs(5), || {
+        (room.state().mics_open > 0) == open
+    })
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_is_heard_without_a_key_and_end_closes_the_microphone() {
+    let (mut desk, control) = desk_with_control_hearing_held_words().await;
+    follow_calls(&desk.link.relay, control.clone());
+    control.on_lock_changed(false);
+    assert_eq!(desk.room.state().opens, 0, "closed before the call");
+
+    start_call(&mut desk).await;
+    assert!(microphone_is(&desk.room, true).await, "the call opens it");
+    desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
+    answer_plays_out(&desk).await;
+    assert_eq!(desk.heard(), [HELD_WORDS], "said without the wake phrase");
+    assert!(desk.room.state().mics_open > 0, "open for the whole call");
+
+    desk.ui().send("call.end", serde_json::json!({})).await;
+    assert!(microphone_is(&desk.room, false).await, "End closes it");
+    assert!(
+        desk.link.push_to_talk_changes().is_empty(),
+        "a call is no hold"
+    );
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lost_connection_or_a_page_that_is_gone_closes_the_microphone_of_a_call() {
+    let (mut desk, control) = desk_with_control().await;
+    follow_calls(&desk.link.relay, control.clone());
+    control.on_lock_changed(false);
+    let room = desk.room.clone();
+
+    start_call(&mut desk).await;
+    assert!(microphone_is(&room, true).await);
+    desk.link.relay.end_call().await;
+    assert!(microphone_is(&room, false).await, "the page is gone");
+
+    start_call(&mut desk).await;
+    assert!(microphone_is(&room, true).await);
+    desk.server.shutdown().await;
+    assert!(microphone_is(&room, false).await, "the connection is lost");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn after_a_call_the_microphone_is_what_the_other_ways_ask_for() {
+    let (desk, control) = desk_with_control().await;
+    let open = || control.state().microphone_on;
+    control.on_lock_changed(false);
+
+    // Each other way that is on keeps it open after the call.
+    control.set_call(true);
+    control.set_always_listening(true).unwrap();
+    control.set_call(false);
+    assert!(open(), "always listening");
+    control.set_always_listening(false).unwrap();
+    assert!(!open());
+
+    control.set_call(true);
+    control.toggle_microphone();
+    control.set_call(false);
+    assert!(open(), "the toggle");
+    control.toggle_microphone();
+    assert!(!open());
+
+    control.push_to_talk(control.generation(), KEY, true);
+    control.set_call(true);
+    control.push_to_talk(control.generation(), KEY, false);
+    assert!(open(), "letting go does not close it during the call");
+    control.set_call(false);
+    assert!(!open());
+
+    // Locked, a call hears nothing. One that ended meanwhile stays closed.
+    control.set_call(true);
+    control.on_lock_changed(true);
+    assert!(!open(), "locked");
+    control.on_lock_changed(false);
+    assert!(open(), "the call is still on");
+    control.on_lock_changed(true);
+    control.set_call(false);
+    control.on_lock_changed(false);
+    assert!(!open(), "ended while locked");
+    control.on_lock_unreadable();
+    control.set_call(true);
+    assert!(!open(), "an unknown lock state counts as locked");
     desk.server.shutdown().await;
 }
 
