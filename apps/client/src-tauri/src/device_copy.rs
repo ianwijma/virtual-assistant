@@ -1593,9 +1593,10 @@ impl DeviceCopy {
         }
     }
 
-    /// The figure package kept for an assistant: the hash the assistant is told
-    /// to show, and the zip kept under it. Both are absent when the assistant
-    /// shows the sound wave or its package is not kept.
+    /// The figure package kept for an assistant: the figure the assistant is
+    /// told to show, with the choices made, and the zip kept under its hash.
+    /// Both are absent when the assistant shows the sound wave or its package is
+    /// not kept.
     fn figure_package(&self, assistant_id: AssistantId) -> DeviceFigurePackage {
         let found = self
             .store
@@ -1605,15 +1606,12 @@ impl DeviceCopy {
             .and_then(|figure| figure.figure)
             .and_then(|figure| {
                 let bytes = self.store.stored(&figure.package_hash)?;
-                Some((figure.package_hash, bytes))
+                Some((figure, STANDARD.encode(bytes)))
             });
-        let (package_hash, package_base64) = match found {
-            Some((hash, bytes)) => (Some(hash), Some(STANDARD.encode(bytes))),
-            None => (None, None),
-        };
+        let (figure, package_base64) = found.unzip();
         DeviceFigurePackage {
             assistant_id,
-            package_hash,
+            figure,
             package_base64,
         }
     }
@@ -1847,7 +1845,7 @@ mod tests {
                     figure_id: "axolotl".into(),
                     figure_version: "1".into(),
                     package_hash: hash.clone(),
-                    choices: Default::default(),
+                    choices: [("colour".to_owned(), "gold".to_owned())].into(),
                 }),
             },
             AssistantFigure {
@@ -1864,9 +1862,10 @@ mod tests {
             let reply = copy.answer(&envelope).await.unwrap();
             assert_eq!(reply.kind, "device_copy.figure_package");
             let package: DeviceFigurePackage = serde_json::from_value(reply.body).unwrap();
-            assert_eq!(package.package_hash.is_some(), found);
-            if found {
-                assert_eq!(package.package_hash.as_deref(), Some("ab12"));
+            assert_eq!(package.figure.is_some(), found);
+            if let Some(figure) = package.figure {
+                assert_eq!(figure.package_hash, "ab12");
+                assert_eq!(figure.choices["colour"], "gold");
                 assert_eq!(package.package_base64.as_deref(), Some("AAEC"));
             } else {
                 assert_eq!(package.package_base64, None);

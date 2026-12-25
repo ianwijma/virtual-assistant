@@ -569,9 +569,11 @@ client. See [the figure framework](../figure/README.md).
   areas setting is read later.
 - **The page gets the assistant's figure package from the core.** It
   asks with `device_copy.figure_package_read { assistant_id }`, answered
-  with `device_copy.figure_package { assistant_id, package_hash?,
+  with `device_copy.figure_package { assistant_id, figure?,
   package_base64? }` (none when no package is kept), so it works offline
-  and the same on the phone.
+  and the same on the phone. `figure` names the figure, its version, the
+  hash of its package and the choices made for its options. When only a
+  choice changes, the page is told too and draws the figure again.
 - **The device takes a person's name and accent from the server's
   account.** The server asks with `people.household_read`, open to any
   signed-in device, and answers with `people.household { people: [{

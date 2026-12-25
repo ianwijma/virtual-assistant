@@ -10,6 +10,7 @@ use ts_rs::TS;
 use crate::admin::SettingOwner;
 use crate::enrolment::EnrolmentState;
 use crate::envelope::Message;
+use crate::figure_files::FigurePackageRef;
 use crate::ids::{
     AssistantId, ChangeId, DeviceId, GalleryId, ListId, PersonId, PictureId, TimerId, Timestamp,
     Version,
@@ -850,10 +851,11 @@ impl Message for DeviceFigurePackageRead {
 pub struct DeviceFigurePackage {
     /// The assistant.
     pub assistant_id: AssistantId,
-    /// The hash of the package. Absent when no package is kept.
+    /// Which figure it is, with the choices made for its options. Absent when no package is
+    /// kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub package_hash: Option<String>,
+    pub figure: Option<FigurePackageRef>,
     /// The bytes of the package (a zip), in base64. Absent when no package is kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -1281,12 +1283,17 @@ mod tests {
         });
         round_trip(DeviceFigurePackage {
             assistant_id: AssistantId("a1".into()),
-            package_hash: Some("abc".into()),
+            figure: Some(FigurePackageRef {
+                figure_id: "bee".into(),
+                figure_version: "1".into(),
+                package_hash: "abc".into(),
+                choices: [("kind".to_string(), "bumble".to_string())].into(),
+            }),
             package_base64: Some("AAEC".into()),
         });
         let none: DeviceFigurePackage =
             serde_json::from_str(r#"{"assistant_id":"a1","extra":1}"#).unwrap();
-        assert_eq!(none.package_hash, None);
+        assert_eq!(none.figure, None);
         assert_eq!(none.package_base64, None);
     }
 

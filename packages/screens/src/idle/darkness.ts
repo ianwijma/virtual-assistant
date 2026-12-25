@@ -6,6 +6,17 @@ export type IdleDarkness = RoomLight;
 /** The screen shown at night: the clock alone, or the figure asleep (never fully black). */
 export type NightScreen = "clock" | "figure_asleep";
 
+/** What the figure does on the idle screen. `hidden`: it cannot be seen, so it is not drawn. */
+export type IdleFigureRest = "awake" | "asleep" | "hidden";
+
+/** The figure sleeps at the night step; at "dark" only the clock is left. */
+export const figureRestAt: Record<IdleDarkness, IdleFigureRest> = {
+  day: "awake",
+  dusk: "awake",
+  night: "asleep",
+  dark: "hidden",
+};
+
 /** The setting `light_and_dark`: what drives the look, and so the darkening. */
 export type LightAndDark =
   | "follow_device"

@@ -329,9 +329,11 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         // A call opens the microphone for as long as it lasts.
         listening::call::follow_in_app(app.handle(), &core, control);
         // The pages also get each report of how much speech was heard, as a
-        // `voice.played`, to time the figure's tags by what the person hears.
+        // `voice.played`, to time the figure's tags by what the person hears,
+        // and the loudness of the speech from there on, to move its mouth.
         let handle = app.handle().clone();
-        let voice = voice.with_heard_watcher(move |played| emit_heard(&handle, played));
+        let voice = voice
+            .with_heard_watcher(move |played, loudness| emit_heard(&handle, played, loudness));
         let voice = voice.with_enrolment(enrolment::emit_events(app.handle().clone()));
         tauri::async_runtime::spawn(voice.run(core.clone()));
     }
@@ -377,12 +379,25 @@ fn observed_core(
     core
 }
 
-/// Give the pages a report of how much speech was heard, as a `voice.played`.
-fn emit_heard(app: &tauri::AppHandle, played: &heem_protocol::voice::Played) {
+/// Give the pages a report of how much speech was heard, as a `voice.played`,
+/// after the loudness of the speech from there on.
+fn emit_heard(
+    app: &tauri::AppHandle,
+    played: &heem_protocol::voice::Played,
+    loudness: Option<&heem_protocol::voice::SpeechLoudness>,
+) {
+    if let Some(loudness) = loudness {
+        emit_voice_message(app, loudness);
+    }
+    emit_voice_message(app, played);
+}
+
+/// Give the pages a message of the voice part.
+fn emit_voice_message<M: heem_protocol::Message>(app: &tauri::AppHandle, message: &M) {
     // Id 0 is a valid id for the page's bridge. Nothing answers this
     // message (no `re` refers to it), and the page does not use the
     // ids of the messages it receives, so one fixed id is enough.
-    if let Ok(envelope) = heem_protocol::Envelope::new(heem_protocol::MessageId(0), played)
+    if let Ok(envelope) = heem_protocol::Envelope::new(heem_protocol::MessageId(0), message)
         && let Ok(text) = envelope.to_json()
     {
         heem_bridge::tauri::emit_to_pages(app, &text);

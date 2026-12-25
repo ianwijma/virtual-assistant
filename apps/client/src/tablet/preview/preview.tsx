@@ -84,7 +84,7 @@ function IdlePreview({ state }: { state: "day" | "dark" | "asleep" }) {
     <IdleScreen
       now={now}
       bars={bars}
-      figure={figureStandIn}
+      figure={() => figureStandIn}
       assistants={[{ name: "Ada" }, { name: "Bo" }]}
       darkness={state === "day" ? "day" : state === "dark" ? "dark" : "night"}
       nightScreen={state === "asleep" ? "figure_asleep" : "clock"}

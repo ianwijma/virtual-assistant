@@ -24,9 +24,15 @@ declare module "#heem-figure-wasm" {
     stateNames(): string[];
     /** A `VoiceState` as JSON. */
     setVoiceState(json: string): void;
+    /** Hold the asleep pose while nothing goes on, until called with `false`. */
+    setAsleep(asleep: boolean): void;
+    /** The figure sleeps and has come to rest: a few frames a second are enough. */
+    sleepsSoundly(): boolean;
     /** A `TagEvent` as JSON. */
     addTagEvent(json: string): void;
     setSpeech(samples: Float32Array, sampleRate: number): void;
+    /** The loudness (RMS) of the speech heard now, when the device plays it. */
+    setHeardLoudness(loudness: number): void;
     /**
      * The sample rate of the stream, which tag moments count in. Call it
      * after `setSpeech` when the samples were resampled.

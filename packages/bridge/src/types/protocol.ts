@@ -791,6 +791,16 @@ output_delay_ms: number,
  */
 playback_stopped: boolean, };
 
+export type SpeechLoudness = { 
+/**
+ * Where the first value starts, in samples of the answer, as `voice.played` counts them.
+ */
+from_sample: number, 
+/**
+ * The loudness (RMS, 0 to 1) of each 20 ms of speech from there on, as far as it came.
+ */
+loudness: Array<number>, };
+
 export type Closed = Record<string, never>;
 
 export type StartCall = { 
@@ -4757,9 +4767,10 @@ export type DeviceFigurePackage = {
  */
 assistant_id: AssistantId, 
 /**
- * The hash of the package. Absent when no package is kept.
+ * Which figure it is, with the choices made for its options. Absent when no package is
+ * kept.
  */
-package_hash?: string, 
+figure?: FigurePackageRef, 
 /**
  * The bytes of the package (a zip), in base64. Absent when no package is kept.
  */
@@ -5716,6 +5727,7 @@ export type Messages = {
   "voice.text": VoiceText,
   "voice.state": VoiceState,
   "voice.played": Played,
+  "voice.speech_loudness": SpeechLoudness,
   "voice.closed": Closed,
   "call.start": StartCall,
   "call.mute": MuteCall,

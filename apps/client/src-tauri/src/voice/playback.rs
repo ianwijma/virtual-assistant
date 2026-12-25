@@ -85,6 +85,12 @@ impl PlaybackMachine {
         }
     }
 
+    /// Samples of this answer heard before the speaker was last stopped: the
+    /// place in the answer where the speaker's own count is zero.
+    pub fn carried(&self) -> u64 {
+        self.carried
+    }
+
     /// A frame of speech arrived: play it.
     pub fn on_audio(&mut self, samples: usize) -> Vec<Command> {
         if self.phase == Phase::Idle {
