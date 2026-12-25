@@ -2,6 +2,7 @@ import type { Bridge, DeviceSettings } from "@heem/bridge";
 import {
   darknessFor,
   type IdleDarkness,
+  isNight,
   type LightAndDark,
   type NightScreen,
 } from "@heem/screens";
@@ -40,14 +41,14 @@ function settingsOf(reply: DeviceSettings): NightSettings {
 }
 
 /**
- * How dark the idle screen is, from the settings `light_and_dark` and
- * `night_screen`, read from the device copy and again each time a setting
+ * How dark the idle screen is, and whether it is night for the figure, from
+ * the settings `light_and_dark` and `night_screen`, read from the device copy and again each time a setting
  * changes. It is worked out again every minute.
  */
 export function useNightSettings(
   bridge: Bridge,
   now: Date,
-): { darkness: IdleDarkness; nightScreen: NightScreen } {
+): { darkness: IdleDarkness; isNight: boolean; nightScreen: NightScreen } {
   const [settings, setSettings] = useState<NightSettings>({
     nightScreen: "clock",
   });
@@ -70,13 +71,18 @@ export function useNightSettings(
   // Once a minute is enough: the hours are set to the minute.
   const minute = Math.floor(now.getTime() / 60_000);
   const roomLightStep = useRoomLight(bridge);
-  const darkness = darknessFor(
-    settings.lightAndDark,
-    new Date(minute * 60_000),
-    settings.startsAt,
-    settings.endsAt,
-    settings.nightScreen,
-    roomLightStep,
-  );
-  return { darkness, nightScreen: settings.nightScreen };
+  const { lightAndDark, nightScreen, startsAt, endsAt } = settings;
+  const time = new Date(minute * 60_000);
+  return {
+    darkness: darknessFor(
+      lightAndDark,
+      time,
+      startsAt,
+      endsAt,
+      nightScreen,
+      roomLightStep,
+    ),
+    isNight: isNight(lightAndDark, time, startsAt, endsAt, roomLightStep),
+    nightScreen,
+  };
 }

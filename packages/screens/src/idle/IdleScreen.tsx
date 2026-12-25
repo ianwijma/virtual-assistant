@@ -56,6 +56,8 @@ export type IdleScreenProps = {
   onSelectAssistant?: (index: number) => void;
   /** How dark it is now. With `figure_asleep` the client never passes "dark". */
   darkness: IdleDarkness;
+  /** Whether it is night, so that the figure may sleep. A dark screen by day is not. */
+  night: boolean;
   /** Which night screen is set: the clock alone, or the figure asleep. */
   nightScreen: NightScreen;
   /** A touch anywhere on the idle screen. */
@@ -87,6 +89,7 @@ export function IdleScreen({
   activeAssistant = 0,
   onSelectAssistant,
   darkness,
+  night,
   nightScreen,
   onTouch,
 }: IdleScreenProps) {
@@ -162,7 +165,7 @@ export function IdleScreen({
           className="pointer-events-none absolute bottom-[calc(var(--s-3)+var(--s-16)*2+var(--safe-bottom,0px))] left-[calc(var(--s-6)+var(--safe-left,0px))] flex transition-opacity duration-slow ease-standard max-[600px]:static max-[600px]:min-h-[0] max-[600px]:w-full max-[600px]:flex-1 max-[600px]:items-end max-[600px]:justify-center max-[600px]:[container-type:size] max-[600px]:[&>*]:h-[min(40dvh,320px,100cqh,100cqw)]! [@media(max-height:500px)]:right-[calc(var(--s-6)+var(--safe-right,0px))] [@media(max-height:500px)]:left-auto"
           style={{ opacity: figureOpacity[shown] }}
         >
-          {figure(figureRestAt(shown, ringing))}
+          {figure(figureRestAt(shown, night, ringing))}
         </div>
         <IdleShelf
           // A bar with no action of its own passes the touch on: the areas open.

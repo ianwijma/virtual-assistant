@@ -10,15 +10,16 @@ export type NightScreen = "clock" | "figure_asleep";
 export type IdleFigureRest = "awake" | "asleep" | "hidden";
 
 /**
- * The figure sleeps at the night step, and is awake while a timer or alarm
- * rings. At "dark" only the clock is left.
+ * The figure sleeps at the night step, when it is night (see `isNight`) and no
+ * timer or alarm rings. At "dark" only the clock is left.
  */
 export function figureRestAt(
   darkness: IdleDarkness,
+  night: boolean,
   ringing: boolean,
 ): IdleFigureRest {
   if (darkness === "dark") return "hidden";
-  return darkness === "night" && !ringing ? "asleep" : "awake";
+  return darkness === "night" && night && !ringing ? "asleep" : "awake";
 }
 
 /** The setting `light_and_dark`: what drives the look, and so the darkening. */
@@ -101,4 +102,27 @@ export function darknessFor(
       // time_of_day.
       return darknessByHours(now, startsAt, endsAt, nightScreen);
   }
+}
+
+/**
+ * Whether it is night for the figure, which may then sleep. A tablet that is
+ * set to always be dark says nothing about that: the light in the room does,
+ * or the hours while there is none. Otherwise the step of the screen does.
+ */
+export function isNight(
+  lightAndDark: LightAndDark | undefined,
+  now: Date,
+  startsAt: string | undefined,
+  endsAt: string | undefined,
+  roomLightStep?: IdleDarkness,
+): boolean {
+  const step = darknessFor(
+    lightAndDark === "dark" ? "room_light" : lightAndDark,
+    now,
+    startsAt,
+    endsAt,
+    "figure_asleep",
+    roomLightStep,
+  );
+  return step === "night";
 }

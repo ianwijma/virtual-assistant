@@ -200,6 +200,10 @@ A device's settings hold:
   its eyes closed, and breathes slowly at 5 frames a second. At the darkest
   step it cannot be seen, and it is not drawn at all. When the screen gets
   lighter it wakes. A figure without an asleep pose stays in its idle pose.
+- **On a tablet that is always dark the figure is awake by day.** With
+  "Light and dark" set to Dark the screen stays dark, and the figure sleeps
+  only when it is night: by the light in the room, or by the night hours
+  without a light sensor.
 - **A timer or alarm that rings wakes the sleeping figure.** It is awake for
   as long as the ringing bar shows on the shelf, and then sleeps again. The
   screen stays as dim as it was.
@@ -372,8 +376,4 @@ reconnect, and the server does not ring it again. See
 
 ## Open questions
 
-- A household tablet has "Light and dark" set to Dark and "Night screen"
-  set to Figure asleep. Does the figure sleep all day, also at noon?
-  Suggested answer: no. The screen stays dark, and the figure sleeps only
-  when it is night: by the light in the room, or by the night hours
-  without a light sensor.
+None at the moment.

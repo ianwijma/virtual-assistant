@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { darknessByHours, darknessFor, figureRestAt } from "./darkness";
+import {
+  darknessByHours,
+  darknessFor,
+  figureRestAt,
+  isNight,
+} from "./darkness";
 
 const at = (hours: number, minutes = 0) =>
   new Date(2026, 0, 10, hours, minutes);
@@ -35,15 +40,42 @@ describe("darknessByHours", () => {
 
 describe("figureRestAt", () => {
   it("lets the figure sleep at night only, and never in the dark", () => {
-    expect(figureRestAt("day", false)).toBe("awake");
-    expect(figureRestAt("dusk", false)).toBe("awake");
-    expect(figureRestAt("night", false)).toBe("asleep");
-    expect(figureRestAt("dark", false)).toBe("hidden");
+    expect(figureRestAt("day", false, false)).toBe("awake");
+    expect(figureRestAt("dusk", false, false)).toBe("awake");
+    expect(figureRestAt("night", true, false)).toBe("asleep");
+    expect(figureRestAt("dark", true, false)).toBe("hidden");
+  });
+
+  it("keeps it awake on a dark screen by day", () => {
+    expect(figureRestAt("night", false, false)).toBe("awake");
   });
 
   it("wakes it while something rings", () => {
-    expect(figureRestAt("night", true)).toBe("awake");
-    expect(figureRestAt("dark", true)).toBe("hidden");
+    expect(figureRestAt("night", true, true)).toBe("awake");
+    expect(figureRestAt("dark", true, true)).toBe("hidden");
+  });
+});
+
+describe("isNight", () => {
+  it("goes by the hours on a tablet that is always dark", () => {
+    expect(isNight("dark", at(12), undefined, undefined)).toBe(false);
+    expect(isNight("dark", at(23), undefined, undefined)).toBe(true);
+    expect(isNight("dark", at(23), "01:00", "05:00")).toBe(false);
+  });
+
+  it("goes by the light in the room where there is a sensor", () => {
+    expect(isNight("dark", at(12), undefined, undefined, "dark")).toBe(true);
+    expect(isNight("dark", at(23), undefined, undefined, "day")).toBe(false);
+  });
+
+  it("follows the screen for the other settings", () => {
+    expect(isNight("light", at(23), undefined, undefined, "dark")).toBe(false);
+    expect(isNight("time_of_day", at(23), undefined, undefined, "day")).toBe(
+      true,
+    );
+    expect(isNight("room_light", at(12), undefined, undefined, "night")).toBe(
+      true,
+    );
   });
 });
 

@@ -201,6 +201,7 @@ export function TabletRoot({
         if (picked) pick(picked.assistantId);
       }}
       darkness={night.darkness}
+      night={night.isNight}
       nightScreen={night.nightScreen}
       onTouch={() => setMode("areas")}
     />

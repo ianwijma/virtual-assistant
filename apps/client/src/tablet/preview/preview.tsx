@@ -87,6 +87,7 @@ function IdlePreview({ state }: { state: "day" | "dark" | "asleep" }) {
       figure={() => figureStandIn}
       assistants={[{ name: "Ada" }, { name: "Bo" }]}
       darkness={state === "day" ? "day" : state === "dark" ? "dark" : "night"}
+      night={state !== "day"}
       nightScreen={state === "asleep" ? "figure_asleep" : "clock"}
       onTouch={() => {}}
     />
