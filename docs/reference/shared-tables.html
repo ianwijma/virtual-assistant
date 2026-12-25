@@ -16,6 +16,7 @@
     --ink: light-dark(#17211e, #e8eeeb);
     --soft: light-dark(#51605b, #a5b3ae);
     --line: light-dark(#d5dcd9, #34403c);
+    --edge: light-dark(#7b8a85, #7f908a);
     --server: light-dark(#0b6b5d, #63cdb9);
     --server-tint: light-dark(#e0f2ee, #17342e);
     --device: light-dark(#6a3fa0, #c3a3ee);
@@ -23,6 +24,7 @@
     --good: light-dark(#1b6b34, #7fd397);
     --bad: light-dark(#a8321f, #f29a88);
     --bad-tint: light-dark(#fbeae6, #3a211c);
+    --fresh: light-dark(#ffe9a8, #5b4a12);
   }
   * { box-sizing: border-box; }
   body {
@@ -31,7 +33,7 @@
   }
   main { max-width: 62rem; margin: 0 auto; padding: 2rem 1rem 5rem; }
   h1 { font-size: clamp(2rem, 6vw, 3.25rem); line-height: 1.1; margin: 0 0 .75rem; text-wrap: balance; }
-  h2 { font-size: clamp(1.5rem, 4vw, 2rem); line-height: 1.2; margin: 4rem 0 .5rem; text-wrap: balance; }
+  h2 { font-size: clamp(1.5rem, 4vw, 2rem); line-height: 1.2; margin: 4rem 0 .5rem; text-wrap: balance; scroll-margin-top: 1rem; }
   h3 { font-size: 1.15rem; line-height: 1.3; margin: 0 0 .35rem; }
   p { margin: 0 0 1rem; max-width: 40rem; }
   .soft { color: var(--soft); }
@@ -39,52 +41,86 @@
   a { color: var(--server); }
   .answer { border-left: 6px solid var(--server); padding: .25rem 0 .25rem 1.25rem; margin: 1.5rem 0; font-size: 1.35rem; line-height: 1.4; max-width: 44rem; }
   .cards { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); margin: 1.5rem 0; }
+  .cards.tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.2rem; }
   .card p { margin: 0; }
-  .tile b { display: block; font-size: 2.4rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .tiles b { display: block; font-size: 2.2rem; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .tiles p { line-height: 1.4; }
+
+  /* Buttons and switches */
+  button { font: inherit; line-height: 1.2; color: inherit; background: var(--card); border: 1px solid var(--edge); border-radius: 10px; min-height: 2.75rem; padding: .5rem .9rem; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--ink); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.main { background: var(--server); border-color: var(--server); color: var(--page); font-weight: 700; }
+  :is(button, summary, a, .scroll):focus-visible, .pill:has(:focus-visible) { outline: 3px solid var(--device); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: 1rem 0; }
+  fieldset { border: 0; margin: 1.25rem 0 0; padding: 0; min-width: 0; }
+  legend { padding: 0; font-weight: 700; margin-bottom: .5rem; }
+  .pills { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .pill { position: relative; display: inline-flex; align-items: center; min-height: 2.75rem; padding: .4rem 1rem; border: 1px solid var(--edge); border-radius: 999px; background: var(--card); cursor: pointer; }
+  .pill input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .pill:has(:checked) { background: var(--ink); border-color: var(--ink); color: var(--page); font-weight: 700; }
+  .pill:has([type=checkbox]:checked)::before { content: "✓"; margin-right: .4rem; }
+
+  /* The working model */
+  .says { font-size: 1.2rem; line-height: 1.4; min-height: 3.4em; margin: 1rem 0; padding: .7rem 1rem; border-radius: 10px; background: var(--card); border-left: 6px solid var(--device); max-width: none; }
+  .stage { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem .75rem; }
+  .side { border-radius: 14px; padding: .9rem; min-width: 0; }
+  .side h3 { margin: 0; }
+  .side.s { grid-column: 1 / -1; background: var(--server-tint); border: 2px solid var(--server); }
+  .side.d { background: var(--device-tint); border: 2px solid var(--device); display: flex; flex-direction: column; gap: .6rem; }
+  .side.d.away { border-style: dashed; }
+  .side.s table { background: var(--card); border-radius: 8px; margin-top: .6rem; }
+  .side.s :is(th, td) { padding: .35rem .7rem; }
+  .side.s td:first-child { font-variant-numeric: tabular-nums; font-weight: 700; width: 4rem; }
+  .fresh { animation: fresh 2.2s ease-out; }
+  @keyframes fresh { from, 40% { background: var(--fresh); } }
+  .net { align-self: start; padding: .3rem .7rem; font-size: 1rem; text-align: left; }
+  .net::before { content: ""; display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-right: .45rem; background: var(--good); }
+  .away .net::before { background: none; border: 2px solid var(--bad); }
+  .paper { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .6rem .7rem; }
+  .paper > strong { display: block; line-height: 1.3; }
+  .paper ul { list-style: none; margin: .3rem 0 0; padding: 0; }
+  .paper li { display: flex; align-items: center; border-radius: 6px; }
+  .paper label { flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; cursor: pointer; line-height: 1.2; flex-wrap: wrap; }
+  .paper input { width: 1.3rem; height: 1.3rem; accent-color: var(--device); margin: 0; }
+  .paper li button { border: 0; background: none; padding: 0; min-width: 2.5rem; color: var(--soft); }
+  .waits { font-size: .9rem; color: var(--device); font-weight: 700; }
+  .told { background: var(--bad-tint); border: 1px solid var(--bad); border-radius: 8px; padding: .5rem .7rem; font-size: 1rem; line-height: 1.35; }
+  .side.d .row { margin: 0; gap: .5rem; }
+  .upto { font-size: .95rem; color: var(--soft); margin: auto 0 0; }
+  .packet { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; white-space: nowrap; padding: .3rem .8rem; border-radius: 999px; font-weight: 700; font-size: 1rem; background: var(--ink); color: var(--page); }
 
   /* A flow: numbered steps from top to bottom */
   .two { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); align-items: start; margin: 1.5rem 0; }
   .flow { list-style: none; margin: 0; padding: 0; counter-reset: step; }
-  .flow li { counter-increment: step; position: relative; padding: .7rem .9rem .7rem 3rem; border-radius: 10px; border: 1px solid var(--line); background: var(--card); }
-  .flow li + li { margin-top: 1.1rem; }
-  .flow li + li::before { content: ""; position: absolute; top: -1.1rem; left: 1.55rem; height: 1.1rem; border-left: 3px solid var(--line); }
-  .flow li::after { content: counter(step); position: absolute; left: .85rem; top: .75rem; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--ink); color: var(--page); font-weight: 700; font-size: .95rem; line-height: 1.5rem; text-align: center; }
+  .flow li { counter-increment: step; position: relative; padding: .6rem .9rem .6rem 3rem; border-radius: 10px; border: 1px solid var(--line); background: var(--card); transition: opacity .3s; }
+  .flow li + li { margin-top: .9rem; }
+  .flow li + li::before { content: ""; position: absolute; top: -.95rem; left: 1.55rem; height: .9rem; border-left: 3px solid var(--line); }
+  .flow li::after { content: counter(step); position: absolute; left: .85rem; top: .65rem; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--ink); color: var(--page); font-weight: 700; font-size: .95rem; line-height: 1.5rem; text-align: center; }
   .flow .on-server { background: var(--server-tint); }
   .flow .on-device { background: var(--device-tint); }
   .flow .weak { border: 2px solid var(--bad); }
   .flow small { display: block; color: var(--bad); font-size: .95rem; }
+  .flow.playing li:not(.reached) { opacity: .25; }
   .key span { display: inline-block; padding: .1rem .6rem; border-radius: 6px; margin: 0 .4rem .4rem 0; border: 1px solid var(--line); }
 
-  /* The picture of the design */
-  .picture { display: grid; grid-template-columns: 1fr 11rem 1fr; gap: .75rem; margin: 1.5rem 0; }
-  .side { border-radius: 14px; padding: 1rem; display: grid; gap: .75rem; align-content: start; }
-  .side.s { background: var(--server-tint); border: 2px solid var(--server); }
-  .side.d { background: var(--device-tint); border: 2px solid var(--device); }
-  .side h3 { margin: 0; }
-  .box { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem; }
-  .box.same { border: 2px dashed currentColor; }
-  .wire { display: grid; align-content: space-evenly; gap: 1rem; text-align: center; font-size: 1rem; line-height: 1.35; }
-  .arrow { display: block; font-size: 2rem; line-height: 1; }
-  @media (max-width: 44rem) {
-    .picture { grid-template-columns: 1fr; }
-    .wire { grid-template-columns: 1fr 1fr; padding: .5rem 0; }
-    .wire .arrow { rotate: 90deg; }
-  }
-
-  .scroll { overflow-x: auto; margin: 1.5rem 0; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
-  .scroll:focus-visible { outline: 3px solid var(--device); }
+  .scroll { overflow-x: auto; margin: 1rem 0 1.5rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
   table { border-collapse: collapse; width: 100%; font-size: 1rem; line-height: 1.4; }
   th, td { text-align: left; vertical-align: top; padding: .65rem .8rem; border-bottom: 1px solid var(--line); }
   tbody tr:last-child > * { border-bottom: 0; }
-  .ways th span { display: block; font-weight: 400; color: var(--soft); }
-  .cards:has(.tile) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
-  @media (max-width: 44rem) { th, td { padding: .6rem .35rem; } table { font-size: .92rem; } }
   thead th { color: var(--soft); }
   .pick > * { background: var(--server-tint); }
   .yes { color: var(--good); font-weight: 700; }
   .no { color: var(--bad); font-weight: 700; }
   .part { font-weight: 700; }
+  .ways th span { display: block; font-weight: 400; color: var(--soft); }
+  .ways tr { transition: opacity .25s; }
+  .ways tr.out { opacity: .4; }
+  .ways tr.out th::before { content: "Out"; display: inline-block; margin-right: .5rem; padding: 0 .5rem; border-radius: 6px; background: var(--ink); color: var(--page); }
+  .then { display: none; }
+  .live:has(#view-then:checked) .now { display: none; }
+  .live:has(#view-then:checked) .then { display: inline; }
   .road { list-style: none; padding: 0; margin: 1.5rem 0; counter-reset: step; display: grid; gap: .75rem; }
   .road li { counter-increment: step; display: grid; grid-template-columns: 2.5rem 1fr; gap: .75rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .9rem 1rem; }
   .road li::before { content: counter(step); font-size: 1.75rem; font-weight: 700; line-height: 1.1; color: var(--server); }
@@ -94,6 +130,18 @@
   summary { font-weight: 700; cursor: pointer; }
   details ul { padding-left: 1.2rem; }
   details .scroll { margin: 1rem 0 0; }
+
+  @media (max-width: 44rem) {
+    th, td { padding: .6rem .35rem; }
+    table { font-size: .92rem; }
+    .side { padding: .6rem; }
+    .paper { padding: .5rem; }
+    .side.d .row button { flex: 1 1 100%; padding: .5rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fresh { animation: none; box-shadow: inset 0 0 0 2px var(--device); }
+    .flow li, .ways tr { transition: none; }
+  }
 </style>
 </head>
 <body>
@@ -112,15 +160,40 @@
   <div class="card"><h3>Screens listen</h3><p>The app hears “the lists changed” and reads them again.</p></div>
 </div>
 
-<p><strong>One change to your idea.</strong> A device does not send its rows back. It sends what the person did, such as “tick milk”. The server checks it, does it, and sends the new row to everyone. That way the server still guards who may do what. Devices already work this way today.</p>
+<p><strong>One change to your idea.</strong> A device does not send its rows back. It sends what the person did, such as “tick milk”. The server checks it, does it, and sends the new row to everyone. Devices already work this way today.</p>
 
-<h2>Someone ticks “milk”</h2>
+<h2 id="try">Try it yourself</h2>
+<p>This is a small working version. Tick, add, rename, or switch a device offline. Or let one of these play:</p>
+<div class="row" id="stories">
+  <button type="button" data-story="tick">Tick something</button>
+  <button type="button" data-story="offline">No network</button>
+  <button type="button" data-story="rename">Both rename</button>
+  <button type="button" data-story="private">Make it private</button>
+  <button type="button" data-story="reset">Start again</button>
+</div>
+<p class="says" id="says" role="status">Tick a box on one device, and watch the other.</p>
+<div class="stage" id="stage">
+  <section class="side s" id="server" aria-label="Server"></section>
+  <section class="side d" id="ann" aria-label="Ann’s phone"></section>
+  <section class="side d" id="bob" aria-label="Bob’s laptop"></section>
+</div>
+<noscript><p>This part needs JavaScript.</p></noscript>
+
+<div class="cards">
+  <div class="card"><h3>Catching up is simple</h3><p>Every change gets the next number. The device says “I have everything up to 41”. A row that changed ten times is sent once.</p></div>
+  <div class="card"><h3>Deleted means deleted</h3><p>The device removes the row. No old event with the text stays behind.</p></div>
+  <div class="card"><h3>One-sided data stays apart</h3><p>Passwords stay on the server, a snooze stays on the device. Each in its own table, so the shared ones are truly the same.</p></div>
+</div>
+
+<h2 id="race">Today against shared tables</h2>
+<p>Someone ticks “milk”. How many steps until the other screen shows it?</p>
 <p class="key"><span style="background:var(--server-tint)">On the server</span><span style="background:var(--device-tint)">On the device</span><span style="border:2px solid var(--bad)">Weak spot</span></p>
+<div class="row"><button type="button" class="main" id="play">Play both</button><span id="played" role="status"></span></div>
 
 <div class="two">
   <section>
-    <h3>Today</h3>
-    <ol class="flow">
+    <h3>Today: 7 steps</h3>
+    <ol class="flow" id="flow-now">
       <li class="on-server">The row changes in the server’s table.</li>
       <li class="on-server">The server also writes an event: “item changed”.</li>
       <li class="on-server weak">The code wakes the devices.<small>13 places must each remember to do this.</small></li>
@@ -131,8 +204,8 @@
     </ol>
   </section>
   <section>
-    <h3>With shared tables</h3>
-    <ol class="flow">
+    <h3>With shared tables: 4 steps</h3>
+    <ol class="flow" id="flow-then">
       <li class="on-server">The row changes in the server’s table. The database itself notes which row changed.</li>
       <li class="on-server">The server sends that row to each device that may see it.</li>
       <li class="on-device">The device puts the same row in the same table.</li>
@@ -141,93 +214,93 @@
   </section>
 </div>
 
-<h2>What the current way costs</h2>
-<div class="cards">
-  <div class="card tile"><b>31</b><p>kinds of event that devices must understand</p></div>
-  <div class="card tile"><b>13</b><p>places that must remember to wake the devices</p></div>
-  <div class="card tile"><b>7</b><p>pull requests that had to change tables on both sides by hand</p></div>
-  <div class="card tile"><b>23 of 31</b><p>sync faults I found were about offline edits, events, missing data or screens that were not live</p></div>
+<h3>What the current way costs</h3>
+<div class="cards tiles">
+  <div class="card"><b>31</b><p>kinds of event that devices must understand</p></div>
+  <div class="card"><b>13</b><p>places that must remember to wake the devices</p></div>
+  <div class="card"><b>7</b><p>pull requests that had to change tables on both sides by hand</p></div>
+  <div class="card"><b>23 of 31</b><p>sync faults I found: offline edits, events, missing data, or not live</p></div>
 </div>
 
-<h2>What updates by itself today</h2>
-<div class="scroll" tabindex="0" role="region" aria-label="What updates by itself today">
+<section class="live">
+<h2 id="live">What updates by itself</h2>
+<fieldset>
+  <legend>Show me</legend>
+  <div class="pills">
+    <label class="pill"><input type="radio" name="view" id="view-now" checked>Today</label>
+    <label class="pill"><input type="radio" name="view" id="view-then">With shared tables</label>
+  </div>
+</fieldset>
+<div class="scroll" tabindex="0" role="region" aria-label="What updates by itself">
 <table>
   <thead><tr><th scope="col">Data</th><th scope="col">Live on the device?</th><th scope="col">Works away from home?</th></tr></thead>
   <tbody>
     <tr><th scope="row">Settings, lists, timers</th><td class="yes">✓ Yes</td><td class="yes">✓ Read and change</td></tr>
-    <tr><th scope="row">Clipboard</th><td class="part">Partly: an open list does not refresh</td><td class="yes">✓ Read and change</td></tr>
-    <tr><th scope="row">Notifications, wallpaper</th><td class="yes">✓ Yes</td><td class="part">Read only</td></tr>
-    <tr><th scope="row">Assistants</th><td class="yes">✓ Yes</td><td class="no">✗ No, the name is missing (#739)</td></tr>
-    <tr><th scope="row">People and photos</th><td class="no">✗ Only when asked again</td><td class="part">Only yourself</td></tr>
-    <tr><th scope="row">Screen layouts</th><td class="no">✗ Only after reconnecting</td><td class="part">Read only</td></tr>
-    <tr><th scope="row">Rooms</th><td class="no">✗ No</td><td class="no">✗ No</td></tr>
-    <tr><th scope="row">Admin panel</th><td class="no">✗ Mostly not. Devices, models and vendor tools do refresh</td><td>Stores nothing, on purpose</td></tr>
+    <tr><th scope="row">Clipboard</th><td><span class="now part">Partly: an open list does not refresh</span><span class="then yes">✓ Yes</span></td><td class="yes">✓ Read and change</td></tr>
+    <tr><th scope="row">Assistants</th><td class="yes">✓ Yes</td><td><span class="now no">✗ No, the name is missing (#739)</span><span class="then yes">✓ Read</span></td></tr>
+    <tr><th scope="row">People and photos</th><td><span class="now no">✗ Only when asked again</span><span class="then yes">✓ Yes</span></td><td><span class="now part">Only yourself</span><span class="then yes">✓ Read</span></td></tr>
+    <tr><th scope="row">Rooms</th><td><span class="now no">✗ No</span><span class="then yes">✓ Yes</span></td><td><span class="now no">✗ No</span><span class="then yes">✓ Read</span></td></tr>
+    <tr><th scope="row">Screen layouts</th><td><span class="now no">✗ Only after reconnecting</span><span class="then yes">✓ Yes</span></td><td class="yes">✓ Read</td></tr>
+    <tr><th scope="row">Notifications, wallpaper</th><td class="yes">✓ Yes</td><td class="yes">✓ Read</td></tr>
+    <tr><th scope="row">Admin panel</th><td><span class="now no">✗ Mostly not. Devices, models and vendor tools do refresh</span><span class="then yes">✓ Yes</span></td><td>Stores nothing, on purpose</td></tr>
   </tbody>
 </table>
 </div>
-<p>With shared tables, each of these can be live and work offline in the same way. The admin panel gets the live part only.</p>
+</section>
 
-<h2>Five ways to do it</h2>
+<h2 id="ways">Five ways to do it</h2>
+<fieldset id="wants">
+  <legend>What must it do? Tap to choose</legend>
+  <div class="pills">
+    <label class="pill"><input type="checkbox" value="tables">Same tables</label>
+    <label class="pill"><input type="checkbox" value="offline">Works offline</label>
+    <label class="pill"><input type="checkbox" value="private">Stays private</label>
+    <label class="pill"><input type="checkbox" value="single">One program</label>
+  </div>
+</fieldset>
+<p id="left" role="status" style="margin-top:1rem">All five are still in.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Five ways compared">
 <table>
   <thead><tr><th scope="col">Way</th><th scope="col">Same tables</th><th scope="col">Works offline</th><th scope="col">Stays private</th><th scope="col">One program</th></tr></thead>
   <tbody class="ways">
-    <tr class="pick"><th scope="row">A. Same tables, our own row sync ★ Recommended<span>Your idea. We build one sync part, once.</span></th><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-    <tr><th scope="row">B. Keep the events, tidy them up<span>Least work now. Every new feature still needs its own code.</span></th><td class="no">✗</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-    <tr><th scope="row">C. Copy the database file<span>Everyone’s data and the secrets would go to every device.</span></th><td class="yes">✓</td><td class="yes">✓</td><td class="no">✗</td><td class="yes">✓</td></tr>
-    <tr><th scope="row">D. A ready-made sync product<span>The good ones need another database and service next to the server.</span></th><td class="yes">✓</td><td class="part">Some</td><td class="part">Some</td><td class="no">✗</td></tr>
-    <tr><th scope="row">E. No database on the device<span>Alarms would not ring without the server. Fine for the admin panel.</span></th><td>None</td><td class="no">✗</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr class="pick" data-way="A" data-fails=""><th scope="row">A. Same tables, our own row sync ★ Recommended<span>Your idea. We build one sync part, once.</span></th><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr data-way="B" data-fails="tables"><th scope="row">B. Keep the events, tidy them up<span>Least work now. Every new feature still needs its own code.</span></th><td class="no">✗</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr data-way="C" data-fails="private"><th scope="row">C. Copy the database file<span>Everyone’s data and the secrets would go to every device.</span></th><td class="yes">✓</td><td class="yes">✓</td><td class="no">✗</td><td class="yes">✓</td></tr>
+    <tr data-way="D" data-fails="single"><th scope="row">D. A ready-made sync product<span>The good ones need another database and service next to the server.</span></th><td class="yes">✓</td><td class="part">Some</td><td class="part">Some</td><td class="no">✗</td></tr>
+    <tr data-way="E" data-fails="tables offline"><th scope="row">E. No database on the device<span>Alarms would not ring without the server. Fine for the admin panel.</span></th><td>None</td><td class="no">✗</td><td class="yes">✓</td><td class="yes">✓</td></tr>
   </tbody>
 </table>
 </div>
 
-<h2>How the recommended way works</h2>
-<div class="picture">
-  <div class="side s">
-    <h3>Server</h3>
-    <div class="box same"><strong>Tables</strong><br>lists, timers, people…</div>
-    <div class="box"><strong>Changed rows</strong><br>which row, who may see it, and a number that counts up</div>
-    <div class="box"><strong>Only here</strong><br>passwords, keys, audit log</div>
-  </div>
-  <div class="wire">
-    <div><span class="arrow" aria-hidden="true">→</span>“Rows after number 41”</div>
-    <div><span class="arrow" aria-hidden="true">←</span>“Tick milk”</div>
-  </div>
-  <div class="side d">
-    <h3>Device</h3>
-    <div class="box same"><strong>The same tables</strong><br>only the rows this device may see</div>
-    <div class="box"><strong>Waiting to send</strong><br>what the person did while offline</div>
-    <div class="box"><strong>Only here</strong><br>a snooze, the chosen microphone</div>
-  </div>
-</div>
-<div class="cards">
-  <div class="card"><h3>Catching up is simple</h3><p>The device says “I have everything up to 41”. A row that changed ten times is sent once.</p></div>
-  <div class="card"><h3>Deleted means deleted</h3><p>The device removes the row. No old event with the text stays behind.</p></div>
-  <div class="card"><h3>One-sided data stays apart</h3><p>Data for one side gets its own small table, so the shared ones are truly the same.</p></div>
-</div>
-
 <h2>Can the app subscribe to the database?</h2>
-<p><strong>Yes, per table.</strong> On a device, one function writes all rows. After each write it says which tables changed, and open screens read them again.</p>
-<p>SQLite has a built-in signal for this too, but it misses some deletes and some kinds of table. So I would not lean on it.</p>
+<p><strong>Yes, per table.</strong> On a device, one function writes all rows. After each write it says which tables changed, and open screens read them again. SQLite’s own signal misses some deletes, so I would not lean on it.</p>
 <div class="cards">
   <div class="card"><h3>Admin panel</h3><p>A page follows the tables it shows and keeps them in memory. Nothing is stored in the browser.</p></div>
   <div class="card"><h3>Not in tables</h3><p>Voice, the moving figure, download progress and “ring now” stay direct messages. They only matter in the moment.</p></div>
 </div>
 
-<h2>Three hard moments</h2>
-<div class="cards">
-  <div class="card"><h3>In the shop, no network</h3><p>The tick shows at once, marked “Waiting to send”. Back online, the server does it too and the mark goes.</p></div>
-  <div class="card"><h3>Two people rename one list</h3><p>The first to reach the server stands. The other device puts the server’s name back and says so. Same rule as today.</p></div>
-  <div class="card"><h3>A shared list becomes private</h3><p>It disappears from everyone else’s devices, with all its lines.</p></div>
+<h2 id="test">Test it to pieces</h2>
+<p>Four devices do random things. Messages get lost or arrive twice, and devices go offline. At the end, every device must show exactly what it may see.</p>
+<div class="row">
+  <button type="button" class="main" id="run">Run 2,000 random steps</button>
+  <label class="pill"><input type="checkbox" id="broken">Break it on purpose</label>
 </div>
+<div id="result" role="status"><p class="soft">Runs in your browser, with the same code as the devices above.</p></div>
 
-<h2>I tried it</h2>
-<p>A small throwaway test with your real server tables: lists, timers and clipboard. One server and four devices, all in memory. Messages were lost and repeated, and devices made changes while offline.</p>
-<div class="cards">
-  <div class="card tile"><b>0</b><p>differences at the end of 20 random runs. A fault I put in on purpose was caught.</p></div>
-  <div class="card tile"><b>5.3 s</b><p>to fill a new device with 100,000 clipboard rows (18 MB)</p></div>
-  <div class="card tile"><b>0.15 ms</b><p>to pass on one later change, network time not counted</p></div>
-  <div class="card tile"><b>8 lines</b><p>described all six tables. The sync itself was 159 lines.</p></div>
+<h3 style="margin-top:2rem">The same test on your real tables</h3>
+<p>I ran this outside the page too, with the server’s own lists, timers and clipboard tables. In 20 random runs there were <strong>0 differences</strong>. Six tables took 8 lines to describe. The sync itself was 159 lines.</p>
+<fieldset>
+  <legend>How big is the clipboard history?</legend>
+  <div class="pills" id="sizes">
+    <label class="pill"><input type="radio" name="size" value="0">1,000 rows</label>
+    <label class="pill"><input type="radio" name="size" value="1">10,000 rows</label>
+    <label class="pill"><input type="radio" name="size" value="2" checked>100,000 rows</label>
+  </div>
+</fieldset>
+<div class="cards tiles" aria-live="polite">
+  <div class="card"><b id="fill">5.3 s</b><p>to fill a new device</p></div>
+  <div class="card"><b id="weight">18 MB</b><p>sent to that device, once</p></div>
+  <div class="card"><b id="one">0.15 ms</b><p>to pass on one later change, network time not counted</p></div>
 </div>
 <p class="soft">Not tested: Rust, a real network, a phone, rights to change things, and an app that is older than the server. The real version will be longer than this test.</p>
 
@@ -236,7 +309,7 @@
 <table>
   <thead><tr><th scope="col">Risk</th><th scope="col">Answer</th></tr></thead>
   <tbody>
-    <tr><th scope="row">One fault in the sync hits every feature</th><td>Keep the random test from this trial and run it in CI</td></tr>
+    <tr><th scope="row">One fault in the sync hits every feature</th><td>Keep the random test above and run it in CI</td></tr>
     <tr><th scope="row">The app is older than the server</th><td>It skips columns it does not know, and fetches those tables again after its update</td></tr>
     <tr><th scope="row">The server is restored from a backup</th><td>Devices notice it is an older copy and fetch everything again</td></tr>
     <tr><th scope="row">A row shows how things are, not what happened</th><td>Things that happened get their own row, such as “sent to this device”</td></tr>
@@ -245,18 +318,18 @@
 </table>
 </div>
 
-<h2>The road</h2>
+<h2 id="road">The road</h2>
 <ol class="road">
   <li class="gate"><div><h3>The sync part, with Lists</h3><p>Lists have clear tables and many past faults. <strong>Stop here and judge.</strong> If it disappoints, only Lists has to go back.</p></div></li>
   <li><div><h3>Settings, people, rooms, assistants</h3><p>Names and photos become live and work offline.</p></div></li>
   <li><div><h3>Admin panel</h3><p>Pages update by themselves.</p></div></li>
-  <li><div><h3>Wallpaper and clipboard</h3><p>An open clipboard list refreshes by itself.</p></div></li>
+  <li><div><h3>Wallpaper, clipboard, screen layouts</h3><p>An open clipboard list refreshes by itself.</p></div></li>
   <li><div><h3>Timers</h3><p>Ringing offline stays as it is. Only the data below it changes.</p></div></li>
   <li><div><h3>Remove the events</h3><p>The old event tables and the code that reads them go.</p></div></li>
 </ol>
 <p>Notifications can follow later. They have their own delivery and receipts, and those work.</p>
 
-<h2>What you decide</h2>
+<h2 id="decide">What you decide</h2>
 <div class="scroll" tabindex="0" role="region" aria-label="Decisions with a suggested answer">
 <table>
   <thead><tr><th scope="col">Question</th><th scope="col">My suggestion</th></tr></thead>
@@ -321,7 +394,8 @@
     <li><strong>7 pull requests:</strong> #322, #442, #450, #476, #488, #491 and #499. Six more features got their device table in a separate pull request.</li>
     <li><strong>31 faults:</strong> picked by hand from pull requests and issues, so it is a minimum. Offline edits 9, data missing on the device 7, events 4, not live 3, other 8. I read the descriptions and did not check each one in the code.</li>
     <li><strong>Device code for lists, timers and clipboard:</strong> about 5,350 lines. Part of it goes. Ringing, search and paste stay. I did not measure the split.</li>
-    <li><strong>The trial:</strong> Python with the server’s own 61 table files. 1,500 steps in each run, on this computer.</li>
+    <li><strong>The test on your real tables:</strong> Python with the server’s own 61 table files, in memory, on this computer. 1,500 steps in each run. The three sizes are the ones I measured.</li>
+    <li><strong>The test in this page:</strong> a small JavaScript copy of the same idea, with lists and their lines only.</li>
   </ul>
 </details>
 
@@ -331,5 +405,482 @@
 </details>
 
 </main>
+
+<script id="engine">
+/* The row sync, small but complete. The page and the random test both use it. */
+const seenBy = {
+  lists: (db, row) => (row.owner ? `person:${row.owner}` : "household"),
+  items: (db, row) => seenBy.lists(db, db.get("lists", row.list)),
+};
+
+class Tables {
+  constructor(from) {
+    this.rows = { lists: new Map(from?.rows.lists), items: new Map(from?.rows.items) };
+  }
+  get(table, id) { return this.rows[table].get(id); }
+  put(table, row) { this.rows[table].set(row.id, row); }
+  drop(table, id) { this.rows[table].delete(id); }
+  itemsOf(list) { return [...this.rows.items.values()].filter((item) => item.list === list); }
+}
+
+/* What a person can do. One function each, run on the server AND on the device. */
+const actions = {
+  tick(db, { id, ticked }) { const row = db.get("items", id); if (row) db.put("items", { ...row, ticked }); },
+  add(db, { id, list, text }) { if (db.get("lists", list)) db.put("items", { id, list, text, ticked: false }); },
+  remove(db, { id }) { if (db.get("items", id)) db.drop("items", id); },
+  rename(db, { id, name }) { const row = db.get("lists", id); if (row) db.put("lists", { ...row, name }); },
+  own(db, { id, owner }) { const row = db.get("lists", id); if (row) db.put("lists", { ...row, owner }); },
+  create(db, { id, name, owner }) { db.put("lists", { id, name, owner }); },
+  destroy(db, { id }) { for (const item of db.itemsOf(id)) db.drop("items", item.id); if (db.get("lists", id)) db.drop("lists", id); },
+};
+const tableOf = { tick: "items", add: "items", remove: "items", rename: "lists", own: "lists", create: "lists", destroy: "lists" };
+
+class Server extends Tables {
+  constructor({ followParent = true } = {}) {
+    super();
+    Object.assign(this, { seq: 0, changed: new Map(), answers: new Map(), by: null, followParent });
+  }
+  mark(table, id, audience) {
+    const key = `${table}/${id}`;
+    const entries = this.changed.get(key) ?? new Map();
+    this.changed.set(key, entries);
+    this.seq += 1;
+    for (const [who, entry] of entries) {
+      if (who !== audience && entry.present) entries.set(who, { seq: this.seq, present: false, by: this.by });
+    }
+    if (audience) entries.set(audience, { seq: this.seq, present: true, by: this.by });
+  }
+  put(table, row) {
+    const before = this.get(table, row.id);
+    super.put(table, row);
+    this.mark(table, row.id, seenBy[table](this, row));
+    if (table === "lists" && before && before.owner !== row.owner && this.followParent) {
+      for (const item of this.itemsOf(row.id)) this.mark("items", item.id, seenBy.items(this, item));
+    }
+  }
+  drop(table, id) { super.drop(table, id); this.mark(table, id, null); }
+  held(table, id, sees) {
+    const entries = this.changed.get(`${table}/${id}`) ?? new Map();
+    return sees.map((who) => entries.get(who)).find((entry) => entry?.present);
+  }
+  /* The first change stands. A device's own earlier change does not make its next one stale. */
+  push(device, sees, change) {
+    if (this.answers.has(change.id)) return this.answers.get(change.id);
+    const { action, args, basedOn } = change;
+    let accepted;
+    if (action === "add") accepted = Boolean(this.held("lists", args.list, sees));
+    else {
+      const now = this.held(tableOf[action], args.id, sees);
+      accepted = Boolean(now) && (now.seq === basedOn || now.by === device);
+    }
+    if (accepted) { this.by = device; actions[action](this, args); this.by = null; }
+    this.answers.set(change.id, accepted);
+    return accepted;
+  }
+  after(sees, after, limit = Infinity) {
+    const found = [];
+    for (const [key, entries] of this.changed) {
+      for (const who of sees) { const entry = entries.get(who); if (entry && entry.seq > after) found.push([entry.seq, key]); }
+    }
+    found.sort((a, b) => a[0] - b[0]);
+    const page = { rows: [], gone: [], upTo: after, more: found.length > limit };
+    for (const [seq, key] of found.slice(0, limit)) {
+      const [table, id] = [key.slice(0, 5), key.slice(6)];
+      const now = this.held(table, id, sees);
+      if (now) page.rows.push({ table, seq: now.seq, row: this.get(table, id) });
+      else page.gone.push({ table, id });
+      page.upTo = seq;
+    }
+    return page;
+  }
+}
+
+class Device {
+  constructor(id, sees) {
+    Object.assign(this, { id, sees, fromServer: new Tables(), seqs: new Map(), waiting: [], upTo: 0, made: 0 });
+    this.shown = new Tables();
+  }
+  act(action, args) {
+    const change = { id: `${this.id}-${++this.made}`, action, args, basedOn: this.seqs.get(`${tableOf[action]}/${args.id}`) };
+    this.waiting.push(change);
+    actions[action](this.shown, args);
+    return change;
+  }
+  /* Start from the server's rows, take the new ones, do the waiting changes again. */
+  take(page, answered = new Set()) {
+    for (const { table, seq, row } of page.rows) { this.fromServer.put(table, row); this.seqs.set(`${table}/${row.id}`, seq); }
+    for (const { table, id } of page.gone) { this.fromServer.drop(table, id); this.seqs.delete(`${table}/${id}`); }
+    this.upTo = Math.max(this.upTo, page.upTo);
+    this.waiting = this.waiting.filter((change) => !answered.has(change.id));
+    this.shown = new Tables(this.fromServer);
+    for (const { action, args } of this.waiting) actions[action](this.shown, args);
+  }
+}
+
+function randomTest({ steps = 2000, seed = 1, broken = false } = {}) {
+  let state = seed >>> 0;
+  const random = () => { state = (state + 0x6d2b79f5) >>> 0; let t = state; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const pick = (all) => all[Math.floor(random() * all.length)];
+  const server = new Server({ followParent: !broken });
+  const devices = [
+    new Device("ann-phone", ["household", "person:ann"]), new Device("ann-desktop", ["household", "person:ann"]),
+    new Device("bob-laptop", ["household", "person:bob"]), new Device("kitchen-tablet", ["household"]),
+  ];
+  const count = { steps, lost: 0, twice: 0, accepted: 0, refused: 0, different: 0 };
+  const exchange = (device, lossy) => {
+    const answered = new Set();
+    const lose = (chance) => lossy && random() < chance && ++count.lost;
+    for (const change of device.waiting) {
+      if (server.answers.has(change.id)) count.twice += 1;
+      const accepted = server.push(device.id, device.sees, change);
+      if (lose(0.2)) return;
+      answered.add(change.id);
+      count[accepted ? "accepted" : "refused"] += 1;
+    }
+    for (;;) {
+      const page = server.after(device.sees, device.upTo, lossy ? 7 : Infinity);
+      if (lose(0.15)) { device.take({ rows: [], gone: [], upTo: 0 }, answered); return; }
+      device.take(page, answered);
+      if (lossy && random() < 0.15) { device.take(page, answered); count.twice += 1; }
+      if (!page.more) return;
+    }
+  };
+  for (let n = 0; n < steps; n += 1) {
+    const list = pick([...server.rows.lists.keys()]);
+    const item = pick([...server.rows.items.keys()]);
+    const kind = Math.floor(random() * 10);
+    if (kind < 2) actions.create(server, { id: `l${n}`, name: `List ${n}`, owner: pick([null, "ann", "bob"]) });
+    else if (kind < 5 && list) actions.add(server, { id: `i${n}`, list, text: `Item ${n}` });
+    else if (kind < 6 && item) actions.tick(server, { id: item, ticked: random() < 0.5 });
+    else if (kind < 7 && item) actions.remove(server, { id: item });
+    else if (kind < 9 && list) actions.own(server, { id: list, owner: pick([null, "ann", "bob"]) });
+    else if (list && server.rows.lists.size > 12) actions.destroy(server, { id: list });
+    for (const device of devices) {
+      if (random() < 0.25) {
+        const shownItem = pick([...device.shown.rows.items.keys()]);
+        const shownList = pick([...device.shown.rows.lists.keys()]);
+        const what = pick(["tick", "add", "rename", "remove"]);
+        if (what === "tick" && shownItem) device.act("tick", { id: shownItem, ticked: random() < 0.5 });
+        if (what === "remove" && shownItem) device.act("remove", { id: shownItem });
+        if (what === "add" && shownList) device.act("add", { id: `${device.id}-${n}`, list: shownList, text: "Added on the device" });
+        if (what === "rename" && shownList) device.act("rename", { id: shownList, name: `Renamed ${n}` });
+      }
+      if (random() < 0.3) exchange(device, true);
+    }
+  }
+  const text = (rows) => JSON.stringify([...rows].sort((a, b) => (a.id < b.id ? -1 : 1)).map((row) => Object.entries(row).sort()));
+  for (const device of devices) {
+    exchange(device, false);
+    if (device.waiting.length) count.different += 1;
+    for (const table of ["lists", "items"]) {
+      const may = [...server.rows[table].values()].filter((row) => device.sees.includes(seenBy[table](server, row)));
+      if (text(may) !== text(device.shown.rows[table].values())) count.different += 1;
+    }
+  }
+  return count;
+}
+</script>
+
+<script>
+const $ = (selector) => document.querySelector(selector);
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const make = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+};
+
+/* ---------------------------------------------------------------- the working model */
+const LIST = "groceries";
+const EXTRA = ["Eggs", "Coffee", "Cheese", "Pears", "Rice", "Soap", "Tea", "Pasta"];
+const people = {
+  ann: { title: "Ann’s phone", names: ["Weekend shopping", "Ann’s shopping"] },
+  bob: { title: "Bob’s laptop", names: ["Party shopping", "Bob’s shopping"] },
+};
+let run = 0;
+let telling = false;
+let server;
+let devices;
+
+function fresh() {
+  run += 1;
+  telling = false;
+  server = new Server();
+  actions.create(server, { id: LIST, name: "Groceries", owner: null });
+  for (const text of ["Milk", "Bread", "Apples"]) actions.add(server, { id: text.toLowerCase(), list: LIST, text });
+  devices = Object.fromEntries(Object.keys(people).map((id) => {
+    const device = Object.assign(new Device(id, ["household", `person:${id}`]), { online: true, told: "", added: 0, renamed: 0, fresh: new Set() });
+    device.take(server.after(device.sees, 0));
+    return [id, device];
+  }));
+  server.fresh = new Set();
+  document.querySelectorAll(".packet").forEach((packet) => packet.remove());
+  draw();
+}
+
+const say = (text) => { $("#says").textContent = text; };
+const narrate = (text) => { if (!telling) say(text); };
+
+function words({ action, args }, db) {
+  const item = db.get("items", args.id)?.text ?? args.text ?? "item";
+  return { tick: `${args.ticked ? "tick" : "untick"} ${item}`, add: `add ${args.text}`, remove: `remove ${item}`, rename: "rename the list", own: args.owner ? "make it private" : "share it" }[action].toLowerCase();
+}
+
+function draw() {
+  const focused = document.activeElement?.dataset?.key;
+  drawServer();
+  for (const device of Object.values(devices)) drawDevice(device);
+  if (focused) document.querySelector(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
+}
+
+function drawServer() {
+  const line = (table, row, text) => {
+    const entry = [...server.changed.get(`${table}/${row.id}`).entries()].find(([, value]) => value.present);
+    const node = make("tr", {}, make("td", {}, String(entry[1].seq)), make("td", {}, text), make("td", {}, entry[0] === "household" ? "Everyone" : "Only Ann"));
+    if (server.fresh.has(`${table}/${row.id}`)) node.className = "fresh";
+    return node;
+  };
+  const list = server.get("lists", LIST);
+  const head = make("tr", {}, ...["Number", "Row", "Who may see it"].map((text) => make("th", { scope: "col" }, text)));
+  const rows = [line("lists", list, `List: ${list.name}`), ...server.itemsOf(LIST).map((item) => line("items", item, `${item.ticked ? "☑" : "☐"} ${item.text}`))];
+  $("#server").replaceChildren(make("h3", {}, "Server"), make("table", {}, make("thead", {}, head), make("tbody", {}, ...rows)));
+  server.fresh = new Set();
+}
+
+function drawDevice(device) {
+  const { id, shown } = device;
+  const button = (key, text, onclick, extra = {}) => {
+    const node = make("button", { type: "button", onclick, ...extra }, text);
+    node.dataset.key = `${id}-${key}`;
+    return node;
+  };
+  const list = shown.get("lists", LIST);
+  const waits = (rowId) => device.waiting.some((change) => change.args.id === rowId);
+  const parts = [
+    make("h3", {}, people[id].title),
+    button("net", device.online ? "Online · turn off" : "Offline · turn on", () => connect(device, !device.online), { className: "net" }),
+  ];
+  if (list) {
+    const paper = make("div", { className: "paper" }, make("strong", { className: device.fresh.has(`lists/${LIST}`) ? "fresh" : "" }, list.name));
+    if (waits(LIST)) paper.append(make("span", { className: "waits" }, "Waiting to send"));
+    paper.append(make("ul", {}, ...shown.itemsOf(LIST).map((item) => {
+      const box = make("input", { type: "checkbox", checked: item.ticked, onchange: () => act(device, "tick", { id: item.id, ticked: box.checked }) });
+      box.dataset.key = `${id}-tick-${item.id}`;
+      const label = make("label", {}, box, item.text);
+      if (waits(item.id)) label.append(make("span", { className: "waits" }, "Waiting to send"));
+      const remove = button(`remove-${item.id}`, "✕", () => act(device, "remove", { id: item.id }));
+      remove.setAttribute("aria-label", `Remove ${item.text}`);
+      return make("li", { className: device.fresh.has(`items/${item.id}`) ? "fresh" : "" }, label, remove);
+    })));
+    const controls = make("div", { className: "row" },
+      button("add", "Add item", () => addItem(device)),
+      button("rename", "Rename", () => act(device, "rename", { id: LIST, name: people[id].names[device.renamed++ % 2] })));
+    if (id === "ann") controls.append(button("own", list.owner ? "Share it" : "Make private", () => act(device, "own", { id: LIST, owner: list.owner ? null : "ann" })));
+    parts.push(paper, controls);
+  } else parts.push(make("div", { className: "paper soft" }, "No lists here."));
+  if (device.told) parts.push(make("div", { className: "told" }, device.told));
+  parts.push(make("p", { className: "upto" }, `Has everything up to ${device.upTo}`));
+  const node = $(`#${id}`);
+  node.classList.toggle("away", !device.online);
+  node.replaceChildren(...parts);
+  device.fresh = new Set();
+}
+
+async function fly(from, to, text) {
+  if (calm.matches) { await wait(250); return; }
+  const stage = $("#stage");
+  const packet = make("div", { className: "packet" }, text);
+  packet.setAttribute("aria-hidden", "true");
+  stage.append(packet);
+  const home = stage.getBoundingClientRect();
+  const half = packet.offsetWidth / 2;
+  const down = from.id === "server";
+  const device = down ? to : from;
+  const column = `translate(${Math.min(Math.max(device.offsetLeft + device.offsetWidth / 2 - half, 0), home.width - half * 2)}px, `;
+  const high = `${$("#server").offsetHeight - 40}px)`;
+  const low = `${device.offsetTop + 60}px)`;
+  const path = [{ transform: column + (down ? high : low) }, { transform: column + (down ? low : high) }];
+  await packet.animate(path, { duration: 750, easing: "ease-in-out" }).finished.catch(() => {});
+  packet.remove();
+}
+
+/* Everything a device still has to hear, plus the answers to what it sent. */
+async function pull(device, answered = new Set(), refused = null) {
+  const mine = run;
+  const ahead = server.after(device.sees, device.upTo);
+  if (!device.online || (!ahead.rows.length && !ahead.gone.length && !answered.size)) return;
+  const count = ahead.rows.length + ahead.gone.length;
+  await fly($("#server"), $(`#${device.id}`), refused ? "not done" : !ahead.rows.length ? "remove it" : count === 1 ? `row ${ahead.upTo}` : `${count} rows`);
+  if (mine !== run || !device.online) return;
+  const page = server.after(device.sees, device.upTo);
+  device.fresh = new Set([...page.rows.map(({ table, row }) => `${table}/${row.id}`)]);
+  device.take(page, answered);
+  if (refused) {
+    const list = device.shown.get("lists", LIST);
+    device.told = refused.action === "rename" && list ? `Someone else changed the name first. It is now “${list.name}”.` : "Someone else changed this first. Your change was not done.";
+    device.fresh.add(`${tableOf[refused.action]}/${refused.args.id}`);
+  }
+  draw();
+}
+
+async function sync(device) {
+  if (device.busy) return device.busy;
+  const mine = run;
+  device.busy = (async () => {
+    await pull(device);
+    while (mine === run && device.online && device.waiting.length) {
+      const change = device.waiting[0];
+      await fly($(`#${device.id}`), $("#server"), words(change, device.shown));
+      if (mine !== run || !device.online) return;
+      const before = server.seq;
+      const accepted = server.push(device.id, device.sees, change);
+      for (const [key, entries] of server.changed) if ([...entries.values()].some((entry) => entry.seq > before)) server.fresh.add(key);
+      draw();
+      narrate(accepted ? `The server did it. The row now has number ${server.seq}.` : "The server did not do it: someone else was first.");
+      await wait(300);
+      const answer = pull(device, new Set([change.id]), accepted ? null : change);
+      await Promise.all([answer, ...Object.values(devices).filter((other) => other !== device).map((other) => pull(other))]);
+      if (mine === run && accepted) {
+        const far = Object.values(devices).find((other) => !other.online);
+        narrate(far ? `${people[far.id].title} is offline. It catches up later.` : "Done. Every device has what it may see.");
+      }
+    }
+  })();
+  try { await device.busy; } finally { device.busy = null; }
+}
+
+async function act(device, action, args) {
+  device.told = "";
+  const change = device.act(action, args);
+  device.fresh = new Set([`${tableOf[action]}/${args.id}`]);
+  draw();
+  if (!device.online) { narrate(`It shows at once on ${people[device.id].title}, and waits to be sent.`); return; }
+  narrate(`${people[device.id].title} shows it at once, and sends “${words(change, device.shown)}”.`);
+  const mine = run;
+  do await sync(device); while (mine === run && device.online && device.waiting.length);
+}
+
+function addItem(device) {
+  const text = EXTRA[(devices.ann.added + devices.bob.added) % EXTRA.length];
+  device.added += 1;
+  return act(device, "add", { id: `${device.id}-item-${device.added}`, list: LIST, text });
+}
+
+async function connect(device, online) {
+  device.online = online;
+  draw();
+  const title = people[device.id].title;
+  if (!online) { narrate(`${title} is offline. Change something on both devices, then switch it back on.`); return; }
+  narrate(`${title} is back: “I have everything up to ${device.upTo}”.`);
+  await sync(device);
+}
+
+const stories = {
+  async tick({ ann }, step) {
+    await step("Ann ticks Milk. Her phone sends “tick milk” to the server.", 1200);
+    await act(ann, "tick", { id: "milk", ticked: true });
+    await step("The server gave the row a new number and sent it to both devices.");
+  },
+  async offline({ ann }, step) {
+    await connect(ann, false);
+    await step("Ann is in the shop, without network.", 1600);
+    await act(ann, "tick", { id: "milk", ticked: true });
+    await addItem(ann);
+    await step("She ticks Milk and adds something. Both show at once, and wait.", 2600);
+    await step("Back online. The phone sends what waited, one by one.", 900);
+    await connect(ann, true);
+    await step("Everything arrived, and Bob sees it too.");
+  },
+  async rename({ ann, bob }, step) {
+    await connect(ann, false);
+    await act(ann, "rename", { id: LIST, name: people.ann.names[0] });
+    await step("Ann renames the list while she is offline.", 2200);
+    await step("Bob renames the same list. His change reaches the server first.", 900);
+    await act(bob, "rename", { id: LIST, name: people.bob.names[0] });
+    await step("Now Ann comes back online.", 1500);
+    await connect(ann, true);
+    await step("The first change stands. Ann’s phone puts Bob’s name back, and says so.");
+  },
+  async private({ ann }, step) {
+    await step("Ann makes the list private.", 1000);
+    await act(ann, "own", { id: LIST, owner: "ann" });
+    await step("It is gone from Bob’s laptop, with all its lines. Press “Share it” to bring it back.");
+  },
+};
+
+$("#stories").addEventListener("click", async (event) => {
+  const name = event.target.closest("button")?.dataset.story;
+  if (!name) return;
+  fresh();
+  if (name === "reset") { say("Tick a box on one device, and watch the other."); return; }
+  telling = true;
+  const mine = run;
+  const stopped = Symbol("stopped");
+  const step = async (text, pause = 0) => {
+    if (mine !== run) throw stopped;
+    say(text);
+    await wait(pause);
+    if (mine !== run) throw stopped;
+  };
+  try { await stories[name](devices, step); } catch (reason) { if (reason !== stopped) throw reason; }
+  if (mine === run) telling = false;
+});
+
+/* ---------------------------------------------------------------- today against shared tables */
+$("#play").addEventListener("click", async (event) => {
+  const flows = [$("#flow-now"), $("#flow-then")];
+  event.target.disabled = true;
+  $("#played").textContent = "";
+  for (const flow of flows) { flow.classList.add("playing"); for (const step of flow.children) step.classList.remove("reached"); }
+  for (let n = 0; n < 7; n += 1) {
+    for (const flow of flows) flow.children[n]?.classList.add("reached");
+    if (n === 3) $("#played").textContent = "Shared tables: done ✓";
+    await wait(900);
+  }
+  $("#played").textContent = "Shared tables were done after step 4. Today takes 7, and 4 of those are weak spots.";
+  for (const flow of flows) flow.classList.remove("playing");
+  event.target.disabled = false;
+  event.target.textContent = "Play again";
+});
+
+/* ---------------------------------------------------------------- five ways */
+$("#wants").addEventListener("change", () => {
+  const wants = [...document.querySelectorAll("#wants :checked")].map((box) => box.value);
+  const left = [];
+  for (const row of document.querySelectorAll("[data-way]")) {
+    const out = wants.some((want) => row.dataset.fails.split(" ").includes(want));
+    row.classList.toggle("out", out);
+    if (!out) left.push(row.dataset.way);
+  }
+  $("#left").textContent = left.length === 5 ? "All five are still in." : left.length === 1 ? `Only ${left[0]} is left.` : `Still in: ${left.join(", ")}.`;
+});
+
+/* ---------------------------------------------------------------- the tests */
+let seed = Date.now() % 100000;
+$("#run").addEventListener("click", async () => {
+  const broken = $("#broken").checked;
+  $("#run").disabled = true;
+  $("#result").replaceChildren(make("p", { className: "soft" }, "Running…"));
+  await wait(50);
+  const count = randomTest({ seed: (seed += 1), broken });
+  const tile = (value, text, className = "") => make("div", { className: "card" }, make("b", { className }, value.toLocaleString("en")), make("p", {}, text));
+  const good = count.different === 0;
+  $("#result").replaceChildren(
+    make("p", {}, make("strong", { className: good ? "yes" : "no" }, good ? "✓ Every device shows exactly what it may see." : "✗ The test caught the fault."),
+      broken ? " In this run, the lines of a list did not follow when the list became private." : " Press again for another random run."),
+    make("div", { className: "cards tiles" },
+      tile(count.different, "differences at the end", good ? "yes" : "no"), tile(count.lost, "messages lost"), tile(count.twice, "messages that came twice"),
+      tile(count.accepted, "device changes done"), tile(count.refused, "refused: someone else was first, or it was gone")));
+  $("#run").disabled = false;
+});
+
+const measured = [["0.05 s", "0.2 MB", "0.13 ms"], ["0.5 s", "1.8 MB", "0.17 ms"], ["5.3 s", "18 MB", "0.15 ms"]];
+$("#sizes").addEventListener("change", (event) => {
+  [$("#fill").textContent, $("#weight").textContent, $("#one").textContent] = measured[event.target.value];
+});
+
+fresh();
+</script>
 </body>
 </html>
