@@ -211,6 +211,9 @@ pub fn protocol_ts() -> String {
     o.message::<notifications::NotificationActed>();
     o.message::<notifications::NotificationAnswerNotSent>();
     o.message::<notifications::SourceActionRequested>();
+    o.message::<notifications::NotificationSourceStarted>();
+    o.message::<notifications::NotificationSourceClosed>();
+    o.message::<notifications::NotificationReplyNotDelivered>();
     // Device control.
     o.plain::<device_control::WindowActionKind>();
     o.plain::<device_control::DeviceCommandKind>();
