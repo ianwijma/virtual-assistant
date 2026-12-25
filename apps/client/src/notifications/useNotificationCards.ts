@@ -4,14 +4,16 @@ import type {
   NotificationId,
 } from "@heem/bridge";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { createCardShelf } from "./cardShelf";
+import { createCardShelf, type ShelfCard } from "./cardShelf";
 import type { NotificationFeed } from "./feed";
 import { createNotificationHistory } from "./history";
 import { createShownDeliveries } from "./shownDeliveries";
 
 export type NotificationCards = {
   /** The cards at the top right, the newest first. */
-  cards: readonly Notification[];
+  cards: readonly ShelfCard[];
+  /** Show a card of this device itself, such as a sent clipboard item. */
+  showCard(card: ShelfCard): void;
   /** Everything delivered since start, the newest first. */
   history: readonly Notification[];
   /** Whether the card list is open. */
@@ -24,6 +26,8 @@ export type NotificationCards = {
   cardsHeld: boolean;
   /** Remove a card now, such as one that needs an answer. */
   dismiss(id: NotificationId): void;
+  /** Remove every card now. */
+  clearCards(): void;
 };
 
 /** Feed -> shelf and history -> React state. */
@@ -84,11 +88,13 @@ export function useNotificationCards(
   const kept = useSyncExternalStore(history.subscribe, history.all);
   return {
     cards,
+    showCard: shelf.add,
     history: kept,
     listOpen,
     setListOpen: shelf.setListOpen,
     holdCards: shelf.holdCards,
     cardsHeld,
     dismiss: shelf.dismiss,
+    clearCards: shelf.clear,
   };
 }
