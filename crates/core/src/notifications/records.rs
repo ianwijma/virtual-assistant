@@ -3,7 +3,7 @@
 //! Not stored: the connected devices (after a restart nobody is connected),
 //! the rules, the quiet hours and the morning times (they come from settings).
 
-use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
+use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     Arrival, DeliveryId, Notification, NotificationId, SourceActionRequested,
 };
@@ -36,6 +36,10 @@ pub struct NotificationRecord {
     pub reached_people: Vec<PersonId>,
     /// Who replied and when. Empty until a reply was acted on.
     pub answer: Option<AnswerRecord>,
+    /// When it was settled. None while it is not.
+    pub settled_at: Option<Timestamp>,
+    /// The assistant that sent it, whose voice speaks it. None when no assistant did.
+    pub sent_by_assistant: Option<AssistantId>,
 }
 
 /// Who replied to a notification, and when.

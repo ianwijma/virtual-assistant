@@ -30,7 +30,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
+use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     ApprovalView, Arrival, DeliveryId, ForwardOrigin, ListRef, Notification, NotificationAction,
     NotificationChanged, NotificationDelivered, NotificationForwarded, NotificationId,
@@ -45,6 +45,7 @@ use super::records::{
 };
 use super::routing::{RoutingRule, only_for_owner, people_handed_to, route};
 use super::schedule::{LocalCalendar, LocalTime, WeeklySchedule};
+use super::spoken::is_worth_speaking;
 
 /// One message for one device.
 #[derive(Clone, Debug, PartialEq)]
@@ -169,11 +170,29 @@ struct Stored {
     reached_people: BTreeSet<PersonId>,
     /// Who replied and when.
     answer: Option<AnswerRecord>,
+    /// When it was settled, while it is.
+    settled_at: Option<Timestamp>,
+    /// The assistant that sent it.
+    sent_by_assistant: Option<AssistantId>,
+}
+
+impl Stored {
+    fn record(&self) -> NotificationRecord {
+        NotificationRecord {
+            notification: self.notification.clone(),
+            delivered_to: self.delivered_to.iter().cloned().collect(),
+            reached_people: self.reached_people.iter().cloned().collect(),
+            answer: self.answer.clone(),
+            settled_at: self.settled_at,
+            sent_by_assistant: self.sent_by_assistant.clone(),
+        }
+    }
 }
 
 /// Where the directory places a device: whose it is, and whether it is the
 /// household's. Neither means the directory could not say.
 struct Placement {
+    device: DeviceId,
     person: Option<PersonId>,
     household: bool,
 }
@@ -285,6 +304,19 @@ impl Queued {
     }
 }
 
+/// A notification a device may speak now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ToSpeak {
+    /// The copy the device may see.
+    pub copy: Notification,
+    /// The copy only holds who it is for.
+    pub owner_only: bool,
+    /// The device is the household's: others may be in the room.
+    pub on_household_device: bool,
+    /// The assistant that sent it, if one did.
+    pub sent_by_assistant: Option<AssistantId>,
+}
+
 /// The state machine behind every notification.
 pub struct NotificationHub {
     directory: Arc<dyn Directory>,
@@ -366,6 +398,8 @@ impl NotificationHub {
                     delivered_to: record.delivered_to.into_iter().collect(),
                     reached_people: record.reached_people.into_iter().collect(),
                     answer: record.answer,
+                    settled_at: record.settled_at,
+                    sent_by_assistant: record.sent_by_assistant,
                 },
             );
         }
@@ -425,16 +459,7 @@ impl NotificationHub {
             }
         }
         HubRecords {
-            notifications: self
-                .notifications
-                .values()
-                .map(|stored| NotificationRecord {
-                    notification: stored.notification.clone(),
-                    delivered_to: stored.delivered_to.iter().cloned().collect(),
-                    reached_people: stored.reached_people.iter().cloned().collect(),
-                    answer: stored.answer.clone(),
-                })
-                .collect(),
+            notifications: self.notifications.values().map(Stored::record).collect(),
             held: self.held.iter().map(Delivery::record).collect(),
             unconfirmed: self
                 .unconfirmed
@@ -552,6 +577,67 @@ impl NotificationHub {
     pub fn remove_notification(&mut self, id: &NotificationId) -> Vec<Outgoing> {
         let mut out = Vec::new();
         self.remove(id, &mut out);
+        out
+    }
+
+    /// The notifications settled at `cutoff` or before, with what is kept of them.
+    pub fn settled_until(&self, cutoff: Timestamp) -> Vec<NotificationRecord> {
+        self.notifications
+            .values()
+            .filter(|stored| stored.settled_at.is_some_and(|settled| settled <= cutoff))
+            .map(Stored::record)
+            .collect()
+    }
+
+    /// Note which assistant sent a notification: its voice speaks it.
+    pub fn note_sending_assistant(&mut self, id: &NotificationId, assistant: AssistantId) {
+        if let Some(stored) = self.notifications.get_mut(id) {
+            stored.sent_by_assistant = Some(assistant);
+        }
+    }
+
+    /// What a device may say of a notification now, and the assistant that sent it. `None`
+    /// when it is not said: it is gone, settled, snoozed, seen by its person or not for
+    /// this device, or the quiet hours have begun.
+    pub fn to_speak(
+        &self,
+        id: &NotificationId,
+        device: &DeviceId,
+        now: Timestamp,
+        at: LocalTime,
+    ) -> Option<ToSpeak> {
+        let stored = self.notifications.get(id)?;
+        let notification = &stored.notification;
+        let snoozed = notification.snoozed_until.is_some_and(|until| until > now);
+        if notification.section == Section::Settled
+            || snoozed
+            || !is_worth_speaking(notification)
+            || self.hold_back(device, at)
+        {
+            return None;
+        }
+        let (copy, owner_only) = self.copy_for(notification, device)?;
+        Some(ToSpeak {
+            copy,
+            owner_only,
+            on_household_device: self.directory.is_household_device(device),
+            sent_by_assistant: stored.sent_by_assistant.clone(),
+        })
+    }
+
+    /// A notification that was to be spoken on a device was not: it alerts there with a
+    /// sound, as a new delivery. One that is settled or gone does not.
+    pub fn alert_with_sound(
+        &mut self,
+        id: &NotificationId,
+        device: &DeviceId,
+        now: Timestamp,
+        at: LocalTime,
+    ) -> Vec<Outgoing> {
+        self.latest_now = now;
+        let mut out = Vec::new();
+        let delivery = Delivery::new(id.clone(), device.clone(), Arrival::Sound);
+        self.deliver(delivery, now, at, &mut out);
         out
     }
 
@@ -1190,14 +1276,20 @@ impl NotificationHub {
                 delivered_to: BTreeSet::new(),
                 reached_people: BTreeSet::new(),
                 answer: None,
+                settled_at: None,
+                sent_by_assistant: None,
             },
         );
         id
     }
 
     fn edit(&mut self, id: &NotificationId, change: impl FnOnce(&mut Notification)) {
+        let now = self.latest_now;
         if let Some(stored) = self.notifications.get_mut(id) {
             change(&mut stored.notification);
+            // The time it was settled first counts, also when it changes afterwards.
+            stored.settled_at = (stored.notification.section == Section::Settled)
+                .then(|| stored.settled_at.unwrap_or(now));
             // A settled one is never delivered again: no delivery of it waits
             // for a confirmation or for quiet hours to end. Its changes still
             // wait: the device must learn that it is settled.
@@ -1238,6 +1330,7 @@ impl NotificationHub {
     /// cannot both hold a delivery back and keep it from waiting.
     fn place(&self, device: &DeviceId) -> Placement {
         Placement {
+            device: device.clone(),
             person: self.directory.person_of_device(device),
             household: self.directory.is_household_device(device),
         }
@@ -1268,15 +1361,30 @@ impl NotificationHub {
         {
             notification.feedback_report_key = None;
         }
-        let personal = matches!(notification.owner, NotificationOwner::Person { .. });
-        let owner_only = personal && placement.household;
-        if owner_only {
-            if matches!(
+        let person = match &notification.owner {
+            NotificationOwner::Person { person } if placement.household => Some(person.clone()),
+            _ => None,
+        };
+        if person.is_some()
+            && matches!(
                 notification.kind,
                 NotificationKind::Approval | NotificationKind::VoiceMatchReport
-            ) {
-                return None;
-            }
+            )
+        {
+            return None;
+        }
+        // The person may have allowed this device to say what it holds.
+        let owner_only = person
+            .as_ref()
+            .is_some_and(|person| !self.directory.may_say_more(&placement.device, person));
+        if person.is_some() && !owner_only {
+            // Still nothing that is only for a device of their own.
+            notification.forwarded_from = None;
+            notification.timer_ring = None;
+            notification.has_login_code = false;
+            notification.seen_by.clear();
+        }
+        if owner_only {
             // The name of a forwarded application can say too much.
             if notification.forwarded_from.is_some() {
                 notification.source_name.clear();
@@ -1504,7 +1612,12 @@ impl NotificationHub {
                 Delivery {
                     notification_id: sent.notification_id,
                     device: sent.device,
-                    arrival,
+                    // Spoken once at most: a device that did not show it yet
+                    // makes a sound for it.
+                    arrival: match arrival {
+                        Arrival::Spoken => Arrival::Sound,
+                        other => other,
+                    },
                     delivery_id: Some(sent.delivery_id),
                 },
                 now,
@@ -2691,6 +2804,98 @@ mod tests {
             at(Weekday::Monday, 12),
         );
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn a_household_device_its_person_allowed_says_more_but_never_an_approval() {
+        let directory = MemoryDirectory::new()
+            .add_person(person("ian"), "Ian", true)
+            .add_device(device("tablet"), "Tablet", None, false)
+            .allow_more(device("tablet"), person("ian"));
+        let mut hub = NotificationHub::new(Arc::new(directory), Box::new(|| "n".to_owned()));
+        let noon = at(Weekday::Monday, 12);
+        hub.device_connected(&device("tablet"), Timestamp(0), noon);
+        let to_tablet = |hub: &mut NotificationHub, new| {
+            hub.post_to_device(new, device("tablet"), Arrival::Spoken, Timestamp(1), noon)
+        };
+        let mut approval = new_notification(ian(), "assistant");
+        approval.kind = NotificationKind::Approval;
+        assert!(to_tablet(&mut hub, approval).1.is_empty());
+
+        let (id, out) = to_tablet(&mut hub, new_notification(ian(), "email"));
+        let OutgoingMessage::Delivered(delivered) = &out[0].message else {
+            panic!("expected a delivery");
+        };
+        assert!(!delivered.owner_only);
+        assert_eq!(delivered.notification.title, "Title");
+        assert_eq!(delivered.arrival, Arrival::Spoken);
+        assert!(
+            hub.to_speak(&id, &device("tablet"), Timestamp(2), noon)
+                .is_some_and(|spoken| spoken.on_household_device && !spoken.owner_only)
+        );
+
+        // Sent again, because the device was away: it sounds and is not spoken twice.
+        hub.device_disconnected(&device("tablet"));
+        let out = hub.device_connected(&device("tablet"), Timestamp(3), noon);
+        assert!(matches!(&out[0].message, OutgoingMessage::Delivered(again)
+            if again.arrival == Arrival::Sound));
+    }
+
+    #[test]
+    fn a_settled_one_is_found_by_the_time_it_was_settled() {
+        let mut hub = hub();
+        let noon = at(Weekday::Monday, 12);
+        let (id, _) = hub.post(new_notification(ian(), "email"), Timestamp(1), noon);
+        assert!(hub.settled_until(Timestamp(1_000)).is_empty());
+        let mut act = |action, now| {
+            let phone = device("ian-phone");
+            hub.act(
+                &phone,
+                Some(&person("ian")),
+                &id,
+                action,
+                Timestamp(now),
+                &calendar(),
+            )
+            .unwrap();
+        };
+        act(NotificationAction::Acknowledge, 50);
+        // Opened later: the time it was settled stays.
+        act(NotificationAction::Open, 90);
+        assert!(hub.settled_until(Timestamp(49)).is_empty());
+        assert_eq!(
+            hub.settled_until(Timestamp(50))[0].settled_at,
+            Some(Timestamp(50))
+        );
+    }
+
+    #[test]
+    fn an_approval_alerts_on_a_tablet_of_their_own_when_there_is_no_phone() {
+        let directory = MemoryDirectory::new()
+            .add_person(person("ian"), "Ian", false)
+            .add_person(person("sam"), "Sam", false)
+            .add_device(device("ian-tablet"), "Tablet", Some(person("ian")), false)
+            .add_device(device("sam-tablet"), "Tablet", Some(person("sam")), false)
+            .add_device(device("sam-phone"), "Phone", Some(person("sam")), true)
+            .add_device(device("hall"), "Hall", None, false);
+        let mut hub = NotificationHub::new(Arc::new(directory), Box::new(|| "n".to_owned()));
+        let noon = at(Weekday::Monday, 12);
+        for name in ["ian-tablet", "sam-tablet", "sam-phone", "hall"] {
+            hub.device_connected(&device(name), Timestamp(0), noon);
+        }
+        let mut alerted = |who: &str| -> Vec<DeviceId> {
+            let owner = NotificationOwner::Person {
+                person: person(who),
+            };
+            let mut approval = new_notification(owner, "assistant");
+            approval.kind = NotificationKind::Approval;
+            approval.needs_answer = true;
+            approval.also_to_desktops = true;
+            let (_, out) = hub.post(approval, Timestamp(1), noon);
+            out.into_iter().map(|sent| sent.device).collect()
+        };
+        assert_eq!(alerted("ian"), vec![device("ian-tablet")]);
+        assert_eq!(alerted("sam"), vec![device("sam-phone")]);
     }
 
     #[test]
