@@ -168,7 +168,8 @@ approvals and questions from an assistant. How it looks is in
   devices.
 - **There is always a fallback.** A notification that matches no rule is
   never lost. A personal one goes to its owner's phone, or only into
-  the history when they have no phone. A household one goes to the phone
+  the history when they have no phone. A personal approval that goes to the
+  person's own devices reaches their desktops too. A household one goes to the phone
   of every admin and into the history. The notification of a
   [feedback report](feedback.md) goes to every admin's own desktops as
   well as their phone, as a report is reviewed on a desktop; a rule that

@@ -122,6 +122,12 @@ pub struct AssistantDraft {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub listen_after_wake_ms: Option<u32>,
+    /// How strict it is in recognising a voice: the lowest similarity that
+    /// counts as a match, from 40 to 100. Absent keeps what is stored; a new
+    /// assistant then uses the default of 60. Only an admin sets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub strictness_percent: Option<u8>,
 }
 
 /// An assistant, as the server keeps it.
@@ -166,6 +172,12 @@ pub struct AssistantRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub listen_after_wake_ms: Option<u32>,
+    /// How strict it is in recognising a voice: the lowest similarity that
+    /// counts as a match, from 40 to 100. Absent means no stored row: the
+    /// default of 60 applies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub strictness_percent: Option<u8>,
 }
 
 /// Whose settings are read or written.
@@ -1461,6 +1473,7 @@ mod tests {
                 devices: vec![DeviceId("d1".into())],
             },
             listen_after_wake_ms: None,
+            strictness_percent: None,
         }
     }
 

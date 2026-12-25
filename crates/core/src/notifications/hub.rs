@@ -157,8 +157,8 @@ pub struct NewNotification {
     pub list_ref: Option<ListRef>,
     /// The feedback report it is about.
     pub feedback_report_key: Option<String>,
-    /// A household notification that no rule matches also reaches the admins'
-    /// own desktops, not their phones alone.
+    /// A notification that no rule matches also reaches the own desktops of its
+    /// owner, or of the admins for a household one, not their phones alone.
     pub also_to_desktops: bool,
 }
 
@@ -1888,8 +1888,27 @@ mod tests {
         let plain = new_notification(NotificationOwner::Household, "email");
         let (_, out) = hub.post(plain, Timestamp(2), monday);
         assert_eq!(devices_of(out), [device("ian-phone")]);
-        // A rule decides alone.
+        // A personal one that wants desktops reaches its owner's.
+        let mut own = new_notification(ian(), "assistant");
+        own.also_to_desktops = true;
+        let (_, out) = hub.post(own, Timestamp(2), monday);
+        assert_eq!(
+            devices_of(out),
+            [device("ian-phone"), device("ian-desktop")]
+        );
+        // Also an approval that the owner's rule sends to the tablet, which never gets it.
         let mut only_tablet = rule(RuleWhat::Everything, &["tablet"], Arrival::Sound);
+        only_tablet.owner = ian();
+        hub.set_rules(vec![only_tablet.clone()]);
+        let mut approval = new_notification(ian(), "assistant");
+        approval.kind = NotificationKind::Approval;
+        approval.also_to_desktops = true;
+        let (_, out) = hub.post(approval, Timestamp(2), monday);
+        assert_eq!(
+            devices_of(out),
+            [device("ian-phone"), device("ian-desktop")]
+        );
+        // A rule decides alone.
         only_tablet.owner = NotificationOwner::Household;
         hub.set_rules(vec![only_tablet]);
         let (_, out) = hub.post(report("Feedback"), Timestamp(3), monday);

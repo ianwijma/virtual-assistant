@@ -74,6 +74,9 @@ struct DeviceSlot {
     conversation_opened_by_turn: bool,
     /// Counts the conversations opened on the device. Not cleared on Idle.
     conversation_serial: u64,
+    /// The number of the conversation in which a wrong match was reported. Every voice in
+    /// it counts as unrecognised. A later conversation has another number.
+    wrong_match_serial: Option<u64>,
     last_speech_ms: u64,
     winding_down: bool,
     close_after_ms: Option<u64>,
@@ -83,6 +86,9 @@ struct DeviceSlot {
     /// The conversation is a call: it never closes for silence, only when the
     /// person ends it. Memory only.
     call: bool,
+    /// The assistant and the speaker of a call that started during an answer. The
+    /// answer goes on as it was, and they count from the moment the device listens.
+    call_after_answer: Option<(AssistantId, Option<Speaker>)>,
     /// The wake that started the turn and when it was heard. It marks that a
     /// wake was detected, so a wake with nothing said is logged as a false
     /// wake. Cleared once something is said after it.
@@ -106,11 +112,13 @@ impl DeviceSlot {
             conversation_assistant: None,
             conversation_opened_by_turn: false,
             conversation_serial: 0,
+            wrong_match_serial: None,
             last_speech_ms: 0,
             winding_down: false,
             close_after_ms: None,
             muted: false,
             call: false,
+            call_after_answer: None,
             wake: None,
         }
     }
@@ -384,6 +392,14 @@ impl Summoner {
             self.ignore(device, SummoningReason::SpeakerResultIgnored);
             return;
         }
+        // After a reported wrong match nobody is recognised in the conversation again.
+        let matched = if slot.conversation_open
+            && slot.wrong_match_serial == Some(slot.conversation_serial)
+        {
+            SpeakerMatch::Unrecognised
+        } else {
+            matched
+        };
         let accepted = match matched {
             SpeakerMatch::Person(person) => {
                 slot.speaker = Some(Speaker::Person(person));
@@ -420,6 +436,43 @@ impl Summoner {
                 SummoningState::Speaking,
                 SummoningReason::AnswerReady,
             );
+        }
+    }
+
+    /// A card of the open conversation was pressed, or its answer is still worked on: the
+    /// silence starts again.
+    pub fn on_card_in_use(&mut self, device: &DeviceId) {
+        self.refresh_conversation(device);
+    }
+
+    /// The person recognised on the device was reported as the wrong one. Their
+    /// permissions end at once: a turn that runs with them is over, and every later voice
+    /// in the open conversation counts as unrecognised, so it carries on as a guest or is
+    /// refused. Nothing happens when no conversation is open.
+    pub fn on_wrong_match(&mut self, device: &DeviceId) {
+        if !self.conversation_open(device) {
+            self.ignore(
+                device,
+                SummoningReason::EventIgnored {
+                    event: "wrong_match",
+                },
+            );
+            return;
+        }
+        // Logged while the slot still names the person.
+        self.stay(device, SummoningReason::WrongMatchReported);
+        let slot = self.slot(device);
+        slot.wrong_match_serial = Some(slot.conversation_serial);
+        slot.speaker = None;
+        slot.keep_speaker = false;
+        // A refusal later in this turn must not close the conversation: a new one would
+        // recognise the voice again.
+        slot.conversation_opened_by_turn = false;
+        if matches!(
+            self.state(device),
+            SummoningState::Thinking | SummoningState::Speaking
+        ) {
+            self.end_turn(device, SummoningReason::AnswerWithdrawn);
         }
     }
 
@@ -488,33 +541,49 @@ impl Summoner {
     /// A call was started from the device. As with a shortcut, the device listens
     /// at once and the next speech is the request, with no wake word. The speaker
     /// is the device's person, when it has one; otherwise the voice is identified
-    /// as after a wake word. The call never closes for silence.
+    /// as after a wake word. The call never closes for silence. A device that already
+    /// listens, as for a held key, goes over to the call. An answer that is thought about
+    /// or spoken goes on, and the call listens when it is done (decision 2201). Whether
+    /// the device listens now.
     pub fn on_call_started(
         &mut self,
         device: &DeviceId,
         assistant: AssistantId,
         speaker: Option<Speaker>,
     ) -> bool {
-        if !matches!(
+        let answering = matches!(
             self.state(device),
-            SummoningState::Idle | SummoningState::FollowUp
-        ) {
-            self.ignore(device, SummoningReason::CallStartIgnoredBusy);
+            SummoningState::Thinking | SummoningState::Speaking | SummoningState::Refusing
+        );
+        let slot = self.slot(device);
+        slot.call = true;
+        slot.call_after_answer = Some((assistant, speaker));
+        if answering {
+            self.stay(device, SummoningReason::CallStartedDuringAnswer);
             return false;
         }
-        let slot = self.slot(device);
-        slot.assistant = Some(assistant);
-        // A preset person is the speaker of the whole call: a later match keeps it.
-        slot.keep_speaker = speaker.is_some();
-        slot.speaker = speaker;
-        slot.call = true;
-        self.open_conversation(device);
+        slot.answer_waiting = false;
+        slot.wake = None;
         self.change(
             device,
             SummoningState::Listening,
             SummoningReason::CallStarted,
         );
         true
+    }
+
+    /// The device listens for a call that was started: the call's own assistant and
+    /// speaker count from now on.
+    fn begin_call(&mut self, device: &DeviceId) {
+        let slot = self.slot(device);
+        let Some((assistant, speaker)) = slot.call_after_answer.take() else {
+            return;
+        };
+        slot.assistant = Some(assistant);
+        // A preset person is the speaker of the whole call: a later match keeps it.
+        slot.keep_speaker = speaker.is_some();
+        slot.speaker = speaker;
+        self.open_conversation(device);
     }
 
     /// The answer is ready. Without a speaker yet it waits for one. The policy
@@ -680,15 +749,13 @@ impl Summoner {
 
     /// The device listens for the held key now: words were heard over a reply, a reply
     /// ended by itself during the hold, or the held request is about to be checked.
-    /// Nothing changes, and nothing is logged, when it listens already, rings or is in
-    /// a call.
+    /// Nothing changes, and nothing is logged, when it listens already or rings. In a call
+    /// this is the end of a hold from before it: a press during a call starts none.
     pub fn on_push_to_talk_listening(&mut self, device: &DeviceId, assistant: AssistantId) {
-        if self.in_call(device)
-            || matches!(
-                self.state(device),
-                SummoningState::Listening | SummoningState::Ringing
-            )
-        {
+        if matches!(
+            self.state(device),
+            SummoningState::Listening | SummoningState::Ringing
+        ) {
             return;
         }
         self.listen_for_push_to_talk(device, assistant, SummoningReason::PushToTalkListening);
@@ -696,9 +763,9 @@ impl Summoner {
 
     /// The hold is over without a request: a device that still listens goes Idle. In any
     /// other state nothing changes, and nothing is logged: after a tap the reply speaks
-    /// on, and after a request the device thinks.
+    /// on, after a request the device thinks, and a call that took over the hold listens on.
     pub fn on_push_to_talk_ended(&mut self, device: &DeviceId, cancelled: bool) {
-        if self.state(device) != SummoningState::Listening {
+        if self.in_call(device) || self.state(device) != SummoningState::Listening {
             return;
         }
         let reason = if cancelled {
@@ -724,6 +791,7 @@ impl Summoner {
                 slot.last_speech_ms = 0;
             }
             slot.call = false;
+            slot.call_after_answer = None;
         }
         if self.state(device) == SummoningState::Idle {
             return;
@@ -757,6 +825,7 @@ impl Summoner {
         let slot = self.slot(device);
         slot.muted = false;
         slot.call = false;
+        slot.call_after_answer = None;
         slot.conversation_open = false;
         slot.winding_down = false;
         slot.last_speech_ms = 0;
@@ -899,6 +968,9 @@ impl Summoner {
     /// The only place a state changes. It writes the log entry.
     fn change(&mut self, device: &DeviceId, to: SummoningState, reason: SummoningReason) {
         let at = self.clock.now();
+        if to == SummoningState::Listening {
+            self.begin_call(device);
+        }
         let slot = self.slot(device);
         let from_state = slot.state;
         let person = match &slot.speaker {

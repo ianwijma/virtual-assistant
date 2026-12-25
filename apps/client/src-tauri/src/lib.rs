@@ -325,7 +325,9 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         // kept in the app's state.
         // The enrolment screens record takes from the same microphone.
         app.manage(listening.enrolment());
-        listening::start_in_app(app.handle(), store.clone(), listening, household)?;
+        let control = listening::start_in_app(app.handle(), store.clone(), listening, household)?;
+        // A call opens the microphone for as long as it lasts.
+        listening::call::follow_in_app(app.handle(), &core, control);
         // The pages also get each report of how much speech was heard, as a
         // `voice.played`, to time the figure's tags by what the person hears.
         let handle = app.handle().clone();
@@ -864,7 +866,8 @@ pub fn run() {
     let page = page();
     let fake = use_fake_core();
 
-    // The enrolment recorder ends when the page that started it goes away.
+    // The enrolment recorder and a call end when the page that started them
+    // goes away.
     let builder = tauri::Builder::default()
         .manage(enrolment::EnrolmentOwner::default())
         // What the server answers to this device's removal, for a reset.
@@ -872,11 +875,15 @@ pub fn run() {
         .on_page_load(|webview, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
                 enrolment::page_gone(webview.app_handle(), webview.label());
+                #[cfg(desktop)]
+                listening::call::page_gone(webview.app_handle(), webview.label());
             }
         })
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 enrolment::page_gone(window.app_handle(), window.label());
+                #[cfg(desktop)]
+                listening::call::page_gone(window.app_handle(), window.label());
             }
         });
     #[cfg(mobile)]

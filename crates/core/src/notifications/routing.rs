@@ -173,12 +173,12 @@ pub fn people_handed_to(
 /// arrival. When no rule matches, a personal notification goes to the owner's
 /// phone with a sound, or nowhere (history only) when there is no phone, and a
 /// household notification goes to the phone of every admin. With
-/// `also_to_desktops`, that household fallback reaches the admins' own desktops
-/// too; a matching rule still decides alone.
+/// `also_to_desktops`, that fallback reaches the own desktops of the owner, or of
+/// the admins, too; a matching rule still decides alone.
 ///
 /// A personal approval or question never goes to a device of another person.
 /// When the rules leave none of its owner's own devices, it goes to the
-/// owner's phone, as the fallback.
+/// owner's phone, as the fallback, and with `also_to_desktops` to their desktops.
 pub fn route(
     notification: &Notification,
     rules: &[RoutingRule],
@@ -201,8 +201,8 @@ pub fn route(
     let reaches_owner = routes
         .iter()
         .any(|(device, _)| directory.person_of_device(device).as_ref() == Some(owner));
-    if !reaches_owner && let Some(phone) = directory.phone_of(owner) {
-        add(&mut routes, &phone, Arrival::Sound);
+    if !reaches_owner {
+        add_own_devices(&mut routes, owner, directory, also_to_desktops);
     }
     routes
 }
@@ -235,23 +235,31 @@ fn route_by_rules(
         return routes;
     }
     match &notification.owner {
-        NotificationOwner::Person { person } => directory
-            .phone_of(person)
-            .map(|phone| (phone, Arrival::Sound))
-            .into_iter()
-            .collect(),
+        NotificationOwner::Person { person } => {
+            add_own_devices(&mut routes, person, directory, also_to_desktops);
+        }
         NotificationOwner::Household => {
             for admin in directory.admins() {
-                let desktops = if also_to_desktops {
-                    directory.desktops_of(&admin)
-                } else {
-                    Vec::new()
-                };
-                for device in directory.phone_of(&admin).into_iter().chain(desktops) {
-                    add(&mut routes, &device, Arrival::Sound);
-                }
+                add_own_devices(&mut routes, &admin, directory, also_to_desktops);
             }
-            routes
         }
+    }
+    routes
+}
+
+/// Add a person's phone, and their own desktops when those count too.
+fn add_own_devices(
+    routes: &mut Vec<(DeviceId, Arrival)>,
+    person: &PersonId,
+    directory: &dyn Directory,
+    also_to_desktops: bool,
+) {
+    let desktops = if also_to_desktops {
+        directory.desktops_of(person)
+    } else {
+        Vec::new()
+    };
+    for device in directory.phone_of(person).into_iter().chain(desktops) {
+        add(routes, &device, Arrival::Sound);
     }
 }
