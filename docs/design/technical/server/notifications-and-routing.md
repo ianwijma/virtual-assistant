@@ -134,7 +134,9 @@ approvals and questions from an assistant. How it looks is in
 - **A captured notification carries `can_reply`** in
   `NotificationForwarded` when the source offers a reply (such as KDE's
   inline reply). The launcher offers Reply when it is set, without making
-  it a required answer (decision 1795).
+  it a required answer (decision 1795). The server keeps the mark with the
+  notification, as `can_reply` of `forwarded_from`. A settled notification
+  no longer offers Reply, unless it needs an answer.
 
 ## Notifications on every personal device
 

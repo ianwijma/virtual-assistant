@@ -158,7 +158,8 @@ impl NotificationService {
             id
         };
         // The actions come as key, label, key, label.
-        let offered_actions = actions.iter().step_by(2).cloned().collect();
+        let offered_actions: Vec<String> = actions.iter().step_by(2).cloned().collect();
+        let can_reply = offered_actions.iter().any(|key| key == INLINE_REPLY_ACTION);
         state.shown.insert(
             id,
             Shown {
@@ -175,7 +176,7 @@ impl NotificationService {
             title,
             body,
             needs_answer: false,
-            can_reply: false,
+            can_reply,
         };
         if state.signed_in {
             let _ = self.inner.forwarded.unbounded_send(message);
@@ -552,6 +553,101 @@ mod tests {
 
     fn device(name: &str) -> DeviceId {
         DeviceId(name.to_owned())
+    }
+
+    #[test]
+    fn only_an_application_that_offers_the_inline_reply_can_be_replied_to() {
+        let (forwarded, mut to_server) = unbounded();
+        let service = NotificationService::new(forwarded);
+        service.set_signed_in(true);
+        // Key, label, key, label: a label that reads like the key is no offer.
+        for actions in [
+            vec!["default", "Open", INLINE_REPLY_ACTION, "Reply"],
+            vec!["default", INLINE_REPLY_ACTION],
+        ] {
+            let actions: Vec<String> = actions.into_iter().map(str::to_owned).collect();
+            service.take_notification(
+                ":1.1",
+                0,
+                "Chat".to_owned(),
+                "Sam".to_owned(),
+                "Dinner?".to_owned(),
+                &actions,
+            );
+        }
+        let sent: Vec<(bool, bool)> = std::iter::from_fn(|| to_server.try_recv().ok())
+            .map(|message| (message.can_reply, message.needs_answer))
+            .collect();
+        assert_eq!(sent, [(true, false), (false, false)]);
+    }
+
+    /// A chat program offers the inline reply over the bus; the reply the server asks for
+    /// reaches it as the signal `NotificationReplied`.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs a session bus: scripts/linux-glue/notification-proof.sh"]
+    async fn a_reply_reaches_the_application_that_offered_it() {
+        let (forwarded, mut to_server) = unbounded();
+        let service = NotificationService::new(forwarded);
+        service.set_signed_in(true);
+        let serving = service.clone();
+        tokio::spawn(async move { serving.serve().await });
+        timeout(Duration::from_secs(10), async {
+            while !service.owns_name() {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .expect("the service did not get the notification name");
+
+        let chat = Connection::session().await.expect("a session bus");
+        let mut heard = zbus::MessageStream::from(&chat);
+        chat.call_method(
+            Some(SERVICE_NAME),
+            SERVICE_PATH,
+            Some(SERVICE_NAME),
+            "Notify",
+            &(
+                "Chat",
+                0u32,
+                "",
+                "Sam",
+                "Dinner?",
+                vec![INLINE_REPLY_ACTION, "Reply"],
+                HashMap::<&str, Variant<'_>>::new(),
+                -1i32,
+            ),
+        )
+        .await
+        .expect("Notify failed");
+        let message = to_server.next().await.expect("nothing was forwarded");
+        assert!(message.can_reply && !message.needs_answer);
+
+        service
+            .carry_out(SourceActionRequested {
+                notification_id: heem_protocol::notifications::NotificationId("n1".to_owned()),
+                application: message.application,
+                source_key: message.source_key,
+                request: SourceRequest::Reply {
+                    text: "On my way".to_owned(),
+                },
+            })
+            .await;
+        let text = timeout(Duration::from_secs(10), async {
+            while let Some(Ok(message)) = heard.next().await {
+                let is_reply = message
+                    .header()
+                    .member()
+                    .is_some_and(|member| member.as_str() == "NotificationReplied");
+                if is_reply {
+                    let (_, text): (u32, String) = message.body().deserialize().expect("a reply");
+                    return text;
+                }
+            }
+            panic!("the bus closed");
+        })
+        .await
+        .expect("no reply arrived");
+        assert_eq!(text, "On my way");
     }
 
     /// The proof of the "Done when": a notification sent with `notify-send` is

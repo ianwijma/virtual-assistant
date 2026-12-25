@@ -107,6 +107,20 @@ type RowAction = {
 type Entry = { row: LauncherResultRow; actions: RowAction[] };
 type EntryGroup = { label?: string; entries: Entry[] };
 
+/**
+ * Words can be sent back: it needs an answer, or the application it came from
+ * takes a reply. An approval is answered with Approve or Deny, never with words.
+ */
+function takesReply(notification: Notification): boolean {
+  if (notification.answer_text !== undefined) return false;
+  if (notification.kind === "approval") return false;
+  return (
+    notification.needs_answer ||
+    (notification.section !== "settled" &&
+      notification.forwarded_from?.can_reply === true)
+  );
+}
+
 const enterHint = "↵";
 
 const viewHints: Record<View, LauncherFootProps["hints"]> = {
@@ -503,17 +517,12 @@ export function LauncherView({
       setPanelOpen(false);
       setReplyText("");
     };
-    // An approval is answered with Approve or Deny, never with words.
-    const canReply =
-      notification.needs_answer &&
-      notification.answer_text === undefined &&
-      notification.kind !== "approval";
     return [
       ...(reading
         ? []
         : [{ id: "open", label: "Open", keyHint: enterHint, run: open }]),
-      // The read view of a question puts the keyboard in its reply field.
-      ...(canReply
+      // The read view puts the keyboard in the reply field.
+      ...(takesReply(notification)
         ? [
             {
               id: "reply",
@@ -711,10 +720,8 @@ export function LauncherView({
       )
     : undefined;
   const replying =
-    view === "notification" &&
-    reading?.needs_answer === true &&
-    reading.answer_text === undefined;
-  // The question opened: the keyboard goes to its reply field.
+    view === "notification" && reading !== undefined && takesReply(reading);
+  // It opened: the keyboard goes to its reply field.
   useEffect(() => {
     if (replying) focusReply();
   }, [replying, readingId]);
@@ -870,7 +877,7 @@ export function LauncherView({
                   onDeny={() => approval.answer("refuse")}
                 />
               </div>
-            ) : reading.needs_answer ? (
+            ) : takesReply(reading) ? (
               <div data-reply className="mt-3">
                 <Field
                   multiline

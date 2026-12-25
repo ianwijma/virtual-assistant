@@ -389,7 +389,7 @@ fn notifications_survive_a_restart() {
             title: "Sam".to_owned(),
             body: "Dinner?".to_owned(),
             needs_answer: true,
-            can_reply: false,
+            can_reply: true,
         },
     )
     .unwrap();
@@ -474,8 +474,8 @@ fn notifications_survive_a_restart() {
             .notification
             .forwarded_from
             .as_ref()
-            .map(|origin| origin.source_key.as_str()),
-        Some("msg-7")
+            .map(|origin| (origin.source_key.as_str(), origin.can_reply)),
+        Some(("msg-7", true))
     );
     assert!(saved_forwarded.notification.waiting_for_source);
 
