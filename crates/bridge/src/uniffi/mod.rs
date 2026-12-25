@@ -1463,7 +1463,6 @@ mod tests {
             &VoiceState {
                 state: DeviceState::Speaking,
                 muted: false,
-                winding_down: false,
                 notification_arrived: false,
             },
         )

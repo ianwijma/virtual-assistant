@@ -48,7 +48,6 @@ fn voice_state(state: DeviceState) -> VoiceState {
     VoiceState {
         state,
         muted: false,
-        winding_down: false,
         notification_arrived: false,
     }
 }

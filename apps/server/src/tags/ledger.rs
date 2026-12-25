@@ -28,11 +28,11 @@ pub struct KeptTag {
 }
 
 impl KeptTag {
-    /// `listen` or `end`: these take effect after the whole answer.
+    /// `listen`, `end` or `converse`: these take effect after the whole answer.
     fn is_listen_or_end(&self) -> bool {
         matches!(
             self.offered,
-            OfferedTag::System(SystemTag::Listen | SystemTag::End)
+            OfferedTag::System(SystemTag::Listen | SystemTag::End | SystemTag::Converse)
         )
     }
 }

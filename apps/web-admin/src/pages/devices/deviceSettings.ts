@@ -1,5 +1,6 @@
 import type { DeviceForm, DeviceKind, SettingValue } from "@heem/bridge";
 import { keysToPinnedAreas, pinnedAreasToKeys } from "@heem/screens";
+import { CONVERSATION_MODES } from "../features/features";
 
 /**
  * The value of one device setting: a choice, a switch, a number of seconds, or
@@ -47,6 +48,43 @@ const CHAT_TEXT_SIZE: SettingLine = {
     { value: "large", label: "Large" },
   ],
   fallback: "medium",
+};
+
+/** How a spoken conversation goes on and ends: any device can be spoken to. */
+const CONVERSATION_SILENCE: SettingLine = {
+  key: "conversation_silence_seconds",
+  title: "Closes after a silence of",
+  control: "seconds",
+  followsHousehold: true,
+  fallback: 30,
+};
+
+const CONVERSATIONS: SettingGroup = {
+  heading: "Spoken conversations",
+  lines: [
+    {
+      key: "conversation_mode",
+      title: "After an answer",
+      control: "segmented",
+      options: CONVERSATION_MODES,
+      followsHousehold: true,
+      description:
+        "Continuous: the device listens on, and anyone can speak without the wake word.",
+      fallback: "assistant_decides",
+    },
+    CONVERSATION_SILENCE,
+  ],
+};
+
+/** On a personal device only its owner chooses this, and it never follows the household. */
+const OWN_CONVERSATION_MODE: SettingLine = {
+  key: "conversation_mode",
+  title: "After an answer",
+  control: "segmented",
+  options: CONVERSATION_MODES,
+  description:
+    "Continuous: the device listens on without the wake word, and checks that it is your voice. It works once you have recorded your voice.",
+  fallback: "assistant_decides",
 };
 
 /** The device-scope keys of the catalogue the page shows for a household device. */
@@ -142,6 +180,7 @@ const HOUSEHOLD_GROUPS: SettingGroup[] = [
       },
     ],
   },
+  CONVERSATIONS,
   {
     heading: "Cards and figure",
     lines: [
@@ -151,13 +190,6 @@ const HOUSEHOLD_GROUPS: SettingGroup[] = [
         control: "seconds",
         followsHousehold: true,
         fallback: 10,
-      },
-      {
-        key: "conversation_close_seconds",
-        title: "Conversation closes after",
-        control: "seconds",
-        followsHousehold: true,
-        fallback: 30,
       },
       {
         key: "idle_figure_changes",
@@ -226,7 +258,12 @@ const PINNED_AREAS: SettingGroup = {
  * household one too. A device that never said its form counts as a tablet when
  * it is the household's.
  */
-export function groupsOf(kind: DeviceKind, form?: DeviceForm): SettingGroup[] {
+export function groupsOf(
+  kind: DeviceKind,
+  form?: DeviceForm,
+  /** The personal device belongs to whoever looks at the page. */
+  own = false,
+): SettingGroup[] {
   if (kind === "household") {
     return [
       ...HOUSEHOLD_GROUPS.map((group) =>
@@ -242,6 +279,12 @@ export function groupsOf(kind: DeviceKind, form?: DeviceForm): SettingGroup[] {
     {
       heading: "Display",
       lines: form === "phone" ? [VIBRATION, CHAT_TEXT_SIZE] : [CHAT_TEXT_SIZE],
+    },
+    {
+      heading: CONVERSATIONS.heading,
+      lines: own
+        ? [OWN_CONVERSATION_MODE, CONVERSATION_SILENCE]
+        : [CONVERSATION_SILENCE],
     },
   ];
 }
