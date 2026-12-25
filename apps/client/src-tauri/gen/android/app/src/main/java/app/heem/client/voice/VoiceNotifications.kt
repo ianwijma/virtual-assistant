@@ -3,7 +3,9 @@ package app.heem.client.voice
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.net.Uri
@@ -63,6 +65,35 @@ object VoiceNotifications {
   // Whether a conversation runs, while the voice service runs. Start and stop
   // are called by the service, state changes on the relay's read task.
   private val conversation = ConversationTracker()
+
+  const val TITLE_STOPPED = "Heem stopped listening. Tap to open."
+  private const val STOPPED_TAG = "app.heem.client.stopped"
+
+  // Opens the app, or brings it forward. Its opening starts the voice service.
+  fun openApp(context: Context): PendingIntent =
+    PendingIntent.getActivity(
+      context,
+      0,
+      Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+      PendingIntent.FLAG_IMMUTABLE,
+    )
+
+  // The voice service ended by itself and no screen says so. It stays when the
+  // process ends. Silent: it may come at night.
+  fun showStopped(context: Context) {
+    val notification = NotificationCompat.Builder(context, CHANNEL_NOTIFICATIONS_SILENT)
+      .setSmallIcon(android.R.drawable.ic_dialog_info)
+      .setContentTitle(TITLE_STOPPED)
+      .setContentIntent(openApp(context))
+      .setAutoCancel(true)
+      .setSilent(true)
+      .build()
+    context.getSystemService(NotificationManager::class.java)
+      .notify(STOPPED_TAG, SYSTEM_NOTIFICATION_ID, notification)
+  }
+
+  fun clearStopped(context: Context) =
+    NotificationManagerCompat.from(context).cancel(STOPPED_TAG, SYSTEM_NOTIFICATION_ID)
 
   // For a pending reset or sign out: takes down every notification of the app
   // and forgets which deliveries were shown. Call before anything reads the

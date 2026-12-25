@@ -246,3 +246,9 @@ dependency under the GPL that lacks such a permission. See
   signature.
   Reading: there is no secret key for now. The APK keeps the public test
   key, as decision 1322 says.
+- What does the phone's notification say when the microphone does not
+  work?
+  Suggested answer: while the phone tries again by itself, "The microphone
+  is not available. Trying again…". When the microphone is not allowed,
+  "Heem stopped listening. Tap to open."; notifications and reminders
+  still arrive then.

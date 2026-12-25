@@ -25,6 +25,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import app.heem.client.MainActivity
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import uniffi.heem_bridge.voiceEnrolmentFailed
@@ -80,6 +81,17 @@ class VoiceService : Service() {
   private var microphoneThread: Thread? = null
   private var playbackThread: Thread? = null
   private var showingNoConnection = false
+  private var microphone = Microphone.WORKS
+  private var stopping = false
+
+  // Microphone thread only: how often in a row the recorder failed.
+  private var recorderFailures = 0
+  // Ends the pause before the recorder is tried again.
+  private val tryRecorderNow = Semaphore(0)
+
+  // FAILS: the recorder fails and is tried again. REFUSED: Android or the
+  // person does not allow it; the service holds only the connection.
+  private enum class Microphone { WORKS, FAILS, REFUSED }
 
   // The three below are called on the relay's read task: only queue, never block.
   fun speechFrame(pcm: ByteArray) {
@@ -131,8 +143,12 @@ class VoiceService : Service() {
   // retired; Rust ignores a generation that is no longer the current run.
   private fun reportRecorderFailure(reason: String) {
     val generation = captureStamp
+    // Tried again after a failure: no recorder was made since, so a run that
+    // started meanwhile has none either.
+    val triedAgain = recorderFailures > 0
     mainHandler.post {
       if (retired) return@post
+      if (triedAgain) reportFailure(reason)
       if (generation == servedRun) servedRun = 0uL
       voiceEnrolmentFailed(generation, reason)
     }
@@ -168,32 +184,23 @@ class VoiceService : Service() {
         pendingRun = 0uL
       }
     }
-    if (running) return stickiness()
+    if (running) {
+      askMicrophoneAgain()
+      return stickiness()
+    }
     if (retired) {
       stopSelf()
       return START_NOT_STICKY
     }
-    // A microphone service may only start with the permission, so check first.
-    if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
-      PackageManager.PERMISSION_GRANTED
-    ) {
-      Log.w(TAG, "no microphone permission, not listening")
-      reportFailure("microphone_not_allowed")
-      stopSelf()
-      return START_NOT_STICKY
+    if (!enterWithMicrophone()) {
+      reportFailure(if (microphoneAllowed()) "microphone_not_found" else "microphone_not_allowed")
+      // The connection needs no microphone: notifications and reminders go on.
+      if (!forListening || !enterWithoutMicrophone()) {
+        workerFailed()
+        return START_NOT_STICKY
+      }
     }
-    try {
-      startForeground(
-        ONGOING_ID,
-        ongoingNotification(),
-        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
-      )
-    } catch (error: RuntimeException) {
-      Log.e(TAG, "could not start in the foreground", error)
-      reportFailure("microphone_not_found")
-      stopSelf()
-      return START_NOT_STICKY
-    }
+    VoiceNotifications.clearStopped(this)
     // A service started for a run makes its first recorder for that run.
     captureStamp = servedRun
     VoiceNotifications.serviceStarted()
@@ -206,12 +213,70 @@ class VoiceService : Service() {
     return stickiness()
   }
 
+  private fun microphoneAllowed() =
+    ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+      PackageManager.PERMISSION_GRANTED
+
+  // Main thread, the four below. To the foreground as a microphone service,
+  // which Android allows only with the permission, and may refuse to a service
+  // that starts without the screens.
+  private fun enterWithMicrophone(): Boolean {
+    if (!microphoneAllowed()) {
+      Log.w(TAG, "no microphone permission")
+      return false
+    }
+    val before = microphone
+    microphone = Microphone.WORKS
+    if (enterForeground(ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)) return true
+    microphone = before
+    return false
+  }
+
+  private fun enterWithoutMicrophone(): Boolean {
+    microphone = Microphone.REFUSED
+    // Android 13 does not know the type, and needs none.
+    val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+    } else {
+      0
+    }
+    return enterForeground(type)
+  }
+
+  private fun enterForeground(type: Int): Boolean =
+    try {
+      startForeground(ONGOING_ID, ongoingNotification(), type)
+      Log.i(TAG, "in the foreground, microphone: $microphone")
+      true
+    } catch (error: RuntimeException) {
+      Log.e(TAG, "could not start in the foreground, type $type", error)
+      false
+    }
+
+  // The app was opened, or an enrolment run needs the microphone: one that
+  // was refused is asked for again, and one that fails is tried at once.
+  private fun askMicrophoneAgain() {
+    tryRecorderNow.release()
+    if (microphone != Microphone.REFUSED) return
+    if (!enterWithMicrophone()) {
+      reportFailure(if (microphoneAllowed()) "microphone_not_found" else "microphone_not_allowed")
+      return
+    }
+    captureStamp = servedRun
+    // Before the workers start, they open the microphone themselves.
+    if (playbackThread != null) startMicrophone()
+  }
+
+  private fun startMicrophone() {
+    microphoneThread = Thread({ guarded { listen() } }, "heem-microphone").also { it.start() }
+  }
+
   private fun startWorkers() {
     try {
       wakeLock = getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "heem:voice")
         .apply { acquire() }
-      microphoneThread = Thread({ guarded { listen() } }, "heem-microphone").also { it.start() }
+      if (microphone != Microphone.REFUSED) startMicrophone()
       playbackThread = Thread({ guarded { play() } }, "heem-playback").also { it.start() }
     } catch (error: Exception) {
       Log.e(TAG, "could not start listening", error)
@@ -302,11 +367,17 @@ class VoiceService : Service() {
   }
 
   // Callable from any thread; the teardown runs on the main thread, and its
-  // `onDestroy` tells a run this service serves.
+  // `onDestroy` tells a run this service serves. Without the screens nobody
+  // would know that it stopped, and Android does not make it again: an
+  // ordinary notification says so, which outlives the process.
   private fun workerFailed() {
-    if (!running) return
     running = false
     mainHandler.post {
+      if (destroyed || stopping) return@post
+      stopping = true
+      if (forListening && !retired && MainActivity.openScreens == 0) {
+        VoiceNotifications.showStopped(this)
+      }
       releaseWakeLock()
       stopSelf()
     }
@@ -337,19 +408,46 @@ class VoiceService : Service() {
 
   private fun showOngoing(noConnection: Boolean) {
     showingNoConnection = noConnection
-    Log.i(TAG, "ongoing notification: ${if (noConnection) "no connection" else "listening"}")
+    updateOngoing()
+  }
+
+  // Microphone thread: whether the recorder works, for the notification.
+  private fun recorderWorks(works: Boolean) {
+    val now = if (works) Microphone.WORKS else Microphone.FAILS
+    mainHandler.post {
+      if (destroyed || !running || microphone == now || microphone == Microphone.REFUSED) return@post
+      microphone = now
+      updateOngoing()
+    }
+  }
+
+  private fun updateOngoing() {
+    Log.i(TAG, "ongoing notification: ${ongoingTitle()}")
     getSystemService(NotificationManager::class.java)
       .notify(ONGOING_ID, ongoingNotification())
+  }
+
+  // What a person can act on comes first.
+  private fun ongoingTitle() = when {
+    microphone == Microphone.REFUSED -> VoiceNotifications.TITLE_STOPPED
+    showingNoConnection -> TITLE_NO_CONNECTION
+    microphone == Microphone.FAILS -> TITLE_NO_MICROPHONE
+    else -> TITLE_LISTENING
   }
 
   private fun ongoingNotification(): Notification =
     NotificationCompat.Builder(this, VoiceNotifications.CHANNEL_VOICE)
       .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-      .setContentTitle(if (showingNoConnection) TITLE_NO_CONNECTION else TITLE_LISTENING)
+      .setContentTitle(ongoingTitle())
       .setOnlyAlertOnce(true)
       .setSilent(true)
       .setOngoing(true)
       .setCategory(NotificationCompat.CATEGORY_SERVICE)
+      .apply {
+        if (microphone == Microphone.REFUSED) {
+          setContentIntent(VoiceNotifications.openApp(this@VoiceService))
+        }
+      }
       .build()
 
   // The playback head, in samples since the track was last flushed.
@@ -370,10 +468,33 @@ class VoiceService : Service() {
   // stamped with the new generation. Listening has a short gap there.
   private fun listen() {
     var silenceMillis = SILENCE_MILLIS
+    recorderFailures = 0
     while (running) {
-      val ended = listenOnce(silenceMillis)
+      val ended = try {
+        listenOnce(silenceMillis)
+      } catch (error: RuntimeException) {
+        Log.e(TAG, "the recorder failed", error)
+        reportRecorderFailure("microphone_not_found")
+        RecorderEnd.FAILED
+      }
       if (!running) return
       when (ended) {
+        // Another app or a call may hold the microphone for a while: try
+        // again, with a pause that grows. A service for an enrolment run only
+        // has told the run, and ends.
+        RecorderEnd.FAILED -> {
+          if (!forListening) {
+            workerFailed()
+            return
+          }
+          recorderFailures += 1
+          if (recorderFailures >= FAILURES_BEFORE_TELLING) recorderWorks(false)
+          val pause = minOf(1_000L shl minOf(recorderFailures - 1, 10), RECORDER_PAUSE_MAX_MILLIS)
+          Log.w(TAG, "the microphone does not work, trying again in $pause ms")
+          tryRecorderNow.drainPermits()
+          tryRecorderNow.tryAcquire(pause, TimeUnit.MILLISECONDS)
+          continue
+        }
         RecorderEnd.NEW_GENERATION -> continue
         RecorderEnd.SILENT_AFTER_SOUND -> silenceMillis = SILENCE_MILLIS
         RecorderEnd.SILENT -> silenceMillis = minOf(silenceMillis * 2, SILENCE_MAX_MILLIS)
@@ -383,7 +504,7 @@ class VoiceService : Service() {
   }
 
   // Why one recorder ended.
-  private enum class RecorderEnd { NEW_GENERATION, SILENT_AFTER_SOUND, SILENT }
+  private enum class RecorderEnd { NEW_GENERATION, SILENT_AFTER_SOUND, SILENT, FAILED }
 
   // One recorder, made for capture generation `captureStamp`, until the
   // service stops, the capture generation changes or it was silent for the
@@ -406,15 +527,13 @@ class VoiceService : Service() {
     } catch (error: SecurityException) {
       Log.e(TAG, "microphone not allowed", error)
       reportRecorderFailure("microphone_not_allowed")
-      workerFailed()
-      return RecorderEnd.SILENT
+      return RecorderEnd.FAILED
     }
     try {
       if (record.state != AudioRecord.STATE_INITIALIZED) {
         Log.e(TAG, "microphone not available")
         reportRecorderFailure("microphone_not_found")
-        workerFailed()
-        return RecorderEnd.SILENT
+        return RecorderEnd.FAILED
       }
       record.startRecording()
       val frame = ByteArray(FRAME_BYTES)
@@ -426,12 +545,15 @@ class VoiceService : Service() {
           if (read < 0) {
             Log.e(TAG, "microphone read failed: $read")
             reportRecorderFailure("microphone_not_found")
-            workerFailed()
-            return RecorderEnd.SILENT
+            return RecorderEnd.FAILED
           }
           filled += read
         }
         if (filled == FRAME_BYTES) {
+          if (recorderFailures > 0) {
+            recorderFailures = 0
+            recorderWorks(true)
+          }
           val now = SystemClock.elapsedRealtime()
           if (frame.any { it != 0.toByte() }) {
             heardSound = true
@@ -779,6 +901,11 @@ class VoiceService : Service() {
     private const val END_PROCESS_AFTER_MILLIS = 1_000L
     private const val TITLE_LISTENING = "Listening"
     private const val TITLE_NO_CONNECTION = "No connection to the server. Trying again…"
+    private const val TITLE_NO_MICROPHONE = "The microphone is not available. Trying again…"
+
+    // The third failure comes about three seconds after the first.
+    private const val FAILURES_BEFORE_TELLING = 3
+    private const val RECORDER_PAUSE_MAX_MILLIS = 30_000L
 
     // The running service, for the application's relay listener.
     @Volatile var active: VoiceService? = null
@@ -793,14 +920,15 @@ class VoiceService : Service() {
       active?.connectionChanged()
     }
 
-    // Main thread only, the five below. A start was asked for and has not
+    // Main thread only, the four below, but `forListening` is also read by the
+    // microphone thread. A start was asked for and has not
     // reached the service yet (`onStartCommand` clears it).
     private var startPending = false
     // That pending start was stopped again: the service retires when created.
     private var retireOnCreate = false
     // Listening started the service: the end of an enrolment run never
     // stops it.
-    private var forListening = false
+    @Volatile private var forListening = false
     // The run the pending start will serve, 0 for none.
     private var pendingRun = 0uL
 
@@ -825,6 +953,7 @@ class VoiceService : Service() {
       val service = active
       if (service != null && !service.retired && !service.destroyed && service.running) {
         service.servedRun = run
+        service.askMicrophoneAgain()
         return true
       }
       if (startPending && !retireOnCreate) {

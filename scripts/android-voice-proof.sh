@@ -1263,6 +1263,19 @@ fi
 client_ports() { ss -Htn state established "( sport = :$HTTPS_PORT )" | awk '{print $4}' | sort | paste -sd' '; }
 one_connection() { [ "$(client_ports | wc -w)" -eq 1 ]; }
 screens_show() { screen_has "Overview"; }
+ongoing_says() { # the start of a title
+  adb shell dumpsys notification --noredact \
+    | awk '/NotificationRecord\(/{keep = ($0 ~ /pkg=app\.heem\.client/)} keep' >"$EVIDENCE/notifications-now.txt"
+  grep 'android.title=' "$EVIDENCE/notifications-now.txt" | grep -qF "($1"
+}
+shade_shot() { # name, [open: leave the shade open]
+  adb shell input keyevent KEYCODE_WAKEUP
+  adb shell wm dismiss-keyguard || true
+  adb shell cmd statusbar expand-notifications
+  sleep 3
+  shot "$1"
+  [ "${2:-}" = open ] || adb shell cmd statusbar collapse
+}
 same_connection() { # clause name, process id, client ports
   echo "$1: process $(app_pid) (was $2), connections $(client_ports) (was $3)" | tee -a "$EVIDENCE/connections.txt"
   if [ "$(app_pid)" = "$2" ] && [ "$(client_ports)" = "$3" ]; then clause "$1" ok; else clause "$1" failed; fi
@@ -1312,6 +1325,51 @@ service_restart_proof() {
   sleep 5
   same_connection "the screens use the connection of the service" "$pid" "$ports"
   shot 03-opened-after-restart
+
+  # The recorder fails for a while (Android's audio server is stopped, which
+  # needs an emulator image with root): the service tries again, and its
+  # connection stays.
+  close_screens || return 1
+  adb root >/dev/null
+  adb wait-for-device
+  adb shell setprop ctl.stop audioserver
+  if wait_for 30 "the notification to say that the microphone fails" 'ongoing_says "The microphone is not available"'; then
+    clause "a failing microphone is said and tried again" ok
+  else
+    clause "a failing microphone is said and tried again" failed
+  fi
+  shade_shot 04-microphone-fails
+  adb shell setprop ctl.start audioserver
+  same_connection "a failing microphone keeps the connection" "$pid" "$ports"
+  adb logcat -d | grep HeemVoice >"$EVIDENCE/logcat-microphone-fails.txt" || true
+  if wait_for 60 "the notification to say Listening again" 'ongoing_says "Listening"'; then
+    clause "the microphone comes back by itself" ok
+  else
+    clause "the microphone comes back by itself" failed
+  fi
+
+  # The permission is taken away: Android ends the process, and makes the
+  # service again, which holds the connection without a microphone.
+  adb logcat -c
+  old_pid="$pid"
+  adb shell pm revoke app.heem.client android.permission.RECORD_AUDIO
+  if wait_for 120 "the service without a microphone" '[ -n "$(app_pid)" ] && [ "$(app_pid)" != "'"$old_pid"'" ] && ongoing_says "Heem stopped listening" && one_connection' && no_screens; then
+    clause "without a microphone the service says so and keeps a connection" ok
+  else
+    clause "without a microphone the service says so and keeps a connection" failed
+  fi
+  adb logcat -d | grep -E 'HeemVoice|ActivityManager.*heem' >"$EVIDENCE/logcat-refused.txt" || true
+  pid="$(app_pid)"
+  ports="$(client_ports)"
+  adb shell pm grant app.heem.client android.permission.RECORD_AUDIO
+  shade_shot 05-microphone-refused open
+  if tap_text "Heem stopped listening. Tap to open." any && wait_for 60 "the screens by the notification" screens_show && wait_for 30 "Listening again" 'ongoing_says "Listening"'; then
+    clause "a tap opens the app, which listens again" ok
+  else
+    clause "a tap opens the app, which listens again" failed
+  fi
+  adb shell cmd statusbar collapse
+  same_connection "listening again keeps the connection" "$pid" "$ports"
 
   # An admin removes the phone while its screens are closed.
   close_screens || return 1

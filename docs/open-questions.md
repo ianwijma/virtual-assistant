@@ -256,6 +256,15 @@ the owner.
     (from decision 2188)
     [household device](design/technical/clients/household-tablet.md)
 
+### A phone that cannot listen
+
+24. What does the phone's notification say when the microphone does not
+    work?
+    Suggested answer: while the phone tries again by itself, "The
+    microphone is not available. Trying again…". When the microphone is
+    not allowed, "Heem stopped listening. Tap to open."; notifications
+    and reminders still arrive then. (from 2. Next) [mobile]
+
 ## 1. Now
 
 ## 2. Next
