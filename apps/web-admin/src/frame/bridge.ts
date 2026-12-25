@@ -10,7 +10,7 @@ import { type Bridge, createBridge } from "@heem/bridge";
 export async function openBridge(): Promise<Bridge> {
   if (import.meta.env.DEV) {
     const { createFakeServerTransport } = await import("../setup/fakeServer");
-    return createBridge(createFakeServerTransport());
+    return createBridge(createFakeServerTransport({ keepTab: true }));
   }
   const { createWorkerBridge } = await import("@heem/bridge/worker");
   // Not a literal `new URL(...)`: Vite would bundle the worker, and its wasm

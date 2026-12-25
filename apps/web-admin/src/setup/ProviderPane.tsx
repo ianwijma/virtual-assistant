@@ -10,6 +10,7 @@ import {
 } from "@heem/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { AiProvidersApi } from "../pages/ai/api";
+import type { useTypedSecret } from "../typed/useTyped";
 import { SETUP_STEP_NAMES } from "./firstRun";
 import { SetupPane } from "./Pane";
 import { useAction } from "./useAction";
@@ -65,10 +66,9 @@ export function ProviderPane(props: {
   aiProvidersApi: AiProvidersApi;
   provider: SetupProviderName;
   model: string;
-  apiKey: string;
+  apiKey: ReturnType<typeof useTypedSecret>;
   onProviderChange: (provider: SetupProviderName) => void;
   onModelChange: (model: string) => void;
-  onApiKeyChange: (apiKey: string) => void;
   onBack?: () => void;
   onContinue: (
     providerName: string,
@@ -76,7 +76,8 @@ export function ProviderPane(props: {
     apiKey: string,
   ) => Promise<void>;
 }) {
-  const { aiProvidersApi, model, apiKey } = props;
+  const { aiProvidersApi, model } = props;
+  const { secret: apiKey, setSecret: setApiKey, typeAgain } = props.apiKey;
   const action = useAction();
   const provider =
     PROVIDERS.find((one) => one.name === props.provider) ?? PROVIDERS[0];
@@ -142,7 +143,8 @@ export function ProviderPane(props: {
             </>
           }
           value={apiKey}
-          onValueChange={props.onApiKeyChange}
+          onValueChange={setApiKey}
+          message={typeAgain ? "Enter the API key again." : undefined}
         />
       ) : null}
       <div className="flex flex-col gap-1">

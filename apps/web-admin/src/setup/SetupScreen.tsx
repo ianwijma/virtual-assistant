@@ -17,6 +17,8 @@ import {
 } from "../pages/ai/api";
 import { ReferralLink } from "../ReferralLink";
 import { ELEVENLABS_LINK } from "../referralLinks";
+import { forgetTyped, keepTyped } from "../typed/keptTyped";
+import { useTyped, useTypedSecret } from "../typed/useTyped";
 import { type AssistantInterface, DEFAULT_ASSISTANT_NAME } from "./assistants";
 import {
   confirmCode,
@@ -68,9 +70,12 @@ export function SetupScreen(props: {
 }) {
   const { bridge, assistants, onDone, resume, mailAccountSet } = props;
   const [step, setStep] = useState(resume?.step ?? 0);
-  const [language, setLanguage] = useState("en");
-  const [adminEmail, setAdminEmail] = useState("");
-  const [householdName, setHouseholdName] = useState(
+  // What is typed is kept for the tab, until the set-up is done: for a step the
+  // person goes back to, and for a page the phone's browser loads again.
+  const [language, setLanguage] = useTyped("setup/language", "en");
+  const [adminEmail, setAdminEmail] = useTyped("setup/admin-email", "");
+  const [householdName, setHouseholdName] = useTyped(
+    "setup/household",
     resume?.householdName ?? "",
   );
   const [household, setHousehold] = useState<Household | undefined>();
@@ -79,11 +84,11 @@ export function SetupScreen(props: {
   useEffect(() => {
     keepPageLocation(bridge, `setup/${SETUP_STEP_NAMES[step]}`);
   }, [bridge, step]);
-  // What is typed is kept in memory only, for a step the person goes back to.
-  const [mailDraft, setMailDraft] = useState(EMPTY_MAIL_DRAFT);
-  const [provider, setProvider] = useState(DEFAULT_PROVIDER);
-  const [model, setModel] = useState("");
-  const [apiKey, setApiKey] = useState("");
+  const [mailDraft, setMailDraft] = useTyped("setup/mail", EMPTY_MAIL_DRAFT);
+  const mailPassword = useTypedSecret("setup/mail-password");
+  const [provider, setProvider] = useTyped("setup/provider", DEFAULT_PROVIDER);
+  const [model, setModel] = useTyped("setup/model", "");
+  const apiKey = useTypedSecret("setup/api-key");
   const aiProvidersApi = useMemo(
     () => createSetupAiProvidersApi(bridge),
     [bridge],
@@ -126,6 +131,7 @@ export function SetupScreen(props: {
         bridge={bridge}
         draft={mailDraft}
         onDraftChange={setMailDraft}
+        password={mailPassword}
         onBack={back}
         onContinue={next}
       />
@@ -164,7 +170,6 @@ export function SetupScreen(props: {
         apiKey={apiKey}
         onProviderChange={setProvider}
         onModelChange={setModel}
-        onApiKeyChange={setApiKey}
         onBack={back}
         onContinue={async (providerName, modelName, key) => {
           const learned = {
@@ -193,6 +198,7 @@ export function SetupScreen(props: {
       language={language}
       onBack={back}
       onContinue={() => {
+        forgetTyped("setup/");
         // After a reload the learned values are gone: the server has them.
         onDone({
           householdName: household?.householdName ?? (householdName || "Heem"),
@@ -223,6 +229,8 @@ function Figure() {
   );
 }
 
+const SENT_TO_FORM = "sign-in/code-sent-to";
+
 /**
  * The email step and the code step. In the set-up it is step 2 of the dots;
  * with `plain` it is the sign-in form of a household that is set up: no dots,
@@ -236,9 +244,13 @@ export function SignInPane(props: {
   /** May throw: the line is shown under the field. */
   onContinue: (email: string, device: string) => void | Promise<void>;
 }) {
-  const [email, setEmail] = useState("");
+  // Both are kept for the tab: a person leaves the page to read the mail.
+  const [email, setEmail] = useTyped("sign-in/email", "");
   // The address the code was mailed to; the code step uses this, not the field.
-  const [sentTo, setSentTo] = useState<string | undefined>();
+  const [sentTo, setSentTo] = useTyped<string | undefined>(
+    SENT_TO_FORM,
+    undefined,
+  );
   const codeSent = sentTo !== undefined;
   const [code, setCode] = useState("");
   const action = useAction();
@@ -253,8 +265,16 @@ export function SignInPane(props: {
       if (sentTo === undefined) return;
       await confirmCode(props.bridge, sentTo, code);
       const device = await registerBrowser(props.bridge, navigator.userAgent);
+      forgetTyped("sign-in/");
       await props.onContinue(sentTo, device);
     });
+  // Whoever comes back to this step later asks for a new code.
+  const goBack = props.onBack && {
+    onBack: () => {
+      keepTyped(SENT_TO_FORM, undefined);
+      props.onBack?.();
+    },
+  };
   const problem = action.problem || props.notice || "";
 
   return (
@@ -270,7 +290,7 @@ export function SignInPane(props: {
             ? "We mail you a code."
             : "You are the first admin. We mail you a code."
       }
-      onBack={props.onBack}
+      {...goBack}
       waiting={action.busy}
       continueOff={codeSent ? code.length < 6 : email.trim() === ""}
       onContinue={codeSent ? checkCode : sendCode}

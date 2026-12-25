@@ -99,8 +99,11 @@ local thing.
   panel. A signed-in app never shows a code for another device.
 - **A code an admin issues** is valid for 10
   minutes, like an emailed code. A new code replaces a pending emailed
-  one for the same address, by the same rule. Like an emailed code, it is
-  accepted only after `signin.email` on the same connection.
+  one for the same address, by the same rule.
+- **A code works on a new connection too,** an emailed one and one an
+  admin issues. A phone may drop the connection while its person reads
+  the mail. The 10 minutes and the five wrong tries belong to the code,
+  whatever connection it is entered on.
 
 ## Devices
 
