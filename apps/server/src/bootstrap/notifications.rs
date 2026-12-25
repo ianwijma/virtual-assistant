@@ -9,6 +9,7 @@ use heem_core::notifications::{
 };
 use heem_core::settings::SettingOwner;
 use heem_protocol::Envelope;
+use heem_protocol::calendar_date::CalendarDate;
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use jiff::tz::TimeZone;
 use rusqlite::{OptionalExtension, params, params_from_iter};
@@ -279,6 +280,12 @@ impl HouseholdCalendar {
         };
         *self.zone.write().unwrap() = zone;
     }
+
+    /// The IANA name of the zone it reads now, such as `Europe/Amsterdam`.
+    pub fn zone_name(&self) -> String {
+        let zone = self.zone.read().unwrap();
+        zone.iana_name().unwrap_or("UTC").to_owned()
+    }
 }
 
 impl Default for HouseholdCalendar {
@@ -302,18 +309,32 @@ impl LocalCalendar for HouseholdCalendar {
         }
     }
 
-    fn next_day_at(&self, after: Timestamp, minute_of_day: u16) -> Timestamp {
+    fn local_date(&self, at: Timestamp) -> CalendarDate {
         let zone = self.zone.read().unwrap().clone();
-        let next = jiff::Timestamp::from_millisecond(after.0)
+        jiff::Timestamp::from_millisecond(at.0)
             .ok()
             .and_then(|moment| {
-                let tomorrow = zone.to_datetime(moment).date().tomorrow().ok()?;
-                let wall =
-                    tomorrow.at((minute_of_day / 60) as i8, (minute_of_day % 60) as i8, 0, 0);
-                let zoned = wall.to_zoned(zone.clone()).ok()?;
-                Some(Timestamp(zoned.timestamp().as_millisecond()))
-            });
-        next.unwrap_or_else(|| UTC.next_day_at(after, minute_of_day))
+                let date = zone.to_datetime(moment).date();
+                CalendarDate::new(date.year().into(), date.month() as u8, date.day() as u8)
+            })
+            .unwrap_or_else(|| UTC.local_date(at))
+    }
+
+    fn moment_at(&self, date: CalendarDate, minute_of_day: u16) -> Timestamp {
+        let zone = self.zone.read().unwrap().clone();
+        let moment = || {
+            let day = jiff::civil::Date::new(
+                date.year().try_into().ok()?,
+                date.month() as i8,
+                date.day() as i8,
+            )
+            .ok()?;
+            let wall = day.at((minute_of_day / 60) as i8, (minute_of_day % 60) as i8, 0, 0);
+            // A skipped time is as much later, and one that comes twice is the first.
+            let zoned = wall.to_zoned(zone).ok()?;
+            Some(Timestamp(zoned.timestamp().as_millisecond()))
+        };
+        moment().unwrap_or_else(|| UTC.moment_at(date, minute_of_day))
     }
 }
 
@@ -398,6 +419,8 @@ pub fn load_notification_settings(
 #[cfg(test)]
 mod tests {
     use heem_core::fakes::FakeClock;
+    use heem_core::notifications::Weekday;
+    use heem_core::timers::next_repeat;
     use heem_protocol::people::Role;
     use heem_protocol::session::Capabilities;
     use heem_protocol::signin::DeviceKind;
@@ -443,5 +466,68 @@ mod tests {
         assert!(directory.device_is_removed(&phone));
         assert!(identity.revoke_device(&tablet).unwrap());
         assert!(directory.device_is_removed(&tablet));
+    }
+
+    /// The moment of a wall-clock time with its offset, such as `2027-03-28T03:30+02`.
+    fn moment(text: &str) -> Timestamp {
+        Timestamp(text.parse::<jiff::Timestamp>().unwrap().as_millisecond())
+    }
+
+    /// In Amsterdam the clock goes from 02:00 to 03:00 on 28 March 2027, and
+    /// from 03:00 back to 02:00 on 31 October 2027.
+    #[test]
+    fn an_alarm_keeps_its_time_and_misses_no_day_when_the_clock_changes() {
+        let calendar = HouseholdCalendar::new();
+        assert_eq!(calendar.zone_name(), "UTC");
+        calendar.set_zone(Some("Europe/Amsterdam"));
+        assert_eq!(calendar.zone_name(), "Europe/Amsterdam");
+        let every_day = [
+            Weekday::Monday,
+            Weekday::Tuesday,
+            Weekday::Wednesday,
+            Weekday::Thursday,
+            Weekday::Friday,
+            Weekday::Saturday,
+            Weekday::Sunday,
+        ];
+        let after = |minute, from: &str| next_repeat(minute, &every_day, moment(from), &calendar);
+
+        // 07:00 stays 07:00, over both changes.
+        let seven = 7 * 60;
+        for (from, next) in [
+            ("2027-03-27T07:00+01", "2027-03-28T07:00+02"),
+            ("2027-03-28T07:00+02", "2027-03-29T07:00+02"),
+            ("2027-10-30T07:00+02", "2027-10-31T07:00+01"),
+            ("2027-10-31T07:00+01", "2027-11-01T07:00+01"),
+            // 24 hours before these is not the day before: the old step got them wrong.
+            ("2027-03-29T00:30+02", "2027-03-29T07:00+02"),
+            ("2027-10-31T23:30+01", "2027-11-01T07:00+01"),
+        ] {
+            assert_eq!(after(seven, from), moment(next), "after {from}");
+        }
+
+        // 02:30 does not exist in March: it rings at 03:30, once, and the next
+        // day at 02:30 again.
+        let half_past_two = 2 * 60 + 30;
+        for (from, next) in [
+            ("2027-03-27T02:30+01", "2027-03-28T03:30+02"),
+            ("2027-03-28T03:30+02", "2027-03-29T02:30+02"),
+            // It comes twice in October: it rings the first time only.
+            ("2027-10-30T02:30+02", "2027-10-31T02:30+02"),
+            ("2027-10-31T02:30+02", "2027-11-01T02:30+01"),
+        ] {
+            assert_eq!(after(half_past_two, from), moment(next), "after {from}");
+        }
+
+        // A day set in winter for the summer has the summer's clock.
+        assert_eq!(
+            calendar.moment_at("2027-07-01".parse().unwrap(), seven),
+            moment("2027-07-01T07:00+02")
+        );
+        // The household's day, not the server's (UTC).
+        assert_eq!(
+            calendar.local_date(moment("2026-12-31T23:30Z")).to_string(),
+            "2027-01-01"
+        );
     }
 }

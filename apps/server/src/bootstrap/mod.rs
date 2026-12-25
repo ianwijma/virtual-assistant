@@ -355,6 +355,9 @@ pub fn load_notification_settings(state: &AppState) {
         &state.notification_calendar,
         &notifications::TableDirectory::new(state.database.clone()),
     );
+    state
+        .timers
+        .follow_zone(&state.notification_calendar.zone_name());
 }
 
 /// Read the wake sensitivity into the running server. Done at start and every

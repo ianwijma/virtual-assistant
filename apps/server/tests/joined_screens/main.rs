@@ -130,7 +130,7 @@ fn approvals_have_no_fakes_file() {
 // Row: fixed model instructions (decision 1017).
 fn model_instructions_come_from_the_harness() {
     let turn = read("apps/server/src/conversation/turn.rs");
-    assert!(turn.contains("use crate::harness::instructions::instructions;"));
+    assert!(turn.contains("use crate::harness::instructions::"));
     assert!(turn.contains("instructions(&assistant, &from.capabilities)"));
 }
 

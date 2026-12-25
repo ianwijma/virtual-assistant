@@ -1,4 +1,5 @@
 import type { Bridge, DeviceTimers, HouseholdTimer } from "@heem/bridge";
+import { momentText } from "@heem/screens/layouts";
 import { useEffect, useState } from "react";
 
 /** A timer that is running, paused or ringing (a done one is not "running now"). */
@@ -24,6 +25,15 @@ export function remainingLabel(milliseconds: number): string {
   return hours > 0
     ? `${hours}:${two(minutes)}:${two(seconds)}`
     : `${two(minutes)}:${two(seconds)}`;
+}
+
+/** The time left, or for an alarm or reminder more than a day ahead its day and time. */
+export function timeLabel(timer: HouseholdTimer, now: number): string {
+  const due = timer.timer.next_due_at;
+  const left = remainingMs(timer, now);
+  return timer.timer.kind !== "timer" && due !== undefined && left > 86_400_000
+    ? momentText(due, now)
+    : remainingLabel(left);
 }
 
 /**

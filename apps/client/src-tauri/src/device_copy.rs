@@ -1713,6 +1713,12 @@ fn household_timer(timer: &DeviceTimer) -> Option<HouseholdTimer> {
         }
         _ => None,
     };
+    // An alarm that rang once and is over shows as off: it does not ring again.
+    // Its switch turns it on for the next time of day.
+    let over = timer.timer_state == heem_core::timers::TimerState::Done
+        && ringing.is_none()
+        && rung_elsewhere.is_none()
+        && timer.snoozed.is_none();
     Some(HouseholdTimer {
         timer: TimerSet {
             timer_id: heem_protocol::ids::TimerId(timer.timer_id.0.clone()),
@@ -1723,6 +1729,7 @@ fn household_timer(timer: &DeviceTimer) -> Option<HouseholdTimer> {
             ring_on: timer.ring_on_device_id.clone(),
             duration_ms: timer.duration_ms,
             minute_of_day: timer.minute_of_day,
+            due_date: timer.due_date,
             repeat_days: timer
                 .repeat_days
                 .iter()
@@ -1741,7 +1748,8 @@ fn household_timer(timer: &DeviceTimer) -> Option<HouseholdTimer> {
         remaining_ms: timer.remaining_ms,
         rang_due_at: ringing.map(|ring| ring.due_at).or(rung_elsewhere),
         snoozed_until: timer.snoozed.map(|snooze| snooze.snoozed_until),
-        switched_on: timer.switched_on,
+        switched_on: timer.switched_on
+            && !(over && timer.timer_kind == heem_core::timers::TimerKind::Alarm),
     })
 }
 
@@ -2710,6 +2718,7 @@ mod tests {
             ring_on: None,
             duration_ms: Some(3_600_000),
             minute_of_day: None,
+            due_date: None,
             repeat_days: Vec::new(),
             started_at: Some(now()),
             next_due_at: None,
@@ -2836,6 +2845,7 @@ mod tests {
             ring_on: None,
             duration_ms: Some(3_600_000),
             minute_of_day: None,
+            due_date: None,
             repeat_days: Vec::new(),
             started_at: Some(now()),
             next_due_at: None,
@@ -3099,6 +3109,7 @@ mod tests {
                     label: label.to_owned(),
                     duration_ms: Some(1000),
                     minute_of_day: None,
+                    due_date: None,
                     repeat_days: Vec::new(),
                     ring_on: None,
                 },
@@ -3765,18 +3776,13 @@ mod tests {
                 "device_copy.timer_set",
                 json!({
                     "timer_kind": "alarm", "label": "wake",
-                    "minute_of_day": 600, "repeat_days": [],
-                    "due_at": now().0 + 3_000,
+                    "minute_of_day": 600, "due_date": "2100-01-15", "repeat_days": [],
                 }),
             )
             .await;
         assert!(alarm.saved);
         assert!(wait(&|| held(&alarm.timer_id.0).is_some()).await);
         for on in [false, true] {
-            if on {
-                // Switched on after the time it was due while it was off.
-                tokio::time::sleep(Duration::from_millis(3_500)).await;
-            }
             let switched: DeviceTimerSaved = one
                 .ui
                 .ask(
@@ -3790,14 +3796,26 @@ mod tests {
                 "the switch to {on} was not accepted"
             );
         }
-        assert!(
-            OutboxStore::waiting(&*one.store)
+        // Off and on again, it still rings on the day that was chosen.
+        assert_eq!(
+            held(&alarm.timer_id.0).unwrap().due_date,
+            "2100-01-15".parse().ok()
+        );
+        // The server has the change before its answer reaches the device, so the
+        // outbox is asked for a moment too.
+        let mut left_waiting = true;
+        for _ in 0..100 {
+            left_waiting = OutboxStore::waiting(&*one.store)
                 .await
                 .unwrap()
                 .iter()
-                .all(|change| !change.kind.starts_with("timer.")),
-            "no timer change is left waiting"
-        );
+                .any(|change| change.kind.starts_with("timer."));
+            if !left_waiting {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(!left_waiting, "a timer change is left waiting");
         server.shutdown().await;
     }
 
@@ -3832,6 +3850,7 @@ mod tests {
                 ring_on_device_id: None,
                 duration_ms: Some(3_600_000),
                 minute_of_day: None,
+                due_date: None,
                 repeat_days: vec![],
                 started_at: Some(Timestamp(0)),
                 next_due_at: Some(Timestamp(3_600_000)),

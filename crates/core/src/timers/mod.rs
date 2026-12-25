@@ -15,7 +15,7 @@ pub mod rules;
 pub mod schedule;
 pub mod sync;
 
-pub use book::{Acknowledged, DeviceRang, TimerBook, TimerError};
+pub use book::{Acknowledged, DeviceRang, FINISHED_KEPT_MS, Forgotten, TimerBook, TimerError};
 pub use device::{
     DeviceRing, DeviceSnooze, DeviceTimer, DeviceTimerStore, DeviceTimers, LocalCancel, LocalEdit,
     LocalRing, LocalStop, NewLocalTimer, SNOOZE_MS,
