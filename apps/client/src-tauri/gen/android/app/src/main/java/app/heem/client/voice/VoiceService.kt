@@ -551,6 +551,7 @@ class VoiceService : Service() {
         }
         if (filled == FRAME_BYTES) {
           if (recorderFailures > 0) {
+            Log.i(TAG, "the microphone works again")
             recorderFailures = 0
             recorderWorks(true)
           }

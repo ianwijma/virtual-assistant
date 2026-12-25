@@ -1333,27 +1333,20 @@ service_restart_proof() {
   same_connection "the screens use the connection of the service" "$pid" "$ports"
   shot 03-opened-after-restart
 
-  # The recorder fails for a while (Android's audio server is stopped, which
-  # needs an emulator image with root): the service tries again, and its
-  # connection stays.
+  # The recorder dies: Android's audio server is started again, which needs an
+  # emulator image with root. (The emulator has no way to make the recorder fail
+  # several times in a row, so the notification of that is not covered.)
   close_screens || return 1
   adb root >/dev/null
   adb wait-for-device
-  adb shell setprop ctl.stop audioserver
-  if wait_for 30 "the notification to say that the microphone fails" 'ongoing_says "The microphone is not available"'; then
-    clause "a failing microphone is said and tried again" ok
+  adb logcat -c
+  adb shell setprop ctl.restart audioserver
+  if wait_for 60 "the microphone to work again" 'adb logcat -d -s HeemVoice >"$EVIDENCE/logcat-microphone-fails.txt" && grep -q "trying again in" "$EVIDENCE/logcat-microphone-fails.txt" && grep -q "the microphone works again" "$EVIDENCE/logcat-microphone-fails.txt"'; then
+    clause "a microphone that fails is opened again" ok
   else
-    clause "a failing microphone is said and tried again" failed
+    clause "a microphone that fails is opened again" failed
   fi
-  shade_shot 04-microphone-fails
-  adb shell setprop ctl.start audioserver
   same_connection "a failing microphone keeps the connection" "$pid" "$ports"
-  adb logcat -d | grep HeemVoice >"$EVIDENCE/logcat-microphone-fails.txt" || true
-  if wait_for 60 "the notification to say Listening again" 'ongoing_says "Listening"'; then
-    clause "the microphone comes back by itself" ok
-  else
-    clause "the microphone comes back by itself" failed
-  fi
 
   # The permission is taken away: Android ends the process, and makes the
   # service again, which holds the connection without a microphone.
