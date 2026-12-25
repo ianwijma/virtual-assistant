@@ -39,6 +39,12 @@
 # ATTACH_SERIAL=emulator-<port> uses an emulator that is already booted and that
 # the caller started (it is left running). Evidence: <label folder>/evidence.
 #
+# SCENARIO=service-restart proves the phone's one relay: the screens are swiped
+# away and opened again on the same connection; then the process is killed,
+# Android makes the voice service again without the screens, it connects by
+# itself and hears the wake clip, and the screens opened after that use its
+# connection. Needs a debug APK (it kills the process through run-as).
+#
 # Needs: the AVD `heem-phone`, the voice models, bun, adb, sqlite3 and cargo. The
 # debug x86_64 APK is built from this checkout, unless APK=<path> names one.
 # The proof has its own emulator (a free port, its own serial) and touches no
@@ -1225,6 +1231,80 @@ if [ "$SCENARIO" = vibration ]; then
     echo "the vibration proof has failed clauses" >&2
     exit 1
   fi
+  exit 0
+fi
+
+# ---- SCENARIO=service-restart: one relay, with and without the screens. The
+# client ports on the server's HTTPS port tell which connections there are.
+client_ports() { ss -Htn state established "( sport = :$HTTPS_PORT )" | awk '{print $4}' | sort | paste -sd' '; }
+one_connection() { [ "$(client_ports | wc -w)" -eq 1 ]; }
+app_pid() { adb shell pidof app.heem.client | tr -d '\r'; }
+no_screens() { ! adb shell dumpsys activity activities | grep -q 'ActivityRecord.*app.heem.client/.MainActivity'; }
+screens_show() { screen_has "Overview"; }
+close_screens() { # the person swipes the app away in the recent apps
+  adb shell input keyevent KEYCODE_APP_SWITCH
+  sleep 3
+  adb shell input swipe 540 1200 540 100 150
+  sleep 3
+  adb shell input keyevent KEYCODE_HOME
+  wait_for 20 "the screens to be gone" no_screens
+}
+same_connection() { # clause name, process id, client ports
+  echo "$1: process $(app_pid) (was $2), connections $(client_ports) (was $3)" | tee -a "$EVIDENCE/connections.txt"
+  if [ "$(app_pid)" = "$2" ] && [ "$(client_ports)" = "$3" ]; then clause "$1" ok; else clause "$1" failed; fi
+}
+service_restart_proof() {
+  local pid ports old_pid
+  skip_voice_step || true
+  wait_for 60 "one connection" one_connection || return 1
+  pid="$(app_pid)"
+  ports="$(client_ports)"
+
+  close_screens || { clause "the screens close" failed; return 1; }
+  sleep 5
+  same_connection "closing the screens keeps the process and its connection" "$pid" "$ports"
+  adb shell am start -n app.heem.client/.MainActivity
+  if wait_for 60 "the screens again" screens_show; then clause "the screens open again" ok; else clause "the screens open again" failed; fi
+  sleep 5
+  same_connection "screens opened again use the same connection" "$pid" "$ports"
+  shot 02-opened-again
+
+  close_screens || return 1
+  old_pid="$pid"
+  adb logcat -c
+  adb shell run-as app.heem.client kill -9 "$old_pid"
+  wait_for 30 "the old connection to end" '[ "$(client_ports)" != "$ports" ]' || true
+  if wait_for 120 "a new process with a connection" '[ -n "$(app_pid)" ] && [ "$(app_pid)" != "'"$old_pid"'" ] && one_connection' && no_screens; then
+    clause "the service comes back without the screens and connects" ok
+  else
+    clause "the service comes back without the screens and connects" failed
+  fi
+  adb shell dumpsys activity services app.heem.client >"$EVIDENCE/service-after-restart.txt"
+  adb logcat -d | grep -E 'HeemVoice|ActivityManager.*heem|ForegroundService' >"$EVIDENCE/logcat-restart.txt" || true
+  pid="$(app_pid)"
+  ports="$(client_ports)"
+  echo "after the restart: process $pid, connections $ports" | tee -a "$EVIDENCE/connections.txt"
+
+  if play_clip_until_heard restarted no; then
+    clause "the restarted service hears the wake word" ok
+  else
+    clause "the restarted service hears the wake word" failed
+  fi
+  adb shell input keyevent KEYCODE_WAKEUP
+  adb shell wm dismiss-keyguard || true
+  adb shell am start -n app.heem.client/.MainActivity
+  if wait_for 60 "the screens on the running relay" screens_show; then clause "the screens open on the running relay" ok; else clause "the screens open on the running relay" failed; fi
+  sleep 5
+  same_connection "the screens use the connection of the service" "$pid" "$ports"
+  shot 03-opened-after-restart
+  adb logcat -d >"$EVIDENCE/logcat-full.txt" || true
+}
+if [ "$SCENARIO" = service-restart ]; then
+  service_restart_proof || clause "the run went to its end" failed
+  say "summary"
+  tee "$EVIDENCE/summary.txt" <"$CLAUSES"
+  echo "evidence: $EVIDENCE"
+  if grep -q ': failed' "$CLAUSES"; then exit 1; fi
   exit 0
 fi
 

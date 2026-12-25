@@ -100,6 +100,9 @@ heem-bridge = { path = "../../../crates/bridge", features = ["android-voice", "n
 # Opens the admin panel's link in the phone's browser. MIT OR Apache-2.0.
 # Not a member of the root workspace, so the version is given here.
 tauri-plugin-opener = "2.7.3"
+# Kotlin starts the relay without the screens through it. The bridge's own
+# version and features; MPL-2.0.
+uniffi = { version = "0.33.0", default-features = false, features = ["macro-scaffolding"] }
 
 [dev-dependencies]
 # The figure's own drive logic, to check that what the server sent moves the figure.

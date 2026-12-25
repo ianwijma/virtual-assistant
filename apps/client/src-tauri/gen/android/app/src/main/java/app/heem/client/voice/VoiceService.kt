@@ -30,6 +30,8 @@ import uniffi.heem_bridge.voiceMicrophoneFrame
 import uniffi.heem_bridge.voicePlaybackReport
 import uniffi.heem_bridge.voiceSpeechReset
 import uniffi.heem_bridge.voiceSpeechWritten
+import uniffi.heem_client_lib.startRelayWithoutScreens
+import uniffi.heem_client_lib.voiceServiceRuns
 
 // Keeps the microphone open while the screen is off and streams it to the
 // server through the Rust relay, and plays the speech frames the server sends
@@ -149,17 +151,22 @@ class VoiceService : Service() {
     }
   }
 
-  // Not sticky: the relay only exists while the app's own process runs, and
-  // that process starts this service. A restarted bare process would have
-  // nothing to relay to.
+  // Sticky while it listens: when the process dies, Android makes this service
+  // again in a new one, without an intent and without the screens. The relay
+  // is then started here, and screens that open later use that same one. A
+  // service for an enrolment run only has nothing to come back for.
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    // The start asked for has arrived, also at a service that already runs.
-    startPending = false
-    if (pendingRun != 0uL) {
-      servedRun = pendingRun
-      pendingRun = 0uL
+    if (intent == null) {
+      forListening = true
+    } else {
+      // The start asked for has arrived, also at a service that already runs.
+      startPending = false
+      if (pendingRun != 0uL) {
+        servedRun = pendingRun
+        pendingRun = 0uL
+      }
     }
-    if (running) return START_NOT_STICKY
+    if (running) return stickiness()
     if (retired) {
       stopSelf()
       return START_NOT_STICKY
@@ -189,6 +196,9 @@ class VoiceService : Service() {
     captureStamp = servedRun
     VoiceNotifications.serviceStarted()
     running = true
+    // From now on closing the screens does not end the process.
+    voiceServiceRuns(true)
+    if (intent == null) startRelay()
     // Start-up counts as no connection: the clock starts now.
     applyConnection()
     try {
@@ -201,7 +211,29 @@ class VoiceService : Service() {
       Log.e(TAG, "could not start listening", error)
       workerFailed()
     }
-    return START_NOT_STICKY
+    return stickiness()
+  }
+
+  private fun stickiness() = if (forListening) START_STICKY else START_NOT_STICKY
+
+  // Android made this service again without the screens. Opening the device's
+  // store may take a while, so not on the main thread. A phone that is not
+  // signed in has nothing to listen for.
+  private fun startRelay() {
+    Log.i(TAG, "started again by Android: starting the relay without the screens")
+    val dataFolder = dataDir.absolutePath
+    Thread({
+      val started = try {
+        startRelayWithoutScreens(dataFolder)
+      } catch (error: Exception) {
+        Log.e(TAG, "could not start the relay", error)
+        false
+      }
+      if (!started) {
+        Log.w(TAG, "no relay without the screens, not listening")
+        mainHandler.post { if (!destroyed) stopSelf() }
+      }
+    }, "heem-relay-start").start()
   }
 
   override fun onDestroy() {
@@ -210,6 +242,7 @@ class VoiceService : Service() {
     // A newer instance may already be the active one.
     if (active === this) {
       active = null
+      voiceServiceRuns(false)
       VoiceNotifications.serviceStopped()
     }
     // Bound to the run this service served, never to a newer one. One

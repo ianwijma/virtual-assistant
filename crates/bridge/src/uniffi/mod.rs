@@ -539,7 +539,13 @@ struct Hub {
     stored: Mutex<VecDeque<String>>,
     /// The enrolment recorder. None until the app gives it its events.
     enrolment: Mutex<Option<EnrolmentRun>>,
+    /// Also hears how far the speaker has played.
+    heard_watcher: Mutex<Option<HeardWatcher>>,
 }
+
+/// Hears each report of how much speech was heard, the same `Played` that goes
+/// to the server.
+type HeardWatcher = Arc<dyn Fn(&Played) + Send + Sync>;
 
 /// The most written deliveries waiting for their receipt. One pushed out is
 /// not confirmed: the server sends it again, and it is written and confirmed
@@ -867,6 +873,11 @@ impl Hub {
     }
 
     fn playback_report(&self, played: Played) {
+        // Called outside the lock.
+        let watcher = lock(&self.heard_watcher).clone();
+        if let Some(watcher) = watcher {
+            watcher(&played);
+        }
         if let Some(attached) = lock(&self.attached).as_ref() {
             attached.outbox.push_report(played);
         }
@@ -1055,6 +1066,12 @@ pub fn session_ended() {
 /// recorder does nothing before.
 pub fn set_enrolment_events(events: EnrolmentEvents) {
     hub().set_enrolment_events(events);
+}
+
+/// Also hand every report of how much speech was heard to `watcher`. The page
+/// uses these to time the figure's tags (the audio clock). It must not block.
+pub fn set_heard_watcher(watcher: impl Fn(&Played) + Send + Sync + 'static) {
+    *lock(&hub().heard_watcher) = Some(Arc::new(watcher));
 }
 
 /// A command of the enrolment screens. A run start or end is told to the
@@ -1376,6 +1393,22 @@ mod tests {
             .unwrap()
             .to_json()
             .unwrap()
+    }
+
+    #[test]
+    fn the_page_hears_how_much_was_played_also_without_a_connection() {
+        let hub = Hub::default();
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let sink = heard.clone();
+        *lock(&hub.heard_watcher) = Some(Arc::new(move |played: &Played| {
+            lock(&sink).push(played.samples_played);
+        }));
+        hub.playback_report(Played {
+            samples_played: 320,
+            output_delay_ms: 0,
+            playback_stopped: false,
+        });
+        assert_eq!(*lock(&heard), [320]);
     }
 
     #[test]

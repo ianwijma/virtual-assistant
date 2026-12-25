@@ -41,6 +41,14 @@ const PERMISSION_LASTS: Duration = Duration::from_secs(10);
 pub struct KioskExit(Arc<Mutex<Option<Instant>>>);
 
 impl KioskExit {
+    /// The one of this process: a phone's relay may run before the app does.
+    #[cfg(mobile)]
+    pub fn of_process() -> Self {
+        static OF_PROCESS: std::sync::LazyLock<KioskExit> =
+            std::sync::LazyLock::new(KioskExit::default);
+        OF_PROCESS.clone()
+    }
+
     pub fn heard(&self, check: OwnCodeCheck, now: Instant) {
         *self.lock() = match check {
             OwnCodeCheck::Sent => None,

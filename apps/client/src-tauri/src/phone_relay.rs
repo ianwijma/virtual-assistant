@@ -1,0 +1,268 @@
+//! The phone's one relay. It belongs to the process, not to the screens.
+//!
+//! The app's screens start it when they open first. When Android made the
+//! voice service again in a new process, without the screens, the service
+//! starts it ([`start_relay_without_screens`]), and screens that open later
+//! take that same one. Both go through [`RELAY`], so there are never two.
+//!
+//! While the voice service runs, closing the screens does not end the process:
+//! the relay goes on, and the screens opened next get a new window on it.
+
+use std::error::Error;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+
+use heem_bridge::Bridge;
+use heem_bridge::android_voice;
+use heem_bridge::relay::SessionEvent;
+use heem_bridge::tauri::ServedPages;
+use heem_protocol::session::{Capabilities, CharacterView};
+use tauri::{App, AppHandle, Manager, RunEvent};
+
+use crate::kiosk_exit::KioskExit;
+use crate::reset::{self, ReadyFolder, ServerRemoval};
+use crate::stated_capabilities::StatedCapabilities;
+use crate::storage::DeviceStore;
+use crate::{VoiceTaps, app_log_lines, app_settings, enrolment, kiosk_exit, lock, sounds, timers};
+
+/// The relay of this process. The lock is held while one is started.
+static RELAY: Mutex<Option<PhoneRelay>> = Mutex::new(None);
+
+/// Whether the voice service runs, as Kotlin says.
+static SERVICE_RUNS: AtomicBool = AtomicBool::new(false);
+
+struct PhoneRelay {
+    bridge: Bridge,
+    pages: ServedPages,
+    store: Arc<DeviceStore>,
+    capabilities: StatedCapabilities,
+    /// The app, once the screens opened.
+    app: Arc<OnceLock<AppHandle>>,
+    /// The hold on the data folder, until the app takes it over.
+    folder: Option<ReadyFolder>,
+}
+
+/// Start the relay for a voice service that Android made again without the
+/// screens. False when this phone is not signed in, or its data may not be
+/// opened: the service then has nothing to do. It may take seconds, so not on
+/// the main thread. Nothing is started when the relay runs already.
+#[uniffi::export]
+pub fn start_relay_without_screens(data_dir: String) -> bool {
+    app_log_lines::keep_panics();
+    let data_dir = PathBuf::from(data_dir);
+    let mut running = lock(&RELAY);
+    if running.is_some() {
+        return true;
+    }
+    // The screens show what is wrong with the folder when they open.
+    let Ok(folder) = reset::ready_folder(&data_dir) else {
+        return false;
+    };
+    let started = signed_in(&data_dir).and_then(|signed_in| {
+        if !signed_in {
+            return Ok(None);
+        }
+        PhoneRelay::start(&data_dir, folder).map(Some)
+    });
+    match started {
+        Ok(Some(relay)) => {
+            relay.pages.begin_without_a_page(&relay.bridge);
+            *running = Some(relay);
+            true
+        }
+        Ok(None) => false,
+        Err(error) => {
+            eprintln!("heem: could not start the relay without the screens: {error}");
+            false
+        }
+    }
+}
+
+/// Kotlin tells that the voice service runs, or that it ended.
+#[uniffi::export]
+pub fn voice_service_runs(runs: bool) {
+    SERVICE_RUNS.store(runs, Ordering::Relaxed);
+}
+
+fn signed_in(data_dir: &Path) -> Result<bool, Box<dyn Error>> {
+    let store = crate::open_device_store(data_dir)?;
+    let generation = store.signed_in_generation().map_err(|e| e.to_string())?;
+    Ok(generation.is_some())
+}
+
+/// The screens open: take the relay that runs, or start it. When the data may
+/// not be opened, gives the page that says so, and nothing else may start.
+pub fn open_screens(app: &App) -> Result<Result<(), &'static str>, Box<dyn Error>> {
+    let data_dir = app.path().app_data_dir()?;
+    let mut running = lock(&RELAY);
+    let relay = match &mut *running {
+        Some(relay) => relay,
+        None => {
+            let folder = match reset::ready_folder(&data_dir) {
+                Ok(folder) => folder,
+                Err(not_ready) => return Ok(Err(not_ready.hand_to(app))),
+            };
+            running.insert(PhoneRelay::start(&data_dir, folder)?)
+        }
+    };
+    relay.attach(app);
+    Ok(Ok(()))
+}
+
+/// What the app does when its last screen closes and when it is opened again
+/// in the same process.
+pub fn on_run_event(app: &AppHandle, event: RunEvent) {
+    match event {
+        // The screens closed. The voice service goes on, on the same relay.
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } if SERVICE_RUNS.load(Ordering::Relaxed) && lock(&RELAY).is_some() => api.prevent_exit(),
+        // Opened again: this activity needs a window of its own.
+        RunEvent::ActivityRequested { activity_id, .. } => {
+            let signed_in = lock(&RELAY).as_ref().is_some_and(|relay| {
+                let generation = relay.store.signed_in_generation();
+                generation.ok().flatten().is_some()
+            });
+            // The set-up may have ended in an earlier window: the messages that
+            // said so do not come again.
+            let page = if signed_in {
+                "index.html?view=main"
+            } else {
+                "index.html"
+            };
+            let window = crate::main_window(app, page).activity_id(activity_id);
+            if let Err(error) = window.build() {
+                eprintln!("heem: could not open the screens again: {error}");
+            }
+        }
+        _ => {}
+    }
+}
+
+impl PhoneRelay {
+    /// Build the relay and let it run. With a kept sign-in it connects at once.
+    fn start(data_dir: &Path, folder: ReadyFolder) -> Result<Self, Box<dyn Error>> {
+        let app: Arc<OnceLock<AppHandle>> = Arc::default();
+        let kiosk_store: Arc<OnceLock<Arc<DeviceStore>>> = Arc::default();
+        // What the server answers to this device's removal decides what may be
+        // cleared.
+        let removal = ServerRemoval::of_process();
+        // An admin's accepted code allows leaving kiosk mode once, on this
+        // connection only.
+        let kiosk_exit = KioskExit::of_process();
+        let taps = feed_kiosk_release(voice_taps(), app.clone(), kiosk_store.clone());
+        let taps = crate::feed_removal(taps, removal.clone());
+        let taps = crate::feed_kiosk_exit(taps, kiosk_exit.clone());
+        let (core, store, copy) = crate::relay_core_with_copy(data_dir, taps)?;
+        let capabilities = StatedCapabilities::of(&core);
+        let _ = kiosk_store.set(store.clone());
+        // A reset waits on a household tablet, which the kept sign-in tells.
+        let kept = store.clone();
+        removal.read_kept_sign_in_with(move || crate::signed_in_as_household(&kept));
+        // A phone does not ring: the server rings its timers. It still keeps
+        // the copy up to date, which the Timers area reads.
+        timers::start_without_rings(store.clone(), copy.timers_notice());
+        // Kotlin reads this device's alert settings from the same store.
+        let settings_store = store.clone();
+        android_voice::set_alert_settings_source(move || {
+            let settings = sounds::own_alert_settings(&settings_store);
+            android_voice::AlertSettings {
+                conversation_sounds: settings.conversation_sounds,
+                other_sounds: settings.other_sounds,
+                vibration: settings.vibration,
+            }
+        });
+        let core = crate::observed_core(core, &removal, &kiosk_exit);
+        // The phone's microphone frames and playback reports go out on the
+        // relay, queued short and dropped when the connection ends.
+        android_voice::attach(core.clone(), tauri::async_runtime::handle().inner().clone());
+        let bridge = Bridge::new(core.clone());
+        let ui = bridge.ui();
+        crate::tell_page_of_copy_changes(&core, &ui, &copy);
+        tauri::async_runtime::spawn(async move { core.run(ui).await });
+        Ok(Self {
+            bridge,
+            pages: ServedPages::outlived_by_the_core(),
+            store,
+            capabilities,
+            app,
+            folder: Some(folder),
+        })
+    }
+
+    /// The screens use this relay from now on. Once in a process.
+    fn attach(&mut self, app: &App) {
+        if let Some(folder) = self.folder.take() {
+            folder.hand_to(app);
+        }
+        let handle = app.handle();
+        let _ = self.app.set(handle.clone());
+        // Pairing states the same capabilities as connecting.
+        app.manage(self.capabilities.clone());
+        timers::keep_device_ids(handle, self.store.clone());
+        // The enrolment screens record takes from the phone's voice service,
+        // with the same commands and events as the desktop.
+        android_voice::set_enrolment_events(enrolment::emit_events(handle.clone()));
+        app.manage(enrolment::EnrolmentLink(Arc::new(
+            android_voice::enrolment_command,
+        )));
+        // The page times the figure's tags by what the person hears.
+        let heard_by = handle.clone();
+        android_voice::set_heard_watcher(move |played| crate::emit_heard(&heard_by, played));
+        heem_bridge::tauri::attach_pages(handle, self.bridge.clone(), self.pages.clone());
+    }
+}
+
+/// The voice service also hears the server: notifications and speech frames go
+/// to it (`android_voice::attach` is the way back out).
+fn voice_taps() -> VoiceTaps {
+    VoiceTaps {
+        text: Some(Box::new(android_voice::server_text)),
+        binary: Some(Box::new(android_voice::server_binary)),
+        // Audio is queued and sent for one connection only, through its own
+        // handle: what was queued for a connection is never sent on the next.
+        session: Some(Box::new(|event| match event {
+            SessionEvent::Started(sender) => android_voice::session_started(sender),
+            SessionEvent::Ended(_) => android_voice::session_ended(),
+            SessionEvent::SignedIn(_) => {}
+        })),
+        capabilities: Some(Capabilities {
+            screen: true,
+            // The app draws the live character from the figure's package.
+            character: Some(CharacterView::Live),
+            text_input: true,
+            microphone: true,
+            speaker: true,
+            ..Capabilities::default()
+        }),
+    }
+}
+
+/// Lets a pinned screen go when the server says that this device is no
+/// household device: it was removed, or it is a person's. The page cannot ask
+/// for that itself. Without screens nothing is pinned.
+fn feed_kiosk_release(
+    mut taps: VoiceTaps,
+    app: Arc<OnceLock<AppHandle>>,
+    store: Arc<OnceLock<Arc<DeviceStore>>>,
+) -> VoiceTaps {
+    if let Some(text) = taps.text.take() {
+        taps.text = Some(Box::new(move |message, stored| {
+            text(message, stored);
+            let signed_in = || {
+                store
+                    .get()
+                    .is_some_and(|store| store.signed_in_generation().ok().flatten().is_some())
+            };
+            if let Some(app) = app.get()
+                && kiosk_exit::ends_kiosk(message, signed_in)
+                && let Some(window) = app.get_webview_window("main")
+                && let Err(error) = app_settings::call_activity(&window, "leaveKiosk")
+            {
+                eprintln!("heem: could not leave kiosk mode: {error}");
+            }
+        }));
+    }
+    taps
+}
