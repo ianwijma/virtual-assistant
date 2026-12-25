@@ -4,6 +4,9 @@ import { readOwnDeviceSettings } from "../screens/ownDeviceSettings";
 import { readDeviceSetting } from "../screens/usePinnedAreas";
 import { enterKiosk, leaveKioskIfSwitchedOff } from "./kiosk";
 
+/** How long after a failed read the switch is read again. */
+export const READ_AGAIN_MS = 5_000;
+
 /**
  * Kiosk mode by the switch on the device's page in the admin panel: the device
  * setting `kiosk_mode`, on when it is not set. It is read at the start and
@@ -31,7 +34,9 @@ export function useKioskMode(bridge: Bridge, held: boolean): boolean {
       was = on;
       setSwitchedOn(on);
     };
+    let again: ReturnType<typeof setTimeout> | undefined;
     const read = () => {
+      clearTimeout(again);
       newest += 1;
       const mine = newest;
       readOwnDeviceSettings(bridge).then(
@@ -42,8 +47,11 @@ export function useKioskMode(bridge: Bridge, held: boolean): boolean {
         },
         (error) => {
           console.warn("kiosk mode: could not read the switch", error);
-          // Held when in doubt, at the start only.
-          if (!stopped && mine === newest && was === undefined) follow(true);
+          if (stopped || mine !== newest) return;
+          // Held when in doubt, at the start only. It is read again soon, so
+          // that a device whose switch is off does not stay held.
+          if (was === undefined) follow(true);
+          again = setTimeout(read, READ_AGAIN_MS);
         },
       );
     };
@@ -51,6 +59,7 @@ export function useKioskMode(bridge: Bridge, held: boolean): boolean {
     const stop = bridge.on("device_copy.settings_changed", read);
     return () => {
       stopped = true;
+      clearTimeout(again);
       stop();
     };
   }, [bridge, held]);

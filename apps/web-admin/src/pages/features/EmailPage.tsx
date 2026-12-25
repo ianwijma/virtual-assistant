@@ -115,11 +115,14 @@ const NEW_MAILBOX: MailboxDraft = {
   newAppPassword: "",
 };
 
+/** A person here: two may have the same name. */
+const personWords = (one: WatchedMailboxes["people"][number]) =>
+  nameAndEmail({ name: one.notificationName, email: one.email });
+
 function ownerName(people: WatchedMailboxes["people"], id: string | null) {
-  return id === null
-    ? "Household"
-    : (people.find((one) => one.personId === id)?.personName ??
-        "Removed person");
+  if (id === null) return "Household";
+  const owner = people.find((one) => one.personId === id);
+  return owner ? personWords(owner) : "Removed person";
 }
 
 /** Who "Belongs to" offers: a removed person only for what is already theirs. */
@@ -130,10 +133,7 @@ function ownerOptions(
 ) {
   const options = people
     .filter((one) => !one.removed || one.personId === savedId)
-    .map((one) => ({
-      value: one.personId,
-      label: nameAndEmail({ name: one.notificationName, email: one.email }),
-    }));
+    .map((one) => ({ value: one.personId, label: personWords(one) }));
   for (const id of new Set([savedId, draftId])) {
     if (id != null && !options.some((one) => one.value === id)) {
       options.push({ value: id, label: ownerName(people, id) });
@@ -670,8 +670,10 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
   ) : null;
 
   const empty = watched?.mailboxes.length === 0;
+  // One mailbox: its owner by name alone reads better in the sentence.
   const owner =
-    mailbox && ownerName(watched?.people ?? [], mailbox.ownerPersonId);
+    watched?.people.find((one) => one.personId === mailbox?.ownerPersonId)
+      ?.personName ?? "Removed person";
   const head =
     chosen === ADDING
       ? {

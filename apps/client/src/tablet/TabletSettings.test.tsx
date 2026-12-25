@@ -51,7 +51,7 @@ function fakeBridge(validForSeconds = 300, removal = "devices.done") {
   const request = vi.fn(async (type: string, _body?: unknown) => {
     if (type === "devices.revoke") return { type: removal, body: {} };
     if (type === "device_copy.identity_read")
-      return { body: { device_id: "d1" } };
+      return { type: "device_copy.identity", body: { device_id: "d1" } };
     if (type === "admin_confirmation.request_code")
       return { type: "admin_confirmation.code_requested", body: {} };
     if (type === "admin_confirmation.check_code")

@@ -24,7 +24,7 @@ function hallTablet() {
   return {
     request: async (type: string) =>
       type === "device_copy.identity_read"
-        ? { body: { device_id: "hall" } }
+        ? { type: "device_copy.identity", body: { device_id: "hall" } }
         : {
             body: {
               settings: [
