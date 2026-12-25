@@ -256,13 +256,16 @@ the owner.
     on the Feedback page.
     (from decision 2219) [vault](design/technical/server/vault.md)
 
-### Lists
+### Replying from the launcher
 
-24. An item the assistant removed is put back. Who shows as the one who
-    added it? Today it is the person who asked to put it back.
-    Suggested answer: the person who added it first, with the time of
-    then, as if it had never been removed.
-    (from the review of #822) [lists]
+24. Does a settled notification of a chat program still offer Reply?
+    Reading: no, unless it needs an answer. A reply that is being typed
+    keeps its field.
+    (from the review of #823) [notifications]
+25. A chat program puts a new message in the place of an older one. What
+    happens to the older one in Notifications?
+    Reading: it is settled, and the new one stands for it.
+    (from the review of #823) [notifications]
 
 ## 1. Now
 

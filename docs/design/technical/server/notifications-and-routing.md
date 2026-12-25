@@ -136,7 +136,22 @@ approvals and questions from an assistant. How it looks is in
   inline reply). The launcher offers Reply when it is set, without making
   it a required answer (decision 1795). The server keeps the mark with the
   notification, as `can_reply` of `forwarded_from`. A settled notification
-  no longer offers Reply, unless it needs an answer.
+  no longer offers Reply, unless it needs an answer. (A reading, to
+  confirm.) Only its owner is offered Reply, not a person a rule handed it
+  to. The first reply stands: a second one is refused.
+- **A reply only reaches the message it was written for.** Each captured
+  notification has a key of its own, also one that takes the place of
+  another in the same application. The one before it is then settled. (A
+  reading, to confirm.)
+- **The desktop says when an application has a notification no more**
+  (`notifications.source_closed`), so Reply goes away. A reply that is
+  being typed keeps its field.
+- **A reply that did not arrive is never shown as sent.** The desktop
+  reports it (`notifications.reply_not_delivered`). The notification then
+  opens again, with the text of the reply kept, and takes no other reply.
+  The launcher shows a red banner above that text.
+- **A reply for a desktop that is away waits until it is back.** The
+  launcher says so in a small line with the crossed cloud under the reply.
 
 ## Notifications on every personal device
 
