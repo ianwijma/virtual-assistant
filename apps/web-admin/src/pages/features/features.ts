@@ -65,13 +65,37 @@ export type FeedbackReport = {
   logLines: { lineKey: string; text: string }[];
   /** The server's revision of the report as it was read for this page. */
   shownRevision?: number;
+  /** The repository the issue goes to, as `owner/name`. */
+  repository: string;
+  /** GitHub's page for a new issue with this report filled in, cut to fit. */
+  newIssueLink: string;
+  /** `uncertain`: a send ended without saying whether the issue was made. */
+  sendState: "waiting" | "sending" | "uncertain";
 };
 
 export type FeedbackReports = {
   reports: FeedbackReport[];
-  /** Without the admin's GitHub token a report cannot be sent. */
-  githubTokenSet: boolean;
 };
+
+/** What the server knows of the admin's own GitHub token. Never the token. */
+export type GithubToken = {
+  check:
+    | "not_set"
+    | "works"
+    | "rights_unknown"
+    | "lacks_right"
+    | "not_accepted"
+    | "not_checked";
+  /** The GitHub account it belongs to, when GitHub said so. */
+  login?: string;
+  /** The repository reports go to, as `owner/name`. */
+  repository: string;
+};
+
+/** The end of a send: the issue, or the report as it is now and why. */
+export type FeedbackSent =
+  | { issueLink: string }
+  | { report: FeedbackReport; problem: string };
 
 // Wallpapers.
 
@@ -279,6 +303,13 @@ export interface FeaturesInterface {
   ): Promise<PersonRouting>;
   loadFeedback(): Promise<FeedbackReports>;
   saveFeedback(feedback: FeedbackReports): Promise<FeedbackReports>;
+  /** Creates the issue at once, with the admin's own token. */
+  sendFeedback(report: FeedbackReport): Promise<FeedbackSent>;
+  /** The state of the admin's own token. The server asks GitHub. */
+  readGithubToken(): Promise<GithubToken>;
+  /** Rejects when GitHub does not take the token: nothing is stored then. */
+  saveGithubToken(token: string): Promise<GithubToken>;
+  removeGithubToken(): Promise<GithubToken>;
   loadWallpapers(): Promise<WallpaperGalleries>;
   saveWallpapers(
     wallpapers: WallpaperGalleries,
@@ -403,10 +434,19 @@ const SEED_ROUTING: Record<string, PersonRouting> = {
   },
 };
 
+const FEEDBACK_REPOSITORY = "ianwijma/virtual-assistant-feedback";
+
+/** Where a report of the mock goes, and that nobody sent it yet. */
+const SEED_WAITING = {
+  repository: FEEDBACK_REPOSITORY,
+  newIssueLink: `https://github.com/${FEEDBACK_REPOSITORY}/issues/new`,
+  sendState: "waiting",
+} as const;
+
 const SEED_FEEDBACK: FeedbackReports = {
-  githubTokenSet: false,
   reports: [
     {
+      ...SEED_WAITING,
       reportKey: "report-1",
       kind: "bug",
       senderName: "Sanne",
@@ -428,6 +468,7 @@ const SEED_FEEDBACK: FeedbackReports = {
       ],
     },
     {
+      ...SEED_WAITING,
       reportKey: "report-2",
       kind: "idea",
       senderName: "Daan",
@@ -640,6 +681,10 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     ),
   );
   const feedback = makeStore(SEED_FEEDBACK);
+  const githubToken = makeStore<GithubToken>({
+    check: "not_set",
+    repository: FEEDBACK_REPOSITORY,
+  });
   const wallpapers = makeStore(SEED_WALLPAPERS);
   const backups = makeStore(SEED_BACKUPS);
   const timers = makeStore(SEED_TIMERS);
@@ -666,6 +711,26 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     },
     loadFeedback: feedback.load,
     saveFeedback: feedback.save,
+    async sendFeedback(report) {
+      await feedback.change((current) => ({
+        reports: current.reports.filter(
+          (one) => one.reportKey !== report.reportKey,
+        ),
+      }));
+      return {
+        issueLink: `https://github.com/${report.repository}/issues/1`,
+      };
+    },
+    readGithubToken: githubToken.load,
+    // The mock takes every token, and keeps none.
+    saveGithubToken: () =>
+      githubToken.save({
+        check: "works",
+        login: "alex-example",
+        repository: FEEDBACK_REPOSITORY,
+      }),
+    removeGithubToken: () =>
+      githubToken.save({ check: "not_set", repository: FEEDBACK_REPOSITORY }),
     loadWallpapers: wallpapers.load,
     // The fake server gives what was made a key of its own, as the real one does.
     saveWallpapers: (next) =>

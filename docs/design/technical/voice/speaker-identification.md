@@ -424,5 +424,7 @@ The defaults of the enrolment recorder are not; they are in
 
 ## Open questions
 
+- How is the strictness of voice recognition set on an assistant's page?
+  Suggested answer: a slider from 40% to 100%.
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.

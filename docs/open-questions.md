@@ -256,6 +256,24 @@ the owner.
     (from decision 2188)
     [household device](design/technical/clients/household-tablet.md)
 
+### Feedback token and strictness
+
+24. Where does an admin add their GitHub token?
+    Suggested answer: one line at the top of the Feedback page, with a
+    button that opens a sheet with the steps and the field.
+    [feedback](design/technical/server/feedback.md)
+25. How is the strictness of voice recognition set on an assistant's page?
+    Suggested answer: a slider from 40% to 100%.
+    [speaker identification](design/technical/voice/speaker-identification.md)
+26. What happens to a report that an admin files through the prefilled
+    link, without a token? The server cannot see that it was filed.
+    Suggested answer: the admin takes it off the list with a button.
+    [feedback](design/technical/server/feedback.md)
+27. Does the vault page still list the admins' GitHub tokens? Another
+    admin may not replace or remove one.
+    Suggested answer: no, each admin's own is on the Feedback page.
+    [vault](design/technical/server/vault.md)
+
 ## 1. Now
 
 ## 2. Next

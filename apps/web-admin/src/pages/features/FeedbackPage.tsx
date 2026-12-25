@@ -1,6 +1,8 @@
 import {
+  Banner,
   Button,
   Chip,
+  Link,
   List,
   ListColumn,
   Row,
@@ -8,13 +10,19 @@ import {
   SettingsLine,
   Surface,
 } from "@heem/ui";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
 import type {
   FeaturesInterface,
   FeedbackReport,
   FeedbackReports,
 } from "./features";
+import {
+  canSendWith,
+  GithubTokenGroup,
+  useGithubToken,
+  wasTypingToken,
+} from "./GithubToken";
 import { useDraft } from "./useDraft";
 
 const KIND_WORDS = { bug: "Bug report", idea: "Suggestion" } as const;
@@ -22,10 +30,10 @@ const KIND_WORDS = { bug: "Bug report", idea: "Suggestion" } as const;
 /** The issue exactly as it will be filed. The admin may trim facts and logs. */
 function IssuePreview(props: {
   report: FeedbackReport;
-  githubTokenSet: boolean;
+  sending: Sending;
   onChange: (next: FeedbackReport) => void;
 }) {
-  const { report, githubTokenSet, onChange } = props;
+  const { report, sending, onChange } = props;
   // The device chip follows the device fact: it goes when the fact is removed.
   const deviceName = report.attachedFacts.find(
     (fact) => fact.label === "Device",
@@ -125,22 +133,106 @@ function IssuePreview(props: {
           </>
         )}
       </SettingsGroup>
-      <div className="flex flex-col items-start gap-2">
-        <Button kind="primary" disabled={!githubTokenSet}>
-          Send to GitHub
-        </Button>
-        {githubTokenSet ? null : (
-          <p className="type-label m-0 text-text-2">
-            Add your GitHub token to send reports. Without it this stays off.
-          </p>
-        )}
-      </div>
+      <SendPart report={report} sending={sending} />
     </div>
   );
 }
 
+/** A link that opens GitHub, and only GitHub, beside the panel. */
+function GithubLink(props: { href: string; children: ReactNode }) {
+  if (!props.href.startsWith("https://github.com/")) return null;
+  return (
+    <Link href={props.href} target="_blank" rel="noopener noreferrer">
+      {props.children}
+    </Link>
+  );
+}
+
+/**
+ * How the report gets to GitHub: with the admin's token from here, or without
+ * one through GitHub's own page with the report filled in.
+ */
+function SendPart(props: { report: FeedbackReport; sending: Sending }) {
+  const { report, sending } = props;
+  const { canSend, tokenKnown, unsaved, sendingKey, onSend, onAddToken } =
+    sending;
+  if (report.sendState === "uncertain") {
+    return (
+      <div className="type-label flex flex-col items-start gap-2 text-text-2">
+        <p className="m-0">
+          It is not certain whether the issue was created. Look on GitHub. It is
+          not sent again from here.
+        </p>
+        <GithubLink href={`https://github.com/${report.repository}/issues`}>
+          Open the issues
+        </GithubLink>
+      </div>
+    );
+  }
+  if (report.sendState === "sending") {
+    return (
+      <p className="type-label m-0 text-text-2">This report is being sent.</p>
+    );
+  }
+  const saveFirst = unsaved ? (
+    <p className="type-label m-0 text-text-2">Save your changes first.</p>
+  ) : null;
+  if (canSend || !tokenKnown) {
+    return (
+      <div className="flex flex-col items-start gap-2">
+        <Button
+          kind="primary"
+          disabled={!canSend || unsaved || sendingKey !== undefined}
+          waiting={sendingKey === report.reportKey}
+          onClick={() => onSend(report)}
+        >
+          Send to GitHub
+        </Button>
+        {saveFirst ?? (
+          <p className="type-label m-0 text-text-2">
+            {report.repository} is public: everyone can read the issue.
+          </p>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <Button kind="primary" onClick={onAddToken}>
+        Add your GitHub token
+      </Button>
+      {saveFirst ?? (
+        <>
+          <p className="type-label m-0 text-text-2">
+            Or send this one without a token. GitHub opens with the report
+            filled in. A long log is cut. The report stays in this list.
+          </p>
+          <GithubLink href={report.newIssueLink}>Open on GitHub</GithubLink>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** What the page knows about sending. */
+export type Sending = {
+  canSend: boolean;
+  /** Whether there is a token that works has been read. */
+  tokenKnown: boolean;
+  /** Something is removed and not saved: what goes out is what is stored. */
+  unsaved: boolean;
+  /** The report that is being sent now. */
+  sendingKey?: string;
+  onSend: (report: FeedbackReport) => void;
+  onAddToken: () => void;
+};
+
 /** The reports on the left, the issue preview of the chosen one on the right. */
-export function FeedbackView({ draft, onChange }: ViewProps<FeedbackReports>) {
+export function FeedbackView({
+  draft,
+  onChange,
+  sending,
+}: ViewProps<FeedbackReports> & { sending: Sending }) {
   const [chosenKey, setChosenKey] = useState<string>();
   const report =
     draft.reports.find((one) => one.reportKey === chosenKey) ??
@@ -170,7 +262,7 @@ export function FeedbackView({ draft, onChange }: ViewProps<FeedbackReports>) {
           <IssuePreview
             key={report.reportKey}
             report={report}
-            githubTokenSet={draft.githubTokenSet}
+            sending={sending}
             onChange={(next) =>
               onChange({
                 ...draft,
@@ -192,6 +284,40 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
     () => features.loadFeedback(),
     (feedback) => features.saveFeedback(feedback),
   );
+  const tokenState = useGithubToken(features, state.saved !== undefined);
+  const [adding, setAdding] = useState(wasTypingToken);
+  const [sendingKey, setSendingKey] = useState<string>();
+  const [issueLink, setIssueLink] = useState<string>();
+
+  const send = async (report: FeedbackReport) => {
+    if (sendingKey !== undefined) return;
+    setSendingKey(report.reportKey);
+    setIssueLink(undefined);
+    state.clearProblem();
+    try {
+      const sent = await features.sendFeedback(report);
+      if ("issueLink" in sent) {
+        setIssueLink(sent.issueLink);
+        state.applyToBoth((value) => ({
+          reports: value.reports.filter(
+            (one) => one.reportKey !== report.reportKey,
+          ),
+        }));
+      } else {
+        state.applyToBoth((value) => ({
+          reports: value.reports.map((one) =>
+            one.reportKey === report.reportKey ? sent.report : one,
+          ),
+        }));
+        state.showProblem(new Error(sent.problem));
+      }
+    } catch (error) {
+      state.showProblem(error);
+    } finally {
+      setSendingKey(undefined);
+    }
+  };
+
   return (
     <FeaturePage
       path={["Feedback reports"]}
@@ -200,7 +326,35 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
       state={state}
       onUnsavedChanges={onUnsavedChanges}
     >
-      {(draft, onChange) => <FeedbackView draft={draft} onChange={onChange} />}
+      {(draft, onChange) => (
+        <>
+          {issueLink === undefined ? null : (
+            <Banner
+              action={<GithubLink href={issueLink}>Open issue</GithubLink>}
+            >
+              The issue was created.
+            </Banner>
+          )}
+          <GithubTokenGroup
+            features={features}
+            state={tokenState}
+            adding={adding}
+            onAddingChange={setAdding}
+          />
+          <FeedbackView
+            draft={draft}
+            onChange={onChange}
+            sending={{
+              canSend: canSendWith(tokenState.token),
+              tokenKnown: tokenState.token !== undefined,
+              unsaved: state.changeCount > 0,
+              sendingKey,
+              onSend: (report) => void send(report),
+              onAddToken: () => setAdding(true),
+            }}
+          />
+        </>
+      )}
     </FeaturePage>
   );
 }

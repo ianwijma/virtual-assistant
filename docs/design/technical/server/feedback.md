@@ -153,4 +153,9 @@ Its repository name is hard-coded. Here it is a setting with a default.
 
 ## Open questions
 
-None at the moment.
+- Where does an admin add their GitHub token?
+  Suggested answer: one line at the top of the Feedback page, with a
+  button that opens a sheet with the steps and the field.
+- What happens to a report that an admin files through the prefilled
+  link, without a token? The server cannot see that it was filed.
+  Suggested answer: the admin takes it off the list with a button.

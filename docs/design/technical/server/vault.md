@@ -55,6 +55,9 @@ without sealed data.
 
 ## Open questions
 
+- Does the vault page still list the admins' GitHub tokens? Another
+  admin may not replace or remove one.
+  Suggested answer: no, each admin's own is on the Feedback page.
 - Sealed data and a password manager, after the first release: data
   only a person's own devices can read, with a recovery sheet and a
   recovery copy. The earlier answers on this are decisions 122 to 139.
