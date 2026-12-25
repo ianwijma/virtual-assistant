@@ -59,6 +59,12 @@ without sealed data.
 
 ## Open questions
 
+- Does the vault page still show the admins' GitHub tokens, now that
+  another admin may not remove one? The owner (26 December 2026): "Allow
+  replacing it."
+  Reading: the page lists them, and any admin may replace one, also
+  another admin's. Nobody removes one there: each admin removes their own
+  on the Feedback page.
 - Sealed data and a password manager, after the first release: data
   only a person's own devices can read, with a recovery sheet and a
   recovery copy. The earlier answers on this are decisions 122 to 139.

@@ -185,7 +185,8 @@ Status: agreed.
   later. "Remove" asks first, in a sheet "Remove <name>?" that says
   "Anything that uses this secret stops working until it is set again.",
   with Cancel and Remove. "Add a secret" with a name that is already
-  stored replaces the value without a warning.
+  stored replaces the value without a warning. An admin's GitHub token has
+  only "Replace" there.
 - **Undo is offered for a changed setting, accent, pinned areas and a
   renamed thing.** It is not offered for removing a person or a device,
   for an approval, for anything that was sent, or for deleted data. The
@@ -277,8 +278,8 @@ Status: agreed.
   stands above them and scrolls away with them.
 - **The page of an assistant has a group "Assigned to"** in place of a
   "Scope" group. It holds a "Belongs to" select (Household, or one
-  person, shown by name and email address) and a "Devices" choice with the
-  labels "All" and "Chosen", with a toggle for each device when Chosen is
+  person, shown by name and email address, or by the whole email address
+  when no name is set) and a "Devices" choice with the labels "All" and "Chosen", with a toggle for each device when Chosen is
   picked. It is saved with the Save bar, like the other fields.
 - **The list of assistants may show a still picture of each figure.**
   The rule of one character on a screen is about live characters.
