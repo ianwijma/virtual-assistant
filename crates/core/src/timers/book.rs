@@ -13,7 +13,7 @@ use super::model::{
     DeviceRingRecord, NewTimer, RingRecord, Timer, TimerEdit, TimerId, TimerKind, TimerState,
 };
 use super::records::TimerRecords;
-use super::schedule::{first_due, kept_date, next_repeat, repeat_after_ring, repeats_at};
+use super::schedule::{first_due, kept_date, next_repeat, repeat_after_ring};
 
 /// How long the server keeps a finished timer, alarm or reminder, and the
 /// settled rings of one that repeats, in milliseconds: 7 days.
@@ -164,26 +164,23 @@ impl TimerBook {
                     .is_some_and(|timer| timer.next_due_at == Some(due_at)))
     }
 
-    /// Whether the server knows the occurrence a device reports it rang: the
-    /// server rang it, or it is the one due next, whatever the server's clock
-    /// says, or it is an earlier repeat, which the server skipped while the
-    /// device was away and rang it. That may be before the server knew the
-    /// timer: it can be set and rung offline. The device's report is
-    /// authoritative, because the device is the one that rang; its clock may be
-    /// ahead of the server's.
-    pub fn knows_reported_occurrence(
-        &self,
-        id: &TimerId,
-        due_at: Timestamp,
-        cal: &dyn LocalCalendar,
-    ) -> bool {
+    /// Whether the server takes a device's report that it rang this occurrence:
+    /// the server rang it, or it is the one due next, whatever the server's
+    /// clock says. The device is the one that rang, so for an alarm that waits
+    /// two more are taken:
+    ///
+    /// - any occurrence of one that repeats. The server may have skipped it while
+    ///   the device was away, or have heard of the alarm only after it rang.
+    /// - a later one than the server waits for. The device was away when the
+    ///   household's time zone changed, and rang at the time it had.
+    pub fn knows_reported_occurrence(&self, id: &TimerId, due_at: Timestamp) -> bool {
         self.rings_of(id, due_at).next().is_some()
             || self.get(id).is_some_and(|timer| {
-                timer.next_due_at == Some(due_at)
-                    || (timer.next_due_at.is_some_and(|next| due_at < next)
-                        && timer.minute_of_day.is_some_and(|minute| {
-                            repeats_at(minute, &timer.repeat_days, due_at, cal)
-                        }))
+                timer.next_due_at.is_some_and(|next| {
+                    next == due_at
+                        || (timer.minute_of_day.is_some()
+                            && (!timer.repeat_days.is_empty() || due_at > next))
+                })
             })
     }
 
@@ -312,7 +309,12 @@ impl TimerBook {
             .find(|timer| timer.id == record.timer_id)?;
         let mut stopped = false;
         let mut moved_on = false;
-        if timer.next_due_at == Some(record.due_at) {
+        // Also when an alarm rang later than the server waited for: it is that
+        // ring, at the time the device had.
+        let is_next = timer.next_due_at.is_some_and(|next| {
+            next == record.due_at || (timer.minute_of_day.is_some() && next < record.due_at)
+        });
+        if is_next {
             move_on(timer, record.due_at, now, cal);
             moved_on = true;
         } else if !notifications.is_empty()
@@ -414,9 +416,11 @@ impl TimerBook {
             .iter_mut()
             .find(|timer| &timer.id == id)
             .ok_or(TimerError::NotFound)?;
-        let was_ringing = timer.state == TimerState::Ringing;
+        let before = timer.state;
         change(timer)?;
-        if was_ringing && timer.state != TimerState::Ringing {
+        // One that is over and is set again leaves its ring behind too, such as
+        // the notification of a reminder nobody answered.
+        if matches!(before, TimerState::Ringing | TimerState::Done) && timer.state != before {
             let settled = self
                 .rings
                 .iter_mut()
@@ -1372,10 +1376,12 @@ mod tests {
             due_date: Some(date("2027-02-02")),
             ..TimerEdit::default()
         };
-        assert!(
-            book.edit(&alarm.id, &rename, None, None, due, &cal)
-                .is_err()
-        );
+        book.edit(&alarm.id, &rename, None, None, due, &cal)
+            .unwrap();
+        let renamed = book.get(&alarm.id).unwrap();
+        assert_eq!(renamed.label, "plane");
+        assert_eq!(renamed.state, TimerState::Done);
+        assert_eq!(renamed.next_due_at, None);
         book.edit(&alarm.id, &move_to("2027-03-01"), None, None, due, &cal)
             .unwrap();
         let again = book.get(&alarm.id).unwrap();
@@ -1415,11 +1421,36 @@ mod tests {
         );
         assert!(book.due(noon).is_empty());
         // A device that rang a skipped day itself may still report it, also when
-        // it was set offline and the server heard of it later, but not a moment
-        // the alarm never rings at.
+        // it was set offline and the server heard of it later.
         book.timers[0].created_at = noon;
-        assert!(book.knows_reported_occurrence(&alarm.id, Timestamp(first.0 + DAY), &cal));
-        assert!(!book.knows_reported_occurrence(&alarm.id, Timestamp(first.0 + DAY + 1), &cal));
+        assert!(book.knows_reported_occurrence(&alarm.id, Timestamp(first.0 + DAY)));
+    }
+
+    #[test]
+    fn a_device_that_missed_a_new_time_zone_reports_its_later_ring() {
+        const HOUR: i64 = 3_600_000;
+        let old = FixedOffsetCalendar { offset_minutes: 0 };
+        let new = FixedOffsetCalendar { offset_minutes: 60 };
+        let mut book = book();
+        let alarm = one_shot_alarm(&mut book, &old);
+        let old_due = alarm.next_due_at.unwrap();
+        book.follow_new_zone(Timestamp(0), &new);
+        let waits = book.get(&alarm.id).unwrap().next_due_at.unwrap();
+        assert_eq!(waits, Timestamp(old_due.0 - HOUR));
+
+        // The device was offline and rang an hour later than the server waits for.
+        assert!(book.knows_reported_occurrence(&alarm.id, old_due));
+        let report = DeviceRingRecord {
+            timer_id: alarm.id.clone(),
+            due_at: old_due,
+            device: DeviceId("kitchen".into()),
+            rang_at: old_due,
+        };
+        book.device_rang(report, old_due, &new).unwrap();
+        let held = book.get(&alarm.id).unwrap();
+        assert_eq!(held.state, TimerState::Done);
+        assert!(held.finished_by_device_ring);
+        assert!(book.due(Timestamp(old_due.0 + HOUR)).is_empty());
     }
 
     #[test]

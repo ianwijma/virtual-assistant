@@ -144,7 +144,11 @@ impl Edit {
                         changed.next_due_at = None;
                         changed.remaining_ms = after.remaining_ms;
                     }
-                    TimerState::Done => {}
+                    // Over: it waits for nothing.
+                    TimerState::Done => {
+                        changed.next_due_at = None;
+                        changed.remaining_ms = None;
+                    }
                 }
                 serde_json::to_value(changed).ok()
             }

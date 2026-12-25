@@ -590,13 +590,12 @@ impl Conversations {
         read_outside: bool,
         out: &mut Output,
     ) -> Result<(), PortError> {
-        // Right after the first message this turn adds, the person's words. The
-        // next turn starts with the same messages up to there, so the provider
-        // can keep them ready. The note is never saved.
+        // Right before what this turn adds: all before it is the same in the next
+        // turn, so the provider can keep it ready, and the person's words stay the
+        // last message, as many models need. The note is never saved.
         if let Some(calendar) = self.calendar.get() {
             let note = time_note(calendar.as_ref(), self.clock.now());
-            let after_words = (fresh_from + 1).min(messages.len());
-            messages.insert(after_words, chat(ChatRole::System, &note));
+            messages.insert(fresh_from, chat(ChatRole::System, &note));
         }
         let mut caller = caller_for(from, assistant);
         // A turn starts marked when an entry it loads is marked.

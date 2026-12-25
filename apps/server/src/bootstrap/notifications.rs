@@ -1,7 +1,6 @@
 //! The parts that join notifications and feedback to the rest of the server: the
 //! device sender, the directory, the household calendar and the settings they read.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
 use heem_core::notifications::{
@@ -241,8 +240,6 @@ impl Directory for TableDirectory {
 /// The household's calendar in an IANA time zone. UTC until a zone is set.
 pub struct HouseholdCalendar {
     zone: RwLock<TimeZone>,
-    /// The zone was read from the settings at least once since the start.
-    zone_known: AtomicBool,
 }
 
 impl HouseholdCalendar {
@@ -250,13 +247,11 @@ impl HouseholdCalendar {
     pub fn new() -> Self {
         Self {
             zone: RwLock::new(TimeZone::UTC),
-            zone_known: AtomicBool::new(false),
         }
     }
 
-    /// Change the zone. An unknown name leaves UTC. True when it is another zone
-    /// than before; the first one after a start is not a change.
-    pub fn set_zone(&self, name: Option<&str>) -> bool {
+    /// Change the zone. An unknown name leaves UTC.
+    pub fn set_zone(&self, name: Option<&str>) {
         let zone = match name.map(TimeZone::get) {
             Some(Ok(zone)) => zone,
             Some(Err(error)) => {
@@ -265,11 +260,13 @@ impl HouseholdCalendar {
             }
             None => TimeZone::UTC,
         };
-        let known = self.zone_known.swap(true, Ordering::AcqRel);
-        let mut held = self.zone.write().unwrap();
-        let changed = known && *held != zone;
-        *held = zone;
-        changed
+        *self.zone.write().unwrap() = zone;
+    }
+
+    /// The IANA name of the zone it reads now, such as `Europe/Amsterdam`.
+    pub fn zone_name(&self) -> String {
+        let zone = self.zone.read().unwrap();
+        zone.iana_name().unwrap_or("UTC").to_owned()
     }
 }
 
@@ -360,19 +357,18 @@ fn stored<T: DeserializeOwned>(
 
 /// Load the time zone, routing rules, quiet hours and morning times from the
 /// settings into the calendar and the service. Called at start and again every minute.
-/// True when the household's time zone changed.
 pub fn load_notification_settings(
     settings: &SqliteSettingStore,
     service: &NotificationService,
     calendar: &HouseholdCalendar,
     directory: &TableDirectory,
-) -> bool {
+) {
     let zone: Option<String> = stored(
         settings,
         &SettingOwner::Household,
         HOUSEHOLD_TIME_ZONE_SETTING,
     );
-    let zone_changed = calendar.set_zone(zone.as_deref());
+    calendar.set_zone(zone.as_deref());
 
     // A removed or unreadable setting goes back to its default, so removing a
     // value takes effect without a restart.
@@ -400,7 +396,6 @@ pub fn load_notification_settings(
         let schedule = stored::<WeeklySchedule>(settings, &owner, QUIET_HOURS_SETTING);
         service.set_device_quiet(device, schedule.unwrap_or_default());
     }
-    zone_changed
 }
 
 #[cfg(test)]
@@ -420,11 +415,9 @@ mod tests {
     #[test]
     fn an_alarm_keeps_its_time_and_misses_no_day_when_the_clock_changes() {
         let calendar = HouseholdCalendar::new();
-        // The first zone after a start is no change, and neither is the same one.
-        assert!(!calendar.set_zone(Some("Europe/Amsterdam")));
-        assert!(!calendar.set_zone(Some("Europe/Amsterdam")));
-        assert!(calendar.set_zone(Some("Asia/Tokyo")));
-        assert!(calendar.set_zone(Some("Europe/Amsterdam")));
+        assert_eq!(calendar.zone_name(), "UTC");
+        calendar.set_zone(Some("Europe/Amsterdam"));
+        assert_eq!(calendar.zone_name(), "Europe/Amsterdam");
         let every_day = [
             Weekday::Monday,
             Weekday::Tuesday,

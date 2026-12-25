@@ -1,12 +1,15 @@
 //! The request body OpenRouter's `chat/completions` takes, and our request
 //! mapped to it.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, VecDeque};
 
 use heem_core::ports::PortError;
 use heem_core::ports::ai::{AiRequest, ChatMessage, ChatRole};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+
+use crate::later_notes::fold_later_notes;
 
 /// What stands for a dot in a tool name. OpenAI-style APIs allow only
 /// letters, digits, `_` and `-` in a function name.
@@ -137,7 +140,7 @@ fn wire_message(
             wire["content"] = if message.text.is_empty() && !message.tool_calls.is_empty() {
                 Value::Null
             } else {
-                Value::String(message.text.clone())
+                text_content(&message.text, marked)
             };
             if !message.tool_calls.is_empty() {
                 wire["tool_calls"] = message
@@ -177,29 +180,33 @@ pub(super) fn chat_body(
     reasoning: &ReasoningStore,
 ) -> Result<ChatBody, PortError> {
     let markers = takes_cache_markers(&request.model);
+    // Many open models take system messages only at the start. The ones with
+    // markers take a later one.
+    let sent = if markers {
+        Cow::Borrowed(request.messages.as_slice())
+    } else {
+        Cow::Owned(fold_later_notes(&request.messages))
+    };
     // The end of the fixed start: the system messages before all others. A later
     // one, such as the note with the time, is different in every turn.
-    let fixed_start = request
-        .messages
+    let start = sent
         .iter()
         .take_while(|message| message.role == ChatRole::System)
-        .count()
-        .checked_sub(1);
-    // The end of what is said: the next turn starts with the same, without the
-    // notes that follow it.
-    let last_said = request
-        .messages
+        .count();
+    let fixed_start = start.checked_sub(1);
+    // The end of the conversation so far, before the first later note: the next
+    // turn starts with the same up to there, but without the note.
+    let before_notes = sent[start..]
         .iter()
-        .rposition(|message| message.role != ChatRole::System)
-        .filter(|index| {
-            matches!(
-                request.messages[*index].role,
-                ChatRole::User | ChatRole::Tool
-            )
-        });
-    let mut messages = Vec::with_capacity(request.messages.len());
-    for (index, message) in request.messages.iter().enumerate() {
-        let marked = markers && (Some(index) == fixed_start || Some(index) == last_said);
+        .position(|message| message.role == ChatRole::System)
+        .and_then(|offset| (start + offset).checked_sub(1));
+    let last = sent
+        .len()
+        .checked_sub(1)
+        .filter(|index| matches!(sent[*index].role, ChatRole::User | ChatRole::Tool));
+    let mut messages = Vec::with_capacity(sent.len());
+    for (index, message) in sent.iter().enumerate() {
+        let marked = markers && [fixed_start, before_notes, last].contains(&Some(index));
         messages.push(wire_message(message, marked, reasoning)?);
     }
     let tools = request

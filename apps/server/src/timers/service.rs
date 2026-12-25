@@ -129,6 +129,9 @@ pub struct TimerService {
     /// When to look for finished timers to delete again. Kept in memory: after
     /// a restart it looks at once.
     forget_next: Mutex<Timestamp>,
+    /// The time zone the due times were worked out in, as saved. Locked before
+    /// the book.
+    applied_zone: Mutex<Option<String>>,
 }
 
 /// A `timer.*` event of the server's own, on the timer's record.
@@ -180,7 +183,9 @@ impl TimerService {
         let store = SqliteTimerStore::new(db, clock.clone());
         let records = store.load()?;
         let posted_items = store.load_running_items()?.into_iter().collect();
+        let applied_zone = store.load_time_zone()?;
         Ok(Self {
+            applied_zone: Mutex::new(applied_zone),
             book: Mutex::new(TimerBook::restore(Box::new(new_id), records)),
             in_flight: Mutex::new(HashMap::new()),
             early_acks: Mutex::new(HashMap::new()),
@@ -522,9 +527,7 @@ impl TimerService {
                 // knows. The report is authoritative, because the device is the
                 // one that rang; its clock may be ahead of the server's, so
                 // neither time is compared with the server's clock.
-                if rang.rang_at < rang.due_at
-                    || !book.knows_reported_occurrence(&id, rang.due_at, self.calendar.as_ref())
-                {
+                if rang.rang_at < rang.due_at || !book.knows_reported_occurrence(&id, rang.due_at) {
                     return Ok(invalid());
                 }
                 // A ring is a fact, not an edit of a version.
@@ -750,11 +753,8 @@ impl TimerService {
                     || snoozed.device != ring_device
                     || !self.copies.holds_own_copy(&snoozed.device)
                     || snoozed.snoozed_until <= snoozed.due_at
-                    || !(book.knows_reported_occurrence(
-                        &id,
-                        snoozed.due_at,
-                        self.calendar.as_ref(),
-                    ) || book.device_ring_known(&id, snoozed.due_at, &snoozed.device))
+                    || !(book.knows_reported_occurrence(&id, snoozed.due_at)
+                        || book.device_ring_known(&id, snoozed.due_at, &snoozed.device))
                 {
                     return Ok(invalid());
                 }
@@ -851,15 +851,37 @@ impl TimerService {
         }
     }
 
-    /// The household's time zone changed: the alarms and reminders that wait keep
-    /// their day and time on the wall. Each that moves is logged as changed, so
-    /// every device follows.
-    pub fn follow_new_zone(&self) {
+    /// Told the household's time zone at start and every minute. When it is
+    /// another than the one the due times were worked out in, the alarms and
+    /// reminders that wait keep their day and time on the wall. Each that moves
+    /// is logged as changed, so every device follows.
+    ///
+    /// The zone is saved after the move, and a move twice changes nothing, so a
+    /// stop in between loses nothing.
+    pub fn follow_zone(&self, name: &str) {
+        let mut applied = self.applied_zone.lock().unwrap();
+        if applied.as_deref() == Some(name) {
+            return;
+        }
+        // Without a saved zone nothing is known to move from.
+        if applied.is_some() && !self.move_to_new_zone() {
+            return;
+        }
+        if let Err(error) = self.store.save_time_zone(name) {
+            tracing::error!("cannot save the time zone of the timers: {error}");
+            return;
+        }
+        *applied = Some(name.to_owned());
+    }
+
+    /// Move the timers that wait to the calendar's zone. False when that could
+    /// not be saved.
+    fn move_to_new_zone(&self) -> bool {
         let mut live = self.book.lock().unwrap();
         let mut book = live.clone();
         let moved = book.follow_new_zone(self.clock.now(), self.calendar.as_ref());
         if moved.is_empty() {
-            return;
+            return true;
         }
         let events: Events = moved
             .iter()
@@ -871,9 +893,11 @@ impl TimerService {
         // A failure is logged by `commit`, and the timers stay as they were.
         let appended = self.commit(&mut live, book, &events);
         drop(live);
-        if appended.is_ok_and(|appended| any_stored(&appended)) {
+        let moved = appended.is_ok_and(|appended| any_stored(&appended));
+        if moved {
             self.wake_followers();
         }
+        moved
     }
 
     /// Tell the live connections that a timer event was stored, so they read it now.

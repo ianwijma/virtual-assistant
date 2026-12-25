@@ -127,8 +127,13 @@ What each provider needs, as found in the code of others:
 For OpenRouter:
 
 - **Markers for keeping a prompt ready** go on models whose name starts
-  with `anthropic/` or `google/gemini`: on the last system message, and
-  on the last message when it is a user or tool message.
+  with `anthropic/` or `google/gemini`: on the last system message of the
+  fixed start, on the last message before the note with the time, and on
+  the last message when it is a user or tool message.
+- **A system message after the start,** such as the note with the time,
+  goes as it is to the models with markers. For every other model, and
+  for Ollama, it is put into the person's words that follow it, as
+  "Note: ...", since many models take system messages only at the start.
 - **Usage** is asked for and written to the debug log only. Passing it
   on to the harness is a later change to `AiProvider`, in a small pull
   request of its own, when a part needs the numbers.

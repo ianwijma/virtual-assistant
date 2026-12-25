@@ -377,7 +377,9 @@ async fn cache_markers_only_for_models_that_take_them() {
     let messages = vec![
         message(ChatRole::System, "Be short."),
         message(ChatRole::User, "Hi"),
+        message(ChatRole::Assistant, "Hello."),
         message(ChatRole::System, "It is Friday, 07:05."),
+        message(ChatRole::User, "Wake me at 8"),
     ];
     collect(
         &provider,
@@ -390,14 +392,22 @@ async fn cache_markers_only_for_models_that_take_them() {
     let marked: Value = serde_json::from_str(&received[0].1).unwrap();
     let marker = json!({"type":"ephemeral"});
     assert_eq!(marked["messages"][0]["content"][0]["text"], "Be short.");
-    assert_eq!(marked["messages"][0]["content"][0]["cache_control"], marker);
-    assert_eq!(marked["messages"][1]["content"][0]["cache_control"], marker);
+    // The fixed start, the conversation so far, and the new words.
+    for index in [0, 2, 4] {
+        assert_eq!(
+            marked["messages"][index]["content"][0]["cache_control"], marker,
+            "message {index}"
+        );
+    }
     // The note changes every turn: it has no mark and takes none away.
-    assert_eq!(marked["messages"][2]["content"], "It is Friday, 07:05.");
+    assert_eq!(marked["messages"][3]["content"], "It is Friday, 07:05.");
 
     let plain: Value = serde_json::from_str(&received[1].1).unwrap();
     assert_eq!(plain["messages"][0]["content"], "Be short.");
-    assert_eq!(plain["messages"][1]["content"], "Hi");
+    assert_eq!(
+        plain["messages"][3]["content"],
+        "Note: It is Friday, 07:05.\n\nWake me at 8"
+    );
     assert!(!received[1].1.contains("cache_control"));
 }
 

@@ -61,6 +61,29 @@ impl SqliteTimerStore {
         })
     }
 
+    /// The household's time zone the due times were worked out in, if one was saved.
+    pub fn load_time_zone(&self) -> Result<Option<String>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row("SELECT time_zone_name FROM timer_time_zone", [], |row| {
+                    row.get(0)
+                })
+                .optional()
+        })
+    }
+
+    /// Remember the time zone the due times are worked out in.
+    pub fn save_time_zone(&self, name: &str) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection.execute(
+                "INSERT OR REPLACE INTO timer_time_zone (time_zone_row, time_zone_name) \
+                 VALUES (1, ?1)",
+                [name],
+            )?;
+            Ok(())
+        })
+    }
+
     /// The "being worked on" notification of each running timer that has one.
     pub fn load_running_items(&self) -> Result<Vec<(TimerId, NotificationId)>, PortError> {
         self.db.with(|connection| {

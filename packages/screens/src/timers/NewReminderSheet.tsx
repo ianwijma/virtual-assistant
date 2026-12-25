@@ -113,8 +113,15 @@ export function NewReminderSheet({
       label: label.trim(),
       minute_of_day: minuteOfDay,
       repeat_days: repeatDays,
-      // One that repeats follows its days, from the day a person chose if any.
-      due_date: repeats ? choice.chosenDay : day,
+      // One that repeats follows its days, from the day a person chose if any. A
+      // change that leaves the day and the time alone names no day: new words on
+      // a reminder that has rung do not set it again.
+      due_date:
+        editing && !choice.touched && minuteOfDay === start?.minuteOfDay
+          ? undefined
+          : repeats
+            ? choice.chosenDay
+            : day,
     });
   };
   return (

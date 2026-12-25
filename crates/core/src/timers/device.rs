@@ -280,6 +280,13 @@ impl DeviceTimer {
     /// Take a hand edit in. The next due time and the time left are the ones
     /// the editing device worked out.
     fn change(&mut self, changed: TimerChanged) {
+        // An edit of when it rings. Without one the due time moved by itself,
+        // because the household's time zone changed: that ends no ring.
+        let new_schedule = changed.duration_ms.is_some()
+            || changed.minute_of_day.is_some()
+            || changed.repeat_days.is_some()
+            || changed.switched_on.is_some()
+            || changed.due_date != self.due_date;
         if let Some(label) = changed.label {
             self.label = label;
         }
@@ -334,7 +341,7 @@ impl DeviceTimer {
                     // A stale edit may carry an occurrence this device already
                     // rang: it does not bring that deadline back.
                     if self.last_rang_due_at.is_none_or(|last| due > last) {
-                        if self.next_due_at != Some(due) {
+                        if new_schedule && self.next_due_at != Some(due) {
                             // A new due time ends the snooze of the one before.
                             self.snoozed = None;
                             self.ringing = None;

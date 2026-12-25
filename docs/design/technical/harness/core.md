@@ -71,8 +71,9 @@ from any state: interrupted ──► stop the model, stop the tools, keep what 
   [tools](tools.md).
 - **Every turn tells the model the day and the time at home,** in the
   household's time zone: "It is Friday 15 January 2027, 07:05 at home." It
-  is a message of its own, right after the person's words, so all before
-  it is the same in the next turn and can be cached. It is not saved.
+  is a message of its own, right before what the turn adds, so all before
+  it is the same in the next turn and can be cached, and the person's words
+  stay the last message. It is not saved.
 - **A tool call from an answer that was cut off is not run** when the
   call was not complete. A complete call that the gateway let through
   has already run, and its result is kept.

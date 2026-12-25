@@ -231,10 +231,11 @@ async fn a_second_message_continues_and_a_failure_is_told() {
     assert_eq!(seen[3], text(4, Speaker::Assistant, "Fine.", true));
     let second = &setup.provider.requests()[1];
     let said: Vec<_> = second.messages.iter().map(|m| m.text.as_str()).collect();
-    assert_eq!(&said[1..4], ["Hi", "Hello.", "How are you?"]);
-    // The day and the time follow the words. The note of the turn before is gone.
-    assert_eq!(said.len(), 5);
-    assert!(said[4].starts_with("It is ") && said[4].ends_with(" at home."));
+    // The day and the time come right before the new words. The note of the turn
+    // before is gone.
+    assert_eq!(&said[1..3], ["Hi", "Hello."]);
+    assert!(said[3].starts_with("It is ") && said[3].ends_with(" at home."));
+    assert_eq!(&said[4..], ["How are you?"]);
 
     // The scripted model has no turn left: the provider fails.
     let seen = type_and_wait(&mut setup, "And now?").await;
@@ -263,9 +264,9 @@ async fn a_second_message_continues_and_a_failure_is_told() {
             ChatRole::Assistant,
             ChatRole::User,
             ChatRole::Assistant,
-            ChatRole::User,
             // The note with the time.
             ChatRole::System,
+            ChatRole::User,
         ]
     );
     assert_eq!(fourth.messages[6].text, "Sorry, something went wrong.");

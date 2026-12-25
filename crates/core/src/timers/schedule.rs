@@ -109,17 +109,6 @@ pub fn repeat_after_ring(
     next_repeat(minute_of_day, weekdays, due_at.max(now), cal)
 }
 
-/// Whether a repeat at `minute_of_day` on these weekdays has an occurrence at `at`.
-pub fn repeats_at(
-    minute_of_day: u16,
-    weekdays: &[Weekday],
-    at: Timestamp,
-    cal: &dyn LocalCalendar,
-) -> bool {
-    let date = cal.local_date(at);
-    weekdays.contains(&Weekday::of(date)) && cal.moment_at(date, minute_of_day) == at
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -221,8 +210,5 @@ mod tests {
             repeat_after_ring(7 * 60, &every_day, monday, friday, &CAL),
             CAL.moment_at(date("2027-01-02"), 7 * 60)
         );
-        assert!(repeats_at(7 * 60, &every_day, monday, &CAL));
-        assert!(!repeats_at(7 * 60, &[Weekday::Friday], monday, &CAL));
-        assert!(!repeats_at(8 * 60, &every_day, monday, &CAL));
     }
 }

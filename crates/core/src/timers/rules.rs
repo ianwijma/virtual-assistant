@@ -151,10 +151,10 @@ impl Timer {
     ) -> Result<(), TimerError> {
         // A one-shot alarm that has gone off is Done, and it can still be switched off
         // and on again: switching it on schedules its next occurrence. So does a
-        // new day or time, for a reminder too.
-        let alarm_switch = self.kind == TimerKind::Alarm && edit.switched_on.is_some();
+        // new day or time, for a reminder too. A new name or place alone leaves it
+        // as it is.
         let set_again = self.is_set_again(edit);
-        if self.state == TimerState::Done && !alarm_switch && !set_again {
+        if self.state == TimerState::Done && self.kind == TimerKind::Timer {
             return Err(invalid("a finished timer cannot be edited"));
         }
         match self.kind {

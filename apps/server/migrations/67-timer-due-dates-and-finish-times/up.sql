@@ -13,3 +13,14 @@ ALTER TABLE timers ADD COLUMN finished_at INTEGER NULL;
 -- When the timers that are done already finished is not known: they count from now.
 UPDATE timers SET finished_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000
     WHERE timer_state = 'done';
+
+-- The household's time zone that the due times of the timers were worked out in.
+-- When the household's setting says another one, the timers that wait are moved,
+-- also when the server stopped in between. One row, or none before the first
+-- start.
+CREATE TABLE timer_time_zone (
+    -- Always 1: there is one zone for all timers.
+    time_zone_row INTEGER PRIMARY KEY CHECK (time_zone_row = 1),
+    -- Its IANA name, such as Europe/Amsterdam.
+    time_zone_name TEXT NOT NULL
+);

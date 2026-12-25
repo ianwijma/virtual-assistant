@@ -181,6 +181,14 @@ test("changing an alarm starts from its day, and a repeat without a day sends no
   expect((screen.getByLabelText("Date") as HTMLInputElement).value).toBe(
     "2027-01-15",
   );
+  // Nothing about the day or the time changed: no day is sent.
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(onSave).toHaveBeenLastCalledWith(
+    expect.objectContaining({ due_date: undefined }),
+  );
+  fireEvent.change(screen.getByLabelText("Time"), {
+    target: { value: "06:00" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(onSave).toHaveBeenLastCalledWith(
     expect.objectContaining({ due_date: "2027-01-15" }),

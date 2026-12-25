@@ -27,10 +27,14 @@ Status: draft. Only the outline is decided.
   day and time that have passed are refused, and so is a day that does not
   exist, such as 29 February 2027. The household's calendar decides which
   moment it is, not the server's own time zone. When the household's time
-  zone changes, those that wait keep their day and time on the wall.
+  zone changes, those that wait keep their day and time on the wall, also
+  when the server was off in between: the table `timer_time_zone` holds the
+  zone their due times were worked out in. A device that was offline then
+  rings once more at the time it had, and the server takes that ring over.
 - **An edit or the switch keeps the day while its time is ahead.** An old
   alarm that is switched on again rings at its next time. A new day or
-  time on an alarm or a reminder that has rung sets it again.
+  time on an alarm or a reminder that has rung sets it again, and settles
+  what still waited of its ring. A new name alone does not.
 - **When the clock changes, an alarm keeps its time on the wall,** and
   rings once on every day. A time that is skipped when summer time starts
   is an hour later: 02:30 becomes 03:30. A time that comes twice when it
