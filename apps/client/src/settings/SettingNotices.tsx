@@ -4,6 +4,7 @@ import {
   type SettingDefinition,
   type SettingValue,
   settingDefinitions,
+  withAssistants,
 } from "./store";
 import type { useSettingsDraft } from "./useSettingsDraft";
 
@@ -21,9 +22,14 @@ export function describeValue(
 /** What a save left behind: a failure, changes that wait, and changes not saved. */
 export function SettingNotices({
   settings,
+  assistants = [],
 }: {
   settings: ReturnType<typeof useSettingsDraft>;
+  /** The assistants of this device, for their names. */
+  assistants?: { assistantId: string; name: string }[];
 }) {
+  const inWords = (definition: SettingDefinition, value: SettingValue) =>
+    describeValue(withAssistants(definition, assistants, value), value);
   return (
     <>
       {settings.saveError ? (
@@ -75,11 +81,11 @@ export function SettingNotices({
             recordName={definition.label}
             // The refusal has no name yet: https://github.com/ianwijma/virtual-assistant/issues/158
             person="Another device"
-            yours={describeValue(definition, entry.change.value)}
+            yours={inWords(definition, entry.change.value)}
             stands={
               entry.current === undefined
                 ? "No value"
-                : describeValue(definition, entry.current)
+                : inWords(definition, entry.current)
             }
             onKeep={() => settings.dismissOne(settingKey)}
             // Use mine: put the person's value back in the draft, based on the new version.

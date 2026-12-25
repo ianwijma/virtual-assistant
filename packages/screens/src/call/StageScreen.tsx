@@ -21,8 +21,8 @@ export type StageScreenProps = CallScreenProps & {
   /** The text size of the chat column (the saved chat text size); small when not given. */
   textSize?: ChatTextSize;
   onSend: (text: string) => void;
-  /** The app's side bar: slides in over the dimmed stage. */
-  sideBar?: React.ReactNode;
+  /** The app's side bar: slides in over the dimmed stage. `hide` puts it away again. */
+  sideBar?: (hide: () => void) => React.ReactNode;
   /** A chip beside the assistant's name, such as the person the voice matched (the tablet). */
   speakerChip?: React.ReactNode;
 };
@@ -121,7 +121,7 @@ export function StageScreen({
             onClick={() => setSideBarShown(false)}
           />
           <div className="absolute top-3 bottom-3 left-3 z-20 flex">
-            {sideBar}
+            {sideBar(() => setSideBarShown(false))}
           </div>
         </>
       ) : null}

@@ -13,6 +13,7 @@ import {
   type Object3D,
   PerspectiveCamera,
   Scene,
+  type SkinnedMesh,
   SRGBColorSpace,
   Vector3,
   WebGLRenderer,
@@ -27,6 +28,8 @@ const MAX_FRAME_SECONDS = 0.1;
 
 export interface FigureViewOptions {
   dark?: boolean;
+  /** What the camera shows: the whole figure, or only its face. Default: the whole figure. */
+  framing?: "whole" | "face";
 }
 
 /**
@@ -41,6 +44,7 @@ export class FigureView {
   private readonly fill = new HemisphereLight(0xffffff, 0xd9dde6, 2.4);
   private readonly key = new DirectionalLight(0xffffff, 1.7);
   private readonly bounds = new Box3();
+  private readonly framing: "whole" | "face";
   /** Where the hips stand in the model's rest pose, in metres. */
   readonly restHipsPosition: [number, number, number] = [0, 0, 0];
   private vrm: VRM | null = null;
@@ -56,6 +60,7 @@ export class FigureView {
     private readonly canvas: HTMLCanvasElement,
     options: FigureViewOptions = {},
   ) {
+    this.framing = options.framing ?? "whole";
     this.renderer = new WebGLRenderer({
       canvas,
       alpha: true,
@@ -111,6 +116,7 @@ export class FigureView {
       ?.position.toArray(this.restHipsPosition);
     vrm.scene.updateMatrixWorld(true);
     this.bounds.setFromObject(vrm.scene, true);
+    if (this.framing === "face") this.boundFace(vrm);
     this.resize();
   }
 
@@ -205,7 +211,36 @@ export class FigureView {
     this.renderer.dispose();
   }
 
-  /** Aim the camera so the whole figure fits an area of this aspect. */
+  /**
+   * Narrow the bounds to the head: the vertices that follow the head bone more
+   * than any other. Ears and antennae have bones of their own, so they are not
+   * counted.
+   */
+  private boundFace(vrm: VRM) {
+    const head = vrm.humanoid.getRawBoneNode("head");
+    const face = new Box3();
+    const vertex = new Vector3();
+    vrm.scene.traverse((node) => {
+      const mesh = node as SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      const headIndex = mesh.skeleton.bones.findIndex((bone) => bone === head);
+      const { skinIndex, skinWeight } = mesh.geometry.attributes;
+      if (headIndex < 0 || !skinIndex || !skinWeight) return;
+      for (let i = 0; i < skinIndex.count; i++) {
+        let weight = 0;
+        for (let slot = 0; slot < 4; slot++) {
+          if (skinIndex.getComponent(i, slot) === headIndex)
+            weight += skinWeight.getComponent(i, slot);
+        }
+        if (weight <= 0.5) continue;
+        mesh.getVertexPosition(i, vertex);
+        face.expandByPoint(mesh.localToWorld(vertex));
+      }
+    });
+    if (!face.isEmpty()) this.bounds.copy(face);
+  }
+
+  /** Aim the camera so the bounds fit an area of this aspect. */
   private frame(aspect: number) {
     this.camera.aspect = aspect;
     if (!this.bounds.isEmpty()) {

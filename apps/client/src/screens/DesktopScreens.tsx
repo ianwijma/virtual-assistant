@@ -8,6 +8,7 @@ import type {
 } from "@heem/bridge";
 import {
   AppLayout,
+  AppSideBar,
   AssistantScreen,
   CallScreen,
   ChatScreen,
@@ -71,6 +72,7 @@ import {
 import { usePeople } from "./usePeople";
 import { usePinnedAreas } from "./usePinnedAreas";
 import { useSession } from "./useSession";
+import { type ShownAssistant, useShownAssistant } from "./useShownAssistant";
 import { useTimerEntries } from "./useTimerEntries";
 
 export type DesktopScreensProps = {
@@ -102,8 +104,6 @@ export type DesktopScreensProps = {
    * the assistant opens on the stage with the transcript column, Mute and End.
    */
   conversationOpen?: boolean;
-  /** The assistant to show and call, when it is not the first assigned one. */
-  assistant?: { assistantId: string; name: string };
   /**
    * Called whenever a call that a button started begins, with the id of its
    * `call.start`, or ends, with none.
@@ -175,7 +175,6 @@ export function DesktopScreens({
   wakeHintShown,
   householdDevice = false,
   conversationOpen = false,
-  assistant,
   onButtonCallChange,
   chatTextSize,
   onOpenYourVoice,
@@ -249,8 +248,12 @@ export function DesktopScreens({
   const widthClass = useWidthClass();
 
   const session = useSession(bridge);
-  const assistantId = assistant?.assistantId ?? session.assistantId ?? "";
-  const assistantName = assistant?.name ?? session.assistantName ?? "Assistant";
+  const shown = useShownAssistant(bridge);
+  // A call keeps its assistant until it ends, also when that one is taken off
+  // the device meanwhile.
+  const [callAssistant, setCallAssistant] = useState<ShownAssistant>();
+  const { assistantId = "", name: assistantName = "Assistant" } =
+    callAssistant ?? shown;
   const notifications = useNotifications(bridge);
   const copyCode = useCopyCode(bridge, session.signedIn);
   // Reports are reviewed on the desktop only (decision 2044).
@@ -385,6 +388,16 @@ export function DesktopScreens({
   // this screen did not start (a wake-word turn): the server takes the same
   // messages for both.
   const live = call.callOn || conversationOpen;
+  useEffect(() => {
+    if (!call.callOn) setCallAssistant(undefined);
+  }, [call.callOn]);
+  // To talk to another assistant a person ends the call first: the name has no
+  // menu while one is on.
+  const assistantChoice = {
+    assistants: live ? [] : shown.assistants,
+    assistantId,
+    onChooseAssistant: shown.pick,
+  };
   const muted = call.callOn ? call.muted : turnMuted;
   const chatOpen = call.callOn ? call.chatShown : turnChatShown;
   const toggleMute = () => {
@@ -502,6 +515,7 @@ export function DesktopScreens({
   const time = call.startedAt ? callTimeLabel(now - call.startedAt) : undefined;
   const startCall = () => {
     if (assistantId === "" || !session.signedIn) return;
+    setCallAssistant({ assistantId, name: assistantName });
     call.startCall();
     setOpenKey("assistant");
   };
@@ -518,19 +532,30 @@ export function DesktopScreens({
     captionsOn,
     onToggleCaptions: () => setCaptionsOn((on) => !on),
   } as const;
-  const foldedCall = live
-    ? {
-        face: <div className="size-[44px] rounded-full bg-accent-soft" />,
-        name: assistantName,
-        state: callState,
-        onUnfold: () => setOpenKey("assistant"),
-        onMute: toggleMute,
-        onEnd: endConversation,
-      }
-    : undefined;
+  // While another area is open the call goes on, folded.
+  const foldedCall =
+    live && openKey !== "assistant"
+      ? {
+          face: (
+            <AssistantFigure
+              bridge={bridge}
+              assistantId={assistantId}
+              faceSize={widthClass === "narrow" ? 44 : 40}
+            />
+          ),
+          name: assistantName,
+          state: callState,
+          onUnfold: () => setOpenKey("assistant"),
+          onMute: toggleMute,
+          onEnd: endConversation,
+        }
+      : undefined;
 
   const open = screenAreas.find((area) => area.key === openKey);
   const stageOn = live && openKey === "assistant" && widthClass !== "narrow";
+  // On a narrow screen Chat has the folded call at its top.
+  const foldedInChat = widthClass === "narrow" && openKey === "chat";
+  const person = householdDevice ? undefined : sidePerson;
 
   const onOpen = (key: string) => {
     if (key === "settings" && onOpenSettings) {
@@ -548,6 +573,23 @@ export function DesktopScreens({
             {...callProps}
             onChat={toggleChat}
             chatShown={chatOpen}
+            sideBar={
+              // A household tablet has no side bar on the stage.
+              householdDevice
+                ? undefined
+                : (hide) => (
+                    <AppSideBar
+                      areas={areas}
+                      barKeys={barKeys}
+                      openKey={openKey}
+                      person={person}
+                      onOpen={(key) => {
+                        hide();
+                        onOpen(key);
+                      }}
+                    />
+                  )
+            }
             speakerChip={speakerChip}
             entries={conversation.entries}
             textSize={chatTextSize}
@@ -572,8 +614,9 @@ export function DesktopScreens({
       links={links}
       widthClass={widthClass}
       dotKeys={hasUnseen(notifications, personId) ? ["overview"] : []}
-      person={householdDevice ? undefined : sidePerson}
+      person={person}
       pinsChangeable={!householdDevice}
+      foldedCall={foldedInChat ? undefined : foldedCall}
       playingRow={
         // An open call or conversation lies over it.
         musicPlayer && !(live && openKey === "assistant") ? (
@@ -645,7 +688,7 @@ export function DesktopScreens({
         ) : (
           <AssistantScreen
             assistantName={assistantName}
-            assistantId={assistantId}
+            {...assistantChoice}
             // A household device has no person of its own.
             avatar={householdDevice ? undefined : avatar}
             figure={figure}
@@ -672,7 +715,7 @@ export function DesktopScreens({
       ) : openKey === "chat" ? (
         <ChatScreen
           assistantName={assistantName}
-          assistantId={assistantId}
+          {...assistantChoice}
           entries={conversation.entries}
           widthClass={widthClass}
           conversations={[]}
@@ -684,7 +727,7 @@ export function DesktopScreens({
           onDraftChange={emailWords.setDraft}
           notice={chatNotice}
           onCall={session.signedIn ? startCall : undefined}
-          foldedCall={foldedCall}
+          foldedCall={foldedInChat ? foldedCall : undefined}
           textSize={chatTextSize}
         />
       ) : openKey === "lists" || listIdOfSlotKey(openKey) !== undefined ? (

@@ -133,6 +133,9 @@ stored, at which scope and what it starts as.
 | Line of text on the call | Device | Off | Switched on from the call screen and kept on the device |
 | The four pinned areas | Device | A new person: Overview, the assistant, Timeline and Chat. A household tablet: the assistant, Lists, Timeline and Chat | See [the four areas](#the-four-pinned-areas) |
 | The screen the app opens on | Device | | Chosen in the app's settings on the phone |
+| The assistant last picked | Device | None: the oldest assistant on the device | Saved when a person picks one from the menu on the name, or with the dots of a tablet. It has no row of its own in the settings |
+| The assistant the app starts with | Device | The last one picked | Or one chosen assistant. See [desktop](../clients/desktop.md#the-set-up-and-chat-window) |
+| The assistant the push-to-talk key talks to | Device, on a desktop | The last one picked | Or one chosen assistant. See [summoning](../voice/summoning.md#push-to-talk-with-the-message) |
 | Sync copies from a password manager | Device, on a desktop | Off | A copy a password manager marks stays on the device unless this is on. See [clipboard](clipboard.md) |
 | Kiosk mode | Device, on a household tablet or phone | On | Set by an admin on the device's page. Off lets the device leave kiosk mode. See [household tablet](../clients/household-tablet.md#what-it-is) |
 | How long a card that was asked for stays large | Household, device | 10 seconds | |
@@ -258,6 +261,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | Line of text on the call | device | `call_text_line` | switch |
 | The four pinned areas (wire key `pinned_areas`: a list of `{ pin_position, pinned_kind, pinned_key }`) | `device_pinned_areas`, a row each | `device_id`, `pin_position`, `pinned_kind`, `pinned_key` | `TEXT`; `INTEGER` 1 to 4; `TEXT`: `area`, `list`, `module_screen`; `TEXT` |
 | The screen the app opens on | device | `opening_screen` | `TEXT`, one of `overview`, `assistant`, `timeline` or `chat` |
+| The assistant last picked, at the start, and of the push-to-talk key | device | `last_picked_assistant_id`; `starting_assistant_id`; `push_to_talk_assistant_id` | `TEXT` each, the id of an assistant; not set in the last two: the last picked one. An id that is not on the device is passed over |
 | Sync copies from a password manager (off when not set) | device | `sync_password_manager_copies` | switch |
 | Kiosk mode (on when not set) | device | `kiosk_mode` | switch |
 | How long a card that was asked for stays large | household, device | `card_large_seconds` | `INTEGER` |
@@ -312,6 +316,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | A person | That person. What an admin may change for someone else is in [identity and sharing](identity-and-sharing.md) |
 | A personal device | The person it belongs to, and an admin. See [identity and sharing](identity-and-sharing.md) |
 | A household device: its comfort settings (`volume`, `brightness`, `chat_text_size`, `night_screen`) | Anyone at the tablet |
+| A household device: the assistant last picked (`last_picked_assistant_id`) | Anyone at the device |
 | A household device: the lists on its glance bars (`glance_bar_lists`) | An admin, and any recognised household member, by voice or in the tablet's settings |
 | A household device: its accent | An admin, in the tablet's own settings, with an emailed admin code that the server checks (decisions 1626 and 2100) |
 | A household device: everything else | An admin, in the admin panel only. The tablet's own settings hold the comfort settings, the choice of glance bar lists, the accent, the [reset](#reset), the row "For an admin" and the dangerous section, and nothing else. See [household tablet](../clients/household-tablet.md) |

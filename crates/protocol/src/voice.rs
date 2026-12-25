@@ -49,6 +49,11 @@ pub struct VoiceText {
     pub append: String,
     /// The line is complete.
     pub done: bool,
+    /// The assistant of a typed turn, so a device that shows another one by then leaves the
+    /// line out. Absent on every other line: it belongs to what the device shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub typed_to: Option<AssistantId>,
 }
 
 impl Message for VoiceText {

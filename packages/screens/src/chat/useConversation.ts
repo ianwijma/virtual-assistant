@@ -72,9 +72,26 @@ export function useConversation(
     connected,
   );
 
+  // The assistant that was still at work when the person picked another one:
+  // the cards of that answer are left out, as its lines are.
+  const leftAtWork = useRef<string>(undefined);
+  const atWork = useRef(false);
+  const shownAssistant = useRef(assistantId);
+  useEffect(() => {
+    if (shownAssistant.current === assistantId) return;
+    leftAtWork.current =
+      atWork.current && shownAssistant.current !== ""
+        ? shownAssistant.current
+        : undefined;
+    shownAssistant.current = assistantId;
+  }, [assistantId]);
+
   useEffect(() => {
     const stops = [
       bridge.on("voice.text", (message) => {
+        // Typed to an assistant that is no longer the one shown.
+        if (message.typed_to !== undefined && message.typed_to !== assistantId)
+          return;
         const number = conversation.current;
         setKept((current) => {
           const own = conversationOf(current, assistantId);
@@ -84,6 +101,7 @@ export function useConversation(
       // A wake phrase can call another assistant: its words show here, and so
       // do its cards.
       bridge.on("a2ui.card", (composed) => {
+        if (composed.assistant === leftAtWork.current) return;
         setKept((current) => {
           const own = conversationOf(current, assistantId);
           return {
@@ -96,8 +114,12 @@ export function useConversation(
       bridge.on("voice.state", (message) => {
         setDeviceState(message.state);
         setMuted(message.muted ?? false);
+        atWork.current = message.state !== "idle";
+        if (message.state === "idle") leftAtWork.current = undefined;
       }),
       bridge.on("voice.closed", () => {
+        atWork.current = false;
+        leftAtWork.current = undefined;
         conversation.current += 1;
         setDeviceState("idle");
         setMuted(false);
@@ -128,6 +150,7 @@ export function useConversation(
 
   const sendTyped = useCallback(
     (text: string) => {
+      atWork.current = true;
       bridge.send("voice.typed", { assistant: assistantId, text });
     },
     [bridge, assistantId],

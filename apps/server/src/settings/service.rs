@@ -7,8 +7,8 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::{
-    ACCENT, COMFORT_KEYS, GLANCE_BAR_LISTS, SETTING_CHANGED, SettingChanged, SettingOwner,
-    definition, record_key,
+    ACCENT, COMFORT_KEYS, GLANCE_BAR_LISTS, LAST_PICKED_ASSISTANT_ID, SETTING_CHANGED,
+    SettingChanged, SettingOwner, definition, record_key,
 };
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, Seq, Version};
 use serde_json::Value;
@@ -187,8 +187,9 @@ impl SettingsService {
     /// The log a value goes to, when the actor may change it.
     ///
     /// On a household device an admin may change everything. Anyone on the device itself
-    /// may change its comfort keys, and any identified person its glance bar lists. While
-    /// an admin's confirmation holds there (`admin_confirmed`), its accent too.
+    /// may change its comfort keys and pick its assistant, and any identified person its
+    /// glance bar lists. While an admin's confirmation holds there (`admin_confirmed`), its
+    /// accent too.
     fn log_if_allowed(
         &self,
         actor: &Actor,
@@ -220,6 +221,7 @@ impl SettingsService {
                 log => {
                     let at_the_device = &actor.device == device;
                     let open = (at_the_device && COMFORT_KEYS.contains(&setting_key))
+                        || (at_the_device && setting_key == LAST_PICKED_ASSISTANT_ID)
                         || (at_the_device && admin_confirmed && setting_key == ACCENT)
                         || (setting_key == GLANCE_BAR_LISTS && actor.person.is_some());
                     (Self::is_admin(actor) || open).then_some(log)

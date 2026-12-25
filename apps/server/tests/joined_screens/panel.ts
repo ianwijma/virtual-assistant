@@ -30,7 +30,6 @@ const ADMIN_EMAIL = env("ADMIN_EMAIL");
 const HOUSEHOLD_NAME = env("HOUSEHOLD_NAME", "Joined");
 const ASSISTANT_NAME = env("ASSISTANT_NAME", "Juno");
 const DESKTOP_NAME = env("DESKTOP_NAME", "joined-desktop");
-const SET_UP_ASSISTANT = env("SET_UP_ASSISTANT", "Heem");
 
 mkdirSync(EVIDENCE, { recursive: true });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -159,26 +158,6 @@ const steps: Record<string, Step> = {
       .waitFor();
     await shot("panel-5-assistant-saved");
     return `${ASSISTANT_NAME} saved with Notifications, for ${ADMIN_EMAIL}, on ${DESKTOP_NAME}`;
-  },
-
-  /**
-   * The desktop shows only the first assistant it is sent, and that is the
-   * oldest one (the set-up assistant, on all devices). To see the new one, the
-   * set-up assistant is taken off the desktop: Devices, Chosen, none ticked.
-   */
-  async set_up_assistant_off_desktop() {
-    await page.getByRole("button", { name: "Assistants" }).click();
-    await page
-      .getByRole("button", { name: new RegExp(`^${SET_UP_ASSISTANT}\\b`) })
-      .click();
-    await page.getByRole("radio", { name: "Chosen" }).click();
-    await shot("panel-7-set-up-assistant-devices");
-    await page.getByRole("button", { name: "Save" }).click();
-    await page
-      .getByRole("button", { name: "Save" })
-      .waitFor({ state: "hidden" });
-    await shot("panel-8-set-up-assistant-saved");
-    return `${SET_UP_ASSISTANT} is on no chosen device now`;
   },
 
   /**

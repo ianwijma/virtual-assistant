@@ -293,8 +293,14 @@ export function App(props: { walk?: boolean }) {
 
   // The phone's All sheet has a tile that opens the admin panel signed in,
   // for a person (a household device has none, and gets no tile).
-  const { personId, household, signedIn, identityKnown, unauthenticated } =
-    useSession(notificationHub.bridge);
+  const {
+    personId,
+    household,
+    signedIn,
+    identityKnown,
+    unauthenticated,
+    assistants,
+  } = useSession(notificationHub.bridge);
   // This device's own id, for "Dangerous actions" in the settings.
   const [ownDeviceId, setOwnDeviceId] = useState<string>();
   useEffect(() => {
@@ -436,6 +442,7 @@ export function App(props: { walk?: boolean }) {
         <div className={slot("settings")}>
           <SettingsView
             store={phone ? watchedStore : settingsStore}
+            assistants={assistants}
             leaveGate={leaveGate}
             listeningApi={listeningApi}
             microphoneApi={microphoneApi}

@@ -19,7 +19,7 @@
 #      XDG_DATA_HOME): set-up finds the server in the mDNS list, picks it and
 #      pairs as a Personal device of the admin;
 #   4. panel: a new assistant with Notifications, the admin's, on the desktop;
-#      desktop: it shows, with its figure;
+#      desktop: picked from the menu on the name, it shows, with its figure;
 #   5. desktop Chat: the stub makes the assistant call notifications.send; the
 #      row, the card and the launcher (ctrl+space) show it; it is answered;
 #   6. desktop Chat: the stub's reply shows;
@@ -310,21 +310,16 @@ clause "4 panel adds the assistant (Notifications, the admin's, on the desktop)"
 figure_differs() {
   [ "$(db "select count(*) from assistants where name='$ASSISTANT_NAME' and figure_id is not null and figure_id is not (select figure_id from assistants where name='$SET_UP_ASSISTANT')")" = 1 ]
 }
-# The desktop shows only the first assistant assigned to it, and that is the
-# set-up assistant (on every device). Issue #516: the desktop will later
-# support several assistants, as the phone does. Until then, the run takes the
-# set-up assistant off the desktop first, as a step of its own, and then
-# checks that the new assistant is the one shown. The figure choice in the
-# panel is issue #517.
-echo "note: the desktop shows only the first assigned assistant (issue #516: the desktop will later support several assistants, as the phone does); the set-up assistant is taken off the desktop before the check; the figure choice is issue #517" >>"$CLAUSES"
-echo "[note] the set-up assistant is taken off the desktop, then the desktop is checked (issue #516; figure choice: issue #517)"
-step "$PANEL_PORT" set_up_assistant_off_desktop
-SET_UP_OFF_ANSWER="$ANSWER"
-echo "[step] set_up_assistant_off_desktop: $SET_UP_OFF_ANSWER"
+# The desktop has two assistants now and shows the oldest, the set-up one. The
+# new one is picked from the menu on the name. The figure choice in the panel
+# is issue #517.
+step "$DESKTOP_PORT" "pick_assistant?wait=90"
+PICK_ANSWER="$ANSWER"
+echo "[step] pick_assistant: $PICK_ANSWER"
 if [[ "$ANSWER" == ok* ]]; then
   step "$DESKTOP_PORT" "assistant_shows?wait=90"
   need "the figure of $ASSISTANT_NAME is the set-up assistant's" figure_differs
-  [[ "$ANSWER" == ok* ]] && ANSWER="ok ($ANSWER; after: $SET_UP_OFF_ANSWER)" || true
+  [[ "$ANSWER" == ok* ]] && ANSWER="ok ($ANSWER; after: $PICK_ANSWER)" || true
 fi
 clause "4 desktop shows the new assistant and its figure" "$ANSWER"
 maybe_stop 4

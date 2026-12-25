@@ -45,6 +45,12 @@ pub const NIGHT_SCREEN: &str = "night_screen";
 /// The comfort settings of a household device. Open to anyone at the device itself.
 pub const COMFORT_KEYS: [&str; 4] = [VOLUME, BRIGHTNESS, CHAT_TEXT_SIZE, NIGHT_SCREEN];
 
+/// The assistant last picked on a device. Open to anyone at a household device itself.
+pub const LAST_PICKED_ASSISTANT_ID: &str = "last_picked_assistant_id";
+
+/// The assistant the push-to-talk key of a device talks to. Not set: the last picked one.
+pub const PUSH_TO_TALK_ASSISTANT_ID: &str = "push_to_talk_assistant_id";
+
 /// The lists on a household device's glance bars. Open to any recognised household member.
 pub const GLANCE_BAR_LISTS: &str = "glance_bar_lists";
 

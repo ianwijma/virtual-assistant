@@ -353,6 +353,15 @@ fn household_device_settings_follow_the_comfort_and_glance_bar_rules() {
             .await
             .unwrap();
         assert_eq!(foreign.denied.len(), 1);
+        // Anyone at the tablet picks its assistant.
+        let picked = service
+            .save(
+                &guest_at_tablet,
+                vec![on_tablet("last_picked_assistant_id", "p1")],
+            )
+            .await
+            .unwrap();
+        assert_eq!(picked.applied.len(), 1);
         // A member saves the glance bar lists.
         let lists = service
             .save(&member_elsewhere, vec![on_tablet("glance_bar_lists", "c3")])

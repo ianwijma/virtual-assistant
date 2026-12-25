@@ -14,12 +14,15 @@ use heem_core::fakes::{
 use heem_core::ports::ai::{AiEvent, StopReason};
 use heem_core::ports::speaker_match::SpeakerMatch;
 use heem_core::ports::speech_to_text::SpeechToText;
+use heem_core::settings::{SettingOwner, SettingScope, definition};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::ids::DeviceId;
 use heem_protocol::push_to_talk::{PushToTalk, PushToTalkChange};
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
 use heem_server::RunningServer;
 use heem_server::assistants::{AssistantWakePhrase, NewAssistant};
 use heem_server::bootstrap::VoiceEngines;
+use heem_server::settings::SqliteSettingStore;
 use heem_server::voice::encode_speech;
 use heem_voice::stream::{LoudnessGate, SpeechGate};
 
@@ -28,6 +31,7 @@ const REPLY: &str = "It is half past three.";
 struct Setup {
     server: RunningServer,
     client: TestClient,
+    device: DeviceId,
     _folder: tempfile::TempDir,
     _sink: SmtpSink,
 }
@@ -44,7 +48,7 @@ async fn setup(
     let mut client = TestClient::connect(&server).await;
     client.hello(None).await;
     client.set_mail_account(&sink).await;
-    client.sign_in_personal(&sink, "admin@example.org").await;
+    let granted = client.sign_in_personal(&sink, "admin@example.org").await;
     server
         .state
         .assistants
@@ -76,6 +80,7 @@ async fn setup(
     Setup {
         server,
         client,
+        device: granted.device,
         _folder: folder,
         _sink: sink,
     }
@@ -167,6 +172,62 @@ async fn held_speech_without_the_wake_word_gets_the_reply() {
         heard.text_from(Speaker::Assistant)
     );
     assert!(heard.binaries > 0, "speech frames arrive");
+    setup.server.shutdown().await;
+}
+
+/// The key talks to the assistant last picked on the device. A named one that is not on the
+/// device is passed over.
+#[tokio::test]
+async fn a_held_key_talks_to_the_last_picked_assistant() {
+    const PICKED_REPLY: &str = "Juno says half past three.";
+    let mut setup = setup(
+        Arc::new(FakeSpeechToText::new("what time is it", usize::MAX)),
+        Arc::new(|| Box::new(LoudnessGate)),
+    )
+    .await;
+    let state = &setup.server.state;
+    let picked = state
+        .assistants
+        .create(NewAssistant::default_household(
+            "Juno",
+            "scripted_juno",
+            "test-model",
+        ))
+        .unwrap();
+    state.conversations.providers().insert(
+        "scripted_juno",
+        Arc::new(ScriptedAiProvider::new(vec![vec![
+            AiEvent::Text(PICKED_REPLY.to_string()),
+            AiEvent::Done {
+                stop: StopReason::Finished,
+            },
+        ]])),
+    );
+    let owner = SettingOwner::Device(setup.device.clone());
+    let settings = SqliteSettingStore::new(state.database.clone());
+    for (setting_key, assistant) in [
+        ("push_to_talk_assistant_id", "not-on-the-device"),
+        ("last_picked_assistant_id", picked.id.0.as_str()),
+    ] {
+        let cells = definition(setting_key)
+            .unwrap()
+            .cells(SettingScope::Device, &assistant.into())
+            .unwrap();
+        settings.put(&owner, setting_key, &cells).unwrap();
+    }
+
+    send_change(&mut setup.client, PushToTalkChange::Pressed).await;
+    for _ in 0..6 {
+        setup.client.send_binary(loud_frame()).await;
+    }
+    send_change(&mut setup.client, PushToTalkChange::Released).await;
+
+    let heard = collect_reply(&mut setup.client, Duration::from_secs(10)).await;
+    assert!(
+        heard.text_from(Speaker::Assistant).contains(PICKED_REPLY),
+        "{}",
+        heard.text_from(Speaker::Assistant)
+    );
     setup.server.shutdown().await;
 }
 

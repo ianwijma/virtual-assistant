@@ -255,6 +255,24 @@ pub const SETTINGS: &[SettingDefinition] = &[
         ColumnType::Choice(OPENING_SCREENS)
     ),
     single!(
+        "last_picked_assistant_id",
+        DEVICE,
+        "last_picked_assistant_id",
+        ColumnType::Text
+    ),
+    single!(
+        "starting_assistant_id",
+        DEVICE,
+        "starting_assistant_id",
+        ColumnType::Text
+    ),
+    single!(
+        "push_to_talk_assistant_id",
+        DEVICE,
+        "push_to_talk_assistant_id",
+        ColumnType::Text
+    ),
+    single!(
         "sync_password_manager_copies",
         DEVICE,
         "sync_password_manager_copies",

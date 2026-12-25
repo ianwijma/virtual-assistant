@@ -754,7 +754,12 @@ append: string,
 /**
  * The line is complete.
  */
-done: boolean, };
+done: boolean, 
+/**
+ * The assistant of a typed turn, so a device that shows another one by then leaves the
+ * line out. Absent on every other line: it belongs to what the device shows.
+ */
+typed_to?: AssistantId, };
 
 export type DeviceState = "idle" | "listening" | "thinking" | "speaking" | "follow_up" | "refusing" | "ringing";
 

@@ -10,7 +10,13 @@ import {
   saveRoom,
   Toggle,
 } from "@heem/ui";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   chordShown,
   chordWords,
@@ -85,7 +91,20 @@ function KeyCapture({
 }
 
 /** The Listening page of the Voice group. */
-export function ListeningPage({ listening }: { listening: ListeningState }) {
+export function ListeningPage({
+  listening,
+  notices,
+  talksTo,
+  changeCount = listening.changeCount,
+}: {
+  listening: ListeningState;
+  /** What a save of the device's settings left behind. */
+  notices?: ReactNode;
+  /** The row that says which assistant the key talks to. */
+  talksTo?: ReactNode;
+  /** The unsaved changes the Save bar counts. Left out: those of listening. */
+  changeCount?: number;
+}) {
   const [choosing, setChoosing] = useState(false);
   const { saved, shown } = listening;
   if (!saved || !shown) return null;
@@ -126,9 +145,10 @@ export function ListeningPage({ listening }: { listening: ListeningState }) {
         </Banner>
       )}
       {listening.error ? <Banner kind="error">{listening.error}</Banner> : null}
+      {notices}
       <div
         className={`flex min-h-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
-          listening.changeCount > 0 ? saveRoom : ""
+          changeCount > 0 ? saveRoom : ""
         }`}
       >
         <PageHead
@@ -201,6 +221,7 @@ export function ListeningPage({ listening }: { listening: ListeningState }) {
               </Button>
             </SettingsLine>
           ) : null}
+          {talksTo}
           <SettingsLine>
             <Field
               label="Command"

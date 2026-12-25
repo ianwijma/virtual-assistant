@@ -4,7 +4,7 @@ import type { MediaPlayback } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AssistantFigure } from "../screens/AssistantFigure";
 import { DesktopScreens } from "../screens/DesktopScreens";
-import { useSession } from "../screens/useSession";
+import { useShownAssistant } from "../screens/useShownAssistant";
 import { deviceForm } from "../setup/device-form";
 import { LeaveKioskSheet } from "./LeaveKioskSheet";
 import type { TabletAccent } from "./TabletAccentPage";
@@ -179,7 +179,6 @@ export function TabletRoot({
     return () => window.clearTimeout(returnTimer.current);
   }, [mode, armReturn]);
 
-  const session = useSession(bridge);
   const glanceBars = useGlanceBars(bridge, now);
   const night = useNightSettings(bridge, now);
   const comfort = useComfortSettings(bridge);
@@ -199,34 +198,28 @@ export function TabletRoot({
     setSettingsOpen(false);
     setAreaRequest(undefined);
   }, [screenShown]);
-  // The figure on the idle screen: the one picked by a touch on the dots, and
-  // kept as the last used until another is picked. The figure does not change
-  // by itself: no setting for that exists on the client yet.
-  const assistants = session.assistants ?? [];
-  const [pickedAssistantId, setPickedAssistantId] = useState<string>();
+  // The figure on the idle screen: the one picked last, by a touch on the dots
+  // or from the menu on the name, also after a restart. The figure does not
+  // change by itself: no setting for that exists on the client yet.
+  const { assistantId, assistants, pick } = useShownAssistant(bridge);
   const activeIndex = Math.max(
     0,
-    assistants.findIndex((entry) => entry.assistantId === pickedAssistantId),
+    assistants.findIndex((entry) => entry.assistantId === assistantId),
   );
-  const activeAssistant = assistants[activeIndex];
   const screen = !screenShown ? (
     <IdleScreen
       wallpaperUrl={wallpaper.url}
       now={now}
       bars={glanceBars}
       figure={
-        <AssistantFigure
-          bridge={bridge}
-          assistantId={
-            activeAssistant?.assistantId ?? session.assistantId ?? ""
-          }
-        />
+        <AssistantFigure bridge={bridge} assistantId={assistantId ?? ""} />
       }
       assistants={assistants.map((entry) => ({ name: entry.name }))}
       activeAssistant={activeIndex}
-      onSelectAssistant={(index) =>
-        setPickedAssistantId(assistants[index]?.assistantId)
-      }
+      onSelectAssistant={(index) => {
+        const picked = assistants[index];
+        if (picked) pick(picked.assistantId);
+      }}
       darkness={night.darkness}
       nightScreen={night.nightScreen}
       onTouch={() => setMode("areas")}
@@ -248,7 +241,6 @@ export function TabletRoot({
         onButtonCallChange={setButtonCall}
         chatTextSize={comfort.chatTextSize}
         conversationOpen={conversationOpen}
-        assistant={activeAssistant}
         onOpenSettings={() => setSettingsOpen(true)}
         enrolmentApp="phone"
         playback={playback}

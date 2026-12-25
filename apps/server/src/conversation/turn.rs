@@ -130,6 +130,7 @@ impl Conversations {
         sink: Arc<dyn ReplySink>,
     ) {
         let mut out = Output::new(sink);
+        out.typed_to(assistant_id);
         let tag_section = self.offer_tags(from, assistant_id, &mut out);
         // Set once the typed entry is saved, so a failed turn can be saved whole.
         let mut conversation = None;

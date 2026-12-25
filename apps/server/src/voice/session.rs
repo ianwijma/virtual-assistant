@@ -222,6 +222,7 @@ impl DeviceSender {
                     from: Speaker::Heard,
                     append: text,
                     done,
+                    typed_to: None,
                 });
             }
             LoopOutput::AnswerText { append, done } => {
@@ -241,6 +242,7 @@ impl DeviceSender {
                     from: Speaker::Assistant,
                     append,
                     done,
+                    typed_to: None,
                 });
             }
             LoopOutput::State(state) => self.send_state(match state {

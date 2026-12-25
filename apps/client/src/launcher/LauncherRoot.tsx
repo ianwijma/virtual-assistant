@@ -4,6 +4,7 @@ import { openBridge } from "../bridge";
 import { createNotificationHub } from "../notificationHub";
 import { usePeople } from "../screens/usePeople";
 import { useSession } from "../screens/useSession";
+import { useShownAssistant } from "../screens/useShownAssistant";
 import { SettingsView } from "../settings";
 import { LauncherView } from "./LauncherView";
 import {
@@ -52,6 +53,7 @@ function wire(): Wiring {
 export function LauncherRoot() {
   const [{ hub, usage, host, settings }] = useState(wire);
   const session = useSession(hub.bridge);
+  const shownAssistant = useShownAssistant(hub.bridge);
   const { householdAccent, accentWhenFollowing } = useShownAccent(
     hub.bridge,
     settings.deviceOwner,
@@ -159,7 +161,7 @@ export function LauncherRoot() {
           usage={usage}
           active={active && !settingsOpen}
           signedIn={session.signedIn}
-          assistantName={session.assistantName ?? "Assistant"}
+          assistantName={shownAssistant.name ?? "Assistant"}
           personName={me?.name ?? ""}
           personAccent={typeof me?.accent === "string" ? me.accent : undefined}
           onOpenArea={(key) =>
@@ -174,6 +176,7 @@ export function LauncherRoot() {
         <div className="h-full w-full bg-bg">
           <SettingsView
             store={settings.store}
+            assistants={shownAssistant.assistants}
             listeningApi={settings.listeningApi}
             accent={{ device: "desktop", householdAccent, accentWhenFollowing }}
             feedback={{ bridge: hub.bridge, deviceForm: "desktop" }}

@@ -192,6 +192,23 @@ test("another assistant's card shows, and is answered to that assistant", async 
   expect(sent).toMatchObject([["a2ui.answer", { assistant: "mira" }]]);
 });
 
+test("the rest of an answer does not show in the Chat of an assistant picked meanwhile", () => {
+  const { bridge, bring } = fakeBridge();
+  const view = render(<Chat bridge={bridge} open />);
+  bring("voice.state", { state: "thinking" });
+  view.rerender(<Chat bridge={bridge} open assistantId="mira" />);
+  const answer = { line: 2, from: "assistant", append: "Late", done: true };
+  bring("voice.text", { ...answer, typed_to: "juno" });
+  bring("a2ui.card", composed);
+  expect(screen.queryByText("Late")).toBeNull();
+  expect(screen.queryByLabelText("Name")).toBeNull();
+  // What is typed to the new one shows, and so does what is spoken.
+  bring("voice.text", { ...answer, append: "Mine", typed_to: "mira" });
+  bring("voice.text", { ...answer, line: 3, append: "Spoken" });
+  expect(screen.getByText("Mine")).toBeTruthy();
+  expect(screen.getByText("Spoken")).toBeTruthy();
+});
+
 test("a result settles its card while another assistant's Chat is open", async () => {
   const { bridge, bring } = fakeBridge();
   const view = render(<Chat bridge={bridge} open />);

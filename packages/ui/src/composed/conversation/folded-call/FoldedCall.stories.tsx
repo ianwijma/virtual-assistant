@@ -7,6 +7,7 @@ import { Backdrop } from "../../../core/surface/Surface";
 import { ChatBar } from "../chat-bar/ChatBar";
 import { inLightAndDark, LightAndDark } from "../LightAndDark";
 import { FoldedCall, type FoldedCallProps } from "./FoldedCall";
+import { FoldedCallCard } from "./FoldedCallCard";
 
 const meta: Meta<typeof FoldedCall> = {
   title: "Composed/Folded call",
@@ -112,6 +113,28 @@ export const TheFoldsHeightAndSizes: Story = {
         </OnBackdrop>
       </div>
     </div>
+  ),
+};
+
+export const InTheSideBar: Story = {
+  name: "The card in the side bar",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
+  render: () => (
+    <OnBackdrop>
+      <Cells align="top">
+        {(["speaking", "muted"] as const).map((state) => (
+          <Cell key={state} caption={state === "muted" ? "Muted" : "Speaking"}>
+            <div className="w-[224px]">
+              <FoldedCallCard name="Juno" state={state} face={<Face />} />
+            </div>
+          </Cell>
+        ))}
+        <Cell caption="In the rail">
+          <FoldedCallCard rail name="Juno" state="listening" face={<Face />} />
+        </Cell>
+      </Cells>
+    </OnBackdrop>
   ),
 };
 

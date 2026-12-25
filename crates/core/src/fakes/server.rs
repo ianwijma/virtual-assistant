@@ -368,6 +368,7 @@ impl FakeServer {
                 from: Speaker::Typed,
                 append: typed.text.clone(),
                 done: true,
+                typed_to: None,
             },
             None,
         )?;
@@ -461,6 +462,7 @@ impl FakeServer {
                 from: Speaker::Assistant,
                 append,
                 done,
+                typed_to: None,
             },
             None,
         )

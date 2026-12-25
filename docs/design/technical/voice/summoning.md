@@ -226,8 +226,11 @@ A shortcut also mutes the microphone for the assistant.
 How a held key is handled, as the bullet above says.
 
 - **The assistant that answers** is the one of the open conversation,
-  otherwise the first assistant assigned to the device. The message names
-  no assistant (decision 1980).
+  otherwise the one the device's setting names: the last one picked on
+  the device, which is the default, or one chosen assistant. One that is
+  no longer on the device is passed over, and with none left to choose
+  the first assistant assigned to the device answers. The message names
+  no assistant (decisions 1980 and 2242).
 - **A hold that ends without a release is dropped.** This happens when
   the computer locks or the keys are changed. The message has a third
   value, "cancelled", for it (decision 1981).

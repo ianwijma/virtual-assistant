@@ -12,6 +12,7 @@ export * from "./enrolment";
 export * from "./feedback";
 export * from "./idle";
 export { AppLayout, type AppLayoutProps } from "./layout/AppLayout";
+export { AppSideBar, type AppSideBarProps } from "./layout/AppSideBar";
 export {
   defaultBarKeys,
   placeInSlot,

@@ -171,7 +171,7 @@ export function App() {
             chatShown={call.chatShown}
             entries={conversation.entries}
             onSend={conversation.sendTyped}
-            sideBar={sideBar}
+            sideBar={() => sideBar}
           />
         ) : (
           <AppLayout

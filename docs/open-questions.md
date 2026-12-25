@@ -70,16 +70,6 @@ reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
-1. When more than one assistant is assigned to a desktop device, which
-   one does the desktop show? Today it shows only the oldest assigned one
-   (`apps/client/src/screens/useSession.ts:69`).
-   Reading: the desktop supports several assigned assistants the same
-   way the phone does, instead of showing only one. The phone's way is
-   in [the phone design](design/visual/phone.md) (with several
-   assistants, the name in the top bar opens a menu of them) and
-   [the talking screens](design/visual/talking-screens.md). Building it
-   is work for the desktop thread, not this pull request.
-   (from the M2 joined screens run) [desktop]
 2. What does decision 727 mean by "until then GNOME shows the system's
    notifications"? On GNOME the app also needs to be the notification
    service.

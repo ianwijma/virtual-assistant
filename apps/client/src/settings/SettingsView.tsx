@@ -55,11 +55,13 @@ import { MicrophoneSetting } from "./MicrophoneSetting";
 import type { MicrophoneApi } from "./microphone";
 import { SettingNotices } from "./SettingNotices";
 import {
+  assistantSettings,
   type SettingDefinition,
   type SettingsStore,
   type SettingValue,
   settingDefinitions,
   settingsGroups,
+  withAssistants,
 } from "./store";
 import { useListening } from "./useListening";
 import { useSettingsDraft } from "./useSettingsDraft";
@@ -83,6 +85,8 @@ export type SettingsLeaveGate = {
 
 export type SettingsViewProps = {
   store: SettingsStore;
+  /** The assistants of this device. With several, a person chooses among them. */
+  assistants?: { assistantId: string; name: string }[];
   /** Filled with the leave gate while the view is mounted. */
   leaveGate?: Ref<SettingsLeaveGate>;
   /** The desktop's microphone choice, shown in the Sound group. Without it no Microphone row. */
@@ -182,6 +186,8 @@ const inertListeningApi: ListeningApi = {
 // The About page holds the long licence list: its code and data load when it opens.
 const AboutPage = lazy(() => import("./AboutPage"));
 
+const noAssistants: { assistantId: string; name: string }[] = [];
+
 const matches = (text: string, search: string) =>
   text.toLowerCase().includes(search.trim().toLowerCase());
 
@@ -192,6 +198,7 @@ const matches = (text: string, search: string) =>
  */
 export function SettingsView({
   store,
+  assistants = noAssistants,
   playingRow,
   leaveGate,
   onUnsavedChanges,
@@ -398,12 +405,15 @@ export function SettingsView({
     dangerSearchTexts(dangerous).some((text) => matches(text, search));
   const dangerShown = search.trim() ? dangerFound : chosenGroupId === "danger";
 
+  const severalAssistants = assistants.length > 1;
   // A search filters on the label and the sentence of a setting.
   const found = useMemo(
     () =>
       settingDefinitions.filter(
         (definition) =>
           (!!accent || definition.setting_key !== "accent") &&
+          (severalAssistants ||
+            !assistantSettings.includes(definition.setting_key)) &&
           (showOpeningScreen || definition.setting_key !== "opening_screen") &&
           (showVibration || definition.setting_key !== "vibration") &&
           !(
@@ -413,8 +423,24 @@ export function SettingsView({
             matches(definition.label, search) ||
             matches(definition.description, search)),
       ),
-    [search, accent, showOpeningScreen, showVibration, hideDesktopOnly],
+    [
+      search,
+      accent,
+      severalAssistants,
+      showOpeningScreen,
+      showVibration,
+      hideDesktopOnly,
+    ],
   );
+  const talksTo = severalAssistants
+    ? found.find(
+        (definition) => definition.setting_key === "push_to_talk_assistant_id",
+      )
+    : undefined;
+  const notices = (
+    <SettingNotices settings={settings} assistants={assistants} />
+  );
+  const allChangeCount = settings.changeCount + listening.changeCount;
   // The Microphone row is local to the desktop, so it is not in the
   // catalogue; the same search filters it.
   const microphoneFound =
@@ -451,8 +477,9 @@ export function SettingsView({
     );
   };
 
-  const line = (definition: SettingDefinition) => {
-    const value = shownValue(definition.setting_key);
+  const line = (listed: SettingDefinition) => {
+    const value = shownValue(listed.setting_key);
+    const definition = withAssistants(listed, assistants, value);
     const changed = definition.setting_key in settings.draft;
     if (definition.setting_key === "accent" && accent) {
       return (
@@ -634,13 +661,18 @@ export function SettingsView({
             {/* Third column: the page. */}
             {!hideListening && voicePage === "listening" ? (
               <div className="relative flex min-w-[0] flex-1 flex-col">
-                <ListeningPage listening={listening} />
+                <ListeningPage
+                  listening={listening}
+                  notices={notices}
+                  talksTo={talksTo ? line(talksTo) : undefined}
+                  changeCount={allChangeCount}
+                />
                 <SaveDock className={saveDockClear}>
                   <SaveBar
-                    changeCount={listening.changeCount}
-                    saving={listening.saving}
-                    onSave={() => void listening.save()}
-                    onDiscard={listening.discard}
+                    changeCount={allChangeCount}
+                    saving={saving}
+                    onSave={() => void saveAll()}
+                    onDiscard={discardAll}
                   />
                 </SaveDock>
               </div>
@@ -756,7 +788,7 @@ export function SettingsView({
               sentence="The settings of this device."
             />
           )}
-          <SettingNotices settings={settings} />
+          {notices}
           {accentShown && accent ? (
             <DraftAccentPage
               key={discards}

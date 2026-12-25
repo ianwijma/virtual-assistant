@@ -123,6 +123,31 @@ export function announcePinnedAreas(keys: readonly string[]) {
     .catch((error) => console.warn("launcher: could not send chips", error));
 }
 
+/** The event the main window sends to the launcher when it shows another assistant. */
+const SHOWN_ASSISTANT_EVENT = "shown-assistant-changed";
+
+/** The main window tells the launcher which assistant it shows. */
+export function announceShownAssistant(assistantId: string) {
+  if (!("__TAURI_INTERNALS__" in window)) return;
+  import("@tauri-apps/api/event")
+    .then(({ emitTo }) =>
+      emitTo("launcher", SHOWN_ASSISTANT_EVENT, assistantId),
+    )
+    .catch((error) =>
+      console.warn("launcher: could not send the assistant", error),
+    );
+}
+
+/** The launcher hears which assistant the main window shows. */
+export function onShownAssistantChanged(
+  listener: (assistantId: string) => void,
+): () => void {
+  if (!("__TAURI_INTERNALS__" in window)) return () => {};
+  if (new URLSearchParams(location.search).get("window") !== "launcher")
+    return () => {};
+  return listenTo<string>(SHOWN_ASSISTANT_EVENT, listener);
+}
+
 /** The events by which a main window made again asks the launcher for the four. */
 const PINNED_AREAS_REQUEST_EVENT = "pinned-areas-request";
 const PINNED_AREAS_REPLY_EVENT = "pinned-areas-reply";

@@ -13,7 +13,10 @@ use heem_core::ports::speech_to_text::{SpeechToText, SttSettings};
 use heem_core::ports::text_to_speech::{TextToSpeech, Voice};
 use heem_core::ports::wake_word::{WakeDetection, WakePhrase};
 use heem_core::ports::{PortError, boxed};
-use heem_core::settings::{GUESTS_ALLOWED, SPEECH_LANGUAGE, SPEECH_VOICE, SettingOwner};
+use heem_core::settings::{
+    GUESTS_ALLOWED, LAST_PICKED_ASSISTANT_ID, PUSH_TO_TALK_ASSISTANT_ID, SPEECH_LANGUAGE,
+    SPEECH_VOICE, SettingOwner,
+};
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::character::TagEvent;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
@@ -1376,19 +1379,38 @@ impl SummonerCheck {
         self.link.clone()
     }
 
-    /// The assistant of a held key when no turn is open: the first one assigned to the
-    /// device, else the session's own.
-    fn first_assistant_of_device(&self) -> AssistantId {
-        match self.assistants.for_device(&self.device) {
-            Ok(records) => records
-                .into_iter()
-                .next()
-                .map_or_else(|| self.assistant.clone(), |record| record.id),
+    /// The assistant of a held key when no turn is open: the one the device's setting
+    /// names, else the last picked one, else the first one assigned to the device, else the
+    /// session's own. One that is no longer on the device is passed over.
+    fn assistant_of_held_key(&self) -> AssistantId {
+        let records = match self.assistants.for_device(&self.device) {
+            Ok(records) => records,
             Err(error) => {
                 tracing::warn!(%error, "cannot read the assistants of the device");
-                self.assistant.clone()
+                return self.assistant.clone();
+            }
+        };
+        let owner = SettingOwner::Device(self.device.clone());
+        for setting_key in [PUSH_TO_TALK_ASSISTANT_ID, LAST_PICKED_ASSISTANT_ID] {
+            match self.settings.value(&owner, setting_key) {
+                Ok(value) => {
+                    let named = value.as_ref().and_then(|value| value.as_str());
+                    if let Some(record) = records
+                        .iter()
+                        .find(|record| Some(record.id.0.as_str()) == named)
+                    {
+                        return record.id.clone();
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(%error, setting_key, "cannot read the chosen assistant");
+                }
             }
         }
+        records
+            .into_iter()
+            .next()
+            .map_or_else(|| self.assistant.clone(), |record| record.id)
     }
 
     /// The summoner's state for the device, after it has done what is due.
@@ -1634,8 +1656,8 @@ impl SummonCheck for SummonerCheck {
     }
 
     async fn on_push_to_talk_pressed(&self) -> bool {
-        // The open turn's assistant, else the open conversation's, else the first assigned
-        // to the device, else the session's (decision 1980).
+        // The open turn's assistant, else the open conversation's, else the one the device
+        // chose (decisions 1980 and 2242).
         let open = {
             let mut summoner = self.summoner.lock().unwrap();
             // A conversation that is due to close does not count as open.
@@ -1645,7 +1667,7 @@ impl SummonCheck for SummonerCheck {
                 .or_else(|| summoner.open_conversation_assistant(&self.device))
                 .cloned()
         };
-        let assistant = open.unwrap_or_else(|| self.first_assistant_of_device());
+        let assistant = open.unwrap_or_else(|| self.assistant_of_held_key());
         {
             let mut summoner = self.summoner.lock().unwrap();
             // Read under the summoner lock, where the close sets it.
