@@ -302,19 +302,44 @@ async fn after_a_call_the_microphone_is_what_the_other_ways_ask_for() {
     control.set_call(false);
     assert!(!open());
 
-    // Locked, a call hears nothing. One that ended meanwhile stays closed.
-    control.set_call(true);
-    control.on_lock_changed(true);
-    assert!(!open(), "locked");
-    control.on_lock_changed(false);
-    assert!(open(), "the call is still on");
-    control.on_lock_changed(true);
-    control.set_call(false);
-    control.on_lock_changed(false);
-    assert!(!open(), "ended while locked");
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lock_ends_the_call_and_an_unknown_lock_state_does_not() {
+    let (mut desk, control) = desk_with_control().await;
+    follow_calls(&desk.link.relay, control.clone());
+    let room = desk.room.clone();
+
+    // Before the first reading, and while it cannot be read: no microphone,
+    // but the call stays.
+    let call_start = {
+        let assistant = desk.assistant.clone();
+        let body = serde_json::json!({ "assistant": assistant });
+        desk.ui().send("call.start", body).await
+    };
+    listens(&desk, 1).await;
     control.on_lock_unreadable();
-    control.set_call(true);
-    assert!(!open(), "an unknown lock state counts as locked");
+    assert!(control.state().call_on && !control.state().microphone_on);
+    control.on_lock_changed(false);
+    assert!(microphone_is(&room, true).await, "the call is still on");
+
+    // The lock ends it, on the server and for the page.
+    control.on_lock_changed(true);
+    assert!(!control.state().call_on);
+    assert!(microphone_is(&room, false).await);
+    let (_, closed) = desk.ui().expect::<Closed>().await;
+    assert_eq!(closed.re.map(|re| re.0), Some(call_start), "of this call");
+
+    // One that starts just as the computer locks is ended too.
+    start_call(&mut desk).await;
+    desk.ui().expect::<Closed>().await;
+    control.on_lock_changed(false);
+    assert!(!control.state().microphone_on, "no call after unlock");
+
+    // A new call after unlock is heard again.
+    start_call(&mut desk).await;
+    assert!(microphone_is(&room, true).await);
     desk.server.shutdown().await;
 }
 

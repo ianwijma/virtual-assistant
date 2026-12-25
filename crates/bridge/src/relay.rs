@@ -224,6 +224,10 @@ struct State {
     own_code_check: Option<MessageId>,
     /// The wire id of the `call.start` of the call that is on. None: no call.
     own_call: Option<MessageId>,
+    /// The `call.start` has its number but may not have gone out yet.
+    call_start_going_out: bool,
+    /// The host ended the call meanwhile: its `call.end` follows the start.
+    end_call_after_start: bool,
     on_call: Option<Arc<dyn CallHook>>,
 }
 
@@ -242,6 +246,8 @@ impl State {
     /// A `call.start` goes out with this wire id. The host is told under the
     /// lock, so a start and an end keep their order.
     fn call_started(&mut self, wire: MessageId) {
+        self.call_start_going_out = true;
+        self.end_call_after_start = false;
         let was_on = self.own_call.replace(wire).is_some();
         if !was_on && let Some(hook) = &self.on_call {
             hook(true);
@@ -980,18 +986,36 @@ impl RelayCore {
         lock(&self.state).on_call = Some(Arc::new(hook));
     }
 
-    /// End the call that is on, for a host whose page went away. Nothing is
-    /// sent without one. The hook hears of the end before the server does.
+    /// End the call that is on, for a host whose page went away or that was
+    /// locked. Nothing is sent without one. The hook hears of the end before
+    /// the server does, and the server's `voice.closed` tells the UI.
     pub async fn end_call(&self) {
         let session = {
             let mut state = lock(&self.state);
             if !state.call_over() {
                 return;
             }
+            if state.call_start_going_out {
+                state.end_call_after_start = true;
+                return;
+            }
             state.session
         };
         if let Some(session) = session {
             self.send_message_in(session, &EndCall {}).await;
+        }
+    }
+
+    /// The `call.start` went out on `connection`: an end that waited for it
+    /// follows.
+    async fn call_start_sent(&self, connection: &dyn Connection) {
+        let end = {
+            let mut state = lock(&self.state);
+            state.call_start_going_out = false;
+            std::mem::take(&mut state.end_call_after_start)
+        };
+        if end {
+            self.send_new(connection, &EndCall {}).await;
         }
     }
 
@@ -1251,6 +1275,7 @@ impl RelayCore {
             {
                 break;
             }
+            self.call_start_sent(&*connection).await;
         }
 
         if became_ready {
@@ -1874,6 +1899,7 @@ impl Core for RelayCore {
         let admin_code = envelope.is::<AdminConfirmationRequestCode>()
             || envelope.is::<AdminConfirmationCheckCode>();
         let asked = envelope.id;
+        let starts_call = envelope.is::<StartCall>();
         let outgoing = {
             let mut state = lock(&self.state);
             match state.ready.clone() {
@@ -1899,6 +1925,9 @@ impl Core for RelayCore {
                     self.tell_removal(OwnRemoval::Unanswered);
                 }
                 let _ = connection.send(Frame::Text(text)).await;
+                if starts_call {
+                    self.call_start_sent(&*connection).await;
+                }
                 false
             }
             _ => true,

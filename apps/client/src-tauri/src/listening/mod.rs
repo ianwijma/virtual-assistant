@@ -92,6 +92,10 @@ pub enum SystemKeyReport {
 /// Told of every change of the status.
 type Notifier = Arc<dyn Fn(ListeningStatus) + Send + Sync>;
 
+/// Ends the call that is on, for the server and the page too. It runs under
+/// the control's lock: it must not block, nor call the control.
+type CallEnder = Arc<dyn Fn() + Send + Sync>;
+
 /// What decides whether the microphone is open.
 struct ListeningState {
     /// The person's setting: listen always.
@@ -110,6 +114,7 @@ struct ListeningState {
     /// Whether a call is on. Not a hold: the server listens for the whole
     /// call by itself.
     call_on: bool,
+    call_ender: Option<CallEnder>,
     /// Whether the computer is known to be unlocked. False until the lock
     /// check says so.
     unlocked: bool,
@@ -145,6 +150,19 @@ impl ListeningState {
             system_keys: self.system_keys.clone(),
             lock_state_known: self.lock_state_known,
             key_choice: self.key_choice,
+        }
+    }
+
+    /// End the call when the computer is known to be locked. A lock state
+    /// that is not known closes the microphone, but ends no call.
+    fn end_call_if_locked(&mut self) {
+        let locked = self.lock_state_known && !self.unlocked;
+        if !locked || !self.call_on {
+            return;
+        }
+        self.call_on = false;
+        if let Some(end_call) = &self.call_ender {
+            end_call();
         }
     }
 }
@@ -194,6 +212,7 @@ impl ListeningControl {
                 held_keys: HashSet::new(),
                 toggled_open: false,
                 call_on: false,
+                call_ender: None,
                 unlocked: false,
                 lock_state_known: false,
                 lock_read: false,
@@ -249,12 +268,17 @@ impl ListeningControl {
     }
 
     /// A call started or is over. The microphone is open during the call, and
-    /// afterwards only when something else asks for it. While the computer is
-    /// locked a call hears nothing; it hears again at unlock.
+    /// afterwards only when something else asks for it. A call that starts just
+    /// as the computer locks is ended.
     pub fn set_call(&self, on: bool) {
         let mut state = self.state();
         state.call_on = on;
+        state.end_call_if_locked();
         self.apply(&mut state, PushToTalkChange::Released);
+    }
+
+    fn set_call_ender(&self, call_ender: CallEnder) {
+        self.state().call_ender = Some(call_ender);
     }
 
     fn set_key_choice(&self, key_choice: KeyChoice) {
@@ -398,7 +422,8 @@ impl ListeningControl {
     }
 
     /// The computer was locked or unlocked. Locking drops the toggle and the
-    /// keys held, so the microphone does not open again at unlock.
+    /// keys held and ends a call, so the microphone does not open again at
+    /// unlock.
     pub fn on_lock_changed(&self, locked: bool) {
         let mut state = self.state();
         state.unlocked = !locked;
@@ -411,6 +436,7 @@ impl ListeningControl {
         } else if pending_toggle {
             state.toggled_open = !state.toggled_open;
         }
+        state.end_call_if_locked();
         // A lock drops a hold: what was said is not a request.
         self.apply(&mut state, PushToTalkChange::Cancelled);
     }

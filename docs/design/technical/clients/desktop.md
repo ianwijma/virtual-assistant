@@ -245,9 +245,12 @@ item. A new feature adds commands, and they can be bound at once.
   A call started with a button opens the microphone at once, without
   push-to-talk or always listening. It closes when the call ends, however
   it ends: End, the server closing or refusing the call, a lost
-  connection, or the page going away. After the call the microphone does
-  what the push-to-talk keys, the bound command and always listening ask
-  for. A call is not a hold: it sends no push-to-talk message.
+  connection, or the page going away. Locking the computer ends the
+  call, on the server too, and the page shows it as ended; after unlock
+  a person starts a new one (decision 2193). While the lock state is not
+  known the microphone is closed, but the call stays. After the call the
+  microphone does what the push-to-talk keys, the bound command and
+  always listening ask for. A call is not a hold: it sends no push-to-talk message.
   The listening switch and the push-to-talk keys sit on a page in the
   Voice group of the settings below. The three commands of the setting
   are called by that screen, and there is no other way to switch
@@ -663,9 +666,6 @@ may be lowered.
 
 ## Open questions
 
-- What happens to a call when the computer locks?
-  Suggested answer: the microphone closes at the lock and the call stays
-  open. At unlock the microphone opens again, if the call is still on.
 - When more than one assistant is assigned to a desktop device, which
   one does the desktop show? Today it shows only the oldest assigned one
   (`apps/client/src/screens/useSession.ts:69`).

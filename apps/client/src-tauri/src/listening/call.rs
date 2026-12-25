@@ -15,9 +15,23 @@ const CALL_WINDOW: &str = "main";
 /// The relay core, kept in the app's state to end a call whose page is gone.
 struct CallRelay(Arc<RelayCore>);
 
-/// Open the microphone of `control` for the calls of `relay`.
-pub fn follow_calls(relay: &RelayCore, control: ListeningControl) {
+/// Open the microphone of `control` for the calls of `relay`, and let it end
+/// them: a lock ends a call (decision 2193).
+pub fn follow_calls(relay: &Arc<RelayCore>, control: ListeningControl) {
+    // Weak: the relay's hook holds the control.
+    let ending = Arc::downgrade(relay);
+    control.set_call_ender(Arc::new(move || {
+        if let Some(relay) = ending.upgrade() {
+            end_call(relay);
+        }
+    }));
     relay.on_call(move |on| control.set_call(on));
+}
+
+/// End the call that is on, on a task of its own: the server is told, and its
+/// answer tells the page.
+fn end_call(relay: Arc<RelayCore>) {
+    tauri::async_runtime::spawn(async move { relay.end_call().await });
 }
 
 /// Follow the calls in the app.
@@ -33,7 +47,6 @@ pub fn page_gone(app: &AppHandle, label: &str) {
         return;
     }
     if let Some(relay) = app.try_state::<CallRelay>() {
-        let relay = relay.0.clone();
-        tauri::async_runtime::spawn(async move { relay.end_call().await });
+        end_call(relay.0.clone());
     }
 }
