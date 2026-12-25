@@ -34,7 +34,12 @@ export type DevicesChoice =
   | { kind: "chosen"; deviceIds: string[] };
 
 /** A person an assistant can belong to. */
-export type AssistantPerson = { personId: string; email: string };
+export type AssistantPerson = {
+  personId: string;
+  /** Absent when no name is set. */
+  personName?: string;
+  email: string;
+};
 
 /** A device an assistant can be put on. */
 export type AssistantDevice = { deviceId: string; deviceName: string };
@@ -59,6 +64,11 @@ export type Assistant = {
   // Assigned to
   owner: AssistantOwnerChoice;
   devices: DevicesChoice;
+  /**
+   * How alike a voice has to be to be recognised, from 40 to 100; `null`
+   * follows the server's default. Only an admin changes it.
+   */
+  strictnessPercent: number | null;
 };
 
 /** What is sent to add an assistant: everything but its id. */
@@ -180,6 +190,10 @@ function toDraft(
       ? {}
       : { figure: { figure_id: assistant.figure, choices: keptChoices } }),
     devices: devicesToWire(assistant.devices),
+    // Left out, the server keeps what it has.
+    ...(assistant.strictnessPercent === null
+      ? {}
+      : { strictness_percent: assistant.strictnessPercent }),
   };
 }
 
@@ -214,6 +228,7 @@ function fromRecord(
       record.devices.type === "all"
         ? { kind: "all" }
         : { kind: "chosen", deviceIds: record.devices.devices },
+    strictnessPercent: record.strictness_percent ?? null,
   };
 }
 
@@ -258,11 +273,14 @@ export function createServerAssistantsApi(
     async people() {
       if (ownPerson !== undefined) {
         const own = await getOwnPerson(bridge, ownPerson);
-        return [{ personId: own.person, email: own.email }];
+        return [
+          { personId: own.person, personName: own.name, email: own.email },
+        ];
       }
       const answer = await ask(bridge, "people.list", {}, "people.listed");
       return answer.people.map((one) => ({
         personId: one.person,
+        personName: one.name,
         email: one.email,
       }));
     },
@@ -363,11 +381,12 @@ export function createFakeAssistantsApi(
       moduleNames: MODULES.map((module) => module.moduleName),
       owner: { kind: "household" },
       devices: { kind: "all" },
+      strictnessPercent: null,
     },
   ];
   const people: AssistantPerson[] = [
-    { personId: "person-1", email: "alex@example.com" },
-    { personId: "person-2", email: "sam@example.com" },
+    { personId: "person-1", personName: "Alex", email: "alex@example.com" },
+    { personId: "person-2", personName: "Sam", email: "sam@example.com" },
   ];
   const devices: AssistantDevice[] = [
     { deviceId: "device-1", deviceName: "Kitchen tablet" },

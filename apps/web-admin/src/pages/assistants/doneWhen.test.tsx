@@ -4,6 +4,7 @@ import type { Bridge } from "@heem/bridge";
 import { ReducedMotionProvider } from "@heem/ui";
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -16,6 +17,7 @@ import {
   createServerAiProvidersApi,
 } from "../ai/api";
 import { createFakeSpeechApi, createServerSpeechApi } from "../speech/api";
+import { AssistantPage } from "./AssistantPage";
 import { AssistantsSection } from "./AssistantsSection";
 import {
   createFakeAssistantsApi,
@@ -245,6 +247,55 @@ test("an admin adds an assistant, gives it a module, a person, a provider and a 
     owner: { type: "person", person: "p1" },
     devices: { type: "all" },
   });
+});
+
+test("an admin sets how strict it is in recognising a voice, and an untouched one is left out", async () => {
+  const { bridge, sent } = scriptedBridge();
+  const user = userEvent.setup();
+  render(
+    <ReducedMotionProvider reduced>
+      <AssistantsSection
+        assistantsApi={createServerAssistantsApi(bridge)}
+        aiProvidersApi={createServerAiProvidersApi(bridge)}
+        speechApi={createServerSpeechApi(bridge)}
+        initialChosenId="a1"
+      />
+    </ReducedMotionProvider>,
+  );
+  const saved = async (count: number) => {
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const changes = () =>
+      sent.filter((one) => one.type === "assistants.change");
+    await waitFor(() => expect(changes()).toHaveLength(count));
+    return changes().at(-1)?.body.draft;
+  };
+  await user.type(await screen.findByRole("textbox", { name: /^Name/ }), "x");
+  expect(await saved(1)).not.toHaveProperty("strictness_percent");
+
+  const slider = screen.getByRole("slider", { name: "How strict" });
+  expect(slider).toHaveProperty("value", "60");
+  fireEvent.change(slider, { target: { value: "75" } });
+  expect(await saved(2)).toMatchObject({ strictness_percent: 75 });
+});
+
+test("a member does not see how strict it is", async () => {
+  const assistantsApi = createFakeAssistantsApi();
+  const [assistant] = await assistantsApi.list();
+  render(
+    <ReducedMotionProvider reduced>
+      <AssistantPage
+        member
+        assistantsApi={assistantsApi}
+        aiProvidersApi={createFakeAiProvidersApi()}
+        speechApi={createFakeSpeechApi()}
+        assistant={assistant ?? null}
+        onSaved={() => {}}
+        onRemoved={() => {}}
+      />
+    </ReducedMotionProvider>,
+  );
+  await screen.findByRole("textbox", { name: /^Name/ });
+  expect(screen.queryByRole("slider")).toBeNull();
 });
 
 test("leaving an assistant with unsaved changes asks first, and Stay keeps the page", async () => {

@@ -442,7 +442,7 @@ async function feedbackStep() {
         ask(
           "feedback.set_token",
           { github_token: "not-a-real-token" },
-          "feedback.token_saved",
+          "feedback.token_state",
         ),
       );
       await click("Overview");

@@ -3,14 +3,23 @@
 //! this keeps one permission to leave from it, in memory. `leave_kiosk` uses
 //! it up. It ends by itself after [`PERMISSION_LASTS`], and is dropped when a
 //! new code check is sent, when the connection ends and at a new sign-in.
+//!
+//! The other way out is the switch on the device's page in the admin panel
+//! (decision 1822), the device setting `kiosk_mode`. It comes with the sync,
+//! also after the device was offline. `leave_kiosk_if_switched_off` reads what
+//! the server sent, so the page cannot leave by asking.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use heem_bridge::relay::OwnCodeCheck;
+use heem_core::settings::SettingOwner;
 use heem_protocol::Envelope;
+use heem_protocol::ids::DeviceId;
 use heem_protocol::session::Welcome;
 use heem_protocol::signin::Granted;
+
+use crate::storage::setting_values::StoredSettingValue;
 
 /// Whether this server message says that the device is not a household one: a
 /// grant that names a person, or a welcome that does not know the device or
@@ -96,9 +105,51 @@ pub fn leave_kiosk(
     }
 }
 
+/// Whether an admin switched kiosk mode off for this device. Not set is on.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn switched_off(values: &[StoredSettingValue], own_device: &DeviceId) -> bool {
+    values.iter().any(|stored| {
+        stored.setting_key == "kiosk_mode"
+            && matches!(&stored.owner, SettingOwner::Device(device) if device == own_device)
+            && stored.value == serde_json::Value::Bool(false)
+    })
+}
+
+/// Leave kiosk mode when the server's setting for this device says so, and do
+/// nothing otherwise. The page asks at its start and after each setting change.
+#[cfg(mobile)]
+#[tauri::command]
+pub fn leave_kiosk_if_switched_off(window: tauri::WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    if window.label() == "main" && crate::phone_relay::kiosk_switched_off() {
+        return crate::app_settings::call_activity(&window, "leaveKiosk");
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = window;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_this_devices_own_switch_lets_it_go() {
+        let own = DeviceId("d1".into());
+        let stored = |device: &str, on: bool| StoredSettingValue {
+            owner: SettingOwner::Device(DeviceId(device.into())),
+            setting_key: "kiosk_mode".into(),
+            value: serde_json::Value::Bool(on),
+            version: 1,
+        };
+        assert!(!switched_off(&[], &own));
+        assert!(!switched_off(&[stored("d1", true)], &own));
+        assert!(!switched_off(&[stored("d2", false)], &own));
+        assert!(switched_off(
+            &[stored("d2", true), stored("d1", false)],
+            &own
+        ));
+    }
 
     fn accepted(at: Instant) -> KioskExit {
         let exit = KioskExit::default();

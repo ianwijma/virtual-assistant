@@ -2,7 +2,8 @@
 //! the rest is for admins. Removing a person marks them removed and closes
 //! their devices' open connections. Their devices are not revoked, and a
 //! removed person's devices are refused while removed (see
-//! `identity/devices.rs`), so a restore brings everything back.
+//! `identity/devices.rs`), so a restore brings everything back, except the
+//! GitHub token of an admin: that is deleted with the removal, or with the role.
 
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
@@ -13,10 +14,11 @@ use heem_protocol::admin::{
 };
 use heem_protocol::admin_logs::AdminAccessKind;
 use heem_protocol::ids::PersonId;
+use heem_protocol::people::Role;
 
 use super::Admin;
 use super::permit::{admin_only, admin_or_self};
-use crate::identity::{Person, PersonChange};
+use crate::identity::{LONGEST_NAME, Person, PersonChange, name_fits};
 
 impl Admin {
     fn person_record(&self, person: Person) -> Result<PersonRecord, PortError> {
@@ -41,6 +43,7 @@ impl Admin {
         match change {
             PersonChange::Changed(person) => {
                 let changed_person = person.id.clone();
+                let is_admin = person.role == Role::Admin && !person.removed;
                 let person = self.person_record(person)?;
                 self.access_log.note(
                     actor,
@@ -48,6 +51,18 @@ impl Admin {
                     AdminAccessKind::Change,
                     &envelope.kind,
                 );
+                // Only an admin has a GitHub token here, and nobody else could
+                // remove it. The change itself is made, so a failure is told.
+                if !is_admin && let Err(error) = self.feedback.forget_github_token(&changed_person)
+                {
+                    self.refuse(
+                        actor,
+                        envelope.id,
+                        AdminRefusedReason::ServiceFailed,
+                        Some(format!("their GitHub token is still stored: {error}")),
+                    );
+                    return Ok(());
+                }
                 self.reply(actor, envelope.id, &PersonChanged { person });
             }
             PersonChange::NotFound => {
@@ -133,6 +148,17 @@ impl Admin {
                     self.deny(actor, re, "you may only change your own name");
                     return Ok(true);
                 }
+                if !name_fits(&message.name) {
+                    self.refuse(
+                        actor,
+                        re,
+                        AdminRefusedReason::InvalidValue,
+                        Some(format!(
+                            "a name has at most {LONGEST_NAME} characters, on one line"
+                        )),
+                    );
+                    return Ok(true);
+                }
                 let change = self
                     .identity
                     .set_person_name(&message.person, &message.name)?;
@@ -185,7 +211,6 @@ mod tests {
     use heem_core::ports::permission::{Actor, Role as CoreRole};
     use heem_protocol::admin::AdminRefused;
     use heem_protocol::ids::DeviceId;
-    use heem_protocol::people::Role;
     use heem_protocol::permission::PermissionDenied;
     use heem_protocol::session::Capabilities;
     use heem_protocol::signin::DeviceKind;
@@ -287,6 +312,54 @@ mod tests {
         );
     }
 
+    /// Bob, an admin with a GitHub token.
+    fn bob_with_a_token(w: &World) -> String {
+        w.harness
+            .admin
+            .identity
+            .set_person_role(&w.bob.id, Role::Admin)
+            .unwrap();
+        let name = crate::feedback::github_token_secret_name(&w.bob.id.0);
+        w.harness.admin.vault.set(&name, "ghp_bob").unwrap();
+        name
+    }
+
+    #[tokio::test]
+    async fn an_admin_who_becomes_a_member_loses_their_github_token() {
+        let w = world();
+        let ann = actor_of(&w.ann, CoreRole::Admin);
+        let token_name = bob_with_a_token(&w);
+        let role = |role| SetPersonRole {
+            person: w.bob.id.clone(),
+            role,
+        };
+        let vault = &w.harness.admin.vault;
+        w.harness.send(&ann, role(Role::Admin)).await;
+        assert_eq!(w.harness.next().kind, "people.changed");
+        assert!(vault.get(&token_name).is_some());
+        w.harness.send(&ann, role(Role::Member)).await;
+        assert_eq!(w.harness.next().kind, "people.changed");
+        assert_eq!(vault.get(&token_name), None);
+
+        // A save that was still waiting for GitHub stores nothing any more.
+        let late = actor_of(&w.bob, CoreRole::Admin);
+        let saved = w.harness.admin.feedback.set_github_token(&late, "ghp_late");
+        assert!(saved.await.is_err());
+        assert_eq!(vault.get(&token_name), None);
+    }
+
+    #[tokio::test]
+    async fn a_removed_admin_loses_their_github_token() {
+        let w = world();
+        let ann = actor_of(&w.ann, CoreRole::Admin);
+        let token_name = bob_with_a_token(&w);
+        let person = w.bob.id.clone();
+        w.harness.send(&ann, RemovePerson { person }).await;
+        assert!(matches!(w.harness.next_command(), Command::Close));
+        assert_eq!(w.harness.next().kind, "people.changed");
+        assert_eq!(w.harness.admin.vault.get(&token_name), None);
+    }
+
     #[tokio::test]
     async fn an_admin_sets_a_name_and_a_blank_name_clears_it() {
         let w = world();
@@ -319,6 +392,33 @@ mod tests {
         let changed: PersonChanged = w.harness.next().decode().unwrap().unwrap();
         assert_eq!(changed.person.name, None);
         assert_eq!(identity.person_name(&w.bob.id).unwrap(), None);
+
+        // The longest name fits, letters counted; more, or a second line, is refused.
+        for (name, fits) in [
+            ("é".repeat(80), true),
+            ("a".repeat(81), false),
+            ("Bob\nAdmin".to_string(), false),
+        ] {
+            w.harness
+                .send(
+                    &admin,
+                    SetPersonName {
+                        person: w.bob.id.clone(),
+                        name: name.clone(),
+                    },
+                )
+                .await;
+            let answer = w.harness.next();
+            assert_eq!(answer.kind == "people.changed", fits, "{name}");
+            if !fits {
+                let refused: AdminRefused = answer.decode().unwrap().unwrap();
+                assert_eq!(refused.reason, AdminRefusedReason::InvalidValue);
+            }
+        }
+        assert_eq!(
+            identity.person_name(&w.bob.id).unwrap(),
+            Some("é".repeat(80))
+        );
     }
 
     #[tokio::test]

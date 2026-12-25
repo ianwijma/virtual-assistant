@@ -89,7 +89,7 @@ use crate::notifications::SpokenNotice;
 use crate::pairing::codes::{EMAILED, VALID_MS};
 use crate::pairing::{LiveConnection, WaitingRequest};
 use crate::settings::SettingWrite;
-use crate::setup::{DefaultAssistantChoice, make_default_assistant};
+use crate::setup::{DefaultAssistantChoice, can_be_called, make_default_assistant};
 use crate::voice::VoiceSession;
 
 /// How many wrong invite codes one connection may try.
@@ -743,6 +743,20 @@ impl Session {
                     }
                     return Ok(());
                 }
+            }
+            // GitHub is asked beside the other requests of this connection: it
+            // may take seconds to answer.
+            if matches!(
+                envelope.kind.as_str(),
+                "feedback.read_token" | "feedback.set_token"
+            ) {
+                let admin = self.state.admin.clone();
+                tokio::spawn(async move {
+                    if let Err(error) = admin.handle(&actor, &envelope).await {
+                        tracing::warn!("{} failed: {error}", envelope.kind);
+                    }
+                });
+                return Ok(());
             }
             if self.state.admin.handle(&actor, &envelope).await? {
                 return Ok(());
@@ -2046,6 +2060,16 @@ impl Session {
             self.refuse_setup(re);
             return Ok(());
         }
+        if !can_be_called(&provider.assistant_name) {
+            self.reply(
+                re,
+                &SetupRefused {
+                    reason: SetupRefusedReason::AssistantNameNotValid,
+                    detail: None,
+                },
+            );
+            return Ok(());
+        }
         if !self
             .state
             .conversations
@@ -2580,12 +2604,15 @@ impl Session {
         };
         let people = people
             .into_iter()
-            .map(|person| ListedPerson {
-                person: person.id,
-                email: person.email,
-                role: person.role,
+            .map(|person| {
+                Ok(ListedPerson {
+                    name: self.state.identity.person_name(&person.id)?,
+                    person: person.id,
+                    email: person.email,
+                    role: person.role,
+                })
             })
-            .collect();
+            .collect::<Result<Vec<_>, PortError>>()?;
         self.reply(re, &PeopleListed { people });
         Ok(())
     }

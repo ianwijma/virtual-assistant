@@ -266,6 +266,7 @@ pub const SETTINGS: &[SettingDefinition] = &[
         "sync_password_manager_copies",
         ColumnType::Switch
     ),
+    single!("kiosk_mode", DEVICE, "kiosk_mode", ColumnType::Switch),
     single!(
         "card_large_seconds",
         HOUSEHOLD_DEVICE,

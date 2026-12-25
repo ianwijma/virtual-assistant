@@ -193,6 +193,9 @@ impl Admin {
             | "feedback.preview"
             | "feedback.send"
             | "feedback.set_token"
+            | "feedback.read_token"
+            | "feedback.remove_token"
+            | "feedback.mark_reported"
             | "feedback.remove_attachment"
             | "feedback.restore_attachment"
             | "feedback.remove_logs"
@@ -212,7 +215,9 @@ impl Admin {
             "signin.code_issue" | "signin.code_for_device" => self.handle_codes(actor, envelope),
             "admin_link.create" => self.handle_quick_link(actor, envelope),
             "timers.household_read" => self.handle_timers(actor, envelope),
-            "lists.household_read" => self.handle_lists(actor, envelope),
+            "lists.household_read" | "lists.household_names_read" => {
+                self.handle_lists(actor, envelope)
+            }
             "clipboard.retention_read" | "clipboard.retention_write" => {
                 self.handle_clipboard(actor, envelope)
             }

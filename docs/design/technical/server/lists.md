@@ -81,6 +81,10 @@ Status: draft. Only the outline is decided.
   person's private lists, the read writes one access-log entry for that
   person (decision 1376). See
   [the admin panel](../clients/web-admin.md).
+- **The names of the household's own lists** are the message
+  `lists.household_names_read`, answered with `lists.household_names`: an
+  id and a name each. It is for a choice in the admin panel, such as the
+  pinned areas. It reads no private list, so it writes no access entry.
 - **On a feature page an admin sees names and counts only:** for each
   person how many lists and entries they have, without a title, and for
   each household list its name and the number of entries, never an
