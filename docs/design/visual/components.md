@@ -443,7 +443,9 @@ rules above hold for all of them. Each is drawn on its page in
 - **The opened list of notification cards closes with a touch or click
   outside the list, with Esc on a keyboard, or with a small "Show less"
   pill above the first card.** There is no timeout. The pill stays in view
-  while the list scrolls.
+  while the list scrolls. On the desktop, where the cards have a window of
+  their own, it closes with "Show less", or by itself 8 seconds after the
+  pointer left it (decision 2279).
 - **A snoozed notification says so in its second line,** as the kind of
   thing and the time, such as "Reminder snoozed until 8:00", with the
   small alarm icon in front. The same holds for every kind that can be

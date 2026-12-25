@@ -300,17 +300,30 @@ hidden, or while another area is open, shows such a card with the alarm
 sound, and nothing more. The card stays, and the sound repeats, until
 the ring is stopped, snoozed or cancelled on any device. When nobody
 stops it, the sound ends after 5 minutes, on every desktop the same, and
-the card stays. A click on the
-card stops the ring. A setting of the device makes a click open Timers
-instead. This is the owner's choice of 26 December 2026, and changes
-decision 1662, which said a system notification.
+the card stays. A click on the card stops the ring. A setting of the
+device makes a click open Timers instead (decision 2248). A timer that
+still rings when the app starts shows its card again, with the alarm sound
+for 5 minutes at most (decision 2278); the sound is not built yet (#829).
 
-Where the cards have no window of their own (GNOME with Wayland, or a
-Wayland desktop without `libgtk-layer-shell`), the timer is a system
-notification whenever the main window is not in front. A click on it does
-the same as a click on the card, and closing it stops the ring. When the
-desktop closes it by itself, it shows again. Other cards show only in the
-main window there.
+On GNOME with Wayland no app can place a window. The cards show at the top
+right there too, through our GNOME extension, before the first release
+(decision 2276). This is not built yet (#827). Until then, on GNOME
+without the extension, and on a Wayland desktop without
+`libgtk-layer-shell`, the cards show only in the
+main window, and a ringing timer is a system notification whenever the
+main window is not in front. A click on it does the same as a click on the
+card, and closing it stops the ring. When the desktop closes it by itself,
+it shows again.
+
+**While the screen is shared, cards hide their text** by themselves, where
+the app can detect sharing. Where it cannot, a switch hides the text
+(decision 2277). This is not built yet (#828): cards show their text while
+the screen is shared.
+
+The opened list of cards closes with "Show less", or by itself 8 seconds
+after the pointer left it (decision 2279). A click outside it never
+reaches the app, and the window never has the keyboard, so Esc does not
+close it.
 
 When an admin removes this desktop, or somebody signs in anew, every card
 goes at once. A removed desktop rings nothing, until the next sign-in.
@@ -715,23 +728,6 @@ may be lowered.
 
 ## Open questions
 
-- Where do the cards show on GNOME with Wayland? That desktop lets no app
-  place a window, and gives a new window the keyboard focus.
-  Reading: in the main window, as before, so not while it is closed. A
-  ringing timer is a system notification then. Cards at the top right wait
-  for the step that places windows through our GNOME extension.
-- Do cards show their text while the screen is shared, such as in a video
-  call? No desktop tells an app simply that its screen is shared.
-  Suggested answer: yes, for the first release. Later a switch "Hide the
-  text of cards" that a person turns on before sharing.
-- What happens to a timer that still rings when the app starts again?
-  Reading: its card shows again, so that it can be stopped, but the alarm
-  sound does not start again.
-- How does the opened list of cards close, when a click outside it never
-  reaches the app?
-  Reading: with "Show less", or by itself 8 seconds after the pointer
-  left the cards. The window never has the keyboard, so Esc does not
-  close it.
 - What does decision 727 mean by "until then GNOME shows the system's
   notifications"?
   Reading: with our GNOME extension enabled, the app is the notification
