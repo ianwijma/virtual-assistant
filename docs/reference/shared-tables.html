@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>One set of tables</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: light-dark(#f7f8f7, #131716);
+    --card: light-dark(#ffffff, #1c2220);
+    --ink: light-dark(#17211e, #e8eeeb);
+    --soft: light-dark(#51605b, #a5b3ae);
+    --line: light-dark(#d5dcd9, #34403c);
+    --server: light-dark(#0b6b5d, #63cdb9);
+    --server-tint: light-dark(#e0f2ee, #17342e);
+    --device: light-dark(#6a3fa0, #c3a3ee);
+    --device-tint: light-dark(#f0e8fa, #2d2340);
+    --good: light-dark(#1b6b34, #7fd397);
+    --bad: light-dark(#a8321f, #f29a88);
+    --bad-tint: light-dark(#fbeae6, #3a211c);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--ink);
+    font: 1.125rem/1.6 "Atkinson Hyperlegible", Verdana, sans-serif;
+  }
+  main { max-width: 62rem; margin: 0 auto; padding: 2rem 1rem 5rem; }
+  h1 { font-size: clamp(2rem, 6vw, 3.25rem); line-height: 1.1; margin: 0 0 .75rem; text-wrap: balance; }
+  h2 { font-size: clamp(1.5rem, 4vw, 2rem); line-height: 1.2; margin: 4rem 0 .5rem; text-wrap: balance; }
+  h3 { font-size: 1.15rem; line-height: 1.3; margin: 0 0 .35rem; }
+  p { margin: 0 0 1rem; max-width: 40rem; }
+  .soft { color: var(--soft); }
+  code { font: .88em/1.4 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+  a { color: var(--server); }
+  .answer { border-left: 6px solid var(--server); padding: .25rem 0 .25rem 1.25rem; margin: 1.5rem 0; font-size: 1.35rem; line-height: 1.4; max-width: 44rem; }
+  .cards { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); margin: 1.5rem 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.2rem; }
+  .card p { margin: 0; }
+  .tile b { display: block; font-size: 2.4rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+
+  /* A flow: numbered steps from top to bottom */
+  .two { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); align-items: start; margin: 1.5rem 0; }
+  .flow { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+  .flow li { counter-increment: step; position: relative; padding: .7rem .9rem .7rem 3rem; border-radius: 10px; border: 1px solid var(--line); background: var(--card); }
+  .flow li + li { margin-top: 1.1rem; }
+  .flow li + li::before { content: ""; position: absolute; top: -1.1rem; left: 1.55rem; height: 1.1rem; border-left: 3px solid var(--line); }
+  .flow li::after { content: counter(step); position: absolute; left: .85rem; top: .75rem; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--ink); color: var(--page); font-weight: 700; font-size: .95rem; line-height: 1.5rem; text-align: center; }
+  .flow .on-server { background: var(--server-tint); }
+  .flow .on-device { background: var(--device-tint); }
+  .flow .weak { border: 2px solid var(--bad); }
+  .flow small { display: block; color: var(--bad); font-size: .95rem; }
+  .key span { display: inline-block; padding: .1rem .6rem; border-radius: 6px; margin: 0 .4rem .4rem 0; border: 1px solid var(--line); }
+
+  /* The picture of the design */
+  .picture { display: grid; grid-template-columns: 1fr 11rem 1fr; gap: .75rem; margin: 1.5rem 0; }
+  .side { border-radius: 14px; padding: 1rem; display: grid; gap: .75rem; align-content: start; }
+  .side.s { background: var(--server-tint); border: 2px solid var(--server); }
+  .side.d { background: var(--device-tint); border: 2px solid var(--device); }
+  .side h3 { margin: 0; }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem; }
+  .box.same { border: 2px dashed currentColor; }
+  .wire { display: grid; align-content: space-evenly; gap: 1rem; text-align: center; font-size: 1rem; line-height: 1.35; }
+  .arrow { display: block; font-size: 2rem; line-height: 1; }
+  @media (max-width: 44rem) {
+    .picture { grid-template-columns: 1fr; }
+    .wire { grid-template-columns: 1fr 1fr; padding: .5rem 0; }
+    .wire .arrow { rotate: 90deg; }
+  }
+
+  .scroll { overflow-x: auto; margin: 1.5rem 0; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  .scroll:focus-visible { outline: 3px solid var(--device); }
+  table { border-collapse: collapse; width: 100%; font-size: 1rem; line-height: 1.4; }
+  th, td { text-align: left; vertical-align: top; padding: .65rem .8rem; border-bottom: 1px solid var(--line); }
+  tbody tr:last-child > * { border-bottom: 0; }
+  .ways th span { display: block; font-weight: 400; color: var(--soft); }
+  .cards:has(.tile) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+  @media (max-width: 44rem) { th, td { padding: .6rem .35rem; } table { font-size: .92rem; } }
+  thead th { color: var(--soft); }
+  .pick > * { background: var(--server-tint); }
+  .yes { color: var(--good); font-weight: 700; }
+  .no { color: var(--bad); font-weight: 700; }
+  .part { font-weight: 700; }
+  .road { list-style: none; padding: 0; margin: 1.5rem 0; counter-reset: step; display: grid; gap: .75rem; }
+  .road li { counter-increment: step; display: grid; grid-template-columns: 2.5rem 1fr; gap: .75rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .9rem 1rem; }
+  .road li::before { content: counter(step); font-size: 1.75rem; font-weight: 700; line-height: 1.1; color: var(--server); }
+  .road li.gate { border: 2px solid var(--server); }
+  .road p { margin: 0; }
+  details { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .9rem 1.1rem; margin: 1rem 0; }
+  summary { font-weight: 700; cursor: pointer; }
+  details ul { padding-left: 1.2rem; }
+  details .scroll { margin: 1rem 0 0; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>One set of tables, on every device</h1>
+  <p class="soft">Research, 26 December 2026. Can the server and the devices share the same tables and keep each other up to date?</p>
+</header>
+
+<p class="answer"><strong>Yes. Your idea works, and I recommend it.</strong> Prove it on Lists first, then decide about the rest.</p>
+
+<div class="cards">
+  <div class="card"><h3>Same tables</h3><p>The server and every device use one table design, from one file.</p></div>
+  <div class="card"><h3>Rows come down</h3><p>A row changes on the server. Every device that may see it gets that row.</p></div>
+  <div class="card"><h3>Screens listen</h3><p>The app hears “the lists changed” and reads them again.</p></div>
+</div>
+
+<p><strong>One change to your idea.</strong> A device does not send its rows back. It sends what the person did, such as “tick milk”. The server checks it, does it, and sends the new row to everyone. That way the server still guards who may do what. Devices already work this way today.</p>
+
+<h2>Someone ticks “milk”</h2>
+<p class="key"><span style="background:var(--server-tint)">On the server</span><span style="background:var(--device-tint)">On the device</span><span style="border:2px solid var(--bad)">Weak spot</span></p>
+
+<div class="two">
+  <section>
+    <h3>Today</h3>
+    <ol class="flow">
+      <li class="on-server">The row changes in the server’s table.</li>
+      <li class="on-server">The server also writes an event: “item changed”.</li>
+      <li class="on-server weak">The code wakes the devices.<small>13 places must each remember to do this.</small></li>
+      <li class="on-device weak">The device saves the event.<small>It stays there, even after the data is deleted.</small></li>
+      <li class="on-device weak">List code reads all saved events and works out the list.<small>Each feature has its own code for this.</small></li>
+      <li class="on-device weak">It writes the result in the device’s own table.<small>That table has a different design.</small></li>
+      <li class="on-device">The screen is told, and reads again.</li>
+    </ol>
+  </section>
+  <section>
+    <h3>With shared tables</h3>
+    <ol class="flow">
+      <li class="on-server">The row changes in the server’s table. The database itself notes which row changed.</li>
+      <li class="on-server">The server sends that row to each device that may see it.</li>
+      <li class="on-device">The device puts the same row in the same table.</li>
+      <li class="on-device">The screen is told, and reads again.</li>
+    </ol>
+  </section>
+</div>
+
+<h2>What the current way costs</h2>
+<div class="cards">
+  <div class="card tile"><b>31</b><p>kinds of event that devices must understand</p></div>
+  <div class="card tile"><b>13</b><p>places that must remember to wake the devices</p></div>
+  <div class="card tile"><b>7</b><p>pull requests that had to change tables on both sides by hand</p></div>
+  <div class="card tile"><b>23 of 31</b><p>sync faults I found were about offline edits, events, missing data or screens that were not live</p></div>
+</div>
+
+<h2>What updates by itself today</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="What updates by itself today">
+<table>
+  <thead><tr><th scope="col">Data</th><th scope="col">Live on the device?</th><th scope="col">Works away from home?</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Settings, lists, timers</th><td class="yes">✓ Yes</td><td class="yes">✓ Read and change</td></tr>
+    <tr><th scope="row">Clipboard</th><td class="part">Partly: an open list does not refresh</td><td class="yes">✓ Read and change</td></tr>
+    <tr><th scope="row">Notifications, wallpaper</th><td class="yes">✓ Yes</td><td class="part">Read only</td></tr>
+    <tr><th scope="row">Assistants</th><td class="yes">✓ Yes</td><td class="no">✗ No, the name is missing (#739)</td></tr>
+    <tr><th scope="row">People and photos</th><td class="no">✗ Only when asked again</td><td class="part">Only yourself</td></tr>
+    <tr><th scope="row">Screen layouts</th><td class="no">✗ Only after reconnecting</td><td class="part">Read only</td></tr>
+    <tr><th scope="row">Rooms</th><td class="no">✗ No</td><td class="no">✗ No</td></tr>
+    <tr><th scope="row">Admin panel</th><td class="no">✗ Mostly not. Devices, models and vendor tools do refresh</td><td>Stores nothing, on purpose</td></tr>
+  </tbody>
+</table>
+</div>
+<p>With shared tables, each of these can be live and work offline in the same way. The admin panel gets the live part only.</p>
+
+<h2>Five ways to do it</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Five ways compared">
+<table>
+  <thead><tr><th scope="col">Way</th><th scope="col">Same tables</th><th scope="col">Works offline</th><th scope="col">Stays private</th><th scope="col">One program</th></tr></thead>
+  <tbody class="ways">
+    <tr class="pick"><th scope="row">A. Same tables, our own row sync ★ Recommended<span>Your idea. We build one sync part, once.</span></th><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><th scope="row">B. Keep the events, tidy them up<span>Least work now. Every new feature still needs its own code.</span></th><td class="no">✗</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><th scope="row">C. Copy the database file<span>Everyone’s data and the secrets would go to every device.</span></th><td class="yes">✓</td><td class="yes">✓</td><td class="no">✗</td><td class="yes">✓</td></tr>
+    <tr><th scope="row">D. A ready-made sync product<span>The good ones need another database and service next to the server.</span></th><td class="yes">✓</td><td class="part">Some</td><td class="part">Some</td><td class="no">✗</td></tr>
+    <tr><th scope="row">E. No database on the device<span>Alarms would not ring without the server. Fine for the admin panel.</span></th><td>None</td><td class="no">✗</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>How the recommended way works</h2>
+<div class="picture">
+  <div class="side s">
+    <h3>Server</h3>
+    <div class="box same"><strong>Tables</strong><br>lists, timers, people…</div>
+    <div class="box"><strong>Changed rows</strong><br>which row, who may see it, and a number that counts up</div>
+    <div class="box"><strong>Only here</strong><br>passwords, keys, audit log</div>
+  </div>
+  <div class="wire">
+    <div><span class="arrow" aria-hidden="true">→</span>“Rows after number 41”</div>
+    <div><span class="arrow" aria-hidden="true">←</span>“Tick milk”</div>
+  </div>
+  <div class="side d">
+    <h3>Device</h3>
+    <div class="box same"><strong>The same tables</strong><br>only the rows this device may see</div>
+    <div class="box"><strong>Waiting to send</strong><br>what the person did while offline</div>
+    <div class="box"><strong>Only here</strong><br>a snooze, the chosen microphone</div>
+  </div>
+</div>
+<div class="cards">
+  <div class="card"><h3>Catching up is simple</h3><p>The device says “I have everything up to 41”. A row that changed ten times is sent once.</p></div>
+  <div class="card"><h3>Deleted means deleted</h3><p>The device removes the row. No old event with the text stays behind.</p></div>
+  <div class="card"><h3>One-sided data stays apart</h3><p>Data for one side gets its own small table, so the shared ones are truly the same.</p></div>
+</div>
+
+<h2>Can the app subscribe to the database?</h2>
+<p><strong>Yes, per table.</strong> On a device, one function writes all rows. After each write it says which tables changed, and open screens read them again.</p>
+<p>SQLite has a built-in signal for this too, but it misses some deletes and some kinds of table. So I would not lean on it.</p>
+<div class="cards">
+  <div class="card"><h3>Admin panel</h3><p>A page follows the tables it shows and keeps them in memory. Nothing is stored in the browser.</p></div>
+  <div class="card"><h3>Not in tables</h3><p>Voice, the moving figure, download progress and “ring now” stay direct messages. They only matter in the moment.</p></div>
+</div>
+
+<h2>Three hard moments</h2>
+<div class="cards">
+  <div class="card"><h3>In the shop, no network</h3><p>The tick shows at once, marked “Waiting to send”. Back online, the server does it too and the mark goes.</p></div>
+  <div class="card"><h3>Two people rename one list</h3><p>The first to reach the server stands. The other device puts the server’s name back and says so. Same rule as today.</p></div>
+  <div class="card"><h3>A shared list becomes private</h3><p>It disappears from everyone else’s devices, with all its lines.</p></div>
+</div>
+
+<h2>I tried it</h2>
+<p>A small throwaway test with your real server tables: lists, timers and clipboard. One server and four devices, all in memory. Messages were lost and repeated, and devices made changes while offline.</p>
+<div class="cards">
+  <div class="card tile"><b>0</b><p>differences at the end of 20 random runs. A fault I put in on purpose was caught.</p></div>
+  <div class="card tile"><b>5.3 s</b><p>to fill a new device with 100,000 clipboard rows (18 MB)</p></div>
+  <div class="card tile"><b>0.15 ms</b><p>to pass on one later change, network time not counted</p></div>
+  <div class="card tile"><b>8 lines</b><p>described all six tables. The sync itself was 159 lines.</p></div>
+</div>
+<p class="soft">Not tested: Rust, a real network, a phone, rights to change things, and an app that is older than the server. The real version will be longer than this test.</p>
+
+<h2>What gets harder</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Risks and answers">
+<table>
+  <thead><tr><th scope="col">Risk</th><th scope="col">Answer</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">One fault in the sync hits every feature</th><td>Keep the random test from this trial and run it in CI</td></tr>
+    <tr><th scope="row">The app is older than the server</th><td>It skips columns it does not know, and fetches those tables again after its update</td></tr>
+    <tr><th scope="row">The server is restored from a backup</th><td>Devices notice it is an older copy and fetch everything again</td></tr>
+    <tr><th scope="row">A row shows how things are, not what happened</th><td>Things that happened get their own row, such as “sent to this device”</td></tr>
+    <tr><th scope="row">Features that work now get rebuilt</th><td>One at a time. Timers go last, because ringing offline is the hardest part</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>The road</h2>
+<ol class="road">
+  <li class="gate"><div><h3>The sync part, with Lists</h3><p>Lists have clear tables and many past faults. <strong>Stop here and judge.</strong> If it disappoints, only Lists has to go back.</p></div></li>
+  <li><div><h3>Settings, people, rooms, assistants</h3><p>Names and photos become live and work offline.</p></div></li>
+  <li><div><h3>Admin panel</h3><p>Pages update by themselves.</p></div></li>
+  <li><div><h3>Wallpaper and clipboard</h3><p>An open clipboard list refreshes by itself.</p></div></li>
+  <li><div><h3>Timers</h3><p>Ringing offline stays as it is. Only the data below it changes.</p></div></li>
+  <li><div><h3>Remove the events</h3><p>The old event tables and the code that reads them go.</p></div></li>
+</ol>
+<p>Notifications can follow later. They have their own delivery and receipts, and those work.</p>
+
+<h2>What you decide</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Decisions with a suggested answer">
+<table>
+  <thead><tr><th scope="col">Question</th><th scope="col">My suggestion</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">1. Do we go to shared tables?</th><td>Yes, way A, with Lists as the test</td></tr>
+    <tr><th scope="row">2. Before or after the first release?</th><td>Lists before it. Nothing has to stay compatible yet, so changing tables is cheapest now. Decide about the rest after Lists</td></tr>
+    <tr><th scope="row">3. Does the admin panel become live this way?</th><td>Yes, in memory only</td></tr>
+    <tr><th scope="row">4. Do the old events go once everything has moved?</th><td>Yes. The audit log and the history of settings have their own tables and stay</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>Details</h2>
+
+<details>
+  <summary>Products I looked at, and why not</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="Products looked at">
+  <table>
+    <thead><tr><th scope="col">Product</th><th scope="col">Why it does not fit</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><a href="https://github.com/powersync-ja/powersync-service">PowerSync</a></th><td>Closest in design. An extra service, and it <a href="https://docs.powersync.com/configuration/powersync-service/self-hosted-instances">cannot read from SQLite</a></td></tr>
+      <tr><th scope="row"><a href="https://zero.rocicorp.dev/docs/deployment">Zero</a>, <a href="https://electric.ax/docs/guides/shapes">Electric</a></th><td>Need Postgres. Zero has <a href="https://zero.rocicorp.dev/docs/offline">no offline changes</a></td></tr>
+      <tr><th scope="row"><a href="https://docs.turso.tech/sync/conflict-resolution">Turso sync</a></th><td>The last change wins. Your rule is that the first one stands</td></tr>
+      <tr><th scope="row"><a href="https://github.com/vlcn-io/cr-sqlite">cr-sqlite</a>, <a href="https://github.com/sqliteai/sqlite-sync">SQLite Sync</a></th><td>Merge both changes. SQLite Sync also needs Postgres or its own cloud</td></tr>
+      <tr><th scope="row"><a href="https://www.sqlite.org/sessionintro.html">SQLite’s own change sets</a></th><td>Record changes per table, not per person. A device with fewer columns <a href="https://www.sqlite.org/session/sqlite3changeset_apply.html">skips changes with only a log line</a></td></tr>
+      <tr><th scope="row"><a href="https://litestream.io/guides/vfs/">Litestream</a>, <a href="https://github.com/superfly/litefs">LiteFS</a>, <a href="https://www.sqlite.org/rsync.html">sqlite3_rsync</a></th><td>Copy the whole file. Good for backups only. LiteFS is archived</td></tr>
+      <tr><th scope="row"><a href="https://docs.livestore.dev/understanding-livestore/design-decisions/">LiveStore</a>, <a href="https://github.com/evoluhq/evolu">Evolu</a></th><td>Made for TypeScript. LiveStore is built on events, like today</td></tr>
+      <tr><th scope="row"><a href="https://github.com/automerge/automerge">Automerge</a>, <a href="https://github.com/loro-dev/loro">Loro</a>, <a href="https://github.com/n0-computer/iroh-docs">iroh-docs</a></th><td>Hold documents or keys, not tables</td></tr>
+    </tbody>
+  </table>
+  </div>
+</details>
+
+<details>
+  <summary>Rules that proven sync engines share</summary>
+  <ul>
+    <li>Number changes on the server. Never trust a device’s clock (<a href="https://rxdb.info/replication.html">RxDB</a>, <a href="https://watermelondb.dev/docs/Sync/Backend">WatermelonDB</a>).</li>
+    <li>Send how a row is now. Taking it twice must do no harm (<a href="https://docs.couchdb.org/en/stable/api/database/changes.html">CouchDB</a>).</li>
+    <li>Losing the right to see a row counts as a delete (<a href="https://watermelondb.dev/docs/Sync/Backend">WatermelonDB</a>).</li>
+    <li>Have a “start again” message (<a href="https://electric.ax/docs/guides/shapes">Electric</a>).</li>
+    <li>Compare checksums now and then, and fetch again when they differ (<a href="https://docs.powersync.com/architecture/powersync-protocol">PowerSync</a>).</li>
+  </ul>
+</details>
+
+<details>
+  <summary>How a device handles its own waiting changes</summary>
+  <p>This happens in one database step, so the screen never sees something half done:</p>
+  <ol>
+    <li>Put back the server’s version of the rows the device changed itself.</li>
+    <li>Take the new rows from the server.</li>
+    <li>Do the waiting changes again, on top.</li>
+  </ol>
+  <p>The same Rust function does “tick” on the server and on the device. That is only possible when the tables are the same.</p>
+</details>
+
+<details>
+  <summary>Where the numbers come from</summary>
+  <ul>
+    <li><strong>31 kinds of event:</strong> the names in <code>crates/protocol/src</code>: 11 for timers, 9 for lists, 5 for the clipboard, 5 for galleries, 1 for settings.</li>
+    <li><strong>13 wake calls:</strong> calls of <code>wake_all</code> and <code>wake_others</code> in <code>apps/server/src</code>, for example <code>lists/service.rs:107</code> and <code>timers/service.rs:842</code>.</li>
+    <li><strong>Reads all saved events:</strong> <code>apps/client/src-tauri/src/device_lists.rs:51</code>. Wallpaper does the same. Timers and clipboard continue from where they were.</li>
+    <li><strong>7 pull requests:</strong> #322, #442, #450, #476, #488, #491 and #499. Six more features got their device table in a separate pull request.</li>
+    <li><strong>31 faults:</strong> picked by hand from pull requests and issues, so it is a minimum. Offline edits 9, data missing on the device 7, events 4, not live 3, other 8. I read the descriptions and did not check each one in the code.</li>
+    <li><strong>Device code for lists, timers and clipboard:</strong> about 5,350 lines. Part of it goes. Ringing, search and paste stay. I did not measure the split.</li>
+    <li><strong>The trial:</strong> Python with the server’s own 61 table files. 1,500 steps in each run, on this computer.</li>
+  </ul>
+</details>
+
+<details>
+  <summary>Found on the way</summary>
+  <p>Members’ devices still receive the notification routing rules, which are meant for admins only. This is known and the fix is decided, but not built yet: issue #381. In the new design a row marked “admins” would never be sent to them.</p>
+</details>
+
+</main>
+</body>
+</html>

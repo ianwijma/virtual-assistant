@@ -20,6 +20,7 @@
 | [reference/core-in-the-browser.md](reference/core-in-the-browser.md) | Research into the Rust core compiled to WebAssembly, and what a page cannot do | Rarely |
 | [reference/repository-layouts.md](reference/repository-layouts.md) | Research into how nine projects lay out a repository of Rust and TypeScript, and which Rust tools they use | Rarely |
 | [reference/tag-timing.md](reference/tag-timing.md) | Research into lining a reply tag up with the speech: the estimate, the voices' own timings, splitting the text, and lining up afterwards | Rarely |
+| [reference/shared-tables.html](reference/shared-tables.html) | Research into the same tables on the server and the devices, kept equal by one row sync: the ways compared, a trial and a recommendation | Rarely |
 | [sources/](sources/) | The original brief and design conversation, unedited | Never |
 
 ## Rules for these documents

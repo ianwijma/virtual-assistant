@@ -256,6 +256,32 @@ the owner.
     (from decision 2188)
     [household device](design/technical/clients/household-tablet.md)
 
+### Shared tables
+
+The research is in [shared tables](reference/shared-tables.html).
+
+24. Do the server and the devices use the same tables, kept equal by one
+    row sync, in place of the event log that each feature folds into
+    tables of its own?
+    Suggested answer: yes. Changed rows go from the server to every
+    device that may see them. A device keeps sending what the person did,
+    not rows, and the first change stands as it does now. Lists are built
+    first, as the test.
+    (from 1. Now) [data and sync]
+25. Is the row sync built before or after the first release?
+    Suggested answer: the sync part and Lists before it, since nothing has
+    to stay compatible yet. The other data is decided after Lists.
+    (from 1. Now) [data and sync]
+26. Do the pages of the admin panel update by themselves through the same
+    row sync?
+    Suggested answer: yes. A page follows the tables it shows and keeps
+    the rows in memory. Nothing is stored in the browser.
+    (from 2. Next) [data and sync]
+27. Does the event log go once all data has moved to the row sync?
+    Suggested answer: yes. The audit log and the history of settings have
+    their own tables and stay.
+    (from 3. Later) [data and sync]
+
 ## 1. Now
 
 ## 2. Next
