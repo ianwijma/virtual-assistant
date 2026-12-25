@@ -399,9 +399,10 @@ sets the mail account for sign-in codes, the AI provider and speech.
 The setup opens with a welcome, in which the figure of the default
 household assistant says "Hello": the real butterfly figure, playing its
 wave in a loop, on a canvas that holds only the butterfly. The welcome
-may grow taller for it. It is done after the figure package (S7),
-tracked in [issue #76](https://github.com/ianwijma/virtual-assistant/issues/76);
-until then it shows a placeholder. See [the visual design](../../visual/admin-panel.md). Around it the greeting is shown in a
+may grow taller for it. The panel's build carries the butterfly's package
+itself, because the server gives figures only to a signed-in device. With
+the device's reduced motion the butterfly stands without waving, and
+where it cannot be drawn the placeholder character stands in. See [the visual design](../../visual/admin-panel.md). Around it the greeting is shown in a
 fixed handful of languages, for show, whatever languages the setup itself
 is offered in. The language is chosen on the welcome; it offers English
 only until translations exist. On the first-run
@@ -440,6 +441,18 @@ messages. They are listed in
   provider it cannot run, and the pane shows "Choose OpenRouter". The "API
   key" field is shown only for a provider that needs a key, which today
   is OpenRouter. For the others the field is hidden and no key is sent.
+- A second save of the AI provider changes the default assistant's
+  provider and model, and nothing else of it.
+- The model is chosen from the list the provider gives, or typed by name.
+  OpenRouter's list needs its key, so opening the list first keeps the
+  typed key in the vault. For OpenRouter three examples stand under the
+  field, and a press on one chooses it. For Ollama a line says how to
+  fetch a first model. No model is chosen beforehand, and Continue asks
+  for one. (A reading, to confirm.)
+- The mail account pane says under each field what goes in it. "Use
+  Gmail" fills in Gmail's server, port and security, and shows in three
+  steps how to make an app password, with links to Google's pages.
+  (A reading, to confirm.)
 - The mail account uses encryption by default. Its settings have a
   switch with which an admin turns encryption off, for any mail server,
   not only one on the same machine.
@@ -575,3 +588,13 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   said nothing about signing out and removing.
   Reading: sign out and remove come later, in small pull requests of
   their own. (To confirm.)
+- How does the mail account step help someone who has never done this?
+  Reading: one line of help under each field, and a "Use Gmail" button
+  that fills in the server and shows how to make an app password. Other
+  mail providers get no steps of their own. (To confirm.)
+- May the set-up go on without a model, and which models does it name as
+  examples?
+  Reading: Continue asks for a model, and none is chosen beforehand. The
+  examples are `google/gemini-3.5-flash-lite`, `openai/gpt-5.4-mini` and
+  `anthropic/claude-haiku-5.5` for OpenRouter, and `qwen3:8b` for Ollama.
+  (To confirm.)

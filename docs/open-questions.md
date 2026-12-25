@@ -256,6 +256,22 @@ the owner.
     (from decision 2188)
     [household device](design/technical/clients/household-tablet.md)
 
+### First-run set-up
+
+24. How does the mail account step help someone who has never done this
+    (issue #794)?
+    Reading: every field has one line of help. A "Use Gmail" button fills
+    in Gmail's server, port and security, and shows in three steps how to
+    make an app password. Other mail providers get no steps of their own.
+    (from issue #794) [admin panel]
+25. May the set-up go on without a model, and which models does it name as
+    examples (issue #794)? An assistant without a model cannot answer.
+    Reading: Continue asks for a model, and none is chosen beforehand. The
+    examples are `google/gemini-3.5-flash-lite`, `openai/gpt-5.4-mini` and
+    `anthropic/claude-haiku-5.5` for OpenRouter, and `qwen3:8b` for
+    Ollama.
+    (from issue #794) [admin panel]
+
 ## 1. Now
 
 ## 2. Next

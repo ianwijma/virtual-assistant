@@ -1,22 +1,7 @@
-import {
-  EnvelopeSimple,
-  HandWaving,
-  House,
-  Lock,
-  Microphone,
-  Sparkle,
-} from "@heem/assets/icons";
-import type { Bridge, MailSecurity } from "@heem/bridge";
-import {
-  Banner,
-  Character,
-  Choice,
-  Code,
-  Field,
-  RadioGroup,
-  Select,
-} from "@heem/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { HandWaving, House, Lock, Microphone } from "@heem/assets/icons";
+import type { Bridge } from "@heem/bridge";
+import { Banner, Code, Field, Select } from "@heem/ui";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DownloadFailure,
   formatSize,
@@ -24,6 +9,12 @@ import {
   overallPercent,
 } from "../models/ModelRows";
 import { askModels, unlessLost, useModelStates } from "../models/modelStates";
+import {
+  type AiProvidersApi,
+  createFakeAiProvidersApi,
+  createServerAiProvidersApi,
+  DEFAULT_OLLAMA_ADDRESS,
+} from "../pages/ai/api";
 import { ReferralLink } from "../ReferralLink";
 import { ELEVENLABS_LINK } from "../referralLinks";
 import { type AssistantInterface, DEFAULT_ASSISTANT_NAME } from "./assistants";
@@ -38,14 +29,15 @@ import {
   saveAiProvider,
   saveAiProviderOnServer,
   saveHousehold,
-  saveMailAccount,
   saveSpeech,
 } from "./firstRun";
+import { MailPane } from "./MailPane";
 import { SetupPane } from "./Pane";
+import { DEFAULT_PROVIDER, ProviderPane } from "./ProviderPane";
+import { useAction } from "./useAction";
+import { WelcomeFigure } from "./WelcomeFigure";
 
-const STEPS = 6;
-
-const PORT_PROBLEM = "The port must be between 1 and 65535.";
+const STEPS = SETUP_STEP_NAMES.length;
 
 // English is the only language at first, as in the device set-up.
 const LANGUAGES = [{ value: "en", label: "English" }];
@@ -53,42 +45,12 @@ const LANGUAGES = [{ value: "en", label: "English" }];
 // "Hello" in a fixed handful of languages, around the figure.
 const GREETINGS = ["Hello", "Hallo", "Hola", "Bonjour", "Ciao", "Olá"];
 
-const SECURITY_OPTIONS: { value: MailSecurity; label: string }[] = [
-  { value: "tls", label: "TLS" },
-  { value: "start_tls", label: "StartTLS" },
-  { value: "none", label: "No encryption" },
-];
-
-// The default model of each provider is an open question, so none is filled in.
-// Claude Code and Codex are not offered here: the server does not save them in
-// the first-run set-up. They are set up from the AI providers page.
-const PROVIDERS = [
-  { value: "openrouter", title: "OpenRouter" },
-  { value: "ollama", title: "Ollama" },
-];
-
-// OpenRouter is chosen first.
-const DEFAULT_PROVIDER = "openrouter";
-
-// The providers that need an API key; the key field is hidden for the rest.
-const PROVIDERS_WITH_KEY = ["openrouter"];
-
-/** Runs an async action with a busy flag and one line about what went wrong. */
-function useAction() {
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
-  const run = async (action: () => Promise<void>) => {
-    setBusy(true);
-    setProblem("");
-    try {
-      await action();
-    } catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, problem, run, clear: () => setProblem("") };
+/** The models of a provider: from the server, or in the dev server from a fake whose Ollama is there. */
+function createSetupAiProvidersApi(bridge: Bridge): AiProvidersApi {
+  if (!import.meta.env.DEV) return createServerAiProvidersApi(bridge);
+  const fake = createFakeAiProvidersApi();
+  void fake.saveAddress("ollama", DEFAULT_OLLAMA_ADDRESS);
+  return fake;
 }
 
 /** The six steps of the first run, one after the other. */
@@ -120,6 +82,10 @@ export function SetupScreen(props: {
   const [provider, setProvider] = useState(DEFAULT_PROVIDER);
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");
+  const aiProvidersApi = useMemo(
+    () => createSetupAiProvidersApi(bridge),
+    [bridge],
+  );
 
   // A saved mail account is not asked again: the welcome goes on to the email.
   const next = () =>
@@ -182,6 +148,7 @@ export function SetupScreen(props: {
   if (step === 4) {
     return (
       <ProviderPane
+        aiProvidersApi={aiProvidersApi}
         provider={provider}
         model={model}
         apiKey={apiKey}
@@ -236,95 +203,13 @@ function Figure() {
           <span key={word}>{word}</span>
         ))}
       </div>
-      <Character size={64} />
+      <WelcomeFigure />
       <div className="type-label flex flex-wrap justify-center gap-x-3 text-text-3">
         {GREETINGS.slice(4).map((word) => (
           <span key={word}>{word}</span>
         ))}
       </div>
     </div>
-  );
-}
-
-function MailPane(props: {
-  bridge: Bridge;
-  onBack?: () => void;
-  onContinue: () => void;
-}) {
-  const [host, setHost] = useState("");
-  const [port, setPort] = useState("465");
-  const [security, setSecurity] = useState<MailSecurity>("tls");
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [fromAddress, setFromAddress] = useState("");
-  const action = useAction();
-  const portProblem = action.problem === PORT_PROBLEM;
-
-  const submit = () =>
-    action.run(async () => {
-      const portNumber = Number(port);
-      if (
-        port.trim() === "" ||
-        !Number.isInteger(portNumber) ||
-        portNumber < 1 ||
-        portNumber > 65535
-      ) {
-        throw new Error(PORT_PROBLEM);
-      }
-      await saveMailAccount(props.bridge, {
-        host,
-        port: portNumber,
-        security,
-        username,
-        password,
-        fromAddress,
-      });
-      props.onContinue();
-    });
-
-  return (
-    <SetupPane
-      step={1}
-      steps={STEPS}
-      symbol={EnvelopeSimple}
-      title="Mail account"
-      lead="The assistant sends its codes from this account."
-      onBack={props.onBack}
-      waiting={action.busy}
-      onContinue={submit}
-    >
-      <Field label="Host" value={host} onValueChange={setHost} />
-      <div className="grid grid-cols-2 gap-3">
-        <Field
-          label="Port"
-          type="number"
-          value={port}
-          onValueChange={setPort}
-          error={portProblem}
-          message={portProblem ? action.problem : undefined}
-        />
-        <Select
-          label="Security"
-          options={SECURITY_OPTIONS}
-          value={security}
-          onValueChange={(value) => setSecurity(value as MailSecurity)}
-        />
-      </div>
-      <Field label="User name" value={username} onValueChange={setUsername} />
-      <Field
-        label="Password"
-        type="password"
-        value={password}
-        onValueChange={setPassword}
-      />
-      <Field
-        label="From address"
-        type="email"
-        value={fromAddress}
-        onValueChange={setFromAddress}
-        message={portProblem ? undefined : action.problem || undefined}
-      />
-    </SetupPane>
   );
 }
 
@@ -448,64 +333,6 @@ function HouseholdPane(props: {
         onValueChange={props.onNameChange}
         message={action.problem || undefined}
       />
-    </SetupPane>
-  );
-}
-
-function ProviderPane(props: {
-  provider: string;
-  model: string;
-  apiKey: string;
-  onProviderChange: (provider: string) => void;
-  onModelChange: (model: string) => void;
-  onApiKeyChange: (apiKey: string) => void;
-  onBack?: () => void;
-  onContinue: (
-    providerName: string,
-    modelName: string,
-    apiKey: string,
-  ) => Promise<void>;
-}) {
-  const { provider, model, apiKey } = props;
-  const action = useAction();
-
-  const choose = props.onProviderChange;
-  const needsKey = PROVIDERS_WITH_KEY.includes(provider);
-
-  return (
-    <SetupPane
-      step={4}
-      steps={STEPS}
-      symbol={Sparkle}
-      title="AI provider"
-      lead="Choose what the assistant thinks with."
-      onBack={props.onBack}
-      waiting={action.busy}
-      onContinue={() =>
-        action.run(() =>
-          props.onContinue(
-            provider,
-            model.trim(),
-            needsKey ? apiKey.trim() : "",
-          ),
-        )
-      }
-    >
-      <RadioGroup value={provider} onValueChange={choose}>
-        {PROVIDERS.map((one) => (
-          <Choice key={one.value} value={one.value} title={one.title} />
-        ))}
-      </RadioGroup>
-      <Field label="Model" value={model} onValueChange={props.onModelChange} />
-      {needsKey ? (
-        <Field
-          label="API key"
-          type="password"
-          value={apiKey}
-          onValueChange={props.onApiKeyChange}
-        />
-      ) : null}
-      {action.problem ? <Banner kind="error">{action.problem}</Banner> : null}
     </SetupPane>
   );
 }

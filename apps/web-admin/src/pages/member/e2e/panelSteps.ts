@@ -46,8 +46,18 @@ export async function setUp(page: Page, server: TestServer) {
   ).toBeVisible();
   await page.getByLabel("Name").fill("Lovelace");
   await next(page);
-  await page.getByLabel("Model").fill("test-model");
   await page.getByLabel("API key").fill("not-a-real-key");
+  await next(page);
+  await expect(page.getByText("Choose a model first.")).toBeVisible();
+  // The test server reaches no network, so the model is named by hand.
+  await page.getByRole("button", { name: "Model", exact: true }).click();
+  const popup = page.getByRole("dialog", { name: "Choose a model" });
+  await popup.getByRole("button", { name: /OpenRouter/ }).click();
+  await popup.getByRole("button", { name: /^Use a model by name/ }).click();
+  await popup
+    .getByRole("textbox", { name: "Use a model by name" })
+    .fill("test-model");
+  await popup.getByRole("button", { name: "Use", exact: true }).click();
   await next(page);
   await expect(page.getByRole("heading", { name: "Speech" })).toBeVisible();
   // The test server reaches no network, so the model download fails: the step
