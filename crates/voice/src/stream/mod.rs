@@ -22,4 +22,4 @@ pub use gate::{LoudnessGate, SpeechGate};
 pub use interruption::{InterruptionEvent, InterruptionSettings, InterruptionTracker};
 pub use summon::{SummonCheck, SummonVerdict};
 pub use timeline::{RequestTimeline, TimelineMark, TimelineStep};
-pub use voice_loop::{LoopInput, LoopOutput, LoopState, MAX_UTTERANCE, VoiceLoop};
+pub use voice_loop::{LONGEST_SPEECH, LoopInput, LoopOutput, LoopState, MAX_UTTERANCE, VoiceLoop};

@@ -13,7 +13,7 @@ use crate::package::MANIFEST_FILE;
 /// Tags a figure falls back to when it lacks the tag or cannot show it.
 const FALLBACK_TABLE: [(&str, &str); 2] = [("laugh", "smile"), ("wink", "smile")];
 /// Tags that are not for the figure at all: dropped without a log.
-const NON_FIGURE_TAGS: [&str; 3] = ["pause", "listen", "end"];
+const NON_FIGURE_TAGS: [&str; 4] = ["pause", "listen", "end", "converse"];
 /// How many fallbacks are followed before a tag is given up.
 const MAX_FALLBACK_STEPS: usize = 4;
 

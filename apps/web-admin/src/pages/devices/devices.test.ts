@@ -38,7 +38,7 @@ describe("the devices api", () => {
 });
 
 describe("changedWithFollowing", () => {
-  const key = "conversation_close_seconds";
+  const key = "conversation_silence_seconds";
   it("writes null when a line follows the household again", () => {
     expect(
       changedWithFollowing(

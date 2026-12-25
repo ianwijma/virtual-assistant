@@ -2,6 +2,7 @@ import {
   Archive,
   Bell,
   Bug,
+  ChatsCircle,
   Clipboard,
   EnvelopeSimple,
   Images,
@@ -12,6 +13,7 @@ import {
 import type { ComponentType } from "react";
 import { BackupsPage } from "./BackupsPage";
 import { ClipboardPage } from "./ClipboardPage";
+import { ConversationsPage } from "./ConversationsPage";
 import { EmailPage } from "./EmailPage";
 import type { PageProps } from "./FeaturePage";
 import { FeedbackPage } from "./FeedbackPage";
@@ -29,6 +31,7 @@ export { createServerFeaturesInterface } from "./serverFeatures";
 
 /** The pages the admin panel shows today; the rest wait until they are on the real server. */
 const SHOWN_FEATURE_PAGES = [
+  "conversations",
   "routing",
   "feedback",
   "wallpapers",
@@ -51,6 +54,13 @@ export type FeaturePageEntry = {
 
 /** The pages of the features, in the order of the admin panel. */
 export const FEATURE_PAGES: FeaturePageEntry[] = [
+  {
+    name: "conversations",
+    title: "Conversations",
+    summary: "How a conversation goes on and ends.",
+    icon: ChatsCircle,
+    Page: ConversationsPage,
+  },
   {
     name: "routing",
     title: "Notifications",

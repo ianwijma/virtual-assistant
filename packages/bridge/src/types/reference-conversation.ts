@@ -363,7 +363,6 @@ export const referenceConversation: Step[] = [
       "body": {
         "state": "thinking",
         "muted": false,
-        "winding_down": false,
         "notification_arrived": false
       }
     }
@@ -411,7 +410,6 @@ export const referenceConversation: Step[] = [
       "body": {
         "state": "speaking",
         "muted": false,
-        "winding_down": false,
         "notification_arrived": false
       }
     }
@@ -463,7 +461,6 @@ export const referenceConversation: Step[] = [
       "body": {
         "state": "idle",
         "muted": false,
-        "winding_down": false,
         "notification_arrived": false
       }
     }
