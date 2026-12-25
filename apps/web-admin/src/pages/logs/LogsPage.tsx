@@ -23,6 +23,7 @@ import {
   Row,
 } from "@heem/ui";
 import { useEffect, useId, useRef, useState } from "react";
+import { nameAndEmail } from "../member/memberCalls";
 import type { LogsApi } from "./api";
 import {
   type CustomRange,
@@ -144,7 +145,7 @@ function DayInput(props: {
 /** One of the four log views: filter chips, then the rows by day. */
 export function LogsPage(props: { api: LogsApi; view: LogsView }) {
   const { api, view } = props;
-  const [people, setPeople] = useState<Named[]>([]);
+  const [people, setPeople] = useState<(Named & { inChoice: string })[]>([]);
   const [devices, setDevices] = useState<Named[]>([]);
   const [person, setPerson] = useState<string | undefined>();
   const [device, setDevice] = useState<string | undefined>();
@@ -173,7 +174,18 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
       .then((listed) =>
         setPeople(
           listed.flatMap((one) =>
-            one.id ? [{ id: one.id, name: one.name }] : [],
+            one.id
+              ? [
+                  {
+                    id: one.id,
+                    name: one.name,
+                    inChoice: nameAndEmail({
+                      name: one.savedName,
+                      email: one.email,
+                    }),
+                  },
+                ]
+              : [],
           ),
         ),
       )
@@ -296,7 +308,10 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
   const filters = [
     {
       name: "Person",
-      value: person === undefined ? undefined : personName(person),
+      value:
+        person === undefined
+          ? undefined
+          : people.find((one) => one.id === person)?.inChoice,
     },
     {
       name: "Device",
@@ -314,7 +329,7 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
             pick: () => setPerson(undefined),
           },
           ...people.map((one) => ({
-            label: one.name,
+            label: one.inChoice,
             chosen: person === one.id,
             pick: () => setPerson(one.id),
           })),

@@ -28,6 +28,7 @@ import {
   usableProviders,
 } from "../ai/api";
 import { ModelSelector } from "../ai/ModelSelector";
+import { nameAndEmail } from "../member/memberCalls";
 import {
   LANGUAGES,
   type SpeechApi,
@@ -289,7 +290,10 @@ function AssistantForm(props: {
   }
   const ownerOptions = [
     ...(member ? [] : [{ value: HOUSEHOLD_OWNER, label: "Household" }]),
-    ...people.map((one) => ({ value: one.personId, label: one.email })),
+    ...people.map((one) => ({
+      value: one.personId,
+      label: nameAndEmail({ name: one.personName, email: one.email }),
+    })),
   ];
   // A stored owner who is no longer listed stays visible, as it is.
   const owner = draft.owner;

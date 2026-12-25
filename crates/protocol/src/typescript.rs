@@ -376,6 +376,9 @@ pub fn protocol_ts() -> String {
     o.plain::<lists::HouseholdListLine>();
     o.plain::<lists::HouseholdList>();
     o.message::<lists::HouseholdLists>();
+    o.message::<lists::HouseholdListNamesRead>();
+    o.plain::<lists::HouseholdListName>();
+    o.message::<lists::HouseholdListNames>();
     o.message::<lists::ListsSendTargetsRead>();
     o.message::<lists::ListsSendTargets>();
     o.message::<lists::ListsSend>();

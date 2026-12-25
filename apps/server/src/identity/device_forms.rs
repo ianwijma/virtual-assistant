@@ -30,17 +30,19 @@ impl Identity {
         })
     }
 
-    /// The form a device said it has, in the words of `DeviceForm`. None when
-    /// it never said.
-    pub fn device_form(&self, device: &DeviceId) -> Result<Option<String>, PortError> {
-        self.db.with(|c| {
+    /// The form a device said it has. None when it never said.
+    pub fn device_form(&self, device: &DeviceId) -> Result<Option<DeviceForm>, PortError> {
+        let text: Option<String> = self.db.with(|c| {
             c.query_row(
                 "SELECT device_form FROM device_forms WHERE device_id = ?1",
                 [&device.0],
                 |row| row.get(0),
             )
             .optional()
-        })
+        })?;
+        Ok([DeviceForm::Phone, DeviceForm::Tablet, DeviceForm::Desktop]
+            .into_iter()
+            .find(|form| text.as_deref() == Some(form_text(*form))))
     }
 }
 

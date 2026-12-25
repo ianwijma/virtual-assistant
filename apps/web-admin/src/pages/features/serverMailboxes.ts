@@ -2,7 +2,6 @@ import type {
   Bridge,
   EmailMailboxes,
   EmailMailboxSet,
-  HouseholdPeople,
   MailboxSettings,
   RemovedPeopleListed,
 } from "@heem/bridge";
@@ -93,24 +92,26 @@ function check(draft: MailboxDraft, saved?: Mailbox): void {
 }
 
 /**
- * Who the mailboxes belong to or can belong to. `people.list` has no names and
- * leaves out removed people, whose mailboxes stay.
+ * Who the mailboxes belong to or can belong to. `people.list` leaves out
+ * removed people, whose mailboxes stay.
  */
 async function peopleFor(
   bridge: Bridge,
   mailboxes: Mailbox[],
 ): Promise<WatchedMailboxes["people"]> {
-  const [listed, household] = await Promise.all([
-    listPeopleOnServer(bridge),
-    ask(bridge, "people.household_read", {}, "people.household"),
-  ]);
-  const names = new Map(
-    (household as HouseholdPeople).people.map((one) => [one.person, one.name]),
-  );
-  const people: WatchedMailboxes["people"] = listed.flatMap(({ id, name }) =>
-    id === undefined
-      ? []
-      : [{ personId: id, personName: name, notificationName: names.get(id) }],
+  const listed = await listPeopleOnServer(bridge);
+  const people: WatchedMailboxes["people"] = listed.flatMap(
+    ({ id, name, email, savedName }) =>
+      id === undefined
+        ? []
+        : [
+            {
+              personId: id,
+              personName: name,
+              email,
+              notificationName: savedName,
+            },
+          ],
   );
   const unlisted = mailboxes.some(
     (mailbox) =>
@@ -129,7 +130,8 @@ async function peopleFor(
     ...people,
     ...removed.people.map((one) => ({
       personId: one.person,
-      personName: one.name ?? nameOf(one),
+      personName: nameOf(one),
+      email: one.email,
       notificationName: one.name,
       removed: true,
     })),

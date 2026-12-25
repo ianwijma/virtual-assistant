@@ -1,4 +1,5 @@
 import type { Bridge, MailSecurity, Role, SetupNeeded } from "@heem/bridge";
+import { nameOf } from "../pages/member/memberCalls";
 import type { AssistantInterface, MadeAssistant } from "./assistants";
 
 /** The calls of the first-run set-up, without React. */
@@ -235,11 +236,12 @@ export async function listPeopleOnServer(bridge: Bridge): Promise<Person[]> {
     throw new Error("The server did not list the people.");
   }
   const body = answer.body as {
-    people?: { person: string; email: string; role: string }[];
+    people?: { person: string; email: string; name?: string; role: string }[];
   };
   return (body.people ?? []).map((one) => ({
     id: one.person,
-    name: one.email.split("@")[0] ?? one.email,
+    name: nameOf(one),
+    savedName: one.name,
     email: one.email,
     role: one.role === "admin" ? "Admin" : "Member",
   }));
@@ -392,7 +394,10 @@ export async function saveSpeech(bridge: Bridge, language: string) {
 export type Person = {
   /** The server's id of the person; absent on the mock. */
   id?: string;
+  /** The name to show: with none set, the email's local part stands in. */
   name: string;
+  /** The name that is set, if any. */
+  savedName?: string;
   email: string;
   role: "Admin" | "Member";
   /** Only known right after the set-up; the server does not list it. */

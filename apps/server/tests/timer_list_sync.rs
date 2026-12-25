@@ -20,7 +20,9 @@ use heem_core::timers::{
     DeviceTimers, NewLocalTimer, NewTimer, TimerId, TimerKind as CoreKind, Timers,
 };
 use heem_protocol::ids::{ChangeId, DeviceId, ListId, LogId, PersonId, Seq, Timestamp, Version};
-use heem_protocol::lists::{HouseholdLists, HouseholdListsRead};
+use heem_protocol::lists::{
+    HouseholdListNames, HouseholdListNamesRead, HouseholdLists, HouseholdListsRead,
+};
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationChanged, NotificationDelivered,
     NotificationKind, Section,
@@ -652,6 +654,16 @@ async fn an_admin_reads_the_household_timers_and_lists() {
     assert_eq!(shopping.lines[0].item_text, "milk");
     assert!(lists.lists.iter().any(|list| list.list_name == "Gifts"));
 
+    // The names are of the household's own lists only, and write no entry.
+    let names: HouseholdListNames = admin.ask(&HouseholdListNamesRead {}).await;
+    let names: Vec<&str> = names
+        .lists
+        .iter()
+        .map(|list| list.list_name.as_str())
+        .collect();
+    assert!(names.contains(&"Shopping"), "{names:?}");
+    assert!(!names.contains(&"Gifts"), "{names:?}");
+
     // Each read of the member's private items wrote one access entry.
     let access: heem_protocol::admin_logs::AdminAccessListed = admin
         .ask(&heem_protocol::admin_logs::ListAdminAccess {
@@ -668,6 +680,12 @@ async fn an_admin_reads_the_household_timers_and_lists() {
         assert_eq!(rows.len(), 1, "{request_type}: {rows:?}");
         assert_eq!(rows[0].accessed_person, member_id);
     }
+    assert!(
+        access
+            .entries
+            .iter()
+            .all(|entry| entry.request_type != "lists.household_names_read")
+    );
 
     server.shutdown().await;
 }
