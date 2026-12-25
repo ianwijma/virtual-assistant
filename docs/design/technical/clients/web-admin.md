@@ -399,9 +399,10 @@ sets the mail account for sign-in codes, the AI provider and speech.
 The setup opens with a welcome, in which the figure of the default
 household assistant says "Hello": the real butterfly figure, playing its
 wave in a loop, on a canvas that holds only the butterfly. The welcome
-may grow taller for it. It is done after the figure package (S7),
-tracked in [issue #76](https://github.com/ianwijma/virtual-assistant/issues/76);
-until then it shows a placeholder. See [the visual design](../../visual/admin-panel.md). Around it the greeting is shown in a
+may grow taller for it. The panel's build carries the butterfly's package
+itself, because the server gives figures only to a signed-in device. With
+the device's reduced motion the butterfly stands still, and
+where it cannot be drawn the placeholder character stands in. See [the visual design](../../visual/admin-panel.md). Around it the greeting is shown in a
 fixed handful of languages, for show, whatever languages the setup itself
 is offered in. The language is chosen on the welcome; it offers English
 only until translations exist. On the first-run
@@ -440,6 +441,19 @@ messages. They are listed in
   provider it cannot run, and the pane shows "Choose OpenRouter". The "API
   key" field is shown only for a provider that needs a key, which today
   is OpenRouter. For the others the field is hidden and no key is sent.
+- A second save of the AI provider changes the default assistant's
+  provider and model, and nothing else of it.
+- The model is chosen from the list the provider gives, or typed by name.
+  OpenRouter's list needs its key, so opening the list first keeps the
+  typed key in the vault. For OpenRouter three examples stand under the
+  field, and a press on one chooses it: `google/gemini-3.5-flash-lite`,
+  `openai/gpt-5.4-mini` and `anthropic/claude-haiku-5.5`. For Ollama a
+  line says how to fetch a first model, with `qwen3:8b` as the example.
+  No model is chosen beforehand, and Continue asks for one.
+- The mail account pane says under each field what goes in it. "Use
+  Gmail" fills in Gmail's server, port and security, and shows in three
+  steps how to make an app password, with links to Google's pages. Other
+  mail providers get no steps of their own.
 - The mail account uses encryption by default. Its settings have a
   switch with which an admin turns encryption off, for any mail server,
   not only one on the same machine.
