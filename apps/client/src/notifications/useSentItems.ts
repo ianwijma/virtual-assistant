@@ -1,6 +1,7 @@
 import type { Bridge, ClipboardSendTargets } from "@heem/bridge";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { SentItemCard } from "./cardShelf";
+import { useSignInEnded } from "./useSignInEnded";
 
 /**
  * How long the card waits for the name of the device. The server knows it, and
@@ -34,10 +35,18 @@ export function useSentItems(
   show.current = showCard;
   const play = useRef(playSound);
   play.current = playSound;
+  // Goes up when the sign-in ends: an item that still waits for its name then
+  // was sent to somebody who is no longer here.
+  const signIns = useRef(0);
+  const ended = useCallback(() => {
+    signIns.current += 1;
+  }, []);
+  useSignInEnded(bridge, ended, enabled);
   useEffect(() => {
     if (!enabled) return;
     return bridge.on("clipboard.device_arrived", (arrived) => {
       const arrivedAt = Date.now();
+      const signIn = signIns.current;
       Promise.race([
         deviceName(bridge, arrived.from_device_id),
         new Promise<undefined>((resolve) => {
@@ -46,6 +55,7 @@ export function useSentItems(
       ])
         .catch(() => undefined)
         .then((name) => {
+          if (signIns.current !== signIn) return;
           show.current({
             notification_id: `sent-item-${arrived.clipboard_item_id}-${arrivedAt}`,
             sending_device_name: name ?? "Another device",

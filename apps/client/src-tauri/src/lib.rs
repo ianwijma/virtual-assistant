@@ -282,9 +282,16 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     #[cfg(desktop)]
     let _ = kind_at_start.set((store.clone(), household));
     #[cfg(desktop)]
+    let refused = timers::RefusedSignIn::default();
+    #[cfg(desktop)]
     {
         // A desktop rings its own timers from its copy, also without the server.
-        timers::start(app.handle(), store.clone(), copy.timers_notice());
+        timers::start(
+            app.handle(),
+            store.clone(),
+            copy.timers_notice(),
+            refused.clone(),
+        );
         // The launcher commands reach the store through the app's state.
         app.manage(store.clone());
         // The chosen microphone is read from the store before the voice opens it.
@@ -309,6 +316,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         &removal,
         #[cfg(mobile)]
         &kiosk_exit,
+        #[cfg(desktop)]
+        &refused,
     );
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
@@ -357,7 +366,15 @@ fn observed_core(
     core: RelayCore,
     removal: &reset::ServerRemoval,
     #[cfg(mobile)] kiosk_exit: &kiosk_exit::KioskExit,
+    #[cfg(desktop)] refused: &timers::RefusedSignIn,
 ) -> Arc<RelayCore> {
+    #[cfg(desktop)]
+    let core = {
+        let refused = refused.clone();
+        core.with_refused_sign_in_observer(move || refused.set(true))
+    };
+    #[cfg(desktop)]
+    let refused = refused.clone();
     let signed_in = removal.clone();
     let paused = removal.clone();
     let answered = removal.clone();
@@ -374,6 +391,8 @@ fn observed_core(
         core.with_sign_in_observer(move |person| {
             #[cfg(mobile)]
             kiosk_exit.drop_permission();
+            #[cfg(desktop)]
+            refused.set(false);
             signed_in.signed_in(person);
         })
         .with_removal_observer(move |answer| answered.set(answer))

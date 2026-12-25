@@ -296,7 +296,9 @@ the main window is closed.
 A timer or an alarm that rings on this desktop while the window is
 hidden, or while another area is open, shows such a card with the alarm
 sound, and nothing more. The card stays, and the sound repeats, until
-the ring is stopped, snoozed or cancelled on any device. A click on the
+the ring is stopped, snoozed or cancelled on any device. When nobody
+stops it, the sound ends after 5 minutes, on every desktop the same, and
+the card stays. A click on the
 card stops the ring. A setting of the device makes a click open Timers
 instead. This is the owner's choice of 26 December 2026, and changes
 decision 1662, which said a system notification.
@@ -304,11 +306,12 @@ decision 1662, which said a system notification.
 Where the cards have no window of their own (GNOME with Wayland, or a
 Wayland desktop without `libgtk-layer-shell`), the timer is a system
 notification whenever the main window is not in front. A click on it does
-the same as a click on the card. The alarm sound then ends by itself
-after 5 minutes. Other cards show only in the main window there.
+the same as a click on the card, and closing it stops the ring. When the
+desktop closes it by itself, it shows again. Other cards show only in the
+main window there.
 
 When an admin removes this desktop, or somebody signs in anew, every card
-goes at once.
+goes at once. A removed desktop rings nothing, until the next sign-in.
 
 A clipboard item that another device sends here shows a card that names
 that device, such as "Phone sent you an item.", with the notification

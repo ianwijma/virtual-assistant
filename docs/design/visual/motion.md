@@ -110,8 +110,9 @@ added to its address. The owner has approved them.
 - **A clipboard item sent to the desktop has the notification sound.** It
   has a switch of its own, on at first. It is one of the other sounds, so
   it is off too when those are off.
-- **The alarm repeats every 1.5 seconds until the ring ends.** Several
-  timers that ring make one sound.
+- **On the desktop the alarm repeats every 1.5 seconds until the ring
+  ends,** and for 5 minutes at most when nobody stops it. Several timers
+  that ring make one sound.
 - **On the phone Android plays our sound with the notification,** so the
   phone's volume and Do Not Disturb keep working. Every new notification
   that is not silent plays it, also while an earlier one is still in the

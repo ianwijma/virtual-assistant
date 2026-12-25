@@ -55,8 +55,8 @@ test("only what rings on this device has a card, the newest ring first", () => {
 test("a sent item is a card with the name of its device, and one sound", async () => {
   let arrive: (body: unknown) => void = () => {};
   const bridge = {
-    on: (_type: string, listener: (body: unknown) => void) => {
-      arrive = listener;
+    on: (type: string, listener: (body: unknown) => void) => {
+      if (type === "clipboard.device_arrived") arrive = listener;
       return () => {};
     },
     request: async () => ({
@@ -82,8 +82,8 @@ test("a sent item whose name never comes still has its card and sound", async ()
   vi.useFakeTimers();
   let arrive: (body: unknown) => void = () => {};
   const bridge = {
-    on: (_type: string, listener: (body: unknown) => void) => {
-      arrive = listener;
+    on: (type: string, listener: (body: unknown) => void) => {
+      if (type === "clipboard.device_arrived") arrive = listener;
       return () => {};
     },
     // The connection dropped: nobody answers.

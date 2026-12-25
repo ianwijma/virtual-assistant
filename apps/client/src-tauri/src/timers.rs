@@ -7,6 +7,7 @@
 //! device store.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -46,10 +47,29 @@ pub trait RingSink: Send + Sync {
     fn ring(&self, ringing: Ringing);
 }
 
-/// How long the alarm sounds at most where the cards have no window of their
-/// own: nothing on the screen may be there to stop it.
+/// How long the alarm sounds at most, when nobody stops it. The timer rings on
+/// without a sound: its card stays.
 #[cfg(desktop)]
-const SOUND_WITHOUT_CARDS: Duration = Duration::from_secs(5 * 60);
+const SOUND_AT_MOST: Duration = Duration::from_secs(5 * 60);
+
+/// Whether the server refused this device's sign-in, such as after an admin
+/// removed it. The store still holds the old sign-in and its timers then, and
+/// nothing of them rings until the next sign-in. In memory only: after a
+/// restart the server refuses it again at the first connection.
+#[derive(Clone, Default)]
+pub struct RefusedSignIn(Arc<AtomicBool>);
+
+#[cfg_attr(target_os = "android", allow(dead_code))]
+impl RefusedSignIn {
+    /// The server refused the sign-in (true), or signed the device in (false).
+    pub fn set(&self, refused: bool) {
+        self.0.store(refused, Ordering::Relaxed);
+    }
+
+    fn is_refused(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
 
 /// The desktop's sink: the alarm sound, repeated until the ring ends. The card
 /// needs nothing from here: the pages read what rings from the device's copy,
@@ -58,13 +78,14 @@ const SOUND_WITHOUT_CARDS: Duration = Duration::from_secs(5 * 60);
 struct AlarmRingSink {
     app: AppHandle,
     store: Arc<DeviceStore>,
+    refused: RefusedSignIn,
     alarm: crate::sounds::Alarm,
 }
 
 #[cfg(desktop)]
 impl AlarmRingSink {
-    fn new(app: AppHandle, store: Arc<DeviceStore>) -> Self {
-        let (sound_app, asked_app, asked_store) = (app.clone(), app.clone(), store.clone());
+    fn new(app: AppHandle, store: Arc<DeviceStore>, refused: RefusedSignIn) -> Self {
+        let (sound_app, asked_store, asked_refused) = (app.clone(), store.clone(), refused.clone());
         let play = move || {
             // Without the state (no speaker) nothing plays.
             if let Some(sounds) =
@@ -74,13 +95,13 @@ impl AlarmRingSink {
             }
         };
         let still_sounds = move |timer_id: &str, due_at: i64| {
-            let most = crate::card_window::only_in_main_window(&asked_app)
-                .then(|| Timestamp(now().0 - SOUND_WITHOUT_CARDS.as_millis() as i64));
-            rings_now(&asked_store, timer_id, due_at, most)
+            let after = Timestamp(now().0 - SOUND_AT_MOST.as_millis() as i64);
+            rings_now(&asked_store, &asked_refused, timer_id, due_at, Some(after))
         };
         Self {
             app,
             store,
+            refused,
             alarm: crate::sounds::Alarm::new(still_sounds, play),
         }
     }
@@ -96,15 +117,16 @@ impl RingSink for AlarmRingSink {
         self.alarm.ring(ringing.timer_id.clone(), ringing.due_at);
         #[cfg(target_os = "linux")]
         {
-            let (store, rung) = (self.store.clone(), ringing.clone());
+            let (store, refused) = (self.store.clone(), self.refused.clone());
+            let rung = ringing.clone();
             tauri::async_runtime::spawn(crate::card_window::notify_of_ring(
                 self.app.clone(),
                 ringing,
-                move || rings_now(&store, &rung.timer_id, rung.due_at, None),
+                move || rings_now(&store, &refused, &rung.timer_id, rung.due_at, None),
             ));
         }
         #[cfg(not(target_os = "linux"))]
-        let _ = (&self.app, &self.store);
+        let _ = (&self.app, &self.store, &self.refused);
     }
 }
 
@@ -116,10 +138,14 @@ impl RingSink for AlarmRingSink {
 #[cfg(desktop)]
 fn rings_now(
     store: &DeviceStore,
+    refused: &RefusedSignIn,
     timer_id: &str,
     due_at: i64,
     rang_after: Option<Timestamp>,
 ) -> bool {
+    if refused.is_refused() {
+        return false;
+    }
     let read = store.signed_in_generation().and_then(|generation| {
         let Some(generation) = generation else {
             return Ok(false);
@@ -210,6 +236,8 @@ pub struct DesktopTimers {
     on_changed: Option<Arc<crate::device_copy::TimersNotice>>,
     /// False on a phone: it keeps the copy up to date but rings nothing.
     rings: bool,
+    /// While the server refuses the sign-in, a step does nothing.
+    refused: RefusedSignIn,
 }
 
 impl DesktopTimers {
@@ -221,7 +249,15 @@ impl DesktopTimers {
             sink,
             on_changed: None,
             rings: true,
+            refused: RefusedSignIn::default(),
         }
+    }
+
+    /// Do nothing while the server refuses this device's sign-in.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
+    pub fn with_refused_sign_in(mut self, refused: RefusedSignIn) -> Self {
+        self.refused = refused;
+        self
     }
 
     /// Only keep the copy up to date from the saved events; ring nothing.
@@ -242,6 +278,9 @@ impl DesktopTimers {
     /// still signed in as the device read here; when it is not, the step stops
     /// without writing. When the step changed the timers, the notice fires.
     pub async fn step(&self, now: Timestamp, cal: &dyn LocalCalendar) -> Result<(), PortError> {
+        if self.refused.is_refused() {
+            return Ok(());
+        }
         let Some(notice) = &self.on_changed else {
             return self.step_timers(now, cal).await;
         };
@@ -486,10 +525,15 @@ pub fn start(
     app: &AppHandle,
     store: Arc<DeviceStore>,
     notice: Arc<crate::device_copy::TimersNotice>,
+    refused: RefusedSignIn,
 ) {
     keep_device_ids(app, store.clone());
-    let sink = Arc::new(AlarmRingSink::new(app.clone(), store.clone()));
-    run_every_second(DesktopTimers::new(store, sink).with_notice(notice));
+    let sink = AlarmRingSink::new(app.clone(), store.clone(), refused.clone());
+    run_every_second(
+        DesktopTimers::new(store, Arc::new(sink))
+            .with_notice(notice)
+            .with_refused_sign_in(refused),
+    );
 }
 
 /// The sink of a phone, which rings nothing.
@@ -694,8 +738,29 @@ mod tests {
         });
         move |after| {
             let _kept = &dir;
-            rings_now(&store, "a", 60_000, after.map(Timestamp))
+            let refused = RefusedSignIn::default();
+            rings_now(&store, &refused, "a", 60_000, after.map(Timestamp))
         }
+    }
+
+    #[test]
+    fn a_refused_sign_in_ends_the_ring_and_nothing_rings_until_the_next() {
+        let dir = tempfile::tempdir().unwrap();
+        let refused = RefusedSignIn::default();
+        let (store, sink, runner) = runner_with_a_timer(&dir);
+        let runner = runner.with_refused_sign_in(refused.clone());
+        let step = |at| futures::executor::block_on(runner.step(Timestamp(at), &CAL)).unwrap();
+        // Refused before it is due: it does not ring.
+        refused.set(true);
+        step(70_000);
+        assert!(sink.0.lock().unwrap().is_empty());
+        // Signed in again: it rings, until the sign-in is refused.
+        refused.set(false);
+        step(71_000);
+        assert_eq!(sink.0.lock().unwrap().len(), 1);
+        assert!(rings_now(&store, &refused, "a", 60_000, None));
+        refused.set(true);
+        assert!(!rings_now(&store, &refused, "a", 60_000, None));
     }
 
     #[test]
@@ -727,11 +792,12 @@ mod tests {
         futures::executor::block_on(async {
             runner.step(Timestamp(70_000), &CAL).await.unwrap();
             let id = TimerId("a".into());
+            let signed_in = RefusedSignIn::default();
             assert!(snooze_timer(&store, &id, Timestamp(60_000), Timestamp(71_000)).unwrap());
-            assert!(!rings_now(&store, "a", 60_000, None));
+            assert!(!rings_now(&store, &signed_in, "a", 60_000, None));
             let back = Timestamp(71_000 + heem_core::timers::SNOOZE_MS);
             runner.step(back, &CAL).await.unwrap();
-            assert!(rings_now(&store, "a", 60_000, None));
+            assert!(rings_now(&store, &signed_in, "a", 60_000, None));
         });
     }
 

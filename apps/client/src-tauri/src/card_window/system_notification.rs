@@ -24,6 +24,10 @@ const PORTAL_INTERFACE: &str = "org.freedesktop.portal.Notification";
 const CLICK: &str = "default";
 /// How often it is checked whether the notification still has a reason.
 const CHECK_EVERY: Duration = Duration::from_secs(1);
+/// How long to wait before a notification the desktop closed is shown again.
+const SHOW_AGAIN_AFTER: Duration = Duration::from_secs(5);
+/// The reason of `NotificationClosed` that says the person closed it.
+const CLOSED_BY_PERSON: u32 = 2;
 
 /// What the notification says.
 pub struct Words<'a> {
@@ -33,29 +37,46 @@ pub struct Words<'a> {
     pub click: &'a str,
 }
 
-/// Show the notification until it is clicked (true) or `ended` says that it has
-/// no reason any more (false), and take it away then.
-pub async fn show_until_clicked(
-    id: &str,
-    words: Words<'_>,
-    ended: impl Fn() -> bool,
-) -> zbus::Result<bool> {
+/// How a notification went away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gone {
+    /// The person clicked it.
+    Clicked,
+    /// The person closed it. The portal does not tell this.
+    ClosedByPerson,
+    /// It has no reason any more, or the bus is gone.
+    Ended,
+}
+
+/// Show the notification until the person clicks or closes it, or `ended` says
+/// that it has no reason any more, and take it away then.
+pub async fn show(id: &str, words: &Words<'_>, ended: impl Fn() -> bool) -> zbus::Result<Gone> {
     let connection = Connection::session().await?;
     if app_is_the_service() {
-        through_the_portal(&connection, id, words, ended).await
-    } else {
-        through_the_service(&connection, words, ended).await
+        return through_the_portal(&connection, id, words, ended).await;
+    }
+    loop {
+        if let Some(gone) = through_the_service(&connection, words, &ended).await? {
+            return Ok(gone);
+        }
+        // The desktop closed it by itself, and the timer still rings.
+        tokio::time::sleep(SHOW_AGAIN_AFTER).await;
+        if ended() {
+            return Ok(Gone::Ended);
+        }
     }
 }
 
+/// None when the desktop closed the notification by itself.
 async fn through_the_service(
     connection: &Connection,
-    words: Words<'_>,
+    words: &Words<'_>,
     ended: impl Fn() -> bool,
-) -> zbus::Result<bool> {
+) -> zbus::Result<Option<Gone>> {
     let service = Proxy::new(connection, SERVICE_NAME, SERVICE_PATH, SERVICE_NAME).await?;
-    // Listen first, so no click is missed.
-    let mut clicks = service.receive_signal("ActionInvoked").await?;
+    // Listen first, so nothing is missed. One stream keeps a click before the
+    // closing that follows it.
+    let mut signals = service.receive_all_signals().await?;
     let hints = HashMap::from([
         // Critical: the desktop does not take it away by itself.
         ("urgency", Variant::from(2u8)),
@@ -76,28 +97,34 @@ async fn through_the_service(
             ),
         )
         .await?;
-    let clicked = clicked_before(
-        &mut clicks,
-        |signal| {
-            signal
-                .body()
-                .deserialize::<(u32, String)>()
-                .is_ok_and(|(clicked, _)| clicked == shown)
+    let gone = wait_for(
+        &mut signals,
+        |signal| match signal.header().member()?.as_str() {
+            "ActionInvoked" => {
+                let (id, _) = signal.body().deserialize::<(u32, String)>().ok()?;
+                (id == shown).then_some(Some(Gone::Clicked))
+            }
+            "NotificationClosed" => {
+                let (id, reason) = signal.body().deserialize::<(u32, u32)>().ok()?;
+                (id == shown)
+                    .then_some((reason == CLOSED_BY_PERSON).then_some(Gone::ClosedByPerson))
+            }
+            _ => None,
         },
         ended,
     )
     .await;
     // Gone already on a desktop that closes a clicked one.
     let _ = service.call_method("CloseNotification", &(shown,)).await;
-    Ok(clicked)
+    Ok(gone)
 }
 
 async fn through_the_portal(
     connection: &Connection,
     id: &str,
-    words: Words<'_>,
+    words: &Words<'_>,
     ended: impl Fn() -> bool,
-) -> zbus::Result<bool> {
+) -> zbus::Result<Gone> {
     // The portal shows a notification only for an app it knows. An older
     // portal has no such call and finds the app by itself.
     if let Ok(app_id) = APP_ID.parse()
@@ -117,37 +144,42 @@ async fn through_the_portal(
     portal
         .call_method("AddNotification", &(id, notification))
         .await?;
-    let clicked = clicked_before(
+    let gone = wait_for(
         &mut clicks,
         // Its first argument is the id. The others are not needed.
         |signal| {
-            signal
-                .body()
+            let body = signal.body();
+            let (clicked, _, _) = body
                 .deserialize::<(String, String, Vec<Variant<'_>>)>()
-                .is_ok_and(|(clicked, _, _)| clicked == id)
+                .ok()?;
+            (clicked == id).then_some(Gone::Clicked)
         },
         ended,
     )
     .await;
     let _ = portal.call_method("RemoveNotification", &(id,)).await;
-    Ok(clicked)
+    Ok(gone)
 }
 
-/// Wait for the click on this notification. False when `ended` came first, or
-/// the bus is gone.
-async fn clicked_before(
-    clicks: &mut SignalStream<'_>,
-    is_ours: impl Fn(&Message) -> bool,
+/// Wait for the signal that `read` takes as the end of this notification.
+/// [`Gone::Ended`] when `ended` came first, or the bus is gone.
+async fn wait_for<T: From<Gone>>(
+    signals: &mut SignalStream<'_>,
+    read: impl Fn(&Message) -> Option<T>,
     ended: impl Fn() -> bool,
-) -> bool {
+) -> T {
     loop {
-        match tokio::time::timeout(CHECK_EVERY, clicks.next()).await {
-            Ok(Some(signal)) if is_ours(&signal) => return true,
-            Ok(None) => return false,
-            Ok(Some(_)) | Err(_) => {}
+        match tokio::time::timeout(CHECK_EVERY, signals.next()).await {
+            Ok(Some(signal)) => {
+                if let Some(gone) = read(&signal) {
+                    return gone;
+                }
+            }
+            Ok(None) => return Gone::Ended.into(),
+            Err(_) => {}
         }
         if ended() {
-            return false;
+            return Gone::Ended.into();
         }
     }
 }

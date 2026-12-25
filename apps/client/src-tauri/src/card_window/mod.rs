@@ -79,7 +79,8 @@ impl Surroundings {
 
 /// Whether only the main window can show the cards, so that nothing shows while
 /// it is closed.
-pub fn only_in_main_window(app: &AppHandle) -> bool {
+#[cfg(target_os = "linux")]
+fn only_in_main_window(app: &AppHandle) -> bool {
     app.try_state::<Surroundings>()
         .is_some_and(|surroundings| surroundings.apart.get() == Some(&false))
 }
@@ -180,39 +181,54 @@ pub async fn notify_of_ring(
         app.get_webview_window("main")
             .is_some_and(|window| window.is_focused().unwrap_or(false))
     };
-    while in_front() {
-        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-        if !still_rings() {
-            return;
-        }
-    }
-    let opens = timer_card_click(app.clone()) == "open_timers";
+    // The occurrence is in the id, so a later ring has a notification of its own.
+    let id = format!("ringing-{}-{}", ringing.timer_id, ringing.due_at);
     let title = match ringing.label.as_str() {
         "" => "Timer",
         label => label,
     };
-    let words = system_notification::Words {
-        title,
-        text: if opens {
-            "It is ringing. Click to open Timers."
-        } else {
-            "It is ringing. Click to stop it."
-        },
-        click: if opens { "Open Timers" } else { "Stop" },
-    };
-    let id = format!("ringing-{}", ringing.timer_id);
-    match system_notification::show_until_clicked(&id, words, || !still_rings()).await {
-        Ok(true) if opens => on_main_thread(&app, |app| {
-            let timers = crate::launcher::LauncherCommand::OpenArea {
-                area_key: "timers".to_owned(),
-            };
-            if let Err(error) = crate::launcher::launcher_hand_over(app.clone(), timers) {
-                eprintln!("heem: could not open Timers: {error}");
+    while still_rings() {
+        if in_front() {
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            continue;
+        }
+        let opens = timer_card_click(app.clone()) == "open_timers";
+        let words = system_notification::Words {
+            title,
+            text: if opens {
+                "It is ringing. Click to open Timers."
+            } else {
+                "It is ringing. Click to stop it."
+            },
+            click: if opens { "Open Timers" } else { "Stop" },
+        };
+        // It goes too when the main window comes to the front, with its card.
+        let ended = || !still_rings() || in_front();
+        match system_notification::show(&id, &words, ended).await {
+            Ok(system_notification::Gone::Clicked) if opens => {
+                on_main_thread(&app, open_timers);
+                // Time for the main window to come to the front.
+                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             }
-        }),
-        Ok(true) => stop_ring(&app, ringing).await,
-        Ok(false) => {}
-        Err(error) => eprintln!("heem: could not show a ringing timer: {error}"),
+            Ok(system_notification::Gone::Ended) => {}
+            // A person who closes it has heard the timer.
+            Ok(_) => return stop_ring(&app, ringing).await,
+            Err(error) => {
+                eprintln!("heem: could not show a ringing timer: {error}");
+                return;
+            }
+        }
+    }
+}
+
+/// Bring the main window forward on its Timers area.
+#[cfg(target_os = "linux")]
+fn open_timers(app: &AppHandle) {
+    let timers = crate::launcher::LauncherCommand::OpenArea {
+        area_key: "timers".to_owned(),
+    };
+    if let Err(error) = crate::launcher::launcher_hand_over(app.clone(), timers) {
+        eprintln!("heem: could not open Timers: {error}");
     }
 }
 
