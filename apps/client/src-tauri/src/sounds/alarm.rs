@@ -14,6 +14,10 @@ const REPEAT_EVERY: Duration = Duration::from_millis(1500);
 /// One occurrence that rings: the timer's id and the moment it was due.
 type Occurrence = (String, i64);
 
+/// Whether an occurrence (the timer's id, and when it was due) still rings on
+/// this device.
+type StillRings = Box<dyn Fn(&str, i64) -> bool + Send + Sync>;
+
 #[derive(Default)]
 struct Rings {
     occurrences: Vec<Occurrence>,
@@ -23,8 +27,7 @@ struct Rings {
 
 struct Inner {
     rings: Mutex<Rings>,
-    /// Whether this occurrence still rings on this device.
-    still_rings: Box<dyn Fn(&str, i64) -> bool + Send + Sync>,
+    still_rings: StillRings,
     /// Plays the alarm sound once.
     play: Box<dyn Fn() + Send + Sync>,
     repeat_every: Duration,
