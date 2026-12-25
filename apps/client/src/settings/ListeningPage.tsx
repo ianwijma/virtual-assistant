@@ -105,7 +105,7 @@ export function ListeningPage({
    * voice, so without one the page warns. Undefined while not known.
    */
   voiceRecorded?: boolean;
-  /** Opens the page "Your voice". Without it the page only says where it is. */
+  /** Opens the page "Your voice". The launcher's settings have none: no button. */
   onRecordVoice?: () => void;
   /** What a save of the device's settings left behind. */
   notices?: ReactNode;
