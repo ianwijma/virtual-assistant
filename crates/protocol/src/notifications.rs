@@ -90,6 +90,11 @@ pub struct ForwardOrigin {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub can_reply: bool,
+    /// A reply that did not reach the application. The notification is open again,
+    /// and takes no other reply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub undelivered_reply: Option<String>,
 }
 
 /// The timer, alarm or reminder occurrence a ring notification is for.
@@ -377,6 +382,46 @@ pub struct NotificationForwarded {
 
 impl Message for NotificationForwarded {
     const TYPE: &'static str = "notifications.forwarded";
+}
+
+/// Source device to server: its notification service started. It knows nothing of what an
+/// earlier run forwarded, so nothing can be done on those any more.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct NotificationSourceStarted {
+    /// What every `source_key` of this run begins with.
+    pub key_prefix: String,
+}
+
+impl Message for NotificationSourceStarted {
+    const TYPE: &'static str = "notifications.source_started";
+}
+
+/// Source device to server: the application has a forwarded notification no more, so
+/// nothing can be done on it: it closed it, replaced it, or was told to open it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct NotificationSourceClosed {
+    /// The device's own key for it.
+    pub source_key: String,
+    /// The application put another one in its place, which is forwarded on its own.
+    pub was_replaced: bool,
+}
+
+impl Message for NotificationSourceClosed {
+    const TYPE: &'static str = "notifications.source_closed";
+}
+
+/// Source device to server: a reply asked with `notifications.source_action` did not
+/// reach the application.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct NotificationReplyNotDelivered {
+    /// The notification.
+    pub notification_id: NotificationId,
+    /// The device's own key for it.
+    pub source_key: String,
+}
+
+impl Message for NotificationReplyNotDelivered {
+    const TYPE: &'static str = "notifications.reply_not_delivered";
 }
 
 /// Device to server: the person did something with a notification.

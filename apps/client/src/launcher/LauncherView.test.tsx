@@ -91,6 +91,102 @@ test("an approval that is read back has Approve and Deny, no reply field", async
   await act(async () => root.unmount());
 });
 
+test("a chat message whose application takes a reply can be replied to", async () => {
+  const chat = (id: string, title: string, can_reply?: boolean) => ({
+    ...approval,
+    notification_id: id,
+    kind: "notification",
+    source_name: "Chat",
+    title,
+    needs_answer: false,
+    forwarded_from: {
+      device: "d1",
+      application: "Chat",
+      source_key: id,
+      ...(can_reply ? { can_reply } : {}),
+    },
+  });
+  const sent: unknown[] = [];
+  const bridge = {
+    send: (type: string, body: unknown) => sent.push({ type, body }),
+    request: async () => ({ type: "none", id: 1, body: {} }),
+    on: (type: string, listener: (body: unknown) => void) => {
+      if (type === "notifications.delivered") {
+        listener({ notification: chat("c1", "Sam", true) });
+        listener({ notification: chat("c2", "Build done") });
+      }
+      return () => {};
+    },
+    subscribe: () => () => {},
+  } as unknown as Bridge;
+  const page = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(page);
+  await act(async () =>
+    root.render(
+      <ReducedMotionProvider reduced>
+        <LauncherView
+          bridge={bridge}
+          usage={{ scores: async () => new Map(), used: async () => {} }}
+          active
+          signedIn
+          assistantName="Juno"
+          personName="Ada"
+          onOpenArea={() => {}}
+          onOpenSettings={() => {}}
+          onClose={() => {}}
+        />
+      </ReducedMotionProvider>,
+    ),
+  );
+  const press = async (words: string) => {
+    const found = [...page.querySelectorAll<HTMLElement>("*")].find(
+      (element) =>
+        element.children.length === 0 && element.textContent === words,
+    );
+    expect(found).toBeTruthy();
+    await act(async () => found?.click());
+  };
+  const key = (on: Element, name: string) =>
+    act(async () => {
+      on.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: name,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+  await press("Notifications");
+  // Its application takes no reply: no field.
+  await press("Build done");
+  expect(page.querySelector("[data-reply]")).toBeNull();
+  const line = page.querySelector("[data-launcher-head] input");
+  if (!line) throw new Error("no search line");
+  await key(line, "Escape");
+
+  await press("Sam");
+  const field = page.querySelector<HTMLTextAreaElement>(
+    "[data-reply] textarea",
+  );
+  if (!field) throw new Error("no reply field");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )?.set?.call(field, "On my way");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await key(field, "Enter");
+  expect(sent).toContainEqual({
+    type: "notifications.acted",
+    body: {
+      notification_id: "c1",
+      action: { type: "reply", text: "On my way" },
+    },
+  });
+  await act(async () => root.unmount());
+});
+
 test("Ctrl K in the clipboard opens the item's actions and no other panel", async () => {
   const bridge = {
     send: () => 1,

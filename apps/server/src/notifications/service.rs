@@ -14,6 +14,7 @@ use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     ApprovalView, Arrival, Notification, NotificationActed, NotificationAction,
     NotificationForwarded, NotificationId, NotificationKind, NotificationOwner,
+    NotificationReplyNotDelivered, NotificationSourceClosed, NotificationSourceStarted,
     NotificationsConfirmed, NotificationsReceived, Section,
 };
 use heem_protocol::permission::PermissionDenied;
@@ -208,6 +209,43 @@ impl NotificationService {
             }
             return true;
         }
+        if let Some(decoded) = envelope.decode::<NotificationSourceStarted>() {
+            match decoded {
+                Ok(message) => self.take_in(|hub, now| {
+                    hub.source_started(&actor.device, &message.key_prefix, now)
+                }),
+                Err(error) => tracing::warn!("bad notifications.source_started: {error}"),
+            }
+            return true;
+        }
+        if let Some(decoded) = envelope.decode::<NotificationSourceClosed>() {
+            match decoded {
+                Ok(message) => self.take_in(|hub, now| {
+                    hub.source_closed(
+                        &actor.device,
+                        &message.source_key,
+                        message.was_replaced,
+                        now,
+                    )
+                }),
+                Err(error) => tracing::warn!("bad notifications.source_closed: {error}"),
+            }
+            return true;
+        }
+        if let Some(decoded) = envelope.decode::<NotificationReplyNotDelivered>() {
+            match decoded {
+                Ok(message) => self.take_in(|hub, now| {
+                    hub.reply_not_delivered(
+                        &actor.device,
+                        &message.notification_id,
+                        &message.source_key,
+                        now,
+                    )
+                }),
+                Err(error) => tracing::warn!("bad notifications.reply_not_delivered: {error}"),
+            }
+            return true;
+        }
         if let Some(decoded) = envelope.decode::<NotificationActed>() {
             match decoded {
                 Ok(message) => {
@@ -279,6 +317,24 @@ impl NotificationService {
             return true;
         }
         false
+    }
+
+    /// Take in what a source device said of what it forwarded. Nothing is saved when
+    /// `change` says with `None` that nothing changed.
+    fn take_in(
+        &self,
+        change: impl FnOnce(&mut NotificationHub, Timestamp) -> Option<Vec<Outgoing>>,
+    ) {
+        let now = self.clock.now();
+        let _order = self.send_order.lock().unwrap();
+        let mut hub = self.hub.lock().unwrap();
+        let Some(out) = change(&mut hub, now) else {
+            return;
+        };
+        let sends = self.envelopes(out);
+        self.save(&hub);
+        drop(hub);
+        self.send_envelopes(sends);
     }
 
     /// Save the removal of a wrong-match notice and of its report's snippet in
@@ -391,11 +447,10 @@ impl NotificationService {
     }
 
     /// A device was revoked for good: drop what waits for it, so nothing is
-    /// kept for a device that can never connect again.
+    /// kept for a device that can never connect again, and tell the others
+    /// about a reply that waited for it.
     pub fn device_revoked(&self, device: &DeviceId) {
-        let mut hub = self.hub.lock().unwrap();
-        hub.forget_device(device);
-        self.save(&hub);
+        self.take_in(|hub, now| Some(hub.forget_device(device, now)));
     }
 
     /// A device disconnected. Called under the registry lock: takes only the
@@ -824,6 +879,11 @@ impl NotificationService {
         };
         let action = if remove {
             NotificationAction::Delete
+        } else if item.answer_text.is_some() {
+            // Answered before and back after a snooze: the first answer stands.
+            NotificationAction::Move {
+                section: Section::Settled,
+            }
         } else {
             NotificationAction::Reply {
                 text: outcome_text.to_owned(),
