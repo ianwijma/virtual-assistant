@@ -111,6 +111,8 @@ export function BackupsPage(props: PageProps<FeaturesInterface>) {
     async () => periodOf(await features.loadBackups()),
     async (period) =>
       periodOf(await features.saveBackups({ ...period, copies })),
+    "",
+    "features/backups",
   );
   const { showProblem, clearProblem } = state;
   return (
