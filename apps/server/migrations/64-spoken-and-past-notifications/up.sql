@@ -7,6 +7,12 @@ CREATE TABLE notification_sending_assistants (
     assistant_id TEXT NOT NULL
 );
 
+-- A new email's notification whose text may hold a login code, also when none was found for
+-- certain: a row each. A household device never gets the text.
+CREATE TABLE notification_possible_code_marks (
+    notification_id TEXT PRIMARY KEY REFERENCES notifications (notification_id) ON DELETE CASCADE
+);
+
 -- When a notification was settled. No row while it is not.
 CREATE TABLE notification_settlements (
     notification_id TEXT PRIMARY KEY REFERENCES notifications (notification_id) ON DELETE CASCADE,

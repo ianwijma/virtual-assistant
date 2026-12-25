@@ -170,6 +170,12 @@ fn insert_notification(
             params![n.notification_id.0, settled_at.0],
         )?;
     }
+    if record.may_hold_code {
+        transaction.execute(
+            "INSERT INTO notification_possible_code_marks (notification_id) VALUES (?1)",
+            [&n.notification_id.0],
+        )?;
+    }
     if let Some(assistant) = &record.sent_by_assistant {
         transaction.execute(
             "INSERT INTO notification_sending_assistants (notification_id, assistant_id) \
@@ -330,6 +336,7 @@ fn load_notifications(connection: &Connection) -> rusqlite::Result<Vec<Notificat
             answer,
             settled_at: settled_at_of(connection, &id)?,
             sent_by_assistant: sending_assistant_of(connection, &id)?,
+            may_hold_code: may_hold_code(connection, &id)?,
         });
     }
     Ok(records)
@@ -394,6 +401,16 @@ fn settled_at_of(connection: &Connection, id: &str) -> rusqlite::Result<Option<T
             |row| Ok(Timestamp(row.get(0)?)),
         )
         .optional()
+}
+
+/// Whether the text of a new email's notification may hold a login code.
+fn may_hold_code(connection: &Connection, id: &str) -> rusqlite::Result<bool> {
+    connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM notification_possible_code_marks \
+         WHERE notification_id = ?1)",
+        [id],
+        |row| row.get(0),
+    )
 }
 
 /// The assistant that sent a notification, if one did.

@@ -177,8 +177,9 @@ struct Stored {
 }
 
 impl Stored {
-    fn record(&self) -> NotificationRecord {
+    fn record(&self, may_hold_code: bool) -> NotificationRecord {
         NotificationRecord {
+            may_hold_code,
             notification: self.notification.clone(),
             delivered_to: self.delivered_to.iter().cloned().collect(),
             reached_people: self.reached_people.iter().cloned().collect(),
@@ -322,6 +323,8 @@ pub struct NotificationHub {
     directory: Arc<dyn Directory>,
     next_id: Box<dyn FnMut() -> String + Send>,
     notifications: BTreeMap<NotificationId, Stored>,
+    /// The notifications whose text may hold a login code.
+    possible_codes: BTreeSet<NotificationId>,
     connected: BTreeSet<DeviceId>,
     queues: BTreeMap<DeviceId, Vec<Queued>>,
     /// Deliveries never sent that wait for quiet hours or a snooze to end.
@@ -369,6 +372,7 @@ impl NotificationHub {
             directory,
             next_id,
             notifications: BTreeMap::new(),
+            possible_codes: BTreeSet::new(),
             connected: BTreeSet::new(),
             queues: BTreeMap::new(),
             held: Vec::new(),
@@ -391,6 +395,9 @@ impl NotificationHub {
         let mut hub = Self::new(directory, next_id);
         hub.latest_now = records.latest_now;
         for record in records.notifications {
+            if record.may_hold_code {
+                hub.note_may_hold_code(&record.notification.notification_id);
+            }
             hub.notifications.insert(
                 record.notification.notification_id.clone(),
                 Stored {
@@ -459,7 +466,11 @@ impl NotificationHub {
             }
         }
         HubRecords {
-            notifications: self.notifications.values().map(Stored::record).collect(),
+            notifications: self
+                .notifications
+                .iter()
+                .map(|(id, stored)| stored.record(self.possible_codes.contains(id)))
+                .collect(),
             held: self.held.iter().map(Delivery::record).collect(),
             unconfirmed: self
                 .unconfirmed
@@ -524,6 +535,7 @@ impl NotificationHub {
     /// nothing keeps it, and the retry posts it fresh.
     pub fn withdraw(&mut self, id: &NotificationId) {
         self.notifications.remove(id);
+        self.possible_codes.remove(id);
         self.held.retain(|held| &held.notification_id != id);
         self.unconfirmed
             .retain(|unconfirmed| &unconfirmed.sent.notification_id != id);
@@ -583,10 +595,16 @@ impl NotificationHub {
     /// The notifications settled at `cutoff` or before, with what is kept of them.
     pub fn settled_until(&self, cutoff: Timestamp) -> Vec<NotificationRecord> {
         self.notifications
-            .values()
-            .filter(|stored| stored.settled_at.is_some_and(|settled| settled <= cutoff))
-            .map(Stored::record)
+            .iter()
+            .filter(|(_, stored)| stored.settled_at.is_some_and(|settled| settled <= cutoff))
+            .map(|(id, stored)| stored.record(self.possible_codes.contains(id)))
             .collect()
+    }
+
+    /// The text of this notification may hold a login code, so a household device never
+    /// gets it. Said before the notification is posted.
+    pub fn note_may_hold_code(&mut self, id: &NotificationId) {
+        self.possible_codes.insert(id.clone());
     }
 
     /// Note which assistant sent a notification: its voice speaks it.
@@ -949,7 +967,9 @@ impl NotificationHub {
             self.resend(sent, now, at, &mut out);
         }
         for delivery in std::mem::take(&mut self.held) {
-            self.deliver(delivery, now, at, &mut out);
+            if !self.is_seen_repeat(&delivery) {
+                self.deliver(delivery, now, at, &mut out);
+            }
         }
         // Sent on a live connection and not confirmed in time, for example
         // because the device could not store it: sent again with its delivery
@@ -1023,6 +1043,24 @@ impl NotificationHub {
         }
         self.send_queue(device, now, at, &mut out);
         out
+    }
+
+    /// Whether a held delivery only repeats, with a sound, what its device shows already,
+    /// and the person has seen it since. A ring is never one: it rings until it is stopped.
+    fn is_seen_repeat(&self, delivery: &Delivery) -> bool {
+        self.notifications
+            .get(&delivery.notification_id)
+            .is_some_and(|stored| {
+                let person = match &stored.notification.owner {
+                    NotificationOwner::Person { person } => Some(person.clone()),
+                    NotificationOwner::Household => {
+                        self.directory.person_of_device(&delivery.device)
+                    }
+                };
+                stored.delivered_to.contains(&delivery.device)
+                    && !is_urgent_ring(&stored.notification)
+                    && person.is_some_and(|person| stored.notification.seen_by.contains(&person))
+            })
     }
 
     /// Whether a notification is an urgent ring.
@@ -1375,7 +1413,9 @@ impl NotificationHub {
         }
         // The person may have allowed this device to say what it holds. That never opens up
         // a message of an application, nor an email with a login code.
-        let private = notification.forwarded_from.is_some() || notification.has_login_code;
+        let private = notification.forwarded_from.is_some()
+            || notification.has_login_code
+            || self.possible_codes.contains(&notification.notification_id);
         let owner_only = person.as_ref().is_some_and(|person| {
             private || !self.directory.may_say_more(&placement.device, person)
         });
@@ -1753,6 +1793,7 @@ impl NotificationHub {
         let targets = self.change_targets(stored);
         let urgent = is_urgent_ring(&stored.notification);
         self.notifications.remove(id);
+        self.possible_codes.remove(id);
         self.held.retain(|held| &held.notification_id != id);
         // A removal replaces whatever of it a device has not confirmed, also a
         // delivery that waits for quiet hours: a device that never got it
@@ -2853,6 +2894,11 @@ mod tests {
         let out = hub.device_connected(&device("tablet"), Timestamp(3), noon);
         assert!(matches!(&out[0].message, OutgoingMessage::Delivered(again)
             if again.arrival == Arrival::Sound));
+
+        // One whose text may hold a login code only says who it is for.
+        hub.note_may_hold_code(&id);
+        let said = hub.to_speak(&id, &device("tablet"), Timestamp(4)).unwrap();
+        assert!(said.owner_only && said.copy.title.is_empty());
     }
 
     #[test]

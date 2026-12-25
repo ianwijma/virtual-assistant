@@ -245,7 +245,12 @@ impl NotificationService {
                     }
                 }
                 AnnouncementEnd::NotSpoken => {
-                    if let Some(newest) = ids.into_iter().next_back() {
+                    // The newest that still needs an alert.
+                    let newest = ids
+                        .into_iter()
+                        .rev()
+                        .find(|id| hub.to_speak(id, &ended.device, now).is_some());
+                    if let Some(newest) = newest {
                         unspoken.insert(ended.device, newest);
                     }
                 }
@@ -271,7 +276,12 @@ impl NotificationService {
                     speech.waiting.push_back(id);
                 }
             }
-            if speech.waiting.is_empty() || !path.is_free(device) {
+            if speech.waiting.is_empty() {
+                continue;
+            }
+            if !path.is_free(device) {
+                // Something else is said in between: what waits is a pile of its own.
+                speech.read_in_a_row = 0;
                 continue;
             }
             if speech.read_in_a_row >= READ_IN_A_ROW {

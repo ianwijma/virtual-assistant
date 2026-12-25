@@ -15,7 +15,7 @@ use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     Arrival, NotificationActed, NotificationAction, NotificationChanged, NotificationDelivered,
     NotificationForwarded, NotificationId, NotificationKind, NotificationOwner,
-    NotificationRemoved, Section, SourceActionRequested, SourceRequest,
+    NotificationRemoved, NotificationsReceived, Section, SourceActionRequested, SourceRequest,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId};
@@ -532,6 +532,7 @@ fn a_failed_repost_of_an_email_keeps_the_saved_notification() {
             "New email",
             "",
             false,
+            false,
             |_| mark,
         )
     };
@@ -743,6 +744,41 @@ fn one_that_waits_when_quiet_hours_begin_sounds_when_they_end() {
     clock.advance(7 * HOUR_MS as u64);
     service.tick();
     assert_eq!(arrivals(inboxes, "ian-phone"), [Arrival::Sound]);
+}
+
+#[test]
+fn one_that_is_read_in_the_quiet_hours_makes_no_sound_when_they_end() {
+    let (setup, speech) = setup_speaking();
+    let Setup {
+        service,
+        inboxes,
+        clock,
+    } = &setup;
+    *speech.busy.lock().unwrap() = true;
+    announce(service, SendTarget::Person("Ian".to_owned()), "Dinner");
+    let shown = inboxes.take_of::<NotificationDelivered>("ian-phone");
+    let id = shown[0].notification.notification_id.clone();
+    service.set_person_quiet(
+        ian(),
+        WeeklySchedule {
+            windows: vec![WeeklyWindow {
+                weekdays: vec![Weekday::Thursday],
+                start_minute: 0,
+                end_minute: 7 * 60,
+            }],
+        },
+    );
+    service.speak_waiting();
+    let phone = actor("ian-phone");
+    let taken_in = NotificationsReceived {
+        delivery_ids: vec![shown[0].delivery_id.clone()],
+    };
+    service.handle(&phone, &Envelope::new(MessageId(1), &taken_in).unwrap());
+    service.handle(&phone, &acted(&id, NotificationAction::Open));
+
+    clock.advance(7 * HOUR_MS as u64);
+    service.tick();
+    assert!(arrivals(inboxes, "ian-phone").is_empty());
 }
 
 #[test]

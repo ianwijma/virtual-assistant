@@ -346,7 +346,9 @@ object VoiceNotifications {
       // vibrate in Android's settings, and the post is not silent, Android
       // vibrates: not twice, and not against their choice of channel.
       val androidVibrates = !where.silent && channelVibrates(application, where.channel)
-      if (arrival != ARRIVAL_SILENT && !androidVibrates &&
+      // A spoken one does not: when it is not spoken after all, it comes again
+      // with a sound, and vibrates then.
+      if (arrival != ARRIVAL_SILENT && arrival != ARRIVAL_SPOKEN && !androidVibrates &&
         Vibration.shouldVibrate(vibration, VibrationMoment.NOTIFICATION, inConversation)
       ) {
         Vibration.vibrate(application, VibrationMoment.NOTIFICATION)

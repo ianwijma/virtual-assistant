@@ -248,7 +248,7 @@ fallback work for it as for an answer.
 | The device is free | It is spoken at once |
 | It is in a conversation, a call or a turn | It is spoken when that is over, if that is within 10 minutes of its arrival. It never breaks in and never ends a conversation |
 | It was held back by quiet hours, or the device was away | It is spoken when it arrives within those 10 minutes, and else it makes the normal sound |
-| Quiet hours begin while it waits | It makes the normal sound when they end |
+| Quiet hours begin while it waits | It makes the normal sound when they end, unless its person has seen it by then |
 | Several wait | Three are read, then "And 7 more notifications." All of them are on the screen |
 | Several waited too long | One normal sound for all of them |
 | The rule names several devices | Every one of them speaks it, also two in one room |
@@ -291,7 +291,7 @@ the same as their own phone: the title and the text. For an email the
 level chosen for that mailbox still counts. Only the person themselves can
 allow it, not an admin. It never holds for a personal approval, for a
 message forwarded from an application, such as a chat message from Alex,
-or for an email with a login code: of those the device keeps to who it is
+or for an email that holds or may hold a login code: of those the device keeps to who it is
 for, or shows nothing at all of an approval. The server keeps and follows
 the choice; the screen to make it is not built yet.
 
@@ -492,7 +492,11 @@ row, and never changes the `notifications` table.
 - **`past_notifications`** is the history: what left Notifications some
   time after it was settled, with its answer. Nothing shows it yet. When
   the source removes its notification, such as an email that is no longer
-  kept, it goes from the history too.
+  kept, it goes from the history too. The rest stays for ever, as
+  [the history does by default](data-and-sync.md#how-long-history-is-kept).
+  A limit per kind has its tables, but no save and no clean-up yet.
+- **`notification_possible_code_marks`** marks a new email's notification
+  whose text may hold a login code.
 - **`person_devices_that_say_more`** holds the household devices a person
   allows to say more, a row per device.
 - The code handles one reply and one snooze per notification for now.

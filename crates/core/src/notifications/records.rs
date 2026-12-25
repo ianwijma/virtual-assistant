@@ -40,6 +40,8 @@ pub struct NotificationRecord {
     pub settled_at: Option<Timestamp>,
     /// The assistant that sent it, whose voice speaks it. None when no assistant did.
     pub sent_by_assistant: Option<AssistantId>,
+    /// Its text may hold a login code: a household device never gets it.
+    pub may_hold_code: bool,
 }
 
 /// Who replied to a notification, and when.

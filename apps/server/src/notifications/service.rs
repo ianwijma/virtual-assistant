@@ -687,6 +687,8 @@ impl NotificationService {
     /// for its receipts in the saved records. When the save fails, the
     /// notification is withdrawn and nothing is sent: the retry posts it fresh.
     /// `has_login_code` says that the email holds a login code, without the code.
+    /// `may_hold_code` is set also when the shown text may hold one: a household
+    /// device never gets that text.
     /// `mark_posted` notes the post with the email, in the same transaction as
     /// the notification: a post is never stored without its note, so one the
     /// person deleted is not posted again.
@@ -699,6 +701,7 @@ impl NotificationService {
         title: &str,
         body: &str,
         has_login_code: bool,
+        may_hold_code: bool,
         mark_posted: impl FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<()>,
     ) -> Result<(), PortError> {
         let now = self.clock.now();
@@ -722,6 +725,10 @@ impl NotificationService {
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
         let new_post = hub.notification(&id).is_none();
+        if may_hold_code {
+            // Before the post: the first delivery follows it.
+            hub.note_may_hold_code(&id);
+        }
         let (id, out) = hub.post_with_id(id, new, now, at);
         let sends = self.envelopes(out);
         let saved = self.store.save_with(&hub.export(), mark_posted);
