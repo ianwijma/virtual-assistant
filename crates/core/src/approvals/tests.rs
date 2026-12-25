@@ -1,4 +1,4 @@
-use heem_protocol::ids::{DeviceId, PersonId};
+use heem_protocol::ids::PersonId;
 
 use super::*;
 
