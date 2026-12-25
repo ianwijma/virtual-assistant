@@ -76,11 +76,12 @@ export function TabletRoot({
   const [conversationOpen, setConversationOpen] = useState(false);
   const conversationOpenRef = useRef(false);
   conversationOpenRef.current = conversationOpen;
-  // Whether a call that a button started is on. It lives here, not in the
-  // areas, which are unmounted while the idle screen shows.
-  const buttonCall = useRef(false);
-  const setButtonCall = useCallback((on: boolean) => {
-    buttonCall.current = on;
+  // The id of the `call.start` of the call that a button started, while it is
+  // on. It lives here, not in the areas, which are unmounted while the idle
+  // screen shows.
+  const buttonCall = useRef<number | undefined>(undefined);
+  const setButtonCall = useCallback((callStart: number | undefined) => {
+    buttonCall.current = callStart;
   }, []);
   // The tablet's own settings, over the areas.
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -116,7 +117,7 @@ export function TabletRoot({
         window.clearTimeout(quiet);
         // A call a button started stays open, quiet or not: it ends with End
         // or `voice.closed`. A typed turn in it also sends `idle`.
-        if (body.state === "idle" && buttonCall.current) {
+        if (body.state === "idle" && buttonCall.current !== undefined) {
           setConversationOpen(true);
         } else if (body.state === "idle" && conversationOpenRef.current) {
           // Only a conversation that is open goes quiet: an `idle` with none
@@ -130,7 +131,13 @@ export function TabletRoot({
           setConversationOpen(true);
         }
       }),
-      bridge.on("voice.closed", () => {
+      bridge.on("voice.closed", (_, envelope) => {
+        // Not of the call that is on: a typed turn in it, or an earlier call.
+        if (
+          buttonCall.current !== undefined &&
+          envelope.re !== buttonCall.current
+        )
+          return;
         window.clearTimeout(quiet);
         setConversationOpen(false);
         setMode("idle");

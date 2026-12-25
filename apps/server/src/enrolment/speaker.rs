@@ -77,6 +77,24 @@ impl TurnSpeakers {
         }
     }
 
+    /// The person on the chip the device shows, when this connection owns it and it was
+    /// sent in this conversation.
+    pub fn person(
+        &self,
+        device: &DeviceId,
+        connection: ConnectionId,
+        conversation_serial: u64,
+    ) -> Option<PersonId> {
+        let speakers = self.speakers.lock().unwrap();
+        speakers
+            .get(device)
+            .filter(|speaker| {
+                speaker.connection == connection
+                    && speaker.conversation_serial == conversation_serial
+            })
+            .map(|speaker| speaker.person.clone())
+    }
+
     /// What a report is about. Only a report that names the device's chip, from the
     /// connection that owns it, in the same conversation, gets it. The chip is gone after
     /// it, so a second touch files no second report.
@@ -168,17 +186,29 @@ impl SpeakerReports {
     }
 
     /// A touch on a chip of the device. Ignored unless the chip is the one the device
-    /// shows, sent over this connection, in the conversation that is still open. The
-    /// device is sent nothing back.
-    pub fn on_wrong_match(&self, device: &DeviceId, connection: ConnectionId, chip: SpeakerChipId) {
-        // The conversation is checked and the chip taken under one summoner lock, so a
-        // conversation that closes cannot be reported after it.
+    /// shows, sent over this connection, in the conversation that is still open. True
+    /// when the report is accepted: the rest of the conversation is a guest's from here
+    /// on, also when the report itself cannot be kept. The caller then stops what still
+    /// runs for the person and tells the device.
+    pub fn on_wrong_match(
+        &self,
+        device: &DeviceId,
+        connection: ConnectionId,
+        chip: SpeakerChipId,
+    ) -> bool {
+        // The conversation is checked, the chip taken and the person forgotten under one
+        // summoner lock, so a conversation that closes cannot be reported after it, and no
+        // turn starts with the person's permissions in between.
         let taken = {
-            let summoner = self.summoner.lock().unwrap();
+            let mut summoner = self.summoner.lock().unwrap();
             let Some(serial) = summoner.open_conversation_serial(device) else {
-                return;
+                return false;
             };
-            self.turns.take(device, connection, chip, serial)
+            let taken = self.turns.take(device, connection, chip, serial);
+            if taken.is_some() {
+                summoner.on_wrong_match(device);
+            }
+            taken
         };
         let Some(TurnSpeaker {
             assistant,
@@ -187,7 +217,7 @@ impl SpeakerReports {
             ..
         }) = taken
         else {
-            return;
+            return false;
         };
         // Kept unless the household switched it off.
         let keep_snippets = match self
@@ -212,6 +242,7 @@ impl SpeakerReports {
         if let Err(error) = self.reporter.report_wrong_match(report, keep_snippets) {
             tracing::warn!(%error, "cannot log the wrong match report");
         }
+        true
     }
 }
 
@@ -300,16 +331,25 @@ mod tests {
     fn a_report_with_the_wrong_chip_or_connection_files_nothing_and_keeps_the_chip() {
         let fixture = fixture();
         let chip = publish(&fixture);
-        fixture
-            .reports
-            .on_wrong_match(&kitchen(), CONNECTION, SpeakerChipId(chip.0 + 1));
-        fixture
-            .reports
-            .on_wrong_match(&kitchen(), CONNECTION + 1, chip);
+        let stale = SpeakerChipId(chip.0 + 1);
+        assert!(
+            !fixture
+                .reports
+                .on_wrong_match(&kitchen(), CONNECTION, stale)
+        );
+        assert!(
+            !fixture
+                .reports
+                .on_wrong_match(&kitchen(), CONNECTION + 1, chip)
+        );
         assert!(fixture.log.reports().unwrap().is_empty());
-        // The chip is still reportable by its owner.
-        fixture.reports.on_wrong_match(&kitchen(), CONNECTION, chip);
+        let shown = || fixture.turns.person(&kitchen(), CONNECTION, 1);
+        assert_eq!(shown(), Some(PersonId("ana".into())));
+        // The chip is still reportable by its owner, once.
+        assert!(fixture.reports.on_wrong_match(&kitchen(), CONNECTION, chip));
+        assert!(!fixture.reports.on_wrong_match(&kitchen(), CONNECTION, chip));
         assert_eq!(fixture.log.reports().unwrap().len(), 1);
+        assert_eq!(shown(), None);
     }
 
     #[test]

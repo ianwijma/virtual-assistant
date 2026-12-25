@@ -17,14 +17,14 @@ mod text_limits;
 mod type_check;
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
 use heem_core::ports::tool::{Tool, ToolContext};
 use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, ComposedCard};
-use heem_protocol::ids::{AssistantId, CardId, DeviceId};
+use heem_protocol::ids::{AssistantId, CardId, DeviceId, PersonId};
 use heem_protocol::notifications::NotificationId;
 use heem_protocol::{Envelope, MessageId};
 use rusqlite::Connection;
@@ -84,7 +84,12 @@ pub struct CardService {
     clock: Arc<dyn Clock>,
     request_cards: RequestCards,
     choosable: Choosable,
+    /// Without one, a person's card goes to any device.
+    person_check: OnceLock<PersonCheck>,
 }
+
+/// Whether a device may be sent what belongs to a person now.
+type PersonCheck = Box<dyn Fn(&DeviceId, &PersonId) -> bool + Send + Sync>;
 
 impl CardService {
     /// # Panics
@@ -108,7 +113,14 @@ impl CardService {
             registry,
             clock,
             request_cards: RequestCards::default(),
+            person_check: OnceLock::new(),
         })
+    }
+
+    /// Who says whether a device may be sent a person's card. Set once; a second call
+    /// changes nothing.
+    pub fn set_person_check(&self, check: PersonCheck) {
+        let _ = self.person_check.set(check);
     }
 
     /// The tool `screen.show`.
@@ -254,6 +266,13 @@ impl CardService {
                 "the card was not shown: there is no conversation to answer it in",
             ));
         };
+        if let (Some(check), Some(person)) = (self.person_check.get(), &ctx.actor.person)
+            && !check(&ctx.actor.device, person)
+        {
+            return Err(PortError::refused(
+                "the card was not shown: the person is no longer at this device",
+            ));
+        }
         let draft = self.take_draft(&turn.turn_id, screen_text);
         let card_id = draft.card_id().clone();
         let mut card = draft

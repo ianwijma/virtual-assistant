@@ -18,7 +18,9 @@ use heem_voice::wake::WakeSensitivity;
 
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use super::approvals::{ApprovalReminders, ConversationApprovalTurns, NotificationApprovalItems};
+use super::approvals::{
+    ApprovalReminders, ConversationApprovalTurns, NotificationApprovalItems, TurnApprovalAsker,
+};
 use super::device_control::RegistryDeviceCommands;
 use super::notifications::{HouseholdCalendar, RegistryDeviceSender, TableDirectory};
 use super::speech::models_dir;
@@ -340,7 +342,10 @@ impl AppState {
             Arc::new(ConversationApprovalTurns::new(settled_sender)),
         )?);
         conversations.set_tool_input_watcher(cards.clone());
-        conversations.set_approval_asker(approvals.clone());
+        conversations.set_approval_asker(Arc::new(TurnApprovalAsker::new(
+            approvals.clone(),
+            identity.clone(),
+        )));
         conversations.set_entry_marks(email.entry_marks());
         conversations.set_reminder_hook(Arc::new(ApprovalReminders::new(
             database.clone(),
@@ -436,6 +441,7 @@ impl AppState {
         let voice = Arc::new(VoiceWiring::new(
             database.clone(),
             clock.clone(),
+            identity.clone(),
             assistants.clone(),
             conversations.clone(),
             summoner.clone(),
@@ -444,6 +450,13 @@ impl AppState {
             wake_sensitivity.clone(),
         ));
         voice.set_request_screens(cards.clone());
+        // Weak, as the voice wiring holds the cards.
+        let voice_of_cards = Arc::downgrade(&voice);
+        cards.set_person_check(Box::new(move |device, person| {
+            voice_of_cards
+                .upgrade()
+                .is_some_and(|voice| voice.may_show_person(device, person))
+        }));
         Ok(Self {
             voice,
             cards,

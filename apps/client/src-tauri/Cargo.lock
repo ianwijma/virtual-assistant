@@ -2305,6 +2305,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tempfile",
  "tokio",
+ "uniffi",
  "uuid",
  "wl-clipboard-rs",
  "x11rb",

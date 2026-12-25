@@ -52,6 +52,12 @@ mod listening;
 mod mail_opener;
 // Opening the page a card in Chat points at.
 mod open_page;
+// The phone's one relay, which also runs without the screens.
+#[cfg(target_os = "android")]
+mod phone_relay;
+// Whether a phone goes on listening without its screens.
+#[cfg(any(target_os = "android", test))]
+mod phone_sign_in;
 // Reset and sign out: the marker, and the wipe at the next start.
 mod reset;
 // The page's way to the server's media and to YouTube's player.
@@ -73,7 +79,7 @@ mod windows;
 
 use std::error::Error;
 use std::path::Path;
-#[cfg(any(desktop, target_os = "android"))]
+#[cfg(desktop)]
 use std::sync::OnceLock;
 #[cfg(desktop)]
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -81,9 +87,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 #[cfg(debug_assertions)]
 use fake_core::FakeCore;
-use heem_bridge::Bridge;
 use heem_bridge::native_network::PinnedNetwork;
 use heem_bridge::relay::{RelayCore, SessionEvent, connection_url};
+use heem_bridge::{Bridge, Ui};
 #[cfg(debug_assertions)]
 use heem_core::fakes::reference_conversation;
 #[cfg(desktop)]
@@ -108,6 +114,10 @@ use storage::DeviceStore;
 use stored_server::StoredServer;
 use tauri::{App, Manager, WebviewUrl, WebviewWindowBuilder};
 
+// What Kotlin calls in this library itself (`phone_relay`).
+#[cfg(target_os = "android")]
+uniffi::setup_scaffolding!();
+
 /// The page, for `HEEM_CLIENT_WALK`: the page walks itself through the
 /// screens, for screenshots. Empty or `1` is the plain walk, anything else
 /// names a variant, such as `refused` or `household`. In development builds
@@ -129,6 +139,15 @@ fn page() -> String {
 /// Build the main window, loading `page`. The start-up and the launcher (when
 /// the main window was closed) both make it here.
 fn build_main_window(manager: &impl Manager<tauri::Wry>, page: &str) -> tauri::Result<()> {
+    main_window(manager, page).build()?;
+    Ok(())
+}
+
+/// The main window, not built yet.
+fn main_window<'a, M: Manager<tauri::Wry>>(
+    manager: &'a M,
+    page: &str,
+) -> WebviewWindowBuilder<'a, tauri::Wry, M> {
     let window = WebviewWindowBuilder::new(manager, "main", WebviewUrl::App(page.into()));
     #[cfg(desktop)]
     let window = window
@@ -136,12 +155,10 @@ fn build_main_window(manager: &impl Manager<tauri::Wry>, page: &str) -> tauri::R
         .inner_size(960.0, 640.0)
         .decorations(true);
     // After a wipe, the page storage is cleared too.
-    let window = match manager.try_state::<reset::PageStorageToken>() {
+    match manager.try_state::<reset::PageStorageToken>() {
         Some(token) => window.initialization_script(token.page_storage_script()),
         None => window,
-    };
-    window.build()?;
-    Ok(())
+    }
 }
 
 /// Whether the fake core answers: for a walk, or when asked for. In
@@ -213,7 +230,8 @@ fn device_sync(data_dir: &Path) -> Result<(Arc<DeviceStore>, SyncClient), Box<dy
 /// connects to that server at once, with its pin; the relay loads the kept
 /// sign-in from the device store. Without, it waits for the page's
 /// `session.connect`. It keeps the address and pin in `server.json` after
-/// the first successful connection.
+/// the first successful connection. Android's is in `phone_relay`.
+#[cfg(not(target_os = "android"))]
 fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     // A desktop has a microphone and a speaker, and streams its voice. With
     // no speaker it runs without voice.
@@ -231,15 +249,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let kind_at_start: Arc<OnceLock<(Arc<DeviceStore>, bool)>> = Arc::default();
     #[cfg(desktop)]
     let taps = feed_desktop_kind(taps, app.handle().clone(), kind_at_start.clone());
-    #[cfg(target_os = "android")]
-    let kiosk_store: Arc<OnceLock<Arc<DeviceStore>>> = Arc::default();
-    #[cfg(target_os = "android")]
-    let taps = feed_kiosk_release(
-        android_voice_taps(),
-        app.handle().clone(),
-        kiosk_store.clone(),
-    );
-    #[cfg(all(not(desktop), not(target_os = "android")))]
+    #[cfg(not(desktop))]
     let taps = VoiceTaps::default();
     // What the server answers to this device's removal decides what may be
     // cleared.
@@ -254,17 +264,9 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let (core, store, copy) = relay_core_with_copy(&app.path().app_data_dir()?, taps)?;
     // Pairing states the same capabilities as connecting.
     app.manage(stated_capabilities::StatedCapabilities::of(&core));
-    let timers_notice = copy.timers_notice();
     // A reset waits on a household tablet, which the kept sign-in tells.
     let kept = store.clone();
     removal.read_kept_sign_in_with(move || signed_in_as_household(&kept));
-    #[cfg(target_os = "android")]
-    let _ = kiosk_store.set(store.clone());
-    // A desktop rings its own timers from its copy, also without the server.
-    // A phone does not ring: the server rings its timers. It still keeps the
-    // copy up to date, which the Timers area reads.
-    #[cfg(target_os = "android")]
-    timers::start(app.handle(), store.clone(), timers_notice.clone(), false)?;
     // Whether this run starts as a household computer.
     #[cfg(desktop)]
     let household = signed_in_as_household(&store);
@@ -272,7 +274,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let _ = kind_at_start.set((store.clone(), household));
     #[cfg(desktop)]
     {
-        timers::start(app.handle(), store.clone(), timers_notice.clone(), true)?;
+        // A desktop rings its own timers from its copy, also without the server.
+        timers::start(app.handle(), store.clone(), copy.timers_notice());
         // The launcher commands reach the store through the app's state.
         app.manage(store.clone());
         // The chosen microphone is read from the store before the voice opens it.
@@ -290,41 +293,14 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         }
         app.manage(media_relay::MediaRelay::new(copy.connection()));
     }
-    // Kotlin reads this device's alert settings from the same store.
-    #[cfg(target_os = "android")]
-    heem_bridge::android_voice::set_alert_settings_source(move || {
-        let settings = sounds::own_alert_settings(&store);
-        heem_bridge::android_voice::AlertSettings {
-            conversation_sounds: settings.conversation_sounds,
-            other_sounds: settings.other_sounds,
-            vibration: settings.vibration,
-        }
-    });
-    #[cfg(all(not(desktop), not(target_os = "android")))]
+    #[cfg(not(desktop))]
     drop(store);
-    let signed_in = removal.clone();
-    let paused = removal.clone();
-    let retrying = removal.clone();
-    #[cfg(mobile)]
-    let core = {
-        let checked = kiosk_exit.clone();
-        core.with_code_check_observer(move |check| {
-            checked.heard(check, std::time::Instant::now());
-        })
-    };
-    let core = Arc::new(
-        core.with_sign_in_observer(move |person| {
-            #[cfg(mobile)]
-            kiosk_exit.drop_permission();
-            signed_in.signed_in(person);
-        })
-        .with_removal_observer(move |answer| removal.set(answer))
-        .with_pause_observer(move || paused.relay_paused()),
+    let core = observed_core(
+        core,
+        &removal,
+        #[cfg(mobile)]
+        &kiosk_exit,
     );
-    // Weak: the relay's observers hold the removal.
-    let relay = Arc::downgrade(&core);
-    retrying
-        .retry_connection_with(move || relay.upgrade().is_some_and(|relay| relay.start_afresh()));
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
         // A new microphone choice reopens an open microphone through the switch.
@@ -349,45 +325,74 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         // kept in the app's state.
         // The enrolment screens record takes from the same microphone.
         app.manage(listening.enrolment());
-        listening::start_in_app(app.handle(), store.clone(), listening, household)?;
+        let control = listening::start_in_app(app.handle(), store.clone(), listening, household)?;
+        // A call opens the microphone for as long as it lasts.
+        listening::call::follow_in_app(app.handle(), &core, control);
         // The pages also get each report of how much speech was heard, as a
         // `voice.played`, to time the figure's tags by what the person hears.
         let handle = app.handle().clone();
-        let voice = voice.with_heard_watcher(move |played| {
-            // Id 0 is a valid id for the page's bridge. Nothing answers this
-            // message (no `re` refers to it), and the page does not use the
-            // ids of the messages it receives, so one fixed id is enough.
-            if let Ok(envelope) = heem_protocol::Envelope::new(heem_protocol::MessageId(0), played)
-                && let Ok(text) = envelope.to_json()
-            {
-                heem_bridge::tauri::emit_to_pages(&handle, &text);
-            }
-        });
+        let voice = voice.with_heard_watcher(move |played| emit_heard(&handle, played));
         let voice = voice.with_enrolment(enrolment::emit_events(app.handle().clone()));
         tauri::async_runtime::spawn(voice.run(core.clone()));
     }
-    // The phone's microphone frames and playback reports go out on the relay, queued
-    // short and dropped when the connection ends.
-    #[cfg(target_os = "android")]
-    heem_bridge::android_voice::attach(
-        core.clone(),
-        tauri::async_runtime::handle().inner().clone(),
-    );
-    // The enrolment screens record takes from the phone's voice service, with
-    // the same commands and events as the desktop.
-    #[cfg(target_os = "android")]
-    {
-        heem_bridge::android_voice::set_enrolment_events(enrolment::emit_events(
-            app.handle().clone(),
-        ));
-        app.manage(enrolment::EnrolmentLink(Arc::new(
-            heem_bridge::android_voice::enrolment_command,
-        )));
-    }
     let bridge = Bridge::new(core.clone());
     let ui = bridge.ui();
+    tell_page_of_copy_changes(&core, &ui, &copy);
+    tauri::async_runtime::spawn(async move { core.run(ui).await });
+    Ok(bridge)
+}
+
+/// The relay, which tells the reset (and on a phone the kiosk exit) what it
+/// hears of this device's sign-in and removal.
+fn observed_core(
+    core: RelayCore,
+    removal: &reset::ServerRemoval,
+    #[cfg(mobile)] kiosk_exit: &kiosk_exit::KioskExit,
+) -> Arc<RelayCore> {
+    let signed_in = removal.clone();
+    let paused = removal.clone();
+    let answered = removal.clone();
+    #[cfg(mobile)]
+    let core = {
+        let checked = kiosk_exit.clone();
+        core.with_code_check_observer(move |check| {
+            checked.heard(check, std::time::Instant::now());
+        })
+    };
+    #[cfg(mobile)]
+    let kiosk_exit = kiosk_exit.clone();
+    let core = Arc::new(
+        core.with_sign_in_observer(move |person| {
+            #[cfg(mobile)]
+            kiosk_exit.drop_permission();
+            signed_in.signed_in(person);
+        })
+        .with_removal_observer(move |answer| answered.set(answer))
+        .with_pause_observer(move || paused.relay_paused()),
+    );
+    // Weak: the relay's observers hold the removal.
+    let relay = Arc::downgrade(&core);
+    removal
+        .retry_connection_with(move || relay.upgrade().is_some_and(|relay| relay.start_afresh()));
+    core
+}
+
+/// Give the pages a report of how much speech was heard, as a `voice.played`.
+fn emit_heard(app: &tauri::AppHandle, played: &heem_protocol::voice::Played) {
+    // Id 0 is a valid id for the page's bridge. Nothing answers this
+    // message (no `re` refers to it), and the page does not use the
+    // ids of the messages it receives, so one fixed id is enough.
+    if let Ok(envelope) = heem_protocol::Envelope::new(heem_protocol::MessageId(0), played)
+        && let Ok(text) = envelope.to_json()
+    {
+        heem_bridge::tauri::emit_to_pages(app, &text);
+    }
+}
+
+/// Tell the page when the device's copy changed, so that it reads it again.
+fn tell_page_of_copy_changes(core: &Arc<RelayCore>, ui: &Ui, copy: &device_copy::DeviceCopy) {
     // After a sync changed the timers, the page reads them again.
-    timers_notice.set({
+    copy.timers_notice().set({
         let (core, ui) = (core.clone(), ui.clone());
         move || core.tell_ui(&ui, &heem_protocol::device_copy::DeviceTimersChanged {})
     });
@@ -446,8 +451,6 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
             );
         }
     });
-    tauri::async_runtime::spawn(async move { core.run(ui).await });
-    Ok(bridge)
 }
 
 /// What the relay hands to the voice: the text and binary messages of the
@@ -495,60 +498,6 @@ fn feed_kiosk_exit(mut taps: VoiceTaps, exit: kiosk_exit::KioskExit) -> VoiceTap
         }
     }));
     taps
-}
-
-/// Lets a pinned screen go when the server says that this device is no
-/// household device: it was removed, or it is a person's. The page cannot ask
-/// for that itself.
-#[cfg(target_os = "android")]
-fn feed_kiosk_release(
-    mut taps: VoiceTaps,
-    app: tauri::AppHandle,
-    store: Arc<OnceLock<Arc<DeviceStore>>>,
-) -> VoiceTaps {
-    if let Some(text) = taps.text.take() {
-        taps.text = Some(Box::new(move |message, stored| {
-            text(message, stored);
-            let signed_in = || {
-                store
-                    .get()
-                    .is_some_and(|store| store.signed_in_generation().ok().flatten().is_some())
-            };
-            if kiosk_exit::ends_kiosk(message, signed_in)
-                && let Some(window) = tauri::Manager::get_webview_window(&app, "main")
-                && let Err(error) = app_settings::call_activity(&window, "leaveKiosk")
-            {
-                eprintln!("heem: could not leave kiosk mode: {error}");
-            }
-        }));
-    }
-    taps
-}
-
-/// On Android the voice service also hears the server: notifications and
-/// speech frames go to it (see `relay_bridge` for the way back out).
-#[cfg(target_os = "android")]
-fn android_voice_taps() -> VoiceTaps {
-    VoiceTaps {
-        text: Some(Box::new(heem_bridge::android_voice::server_text)),
-        binary: Some(Box::new(heem_bridge::android_voice::server_binary)),
-        // Audio is queued and sent for one connection only, through its own
-        // handle: what was queued for a connection is never sent on the next.
-        session: Some(Box::new(|event| match event {
-            SessionEvent::Started(sender) => {
-                heem_bridge::android_voice::session_started(sender);
-            }
-            SessionEvent::Ended(_) => heem_bridge::android_voice::session_ended(),
-            SessionEvent::SignedIn(_) => {}
-        })),
-        capabilities: Some(Capabilities {
-            screen: true,
-            text_input: true,
-            microphone: true,
-            speaker: true,
-            ..Capabilities::default()
-        }),
-    }
 }
 
 /// Whether the sign-in kept on this device is a household one, as the server
@@ -917,23 +866,28 @@ pub fn run() {
     let page = page();
     let fake = use_fake_core();
 
-    // The enrolment recorder ends when the page that started it goes away.
+    // The enrolment recorder and a call end when the page that started them
+    // goes away.
     let builder = tauri::Builder::default()
         .manage(enrolment::EnrolmentOwner::default())
         // What the server answers to this device's removal, for a reset.
-        .manage(reset::ServerRemoval::default())
+        .manage(reset::ServerRemoval::of_process())
         .on_page_load(|webview, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
                 enrolment::page_gone(webview.app_handle(), webview.label());
+                #[cfg(desktop)]
+                listening::call::page_gone(webview.app_handle(), webview.label());
             }
         })
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 enrolment::page_gone(window.app_handle(), window.label());
+                #[cfg(desktop)]
+                listening::call::page_gone(window.app_handle(), window.label());
             }
         });
     #[cfg(mobile)]
-    let builder = builder.manage(kiosk_exit::KioskExit::default());
+    let builder = builder.manage(kiosk_exit::KioskExit::of_process());
     // Toggles that come before the controller exists are counted here.
     #[cfg(desktop)]
     let builder = builder.manage(listening::MicrophoneToggles::new(
@@ -954,21 +908,36 @@ pub fn run() {
     let builder = builder
         .plugin(heem_bridge::tauri::plugin())
         .setup(move |app| {
+            // The phone's relay may run already, without the screens.
+            #[cfg(target_os = "android")]
+            if !fake {
+                let page = match phone_relay::open_screens(app)? {
+                    Ok(()) => page.as_str(),
+                    Err(failed) => failed,
+                };
+                build_main_window(app, page)?;
+                return Ok(());
+            }
             // The data folder's lock, and a reset or sign out left to do, come
             // before anything opens the device store. The fake core has none.
+            #[cfg(not(target_os = "android"))]
             if !fake && let Err(page) = reset::before_the_store(app, &app.path().app_data_dir()?) {
                 build_main_window(app, page)?;
                 return Ok(());
             }
-            #[cfg(debug_assertions)]
+            #[cfg(all(debug_assertions, target_os = "android"))]
+            let bridge = fake_bridge();
+            #[cfg(all(debug_assertions, not(target_os = "android")))]
             let bridge = if fake {
                 fake_bridge()
             } else {
                 relay_bridge(app)?
             };
-            #[cfg(not(debug_assertions))]
+            #[cfg(all(not(debug_assertions), not(target_os = "android")))]
             // `fake` is false in a release: no fake core is built.
             let bridge = relay_bridge(app)?;
+            #[cfg(any(debug_assertions, not(target_os = "android")))]
+            heem_bridge::tauri::attach(app.handle(), bridge);
             // Hand the toggles counted so far (the first start's own flag too)
             // to the controller. With no controller they stay counted.
             #[cfg(desktop)]
@@ -976,7 +945,6 @@ pub fn run() {
                 app.state::<listening::MicrophoneToggles>()
                     .attach(control.inner().clone());
             }
-            heem_bridge::tauri::attach(app.handle(), bridge);
             // A household computer has none of a personal desktop's parts: no
             // launcher, tray or captured notifications.
             #[cfg(desktop)]
@@ -1086,6 +1054,12 @@ pub fn run() {
         reset::start_again,
         reset::reset_instead
     ]);
+    #[cfg(target_os = "android")]
+    builder
+        .build(tauri::generate_context!())
+        .expect("error while starting Heem")
+        .run(phone_relay::on_run_event);
+    #[cfg(not(target_os = "android"))]
     builder
         .run(tauri::generate_context!())
         .expect("error while running Heem");

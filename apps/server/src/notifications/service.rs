@@ -692,7 +692,9 @@ impl NotificationService {
 
     /// Post an item that needs an answer (an approval or a question). With a
     /// `device` it goes to that device only, without the rules. An approval
-    /// whose tool has no read-back of its own carries `approval_view`.
+    /// whose tool has no read-back of its own carries `approval_view`. With
+    /// `also_to_desktops`, one that no rule matches reaches the owner's desktops too,
+    /// not their phone alone.
     pub fn post_answer_item(
         &self,
         owner: NotificationOwner,
@@ -700,6 +702,7 @@ impl NotificationService {
         title: &str,
         device: Option<DeviceId>,
         approval_view: Option<ApprovalView>,
+        also_to_desktops: bool,
     ) -> NotificationId {
         let now = self.clock.now();
         let at = self.calendar.local_time(now);
@@ -717,7 +720,7 @@ impl NotificationService {
             approval_view,
             list_ref: None,
             feedback_report_key: None,
-            also_to_desktops: false,
+            also_to_desktops,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();

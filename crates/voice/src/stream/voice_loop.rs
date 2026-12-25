@@ -36,6 +36,12 @@ pub enum LoopInput {
     /// The push-to-talk key went down, was let go, or was cancelled. It comes in
     /// the same queue as the microphone frames, so it is in order with them.
     PushToTalk(PushToTalkChange),
+    /// The answer of this request may not go on: it was made for the wrong person. It is
+    /// cut at once. Ignored when the loop answers another request, or none.
+    WithdrawAnswer {
+        /// The id the answer started with (`AnswerStart::request_id`).
+        request_id: String,
+    },
     /// The connection is closed. The loop ends.
     Closed,
 }
@@ -463,6 +469,7 @@ impl Runner {
             LoopInput::PushToTalk(PushToTalkChange::Pressed) => self.on_pressed().await?,
             LoopInput::PushToTalk(PushToTalkChange::Released) => self.on_released().await?,
             LoopInput::PushToTalk(PushToTalkChange::Cancelled) => self.on_cancelled().await?,
+            LoopInput::WithdrawAnswer { request_id } => self.withdraw_answer(&request_id).await?,
             LoopInput::Closed => return Ok(true),
         }
         Ok(false)
@@ -558,6 +565,27 @@ impl Runner {
         self.config.summon_check.on_stop_word().await;
         self.interrupt().await?;
         self.open_stt().await;
+        Ok(())
+    }
+
+    /// Cut the answer of this request, whether it is still thought about, spoken or
+    /// paused. Dropping its text stops the work behind it.
+    async fn withdraw_answer(&mut self, request_id: &str) -> Flow {
+        if self.answer.is_none() || self.timeline.request_id.as_deref() != Some(request_id) {
+            return Ok(());
+        }
+        self.close_stop_listener();
+        // A paused voice is stopped already, and owes no second stop report.
+        if self.phase == LoopState::Speaking && !self.tracker.is_paused() && !self.stop_report_owed
+        {
+            self.emit(LoopOutput::StopSpeech).await?;
+            self.stop_report_owed = true;
+        }
+        self.interrupt().await?;
+        // A held key's recogniser goes on.
+        if self.held.is_none() {
+            self.open_stt().await;
+        }
         Ok(())
     }
 
