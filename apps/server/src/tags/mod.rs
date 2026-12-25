@@ -6,6 +6,7 @@
 
 mod assistant;
 mod ledger;
+mod pause;
 mod sink;
 mod speech;
 

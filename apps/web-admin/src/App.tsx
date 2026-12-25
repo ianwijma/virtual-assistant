@@ -207,7 +207,9 @@ function Screens(props: {
   if (opened) return <Frame bridge={bridge} opened={opened} />;
   if (!start) {
     return offline ? (
-      <OutOfReachBanner onTryAgain={() => window.location.reload()} />
+      <div className="pt-[var(--safe-top)] pr-[var(--safe-right)] pl-[var(--safe-left)]">
+        <OutOfReachBanner onTryAgain={() => window.location.reload()} />
+      </div>
     ) : null;
   }
   const { route, householdName, device, person, role, mailAccountSet } = start;
@@ -290,7 +292,7 @@ function NoPerson(props: { bridge: Bridge; device?: string }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   return (
-    <div className="flex flex-col items-start gap-3 p-6">
+    <div className="flex flex-col items-start gap-3 pt-[max(var(--s-6),var(--safe-top))] pr-[max(var(--s-6),var(--safe-right))] pb-6 pl-[max(var(--s-6),var(--safe-left))]">
       <Banner kind="error">
         {problem ||
           "This browser is signed in as a household device, not as a person. Sign out, then sign in with your email."}

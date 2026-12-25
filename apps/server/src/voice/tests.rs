@@ -187,6 +187,7 @@ impl TextToSpeech for MarkedVoice {
                 clause: clause.id,
                 frames,
                 last: true,
+                restarts: false,
                 timings: Some(ClauseTimings {
                     words,
                     source: TimingSource::Voice,

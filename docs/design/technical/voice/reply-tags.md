@@ -49,6 +49,15 @@ Status: draft.
 - **In a typed reply a reply tag fires at its place in the text,** not
   after the whole message: `TagMoment::AtTextOffset { text_offset_chars }`.
   The end and control tags stay after the answer.
+- **A pause is silence in the sound itself,** so the device is not told of
+  it. It stands before the word that follows the tag, at the quietest place
+  close to that word's start. The times of the words and tags after it move
+  along. A clause with a pause between its words is sent when its sound is
+  complete, as the place is known only then. A pause after the last words
+  does nothing.
+- **A tag before punctuation leaves no space behind:** `funny [[smile]].`
+  is spoken and shown as "funny."
+- **A tag whose moment is never found is logged,** and not used.
 - **A tag is used only where the figure and the device support it.**
   `[[listen]]` on a typed turn is offered only when the device can listen,
   and is otherwise not offered.

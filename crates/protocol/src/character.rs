@@ -5,10 +5,11 @@ use ts_rs::TS;
 
 use crate::envelope::Message;
 
-/// Server to device: a tag from the reply, and when to fire it.
+/// Server to device: a tag from the reply, and when to fire it. A `pause` is
+/// not sent: it is silence in the sound itself.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct TagEvent {
-    /// The tag's name, such as `smile`, `listen` or `pause`.
+    /// The tag's name, such as `smile` or `listen`.
     pub tag: String,
     /// The value after the colon, such as `500`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

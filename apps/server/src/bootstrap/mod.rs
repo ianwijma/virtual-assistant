@@ -266,7 +266,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     let models = speech::models_dir(&state.config.data_dir);
     state
         .admin
-        .set_voice_loader(speech::voice_loader(models.clone()));
+        .set_voice_loader(speech::voice_loader(models.clone(), state.vault.clone()));
     let speech_reloads = speech::spawn_speech_engine_reloads_with_voice(
         state.database.clone(),
         state.admin.clone(),

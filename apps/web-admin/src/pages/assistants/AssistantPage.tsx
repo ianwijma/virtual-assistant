@@ -9,18 +9,16 @@ import {
   Field,
   Icon,
   PageHead,
-  SaveBar,
-  SaveDock,
   Segmented,
   Select,
   Setting,
   SettingsField,
   SettingsGroup,
   SettingsLine,
-  saveRoom,
   Toggle,
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { PageSaveBar } from "../../frame/PageSaveBar";
 import { keptTyped, unsavedFields } from "../../typed/keptTyped";
 import { useKeptWhileOpen } from "../../typed/useTyped";
 import {
@@ -35,8 +33,13 @@ import {
   type SpeechChoice,
   type SpeechVoice,
 } from "../speech/api";
+import {
+  type CloudCompany,
+  companyOfVoice,
+  useVoiceList,
+} from "../speech/cloudVoices";
 import { useFavourites } from "../speech/favourites";
-import { VoiceSelector } from "../speech/VoiceSelector";
+import { SentToLine, VoiceSelector } from "../speech/VoiceSelector";
 import type {
   Assistant,
   AssistantDevice,
@@ -108,33 +111,11 @@ export function AssistantPage({
   const [modules, setModules] = useState<AssistantModule[]>([]);
   const [people, setPeople] = useState<AssistantPerson[]>([]);
   const [devices, setDevices] = useState<AssistantDevice[]>([]);
-  const [voices, setVoices] = useState<SpeechVoice[]>([]);
-  const [voicesProblem, setVoicesProblem] = useState("");
+  const voiceList = useVoiceList(speechApi, member);
   const [loaded, setLoaded] = useState(false);
   const [loadProblem, setLoadProblem] = useState("");
   // Raised by Try again to load the lists once more.
   const [attempt, setAttempt] = useState(0);
-  const [voicesAttempt, setVoicesAttempt] = useState(0);
-
-  useEffect(() => {
-    if (member) return;
-    let current = true;
-    setVoicesProblem("");
-    speechApi
-      .voices()
-      .then((listed) => {
-        if (current) setVoices(listed);
-      })
-      .catch((error) => {
-        if (current)
-          setVoicesProblem(
-            error instanceof Error ? error.message : String(error),
-          );
-      });
-    return () => {
-      current = false;
-    };
-  }, [speechApi, voicesAttempt, member]);
 
   useEffect(() => {
     let current = true;
@@ -187,9 +168,10 @@ export function AssistantPage({
       modules={modules}
       people={people}
       devices={devices}
-      voices={voices}
-      voicesProblem={voicesProblem}
-      onRetryVoices={() => setVoicesAttempt((n) => n + 1)}
+      voices={voiceList.voices}
+      companies={voiceList.companies}
+      voicesProblem={voiceList.voices.length === 0 ? voiceList.problem : ""}
+      onRetryVoices={voiceList.reload}
       onSaved={onSaved}
       onRemoved={onRemoved}
       onDiscarded={onDiscarded}
@@ -210,6 +192,7 @@ function AssistantForm(props: {
   people: AssistantPerson[];
   devices: AssistantDevice[];
   voices: SpeechVoice[];
+  companies: CloudCompany[];
   voicesProblem: string;
   onRetryVoices: () => void;
   onSaved: (assistant: Assistant) => void;
@@ -263,6 +246,24 @@ function AssistantForm(props: {
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState("");
   const [removeProblem, setRemoveProblem] = useState("");
+
+  // The company that gets the words: that of its own voice, or the household's.
+  const [householdCompany, setHouseholdCompany] = useState<string>();
+  useEffect(() => {
+    let current = true;
+    assistantsApi.householdVoiceCompany().then(
+      (company) => {
+        if (current) setHouseholdCompany(company);
+      },
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [assistantsApi]);
+  const voiceCompany = draft.voice
+    ? companyOfVoice(draft.voice)
+    : householdCompany;
 
   const { favourites, setFavourite, favouriteProblem } =
     useFavourites(speechApi);
@@ -371,7 +372,7 @@ function AssistantForm(props: {
 
   const shownName = draft.assistantName.trim() || "New assistant";
   return (
-    <div className={`relative flex min-w-0 flex-col gap-4 ${saveRoom}`}>
+    <div className="flex min-w-0 flex-col gap-4">
       <PageHead
         path={["Assistants", shownName]}
         title={shownName}
@@ -379,7 +380,9 @@ function AssistantForm(props: {
       />
       <div className="flex min-w-0 flex-col gap-4 min-[900px]:flex-row-reverse min-[900px]:items-start">
         <CharacterCard
-          sticky
+          // In view while the settings scroll, only where it stands beside
+          // them. Above them it would lie over them.
+          className="min-[900px]:sticky min-[900px]:top-4"
           figure={<Character size={72} />}
           name={shownName}
           wakePhrase={draft.wakePhrases[0] ?? ""}
@@ -443,6 +446,7 @@ function AssistantForm(props: {
                 <VoiceSelector
                   speechApi={speechApi}
                   voices={voices}
+                  companies={props.companies}
                   listProblem={props.voicesProblem}
                   onRetryList={props.onRetryVoices}
                   voiceId={draft.voice}
@@ -453,9 +457,14 @@ function AssistantForm(props: {
                 />
                 {/* The selector has no place for "no voice of its own", so this stands beside it. */}
                 {draft.voice === null ? (
-                  <span className="type-caption text-text-3">
-                    Using the household voice.
-                  </span>
+                  <>
+                    <span className="type-caption text-text-3">
+                      Using the household voice.
+                    </span>
+                    {voiceCompany ? (
+                      <SentToLine company={voiceCompany} />
+                    ) : null}
+                  </>
                 ) : (
                   <Button
                     size="small"
@@ -467,6 +476,14 @@ function AssistantForm(props: {
                 )}
               </SettingsLine>
             )}
+            {/* A member chooses no voice, but may know where the words go. */}
+            {member && voiceCompany ? (
+              <SettingsLine>
+                <SettingsField label="Voice">
+                  <SentToLine company={voiceCompany} />
+                </SettingsField>
+              </SettingsLine>
+            ) : null}
             <SettingsLine>
               <Select
                 label="Language"
@@ -667,24 +684,18 @@ function AssistantForm(props: {
           )}
         </div>
       </div>
-      <SaveDock>
-        {problem || favouriteProblem ? (
-          <Banner kind="error" className="mb-2">
-            {problem || favouriteProblem}
-          </Banner>
-        ) : null}
-        <SaveBar
-          changeCount={changeCount}
-          saving={saving}
-          onDiscard={() => {
-            setDraft(saved);
-            setProblem("");
-            // A new draft was never stored, so Discard leaves it.
-            if (assistant === null) props.onDiscarded?.();
-          }}
-          onSave={save}
-        />
-      </SaveDock>
+      <PageSaveBar
+        problem={problem || favouriteProblem}
+        changeCount={changeCount}
+        saving={saving}
+        onDiscard={() => {
+          setDraft(saved);
+          setProblem("");
+          // A new draft was never stored, so Discard leaves it.
+          if (assistant === null) props.onDiscarded?.();
+        }}
+        onSave={save}
+      />
     </div>
   );
 }

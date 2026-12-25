@@ -66,6 +66,8 @@ export type NewAssistant = Omit<Assistant, "assistantId">;
 
 export interface AssistantsApi {
   list(): Promise<Assistant[]>;
+  /** The cloud company of the household's voice; none when it runs on the server. */
+  householdVoiceCompany(): Promise<string | undefined>;
   modules(): Promise<AssistantModule[]>;
   /** The people an assistant can belong to. */
   people(): Promise<AssistantPerson[]>;
@@ -247,6 +249,9 @@ export function createServerAssistantsApi(
       );
       return keep(answer.assistants);
     },
+    householdVoiceCompany: async () =>
+      (await ask(bridge, "assistants.list", {}, "assistants.listed"))
+        .household_voice_company,
     async modules() {
       return (await moduleNames()).map(moduleOf);
     },
@@ -340,7 +345,9 @@ export function createServerAssistantsApi(
 }
 
 /** A fake that keeps the assistants in memory, starting with the default "Heem". */
-export function createFakeAssistantsApi(): AssistantsApi {
+export function createFakeAssistantsApi(
+  householdVoiceCompany?: string,
+): AssistantsApi {
   let nextId = 2;
   const assistants: Assistant[] = [
     {
@@ -384,6 +391,7 @@ export function createFakeAssistantsApi(): AssistantsApi {
   };
   return {
     list: async () => assistants.map(copy),
+    householdVoiceCompany: async () => householdVoiceCompany,
     modules: async () => MODULES.map((module) => ({ ...module })),
     people: async () => people.map((one) => ({ ...one })),
     devices: async () => devices.map((one) => ({ ...one })),
