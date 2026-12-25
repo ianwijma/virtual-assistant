@@ -2117,19 +2117,17 @@ impl Session {
         let lock = self.state.write_lock.clone();
         let _held = lock.lock().await;
         let now = self.state.clock.now().0;
-        // A code needs an earlier `signin.email` for the same address on this connection.
-        let Some(attempt) = self
-            .sign_in_attempt
-            .as_mut()
-            .filter(|attempt| attempt.email == email)
-        else {
-            self.reply(
-                re,
-                &Refused {
-                    reason: RefusedReason::Wrong,
-                },
-            );
-            return Ok(());
+        // The code may have been asked for on an earlier connection: a phone drops
+        // it while its person reads the mail. The code's own time and its own count
+        // of wrong tries, both in the database, still hold.
+        let attempt = match &mut self.sign_in_attempt {
+            Some(attempt) if attempt.email == email => attempt,
+            other => other.insert(SignInAttempt {
+                email: email.clone(),
+                started_at: now,
+                wrong_tries: 0,
+                locked: None,
+            }),
         };
         // The attempt's own state answers first, so a locked or expired attempt
         // never uses up a code or counts a try against it.

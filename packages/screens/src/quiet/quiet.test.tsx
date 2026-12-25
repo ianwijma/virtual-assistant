@@ -103,7 +103,7 @@ test("the household tablet has the bar outside the areas and no count", async ()
 });
 
 /** Longer than the web admin waits before it says that home is gone. */
-const waitForBanner = () => act(() => vi.advanceTimersByTimeAsync(3100));
+const waitForBanner = () => act(() => vi.advanceTimersByTimeAsync(20_100));
 
 test("the web admin says it, shows no panel and comes back with what was typed", async () => {
   vi.useFakeTimers();

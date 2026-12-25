@@ -23,7 +23,7 @@ type Greeting = {
 type TextField = HTMLInputElement | HTMLTextAreaElement;
 
 /** How long a lost connection may take to mend before the panel says so. */
-const MEND_WAIT_MS = 3000;
+const MEND_WAIT_MS = 20_000;
 
 /** How long the server gets to answer when the page is seen again. */
 const PROBE_WAIT_MS = 3000;
