@@ -436,6 +436,7 @@ impl AppState {
         let voice = Arc::new(VoiceWiring::new(
             database.clone(),
             clock.clone(),
+            identity.clone(),
             assistants.clone(),
             conversations.clone(),
             summoner.clone(),

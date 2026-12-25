@@ -690,6 +690,57 @@ fn run_with_stop_listener_hearing(
     (run, stop_words)
 }
 
+fn withdraw(request_id: &str) -> LoopInput {
+    LoopInput::WithdrawAnswer {
+        request_id: request_id.into(),
+    }
+}
+
+#[test]
+fn a_withdrawn_answer_is_cut_and_only_what_was_heard_counts() {
+    let mut inputs = repeat(3, loud);
+    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(withdraw("request-1"));
+    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
+    // A second one finds no answer.
+    inputs.push(withdraw("request-1"));
+    inputs.push(LoopInput::Closed);
+    let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
+
+    assert_eq!(run.count(&LoopOutput::StopSpeech), 1);
+    assert_eq!(
+        run.outcomes,
+        vec![AnswerOutcome::Interrupted {
+            heard_text: "One two.".into()
+        }]
+    );
+    // The text of the answer was dropped, which cancels the work behind it.
+    assert_eq!(run.stream_dropped_at_finish, vec![true]);
+    let stop_at = run
+        .outputs
+        .iter()
+        .position(|output| *output == LoopOutput::StopSpeech)
+        .unwrap();
+    assert!(run.outputs[stop_at..].contains(&LoopOutput::State(LoopState::Listening)));
+}
+
+#[test]
+fn withdrawing_another_request_leaves_the_answer() {
+    let mut inputs = repeat(3, loud);
+    inputs.push(withdraw("request-0"));
+    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
+
+    assert_eq!(run.count(&LoopOutput::StopSpeech), 0);
+    assert_eq!(
+        run.outcomes,
+        vec![AnswerOutcome::Completed {
+            answer_text: "One two. Three four.".into()
+        }]
+    );
+}
+
 #[test]
 fn a_short_stop_over_the_answer_stops_it_at_once() {
     let (run, stop_words) =

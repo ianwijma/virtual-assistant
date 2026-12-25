@@ -24,7 +24,7 @@ use heem_protocol::ids::{DeviceId, PersonId};
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::{DeviceForm, DeviceKind, Granted, Register, WaitingForApproval};
 use heem_protocol::speaker::{ReportWrongMatch, SpeakerChipId, SpeakerGuest, SpeakerRecognised};
-use heem_protocol::voice::{DeviceState, VoiceState};
+use heem_protocol::voice::{DeviceState, Played, VoiceState};
 use heem_server::assistants::{AssistantWakePhrase, NewAssistant};
 use heem_server::bootstrap::VoiceEngines;
 use heem_server::voice::encode_speech;
@@ -236,6 +236,32 @@ async fn snippets_of_device(
     snippets
 }
 
+/// Whose conversations are stored, oldest first (`None` is the guests'), once there are
+/// `count`.
+async fn speakers_of_conversations(
+    server: &heem_server::RunningServer,
+    count: usize,
+) -> Vec<Option<String>> {
+    let mut speakers = Vec::new();
+    for _ in 0..100 {
+        speakers = server
+            .state
+            .database
+            .with(|connection| {
+                connection
+                    .prepare("SELECT person_id FROM conversations ORDER BY rowid")?
+                    .query_map([], |row| row.get(0))?
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .unwrap();
+        if speakers.len() >= count {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    speakers
+}
+
 /// The frames of speech as the server stores them: each is its length and its samples.
 fn stored_frames(levels: &[(i16, usize)]) -> Vec<u8> {
     let mut bytes = Vec::new();
@@ -281,7 +307,12 @@ async fn a_household_device_is_told_who_spoke_and_a_touch_files_a_report() {
     };
     server.state.conversations.providers().insert(
         "scripted",
-        Arc::new(ScriptedAiProvider::new(vec![answer(), answer(), answer()])),
+        Arc::new(ScriptedAiProvider::new(vec![
+            answer(),
+            answer(),
+            answer(),
+            answer(),
+        ])),
     );
     server.state.voice.set_engines(VoiceEngines {
         speech_to_text: Arc::new(ScriptedStt),
@@ -355,13 +386,21 @@ async fn a_household_device_is_told_who_spoke_and_a_touch_files_a_report() {
     assert_eq!(photo.status, 200);
     assert_eq!(photo.body_bytes, PHOTO);
 
-    // 2. A touch on a chip the device was never sent files nothing.
+    // The turn is that person's: it is kept in their own conversation.
+    assert_eq!(
+        speakers_of_conversations(&server, 1).await,
+        vec![Some(person.0.clone())]
+    );
+
+    // 2. A touch on a chip the device was never sent files nothing, and changes nothing.
     kitchen
         .send(&ReportWrongMatch {
             chip: SpeakerChipId(recognised.chip.0 + 1000),
         })
         .await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    let guest =
+        wait_for::<SpeakerGuest>(&mut kitchen, Duration::from_millis(500), &mut states).await;
+    assert!(guest.is_none(), "a stale report sends nothing back");
     assert!(
         snippets_of_device(&server, &kitchen_granted.device, 0)
             .await
@@ -392,6 +431,24 @@ async fn a_household_device_is_told_who_spoke_and_a_touch_files_a_report() {
         })
         .unwrap();
     assert_eq!(reported_person, person.0);
+    // The device is told that a guest speaks from here on, and the answer stops.
+    let guest = wait_for::<SpeakerGuest>(&mut kitchen, Duration::from_secs(5), &mut states).await;
+    assert!(guest.is_some(), "speaker.guest arrives: {states:?}");
+    kitchen
+        .send(&Played {
+            samples_played: 0,
+            output_delay_ms: 0,
+            playback_stopped: true,
+        })
+        .await;
+    // The same voice in the same conversation is a guest now.
+    say(&mut kitchen, ENROLLED_VOICE, FRAMES_PER_TURN, 4).await;
+    let guest = wait_for::<SpeakerGuest>(&mut kitchen, Duration::from_secs(5), &mut states).await;
+    assert!(guest.is_some(), "the voice is not recognised again");
+    assert_eq!(
+        speakers_of_conversations(&server, 2).await,
+        vec![Some(person.0.clone()), None]
+    );
 
     // 3. An unknown voice on another device: the Guest chip. (The speaker of an open
     // conversation stays, so this is a device of its own.)

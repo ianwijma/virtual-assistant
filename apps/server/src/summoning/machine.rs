@@ -74,6 +74,9 @@ struct DeviceSlot {
     conversation_opened_by_turn: bool,
     /// Counts the conversations opened on the device. Not cleared on Idle.
     conversation_serial: u64,
+    /// The number of the conversation in which a wrong match was reported. Every voice in
+    /// it counts as unrecognised. A later conversation has another number.
+    wrong_match_serial: Option<u64>,
     last_speech_ms: u64,
     winding_down: bool,
     close_after_ms: Option<u64>,
@@ -106,6 +109,7 @@ impl DeviceSlot {
             conversation_assistant: None,
             conversation_opened_by_turn: false,
             conversation_serial: 0,
+            wrong_match_serial: None,
             last_speech_ms: 0,
             winding_down: false,
             close_after_ms: None,
@@ -384,6 +388,14 @@ impl Summoner {
             self.ignore(device, SummoningReason::SpeakerResultIgnored);
             return;
         }
+        // After a reported wrong match nobody is recognised in the conversation again.
+        let matched = if slot.conversation_open
+            && slot.wrong_match_serial == Some(slot.conversation_serial)
+        {
+            SpeakerMatch::Unrecognised
+        } else {
+            matched
+        };
         let accepted = match matched {
             SpeakerMatch::Person(person) => {
                 slot.speaker = Some(Speaker::Person(person));
@@ -420,6 +432,37 @@ impl Summoner {
                 SummoningState::Speaking,
                 SummoningReason::AnswerReady,
             );
+        }
+    }
+
+    /// The person recognised on the device was reported as the wrong one. Their
+    /// permissions end at once: a turn that runs with them is over, and every later voice
+    /// in the open conversation counts as unrecognised, so it carries on as a guest or is
+    /// refused. Nothing happens when no conversation is open.
+    pub fn on_wrong_match(&mut self, device: &DeviceId) {
+        if !self.conversation_open(device) {
+            self.ignore(
+                device,
+                SummoningReason::EventIgnored {
+                    event: "wrong_match",
+                },
+            );
+            return;
+        }
+        // Logged while the slot still names the person.
+        self.stay(device, SummoningReason::WrongMatchReported);
+        let slot = self.slot(device);
+        slot.wrong_match_serial = Some(slot.conversation_serial);
+        slot.speaker = None;
+        slot.keep_speaker = false;
+        // A refusal later in this turn must not close the conversation: a new one would
+        // recognise the voice again.
+        slot.conversation_opened_by_turn = false;
+        if matches!(
+            self.state(device),
+            SummoningState::Thinking | SummoningState::Speaking
+        ) {
+            self.end_turn(device, SummoningReason::AnswerWithdrawn);
         }
     }
 

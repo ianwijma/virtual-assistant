@@ -90,6 +90,10 @@ pub enum SummoningReason {
     PushToTalkCancelled,
     /// The key was pressed during a call, which already listens.
     PushToTalkIgnoredInCall,
+    /// The recognised person was reported as the wrong one.
+    WrongMatchReported,
+    /// The answer made for the wrong person was cut.
+    AnswerWithdrawn,
 }
 
 impl SummoningReason {
@@ -137,6 +141,8 @@ impl SummoningReason {
             Self::PushToTalkNothingSaid => "push_to_talk_nothing_said",
             Self::PushToTalkCancelled => "push_to_talk_cancelled",
             Self::PushToTalkIgnoredInCall => "push_to_talk_ignored_in_call",
+            Self::WrongMatchReported => "wrong_match_reported",
+            Self::AnswerWithdrawn => "answer_withdrawn",
         }
     }
 
@@ -196,6 +202,10 @@ impl SummoningReason {
                 "push-to-talk cancelled, what was said is dropped".to_string()
             }
             Self::PushToTalkIgnoredInCall => "push-to-talk key ignored, in a call".to_string(),
+            Self::WrongMatchReported => {
+                "wrong person reported, the conversation is a guest's".to_string()
+            }
+            Self::AnswerWithdrawn => "answer for the wrong person cut".to_string(),
         }
     }
 }
