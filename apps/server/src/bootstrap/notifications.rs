@@ -127,6 +127,22 @@ impl Directory for TableDirectory {
         .is_some()
     }
 
+    fn device_is_removed(&self, device: &DeviceId) -> bool {
+        self.one_string(
+            "SELECT device_id FROM devices WHERE device_id = ?1 AND revoked_at IS NOT NULL",
+            &device.0,
+        )
+        .is_some()
+    }
+
+    fn person_is_removed(&self, person: &PersonId) -> bool {
+        self.one_string(
+            "SELECT person_id FROM people WHERE person_id = ?1 AND removed_at IS NOT NULL",
+            &person.0,
+        )
+        .is_some()
+    }
+
     fn phone_of(&self, person: &PersonId) -> Option<DeviceId> {
         self.db
             .with(|connection| phone_in(connection, person))

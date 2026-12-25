@@ -76,6 +76,23 @@ impl RoutingRule {
         };
         what && when
     }
+
+    /// Whether a target of the rule is still there. A rule whose devices and people were
+    /// all removed does not count, so the fallback still reaches someone.
+    fn has_target(&self, directory: &dyn Directory) -> bool {
+        self.targets
+            .iter()
+            .any(|target| !target.is_removed(directory))
+    }
+}
+
+impl RuleTarget {
+    fn is_removed(&self, directory: &dyn Directory) -> bool {
+        match self {
+            RuleTarget::Device(device) => directory.device_is_removed(device),
+            RuleTarget::Person(person) => directory.person_is_removed(person),
+        }
+    }
 }
 
 /// The person who alone may get a notification, when it is a personal
@@ -118,13 +135,14 @@ fn route_to_person(
     };
     let mut routes = Vec::new();
     let mut matched = false;
-    for rule in rules
-        .iter()
-        .filter(|rule| rule.owner == own && rule.matches(notification, at))
-    {
+    for rule in rules.iter().filter(|rule| {
+        rule.owner == own && rule.matches(notification, at) && rule.has_target(directory)
+    }) {
         matched = true;
         for target in &rule.targets {
-            if let RuleTarget::Device(device) = target {
+            if let RuleTarget::Device(device) = target
+                && !directory.device_is_removed(device)
+            {
                 add(&mut routes, device, rule.arrival);
             }
         }
@@ -174,7 +192,8 @@ pub fn people_handed_to(
 /// phone with a sound, or nowhere (history only) when there is no phone, and a
 /// household notification goes to the phone of every admin. With
 /// `also_to_desktops`, that fallback reaches the own desktops of the owner, or of
-/// the admins, too; a matching rule still decides alone.
+/// the admins, too; a matching rule still decides alone. A removed device gets
+/// nothing, and a rule with only removed targets counts as no match.
 ///
 /// A personal approval or question never goes to a device of another person.
 /// When the rules leave none of its owner's own devices, it goes to the
@@ -226,10 +245,14 @@ fn route_by_rules(
 ) -> Vec<(DeviceId, Arrival)> {
     let mut routes: Vec<(DeviceId, Arrival)> = Vec::new();
     let mut matched = false;
-    for rule in rules.iter().filter(|rule| rule.applies(notification, at)) {
+    for rule in rules
+        .iter()
+        .filter(|rule| rule.applies(notification, at) && rule.has_target(directory))
+    {
         matched = true;
         for target in &rule.targets {
             match target {
+                gone if gone.is_removed(directory) => {}
                 RuleTarget::Device(device) => add(&mut routes, device, rule.arrival),
                 RuleTarget::Person(person) => {
                     for (device, arrival) in

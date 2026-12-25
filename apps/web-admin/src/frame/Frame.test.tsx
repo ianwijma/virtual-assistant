@@ -103,6 +103,17 @@ async function changedNotifications() {
   await userEvent.click(
     await screen.findByRole("button", { name: "Add a rule" }),
   );
+  await press("Done");
+}
+
+/** Takes the rule that was added last away again. */
+async function removeLastRule() {
+  await userEvent.click(
+    screen
+      .getAllByRole("button", { name: /^Everything → / })
+      .at(-1) as HTMLElement,
+  );
+  await press("Remove");
 }
 
 test("Discard on the leave sheet goes on", async () => {
@@ -178,11 +189,7 @@ test("an edit undone while the Save is pending stays", async () => {
   await changedNotifications();
   await press(/^Timers/);
   await pressOnSheet("Save");
-  await userEvent.click(
-    screen
-      .getAllByRole("button", { name: "Remove the rule for Everything" })
-      .at(-1) as HTMLElement,
-  );
+  await removeLastRule();
   // Nothing goes on before the server has replied.
   expect(heading()).toBe("Notifications");
   await reply();
@@ -224,11 +231,7 @@ test("on a phone, the sheet never opens inside the hidden page", async () => {
   await changedNotifications();
   await press("Save");
   // Undone while the save runs: nothing is unsaved until the server replies.
-  await userEvent.click(
-    screen
-      .getAllByRole("button", { name: "Remove the rule for Everything" })
-      .at(-1) as HTMLElement,
-  );
+  await removeLastRule();
   await pressBack();
   await reply();
   await press(/^Timers/);

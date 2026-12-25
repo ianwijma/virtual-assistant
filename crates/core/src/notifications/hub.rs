@@ -1932,7 +1932,8 @@ mod tests {
                 "Sam's laptop",
                 Some(person("sam")),
                 false,
-            );
+            )
+            .add_removed_device(device("old-tablet"));
         let mut count = 0;
         let mut hub = NotificationHub::new(
             Arc::new(directory),
@@ -2122,6 +2123,31 @@ mod tests {
                 (device("tablet"), Arrival::Silent)
             ]
         );
+    }
+
+    #[test]
+    fn a_rule_with_only_a_removed_device_falls_back_to_the_phone() {
+        let mut hub = hub();
+        let monday = at(Weekday::Monday, 12);
+        let devices_of = |out: Vec<Outgoing>| -> Vec<DeviceId> {
+            out.into_iter().map(|sent| sent.device).collect()
+        };
+        hub.set_rules(vec![rule(
+            RuleWhat::Everything,
+            &["old-tablet"],
+            Arrival::Silent,
+        )]);
+        let (_, out) = hub.post(new_notification(ian(), "email"), Timestamp(1), monday);
+        assert_eq!(devices_of(out), [device("ian-phone")]);
+        // Another device of the rule is left: the rule decides, without the removed one.
+        hub.set_rules(vec![rule(
+            RuleWhat::Everything,
+            &["old-tablet", "tablet"],
+            Arrival::Silent,
+        )]);
+        let (_, out) = hub.post(new_notification(ian(), "email"), Timestamp(2), monday);
+        assert_eq!(devices_of(out), [device("tablet")]);
+        assert!(!hub.queues.contains_key(&device("old-tablet")));
     }
 
     #[test]

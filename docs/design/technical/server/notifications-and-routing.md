@@ -182,6 +182,10 @@ approvals and questions from an assistant. How it looks is in
   desktop) is said by the app when it signs in, and the server keeps it
   with the device. That is how the server knows a person's phone. See
   [pairing](pairing.md#the-messages).
+- **A rule with only removed devices no longer counts** (decision 2268).
+  The notification goes to the fallback, as when no rule matches. While
+  the rule has another device or person left, it decides, without the
+  removed one. A removed person counts in the same way.
 - **Quiet hours exist per person and per device.** What holds a
   notification back are the quiet hours of the person whose device it
   arrives on, next to the device's own. A notification a rule hands to
@@ -229,10 +233,25 @@ approvals and questions from an assistant. How it looks is in
 - An admin can view and change another person's routing in the admin
   panel, to help when notifications do not arrive.
 - **The Routing admin page** is a list of people. For each person it shows
-  their rules, with What, When and Where as chips and How as Silently,
-  With a sound or Spoken aloud. An admin adds and removes a rule, and sets
-  quiet hours from and to in half-hour steps. The fallback line is
-  read-only. Household source rules come as a later step.
+  their rules, their quiet hours and the fallback line, which is read-only
+  and names the phone the server falls back to. Household source rules
+  come as a later step.
+  - **A rule is one row in words** (decision 2267), such as "Email →
+    Home-office desktop" with "Monday to Friday, 09:00 to 17:00 · With a
+    sound" under it. A touch opens a sheet with the whole rule: what
+    (Everything, Email, or the name of an app), where, when (Always, or At
+    set times with one or more times), and how. A new rule opens the same
+    sheet.
+  - **Quiet hours are a picture of the week with a row for each window**
+    (decision 2266). A touch on a row opens a sheet with the days, All day,
+    and From and To in half-hour steps. Windows may overlap or touch: the
+    picture draws them as one. One that ends past midnight belongs to the
+    day it starts on.
+  - A removed device is shown as "Removed device", and a rule with nothing
+    else says that it no longer counts.
+  - Two admins who save at once keep each other's changes. When both
+    changed the same rule or the same quiet hours, the second is told, and
+    nothing of theirs is stored.
 - The system does not rely on guessing the nearest device, because that is
   unreliable.
 

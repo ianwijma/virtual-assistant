@@ -21,11 +21,11 @@ describe("createDraftController", () => {
     expect(loaded.changeCount).toBe(0);
     if (!loaded.draft) throw new Error("not loaded");
 
-    controller.setDraft({ ...loaded.draft, quietFrom: "21:00" });
+    controller.setDraft({ ...loaded.draft, personName: "Sam" });
     expect(controller.getSnapshot().changeCount).toBe(1);
 
     expect(await controller.save()).toBe(true);
-    expect((await features.loadRouting(IAN)).quietFrom).toBe("21:00");
+    expect((await features.loadRouting(IAN)).personName).toBe("Sam");
     expect(controller.getSnapshot().changeCount).toBe(0);
     expect(controller.getSnapshot().saving).toBe(false);
   });
@@ -34,10 +34,12 @@ describe("createDraftController", () => {
     const { controller } = await routingController();
     const draft = controller.getSnapshot().draft;
     if (!draft) throw new Error("not loaded");
-    controller.setDraft({ ...draft, quietTo: "05:00" });
+    controller.setDraft({ ...draft, quietWindows: [] });
     controller.discard();
     expect(controller.getSnapshot().changeCount).toBe(0);
-    expect(controller.getSnapshot().draft?.quietTo).toBe(draft.quietTo);
+    expect(controller.getSnapshot().draft?.quietWindows).toEqual(
+      draft.quietWindows,
+    );
   });
 
   it("keeps an edit made while the save is pending", async () => {
@@ -57,16 +59,17 @@ describe("createDraftController", () => {
     const draft = controller.getSnapshot().draft;
     if (!draft) throw new Error("not loaded");
 
-    controller.setDraft({ ...draft, quietFrom: "21:00" });
+    const windows = draft.quietWindows.slice(1);
+    controller.setDraft({ ...draft, personName: "Sam" });
     const saving = controller.save();
     expect(controller.getSnapshot().saving).toBe(true);
-    controller.setDraft({ ...draft, quietFrom: "21:00", quietTo: "05:00" });
+    controller.setDraft({ ...draft, personName: "Sam", quietWindows: windows });
     release();
     await saving;
 
     const after = controller.getSnapshot();
-    expect(after.saved?.quietFrom).toBe("21:00");
-    expect(after.draft?.quietTo).toBe("05:00");
+    expect(after.saved?.personName).toBe("Sam");
+    expect(after.draft?.quietWindows).toEqual(windows);
     expect(after.changeCount).toBe(1);
   });
 
@@ -75,14 +78,14 @@ describe("createDraftController", () => {
     const draft = controller.getSnapshot().draft;
     if (!draft) throw new Error("not loaded");
 
-    controller.setDraft({ ...draft, quietFrom: "21:00" });
+    controller.setDraft({ ...draft, personName: "Sam" });
     void controller.save();
-    controller.setDraft({ ...draft, quietFrom: "21:00", quietTo: "05:00" });
+    controller.setDraft({ ...draft, personName: "Sam", quietWindows: [] });
 
     expect(await controller.saveToLeave()).toBe(true);
     expect(await features.loadRouting(IAN)).toMatchObject({
-      quietFrom: "21:00",
-      quietTo: "05:00",
+      personName: "Sam",
+      quietWindows: [],
     });
   });
 
