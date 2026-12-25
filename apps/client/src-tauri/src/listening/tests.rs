@@ -228,6 +228,36 @@ async fn a_call_started_while_the_toggle_is_on_goes_on_after_the_toggle_is_off()
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_call_started_during_an_answer_lets_it_finish_and_then_listens() {
+    let (mut desk, control) = desk_with_control_hearing_held_words().await;
+    follow_calls(&desk.link.relay, control.clone());
+    control.on_lock_changed(false);
+    control.toggle_microphone();
+    desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
+    person_has_finished(&desk).await;
+    control.toggle_microphone();
+    assert!(
+        wait_for(Duration::from_secs(10), || desk.room.played_total() > 0).await,
+        "the answer plays"
+    );
+
+    start_call(&mut desk).await;
+    answer_plays_out(&desk).await;
+    // The next request needs no wake phrase.
+    desk.room.person_says(78, 25, REQUEST_AMPLITUDE);
+    assert!(
+        wait_for(Duration::from_secs(10), || {
+            desk.room.played_total() > ANSWER_SAMPLES
+        })
+        .await,
+        "the call is answered: {:?}, heard {:?}",
+        desk.states(),
+        desk.heard()
+    );
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_toggle_still_on_after_a_call_is_heard_without_the_wake_phrase() {
     let (mut desk, control) = desk_with_control_hearing_held_words().await;
     follow_calls(&desk.link.relay, control.clone());

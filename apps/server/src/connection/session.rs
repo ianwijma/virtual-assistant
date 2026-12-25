@@ -1449,7 +1449,7 @@ impl Session {
     /// starts here when the device has not sent sound yet. A personal device's person
     /// speaks the call; a household device's speaker is identified as after a wake word.
     /// A call takes over a held key: the loop hears the call, and what was said in the
-    /// hold is dropped. A start that cannot be taken is refused.
+    /// hold is dropped. Without a voice loop the start is refused.
     fn on_call_start(&mut self, re: MessageId, assistant: AssistantId) {
         let Some(principal) = &self.principal else {
             self.deny(re, NOT_SIGNED_IN);
@@ -1460,21 +1460,19 @@ impl Session {
         if self.voice_session.is_none() {
             self.start_voice_session(Some(assistant.clone()));
         }
-        match self
+        if !self
             .state
             .voice
             .start_call(&device, self.connection, assistant, person)
         {
-            Some(true) => {
-                self.call_start = Some(re);
-                if self.push_to_talk_held
-                    && let Some(voice_session) = &self.voice_session
-                {
-                    voice_session.on_push_to_talk(PushToTalkChange::Cancelled);
-                }
-            }
-            Some(false) => self.deny(re, "the assistant is busy"),
-            None => self.deny(re, "voice is not available"),
+            self.deny(re, "voice is not available");
+            return;
+        }
+        self.call_start = Some(re);
+        if self.push_to_talk_held
+            && let Some(voice_session) = &self.voice_session
+        {
+            voice_session.on_push_to_talk(PushToTalkChange::Cancelled);
         }
     }
 

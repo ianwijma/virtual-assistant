@@ -331,7 +331,7 @@ impl VoiceWiring {
     /// Start a call on the device: it listens at once and the next speech is the request,
     /// with no wake word, and the device is told. `person` is the person of a personal
     /// device, who then speaks the whole call; a household device identifies the voice as
-    /// after a wake word. Whether the call started: a busy device takes none. `None` when
+    /// after a wake word. During an answer the call listens once that is done. `false` when
     /// the device has no voice session.
     pub fn start_call(
         &self,
@@ -339,9 +339,12 @@ impl VoiceWiring {
         connection: ConnectionId,
         assistant: AssistantId,
         person: Option<PersonId>,
-    ) -> Option<bool> {
-        let link = self.link_of(device, connection)?;
-        Some(link.start_call(assistant, person))
+    ) -> bool {
+        let Some(link) = self.link_of(device, connection) else {
+            return false;
+        };
+        link.start_call(assistant, person);
+        true
     }
 
     /// Mute or unmute the device's conversation, and tell the device. `false` when the
@@ -906,19 +909,18 @@ impl SessionLink {
 
     /// Start a call: the summoner listens at once, so the next speech goes to
     /// `take_request`, the way it does after a wake phrase alone. No listen timer runs: a
-    /// call never ends for silence. False when the summoner is busy.
-    fn start_call(&self, assistant: AssistantId, person: Option<PersonId>) -> bool {
-        // A busy summoner ignores the start: its own listen timer must keep running.
-        let started = self.summoner.lock().unwrap().on_call_started(
+    /// call never ends for silence. During an answer the device is not told to listen: that
+    /// would stop the answer. It is told when the answer is done.
+    fn start_call(&self, assistant: AssistantId, person: Option<PersonId>) {
+        let listens = self.summoner.lock().unwrap().on_call_started(
             &self.device,
             assistant,
             person.map(Speaker::Person),
         );
-        if started {
-            self.cancel_listen_timer();
+        self.cancel_listen_timer();
+        if listens {
+            self.state_sink.refresh();
         }
-        self.state_sink.refresh();
-        started
     }
 
     /// Mute or unmute the conversation and tell the device. A turn in progress keeps the

@@ -179,9 +179,8 @@ with four fields:
   `call.end` sends `voice.closed`. The `voice.closed` that ends a call
   answers (`re`) the `call.start` of that call, so the device knows which
   call is over. One without it ends no call, as when a typed conversation
-  ends during the call. A `call.start` the server cannot take, because
-  the assistant is thinking, speaking or ringing, is answered with
-  `permission.denied`.
+  ends during the call. A `call.start` on a server that has no voice is
+  answered with `permission.denied`.
 - **A call takes over a held push-to-talk key.** Letting go during the
   call changes nothing. A key still held when the call ends counts as
   pressed again.
