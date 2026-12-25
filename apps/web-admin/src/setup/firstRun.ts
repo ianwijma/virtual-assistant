@@ -1,4 +1,5 @@
 import type { Bridge, MailSecurity, Role, SetupNeeded } from "@heem/bridge";
+import { nameOf } from "../pages/member/memberCalls";
 import type { AssistantInterface, MadeAssistant } from "./assistants";
 
 /** The calls of the first-run set-up, without React. */
@@ -235,11 +236,11 @@ export async function listPeopleOnServer(bridge: Bridge): Promise<Person[]> {
     throw new Error("The server did not list the people.");
   }
   const body = answer.body as {
-    people?: { person: string; email: string; role: string }[];
+    people?: { person: string; email: string; name?: string; role: string }[];
   };
   return (body.people ?? []).map((one) => ({
     id: one.person,
-    name: one.email.split("@")[0] ?? one.email,
+    name: nameOf(one),
     email: one.email,
     role: one.role === "admin" ? "Admin" : "Member",
   }));

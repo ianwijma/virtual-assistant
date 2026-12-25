@@ -114,26 +114,35 @@ export function usePinnedAreas(
 
   useEffect(() => {
     let live = true;
-    bridge
-      .request("device_copy.settings_read", {})
-      .then((reply) => {
-        const read = readDeviceSetting(
-          reply.body as DeviceSettings,
-          SETTING_KEY,
-        );
-        saved.current = read.saved;
-        const keys = pinnedAreasToKeys(read.value);
-        if (live) readDone.current = true;
-        if (live && keys) {
-          setBarKeys(keys);
-          announcePinnedAreas(keys);
-        }
-      })
-      .catch(() => {});
+    const load = () =>
+      bridge
+        .request("device_copy.settings_read", {})
+        .then((reply) => {
+          const read = readDeviceSetting(
+            reply.body as DeviceSettings,
+            SETTING_KEY,
+          );
+          saved.current = read.saved;
+          const keys = pinnedAreasToKeys(read.value);
+          if (live) readDone.current = true;
+          if (live && keys) {
+            setBarKeys(keys);
+            announcePinnedAreas(keys);
+          }
+        })
+        .catch(() => {});
+    load();
+    // An admin sets the four of a household device in the admin panel: they
+    // change while the bar is on the screen. A person's own device sets them
+    // itself, and a read between two of its saves would undo the second.
+    const stop = withLauncher
+      ? undefined
+      : bridge.on("device_copy.settings_changed", load);
     return () => {
       live = false;
+      stop?.();
     };
-  }, [bridge]);
+  }, [bridge, withLauncher]);
 
   const save = useCallback(
     (keys: string[]) =>

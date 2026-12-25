@@ -120,6 +120,20 @@ fn sign_in_kept() -> bool {
     })
 }
 
+/// Whether the server's settings, as this device keeps them, switched its
+/// kiosk mode off.
+pub fn kiosk_switched_off() -> bool {
+    lock(&RELAY).as_ref().is_some_and(|relay| {
+        let Ok(Some(signed_in)) = relay.store.signed_in_generation() else {
+            return false;
+        };
+        relay
+            .store
+            .setting_values()
+            .is_ok_and(|values| kiosk_exit::switched_off(&values, &signed_in.device))
+    })
+}
+
 fn signed_in(data_dir: &Path) -> Result<bool, Box<dyn Error>> {
     let store = crate::open_device_store(data_dir)?;
     let generation = store.signed_in_generation().map_err(|e| e.to_string())?;

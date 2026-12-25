@@ -448,6 +448,10 @@ person: PersonId,
  */
 email: string, 
 /**
+ * The name of the person. Absent when no name is set.
+ */
+name?: string, 
+/**
  * What the person may do.
  */
 role: Role, };
@@ -1733,6 +1737,10 @@ name: string,
  * Whether the device is a person's or the household's.
  */
 kind: DeviceKind, 
+/**
+ * Whether it is a phone, a tablet or a desktop. Absent when it never said.
+ */
+form?: DeviceForm, 
 /**
  * The person the device belongs to. Absent for a household device.
  */

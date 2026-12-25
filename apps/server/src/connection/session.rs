@@ -2558,12 +2558,15 @@ impl Session {
         };
         let people = people
             .into_iter()
-            .map(|person| ListedPerson {
-                person: person.id,
-                email: person.email,
-                role: person.role,
+            .map(|person| {
+                Ok(ListedPerson {
+                    name: self.state.identity.person_name(&person.id)?,
+                    person: person.id,
+                    email: person.email,
+                    role: person.role,
+                })
             })
-            .collect();
+            .collect::<Result<Vec<_>, PortError>>()?;
         self.reply(re, &PeopleListed { people });
         Ok(())
     }

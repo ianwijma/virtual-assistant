@@ -95,13 +95,25 @@ Status: agreed.
   time", two time fields "Dark from" and "Light from" (with no hours
   stored, the page starts with dark from 21:00 and light from 07:00); in "Cards and
   figure" a row "Conversation closes after" in seconds (30 by default,
-  following the household); a "Kiosk mode" switch, which when switched
-  off makes the tablet leave kiosk mode (work for the admin area); and "Pinned areas" as drawn in the agreed
-  mockup ([admin.html](mockups/admin.html), Kitchen tablet). The wallpaper
-  gallery is set by the wallpapers package.
+  following the household); "Pinned areas" as drawn in the agreed
+  mockup ([admin.html](mockups/admin.html), Kitchen tablet); and a group
+  "Kiosk mode" with a switch, which when switched off makes the tablet
+  leave kiosk mode. The wallpaper gallery is set by the wallpapers
+  package. A household phone has all of this and vibration too. A
+  household computer has all of it but the "Kiosk mode" switch.
+- **"Pinned areas" has "Its four" and "Pick from".** Taking one off the bar
+  leaves its place empty, and the next one picked goes there. It is saved
+  only with four. "Pick from" holds the areas, Clipboard included, and
+  each household list, such as Shopping. A private list is not shown.
+- **A device's row and page say what it is,** with its icon: "Household
+  tablet", "Household phone", "Personal computer". One that never said it
+  is a "device".
 - **The page of a person holds** their name, photo, email address, role,
   accent, devices and assistants. "Invite a person" opens a sheet for an
   email address and a role.
+- **A person is shown by name everywhere in the panel.** With no name set,
+  the first part of the email address stands in. The name is a field on
+  the person's page, and on a member's own page, saved with the Save bar.
 - **An admin removes and restores a person on the person's page.**
   "Remove this person" is in the danger section at the foot of the page,
   and asks first in a sheet "Remove <name>?" with Cancel and Remove.
@@ -263,7 +275,7 @@ Status: agreed.
   stands above them and scrolls away with them.
 - **The page of an assistant has a group "Assigned to"** in place of a
   "Scope" group. It holds a "Belongs to" select (Household, or one
-  person, shown by email address) and a "Devices" choice with the
+  person, shown by name and email address) and a "Devices" choice with the
   labels "All" and "Chosen", with a toggle for each device when Chosen is
   picked. It is saved with the Save bar, like the other fields.
 - **The list of assistants may show a still picture of each figure.**

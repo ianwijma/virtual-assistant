@@ -5,6 +5,7 @@ import type {
   DeviceInviteCreated,
   DeviceInvitesListed,
   DevicesListed,
+  HouseholdLists,
   ListedDevice,
   ListedInvite,
   ListedRoom,
@@ -16,6 +17,8 @@ import type {
   WaitingDevice,
   WaitingDevices,
 } from "@heem/bridge";
+import { nameOf } from "../member/memberCalls";
+import type { PinnableList } from "./PinnedAreasPicker";
 
 /** One device as the page shows it: the list entry, what it can do and its assistants. */
 export type DeviceRecord = {
@@ -35,8 +38,10 @@ export type DevicesApi = {
   approve(device: string): Promise<void>;
   revoke(device: string): Promise<void>;
   listRooms(): Promise<ListedRoom[]>;
-  /** The email of the person a personal device belongs to. */
-  personEmail(person: string): Promise<string>;
+  /** The name of the person a personal device belongs to. */
+  personName(person: string): Promise<string>;
+  /** The household's own lists, without the private ones. */
+  listPinnableLists(): Promise<PinnableList[]>;
   /** `validUntil` is in milliseconds since the Unix epoch. */
   createInvite(
     maxDevices?: number,
@@ -120,10 +125,17 @@ export function createDevicesApi(bridge: Bridge): DevicesApi {
       if (answer.type !== "rooms.listed") throw refusal(answer);
       return (answer.body as RoomsListed).rooms;
     },
-    async personEmail(person) {
+    async personName(person) {
       const answer = await bridge.request("people.get", { person });
       if (answer.type !== "people.record") throw refusal(answer);
-      return (answer.body as PersonFound).person.email;
+      return nameOf((answer.body as PersonFound).person);
+    },
+    async listPinnableLists() {
+      const answer = await bridge.request("lists.household_read", {});
+      if (answer.type !== "lists.household") throw refusal(answer);
+      return (answer.body as HouseholdLists).lists
+        .filter((one) => one.owner === undefined)
+        .map((one) => ({ listId: one.list_id, listName: one.list_name }));
     },
     async createInvite(maxDevices, validUntil) {
       const answer = await bridge.request("devices.invite_create", {

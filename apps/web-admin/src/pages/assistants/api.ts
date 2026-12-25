@@ -34,7 +34,19 @@ export type DevicesChoice =
   | { kind: "chosen"; deviceIds: string[] };
 
 /** A person an assistant can belong to. */
-export type AssistantPerson = { personId: string; email: string };
+export type AssistantPerson = {
+  personId: string;
+  /** Absent when no name is set. */
+  personName?: string;
+  email: string;
+};
+
+/** A person in "Belongs to": the name and the email, or the email alone. */
+export function personLabel(person: AssistantPerson): string {
+  return person.personName
+    ? `${person.personName} (${person.email})`
+    : person.email;
+}
 
 /** A device an assistant can be put on. */
 export type AssistantDevice = { deviceId: string; deviceName: string };
@@ -258,11 +270,14 @@ export function createServerAssistantsApi(
     async people() {
       if (ownPerson !== undefined) {
         const own = await getOwnPerson(bridge, ownPerson);
-        return [{ personId: own.person, email: own.email }];
+        return [
+          { personId: own.person, personName: own.name, email: own.email },
+        ];
       }
       const answer = await ask(bridge, "people.list", {}, "people.listed");
       return answer.people.map((one) => ({
         personId: one.person,
+        personName: one.name,
         email: one.email,
       }));
     },
@@ -366,8 +381,8 @@ export function createFakeAssistantsApi(
     },
   ];
   const people: AssistantPerson[] = [
-    { personId: "person-1", email: "alex@example.com" },
-    { personId: "person-2", email: "sam@example.com" },
+    { personId: "person-1", personName: "Alex", email: "alex@example.com" },
+    { personId: "person-2", personName: "Sam", email: "sam@example.com" },
   ];
   const devices: AssistantDevice[] = [
     { deviceId: "device-1", deviceName: "Kitchen tablet" },

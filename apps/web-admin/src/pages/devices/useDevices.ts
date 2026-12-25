@@ -1,5 +1,12 @@
 import type { ListedDevice, ListedInvite, WaitingDevice } from "@heem/bridge";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { DevicesApi } from "./api";
 import { problemLine } from "./SheetOverlay";
 
@@ -10,7 +17,7 @@ export type DevicesState = {
   invites: ListedInvite[];
   /** The id of the chosen device, waiting or not. */
   chosen?: string;
-  setChosen: (device: string | undefined) => void;
+  setChosen: Dispatch<SetStateAction<string | undefined>>;
   /** Loads the three lists again. */
   reload: () => void;
   /** Withdraws an invite, then reloads. */
@@ -29,11 +36,13 @@ export function useDevices(
   watching = false,
   /** A member: only the devices list is read (the waiting list and invites are admin-only). */
   member = false,
+  /** The device whose page is open at the start: the one with unsaved changes. */
+  openAtStart?: string,
 ): DevicesState {
   const [devices, setDevices] = useState<ListedDevice[]>([]);
   const [waiting, setWaiting] = useState<WaitingDevice[]>([]);
   const [invites, setInvites] = useState<ListedInvite[]>([]);
-  const [chosen, setChosen] = useState<string>();
+  const [chosen, setChosen] = useState(openAtStart);
   const [problem, setProblem] = useState("");
   // Which load is the newest; an older answer is dropped.
   const loadId = useRef(0);

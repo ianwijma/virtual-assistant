@@ -73,7 +73,7 @@ state of the screen, and every visit loads from the server.
 - **What a person typed and has not saved is kept in the same temporary
   storage,** because a phone may throw a page away while another app is in
   front. It is cleared when it is saved or dropped, when the set-up is
-  done, and at sign-out. The set-up, the sign-in, and the People,
+  done, and at sign-out. The set-up, the sign-in, and the People, Devices,
   Assistants, AI providers, Email, Notifications, Clipboard and Backups
   pages do this. The other pages follow.
 - **Passwords and keys are never kept.** After the browser loaded the page
@@ -579,7 +579,7 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   stays fixed, and the device page only shows it, read-only.
 - **An assistant's page assigns it in a group "Assigned to",** in place of
   a "Scope" group. A "Belongs to" select holds Household or one person,
-  shown by email address, and a "Devices" choice has the labels "All" and
+  shown by name and email address, and a "Devices" choice has the labels "All" and
   "Chosen", with a toggle for each device when Chosen is picked. It is
   saved with the Save bar, like the other fields. See
   [the visual design](../../visual/admin-panel.md).

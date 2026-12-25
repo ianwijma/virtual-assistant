@@ -48,7 +48,7 @@ import type {
   AssistantsApi,
   NewAssistant,
 } from "./api";
-import { sameOwner } from "./api";
+import { personLabel, sameOwner } from "./api";
 import {
   draftProblem,
   isDraftChanged,
@@ -287,7 +287,10 @@ function AssistantForm(props: {
   }
   const ownerOptions = [
     ...(member ? [] : [{ value: HOUSEHOLD_OWNER, label: "Household" }]),
-    ...people.map((one) => ({ value: one.personId, label: one.email })),
+    ...people.map((one) => ({
+      value: one.personId,
+      label: personLabel(one),
+    })),
   ];
   // A stored owner who is no longer listed stays visible, as it is.
   const owner = draft.owner;
