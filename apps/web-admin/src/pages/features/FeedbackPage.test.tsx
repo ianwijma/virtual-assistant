@@ -2,7 +2,7 @@
 
 import { HeemIconProvider } from "@heem/assets/icons";
 import type { Bridge } from "@heem/bridge";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { FeedbackPage } from "./FeedbackPage";
@@ -74,10 +74,8 @@ it("without a token, offers the filled in issue and takes the report off the lis
 
   await user.click(screen.getByRole("button", { name: "Mark as reported" }));
   // Asked first, in a sheet with a button of the same name.
-  const buttons = screen.getAllByRole("button", { name: "Mark as reported" });
-  const confirm = buttons.at(-1);
-  if (!confirm) throw new Error("no button to confirm with");
-  await user.click(confirm);
+  const sheet = within(await screen.findByRole("dialog"));
+  await user.click(sheet.getByRole("button", { name: "Mark as reported" }));
   await screen.findByText("Marked as reported.");
   expect(screen.queryAllByText(/kitchen tablet does not wake/)).toHaveLength(0);
 });
