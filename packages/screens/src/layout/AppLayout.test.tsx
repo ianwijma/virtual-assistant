@@ -57,6 +57,41 @@ test("a controlled sheet follows the prop and only asks to change", () => {
   expect(screen.getByText("All areas")).toBeTruthy();
 });
 
+test.each(["narrow", "rail", "wide"] as const)(
+  "a folded call is muted, ended and unfolded at the %s width",
+  (widthClass) => {
+    const call = { onUnfold: vi.fn(), onMute: vi.fn(), onEnd: vi.fn() };
+    render(
+      <ReducedMotionProvider reduced>
+        <AppLayout
+          areas={areas}
+          barKeys={["overview"]}
+          openKey="overview"
+          onOpen={() => {}}
+          onBarChange={() => {}}
+          widthClass={widthClass}
+          foldedCall={{
+            face: null,
+            name: "Juno",
+            state: "listening",
+            ...call,
+          }}
+        >
+          <p>Page</p>
+        </AppLayout>
+      </ReducedMotionProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Mute" }));
+    fireEvent.click(screen.getByRole("button", { name: "End" }));
+    expect(call.onUnfold).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Juno, unfold the call" }),
+    );
+    for (const pressed of Object.values(call))
+      expect(pressed).toHaveBeenCalledOnce();
+  },
+);
+
 test("a narrow sheet has no Edit where the four cannot be changed", () => {
   render(
     <ReducedMotionProvider reduced>

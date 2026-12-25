@@ -15,14 +15,15 @@ use heem_core::ports::wake_word::{WakeDetection, WakePhrase};
 use heem_core::ports::{PortError, boxed};
 use heem_core::settings::{
     CONTINUOUS_CONVERSATION, CONVERSATION_MODE, CONVERSATION_SILENCE_SECONDS, GUESTS_ALLOWED,
-    SPEECH_LANGUAGE, SPEECH_VOICE, SettingOwner,
+    LAST_PICKED_ASSISTANT_ID, PUSH_TO_TALK_ASSISTANT_ID, SPEECH_LANGUAGE, SPEECH_VOICE,
+    SettingOwner,
 };
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::character::TagEvent;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use heem_protocol::signin::DeviceKind;
 use heem_protocol::speaker::{SpeakerGuest, SpeakerRecognised};
-use heem_protocol::voice::{Closed, DeviceState, VoiceState};
+use heem_protocol::voice::{Closed, DeviceState, Speaker as LineSpeaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
 use heem_voice::stream::{
     AnnouncementEnd, AnswerOutcome, AnswerStart, InterruptionSettings, SpeechGate, SummonCheck,
@@ -1014,6 +1015,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             .assistant(device)
             .cloned()
             .unwrap_or_else(|| self.assistant.clone());
+        self.state_sink.begin_answer_of(&assistant);
         // Each assistant answers as itself: its voice and its figure's tags (decision 1436).
         let record = match self.assistants.get(&assistant) {
             Ok(record) => record,
@@ -1215,6 +1217,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             .assigned_to(device)
             .is_ok_and(|assigned| assigned.iter().any(|one| one.assistant == speaker.id));
         let voice = voice_for(&self.settings, &speaker);
+        self.state_sink.begin_answer_of(&speaker.id);
         let follow_up_assistant = if on_device {
             speaker.id
         } else {
@@ -1726,19 +1729,38 @@ impl SummonerCheck {
         self.link.clone()
     }
 
-    /// The assistant of a held key when no turn is open: the first one assigned to the
-    /// device, else the session's own.
-    fn first_assistant_of_device(&self) -> AssistantId {
-        match self.assistants.for_device(&self.device) {
-            Ok(records) => records
-                .into_iter()
-                .next()
-                .map_or_else(|| self.assistant.clone(), |record| record.id),
+    /// The assistant of a held key when no turn is open: the one the device's setting
+    /// names, else the last picked one, else the first one assigned to the device, else the
+    /// session's own. One that is no longer on the device is passed over.
+    fn assistant_of_held_key(&self) -> AssistantId {
+        let records = match self.assistants.for_device(&self.device) {
+            Ok(records) => records,
             Err(error) => {
                 tracing::warn!(%error, "cannot read the assistants of the device");
-                self.assistant.clone()
+                return self.assistant.clone();
+            }
+        };
+        let owner = SettingOwner::Device(self.device.clone());
+        for setting_key in [PUSH_TO_TALK_ASSISTANT_ID, LAST_PICKED_ASSISTANT_ID] {
+            match self.settings.value(&owner, setting_key) {
+                Ok(value) => {
+                    let named = value.as_ref().and_then(|value| value.as_str());
+                    if let Some(record) = records
+                        .iter()
+                        .find(|record| Some(record.id.0.as_str()) == named)
+                    {
+                        return record.id.clone();
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(%error, setting_key, "cannot read the chosen assistant");
+                }
             }
         }
+        records
+            .into_iter()
+            .next()
+            .map_or_else(|| self.assistant.clone(), |record| record.id)
     }
 
     /// The summoner's state for the device, after it has done what is due.
@@ -2013,8 +2035,8 @@ impl SummonCheck for SummonerCheck {
     }
 
     async fn on_push_to_talk_pressed(&self) -> bool {
-        // The open turn's assistant, else the open conversation's, else the first assigned
-        // to the device, else the session's (decision 1980).
+        // The open turn's assistant, else the open conversation's, else the one the device
+        // chose (decisions 1980 and 2242).
         let open = {
             let mut summoner = self.summoner.lock().unwrap();
             // A conversation that is due to close does not count as open.
@@ -2024,7 +2046,7 @@ impl SummonCheck for SummonerCheck {
                 .or_else(|| summoner.open_conversation_assistant(&self.device))
                 .cloned()
         };
-        let assistant = open.unwrap_or_else(|| self.first_assistant_of_device());
+        let assistant = open.unwrap_or_else(|| self.assistant_of_held_key());
         {
             let mut summoner = self.summoner.lock().unwrap();
             // Read under the summoner lock, where the close sets it.
@@ -2152,6 +2174,11 @@ pub struct DeviceStateSink {
     summoner: Arc<Mutex<Summoner>>,
     /// What the device was last told: the state and whether it is muted.
     last_sent: Mutex<(DeviceState, bool)>,
+    /// The assistant that speaks the answer or announcement started last.
+    answering: Mutex<Option<AssistantId>>,
+    /// The line of the assistant's words sent last, and whose words they are: what is still
+    /// to come of a cut answer keeps its name when the next answer has started.
+    named_line: Mutex<Option<(u32, Option<AssistantId>)>>,
     /// The answer carried the `listen` tag.
     listen_heard: AtomicBool,
     /// The answer carried the `end` tag.
@@ -2180,12 +2207,36 @@ impl DeviceStateSink {
             inner,
             summoner,
             last_sent: Mutex::new((DeviceState::Idle, false)),
+            answering: Mutex::new(None),
+            named_line: Mutex::new(None),
             listen_heard: AtomicBool::new(false),
             end_heard: AtomicBool::new(false),
             converse_heard: AtomicBool::new(false),
             refusal_answering: AtomicBool::new(false),
             closed: Mutex::new(false),
             upper: OnceLock::new(),
+        }
+    }
+
+    /// The words that follow are this assistant's.
+    fn begin_answer_of(&self, assistant: &AssistantId) {
+        *self.answering.lock().unwrap() = Some(assistant.clone());
+    }
+
+    /// The assistant a spoken line belongs to: the one that was spoken to, or that speaks.
+    fn assistant_of_line(&self, text: &VoiceText) -> Option<AssistantId> {
+        if text.from != LineSpeaker::Assistant {
+            let summoner = self.summoner.lock().unwrap();
+            return summoner.assistant(&self.device).cloned();
+        }
+        let mut named = self.named_line.lock().unwrap();
+        match &*named {
+            Some((line, assistant)) if *line == text.line => assistant.clone(),
+            _ => {
+                let assistant = self.answering.lock().unwrap().clone();
+                *named = Some((text.line, assistant.clone()));
+                assistant
+            }
         }
     }
 
@@ -2344,6 +2395,13 @@ impl VoiceSink for DeviceStateSink {
                     "converse" => self.converse_heard.store(true, Ordering::SeqCst),
                     _ => {}
                 }
+            }
+        } else if envelope.kind == VoiceText::TYPE
+            && let Some(Ok(mut text)) = envelope.decode::<VoiceText>()
+        {
+            text.assistant = self.assistant_of_line(&text);
+            if let Ok(body) = serde_json::to_value(&text) {
+                envelope.body = body;
             }
         } else if envelope.kind == VoiceState::TYPE
             && let Some(Ok(mut message)) = envelope.decode::<VoiceState>()

@@ -20,14 +20,18 @@ export type AssistantConversation = {
   cards: ConversationCard[];
 };
 
-/** This assistant's conversation: empty after a switch. */
+/** This assistant's conversation: empty when none is kept. */
 export function conversationOf(
-  kept: AssistantConversation,
+  kept: AssistantConversation[],
   assistantId: string,
 ): AssistantConversation {
-  return kept.assistantId === assistantId
-    ? kept
-    : { assistantId, lines: [], cards: [] };
+  return (
+    kept.find((one) => one.assistantId === assistantId) ?? {
+      assistantId,
+      lines: [],
+      cards: [],
+    }
+  );
 }
 
 /**

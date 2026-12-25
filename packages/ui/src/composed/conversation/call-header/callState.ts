@@ -1,4 +1,6 @@
 export type CallState =
+  // The conversation is open, and the microphone waits for the key or the wake word.
+  | "ready"
   | "listening"
   | "speaking"
   | "thinking"
@@ -16,6 +18,7 @@ export type CallStateLine = {
 };
 
 const words: Record<CallState, string> = {
+  ready: "Ready",
   listening: "Listening",
   speaking: "Speaking",
   thinking: "Thinking",

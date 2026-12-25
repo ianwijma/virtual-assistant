@@ -49,6 +49,11 @@ pub struct VoiceText {
     pub append: String,
     /// The line is complete.
     pub done: bool,
+    /// The assistant whose words these are, or that the person spoke or typed to. A device
+    /// that shows another one leaves the line out. Absent only when the server knows none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub assistant: Option<AssistantId>,
 }
 
 impl Message for VoiceText {

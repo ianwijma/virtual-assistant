@@ -21,8 +21,11 @@ export type StageScreenProps = CallScreenProps & {
   /** The text size of the chat column (the saved chat text size); small when not given. */
   textSize?: ChatTextSize;
   onSend: (text: string) => void;
-  /** The app's side bar: slides in over the dimmed stage. */
-  sideBar?: React.ReactNode;
+  /** The words in the chat bar, when the app keeps them for each assistant. */
+  draft?: string;
+  onDraftChange?: (draft: string) => void;
+  /** The app's side bar: slides in over the dimmed stage. `hide` puts it away again. */
+  sideBar?: (hide: () => void) => React.ReactNode;
   /** A chip beside the assistant's name, such as the person the voice matched (the tablet). */
   speakerChip?: React.ReactNode;
 };
@@ -51,6 +54,8 @@ export function StageScreen({
   entries,
   textSize,
   onSend,
+  draft,
+  onDraftChange,
   sideBar,
   speakerChip,
 }: StageScreenProps) {
@@ -109,7 +114,12 @@ export function StageScreen({
         <StageColumn
           docked
           conversation={{ entries, textSize }}
-          chatBar={{ onSend, placeholder: `Message ${assistantName}` }}
+          chatBar={{
+            value: draft,
+            onValueChange: onDraftChange,
+            onSend,
+            placeholder: `Message ${assistantName}`,
+          }}
         />
       ) : null}
       {sideBar && sideBarShown ? (
@@ -121,7 +131,7 @@ export function StageScreen({
             onClick={() => setSideBarShown(false)}
           />
           <div className="absolute top-3 bottom-3 left-3 z-20 flex">
-            {sideBar}
+            {sideBar(() => setSideBarShown(false))}
           </div>
         </>
       ) : null}

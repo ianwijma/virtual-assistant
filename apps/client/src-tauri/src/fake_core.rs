@@ -218,6 +218,7 @@ impl FakeCore {
                 from: Speaker::Typed,
                 append: typed.text.clone(),
                 done: true,
+                assistant: None,
             },
         );
         for step in steps {
