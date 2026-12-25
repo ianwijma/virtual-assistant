@@ -497,12 +497,23 @@ fn a_call_start_while_busy_is_ignored() {
     let (mut summoner, _clock, log) = setup();
     let hall = device("hall");
     summoner.on_typed(&hall, heem(), Speaker::Person(person()));
-    summoner.on_call_started(&hall, heem(), None);
+    assert!(!summoner.on_call_started(&hall, heem(), None));
     assert_eq!(summoner.state(&hall), SummoningState::Thinking);
     assert_eq!(
         log.entries().last().unwrap().reason,
         SummoningReason::CallStartIgnoredBusy
     );
+}
+
+#[test]
+fn a_call_takes_over_a_held_key_and_the_release_does_not_end_it() {
+    let (mut summoner, _clock, _log) = setup();
+    let hall = device("hall");
+    summoner.on_push_to_talk_pressed(&hall, heem());
+    assert!(summoner.on_call_started(&hall, heem(), None));
+    summoner.on_push_to_talk_ended(&hall, true);
+    assert_eq!(summoner.state(&hall), SummoningState::Listening);
+    assert!(summoner.in_call(&hall));
 }
 
 #[test]

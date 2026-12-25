@@ -488,7 +488,8 @@ impl Summoner {
     /// A call was started from the device. As with a shortcut, the device listens
     /// at once and the next speech is the request, with no wake word. The speaker
     /// is the device's person, when it has one; otherwise the voice is identified
-    /// as after a wake word. The call never closes for silence.
+    /// as after a wake word. The call never closes for silence. A device that already
+    /// listens, as for a held key, goes over to the call. False when the device is busy.
     pub fn on_call_started(
         &mut self,
         device: &DeviceId,
@@ -497,12 +498,17 @@ impl Summoner {
     ) -> bool {
         if !matches!(
             self.state(device),
-            SummoningState::Idle | SummoningState::FollowUp
+            SummoningState::Idle
+                | SummoningState::FollowUp
+                | SummoningState::ChoosingDevice
+                | SummoningState::Listening
         ) {
             self.ignore(device, SummoningReason::CallStartIgnoredBusy);
             return false;
         }
         let slot = self.slot(device);
+        slot.answer_waiting = false;
+        slot.wake = None;
         slot.assistant = Some(assistant);
         // A preset person is the speaker of the whole call: a later match keeps it.
         slot.keep_speaker = speaker.is_some();
@@ -696,9 +702,9 @@ impl Summoner {
 
     /// The hold is over without a request: a device that still listens goes Idle. In any
     /// other state nothing changes, and nothing is logged: after a tap the reply speaks
-    /// on, and after a request the device thinks.
+    /// on, after a request the device thinks, and a call that took over the hold listens on.
     pub fn on_push_to_talk_ended(&mut self, device: &DeviceId, cancelled: bool) {
-        if self.state(device) != SummoningState::Listening {
+        if self.in_call(device) || self.state(device) != SummoningState::Listening {
             return;
         }
         let reason = if cancelled {

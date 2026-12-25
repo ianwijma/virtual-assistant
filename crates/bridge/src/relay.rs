@@ -1422,13 +1422,14 @@ impl RelayCore {
                         self.tell_removal(answer);
                     }
                 }
+                if wire_re.is_some()
+                    && (envelope.is::<PermissionDenied>() || envelope.is::<Closed>())
                 {
-                    // The server closed the conversation, or refused the call.
+                    // The server refused the call that is on, or closed it. Any
+                    // other `voice.closed` is of a typed conversation or of an
+                    // earlier call.
                     let mut state = lock(&self.state);
-                    let refused = envelope.is::<PermissionDenied>()
-                        && wire_re.is_some()
-                        && wire_re == state.own_call;
-                    if state.attempt == attempt && (refused || envelope.is::<Closed>()) {
+                    if state.attempt == attempt && wire_re == state.own_call {
                         state.call_over();
                     }
                 }
@@ -2820,19 +2821,28 @@ mod tests {
                 };
 
                 // The person ends it. An end without a call is no news.
-                start(&mut server).await;
+                let earlier = start(&mut server).await;
                 bridge.send(end).await.unwrap();
                 bridge.send(end).await.unwrap();
                 assert_eq!(heard_so_far(), [true, false], "End");
                 text(server.recv().await);
                 text(server.recv().await);
 
-                // The server closes it.
-                start(&mut server).await;
-                let closed = Envelope::new(MessageId(3), &Closed {}).unwrap();
-                server.send(Frame::Text(closed.to_json().unwrap())).unwrap();
-                wait_until(|| heard.lock().unwrap().len() == 2).await;
-                assert_eq!(heard_so_far(), [true, false], "voice.closed");
+                // The server closes it. The late close of the earlier call and
+                // the close of a typed conversation leave it on.
+                let wire = start(&mut server).await;
+                let closed = |re| {
+                    let mut closed = Envelope::new(MessageId(3), &Closed {}).unwrap();
+                    closed.re = re;
+                    Frame::Text(closed.to_json().unwrap())
+                };
+                server.send(closed(Some(earlier))).unwrap();
+                server.send(closed(None)).unwrap();
+                turns(20).await;
+                assert_eq!(heard_so_far(), [true], "another close");
+                server.send(closed(Some(wire))).unwrap();
+                wait_until(|| !heard.lock().unwrap().is_empty()).await;
+                assert_eq!(heard_so_far(), [false], "voice.closed");
 
                 // The server refuses it. A refusal of something else is not one.
                 let wire = start(&mut server).await;
