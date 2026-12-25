@@ -293,6 +293,19 @@ the owner.
     close it.
     (from issue #620) [desktop]
 
+### A desktop that always listens
+
+30. Does the check of the owner's voice on the wake word also hold on a
+    personal phone?
+    Reading: yes, on every personal device. A phone hears a wake word only
+    while it listens on, and there a visitor could otherwise get the
+    owner's permissions by saying it.
+    (from decisions 724 and 2235) [summoning]
+31. What if the computer cannot tell whether another application records?
+    Reading: always listening stays off and the page says so, as when the
+    lock state cannot be read.
+    (from issue #619) [desktop]
+
 ## 1. Now
 
 ## 2. Next

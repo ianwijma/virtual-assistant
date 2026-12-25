@@ -13,6 +13,7 @@ use std::time::Duration;
 use std::collections::BTreeMap;
 
 use super::call::follow_calls;
+use super::recorder_check::OtherRecorder;
 use super::{ListeningControl, MicrophoneToggles, SystemKeyReport, store};
 use crate::voice::tests::{
     ANSWER_SAMPLES, Desk, HELD_WORDS, ONE_SECOND, REQUEST_AMPLITUDE, RealModels, Room, wait_for,
@@ -400,6 +401,68 @@ async fn with_both_off_or_locked_no_audio_leaves_the_device() {
         wait_for(Duration::from_secs(5), || desk.room.state().opens == 1).await,
         "unlocking opens the microphone"
     );
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn always_listening_waits_while_another_application_records() {
+    let (desk, control) = desk_with_control().await;
+    let open = || control.state().microphone_on;
+    let firefox = || OtherRecorder::Application("Firefox".to_owned());
+    control.wait_for_recorders();
+    control.set_always_listening(true).unwrap();
+    control.on_lock_changed(false);
+    assert!(!open(), "not before it is known that nobody records");
+    control.on_other_recorder(OtherRecorder::Nobody);
+    assert!(open());
+
+    control.on_other_recorder(firefox());
+    assert!(!open());
+    assert_eq!(control.status().paused_by.as_deref(), Some("Firefox"));
+    // What the person asks for themselves works on.
+    control.push_to_talk(control.generation(), KEY, true);
+    assert!(open(), "the held key");
+    control.push_to_talk(control.generation(), KEY, false);
+    assert!(!open());
+    control.set_call(true);
+    assert!(open(), "a call with Heem");
+    control.set_call(false);
+    assert!(!open());
+
+    // The application stops, but only an unlocked computer listens again.
+    control.on_lock_changed(true);
+    control.on_other_recorder(OtherRecorder::Nobody);
+    assert!(!open());
+    control.on_lock_changed(false);
+    assert!(open());
+    assert_eq!(control.status().paused_by, None);
+
+    control.on_other_recorder(OtherRecorder::Unreadable);
+    assert!(!open() && !control.status().recorders_known);
+
+    // Turned off and on again: it is read afresh, and a late reading is dropped.
+    control.set_always_listening(false).unwrap();
+    assert!(!control.asks_for_recorders());
+    control.on_other_recorder(OtherRecorder::Nobody);
+    control.set_always_listening(true).unwrap();
+    assert!(!open());
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pause_right_after_the_request_still_gets_its_whole_answer() {
+    let (desk, control) = desk_with_control().await;
+    control.wait_for_recorders();
+    control.set_always_listening(true).unwrap();
+    control.on_other_recorder(OtherRecorder::Nobody);
+    control.on_lock_changed(false);
+    // No silence follows the words: the pause ends the request.
+    desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
+    person_has_finished(&desk).await;
+    control.on_other_recorder(OtherRecorder::Application(String::new()));
+
+    answer_plays_out(&desk).await;
+    assert!(microphone_is(&desk.room, false).await);
     desk.server.shutdown().await;
 }
 

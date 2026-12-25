@@ -55,6 +55,13 @@ const DEFAULT_SPEECH_LANGUAGE: &str = "en";
 /// The voice used when neither the assistant nor the household names one.
 const DEFAULT_SPEECH_VOICE: &str = "amy";
 
+/// What is said on a device of one person when the voice that woke it is not theirs.
+const VOICE_NOT_RECOGNISED_SENTENCE: &str = "Sorry, I don't recognise your voice.";
+
+/// The same when no voice of that person is recorded: there is nothing to recognise.
+const VOICE_NOT_RECORDED_SENTENCE: &str =
+    "Sorry, I don't know your voice yet. Record it first, in Settings under Voice.";
+
 /// Pause after which an early end of turn is reported. The same as the admin speech test.
 const EARLY_END_MS: u32 = 300;
 
@@ -1045,7 +1052,10 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         if state == SummoningState::Refusing {
             self.state_sink.begin_refusal_answer();
             return Ok(AnswerStart {
-                pieces: boxed(futures::stream::iter([GUESTS_REFUSED_SENTENCE.to_string()])),
+                pieces: boxed(futures::stream::iter([self
+                    .link
+                    .refusal_sentence()
+                    .to_string()])),
                 voice,
                 tag_offer: None,
                 request_id: None,
@@ -1298,7 +1308,7 @@ pub struct SessionLink {
     /// the summoner holds the state itself.
     muted: Arc<AtomicBool>,
     /// The utterance of a lone wake phrase, matched together with the request that
-    /// follows.
+    /// follows, and on its own on a device of one person.
     wake_utterance: Mutex<Vec<AudioFrame>>,
     /// Some while the push-to-talk key is held: the assistant of the hold. A reply that
     /// ends during the hold clears the summoner's, so the hold keeps its own. While it is
@@ -1499,8 +1509,7 @@ impl SessionLink {
     fn read_conversation_rules(&self) {
         let owner_voice_known = self.owner.as_ref().map(|owner| {
             // Without a matcher (then there are no chips either) no voice can be told.
-            let voices = DatabaseVoiceStore::new(self.database.clone());
-            self.turns.get().is_some() && matches!(voices.voiceprint(owner), Ok(Some(_)))
+            self.turns.get().is_some() && matches!(self.voice_recorded(owner), Ok(true))
         });
         let settings = SqliteSettingStore::new(self.database.clone());
         let rules = conversation_rules_of(&settings, &self.device, owner_voice_known);
@@ -1508,6 +1517,30 @@ impl SessionLink {
             .lock()
             .unwrap()
             .set_conversation_rules(&self.device, rules);
+    }
+
+    /// Whether a voice of the person is recorded, so that it can be matched.
+    fn voice_recorded(&self, person: &PersonId) -> Result<bool, PortError> {
+        let voices = DatabaseVoiceStore::new(self.database.clone());
+        Ok(voices.voiceprint(person)?.is_some())
+    }
+
+    /// What a refused voice is told. On a device of one person it may well be its owner, who
+    /// was not recognised or has no voice recorded yet.
+    fn refusal_sentence(&self) -> &'static str {
+        let Some(owner) = &self.owner else {
+            return GUESTS_REFUSED_SENTENCE;
+        };
+        let woken = self
+            .summoner
+            .lock()
+            .unwrap()
+            .began_by_wake_word(&self.device);
+        match self.voice_recorded(owner) {
+            _ if !woken => GUESTS_REFUSED_SENTENCE,
+            Ok(false) => VOICE_NOT_RECORDED_SENTENCE,
+            _ => VOICE_NOT_RECOGNISED_SENTENCE,
+        }
     }
 
     /// A turn ended with no request: no words, or a stop word said while the device
@@ -1789,11 +1822,21 @@ impl SummonerCheck {
         self.link.cancel_listen_timer();
         // How the turn began says whose voice it can be, not the settings as they are now:
         // it is asked before those are read.
-        let voice_is_checked = self.summoner.lock().unwrap().voice_is_checked(&self.device);
+        let (voice_is_checked, began_by_wake_word) = {
+            let summoner = self.summoner.lock().unwrap();
+            (
+                summoner.voice_is_checked(&self.device),
+                summoner.began_by_wake_word(&self.device),
+            )
+        };
+        let owner_must_wake = self.speaker.owner.is_some() && began_by_wake_word;
         self.link.read_conversation_rules();
-        // A lone wake phrase before the request is matched and reported with it.
+        // A lone wake phrase before the request is matched and reported with it. On a device
+        // of one person only the wake word is matched (decision 754).
         let mut frames = self.link.take_wake_utterance();
-        frames.extend_from_slice(utterance);
+        if frames.is_empty() || !owner_must_wake {
+            frames.extend_from_slice(utterance);
+        }
         // The guest switches of this request, read now, for the assistant of the turn.
         let turn_assistant = self
             .summoner
@@ -1802,17 +1845,20 @@ impl SummonerCheck {
             .assistant(&self.device)
             .cloned()
             .unwrap_or_else(|| self.assistant.clone());
-        let policy = current_guest_policy(
+        let mut policy = current_guest_policy(
             &self.settings,
             &self.assistants,
             &turn_assistant,
             &self.device,
             self.speaker.policy,
         );
+        // Only its owner wakes a device of one person: nobody else goes on as a guest.
+        policy.guest_assistant &= !owner_must_wake;
         // A household device tells who spoke by the voice, before the summoner is locked.
         // Without the engines the summoner's time-out decides.
-        // On a device of one person the voice is taken as theirs after the wake word, with
-        // the key and in a call. Without those anyone in the room can be the one who speaks.
+        // On a device of one person the voice is taken as theirs with the key and in a call.
+        // Otherwise anyone in the room can be the one who speaks, also after the wake word
+        // (decision 724). A voice that cannot be matched is not taken as the owner's.
         let owner_is_checked = self.speaker.owner.is_some() && voice_is_checked;
         let voice_match = match (&self.speaker.owner, &self.household) {
             (Some(_), _) if !owner_is_checked => None,
@@ -2563,7 +2609,32 @@ mod tests {
         Arc<DeviceStateSink>,
         Arc<Sent>,
     ) {
-        rig_with_owner(Some(PersonId("ian".into())))
+        rig_with_log(Arc::new(NoLog))
+    }
+
+    /// The check of Ian's own device, which recognises every voice as Ian's.
+    fn rig_with_log(
+        log: Arc<dyn SummoningLog>,
+    ) -> (
+        SummonerCheck,
+        Arc<Mutex<Summoner>>,
+        Arc<DeviceStateSink>,
+        Arc<Sent>,
+    ) {
+        let (check, summoner, state_sink, sent) =
+            rig_without_voices(Some(PersonId("ian".into())), log);
+        enrol_voiceprint(&check, "ian");
+        let database = check.link().database.clone();
+        let check = check.with_household_speakers(HouseholdSpeakers {
+            enrolment: Enrolment::new(
+                Arc::new(DatabaseVoiceStore::new(database.clone())),
+                Arc::new(heem_core::fakes::FakeSpeakerMatcher::of_first_enrolled()),
+            ),
+            turns: Arc::new(TurnSpeakers::new()),
+            connection: CONNECTION,
+            database,
+        });
+        (check, summoner, state_sink, sent)
     }
 
     fn check_for_assistant_with_wake_phrase() -> (SummonerCheck, Arc<Mutex<Summoner>>) {
@@ -2579,10 +2650,10 @@ mod tests {
         Arc<DeviceStateSink>,
         Arc<Sent>,
     ) {
-        rig_with_log(owner, Arc::new(NoLog))
+        rig_without_voices(owner, Arc::new(NoLog))
     }
 
-    fn rig_with_log(
+    fn rig_without_voices(
         owner: Option<PersonId>,
         log: Arc<dyn SummoningLog>,
     ) -> (
@@ -2824,7 +2895,7 @@ mod tests {
     #[tokio::test]
     async fn a_lone_wake_word_ends_idle_with_a_false_wake() {
         let log = Arc::new(RecordingLog::default());
-        let (check, summoner, _, sent) = rig_with_log(Some(PersonId("ian".into())), log.clone());
+        let (check, summoner, _, sent) = rig_with_log(log.clone());
         set_listening_window(&check, 30);
         assert_eq!(
             check.check("Hey Jeff", &[]).await,
@@ -2846,7 +2917,7 @@ mod tests {
     #[tokio::test]
     async fn a_stop_word_while_listening_still_ends_the_lone_wake() {
         let log = Arc::new(RecordingLog::default());
-        let (check, summoner, _, _) = rig_with_log(Some(PersonId("ian".into())), log.clone());
+        let (check, summoner, _, _) = rig_with_log(log.clone());
         set_listening_window(&check, 30);
         check.check("Hey Jeff", &[]).await;
         assert_eq!(state_of(&summoner), SummoningState::Listening);
@@ -2868,7 +2939,7 @@ mod tests {
     #[tokio::test]
     async fn a_request_still_being_said_outlives_the_listen_time() {
         let log = Arc::new(RecordingLog::default());
-        let (check, summoner, _, _) = rig_with_log(Some(PersonId("ian".into())), log.clone());
+        let (check, summoner, _, _) = rig_with_log(log.clone());
         set_listening_window(&check, 30);
         assert_eq!(
             check.check("Hey Jeff", &[]).await,
@@ -2895,7 +2966,7 @@ mod tests {
     #[tokio::test]
     async fn a_breath_after_the_listen_time_ends_as_a_false_wake() {
         let log = Arc::new(RecordingLog::default());
-        let (check, summoner, _, _) = rig_with_log(Some(PersonId("ian".into())), log.clone());
+        let (check, summoner, _, _) = rig_with_log(log.clone());
         set_listening_window(&check, 30);
         check.check("Hey Jeff", &[]).await;
         check.on_speech_started().await;
@@ -2915,7 +2986,7 @@ mod tests {
     #[tokio::test]
     async fn endless_noise_after_a_lone_wake_ends_after_the_longest_utterance() {
         let log = Arc::new(RecordingLog::default());
-        let (check, summoner, _, _) = rig_with_log(Some(PersonId("ian".into())), log.clone());
+        let (check, summoner, _, _) = rig_with_log(log.clone());
         set_listening_window(&check, 30);
         // The rig runs on real time, so the 30 s cap is shortened for the test.
         check
@@ -3296,8 +3367,7 @@ mod tests {
         let ana_id = PersonId("ana".into());
         let (check, summoner, state_sink, _, _) = voices_rig(
             Some(ana_id.clone()),
-            // After the wake word the voice is taken as hers, without a match.
-            vec![SpeakerMatch::Unrecognised, bo],
+            vec![ana(), SpeakerMatch::Unrecognised, bo],
         );
         ana_lives_here(&check, "admin");
         store_kitchen(&check);
@@ -3322,6 +3392,114 @@ mod tests {
         assert_eq!(speakers, vec![None, Some("ana".to_string())]);
         let guest = side.origin_of(Some(&Speaker::Guest)).unwrap().actor;
         assert_eq!((guest.person, guest.role), (None, None));
+    }
+
+    #[tokio::test]
+    async fn only_the_owners_voice_wakes_a_personal_device_and_others_are_no_guest() {
+        let ana_id = PersonId("ana".into());
+        let bo = SpeakerMatch::Person(PersonId("bo".into()));
+        let (check, summoner, state_sink, _, _) = voices_rig(
+            Some(ana_id.clone()),
+            vec![SpeakerMatch::Unrecognised, bo, ana(), ana()],
+        );
+        ana_lives_here(&check, "admin");
+        // The rig allows guests everywhere.
+        let (mut side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(3));
+        side.origin.actor.person = Some(ana_id.clone());
+
+        // A visitor, and another member.
+        for _ in 0..2 {
+            assert_eq!(
+                ask(&check, &side, "Hey Jeff read my last email").await,
+                VOICE_NOT_RECOGNISED_SENTENCE
+            );
+            assert_eq!(state_of(&summoner), SummoningState::Idle);
+            assert!(!summoner.lock().unwrap().conversation_open(&kitchen()));
+        }
+        assert!(stored_speakers(&check).is_empty(), "nothing was asked");
+
+        // Ana herself. Anyone may answer the question she is asked (decision 754).
+        assert_eq!(
+            ask(&check, &side, "Hey Jeff what time").await,
+            "It is noon."
+        );
+        check.check("Hey Jeff and tomorrow", &[]).await;
+        answer_ready(&summoner);
+        end_turn(&summoner, completed(), true);
+        check.check("yes", &[]).await;
+        assert_eq!(state_of(&summoner), SummoningState::Thinking);
+        assert_eq!(
+            summoner.lock().unwrap().speaker(&kitchen()),
+            Some(&Speaker::Person(ana_id))
+        );
+    }
+
+    #[tokio::test]
+    async fn the_held_key_is_the_owners_also_after_a_strangers_wake_word() {
+        let ana_id = PersonId("ana".into());
+        let (check, summoner, _, _, _) = voices_rig(Some(ana_id.clone()), Vec::new());
+        ana_lives_here(&check, "admin");
+        check.check("Hey Jeff", &[]).await;
+        assert!(check.on_push_to_talk_pressed().await);
+        check.check("what time is it", &[]).await;
+        assert_eq!(
+            summoner.lock().unwrap().speaker(&kitchen()),
+            Some(&Speaker::Person(ana_id))
+        );
+    }
+
+    #[tokio::test]
+    async fn without_a_voice_engine_nobody_wakes_a_personal_device() {
+        let (check, summoner, _, _) = rig_with_owner(Some(PersonId("ana".into())));
+        ana_lives_here(&check, "admin");
+        check.check("Hey Jeff what time is it", &[]).await;
+        assert_eq!(state_of(&summoner), SummoningState::Refusing);
+    }
+
+    /// Notes how many frames it was given.
+    struct LengthSeen(Mutex<Vec<usize>>);
+
+    #[async_trait::async_trait]
+    impl SpeakerMatcher for LengthSeen {
+        async fn enrol(
+            &self,
+            _person: &PersonId,
+            _recordings: Vec<Vec<AudioFrame>>,
+        ) -> Result<heem_core::ports::speaker_match::Voiceprint, PortError> {
+            Err(PortError::unavailable("not used"))
+        }
+
+        async fn identify(
+            &self,
+            utterance: &[AudioFrame],
+            _enrolled: &[heem_core::ports::speaker_match::Voiceprint],
+            _strictness: f32,
+        ) -> Result<SpeakerMatch, PortError> {
+            self.0.lock().unwrap().push(utterance.len());
+            Ok(SpeakerMatch::Unrecognised)
+        }
+    }
+
+    #[tokio::test]
+    async fn on_a_personal_device_only_the_wake_word_is_matched() {
+        let frames = |count: usize| vec![AudioFrame { samples: vec![0] }; count];
+        for (owner, matched_frames) in [(Some(PersonId("ana".into())), 2), (None, 5)] {
+            let seen = Arc::new(LengthSeen(Mutex::new(Vec::new())));
+            let (check, _, _, _) = rig_with_owner(owner);
+            let database = check.link().database.clone();
+            let check = check.with_household_speakers(HouseholdSpeakers {
+                enrolment: Enrolment::new(
+                    Arc::new(DatabaseVoiceStore::new(database.clone())),
+                    seen.clone(),
+                ),
+                turns: Arc::new(TurnSpeakers::new()),
+                connection: CONNECTION,
+                database,
+            });
+            check.check("Hey Jeff", &frames(2)).await;
+            check.check("what time is it", &frames(3)).await;
+            assert_eq!(*seen.0.lock().unwrap(), vec![matched_frames]);
+        }
     }
 
     #[tokio::test]
@@ -3412,15 +3590,22 @@ mod tests {
     #[tokio::test]
     async fn on_a_personal_device_a_conversation_can_be_asked_for_once_the_voice_is_recorded() {
         let ana_id = PersonId("ana".into());
-        let (check, summoner, state_sink, _, _) =
-            voices_rig(Some(ana_id.clone()), vec![SpeakerMatch::Unrecognised]);
+        let (check, summoner, state_sink, _, _) = voices_rig(
+            Some(ana_id.clone()),
+            vec![
+                SpeakerMatch::Unrecognised,
+                ana(),
+                SpeakerMatch::Unrecognised,
+            ],
+        );
         let (mut side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(3));
         side.origin.actor.person = Some(ana_id);
-        // No voice recorded yet: it is not on offer.
-        check.check("Hey Jeff what time", &[]).await;
+        // No voice recorded yet: it is not on offer, and the wake word tells why.
+        assert_eq!(
+            ask(&check, &side, "Hey Jeff what time").await,
+            VOICE_NOT_RECORDED_SENTENCE
+        );
         assert!(!summoner.lock().unwrap().may_listen_on(&kitchen()));
-        answer_ready(&summoner);
-        end_turn(&summoner, completed(), false);
 
         ana_lives_here(&check, "admin");
         ask_to_converse_on_anas_phone(&check, &summoner, &side).await;
@@ -3432,7 +3617,10 @@ mod tests {
     #[tokio::test]
     async fn turning_continuous_off_while_the_device_listens_on_opens_nothing_to_others() {
         let ana_id = PersonId("ana".into());
-        let (check, summoner, state_sink, _, _) = voices_rig(Some(ana_id.clone()), Vec::new());
+        let (check, summoner, state_sink, _, _) = voices_rig(
+            Some(ana_id.clone()),
+            vec![ana(), SpeakerMatch::Unrecognised, ana()],
+        );
         ana_lives_here(&check, "admin");
         store_kitchen(&check);
         let set_mode = |mode: &str| {
@@ -3526,7 +3714,8 @@ mod tests {
     #[tokio::test]
     async fn a_voice_that_is_removed_while_the_device_listens_on_opens_nothing_to_others() {
         let ana_id = PersonId("ana".into());
-        let (check, summoner, state_sink, _, _) = voices_rig(Some(ana_id.clone()), vec![ana()]);
+        let (check, summoner, state_sink, _, _) =
+            voices_rig(Some(ana_id.clone()), vec![ana(), ana()]);
         ana_lives_here(&check, "admin");
         let (mut side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(2));
         side.origin.actor.person = Some(ana_id);

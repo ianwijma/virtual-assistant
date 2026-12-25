@@ -67,6 +67,9 @@ struct DeviceSlot {
     /// The turn began in a follow-up or over an answer, with no wake word, key or call:
     /// anyone in the room can have spoken. It stays so, whatever the settings say later.
     without_wake: bool,
+    /// The turn began with the wake word, which anyone in the room can say. Not so for a
+    /// held key, a call, or an answer to a question.
+    by_wake_word: bool,
     /// When the speech began that the device hears in a follow-up, until it ends.
     speech_began_ms: Option<u64>,
     /// The answer came before the speaker was identified.
@@ -131,6 +134,7 @@ impl DeviceSlot {
             follow_up_reason: None,
             held_key: false,
             without_wake: false,
+            by_wake_word: false,
             speech_began_ms: None,
             answer_waiting: false,
             answer_waiting_since_ms: 0,
@@ -302,13 +306,19 @@ impl Summoner {
     }
 
     /// Whether the voice of this turn is matched also on a device that belongs to one
-    /// person: it spoke without the wake word, so it can be anyone's. A voice that speaks
-    /// for a known person is matched only to count the ones nobody recognises.
+    /// person: it said the wake word, or spoke without it in a conversation, so it can be
+    /// anyone's. A voice that speaks for a known person is matched only to count the ones
+    /// nobody recognises.
     pub fn voice_is_checked(&self, device: &DeviceId) -> bool {
         self.slots.get(device).is_some_and(|slot| {
             let kept = slot.keep_speaker && slot.speaker.is_some();
-            slot.without_wake && (!kept || slot.listens_on())
+            slot.by_wake_word || (slot.without_wake && (!kept || slot.listens_on()))
         })
+    }
+
+    /// Whether the turn began with the wake word.
+    pub fn began_by_wake_word(&self, device: &DeviceId) -> bool {
+        self.slots.get(device).is_some_and(|slot| slot.by_wake_word)
     }
 
     /// Whether the device listens on after each turn of its conversation.
@@ -338,6 +348,7 @@ impl Summoner {
         slot.speaker = None;
         slot.keep_speaker = false;
         slot.without_wake = false;
+        slot.by_wake_word = true;
         let now = self.clock.monotonic_ms();
         let assistant = detection.assistant.clone();
         let score = detection.score;
@@ -719,6 +730,7 @@ impl Summoner {
         };
         slot.assistant = Some(assistant);
         slot.without_wake = false;
+        slot.by_wake_word = false;
         // A preset person is the speaker of the whole call: a later match keeps it.
         slot.keep_speaker = speaker.is_some();
         slot.call_speaker_known = speaker.is_some();
@@ -856,6 +868,7 @@ impl Summoner {
             slot.speaker = None;
         }
         slot.without_wake = true;
+        slot.by_wake_word = false;
         self.change(
             device,
             SummoningState::Listening,
@@ -910,6 +923,7 @@ impl Summoner {
                 slot.speaker = None;
             }
             slot.without_wake = true;
+            slot.by_wake_word = false;
             self.refresh_conversation(device);
             self.change(
                 device,
@@ -1095,6 +1109,7 @@ impl Summoner {
             slot.speaker = None;
         }
         slot.without_wake = false;
+        slot.by_wake_word = false;
         slot.keep_speaker = slot.speaker.is_some();
         slot.answer_waiting = false;
         slot.wake = None;

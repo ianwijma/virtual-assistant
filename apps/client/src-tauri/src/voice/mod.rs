@@ -63,6 +63,10 @@ const FRAME_BYTES: usize = FRAME_SAMPLES * 2;
 /// The voice's own clock: how often it checks how much was heard.
 const TICK: Duration = Duration::from_millis(20);
 
+/// The silence sent when listening pauses: 0.8 s, more than the 0.6 s after
+/// which the server takes a turn as ended.
+const PAUSE_SILENCE_FRAMES: usize = 40;
+
 /// What the device sends to the server, on the connection a session number
 /// names. An item for another connection is refused.
 #[async_trait::async_trait]
@@ -113,6 +117,8 @@ enum Incoming {
     Session(SessionEvent),
     /// The microphone is switched on or off.
     Listening(bool),
+    /// The microphone is switched off while somebody may be speaking.
+    Pause,
     /// The computer is known to be unlocked (true) or not (false). Sent
     /// apart from `Listening`, which stays off when nobody asked for listening.
     Unlocked(bool),
@@ -157,6 +163,12 @@ impl ListeningSwitch {
     /// is captured and nothing is sent. The speaker is not touched.
     pub fn set(&self, on: bool) {
         let _ = self.incoming.unbounded_send(Incoming::Listening(on));
+    }
+
+    /// Close the microphone in the middle of listening, because another
+    /// application records. What was said before is ended as by a silence.
+    pub fn pause(&self) {
+        let _ = self.incoming.unbounded_send(Incoming::Pause);
     }
 
     /// Tell whether the computer is known to be unlocked. A recording is
@@ -778,8 +790,19 @@ async fn voice_loop(
                     recovery.open_failed(&error, listening_on);
                 }
             }
-            Wake::Event(Some(Incoming::Listening(false))) => {
+            Wake::Event(Some(event @ (Incoming::Listening(false) | Incoming::Pause))) => {
                 listening_on = false;
+                // The server ends what was said at a silence. Without one it would
+                // join it to what is said after the pause, hours later perhaps.
+                let recording = enrolment.as_ref().is_some_and(|run| run.muted());
+                if matches!(event, Incoming::Pause) && !recording {
+                    let silence = AudioFrame {
+                        samples: vec![0; FRAME_SAMPLES],
+                    };
+                    for _ in 0..PAUSE_SILENCE_FRAMES {
+                        speech.outbox.push_mic(encode_frame(&silence));
+                    }
+                }
                 // A running enrolment keeps the microphone until it ends.
                 if !enrolment.as_ref().is_some_and(|run| run.muted()) {
                     microphone = None;

@@ -333,6 +333,32 @@ snooze until tomorrow morning on Ctrl L and until a time to choose on
 Ctrl Shift L. The model is in
 [notifications and routing](../server/notifications-and-routing.md).
 
+### Other applications that record
+
+Always listening waits while another application records from the
+microphone, on a person's own computer. A household computer does not
+check this. Why, and what still works meanwhile, is in
+[summoning](../voice/summoning.md#ways-to-start-talking-on-a-desktop).
+
+- **On Linux the client asks the sound server,** twice a second and only
+  while always listening is on, over the PulseAudio protocol. PipeWire
+  speaks it too (`pipewire-pulse`), and it lists the applications that
+  use PipeWire directly as well.
+- **These do not count:** Heem's own recording, a recording that is
+  paused, one of the sound the computer plays, the volume meters of the
+  sound settings, and the inner side of a noise filter. An application
+  that records through the filter counts by itself.
+- **The Listening page names the application:** "Always listening is
+  paused: Firefox uses the microphone."
+- **(reading)** When the sound server cannot be asked, always listening
+  stays off and the page says so, as when the lock state cannot be read.
+- **Windows and macOS have no check yet,** as they have no lock check, so
+  always listening does not work there. Windows can list the active
+  sessions of the capture devices with their process
+  (`IAudioSessionManager2`). macOS 14 and later list the processes that
+  record (`kAudioHardwarePropertyProcessObjectList` with
+  `kAudioProcessPropertyIsRunningInput`).
+
 ### The tray icon
 
 The client puts an icon in the system tray: the solid small form of the
@@ -715,6 +741,9 @@ may be lowered.
 
 ## Open questions
 
+- What if the computer cannot tell whether another application records?
+  Reading: always listening stays off and the Listening page says so, as
+  when the lock state cannot be read.
 - Where do the cards show on GNOME with Wayland? That desktop lets no app
   place a window, and gives a new window the keyboard focus.
   Reading: in the main window, as before, so not while it is closed. A

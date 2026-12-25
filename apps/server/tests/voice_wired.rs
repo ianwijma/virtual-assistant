@@ -14,7 +14,6 @@ use futures::StreamExt;
 use heem_core::fakes::{FakeSpeakerMatcher, FakeTextToSpeech, ScriptedAiProvider};
 use heem_core::notifications::{NotificationSender, SendRequest, SendTarget};
 use heem_core::ports::ai::{AiEvent, StopReason};
-use heem_core::ports::speaker_match::SpeakerMatch;
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
 use heem_core::ports::{PortError, Stream, boxed};
@@ -126,6 +125,18 @@ async fn setup(heard: Vec<&'static str>) -> Setup {
     client.hello(None).await;
     client.set_mail_account(&sink).await;
     let granted = client.sign_in_personal(&sink, "admin@example.org").await;
+    // The wake word of a personal device needs its owner's recorded voice.
+    let person = granted.person.clone().expect("a personal device");
+    server
+        .state
+        .database
+        .with(|connection| {
+            connection.execute(
+                "INSERT INTO voiceprints (person_id, voiceprint_bytes) VALUES (?1, x'01')",
+                [&person.0],
+            )
+        })
+        .unwrap();
     server
         .state
         .assistants
@@ -171,7 +182,7 @@ async fn setup(heard: Vec<&'static str>) -> Setup {
     server.state.voice.set_engines(VoiceEngines {
         speech_to_text: Arc::new(ScriptedStt::new(heard)),
         text_to_speech: Arc::new(FakeTextToSpeech::new()),
-        speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+        speaker_matcher: Arc::new(FakeSpeakerMatcher::of_first_enrolled()),
         speech_gate: Arc::new(|| Box::new(LoudnessGate)),
     });
     Setup {
@@ -777,7 +788,7 @@ async fn each_assistant_answers_with_its_own_voice_and_tags() {
             "Hey Mia, what time is it",
         ])),
         text_to_speech: Arc::new(MarkedSpeech(FakeTextToSpeech::new())),
-        speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+        speaker_matcher: Arc::new(FakeSpeakerMatcher::of_first_enrolled()),
         speech_gate: Arc::new(|| Box::new(LoudnessGate)),
     });
 
@@ -898,7 +909,7 @@ async fn a_stale_loop_is_recycled_at_the_next_frame_when_idle() {
     setup.server.state.voice.set_engines(VoiceEngines {
         speech_to_text: Arc::new(ScriptedStt::new(vec!["Hey Jeff, new engine"])),
         text_to_speech: Arc::new(FakeTextToSpeech::new()),
-        speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+        speaker_matcher: Arc::new(FakeSpeakerMatcher::of_first_enrolled()),
         speech_gate: Arc::new(|| Box::new(LoudnessGate)),
     });
     say(&mut setup.client, 6, 4).await;
@@ -1030,7 +1041,7 @@ fn fake_engines() -> VoiceEngines {
     VoiceEngines {
         speech_to_text: Arc::new(ScriptedStt::new(vec![""])),
         text_to_speech: Arc::new(FakeTextToSpeech::new()),
-        speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+        speaker_matcher: Arc::new(FakeSpeakerMatcher::of_first_enrolled()),
         speech_gate: Arc::new(|| Box::new(LoudnessGate)),
     }
 }
