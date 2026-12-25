@@ -245,6 +245,7 @@ fn a_refused_action_gets_permission_denied() {
             title: "Hi".to_owned(),
             body: String::new(),
             needs_answer: false,
+            can_reply: false,
         },
     )
     .unwrap();
@@ -288,13 +289,18 @@ fn forwarded_notification_reaches_second_device_and_action_returns_to_source() {
             source_key: "msg-7".to_owned(),
             title: "Sam".to_owned(),
             body: "Dinner?".to_owned(),
-            needs_answer: true,
+            needs_answer: false,
+            can_reply: true,
         },
     )
     .unwrap();
     assert!(service.handle(&actor("ian-desktop"), &forwarded));
     let delivered = inboxes.take_of::<NotificationDelivered>("ian-phone");
     assert_eq!(delivered.len(), 1);
+    // A reply is offered, not required.
+    assert!(!delivered[0].notification.needs_answer);
+    let origin = delivered[0].notification.forwarded_from.as_ref().unwrap();
+    assert!(origin.can_reply);
     assert!(
         inboxes
             .take_of::<NotificationDelivered>("ian-desktop")
@@ -383,6 +389,7 @@ fn notifications_survive_a_restart() {
             title: "Sam".to_owned(),
             body: "Dinner?".to_owned(),
             needs_answer: true,
+            can_reply: false,
         },
     )
     .unwrap();

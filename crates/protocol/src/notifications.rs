@@ -86,6 +86,10 @@ pub struct ForwardOrigin {
     pub application: String,
     /// The source device's own key for the notification.
     pub source_key: String,
+    /// The application takes a reply to it. A reply is offered, never required.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub can_reply: bool,
 }
 
 /// The timer, alarm or reminder occurrence a ring notification is for.
@@ -367,6 +371,8 @@ pub struct NotificationForwarded {
     pub body: String,
     /// Whether it must be answered.
     pub needs_answer: bool,
+    /// Whether the application takes a reply to it. It does not make the reply required.
+    pub can_reply: bool,
 }
 
 impl Message for NotificationForwarded {
