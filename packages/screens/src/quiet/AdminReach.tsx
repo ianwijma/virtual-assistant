@@ -134,7 +134,12 @@ export function AdminReach({
     signedInAs.current.device === undefined ? reload() : tryAgain(bridge);
   return (
     <>
-      {away ? <OutOfReachBanner onTryAgain={retry} /> : null}
+      {away ? (
+        // Clear of a phone's notch: the panel is drawn edge to edge.
+        <div className="pt-[env(safe-area-inset-top,0px)] pr-[env(safe-area-inset-right,0px)] pl-[env(safe-area-inset-left,0px)]">
+          <OutOfReachBanner onTryAgain={retry} />
+        </div>
+      ) : null}
       <div ref={panel} hidden={away} className={away ? undefined : "contents"}>
         {children}
       </div>
