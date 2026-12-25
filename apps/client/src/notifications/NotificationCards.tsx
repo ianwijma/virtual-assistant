@@ -1,10 +1,38 @@
-import type { Notification } from "@heem/bridge";
-import { NotificationStack } from "@heem/ui";
+import { ClipboardText } from "@heem/assets/icons";
+import { Icon, NotificationStack, type NotificationStackProps } from "@heem/ui";
+import type { ShelfCard } from "./cardShelf";
 import { kindIcon, timeLabel } from "./present";
+
+/** One card of the stack, as the stack draws it. */
+export type CardEntry = NotificationStackProps["notifications"][number];
+
+/** A card of the shelf, as the stack draws it. */
+export function cardEntry(card: ShelfCard, now: number): CardEntry {
+  const common = {
+    id: card.notification_id,
+    time: timeLabel(card.arrived_at, now),
+  };
+  if ("sending_device_name" in card)
+    return {
+      ...common,
+      icon: <Icon icon={ClipboardText} />,
+      title: "Clipboard",
+      text: `${card.sending_device_name} sent you an item.`,
+    };
+  return {
+    ...common,
+    icon: kindIcon(card.kind),
+    title: card.source_name,
+    text: card.title,
+    state: card.needs_answer ? "asking" : undefined,
+  };
+}
 
 export type NotificationCardsProps = {
   /** The cards, the newest first. */
-  cards: readonly Notification[];
+  cards: readonly ShelfCard[];
+  /** The timers that ring now, above the cards. */
+  ringing?: readonly CardEntry[];
   /**
    * The list is open. Given, the app decides: the stack asks with
    * `onListOpenChange` and shows what this says.
@@ -28,6 +56,7 @@ export type NotificationCardsProps = {
  */
 export function NotificationCards({
   cards,
+  ringing = [],
   listOpen,
   onListOpenChange,
   held,
@@ -42,14 +71,10 @@ export function NotificationCards({
         className={held ? undefined : "pointer-events-auto"}
         open={listOpen}
         onOpenChange={onListOpenChange}
-        notifications={cards.map((card) => ({
-          id: card.notification_id,
-          icon: kindIcon(card.kind),
-          title: card.source_name,
-          time: timeLabel(card.arrived_at, now),
-          text: card.title,
-          state: card.needs_answer ? ("asking" as const) : undefined,
-        }))}
+        notifications={[
+          ...ringing,
+          ...cards.map((card) => cardEntry(card, now)),
+        ]}
       />
     </div>
   );

@@ -42,6 +42,7 @@ use heem_protocol::push_to_talk::PushToTalkChange;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+pub use lock_check::watch_lock;
 pub use store::ListeningSetting;
 
 use crate::storage::DeviceStore;
