@@ -21,8 +21,11 @@ import { useSentItems } from "./useSentItems";
 
 const inTauri = "__TAURI_INTERNALS__" in window;
 
-/** The room above and below the cards: `p-4`, as `ROOM` in card_window. */
-const room = 16;
+/**
+ * The room above (`pt-4`) and below (`pb-8`, for the shadow) the cards: `ROOM`
+ * and `ROOM_BELOW` in card_window.
+ */
+const room = 16 + 32;
 /** The cards fold with `--t-slow` (420 ms): the window gets lower after it. */
 const foldMs = 450;
 
@@ -92,11 +95,11 @@ export function CardsRoot() {
       return;
     }
     const resize = () => {
-      height.current = wantedHeight(stack) + 2 * room;
+      height.current = wantedHeight(stack) + room;
       showCardWindow(height.current);
     };
     // Higher at once. Lower only when the cards have folded.
-    if (wantedHeight(stack) + 2 * room >= height.current) {
+    if (wantedHeight(stack) + room >= height.current) {
       resize();
       return;
     }
@@ -112,7 +115,7 @@ export function CardsRoot() {
   return (
     <div
       ref={frame}
-      className="box-border h-screen w-screen overflow-hidden p-4 text-text"
+      className="box-border h-screen w-screen overflow-hidden px-4 pt-4 pb-8 text-text"
       onPointerEnter={() => clearTimeout(leaving.current)}
       onPointerLeave={() => {
         clearTimeout(leaving.current);

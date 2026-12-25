@@ -36,11 +36,13 @@ const SURROUNDINGS_EVENT: &str = "card-surroundings";
 
 /// The size the window is built with, in logical pixels: one card with the
 /// room around it. The page cannot get smaller than this.
-const BUILT_SIZE: (f64, f64) = (372.0, 104.0);
+const BUILT_SIZE: (f64, f64) = (372.0, 120.0);
 
 /// The room around the cards inside the window, in logical pixels: the
 /// distance to the edge of the screen, and the place of the shadow.
 const ROOM: f64 = 16.0;
+/// The room below the cards, where the shadow falls.
+const ROOM_BELOW: f64 = 32.0;
 
 /// Tells the main window's page that the cards have a window of their own.
 pub const CARDS_APART_SCRIPT: &str = "window.__HEEM_CARDS_APART__ = true;";
@@ -91,10 +93,11 @@ pub fn create(app: &tauri::App) {
     // A lock state that cannot be read does not hold the cards back.
     crate::listening::watch_lock(move |locked| {
         let locked = locked.unwrap_or(false);
+        // First, so that nothing shows the window again after it is hidden.
+        change(&handle, |now| now.locked = locked);
         if locked {
             on_main_thread(&handle, hide);
         }
-        change(&handle, |now| now.locked = locked);
     });
 }
 
@@ -229,7 +232,7 @@ fn show(app: &AppHandle, window: &WebviewWindow, height: f64) {
     let (width, least) = BUILT_SIZE;
     let height = height.max(least);
     #[cfg(target_os = "linux")]
-    if layer_shell::show(width, height, ROOM) {
+    if layer_shell::show(width, height) {
         return;
     }
     // The screen with the pointer when the first card comes. The cards stay
@@ -256,7 +259,7 @@ fn show(app: &AppHandle, window: &WebviewWindow, height: f64) {
     let _ = window.set_resizable(false);
     #[cfg(target_os = "linux")]
     if let Ok(gtk_window) = window.gtk_window() {
-        take_clicks_on_cards_only(&gtk_window, width, height, ROOM);
+        take_clicks_on_cards_only(&gtk_window, width, height);
     }
     // Placed before and after it is shown, as the launcher is: a window
     // manager may place a window itself when it is mapped.
@@ -277,15 +280,14 @@ fn take_clicks_on_cards_only(
     window: &impl gtk::prelude::IsA<gtk::Widget>,
     width: f64,
     height: f64,
-    room: f64,
 ) {
     use gtk::cairo::{RectangleInt, Region};
     use gtk::prelude::WidgetExt;
     let cards = RectangleInt::new(
-        room as i32,
-        room as i32,
-        (width - 2.0 * room) as i32,
-        (height - 2.0 * room) as i32,
+        ROOM as i32,
+        ROOM as i32,
+        (width - 2.0 * ROOM) as i32,
+        (height - ROOM - ROOM_BELOW) as i32,
     );
     window.input_shape_combine_region(Some(&Region::create_rectangle(&cards)));
 }

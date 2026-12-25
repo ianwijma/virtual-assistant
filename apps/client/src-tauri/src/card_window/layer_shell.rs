@@ -116,7 +116,7 @@ pub fn take_over(window: &WebviewWindow) -> tauri::Result<()> {
 
 /// Show the layer surface at this size. The desktop picks the screen, usually
 /// the one with the focus. False when there is no layer surface.
-pub fn show(width: f64, height: f64, room: f64) -> bool {
+pub fn show(width: f64, height: f64) -> bool {
     SURFACE.with_borrow(|surface| {
         let Some(surface) = surface else {
             return false;
@@ -131,7 +131,7 @@ pub fn show(width: f64, height: f64, room: f64) -> bool {
         let height = lowest.map_or(height, |lowest| height.min(f64::from(lowest)));
         surface.set_size_request(width as i32, height as i32);
         surface.resize(width as i32, height as i32);
-        super::take_clicks_on_cards_only(surface, width, height, room);
+        super::take_clicks_on_cards_only(surface, width, height);
         surface.show_all();
         true
     })
