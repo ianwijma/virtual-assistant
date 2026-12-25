@@ -46,7 +46,11 @@ function fakeBridge() {
     send: (type: string, body: unknown) => sent.push([type, body]),
     on: (type: string, listener: (body: unknown) => void) => {
       listeners.set(type, [...(listeners.get(type) ?? []), listener]);
-      return () => {};
+      // As the real bridge: a listener that stopped hears nothing more.
+      return () => {
+        const others = listeners.get(type)?.filter((one) => one !== listener);
+        listeners.set(type, others ?? []);
+      };
     },
   } as unknown as Bridge;
   // The id of a sent message is its place in `sent`, counted from 1.
