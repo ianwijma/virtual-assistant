@@ -471,7 +471,7 @@ impl TranslationTrack {
 mod tests {
     use super::*;
 
-    const IDLE: &[u8] = include_bytes!("../../../apps/glass-trial/public/figure/idle.vrma");
+    const IDLE: &[u8] = include_bytes!("../tests/fixtures/axolotl/idle.vrma");
 
     #[test]
     fn sampling_a_track_never_panics_on_odd_times() {

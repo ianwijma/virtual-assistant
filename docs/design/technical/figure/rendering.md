@@ -60,8 +60,7 @@ change while it is built.
 **Glass over the figure.** The whole screen is the character's room, so
 the glass column or a sheet may lie over it. In the web UI that is CSS
 glass over the figure's canvas. It blurs the figure's canvas, like
-anything else behind it. The glass trial (`apps/glass-trial`) has a test
-page where this is seen, and on the owner's Linux machine it works in
+anything else behind it. On the owner's Linux machine this works in
 WebKitGTK. In the Linux desktop client the glass is drawn by one canvas
 instead, which draws the figure too. See
 [the desktop client](../clients/desktop.md#glass-over-the-desktop).
@@ -86,10 +85,10 @@ the finished picture.
 
 - **One light,** from above and in front, and an even fill. It is fixed
   per view, not per figure. In dark mode the fill is lower and cooler, so
-  the figure sits in the dark backdrop. The numbers are those of the glass
-  trial: a camera with a 28 degree field of view framing the whole figure,
-  a hemisphere light of 2.4 as the fill and a key light of 1.7, with the
-  trial's dark-mode values. When the tablet darkens with the
+  the figure sits in the dark backdrop. The numbers are: a camera with a
+  28 degree field of view framing the whole figure, a hemisphere light of
+  2.4 as the fill and a key light of 1.7, with their own values in dark
+  mode. When the tablet darkens with the
   room, the figure darkens with it. The figure is also dimmed while the
   muted flag is set, as if the lights went off; its colours do not change
   otherwise.

@@ -323,7 +323,6 @@ fn known_gaps_are_listed_and_still_open() {
 // - "A notification that arrives spoken is shown on the phone and not spoken
 //   (decision 1519)": a KNOWN_GAPS entry (#513), printed on every run.
 // - "No push-to-talk pressed / released voice message": belongs to milestone 3.
-// - "Glass trial app with generated rows": not part of the release; issue 30.
 
 #[test]
 fn no_shipped_program_constructs_a_fake() {

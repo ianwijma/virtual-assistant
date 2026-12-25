@@ -13,7 +13,7 @@ Status: agreed.
 - **The launcher is built first,** with the glass and the figure, and a
   long list beside it. A list of 100,000 items is an example, not a
   target. See
-  [the first build task](../technical/clients/desktop.md#the-first-build-task).
+  [speed targets](../technical/clients/desktop.md#speed-targets).
 - **The launcher has more than one layout, and the content decides.**
   Where a preview helps, as in the clipboard, the window is wide with the
   list on the left and a preview of the selected row on the right. The

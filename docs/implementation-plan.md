@@ -115,7 +115,7 @@ Running beside them:
 - **The first build task,** on the owner's machine: the launcher with
   the glass in two forms, the figure and a long list, in a folder of its
   own. See
-  [desktop](design/technical/clients/desktop.md#the-first-build-task).
+  [desktop](design/technical/clients/desktop.md).
   It starts when the plan is agreed, beside the set-up. Only publishing
   its release candidate needs the set-up's CI. CI builds it and
   publishes it on GitHub's releases page, where the owner downloads it.

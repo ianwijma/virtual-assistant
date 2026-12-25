@@ -309,8 +309,7 @@ real desktop depends on the desktop. See [glass](../../visual/glass.md).
   because a canvas cannot read the page's other content in WebKitGTK. The
   weaker form of the glass is accepted for now: the flat tint where the
   blur fails. It is looked at again after the first builds. The figure
-  has no simpler form; the same figure is drawn everywhere. See
-  [the first build task](#the-first-build-task).
+  has no simpler form; the same figure is drawn everywhere.
 - **On Linux the real desktop behind the window** is blurred by a small
   crate of our own that asks the desktop for it, following the Tauri app
   Waypoint (Apache-2.0). It takes GTK's own Wayland surface and asks
@@ -455,8 +454,9 @@ screen that holds the pointer. On Wayland each is different:
   the machine. It uses the same panes as every new device. See
   [pairing](../server/pairing.md).
 - **Platforms.** Linux first, on most desktops, on both X11 and Wayland.
-  The owner's machine runs Pop!_OS from before the COSMIC desktop. macOS
-  and Windows come after the first release.
+  The owner's machine runs Pop!_OS from before the COSMIC desktop. It has
+  the oldest WebKitGTK of the distributions checked, 2.50.4, which looks
+  frozen. macOS and Windows come after the first release.
 
 ## Without the server
 
@@ -479,6 +479,9 @@ work in full and sync later, see
 [data and sync](../server/data-and-sync.md). Other server data is
 read-only.
 
+The app bundles no figures: each is fetched once from the server and kept
+(decision 1413).
+
 ## The UI
 
 The UI is TypeScript, drawn with the shared component library, in a
@@ -487,6 +490,9 @@ which is also the phone and tablet app. See [the clients](README.md).
 On Linux Tauri draws with the system's web engine, WebKitGTK. Electron
 is a possible fallback on the Linux desktop; it can still run the Rust
 core.
+
+The figure is drawn with three.js and `@pixiv/three-vrm`, as in every
+client. See [the figure framework](../figure/README.md).
 
 ### The set-up and chat window
 
@@ -574,30 +580,6 @@ core.
 - **The core tells the host the pinned key at connect time,** and the host
   sets the pin on the network.
 
-## The first build task
-
-The first build task is a trial app, `apps/glass-trial`: the launcher
-with the glass and the figure, in Tauri 2 on the owner's own Linux
-machine. Its aim is to see the weaker form of the glass and the figure
-before more is built on it. A long list is part of the task too. The
-owner's machine has the oldest WebKitGTK of the distributions checked,
-2.50.4, which looks frozen.
-
-CI builds the trial and publishes it as a release candidate on GitHub's
-releases page with every release candidate. The owner downloads it from
-there and runs it.
-
-The trial draws the glass in two ways on the same scene, also over the
-figure: CSS `backdrop-filter`, and one canvas. The canvas is the one
-used; see [Glass over the desktop](#glass-over-the-desktop).
-
-The figure is drawn with three.js and `@pixiv/three-vrm`, as in every
-client. See [the figure framework](../figure/README.md). The app bundles
-no figures: each is fetched once from the server and kept (decision 1413).
-
-The list's size, 100,000 items, is an example and not a requirement. It
-may be lowered now that the UI is a web UI.
-
 ## Verified and assumed
 
 Verified on 28 and 29 November 2026, from documentation, source code and
@@ -624,15 +606,16 @@ GNOME 42 on X11), from his screenshot of release candidate v0.0.1-rc.2:
   around the launcher.
 - CSS `backdrop-filter` blurs the figure's WebGL canvas there.
 - That page ran at 60 frames per second (95th percentile frame time
-  17 ms), and the trial read 624 ms from the start of the program to just
-  after its first frame.
+  17 ms), and the trial app of that time read 624 ms from the start of the
+  program to just after its first frame.
 
 Verified on 2 December 2026, on the same machine, with release candidate
 v0.0.1-rc.3:
 
 - With the see-through background on, the applications behind the trial
-  stayed sharp in both ways of drawing. Only what the window itself
-  draws was blurred.
+  app of that time stayed sharp in both ways of drawing, CSS
+  `backdrop-filter` and one canvas. Only what the window itself draws was
+  blurred.
 - The owner found that the canvas glass looks better than the CSS glass
   on our own elements.
 
@@ -668,6 +651,9 @@ are not gates.
 | The launcher appears after its shortcut | 100 ms |
 | Results update after a key press, over a long list, such as 100,000 items | 50 ms |
 | Cold start of the client | 1 second |
+
+The list's size, 100,000 items, is an example and not a requirement. It
+may be lowered.
 
 ## Open questions
 

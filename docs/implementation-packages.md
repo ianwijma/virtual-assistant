@@ -2231,7 +2231,7 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Fixed server list in place of mDNS | `apps/client/src/setup/serverSearch.ts` | Desktop set-up on the real server (done: mDNS in the app; the fixed list stays in development builds only) |
 | Local room list | `apps/client/src/setup/rooms.ts` | Desktop set-up on the real server, with Rooms list message (done: the server's `rooms.list`; the fixed list stays in the development fake cores only) |
 | Drawn photo stand-in for every person | `packages/ui/src/core/avatar/Avatar.tsx` | Admin backend (photos) and Shared screens in the desktop app (done) |
-| Glass trial app with generated rows | `apps/glass-trial` | Not part of the release: its release job is gone (decision 2155); issue 30 tracks the rest |
+| Glass trial app with generated rows | `apps/glass-trial` | Removed (done: GitHub issue 30) |
 
 M3 checked every row on 25 December 2026. It also found and replaced one stand-in that was not in the table (`NoAdminNotices` in `apps/server/src/enrolment/report.rs`, issue 386), and took the fakes of three admin pages out of the release build.
 

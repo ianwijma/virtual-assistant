@@ -41,28 +41,6 @@
         "vitest": "catalog:",
       },
     },
-    "apps/glass-trial": {
-      "name": "@heem/glass-trial",
-      "version": "0.0.0",
-      "dependencies": {
-        "@heem/assets": "workspace:*",
-        "@heem/tokens": "workspace:*",
-        "@pixiv/three-vrm": "catalog:",
-        "@pixiv/three-vrm-animation": "catalog:",
-        "@tauri-apps/api": "catalog:",
-        "react": "catalog:",
-        "react-dom": "catalog:",
-        "three": "catalog:",
-      },
-      "devDependencies": {
-        "@tauri-apps/cli": "catalog:",
-        "@types/react": "catalog:",
-        "@types/react-dom": "catalog:",
-        "@types/three": "catalog:",
-        "@vitejs/plugin-react": "catalog:",
-        "vite": "catalog:",
-      },
-    },
     "apps/web-admin": {
       "name": "@heem/web-admin",
       "version": "0.0.0",
@@ -209,7 +187,6 @@
     "@fontsource-variable/jetbrains-mono": "5.3.0",
     "@phosphor-icons/react": "2.1.10",
     "@pixiv/three-vrm": "3.6.1",
-    "@pixiv/three-vrm-animation": "3.6.1",
     "@playwright/test": "1.64.1",
     "@storybook/react-vite": "10.6.10",
     "@tailwindcss/vite": "4.3.5",
@@ -376,8 +353,6 @@
 
     "@heem/figure-view": ["@heem/figure-view@workspace:packages/figure-view"],
 
-    "@heem/glass-trial": ["@heem/glass-trial@workspace:apps/glass-trial"],
-
     "@heem/screens": ["@heem/screens@workspace:packages/screens"],
 
     "@heem/tokens": ["@heem/tokens@workspace:packages/tokens"],
@@ -492,8 +467,6 @@
 
     "@pixiv/three-vrm": ["@pixiv/three-vrm@3.6.1", "", { "dependencies": { "@pixiv/three-vrm-core": "3.6.1", "@pixiv/three-vrm-materials-hdr-emissive-multiplier": "3.6.1", "@pixiv/three-vrm-materials-mtoon": "3.6.1", "@pixiv/three-vrm-materials-v0compat": "3.6.1", "@pixiv/three-vrm-node-constraint": "3.6.1", "@pixiv/three-vrm-springbone": "3.6.1" }, "peerDependencies": { "three": ">=0.137" } }, "sha512-m0/KdQNOssvZG3qMdXh0j5RXKDAWrC8V5+jPcW2TtX/QlUSEPPKHtBDOHuS+CMV6UDu+lbQeEcvDvhenyLyv6g=="],
 
-    "@pixiv/three-vrm-animation": ["@pixiv/three-vrm-animation@3.6.1", "", { "dependencies": { "@pixiv/three-vrm-core": "3.6.1", "@pixiv/types-vrmc-vrm-1.0": "3.6.1", "@pixiv/types-vrmc-vrm-animation-1.0": "3.6.1" }, "peerDependencies": { "three": ">=0.137" } }, "sha512-mfWyksV3h6gXDjI1VYnrs6Z6U2eAG/H6W5n0Ax/Vx1BSxdumIggS+vfryV2FK2zyzp1YXDjgq1gslKurKOshmA=="],
-
     "@pixiv/three-vrm-core": ["@pixiv/three-vrm-core@3.6.1", "", { "dependencies": { "@pixiv/types-vrm-0.0": "3.6.1", "@pixiv/types-vrmc-vrm-1.0": "3.6.1" }, "peerDependencies": { "three": ">=0.137" } }, "sha512-Eo+bEpXDuon9yfTzqZ3gEIidrxmBOxPksvCT8zgZBDBamziOY91h9EGD+uziRCCRyr4TMzJSwkJnQnLRRIx1HA=="],
 
     "@pixiv/three-vrm-materials-hdr-emissive-multiplier": ["@pixiv/three-vrm-materials-hdr-emissive-multiplier@3.6.1", "", { "dependencies": { "@pixiv/types-vrmc-materials-hdr-emissive-multiplier-1.0": "3.6.1" }, "peerDependencies": { "three": ">=0.137" } }, "sha512-jB07U7iQa5+DkGXEHKs/qzdUMZVjcpJrvl/EXVgbELT7s/PZk5nfFsDWg10zhfTmjjTcSiyQt2+9qPilpx1xUw=="],
@@ -521,8 +494,6 @@
     "@pixiv/types-vrmc-springbone-limit-1.0": ["@pixiv/types-vrmc-springbone-limit-1.0@3.6.1", "", {}, "sha512-yQ2AwRLgNL/KxPsxq4noGdLDHgS8eVoyTtkgh7eC5p/Ao3YeuMG3b8I5M4RO1Bg9Ffl/LYnldsNyPxAcKoskBg=="],
 
     "@pixiv/types-vrmc-vrm-1.0": ["@pixiv/types-vrmc-vrm-1.0@3.6.1", "", {}, "sha512-uV1gxRI0IzGdz0eHWjgVHFl6q+NoAHi6OU1nllaY7k7b4tbr7WQ7FVwRwFzqOfxwnJK0aC1V3NiMZ6Bd6USEQA=="],
-
-    "@pixiv/types-vrmc-vrm-animation-1.0": ["@pixiv/types-vrmc-vrm-animation-1.0@3.6.1", "", { "dependencies": { "@pixiv/types-vrmc-vrm-1.0": "3.6.1" } }, "sha512-YrayjTfrB85TzbTyr01DNBSl3/7WG3q5+Jm7XlgVjSrHMUAu7gm88DY53PHy7M6WTabj97ZR00I7pg8tFUf3Wg=="],
 
     "@playwright/test": ["@playwright/test@1.64.1", "", { "dependencies": { "playwright": "1.64.1" }, "bin": { "playwright": "cli.js" } }, "sha512-IaYGml/nSOiZWROfPtuIL7neuu9qDOZ3TNvNljUIrhDMxiGTgPjzj/g9p9RxpS2tSepPDRY+UwAaEeiKtUvIAg=="],
 

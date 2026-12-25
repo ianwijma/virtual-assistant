@@ -217,17 +217,17 @@ pub fn pack_folder(built_dir: &Path, manifest_path: &Path) -> Result<Vec<u8>, Fi
     Ok(zip)
 }
 
-/// A package of the glass-trial axolotl, for tests: its model and three clips, with a short manifest.
+/// A package of the axolotl, for tests: its model and three clips, with a short manifest.
 #[cfg(test)]
 pub(crate) mod fixtures {
     use super::*;
 
-    const MODEL: &[u8] = include_bytes!("../../../apps/glass-trial/public/figure/axolotl.vrm");
-    const IDLE: &[u8] = include_bytes!("../../../apps/glass-trial/public/figure/idle.vrma");
-    const LISTEN: &[u8] = include_bytes!("../../../apps/glass-trial/public/figure/listen.vrma");
-    const THINK: &[u8] = include_bytes!("../../../apps/glass-trial/public/figure/think.vrma");
+    const MODEL: &[u8] = include_bytes!("../tests/fixtures/axolotl/axolotl.vrm");
+    const IDLE: &[u8] = include_bytes!("../tests/fixtures/axolotl/idle.vrma");
+    const LISTEN: &[u8] = include_bytes!("../tests/fixtures/axolotl/listen.vrma");
+    const THINK: &[u8] = include_bytes!("../tests/fixtures/axolotl/think.vrma");
 
-    /// The manifest of the axolotl, cut to the three clips the glass-trial copy holds.
+    /// The manifest of the axolotl, cut to the three clips of the test files.
     pub const MANIFEST: &str = r#"
 format = 1
 id = "axolotl"

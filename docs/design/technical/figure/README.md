@@ -270,9 +270,8 @@ Not in the first release:
   option of a figure into one picture, run by hand. It is how the owner
   reviews a figure, and how an agent shows that a change looks right.
 
-The figure view's demo page plays a copy of the glass trial's
-`speech.ogg` (9 KB, made with ffmpeg, free to ship), kept in
-`packages/figure-view/demo`, so that it stays when the trial is removed.
+The figure view's demo page plays its own `speech.ogg` (9 KB, made with
+ffmpeg, free to ship), kept in `packages/figure-view/demo`.
 
 ## The pose
 
@@ -303,9 +302,8 @@ cleared when playback stops or the reply ends.
 
 Each step ends in something that can be seen.
 
-1. **A figure on the screen.** In the first build task, in Tauri 2 on
-   the owner's Linux machine (see
-   [the desktop client](../clients/desktop.md#the-first-build-task)), a
+1. **A figure on the screen.** In Tauri 2 on the owner's Linux machine
+   (see [the desktop client](../clients/desktop.md)), a
    page loads a rough axolotl from the kit, exported through the VRM
    Add-on, and draws it with three-vrm, lit plainly, in its rest pose. It plays one idle
    clip, blinks, and opens its mouth with the loudness of a sound file. A

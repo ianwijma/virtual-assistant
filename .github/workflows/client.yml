@@ -2,7 +2,7 @@ name: Client
 
 # Checks the desktop client's Tauri crate (apps/client/src-tauri). It is its
 # own Cargo workspace, so `just check` and ci.yml do not cover it, and it
-# needs the WebKit and GTK packages. Same need as glass-trial.yml.
+# needs the WebKit and GTK packages.
 
 on:
   pull_request:
