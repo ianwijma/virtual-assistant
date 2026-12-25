@@ -1,14 +1,8 @@
 import { Alarm, Bell, ListChecks, Timer } from "@heem/assets/icons";
 import type { GlanceBar } from "@heem/bridge";
 import { type GlanceBarKind, type GlanceBarProps, Icon } from "@heem/ui";
+import { momentText } from "../../layouts";
 import { callTimeLabel } from "../call/callTime";
-
-const pad = (value: number): string => String(value).padStart(2, "0");
-
-function clockTime(at: number): string {
-  const date = new Date(at);
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
 
 function barKind(bar: GlanceBar, ringing: boolean): GlanceBarKind {
   if (ringing) return "ringing";
@@ -17,7 +11,8 @@ function barKind(bar: GlanceBar, ringing: boolean): GlanceBarKind {
 
 /**
  * Maps the bars the server sent to the props of the shelf's glance bars.
- * A timer shows its countdown, an alarm the time it rings; a ringing bar
+ * A timer shows its countdown, an alarm the time it rings, with the day when
+ * that is more than a day ahead; a ringing bar
  * has its Stop button, which calls `onStopTimer` with the timer.
  */
 export function glanceBarsToProps(
@@ -39,7 +34,7 @@ function glanceBarToProps(
       return {
         icon: <Icon icon={Alarm} />,
         title: fact.label ?? "Alarm",
-        time: clockTime(fact.due_at),
+        time: momentText(fact.due_at, now.getTime()),
         kind: barKind(bar, fact.ringing),
         onStop: () => onStopTimer?.(fact.timer_id),
       };

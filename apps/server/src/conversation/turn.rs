@@ -26,7 +26,7 @@ use super::{
     ReplySink, STEP_LIMIT, SavedAnswer, ToolInputWatcher, TurnOrigin, WatchedTurn,
 };
 use crate::assistants::Assistant;
-use crate::harness::instructions::instructions;
+use crate::harness::instructions::{instructions, time_note};
 use crate::identity::secrets::new_id;
 
 fn chat(role: ChatRole, text: &str) -> ChatMessage {
@@ -587,6 +587,12 @@ impl Conversations {
         read_outside: bool,
         out: &mut Output,
     ) -> Result<(), PortError> {
+        // Right before what this turn adds, so the start of the messages stays
+        // the same and the provider can keep it ready. It is never saved.
+        if let Some(calendar) = self.calendar.get() {
+            let note = time_note(calendar.as_ref(), self.clock.now());
+            messages.insert(fresh_from, chat(ChatRole::System, &note));
+        }
         let mut caller = caller_for(from, assistant);
         // A turn starts marked when an entry it loads is marked.
         caller.turn_read_outside = read_outside || self.conversation_is_marked(conversation)?;

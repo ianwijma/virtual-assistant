@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use heem_bridge::tauri::EVENT as BRIDGE_EVENT;
-use heem_core::notifications::schedule::{FixedOffsetCalendar, LocalCalendar};
+use heem_core::notifications::schedule::LocalCalendar;
 use heem_core::ports::storage::ReadPositionStore;
 use heem_core::ports::{PortError, PortErrorKind};
 use heem_core::sync::SyncClient;
@@ -26,6 +26,7 @@ use tauri::{AppHandle, Emitter, Listener};
 
 use crate::storage::DeviceStore;
 use crate::storage::signed_in_device::SignedInGeneration;
+use crate::system_calendar::system_calendar;
 
 /// The event the webview gets when a timer rings on this device.
 pub const RINGING_EVENT: &str = "heem-timers:ringing";
@@ -372,19 +373,6 @@ pub(crate) fn now() -> Timestamp {
     Timestamp(i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX))
 }
 
-/// The calendar of the system's current UTC offset. A proper local calendar
-/// (daylight saving, the household's time zone) comes later. Until then the
-/// device adopts the server's next occurrence from `timer.rang` and
-/// `timer.stopped`; the full fix (the household's IANA zone with its DST rules
-/// on the device) is tracked in issue #293.
-pub(crate) fn system_calendar() -> FixedOffsetCalendar {
-    use chrono::Offset;
-    let seconds = chrono::Local::now().offset().fix().local_minus_utc();
-    FixedOffsetCalendar {
-        offset_minutes: seconds / 60,
-    }
-}
-
 /// The device id an envelope tells, when it is a welcome or a grant that has one.
 fn device_in(text: &str) -> Option<heem_protocol::ids::DeviceId> {
     let envelope = Envelope::from_json(text).ok()?;
@@ -462,6 +450,7 @@ fn run_every_second(runner: DesktopTimers) {
 
 #[cfg(test)]
 mod tests {
+    use heem_core::notifications::schedule::FixedOffsetCalendar;
     use heem_core::ports::storage::{OutboxStore, SignInStore};
     use heem_protocol::ids::{DeviceId, TimerId as WireTimerId};
     use heem_protocol::sync::{Events, LogEvent};
@@ -490,6 +479,7 @@ mod tests {
             ring_on: None,
             duration_ms: Some(60_000),
             minute_of_day: None,
+            due_date: None,
             repeat_days: Vec::new(),
             started_at: Some(Timestamp(0)),
             next_due_at: None,

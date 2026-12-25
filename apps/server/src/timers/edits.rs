@@ -134,6 +134,7 @@ impl Edit {
             }
             Edit::Changed(changed) => {
                 let mut changed = changed.clone();
+                changed.due_date = after.due_date;
                 match after.state {
                     TimerState::Running | TimerState::Ringing => {
                         changed.next_due_at = after.next_due_at;

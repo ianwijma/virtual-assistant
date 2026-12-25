@@ -20,6 +20,31 @@ Status: draft. Only the outline is decided.
 - Alarms and reminders can repeat, such as on every weekday.
 - **A repeat is weekdays plus a time of day.** It is stored as one table
   row per weekday.
+- **An alarm or a reminder has a day** (`due_date`, such as 2027-01-15),
+  and can be set for any day ahead, by hand and by an assistant. One that
+  rings once always has one: set without a day, it gets the day of its
+  next time. For one that repeats, a day is the first day it may ring. A
+  day and time that have passed are refused, and so is a day that does not
+  exist, such as 29 February 2027. The household's calendar decides which
+  moment it is, not the server's own time zone.
+- **An edit or the switch keeps the day while its time is ahead.** An old
+  alarm that is switched on again rings at its next time.
+- **When the clock changes, an alarm keeps its time on the wall,** and
+  rings once on every day. A time that is skipped when summer time starts
+  is an hour later: 02:30 becomes 03:30. A time that comes twice when it
+  ends rings the first time.
+- **When a day can mean two days, the assistant picks one and says the
+  date,** so the person can correct it. "Friday" is the first Friday to
+  come. "Next Friday" said on a Friday is a week later (decision 2259).
+- **A finished timer, alarm or reminder is deleted after 7 days.** An
+  alarm that rang once shows as off until then, and can be switched on
+  again. One with a ring that nobody answered yet, such as a due reminder
+  that still waits, is not deleted. The server looks once an hour and logs
+  `timer.cancelled`, so every device removes it too. The settled rings of
+  one that repeats go after 7 days as well (decision 2258).
+- **A repeat that was missed for days rings once,** when the server or the
+  device is back, and then at its next time. The days in between are
+  skipped.
 - **A ring reaches a device as a notification with its own kind** (timer
   or reminder). A kind is added to the notification send request, in a
   small pull request of its own.

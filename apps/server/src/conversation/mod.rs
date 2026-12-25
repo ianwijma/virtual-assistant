@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use heem_core::approvals::{ApprovalOrigin, ApprovalRequest, SettledApproval};
+use heem_core::notifications::LocalCalendar;
 use heem_core::ports::PortError;
 use heem_core::ports::ai::ChatRole;
 use heem_core::ports::clock::Clock;
@@ -218,6 +219,7 @@ pub struct Conversations {
     gateway: Arc<Gateway>,
     store: ConversationStore,
     clock: Arc<dyn Clock>,
+    calendar: OnceLock<Arc<dyn LocalCalendar>>,
     on_devices: on_device::DeviceConversations,
     locks: Mutex<HashMap<SpeakerKey, Arc<tokio::sync::Mutex<()>>>>,
     approval_asker: OnceLock<Arc<dyn ApprovalAsker>>,
@@ -242,6 +244,7 @@ impl Conversations {
             gateway,
             store: ConversationStore::new(db, clock.clone()),
             clock,
+            calendar: OnceLock::new(),
             on_devices: on_device::DeviceConversations::default(),
             locks: Mutex::new(HashMap::new()),
             approval_asker: OnceLock::new(),
@@ -250,6 +253,13 @@ impl Conversations {
             vendor_turns: OnceLock::new(),
             tool_input_watcher: OnceLock::new(),
         }
+    }
+
+    /// The household's calendar: each turn tells the model the day and the time
+    /// there. Without one the model is not told. Set once; a second call changes
+    /// nothing.
+    pub fn set_calendar(&self, calendar: Arc<dyn LocalCalendar>) {
+        let _ = self.calendar.set(calendar);
     }
 
     /// Where the turns of an assistant whose provider is a vendor's tool (Claude

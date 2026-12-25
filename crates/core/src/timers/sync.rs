@@ -59,6 +59,8 @@ impl ViewTimer {
         if let Some(minute) = changed.minute_of_day {
             self.set.minute_of_day = Some(minute);
         }
+        // The event always says which day it has after the edit.
+        self.set.due_date = changed.due_date;
         let repeat_cleared = changed.repeat_days.as_ref().is_some_and(Vec::is_empty);
         if let Some(days) = changed.repeat_days {
             self.set.repeat_days = days;
@@ -579,6 +581,7 @@ mod tests {
             ring_on: None,
             duration_ms: Some(60_000),
             minute_of_day: None,
+            due_date: None,
             repeat_days: Vec::new(),
             started_at: Some(Timestamp(0)),
             next_due_at: Some(Timestamp(60_000)),

@@ -326,8 +326,9 @@ impl SqliteTimerStore {
                     "INSERT INTO timers (timer_id, timer_kind, label, set_by_person_id, \
                      set_on_device_id, ring_on_device_id, duration_ms, minute_of_day, \
                      timer_state, next_due_at, remaining_ms, finished_by_device_ring, \
-                     created_at, switched_on) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                     created_at, switched_on, due_date, finished_at) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, \
+                     ?15, ?16)",
                     params![
                         timer.id.0,
                         timer.kind.as_str(),
@@ -343,6 +344,8 @@ impl SqliteTimerStore {
                         timer.finished_by_device_ring,
                         timer.created_at.0,
                         timer.switched_on,
+                        timer.due_date.map(|date| date.to_string()),
+                        timer.finished_at.map(|at| at.0),
                     ],
                 )?;
                 for day in &timer.repeat_days {
@@ -401,7 +404,7 @@ fn load_timers(connection: &Connection) -> rusqlite::Result<Vec<Timer>> {
     let mut statement = connection.prepare(
         "SELECT timer_id, timer_kind, label, set_by_person_id, set_on_device_id, \
          ring_on_device_id, duration_ms, minute_of_day, timer_state, next_due_at, remaining_ms, \
-         finished_by_device_ring, created_at, switched_on \
+         finished_by_device_ring, created_at, switched_on, due_date, finished_at \
          FROM timers ORDER BY created_at, timer_id",
     )?;
     let mut days = connection
@@ -420,7 +423,13 @@ fn load_timers(connection: &Connection) -> rusqlite::Result<Vec<Timer>> {
                     .and_then(|n| WEEKDAYS.get(usize::try_from(n).ok()?).copied())
             })
             .collect();
+        let due_date = row
+            .get::<_, Option<String>>(14)?
+            .map(|text| text.parse().map_err(|_| bad_text(14, &text)))
+            .transpose()?;
         timers.push(Timer {
+            due_date,
+            finished_at: row.get::<_, Option<i64>>(15)?.map(Timestamp),
             kind: TimerKind::parse(&kind_text).ok_or_else(|| bad_text(1, &kind_text))?,
             label: row.get(2)?,
             set_by: row.get::<_, Option<String>>(3)?.map(PersonId),

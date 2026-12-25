@@ -317,6 +317,7 @@ impl AppState {
             providers.clone(),
             gateway.clone(),
         ));
+        conversations.set_calendar(notification_calendar.clone());
         // A vendor tool (Claude Code, Codex) calls our tools through this
         // server, on the loopback address.
         let tool_server =

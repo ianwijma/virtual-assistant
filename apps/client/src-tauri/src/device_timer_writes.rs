@@ -25,7 +25,8 @@ use serde::de::DeserializeOwned;
 
 use crate::device_copy::TimersNotice;
 use crate::storage::DeviceStore;
-use crate::timers::{now, snooze_timer, stop_timer, system_calendar};
+use crate::system_calendar::system_calendar;
+use crate::timers::{now, snooze_timer, stop_timer};
 
 /// Answer a `device_copy.timer_*` write. None: the message is not one.
 pub fn answer(
@@ -138,10 +139,10 @@ fn set_timer(
             label: set.label,
             duration_ms: set.duration_ms,
             minute_of_day: set.minute_of_day,
+            due_date: set.due_date,
             repeat_days,
             ring_on: set.ring_on,
         },
-        due_at: set.due_at,
     };
     let timers = DeviceTimers::new(store.clone(), generation.device.clone());
     let planned = timers.plan_local_set(&request, now(), new_change_id(), &system_calendar());
@@ -212,6 +213,7 @@ fn timer_edit(change: DeviceTimerChange) -> Option<TimerEdit> {
         ring_on: change.ring_on.map(Some),
         duration_ms: change.duration_ms,
         minute_of_day: change.minute_of_day,
+        due_date: change.due_date,
         repeat_days: match change.repeat_days {
             Some(days) => Some(converted(&days)?),
             None => None,

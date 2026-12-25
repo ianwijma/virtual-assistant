@@ -266,6 +266,19 @@ the owner.
     on the Feedback page.
     (from decision 2219) [vault](design/technical/server/vault.md)
 
+### Alarms and reminders on a later day
+
+25. What does a day mean for an alarm or a reminder that repeats?
+    Reading: it is the first day it may ring. "Every Monday" from Friday
+    15 January first rings on Monday 18 January.
+    (from decision 2256) [timers]
+26. A daily alarm was missed for some days, because the server or the
+    device was off. How often does it ring when that is back? The design
+    says a missed alarm rings once.
+    Reading: once for all the missed days together, and then at its next
+    time.
+    (from decision 2258) [timers]
+
 ## 1. Now
 
 ## 2. Next

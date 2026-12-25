@@ -1,15 +1,17 @@
 import type { Weekday } from "@heem/bridge";
 import { Button, Field, Select, Sheet, SheetLayer } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { dateFromText } from "../../layouts";
 import { clockWords, parseClock, weekdays } from "./clock";
+import { DaySelect, passedMessage, useDayChoice } from "./DaySelect";
 
 /** What the reminder form holds when it is saved. */
 export type ReminderForm = {
   label: string;
   minute_of_day: number;
   repeat_days: Weekday[];
-  /** A one-off reminder: the moment of the chosen day and time. */
-  due_at?: number;
+  /** The day it is due, such as "2027-01-15"; for one that repeats, its first day. */
+  due_date?: string;
 };
 
 /** What the form starts with when a reminder is changed. */
@@ -17,6 +19,8 @@ export type ReminderFormStart = {
   label: string;
   minuteOfDay: number;
   repeatDays: readonly Weekday[];
+  /** The day it has, such as "2027-01-15". */
+  dueDate?: string;
 };
 
 export type NewReminderSheetProps = {
@@ -25,7 +29,7 @@ export type NewReminderSheetProps = {
   /** The time now, in milliseconds: the days on offer count from it. */
   now: number;
   onSave: (form: ReminderForm) => void;
-  /** Changing a reminder: the sheet says "Edit reminder", with no Day. */
+  /** Changing a reminder: the sheet says "Edit reminder" and starts from this one. */
   start?: ReminderFormStart;
   editing?: boolean;
 };
@@ -37,27 +41,10 @@ const repeatOptions = [
   { value: "weekly", label: "Every week" },
 ];
 
-/** The weekday of a date, Monday first. */
-function weekdayOf(date: Date): Weekday {
+/** The weekday of a day such as "2027-01-15", Monday first. */
+function weekdayOf(day: string): Weekday {
+  const date = dateFromText(day) ?? new Date();
   return weekdays[(date.getDay() + 6) % 7].day;
-}
-
-function daysOn(now: number) {
-  return Array.from({ length: 7 }, (_, offset) => {
-    const date = new Date(now);
-    date.setDate(date.getDate() + offset);
-    const label =
-      offset === 0
-        ? "Today"
-        : offset === 1
-          ? "Tomorrow"
-          : date.toLocaleDateString(undefined, {
-              weekday: "long",
-              day: "numeric",
-              month: "short",
-            });
-    return { value: String(offset), label, date };
-  });
 }
 
 function repeatOf(
@@ -79,7 +66,6 @@ export function NewReminderSheet({
   editing,
 }: NewReminderSheetProps) {
   const [label, setLabel] = useState("");
-  const [offset, setOffset] = useState("0");
   const [time, setTime] = useState("");
   const [repeat, setRepeat] = useState("never");
   // The form takes its start when it opens, not when the copy changes under it.
@@ -89,39 +75,41 @@ export function NewReminderSheet({
     if (!open) return;
     const first = startRef.current;
     setLabel(first?.label ?? "");
-    setOffset("0");
     setTime(first ? clockWords(first.minuteOfDay) : "");
     setRepeat(first ? repeatOf(first.repeatDays) : "never");
   }, [open]);
 
-  const days = daysOn(now);
   const minuteOfDay = parseClock(time);
-  const ready = label.trim() !== "" && minuteOfDay !== undefined;
+  const choice = useDayChoice(open, now, minuteOfDay, start?.dueDate);
+  const repeats = repeat !== "never";
+  const passed = !repeats && choice.passed;
+  const ready =
+    label.trim() !== "" &&
+    minuteOfDay !== undefined &&
+    choice.day !== undefined &&
+    !passed;
   const save = () => {
-    if (!ready || minuteOfDay === undefined) return;
-    const day = days.find((one) => one.value === offset) ?? days[0];
+    const { day } = choice;
+    if (!ready || minuteOfDay === undefined || day === undefined) return;
     const repeatDays: Weekday[] =
       repeat === "daily"
         ? weekdays.map((one) => one.day)
         : repeat === "weekdays"
           ? weekdays.slice(0, 5).map((one) => one.day)
           : repeat === "weekly"
-            ? start && repeatOf(start.repeatDays) === "weekly"
+            ? start &&
+              repeatOf(start.repeatDays) === "weekly" &&
+              !choice.touched
               ? [...start.repeatDays]
-              : [weekdayOf(day.date)]
+              : [weekdayOf(day)]
             : [];
-    const form: ReminderForm = {
+    onSave({
       label: label.trim(),
       minute_of_day: minuteOfDay,
       repeat_days: repeatDays,
-    };
-    // Only a one-off reminder names its day; a repeating one follows its days.
-    if (!editing && repeat === "never") {
-      const due = new Date(day.date);
-      due.setHours(Math.floor(minuteOfDay / 60), minuteOfDay % 60, 0, 0);
-      form.due_at = due.getTime();
-    }
-    onSave(form);
+      // One that repeats follows its days, from the day a person chose if any.
+      due_date: repeats ? choice.chosenDay : day,
+    });
   };
   return (
     <SheetLayer open={open} onDismiss={onClose}>
@@ -142,23 +130,14 @@ export function NewReminderSheet({
             value={label}
             onValueChange={setLabel}
           />
-          {editing ? null : (
-            <Select
-              label="Day"
-              value={offset}
-              onValueChange={setOffset}
-              options={days.map(({ value, label: name }) => ({
-                value,
-                label: name,
-              }))}
-            />
-          )}
+          <DaySelect choice={choice} now={now} repeats={repeats} />
           <Field
             label="Time"
             inputMode="numeric"
             placeholder="9:00"
             value={time}
             error={time !== "" && minuteOfDay === undefined}
+            message={passed ? passedMessage : undefined}
             onValueChange={setTime}
             onKeyDown={(event) => {
               if (event.key === "Enter") save();

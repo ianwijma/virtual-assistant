@@ -59,6 +59,24 @@ describe("glanceBarsToProps", () => {
     expect(bar).toMatchObject({ title: "Alarm", time: "07:05" });
   });
 
+  it("shows the day of an alarm more than a day ahead", () => {
+    const [bar] = glanceBarsToProps(
+      [
+        {
+          bar_kind: "alarms",
+          fact: {
+            fact_kind: "alarm",
+            timer_id: "a1",
+            due_at: new Date(2026, 0, 30, 7, 5).getTime(),
+            ringing: false,
+          },
+        },
+      ],
+      now,
+    );
+    expect(bar?.time).toMatch(/30.* 07:05$/);
+  });
+
   it("makes a notification urgent, with its text", () => {
     const [bar] = glanceBarsToProps(
       [

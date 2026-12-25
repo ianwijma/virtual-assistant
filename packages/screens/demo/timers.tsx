@@ -9,7 +9,7 @@ import type { Bridge, Envelope, HouseholdTimer, Messages } from "@heem/bridge";
 import { ReducedMotionProvider } from "@heem/ui";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { bundledLayouts } from "../layouts";
+import { bundledLayouts, dateFromText } from "../layouts";
 import { AppLayout, screenAreas, TimersArea, useWidthClass } from "../src";
 import "./styles.css";
 
@@ -75,6 +75,19 @@ function sampleTimers(): HouseholdTimer[] {
         ring_on: "d1",
         minute_of_day: 9 * 60,
         repeat_days: ["saturday"],
+      },
+      state: "running",
+    },
+    {
+      timer: {
+        ...base,
+        timer_id: "airport",
+        kind: "alarm",
+        label: "Airport",
+        ring_on: "d1",
+        minute_of_day: 5 * 60 + 30,
+        due_date: "2027-01-15",
+        next_due_at: new Date(2027, 0, 15, 5, 30).getTime(),
       },
       state: "running",
     },
@@ -147,11 +160,13 @@ function fakeBridge(): Bridge {
                 ring_on: body.ring_on ?? "d1",
                 duration_ms: body.duration_ms,
                 minute_of_day: body.minute_of_day,
+                due_date: body.due_date,
                 repeat_days: body.repeat_days,
                 next_due_at:
                   typeof body.duration_ms === "number"
                     ? now + body.duration_ms
-                    : (body.due_at ?? at(1, 7, 0)),
+                    : (dateFromText(String(body.due_date))?.getTime() ??
+                      at(1, 7, 0)),
               },
               state: "running",
               switched_on: true,
@@ -197,6 +212,9 @@ function fakeBridge(): Bridge {
             if (typeof body.label === "string") entry.timer.label = body.label;
             if (typeof body.minute_of_day === "number") {
               entry.timer.minute_of_day = body.minute_of_day;
+            }
+            if (typeof body.due_date === "string") {
+              entry.timer.due_date = body.due_date;
             }
           });
           break;

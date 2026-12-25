@@ -69,6 +69,7 @@ mod sounds;
 mod stated_capabilities;
 mod storage;
 mod stored_server;
+mod system_calendar;
 // A desktop runs the timers runner with rings; a phone only keeps the copy.
 #[cfg_attr(not(any(desktop, target_os = "android")), allow(dead_code))]
 mod timers;

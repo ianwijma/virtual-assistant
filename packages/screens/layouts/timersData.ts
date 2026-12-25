@@ -8,7 +8,7 @@ export type TimerRowData = {
   time_text: string;
   /** When a running timer rings, such as "18:40". Empty when it does not run. */
   ends_at_text: string;
-  /** The days an alarm repeats on, such as "Every weekday". */
+  /** The days an alarm repeats on, such as "Every weekday", or the day it rings once. */
   repeat_text: string;
   /** The day of a reminder, such as "Today", with how it repeats. */
   when_text: string;
@@ -69,21 +69,72 @@ function clockText(moment: number): string {
   return `${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
 }
 
-/** "Today", "Tomorrow", or the day by name, of a moment. */
-function dayText(moment: number, now: number): string {
+/** A day as the messages write it, such as "2027-01-15". */
+export function isoDay(date: Date): string {
+  const year = String(date.getFullYear()).padStart(4, "0");
+  return `${year}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())}`;
+}
+
+/** The start of a day such as "2027-01-15" here. Nothing for a day that does not exist. */
+export function dateFromText(text: string): Date | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!match) return undefined;
+  const date = new Date(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+  );
+  return isoDay(date) === text ? date : undefined;
+}
+
+/** How many days on the calendar a moment is after today. */
+function daysAhead(moment: number, now: number): number {
   const startOfDay = (value: number) => {
     const date = new Date(value);
     date.setHours(0, 0, 0, 0);
     return date.getTime();
   };
-  const days = Math.round((startOfDay(moment) - startOfDay(now)) / 86_400_000);
+  return Math.round((startOfDay(moment) - startOfDay(now)) / 86_400_000);
+}
+
+/** "Today", "Tomorrow", or the day by name, of a moment. Far ahead it has its year. */
+export function dayText(moment: number, now: number): string {
+  const days = daysAhead(moment, now);
   if (days <= 0) return "Today";
   if (days === 1) return "Tomorrow";
   return new Date(moment).toLocaleDateString(undefined, {
     weekday: "long",
     day: "numeric",
+    month: "long",
+    ...(days > 300 ? { year: "numeric" } : {}),
+  });
+}
+
+/** The clock time of a moment, with its day once it is more than a day ahead: "15 Jan 07:00". */
+export function momentText(moment: number, now: number): string {
+  if (moment - now <= 86_400_000) return clockText(moment);
+  const day = new Date(moment).toLocaleDateString(undefined, {
+    day: "numeric",
     month: "short",
   });
+  return `${day} ${clockText(moment)}`;
+}
+
+/**
+ * The second line of an alarm: the day of one that rings once, or the days it
+ * repeats on, with the first day while that is still ahead.
+ */
+function alarmDaysText(timer: HouseholdTimer["timer"], now: number): string {
+  const repeat = repeatText(timer.repeat_days);
+  const moment = timer.due_date
+    ? dateFromText(timer.due_date)?.getTime()
+    : timer.next_due_at;
+  const ahead = moment === undefined ? -1 : daysAhead(moment, now);
+  if (moment === undefined || ahead < 0) return repeat;
+  if (repeat === "") return dayText(moment, now);
+  return timer.due_date && ahead > 0
+    ? `${repeat} · from ${dayText(moment, now)}`
+    : repeat;
 }
 
 function rowOf(entry: HouseholdTimer, now: number): TimerRowData {
@@ -115,7 +166,11 @@ function rowOf(entry: HouseholdTimer, now: number): TimerRowData {
   } else if (timer.minute_of_day !== undefined) {
     timeText = minuteOfDayText(timer.minute_of_day);
   }
-  let repeat = repeatText(timer.repeat_days);
+  // One that rang and is over has no day any more.
+  let repeat =
+    entry.state === "done" && timer.repeat_days.length === 0
+      ? ""
+      : alarmDaysText(timer, now);
   let state: string = entry.state;
   // A snoozed ring says so in its second line, and is not ringing until it returns.
   const snoozed =

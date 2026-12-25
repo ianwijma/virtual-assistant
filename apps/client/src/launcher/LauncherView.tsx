@@ -62,12 +62,7 @@ import { orderActions } from "./order";
 import { TimerSheet, timerSheetReason } from "./TimerSheet";
 import type { LauncherUsage } from "./usage";
 import { useDeliveredNotifications } from "./useDeliveredNotifications";
-import {
-  isRunningNow,
-  remainingLabel,
-  remainingMs,
-  useRunningTimers,
-} from "./useRunningTimers";
+import { isRunningNow, timeLabel, useRunningTimers } from "./useRunningTimers";
 
 // Opened again after this long, the launcher starts from its neutral state.
 const rememberMs = 60_000;
@@ -148,7 +143,6 @@ function timerRow(
   now: number,
   withTime: boolean,
 ): LauncherResultRow {
-  const left = remainingMs(item, now);
   return {
     id: `timer:${item.timer.timer_id}`,
     icon: Timer,
@@ -161,7 +155,7 @@ function timerRow(
           : item.state === "done"
             ? "Done"
             : undefined,
-    time: withTime && item.state !== "done" ? remainingLabel(left) : undefined,
+    time: withTime && item.state !== "done" ? timeLabel(item, now) : undefined,
   };
 }
 

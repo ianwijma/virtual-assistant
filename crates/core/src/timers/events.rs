@@ -8,7 +8,7 @@ use crate::notifications::schedule::{LocalCalendar, Weekday};
 
 use super::book::TimerError;
 use super::model::{NewTimer, Timer, TimerEdit, TimerId, TimerKind, TimerState};
-use super::schedule::first_due;
+use super::schedule::{first_due, kept_date};
 
 /// The record key of a timer in the event logs.
 pub fn timer_key(id: &TimerId) -> String {
@@ -78,6 +78,7 @@ pub fn timer_set_payload(timer: &Timer) -> wire::TimerSet {
         ring_on: timer.ring_on.clone(),
         duration_ms: timer.duration_ms,
         minute_of_day: timer.minute_of_day,
+        due_date: timer.due_date,
         repeat_days: timer.repeat_days.iter().map(|d| wire_weekday(*d)).collect(),
         // A duration timer counts from when it was set, so a device that reads
         // the event later still gets the same due time.
@@ -89,8 +90,9 @@ pub fn timer_set_payload(timer: &Timer) -> wire::TimerSet {
 /// The timer a device made by hand, from its `timer.set` payload.
 ///
 /// The due time of a duration timer is when the device started it plus the
-/// duration. An alarm or reminder is due when the payload says, else at its next
-/// time of day.
+/// duration. An alarm or reminder is due when the payload says, also when that
+/// has passed: the device may have been offline. Else it is due on its day, or at
+/// its next time of day.
 pub fn timer_from_set(
     set: &wire::TimerSet,
     now: Timestamp,
@@ -101,6 +103,15 @@ pub fn timer_from_set(
     }
     let kind = core_kind(set.kind);
     let repeat_days: Vec<Weekday> = set.repeat_days.iter().map(|d| core_weekday(*d)).collect();
+    let new = NewTimer {
+        kind,
+        label: set.label.clone(),
+        duration_ms: None,
+        minute_of_day: set.minute_of_day,
+        due_date: set.due_date,
+        repeat_days: repeat_days.clone(),
+        ring_on: None,
+    };
     let next_due_at = match kind {
         TimerKind::Timer => {
             let duration = set
@@ -115,27 +126,18 @@ pub fn timer_from_set(
                 .ok_or_else(|| TimerError::Invalid("that duration is too long".into()))?
         }
         TimerKind::Alarm | TimerKind::Reminder => {
-            let minute = set
-                .minute_of_day
-                .filter(|minute| *minute < 1440)
-                .ok_or_else(|| TimerError::Invalid("an alarm or reminder needs a time".into()))?;
+            if set.minute_of_day.is_none_or(|minute| minute >= 1440) {
+                return Err(TimerError::Invalid(
+                    "an alarm or reminder needs a time".into(),
+                ));
+            }
             match set.next_due_at {
                 Some(at) => at,
-                None => first_due(
-                    &NewTimer {
-                        kind,
-                        label: set.label.clone(),
-                        duration_ms: None,
-                        minute_of_day: Some(minute),
-                        repeat_days: repeat_days.clone(),
-                        ring_on: None,
-                    },
-                    now,
-                    cal,
-                )?,
+                None => first_due(&new, now, cal)?,
             }
         }
     };
+    let due_date = kept_date(&new, next_due_at, cal);
     let ring_on = match kind {
         TimerKind::Reminder => None,
         _ => Some(set.ring_on.clone().unwrap_or_else(|| set.set_on.clone())),
@@ -149,6 +151,7 @@ pub fn timer_from_set(
         ring_on,
         duration_ms: set.duration_ms.filter(|_| kind == TimerKind::Timer),
         minute_of_day: set.minute_of_day.filter(|_| kind != TimerKind::Timer),
+        due_date,
         repeat_days: if kind == TimerKind::Timer {
             Vec::new()
         } else {
@@ -160,6 +163,7 @@ pub fn timer_from_set(
         finished_by_device_ring: false,
         switched_on: true,
         created_at: now,
+        finished_at: None,
     })
 }
 
@@ -177,6 +181,7 @@ pub fn timer_edit_from_changed(changed: &wire::TimerChanged) -> TimerEdit {
         }),
         duration_ms: changed.duration_ms,
         minute_of_day: changed.minute_of_day,
+        due_date: changed.due_date,
         repeat_days: changed
             .repeat_days
             .as_ref()
@@ -192,6 +197,7 @@ pub fn timer_changed_payload(timer: &Timer, edit: &TimerEdit) -> wire::TimerChan
         label: edit.label.clone(),
         duration_ms: edit.duration_ms,
         minute_of_day: edit.minute_of_day,
+        due_date: timer.due_date,
         repeat_days: edit
             .repeat_days
             .as_ref()
