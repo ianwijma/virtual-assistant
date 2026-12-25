@@ -189,7 +189,11 @@ impl VoiceWiring {
     /// conversation closed is told with `voice.closed`. What was said in it is not
     /// remembered after that.
     pub fn tick_conversations(&self, connections: &Registry) {
-        if self.ticks.fetch_add(1, Ordering::Relaxed) % RULES_READ_EVERY_TICKS == 0 {
+        if self
+            .ticks
+            .fetch_add(1, Ordering::Relaxed)
+            .is_multiple_of(RULES_READ_EVERY_TICKS)
+        {
             self.stop_listening_on_where_turned_off();
         }
         let (closed, timed_out) = {
