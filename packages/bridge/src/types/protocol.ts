@@ -1307,7 +1307,7 @@ a2ui_layout: unknown, };
 
 export type TagEvent = { 
 /**
- * The tag's name, such as `smile`, `listen` or `pause`.
+ * The tag's name, such as `smile` or `listen`.
  */
 tag: string, 
 /**

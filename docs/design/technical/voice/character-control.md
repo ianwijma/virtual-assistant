@@ -349,7 +349,9 @@ timings for every voice.
 - **A tag event can arrive after its moment,** because the times of the
   words come with the last speech chunk of a clause. The device then
   fires the tag at once, as long as its clause is still playing or has
-  only just ended. The sound is never held back for a tag.
+  only just ended. The sound is never held back for a tag. The one
+  exception is a pause between two words, which is silence in the sound
+  itself, see [reply tags](reply-tags.md#design).
 - **A tag before any words** takes effect when the first clause starts.
   A tag that stands before a clause's words takes effect when that
   clause starts. **A tag at the end** takes effect when the last clause has finished
