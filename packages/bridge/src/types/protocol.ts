@@ -406,7 +406,7 @@ api_key: string, };
 
 export type SetupSaved = Record<string, never>;
 
-export type SetupRefusedReason = "already_set_up" | "mail_failed" | "admin_not_signed_in" | "provider_not_supported" | "api_key_missing" | "vault_failed";
+export type SetupRefusedReason = "already_set_up" | "mail_failed" | "admin_not_signed_in" | "provider_not_supported" | "api_key_missing" | "vault_failed" | "assistant_name_not_valid";
 
 export type SetupRefused = { 
 /**
@@ -1894,7 +1894,9 @@ export type ReportLogUndo = { "step": "all_logs" } | { "step": "one_line",
  */
 position: number, };
 
-export type AdminRefusedReason = "not_found" | "last_admin" | "last_assistant" | "not_to_yourself" | "invalid_value" | "already_sent" | "report_changed" | "gallery_changed" | "no_git_hub_token" | "service_failed" | "link_not_valid";
+export type GithubTokenCheck = "not_set" | "works" | "rights_unknown" | "lacks_right" | "not_accepted" | "not_checked";
+
+export type AdminRefusedReason = "not_found" | "last_admin" | "last_assistant" | "not_to_yourself" | "invalid_value" | "already_sent" | "report_changed" | "gallery_changed" | "no_git_hub_token" | "token_not_accepted" | "token_lacks_right" | "service_failed" | "link_not_valid";
 
 export type AdminRefused = { 
 /**
@@ -2336,6 +2338,11 @@ issue_url?: string,
  */
 has_github_token: boolean, 
 /**
+ * GitHub's page for a new issue with this report filled in, for an admin
+ * without a token. A report too long for a link is cut.
+ */
+new_issue_link: string, 
+/**
  * A send ended without saying whether the issue was made. It is not sent
  * again: the repository has to be looked at.
  */
@@ -2371,7 +2378,29 @@ export type SetGithubToken = {
  */
 github_token: string, };
 
-export type GithubTokenSaved = Record<string, never>;
+export type ReadGithubToken = Record<string, never>;
+
+export type RemoveGithubToken = Record<string, never>;
+
+export type GithubTokenState = { 
+/**
+ * What is known of the token.
+ */
+token_check: GithubTokenCheck, 
+/**
+ * The GitHub account it belongs to, when GitHub said so.
+ */
+github_login?: string, 
+/**
+ * The repository reports go to, as `owner/name`.
+ */
+repository: string, };
+
+export type MarkReportReported = { 
+/**
+ * The key of the report.
+ */
+report_key: string, };
 
 export type RemoveReportAttachment = { 
 /**
@@ -5727,7 +5756,10 @@ export type Messages = {
   "feedback.send": SendReport,
   "feedback.sent": ReportSent,
   "feedback.set_token": SetGithubToken,
-  "feedback.token_saved": GithubTokenSaved,
+  "feedback.read_token": ReadGithubToken,
+  "feedback.remove_token": RemoveGithubToken,
+  "feedback.token_state": GithubTokenState,
+  "feedback.mark_reported": MarkReportReported,
   "feedback.remove_attachment": RemoveReportAttachment,
   "feedback.restore_attachment": RestoreReportAttachment,
   "feedback.remove_logs": RemoveReportLogs,

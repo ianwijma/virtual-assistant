@@ -5,7 +5,8 @@ use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_modules::feedback::ReportKind;
 use heem_protocol::admin::{
-    AdminRefusedReason, FeedbackStatus, GithubTokenSaved, ListReports, ListedReport, PreviewReport,
+    AdminRefusedReason, FeedbackStatus, GithubTokenCheck, GithubTokenState, ListReports,
+    ListedReport, MarkReportReported, PreviewReport, ReadGithubToken, RemoveGithubToken,
     RemoveReportAttachment, RemoveReportLogs, ReportAttachment, ReportAttachmentKind, ReportEdited,
     ReportLogUndo, ReportPreviewed, ReportSent, ReportsListed, RestoreReportAttachment,
     RestoreReportLogs, SendReport, SetGithubToken,
@@ -18,7 +19,7 @@ use super::Admin;
 use super::permit::admin_only;
 use crate::feedback::{
     AttachmentContent, DEVICE_TYPE_FACT_LABEL, FeedbackError, LogRemoval, ReportReview,
-    ReportStatus, StoredAttachment,
+    ReportStatus, StoredAttachment, TokenCheck, TokenState,
 };
 
 fn kind_of(kind: ReportKind) -> FeedbackKind {
@@ -52,12 +53,29 @@ fn attachment_of(stored: StoredAttachment) -> ReportAttachment {
     }
 }
 
+fn token_state_of(state: TokenState) -> GithubTokenState {
+    let (token_check, github_login) = match state.check {
+        None => (GithubTokenCheck::NotSet, None),
+        Some(TokenCheck::Works { login }) => (GithubTokenCheck::Works, Some(login)),
+        Some(TokenCheck::RightsUnknown { login }) => (GithubTokenCheck::RightsUnknown, Some(login)),
+        Some(TokenCheck::LacksRight { login }) => (GithubTokenCheck::LacksRight, Some(login)),
+        Some(TokenCheck::NotAccepted) => (GithubTokenCheck::NotAccepted, None),
+        Some(TokenCheck::NotChecked) => (GithubTokenCheck::NotChecked, None),
+    };
+    GithubTokenState {
+        token_check,
+        github_login,
+        repository: state.repository,
+    }
+}
+
 fn previewed(review: ReportReview) -> ReportPreviewed {
     let ReportReview {
         preview,
         report,
         issue_url,
         has_github_token,
+        new_issue_link,
         is_send_uncertain,
         log_undo,
     } = review;
@@ -82,6 +100,7 @@ fn previewed(review: ReportReview) -> ReportPreviewed {
         report_status: status_of(report.status),
         issue_url,
         has_github_token,
+        new_issue_link,
         is_send_uncertain,
         log_undo: log_undo.map(|step| match step {
             LogRemoval::AllLogs => ReportLogUndo::AllLogs,
@@ -156,10 +175,24 @@ impl Admin {
             }
             "feedback.set_token" => {
                 if let Some(message) = self.decode::<SetGithubToken>(envelope) {
-                    match service.set_github_token(actor, &message.github_token) {
-                        Ok(()) => self.reply(actor, re, &GithubTokenSaved {}),
-                        Err(error) => self.feedback_failed(actor, re, error),
-                    }
+                    let set = service.set_github_token(actor, &message.github_token).await;
+                    self.token_answered(actor, re, set);
+                }
+            }
+            "feedback.read_token" => {
+                if self.decode::<ReadGithubToken>(envelope).is_some() {
+                    let read = service.github_token_state(actor).await;
+                    self.token_answered(actor, re, read);
+                }
+            }
+            "feedback.remove_token" => {
+                if self.decode::<RemoveGithubToken>(envelope).is_some() {
+                    self.token_answered(actor, re, service.remove_github_token(actor));
+                }
+            }
+            "feedback.mark_reported" => {
+                if let Some(message) = self.decode::<MarkReportReported>(envelope) {
+                    self.edited(actor, re, service.mark_reported(&message.report_key, actor));
                 }
             }
             "feedback.remove_attachment" => {
@@ -215,6 +248,18 @@ impl Admin {
         Ok(true)
     }
 
+    fn token_answered(
+        &self,
+        actor: &Actor,
+        re: MessageId,
+        state: Result<TokenState, FeedbackError>,
+    ) {
+        match state {
+            Ok(state) => self.reply(actor, re, &token_state_of(state)),
+            Err(error) => self.feedback_failed(actor, re, error),
+        }
+    }
+
     fn edited(&self, actor: &Actor, re: MessageId, done: Result<(), FeedbackError>) {
         match done {
             Ok(()) => self.reply(actor, re, &ReportEdited {}),
@@ -231,6 +276,8 @@ impl Admin {
             FeedbackError::AlreadySent => (AdminRefusedReason::AlreadySent, None),
             FeedbackError::ReportChanged => (AdminRefusedReason::ReportChanged, None),
             FeedbackError::NoGitHubToken => (AdminRefusedReason::NoGitHubToken, None),
+            FeedbackError::TokenNotAccepted => (AdminRefusedReason::TokenNotAccepted, None),
+            FeedbackError::TokenLacksRight => (AdminRefusedReason::TokenLacksRight, None),
             FeedbackError::NoWords
             | FeedbackError::BadDeviceReportKey
             | FeedbackError::Tracker(_)
@@ -247,8 +294,10 @@ impl Admin {
 mod tests {
     use heem_modules::feedback::ReportKind;
     use heem_protocol::admin::{
-        ListReports, PreviewReport, RemoveReportAttachment, ReportPreviewed,
+        ListReports, PreviewReport, ReadGithubToken, RemoveGithubToken, RemoveReportAttachment,
+        ReportPreviewed, SetGithubToken,
     };
+    use heem_protocol::ids::PersonId;
 
     use super::super::testing::Harness;
     use crate::feedback::AppReport;
@@ -301,6 +350,45 @@ mod tests {
         assert_eq!(removed, ["Desktop"]);
         assert!(!preview.body.contains("Desktop"));
         assert_eq!(preview.report_attachments.len(), 4);
+    }
+
+    #[tokio::test]
+    async fn a_token_is_its_owners_own_and_never_sent_back() {
+        let harness = Harness::new();
+        let mut other_admin = harness.as_admin.clone();
+        other_admin.person = Some(PersonId("cas".into()));
+        let set = || SetGithubToken {
+            github_token: " ghp_secret ".into(),
+        };
+        harness.send(&harness.as_member, set()).await;
+        assert_eq!(harness.next().kind, "permission.denied");
+
+        let mut replies = Vec::new();
+        let mut check = |expected: &str| {
+            let reply = harness.next();
+            assert_eq!(reply.kind, "feedback.token_state");
+            assert_eq!(reply.body["token_check"], expected);
+            replies.push(reply.to_json().unwrap());
+        };
+        // The GitHub of the harness cannot be reached: the token is stored unchecked.
+        harness.send(&harness.as_admin, set()).await;
+        check("not_checked");
+        let stored = || harness.admin.vault.get("github_token_ann");
+        assert_eq!(stored().as_deref(), Some("ghp_secret"));
+
+        // Another admin has none, and removes only their own.
+        harness.send(&other_admin, ReadGithubToken {}).await;
+        check("not_set");
+        harness.send(&other_admin, RemoveGithubToken {}).await;
+        check("not_set");
+        assert!(stored().is_some());
+
+        harness.send(&harness.as_admin, ReadGithubToken {}).await;
+        check("not_checked");
+        harness.send(&harness.as_admin, RemoveGithubToken {}).await;
+        check("not_set");
+        assert!(stored().is_none());
+        assert!(replies.iter().all(|reply| !reply.contains("ghp_secret")));
     }
 
     #[tokio::test]

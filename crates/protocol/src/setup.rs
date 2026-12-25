@@ -112,6 +112,8 @@ pub enum SetupRefusedReason {
     ApiKeyMissing,
     /// The vault could not be written.
     VaultFailed,
+    /// The assistant's name has no letter or digit, so it cannot be called by it.
+    AssistantNameNotValid,
 }
 
 /// Server to device: a set-up message was refused.

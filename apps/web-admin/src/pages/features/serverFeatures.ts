@@ -1,12 +1,15 @@
 import type {
+  AdminRefused,
   Bridge,
   ClipboardRetention,
   CopyRemoval,
   DatabaseCopies,
   DevicesListed,
   Envelope,
+  GithubTokenState,
   ListedDevice,
   ReportPreviewed,
+  ReportSent,
   ReportsListed,
   WallpaperGalleries as ServerGalleries,
   HouseholdLists as ServerLists,
@@ -30,6 +33,8 @@ import {
   type FeaturesInterface,
   type FeedbackReport,
   type FeedbackReports,
+  type FeedbackSent,
+  type GithubToken,
   type HouseholdList,
   type HouseholdTimer,
   isNewKey,
@@ -437,45 +442,117 @@ function createFeedback(bridge: Bridge) {
     )) as ReportsListed;
     const open = listed.reports.filter((one) => one.status !== "sent");
     const reports = await Promise.all(
-      open.map(async (one): Promise<FeedbackReport> => {
-        const preview = (await ask(
-          bridge,
-          "feedback.preview",
-          { report_key: one.report_key },
-          "feedback.previewed",
-        )) as ReportPreviewed;
-        // The panel lists only what is still in the issue.
-        const kept = preview.report_attachments.filter(
-          (attachment) => !attachment.is_removed,
-        );
-        const report: FeedbackReport = {
-          shownRevision: Number(preview.review_revision),
-          reportKey: one.report_key,
-          kind: one.kind === "bug_report" ? "bug" : "idea",
-          senderName: one.filed_by_name,
-          title: preview.title,
-          sentOn: dayOf(one.filed_at),
-          words: preview.words,
-          attachedFacts: kept
-            .filter((attachment) => attachment.attachment_kind === "fact")
-            .map((fact) => ({
-              factKey: `fact-${fact.position}`,
-              label: fact.label ?? "",
-              value: fact.attachment_text,
-            })),
-          logLines: kept
-            .filter((attachment) => attachment.attachment_kind === "log_line")
-            .map((line) => ({
-              lineKey: `line-${line.position}`,
-              text: line.attachment_text,
-            })),
-        };
-        shown.set(shownKey(report), report);
-        return report;
-      }),
+      open.map(async (one) => reportOf(one, await previewOf(one.report_key))),
     );
-    // The server has no read for the token: Send is not offered yet.
-    return { reports, githubTokenSet: false };
+    return { reports };
+  }
+
+  async function previewOf(reportKey: string): Promise<ReportPreviewed> {
+    return (await ask(
+      bridge,
+      "feedback.preview",
+      { report_key: reportKey },
+      "feedback.previewed",
+    )) as ReportPreviewed;
+  }
+
+  /** The report as the page shows it, and remembered as what it showed. */
+  function reportOf(
+    one: { report_key: string; kind: string; filed_by_name: string } & {
+      filed_at: number;
+    },
+    preview: ReportPreviewed,
+  ): FeedbackReport {
+    // The panel lists only what is still in the issue.
+    const kept = preview.report_attachments.filter(
+      (attachment) => !attachment.is_removed,
+    );
+    const report: FeedbackReport = {
+      shownRevision: Number(preview.review_revision),
+      reportKey: one.report_key,
+      kind: one.kind === "bug_report" ? "bug" : "idea",
+      senderName: one.filed_by_name,
+      title: preview.title,
+      sentOn: dayOf(one.filed_at),
+      words: preview.words,
+      attachedFacts: kept
+        .filter((attachment) => attachment.attachment_kind === "fact")
+        .map((fact) => ({
+          factKey: `fact-${fact.position}`,
+          label: fact.label ?? "",
+          value: fact.attachment_text,
+        })),
+      logLines: kept
+        .filter((attachment) => attachment.attachment_kind === "log_line")
+        .map((line) => ({
+          lineKey: `line-${line.position}`,
+          text: line.attachment_text,
+        })),
+      repository: preview.repository,
+      newIssueLink: preview.new_issue_link,
+      sendState: preview.is_send_uncertain
+        ? "uncertain"
+        : preview.report_status === "sending"
+          ? "sending"
+          : "waiting",
+    };
+    shown.set(shownKey(report), report);
+    return report;
+  }
+
+  async function send(report: FeedbackReport): Promise<FeedbackSent> {
+    const answer = await bridge.request("feedback.send", {
+      report_key: report.reportKey,
+      // The generated type has a bigint here; the wire has a number.
+      review_revision: (report.shownRevision ?? 0) as never,
+      previewed_repository: report.repository,
+    });
+    if (answer.type === "feedback.sent") {
+      return { sent: true, issueLink: (answer.body as ReportSent).issue_url };
+    }
+    const { reason, detail } = (answer.body ?? {}) as Partial<AdminRefused>;
+    // What the server holds now says whether it can be sent again.
+    const now = await previewOf(report.reportKey);
+    if (now.report_status === "sent") {
+      return { sent: true, issueLink: now.issue_url };
+    }
+    return {
+      sent: false,
+      report: reportOf(
+        {
+          report_key: report.reportKey,
+          kind: now.report_kind,
+          filed_by_name: now.filed_by_name,
+          filed_at: now.filed_at,
+        },
+        now,
+      ),
+      problem: now.is_send_uncertain
+        ? "GitHub gave no answer."
+        : reason === "report_changed"
+          ? "The report changed. Read it again before you send it."
+          : reason === "no_git_hub_token"
+            ? "You have no GitHub token any more. Add one first."
+            : detail
+              ? `${detail.charAt(0).toUpperCase()}${detail.slice(1)}.`
+              : (refusalLine(answer) ?? "The report was not sent."),
+    };
+  }
+
+  async function markReported(reportKey: string): Promise<void> {
+    const answer = await bridge.request("feedback.mark_reported", {
+      report_key: reportKey,
+    });
+    if (answer.type === "feedback.edited") return;
+    if (
+      answer.type === "admin.refused" &&
+      (answer.body as AdminRefused).reason === "already_sent"
+    ) {
+      throw new Error("This report is being sent, or was sent already.");
+    }
+    throw new Error(
+      refusalLine(answer) ?? "The server did not answer as expected.",
+    );
   }
 
   const positionOfKey = (key: string) => Number(key.split("-")[1]);
@@ -594,7 +671,50 @@ function createFeedback(bridge: Bridge) {
     }
   }
 
-  return { loadFeedback: load, saveFeedback: save };
+  return {
+    loadFeedback: load,
+    saveFeedback: save,
+    sendFeedback: send,
+    markFeedbackReported: markReported,
+  };
+}
+
+// The admin's own GitHub token. It goes in and is gone: no answer holds it.
+
+const TOKEN_REFUSED: Partial<Record<AdminRefused["reason"], string>> = {
+  token_not_accepted:
+    "GitHub does not know this token. Copy it again, or make a new one.",
+  token_lacks_right:
+    "This token may not create issues. Make a new one with public_repo ticked.",
+};
+
+function createGithubToken(bridge: Bridge) {
+  const stateOf = (answer: Envelope): GithubToken => {
+    if (answer.type !== "feedback.token_state") {
+      const { reason } = (answer.body ?? {}) as Partial<AdminRefused>;
+      throw new Error(
+        (reason && TOKEN_REFUSED[reason]) ??
+          refusalLine(answer) ??
+          "The server did not answer as expected.",
+      );
+    }
+    const state = answer.body as GithubTokenState;
+    return {
+      check: state.token_check,
+      login: state.github_login,
+      repository: state.repository,
+    };
+  };
+  return {
+    readGithubToken: async () =>
+      stateOf(await bridge.request("feedback.read_token", {})),
+    saveGithubToken: async (token: string) =>
+      stateOf(
+        await bridge.request("feedback.set_token", { github_token: token }),
+      ),
+    removeGithubToken: async () =>
+      stateOf(await bridge.request("feedback.remove_token", {})),
+  };
 }
 
 // Timers and lists.
@@ -1385,6 +1505,7 @@ export function createServerFeaturesInterface(
   const household = createHousehold(bridge);
   const routing = createRouting(bridge);
   const feedback = createFeedback(bridge);
+  const githubToken = createGithubToken(bridge);
   const wallpapers = createWallpapers(bridge);
   const backups = createBackups(bridge);
   const mailboxes = createMailboxes(bridge);
@@ -1396,6 +1517,11 @@ export function createServerFeaturesInterface(
     saveRouting: changing(routing.saveRouting),
     ...feedback,
     saveFeedback: changing(feedback.saveFeedback),
+    sendFeedback: changing(feedback.sendFeedback),
+    markFeedbackReported: changing(feedback.markFeedbackReported),
+    readGithubToken: githubToken.readGithubToken,
+    saveGithubToken: changing(githubToken.saveGithubToken),
+    removeGithubToken: changing(githubToken.removeGithubToken),
     ...wallpapers,
     saveWallpapers: changing(wallpapers.saveWallpapers),
     removeWallpaperGallery: changing(wallpapers.removeWallpaperGallery),
