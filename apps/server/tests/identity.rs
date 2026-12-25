@@ -82,6 +82,17 @@ async fn the_first_admin_sets_up_the_server() {
             interface_language: "en".to_string(),
         })
         .await;
+    // Nobody is signed in yet, so the change names no person and no device.
+    let changes = server
+        .state
+        .settings
+        .audit()
+        .list(&Default::default())
+        .unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].setting_key, INTERFACE_LANGUAGE);
+    assert_eq!(changes[0].changed_by, None);
+    assert_eq!(changes[0].changed_from_device, None);
     let _: CodeSent = client
         .ask(&SignInEmail {
             email: "Admin@Example.org".to_string(),
