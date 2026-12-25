@@ -25,6 +25,10 @@ use super::permit::{admin_only, admin_or_active_own_device};
 use crate::assistants::{
     Assistant, AssistantDevices, AssistantFigure, AssistantWakePhrase, Guarded, NewAssistant,
 };
+use crate::enrolment::{
+    HIGHEST_STRICTNESS_PERCENT, LOWEST_STRICTNESS_PERCENT, store_strictness_percent,
+    stored_strictness_percent,
+};
 
 fn owner_of(owner: &AssistantOwner) -> Option<PersonId> {
     match owner {
@@ -134,6 +138,7 @@ fn record_of(assistant: Assistant) -> AssistantRecord {
             },
         },
         listen_after_wake_ms: None,
+        strictness_percent: None,
     }
 }
 
@@ -248,6 +253,22 @@ fn store_listening_window(
     .map(|_| ())
 }
 
+/// Store the settings of the assistant that have a table of their own, inside the
+/// transaction that writes it. The strictness decides who is recognised, so only an admin
+/// sets it; a member's draft, and a draft without one, keeps what is stored.
+fn store_own_settings(
+    transaction: &rusqlite::Transaction<'_>,
+    id: &AssistantId,
+    listen_after_wake_ms: Option<u32>,
+    admins_strictness_percent: Option<u8>,
+) -> rusqlite::Result<()> {
+    store_listening_window(transaction, id, listen_after_wake_ms)?;
+    match admins_strictness_percent {
+        Some(percent) => store_strictness_percent(transaction, id, percent),
+        None => Ok(()),
+    }
+}
+
 impl Admin {
     /// The stored listening time of the assistant, `None` when it uses the default.
     fn listening_window_of(&self, id: &AssistantId) -> Result<Option<u32>, PortError> {
@@ -264,11 +285,13 @@ impl Admin {
         Ok(stored.and_then(|milliseconds| u32::try_from(milliseconds).ok()))
     }
 
-    /// The record of an assistant, with its stored listening time.
+    /// The record of an assistant, with its stored listening time and strictness.
     fn record_with_window(&self, assistant: Assistant) -> Result<AssistantRecord, PortError> {
         let listen_after_wake_ms = self.listening_window_of(&assistant.id)?;
+        let strictness_percent = stored_strictness_percent(&self.database, &assistant.id)?;
         let mut record = record_of(assistant);
         record.listen_after_wake_ms = listen_after_wake_ms;
+        record.strictness_percent = strictness_percent;
         Ok(record)
     }
 
@@ -424,6 +447,7 @@ impl Admin {
             (draft.provider_name, draft.model_name) = member_provider_of(None, &all);
         }
         let listen_after_wake_ms = draft.listen_after_wake_ms;
+        let strictness_percent = draft.strictness_percent.filter(|_| admin_only(actor));
         let Some(new) = self.checked(actor, re, draft)? else {
             return Ok(());
         };
@@ -436,7 +460,7 @@ impl Admin {
             return Ok(());
         }
         let created = self.assistants.create_with(new, |transaction, id| {
-            store_listening_window(transaction, id, listen_after_wake_ms)
+            store_own_settings(transaction, id, listen_after_wake_ms, strictness_percent)
         })?;
         self.note_assistant_access(
             actor,
@@ -492,6 +516,7 @@ impl Admin {
             return Ok(());
         }
         let listen_after_wake_ms = draft.listen_after_wake_ms;
+        let strictness_percent = draft.strictness_percent.filter(|_| admin_only(actor));
         let Some(new) = self.checked(actor, re, draft)? else {
             return Ok(());
         };
@@ -503,7 +528,9 @@ impl Admin {
             id,
             required_owner.as_ref(),
             |current| merged_for_actor(current, new, &shown),
-            |transaction, id| store_listening_window(transaction, id, listen_after_wake_ms),
+            |transaction, id| {
+                store_own_settings(transaction, id, listen_after_wake_ms, strictness_percent)
+            },
         )? {
             Guarded::Done(changed) => changed,
             Guarded::NotFound => {
@@ -720,7 +747,10 @@ impl Admin {
         let window_valid = draft
             .listen_after_wake_ms
             .is_none_or(|ms| (1_000..=60_000).contains(&ms));
-        let new = if modules_known && name_given && window_valid {
+        let strictness_valid = draft.strictness_percent.is_none_or(|percent| {
+            (LOWEST_STRICTNESS_PERCENT..=HIGHEST_STRICTNESS_PERCENT).contains(&percent)
+        });
+        let new = if modules_known && name_given && window_valid && strictness_valid {
             new_assistant(draft).ok()
         } else {
             None
@@ -929,6 +959,7 @@ mod tests {
             figure: None,
             devices,
             listen_after_wake_ms: None,
+            strictness_percent: None,
         }
     }
 
@@ -999,6 +1030,55 @@ mod tests {
         assert_eq!(reply.kind, "assistants.changed", "{:?}", reply.body);
         assert!(reply.body["assistant"]["listen_after_wake_ms"].is_null());
         assert_eq!(listen_after_wake_of(database, &id), Duration::from_secs(8));
+    }
+
+    #[tokio::test]
+    async fn the_strictness_of_an_assistant_is_an_admins_to_set() {
+        use crate::enrolment::{
+            DEFAULT_STRICTNESS, HIGHEST_STRICTNESS_PERCENT, LOWEST_STRICTNESS_PERCENT,
+            strictness_of,
+        };
+
+        let setup = setup();
+        seed_household_assistant(&setup).await;
+        let own = || draft(&setup.member, DeviceChoice::Chosen { devices: vec![] });
+        // A member's own draft does not set it, also not when it is made.
+        let mut loose = own();
+        loose.strictness_percent = Some(LOWEST_STRICTNESS_PERCENT);
+        let id = create(&setup, &setup.member, loose.clone()).await;
+        let database = &setup.harness.admin.database;
+        assert_eq!(strictness_of(database, &id), DEFAULT_STRICTNESS);
+        let change = |strictness_percent| {
+            let mut changed = own();
+            changed.strictness_percent = strictness_percent;
+            ChangeAssistant {
+                assistant: id.clone(),
+                draft: changed,
+            }
+        };
+        setup.harness.send(&setup.admin, change(Some(80))).await;
+        let reply = setup.harness.next();
+        assert_eq!(reply.kind, "assistants.changed", "{:?}", reply.body);
+        assert_eq!(reply.body["assistant"]["strictness_percent"], 80);
+        assert_eq!(strictness_of(database, &id), 0.8);
+        // A member's change, and an admin's change that does not name it, keep it.
+        let lowest = change(Some(LOWEST_STRICTNESS_PERCENT));
+        setup.harness.send(&setup.member, lowest).await;
+        assert_eq!(setup.harness.next().kind, "assistants.changed");
+        setup.harness.send(&setup.admin, change(None)).await;
+        assert_eq!(setup.harness.next().kind, "assistants.changed");
+        assert_eq!(strictness_of(database, &id), 0.8);
+        for refused in [
+            LOWEST_STRICTNESS_PERCENT - 1,
+            HIGHEST_STRICTNESS_PERCENT + 1,
+        ] {
+            setup
+                .harness
+                .send(&setup.admin, change(Some(refused)))
+                .await;
+            assert_eq!(setup.harness.next().kind, "admin.refused");
+        }
+        assert_eq!(strictness_of(database, &id), 0.8);
     }
 
     #[tokio::test]

@@ -18,7 +18,7 @@ use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::voice::{Closed, DeviceState, Played, Speaker, VoiceState, VoiceText};
-use heem_protocol::{Envelope, Message};
+use heem_protocol::{Envelope, Message, MessageId};
 use heem_server::assistants::{AssistantWakePhrase, NewAssistant};
 use heem_server::bootstrap::VoiceEngines;
 use heem_server::voice::encode_speech;
@@ -84,6 +84,8 @@ struct Heard {
     states: Vec<VoiceState>,
     texts: Vec<VoiceText>,
     closed: bool,
+    /// What the `voice.closed` answers.
+    closed_re: Option<MessageId>,
     /// Messages and frames of speech that came after `voice.closed`.
     after_closed: usize,
 }
@@ -137,6 +139,7 @@ fn note(heard: &mut Heard, envelope: &Envelope) {
         heard.texts.push(text);
     } else if envelope.kind == Closed::TYPE {
         heard.closed = true;
+        heard.closed_re = envelope.re;
     }
 }
 
@@ -197,7 +200,7 @@ async fn a_call_is_started_muted_unmuted_and_ended() {
     });
 
     // 1. Starting the call answers it: the device listens, with no wake word.
-    client
+    let call_start = client
         .send(&StartCall {
             assistant: assistant.id.clone(),
         })
@@ -297,6 +300,7 @@ async fn a_call_is_started_muted_unmuted_and_ended() {
     })
     .await;
     assert!(heard.closed, "voice.closed arrives");
+    assert_eq!(heard.closed_re, Some(call_start), "it names its call");
     // The answer was still being spoken: nothing of it follows `voice.closed`.
     collect(&mut client, &mut heard, Duration::from_millis(800), |_| {
         false

@@ -1,6 +1,7 @@
 //! What the server does with the messages of one connection.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use heem_core::approvals::{Answerer, ApprovalAnswer};
@@ -64,8 +65,8 @@ use heem_protocol::speaker::{ReportWrongMatch, SpeakerChipId};
 use heem_protocol::sync::{Accepted, Follow, Push, ReadTo, RefusedChange};
 use heem_protocol::voice::{Closed, Played, Typed};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
-use tokio::sync::OwnedMutexGuard;
 use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::{Notify, OwnedMutexGuard};
 
 use super::admin_confirmation::{self, Confirmation};
 use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink};
@@ -140,6 +141,9 @@ pub struct Session {
     sync: Option<SyncSession>,
     /// The typed turns still to run, taken in order by one task. Made on the first one.
     turns: Option<TurnTask>,
+    /// Wakes a turn that runs with the permissions of a person recognised by voice, when
+    /// that match is reported as wrong.
+    wrong_match_reported: Arc<Notify>,
     /// The voice loop of this device. Started on the first frame of sound.
     voice_session: Option<VoiceSession>,
     /// How many times the voice slot had changed when the voice loop started.
@@ -149,6 +153,9 @@ pub struct Session {
     /// The push-to-talk key is held: its voice loop has the press, maybe still in its
     /// queue, so it is not replaced until the release or the cancel.
     push_to_talk_held: bool,
+    /// The `call.start` of the call that is on: the `voice.closed` that ends the call
+    /// answers it.
+    call_start: Option<MessageId>,
 }
 
 /// How long to wait before a voice loop that could not start is tried again.
@@ -162,6 +169,9 @@ const MAX_WAITING_TYPED_TURNS: usize = 8;
 struct PendingTurn {
     device: DeviceId,
     person: Option<PersonId>,
+    /// Set when `person` is not the device's own but was recognised by voice on this
+    /// connection: the turn runs only while they still are.
+    recognised_on: Option<ConnectionId>,
     capabilities: Capabilities,
     start: TurnStart,
     sink: Arc<ConnectionSink>,
@@ -230,7 +240,10 @@ async fn run_email_turn(
 /// be running, the one that made the card among them: the answer is saved after
 /// it, and only then said to be accepted. A connection that ends stops it as
 /// it stops a typed turn: before the save the card stays open, after it the
-/// answer is in the history.
+/// answer is in the history. `still_theirs` is asked once the wait is over: a card
+/// that is no longer the person's to answer here is not saved. `result_sent` is set
+/// once the device is told what came of the answer.
+#[allow(clippy::too_many_arguments)]
 async fn run_card_answer(
     state: &AppState,
     origin: TurnOrigin,
@@ -239,11 +252,18 @@ async fn run_card_answer(
     assistant: AssistantId,
     card_id: CardId,
     pressed: PressedCard,
+    still_theirs: &(dyn Fn() -> bool + Sync),
+    result_sent: &AtomicBool,
 ) {
     let conversations = &state.conversations;
     let speaker = conversations
         .speaker_turn(&assistant, origin.actor.person.as_ref())
         .await;
+    if !still_theirs() {
+        result_sent.store(true, Ordering::SeqCst);
+        send_card_unknown(&sink, re, card_id);
+        return;
+    }
     let saved = conversations.save_answer(
         &speaker,
         &origin,
@@ -269,11 +289,43 @@ async fn run_card_answer(
         }
     };
     let result = CardAnswerResult { card_id, outcome };
+    result_sent.store(true, Ordering::SeqCst);
     if let Ok(envelope) = Envelope::reply(MessageId(0), re, &result) {
         sink.send(envelope);
     }
     if let Ok(Some(saved)) = saved {
         conversations.answered(speaker, origin, saved, sink).await;
+    }
+}
+
+/// Tell the device that the card is not one it may answer.
+fn send_card_unknown(sink: &ConnectionSink, re: MessageId, card_id: CardId) {
+    let result = CardAnswerResult {
+        card_id,
+        outcome: CardAnswerOutcome::CardUnknown,
+    };
+    if let Ok(envelope) = Envelope::reply(MessageId(0), re, &result) {
+        sink.send(envelope);
+    }
+}
+
+/// How often a running turn looks whether its person is still the recognised one.
+const MATCH_LOOK_EVERY: Duration = Duration::from_millis(100);
+
+/// Ready once the person is no longer the recognised one: the match was reported, which
+/// `reported` says at once, or the conversation closed. `keep_open` is called for as long
+/// as they are: a turn that takes long is no silence.
+async fn match_ended(
+    still_theirs: &(dyn Fn() -> bool + Sync),
+    keep_open: &(dyn Fn() + Sync),
+    reported: &Notify,
+) {
+    while still_theirs() {
+        keep_open();
+        tokio::select! {
+            () = reported.notified() => {}
+            () = tokio::time::sleep(MATCH_LOOK_EVERY) => {}
+        }
     }
 }
 
@@ -317,10 +369,12 @@ impl Session {
             pending_grant: None,
             sync: None,
             turns: None,
+            wrong_match_reported: Arc::new(Notify::new()),
             voice_session: None,
             voice_slot_changes: 0,
             voice_tried_at: None,
             push_to_talk_held: false,
+            call_start: None,
         }
     }
 
@@ -1093,13 +1147,29 @@ impl Session {
         });
     }
 
-    /// The device says the person on one chip was the wrong person. Nothing is sent back.
-    fn on_wrong_match_report(&self, chip: SpeakerChipId) {
-        if let Some(principal) = &self.principal {
-            self.state
-                .speaker_reports
-                .on_wrong_match(&principal.device, self.connection, chip);
+    /// The device says the person on one chip was the wrong person. A stale report is
+    /// ignored. After an accepted one the conversation is a guest's: what still runs with
+    /// that person's permissions stops, and the device is told.
+    fn on_wrong_match_report(&mut self, chip: SpeakerChipId) {
+        let Some(principal) = &self.principal else {
+            return;
+        };
+        if !self
+            .state
+            .speaker_reports
+            .on_wrong_match(&principal.device, self.connection, chip)
+        {
+            return;
         }
+        let running_answer = self
+            .state
+            .voice
+            .wrong_match_accepted(&principal.device, self.connection);
+        if let (Some(request_id), Some(voice_session)) = (running_answer, &self.voice_session) {
+            voice_session.withdraw_answer(request_id);
+        }
+        // The turn of a card's answer looks at once whether it may go on.
+        self.wrong_match_reported.notify_waiters();
     }
 
     /// Search the signed-in person's own copy history.
@@ -1332,12 +1402,29 @@ impl Session {
             self.deny(re, NOT_SIGNED_IN);
             return Ok(());
         };
-        let (device, person) = (principal.device.clone(), principal.person.clone());
+        let (device, mut person) = (principal.device.clone(), principal.person.clone());
+        let mut recognised_on = None;
         let actor = self.state.identity.actor(&device, person.as_ref())?;
-        let outcome = match self.state.cards.answer(&actor, answer) {
+        let mut checked = self.state.cards.answer(&actor, answer);
+        // A card made in a spoken turn on a household device belongs to the person who was
+        // recognised. It is theirs to answer there for as long as their chip shows.
+        if person.is_none()
+            && matches!(checked, Err(CardAnswerOutcome::CardUnknown))
+            && let Some(recognised) = self.state.voice.recognised_person(&device, self.connection)
+        {
+            let actor = self.state.identity.actor(&device, Some(&recognised))?;
+            checked = self.state.cards.answer(&actor, answer);
+            person = Some(recognised);
+            recognised_on = Some(self.connection);
+            if checked.is_ok() {
+                // The press is part of the conversation: its silence starts again.
+                self.state.voice.card_in_use(&device);
+            }
+        }
+        let outcome = match checked {
             Err(outcome) => outcome,
             Ok(pressed) => {
-                let pending = self.pending_turn(
+                let mut pending = self.pending_turn(
                     device,
                     person,
                     TurnStart::CardAnswer {
@@ -1347,6 +1434,7 @@ impl Session {
                         pressed,
                     },
                 );
+                pending.recognised_on = recognised_on;
                 match self.turn_queue().try_send(pending) {
                     Ok(()) => return Ok(()),
                     Err(_) => CardAnswerOutcome::Busy,
@@ -1372,6 +1460,7 @@ impl Session {
         PendingTurn {
             device,
             person,
+            recognised_on: None,
             capabilities: self.capabilities.clone(),
             start,
             sink: Arc::new(ConnectionSink::new(
@@ -1388,6 +1477,7 @@ impl Session {
             let (queue, mut waiting) =
                 tokio::sync::mpsc::channel::<PendingTurn>(MAX_WAITING_TYPED_TURNS);
             let state = self.state.clone();
+            let wrong_match_reported = self.wrong_match_reported.clone();
             let task = tokio::spawn(async move {
                 while let Some(turn) = waiting.recv().await {
                     // Who acts is decided now, not when the turn was typed.
@@ -1428,10 +1518,47 @@ impl Session {
                             card_id,
                             pressed,
                         } => {
-                            run_card_answer(
-                                &state, origin, turn.sink, re, assistant, card_id, pressed,
-                            )
-                            .await;
+                            let still_theirs = || {
+                                turn.recognised_on.is_none_or(|connection| {
+                                    state.voice.recognised_person(&turn.device, connection)
+                                        == turn.person
+                                })
+                            };
+                            let result_sent = AtomicBool::new(false);
+                            let running = run_card_answer(
+                                &state,
+                                origin,
+                                turn.sink.clone(),
+                                re,
+                                assistant,
+                                card_id.clone(),
+                                pressed,
+                                &still_theirs,
+                                &result_sent,
+                            );
+                            if turn.recognised_on.is_none() {
+                                running.await;
+                                continue;
+                            }
+                            // The turn has the person's permissions only while they are the
+                            // recognised one. Only this turn stops: the queue goes on.
+                            let keep_open = || state.voice.card_in_use(&turn.device);
+                            let ended =
+                                match_ended(&still_theirs, &keep_open, &wrong_match_reported);
+                            tokio::select! {
+                                biased;
+                                () = ended => {
+                                    if !result_sent.load(Ordering::SeqCst) {
+                                        send_card_unknown(&turn.sink, re, card_id);
+                                    } else if let Ok(envelope) = Envelope::new(
+                                        MessageId(0),
+                                        &state.voice.state_message(&turn.device),
+                                    ) {
+                                        turn.sink.send(envelope);
+                                    }
+                                }
+                                () = running => {}
+                            }
                         }
                     }
                 }
@@ -1444,6 +1571,8 @@ impl Session {
     /// Start a call: the device listens at once, without the wake word. The voice loop
     /// starts here when the device has not sent sound yet. A personal device's person
     /// speaks the call; a household device's speaker is identified as after a wake word.
+    /// A call takes over a held key: the loop hears the call, and what was said in the
+    /// hold is dropped. Without a voice loop the start is refused.
     fn on_call_start(&mut self, re: MessageId, assistant: AssistantId) {
         let Some(principal) = &self.principal else {
             self.deny(re, NOT_SIGNED_IN);
@@ -1460,6 +1589,13 @@ impl Session {
             .start_call(&device, self.connection, assistant, person)
         {
             self.deny(re, "voice is not available");
+            return;
+        }
+        self.call_start = Some(re);
+        if self.push_to_talk_held
+            && let Some(voice_session) = &self.voice_session
+        {
+            voice_session.on_push_to_talk(PushToTalkChange::Cancelled);
         }
     }
 
@@ -1481,24 +1617,34 @@ impl Session {
 
     /// End the call. Without a voice loop there is nothing to close, but the device is
     /// still told the conversation is closed. The ended session sends nothing more: it is
-    /// dropped, and a fresh one starts for the next call.
+    /// dropped, and a fresh one starts for the next call. A key that is still held is
+    /// pressed again there. The `voice.closed` answers the `call.start` it ends.
     fn on_call_end(&mut self, re: MessageId) {
         let Some(principal) = &self.principal else {
             self.deny(re, NOT_SIGNED_IN);
             return;
         };
+        let call_start = self.call_start.take();
         if !self
             .state
             .voice
-            .end_call(&principal.device, self.connection)
+            .end_call(&principal.device, self.connection, call_start)
         {
-            self.send(&Closed {});
+            match call_start {
+                Some(start) => self.reply(start, &Closed {}),
+                None => self.send(&Closed {}),
+            }
         } else {
             // Dropping it ends its loop, which cuts a running answer and a held request.
             self.voice_session = None;
             // The next call must not wait for the retry time.
             self.voice_tried_at = None;
             self.start_voice_session(None);
+            if self.push_to_talk_held
+                && let Some(voice_session) = &self.voice_session
+            {
+                voice_session.on_push_to_talk(PushToTalkChange::Pressed);
+            }
         }
     }
 

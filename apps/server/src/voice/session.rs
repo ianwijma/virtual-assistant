@@ -149,6 +149,14 @@ impl VoiceSession {
         });
     }
 
+    /// Cut the answer of one request, which was made for the wrong person. It goes with
+    /// the reports, so it does not wait for the microphone frames.
+    pub fn withdraw_answer(&self, request_id: String) {
+        let _ = self
+            .reports
+            .unbounded_send(LoopInput::WithdrawAnswer { request_id });
+    }
+
     /// The connection is closed: the loop ends once it has handled what is queued.
     pub fn close(&self) {
         self.inputs.lock().unwrap().close_channel();

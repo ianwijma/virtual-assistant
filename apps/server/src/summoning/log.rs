@@ -76,8 +76,9 @@ pub enum SummoningReason {
     CallEnded,
     /// A call was started from the device.
     CallStarted,
-    /// A call start came while the device was busy.
-    CallStartIgnoredBusy,
+    /// A call was started during an answer: the answer goes on, and the call listens
+    /// after it.
+    CallStartedDuringAnswer,
     /// A turn of a call ended: the call listens for the next request, with no wake word.
     CallListensAgain,
     /// The push-to-talk key went down: the device listens without the wake word.
@@ -90,6 +91,10 @@ pub enum SummoningReason {
     PushToTalkCancelled,
     /// The key was pressed during a call, which already listens.
     PushToTalkIgnoredInCall,
+    /// The recognised person was reported as the wrong one.
+    WrongMatchReported,
+    /// The answer made for the wrong person was cut.
+    AnswerWithdrawn,
 }
 
 impl SummoningReason {
@@ -130,13 +135,15 @@ impl SummoningReason {
             Self::ConnectionClosed => "connection_closed",
             Self::CallEnded => "call_ended",
             Self::CallStarted => "call_started",
-            Self::CallStartIgnoredBusy => "call_start_ignored_busy",
+            Self::CallStartedDuringAnswer => "call_started_during_answer",
             Self::CallListensAgain => "call_listens_again",
             Self::PushToTalkPressed => "push_to_talk_pressed",
             Self::PushToTalkListening => "push_to_talk_listening",
             Self::PushToTalkNothingSaid => "push_to_talk_nothing_said",
             Self::PushToTalkCancelled => "push_to_talk_cancelled",
             Self::PushToTalkIgnoredInCall => "push_to_talk_ignored_in_call",
+            Self::WrongMatchReported => "wrong_match_reported",
+            Self::AnswerWithdrawn => "answer_withdrawn",
         }
     }
 
@@ -187,7 +194,7 @@ impl SummoningReason {
             Self::ConnectionClosed => "the device's connection closed".to_string(),
             Self::CallEnded => "the call was ended".to_string(),
             Self::CallStarted => "call started, listening".to_string(),
-            Self::CallStartIgnoredBusy => "call start ignored, device busy".to_string(),
+            Self::CallStartedDuringAnswer => "call started, listening after the answer".to_string(),
             Self::CallListensAgain => "the call listens for the next request".to_string(),
             Self::PushToTalkPressed => "push-to-talk key pressed, listening".to_string(),
             Self::PushToTalkListening => "push-to-talk key held, words heard".to_string(),
@@ -196,6 +203,10 @@ impl SummoningReason {
                 "push-to-talk cancelled, what was said is dropped".to_string()
             }
             Self::PushToTalkIgnoredInCall => "push-to-talk key ignored, in a call".to_string(),
+            Self::WrongMatchReported => {
+                "wrong person reported, the conversation is a guest's".to_string()
+            }
+            Self::AnswerWithdrawn => "answer for the wrong person cut".to_string(),
         }
     }
 }

@@ -1,6 +1,7 @@
 import {
   Banner,
   Button,
+  Field,
   Keys,
   PageHead,
   Setting,
@@ -16,6 +17,7 @@ import {
   heldKeys,
   keysShown,
   keyTextOf,
+  toggleMicrophoneCommand,
 } from "./listening";
 import type { useListening } from "./useListening";
 
@@ -199,6 +201,15 @@ export function ListeningPage({ listening }: { listening: ListeningState }) {
               </Button>
             </SettingsLine>
           ) : null}
+          <SettingsLine>
+            <Field
+              label="Command"
+              value={toggleMicrophoneCommand}
+              hint="Add this command as a shortcut in your desktop’s keyboard settings. Each press turns the microphone on or off."
+              readOnly
+              copyable
+            />
+          </SettingsLine>
         </SettingsGroup>
         <SettingsGroup heading="Always listening">
           <Setting
