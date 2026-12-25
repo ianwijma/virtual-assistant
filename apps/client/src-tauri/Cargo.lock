@@ -2288,6 +2288,7 @@ dependencies = [
  "hyper-util",
  "image",
  "include_dir",
+ "libloading 0.9.1",
  "mdns-sd",
  "png",
  "raw-window-handle",

@@ -15,6 +15,9 @@ mod applications;
 // "Open settings" on the phone: the app's page in the system settings.
 #[cfg(mobile)]
 mod app_settings;
+// The window of the notification cards, apart from the main window.
+#[cfg(desktop)]
+mod card_window;
 // What a program the app starts gets as environment, out of an AppImage too.
 mod child_environment;
 mod clipboard_contents;
@@ -155,6 +158,12 @@ fn main_window<'a, M: Manager<tauri::Wry>>(
         .title("Heem")
         .inner_size(960.0, 640.0)
         .decorations(true);
+    // The cards have a window of their own: this page draws none.
+    #[cfg(desktop)]
+    let window = match manager.get_webview_window(card_window::CARDS_WINDOW) {
+        Some(_) => window.initialization_script(card_window::CARDS_APART_SCRIPT),
+        None => window,
+    };
     // After a wipe, the page storage is cleared too.
     match manager.try_state::<reset::PageStorageToken>() {
         Some(token) => window.initialization_script(token.page_storage_script()),
@@ -274,9 +283,16 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     #[cfg(desktop)]
     let _ = kind_at_start.set((store.clone(), household));
     #[cfg(desktop)]
+    let refused = timers::RefusedSignIn::default();
+    #[cfg(desktop)]
     {
         // A desktop rings its own timers from its copy, also without the server.
-        timers::start(app.handle(), store.clone(), copy.timers_notice());
+        timers::start(
+            app.handle(),
+            store.clone(),
+            copy.timers_notice(),
+            refused.clone(),
+        );
         // The launcher commands reach the store through the app's state.
         app.manage(store.clone());
         // The chosen microphone is read from the store before the voice opens it.
@@ -301,6 +317,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         &removal,
         #[cfg(mobile)]
         &kiosk_exit,
+        #[cfg(desktop)]
+        &refused,
     );
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
@@ -349,7 +367,15 @@ fn observed_core(
     core: RelayCore,
     removal: &reset::ServerRemoval,
     #[cfg(mobile)] kiosk_exit: &kiosk_exit::KioskExit,
+    #[cfg(desktop)] refused: &timers::RefusedSignIn,
 ) -> Arc<RelayCore> {
+    #[cfg(desktop)]
+    let core = {
+        let refused = refused.clone();
+        core.with_refused_sign_in_observer(move || refused.set(true))
+    };
+    #[cfg(desktop)]
+    let refused = refused.clone();
     let signed_in = removal.clone();
     let paused = removal.clone();
     let answered = removal.clone();
@@ -366,6 +392,8 @@ fn observed_core(
         core.with_sign_in_observer(move |person| {
             #[cfg(mobile)]
             kiosk_exit.drop_permission();
+            #[cfg(desktop)]
+            refused.set(false);
             signed_in.signed_in(person);
         })
         .with_removal_observer(move |answer| answered.set(answer))
@@ -885,8 +913,15 @@ pub fn run() {
                 enrolment::page_gone(window.app_handle(), window.label());
                 #[cfg(desktop)]
                 listening::call::page_gone(window.app_handle(), window.label());
+                #[cfg(desktop)]
+                if window.label() == "main" {
+                    card_window::main_window_gone(window.app_handle());
+                    heem_bridge::tauri::main_window_gone(window.app_handle());
+                }
             }
         });
+    #[cfg(desktop)]
+    let builder = builder.manage(card_window::Surroundings::default());
     #[cfg(mobile)]
     let builder = builder.manage(kiosk_exit::KioskExit::of_process());
     // Toggles that come before the controller exists are counted here.
@@ -967,6 +1002,12 @@ pub fn run() {
                     }
                 }
             }
+            // Before the main window, which draws the cards itself without it.
+            // A household computer has them in its full screen.
+            #[cfg(desktop)]
+            if !household {
+                card_window::create(app);
+            }
             build_main_window(app, &page)?;
             #[cfg(target_os = "linux")]
             if household {
@@ -988,7 +1029,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(discovery::Searching::default());
     #[cfg(desktop)]
-    let builder = builder.invoke_handler(tauri::generate_handler![
+    let builder = builder.invoke_handler(card_window::guarded(tauri::generate_handler![
         heem_bridge::tauri::bridge_send,
         heem_bridge::tauri::bridge_ready,
         heem_bridge::tauri::bridge_closed,
@@ -998,6 +1039,12 @@ pub fn run() {
         listening::commands::listening_set_always,
         listening::commands::listening_set_push_to_talk_keys,
         sounds::player::notification_sound,
+        sounds::player::clipboard_arrival_sound,
+        card_window::card_surroundings,
+        card_window::cards_show,
+        card_window::cards_hide,
+        card_window::timers_in_sight,
+        card_window::timer_card_click,
         microphone::microphone_inputs,
         microphone::microphone_chosen,
         microphone::microphone_choose,
@@ -1027,7 +1074,7 @@ pub fn run() {
         reset::reset_restart,
         reset::start_again,
         reset::reset_instead
-    ]);
+    ]));
     // The phone opens the admin panel's one-time link in its browser. The
     // desktop opens its links itself (`open_page`).
     #[cfg(target_os = "android")]
