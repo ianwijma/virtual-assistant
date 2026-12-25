@@ -288,7 +288,7 @@ fn run_checked(
         Arc::new(FakeClock::new(Timestamp(0))),
         QUICK,
     );
-    let (mut input_tx, input_rx) = mpsc::channel(512);
+    let (mut input_tx, input_rx) = mpsc::channel(inputs.len() + 1);
     for input in inputs {
         input_tx.try_send(input).unwrap();
     }
@@ -309,6 +309,65 @@ fn run_checked(
         calls,
         requests,
     }
+}
+
+/// Hears speech from the first frame on, and gives the text only when its sound ends.
+struct SpeechWithoutAPause;
+
+#[async_trait::async_trait]
+impl SpeechToText for SpeechWithoutAPause {
+    async fn transcribe(
+        &self,
+        _settings: SttSettings,
+        audio: Stream<'static, AudioFrame>,
+    ) -> Result<Stream<'static, SttEvent>, PortError> {
+        let story = async move {
+            let text = format!("a story of {} frames", audio.count().await);
+            SttEvent::EndOfTurn { text }
+        };
+        Ok(boxed(
+            futures::stream::iter([SttEvent::SpeechStarted]).chain(futures::stream::once(story)),
+        ))
+    }
+}
+
+#[test]
+fn a_story_without_a_pause_is_handed_over_after_two_minutes() {
+    let run = run_with(
+        Arc::new(SpeechWithoutAPause),
+        Arc::new(FakeTextToSpeech::new()),
+        vec!["Nice."],
+        repeat(6200, loud),
+    );
+    let first = run.requests.first().expect("the story is a request");
+    assert!(first.starts_with("a story of 60"), "{first}");
+}
+
+/// A voice that cannot start, and no other to take over.
+struct VoiceThatFails;
+
+#[async_trait::async_trait]
+impl TextToSpeech for VoiceThatFails {
+    async fn speak(
+        &self,
+        _voice: Voice,
+        _clauses: Stream<'static, Clause>,
+    ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+        Err(PortError::unavailable("no voice"))
+    }
+}
+
+#[test]
+fn an_answer_no_voice_can_speak_is_finished_as_not_spoken() {
+    let (stt, _) = RecordingStt::new(Vec::new());
+    let run = run_with(
+        Arc::new(stt),
+        Arc::new(VoiceThatFails),
+        vec!["Nice."],
+        repeat(20, loud),
+    );
+    assert_eq!(run.outcomes, [AnswerOutcome::NotSpoken]);
+    assert_eq!(run.stream_dropped_at_finish, [true]);
 }
 
 fn repeat(count: usize, input: fn() -> LoopInput) -> Vec<LoopInput> {

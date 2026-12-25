@@ -153,6 +153,18 @@ test("a computer has no kiosk mode, and only a phone vibrates", () => {
     expect.arrayContaining(["kiosk_mode", "vibration", "pinned_areas"]),
   );
   expect(keys("household", "tablet")).not.toContain("vibration");
-  expect(keys("personal", "phone")).toEqual(["vibration", "chat_text_size"]);
-  expect(keys("personal", "desktop")).toEqual(["chat_text_size"]);
+  expect(keys("personal", "phone")).toEqual([
+    "vibration",
+    "chat_text_size",
+    "conversation_silence_seconds",
+  ]);
+  expect(keys("personal", "desktop")).toEqual([
+    "chat_text_size",
+    "conversation_silence_seconds",
+  ]);
+  // Only its owner is shown whether their own device listens on.
+  const own = groupsOf("personal", "phone", true).flatMap((group) =>
+    group.lines.map((one) => one.key),
+  );
+  expect(own).toContain("conversation_mode");
 });

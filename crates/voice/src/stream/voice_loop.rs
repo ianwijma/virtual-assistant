@@ -279,11 +279,22 @@ pub const MAX_UTTERANCE: std::time::Duration = std::time::Duration::from_millis(
     MAX_UTTERANCE_FRAMES as u64 * heem_protocol::audio::FRAME_MS as u64,
 );
 
+/// The longest speech without a pause: 2 minutes, for a long story. What was heard is then
+/// handed over as if the person had stopped, so nothing of it is lost.
+const LONGEST_SPEECH_FRAMES: usize = 6000;
+
+/// The longest speech without a pause, as a time: 2 minutes.
+pub const LONGEST_SPEECH: std::time::Duration = std::time::Duration::from_millis(
+    LONGEST_SPEECH_FRAMES as u64 * heem_protocol::audio::FRAME_MS as u64,
+);
+
 /// The frames of one utterance, kept for the summon check.
 #[derive(Default)]
 struct UtteranceCapture {
     /// The frames kept so far.
     frames: Vec<AudioFrame>,
+    /// How many frames came since the speech started, kept or not.
+    speech_frames: usize,
     /// The recogniser has reported speech.
     speech_started: bool,
 }
@@ -293,6 +304,7 @@ impl UtteranceCapture {
     /// start is kept, as it holds the wake phrase, up to the longest utterance.
     fn push(&mut self, frame: AudioFrame) {
         if self.speech_started {
+            self.speech_frames += 1;
             if self.frames.len() < MAX_UTTERANCE_FRAMES {
                 self.frames.push(frame);
             }
@@ -312,6 +324,7 @@ impl UtteranceCapture {
     /// Hand over the frames and start again.
     fn take(&mut self) -> Vec<AudioFrame> {
         self.speech_started = false;
+        self.speech_frames = 0;
         std::mem::take(&mut self.frames)
     }
 
@@ -319,6 +332,7 @@ impl UtteranceCapture {
     fn clear(&mut self) {
         self.frames.clear();
         self.speech_started = false;
+        self.speech_frames = 0;
     }
 }
 
@@ -628,7 +642,13 @@ impl Runner {
             return Ok(());
         }
         match self.phase {
-            LoopState::Listening => self.send_to_stt(frame),
+            LoopState::Listening => {
+                self.send_to_stt(frame);
+                if self.utterance.speech_frames >= LONGEST_SPEECH_FRAMES {
+                    // The recogniser gives the text of what it has when its sound ends.
+                    self.stt_audio = None;
+                }
+            }
             LoopState::Thinking => {}
             LoopState::Speaking => {
                 let was_paused = self.tracker.is_paused();
@@ -794,6 +814,11 @@ impl Runner {
         let Some(event) = event else {
             self.stt_events = None;
             self.utterance.clear();
+            // Its sound was ended after the longest speech, and it had no words to give.
+            if self.phase == LoopState::Listening && self.stt_audio.is_none() {
+                self.config.summon_check.on_turn_without_words().await;
+                self.open_stt().await;
+            }
             return Ok(());
         };
         let words = match &event {
@@ -929,6 +954,10 @@ impl Runner {
         let pieces = start.pieces;
         let (clauses_tx, clauses_rx) = mpsc::unbounded();
         let Ok(chunks) = self.config.tts.speak(start.voice, boxed(clauses_rx)).await else {
+            // The answer's text is dropped first, which stops the work behind it. The
+            // assistant hears of the end: it waits for the answer to be spoken.
+            drop(pieces);
+            self.config.assistant.finish(AnswerOutcome::NotSpoken).await;
             return self.end_request(true).await;
         };
         self.pieces = Some(pieces);

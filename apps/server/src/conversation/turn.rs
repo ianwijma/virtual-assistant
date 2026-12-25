@@ -564,7 +564,7 @@ impl Conversations {
 
     /// Whether an entry of the conversation is marked: it holds text from
     /// outside the house.
-    fn conversation_is_marked(&self, conversation: &str) -> Result<bool, PortError> {
+    pub(super) fn conversation_is_marked(&self, conversation: &str) -> Result<bool, PortError> {
         Ok(match self.entry_marks.get() {
             Some(marks) => marks.any_marked(conversation, &self.store.entry_numbers(conversation)?),
             None => false,

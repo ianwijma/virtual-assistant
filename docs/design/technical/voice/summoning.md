@@ -165,7 +165,8 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   `conversation_silence_seconds`, and the value of a device is set on the
   device's page in the admin panel. A pressed card, and an answer that is
   still worked on, are no silence. A voice that is refused does not start
-  the silence again. Nothing closes while somebody is speaking. Silence
+  the silence again. Nothing closes while somebody is speaking. Speech
+  without a pause is taken as a request after two minutes. Silence
   while muted does not count: it starts again at the unmute, and the mute
   ends with the conversation.
 - **How it goes on after an answer is a setting per household,** with an
@@ -185,7 +186,9 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   That conversation then goes on as in "Continuous" until it closes,
   whatever is set (decision 2251). On a personal phone or computer this
   works once the owner has recorded their voice, also with "Continuous"
-  off. Every voice is matched then, as below.
+  off. Every voice is matched then, as below. The tag is not taken in a
+  conversation that holds text from outside the house, such as an email:
+  that text could ask for it.
 - **In "Continuous" every new voice is matched again.** It speaks with
   its own permissions, an unknown voice is a guest under the usual rules,
   and nothing of the person before is kept. A reported wrong match holds
@@ -202,10 +205,14 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   as the voice it is.
 - **A personal phone or computer is "Continuous" only when its owner turns
   it on there** (decision 2235). It never follows the household, and an
-  admin cannot turn it on for somebody else. Every voice is matched then:
-  the owner has their permissions, and any other voice, also of another
-  member, is a guest under the usual rules. It works only once the owner
-  has recorded their voice. A held key and a call stay the owner's.
+  admin cannot turn it on for somebody else. It works only once the owner
+  has recorded their voice. Every voice that speaks without the wake word
+  is matched then: the owner has their permissions, and any other voice,
+  also of another member, is a guest under the usual rules. How the turn
+  began decides this, not the setting as it is by then. After the wake
+  word, with the held key and in a call the voice is taken as the
+  owner's, as always on their own device. Turning it off, or removing the
+  voice, ends the listening within a second.
 - **A wake word goes first, also while the device listens on.** The device
   joins the choosing round, so another device that heard it better
   answers, and another assistant can be called.

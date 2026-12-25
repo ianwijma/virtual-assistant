@@ -442,6 +442,7 @@ fn a_continuous_conversation_ends_by_silence_by_goodbye_or_by_stop() {
     summoner.tick();
     assert_eq!(summoner.state(&hall), SummoningState::FollowUp);
     clock.advance(1_000);
+    summoner.on_speech_without_words(&hall);
     summoner.tick();
     assert_eq!(summoner.state(&hall), SummoningState::Idle);
     assert!(!summoner.conversation_open(&hall));
@@ -529,6 +530,24 @@ fn three_turns_in_a_row_from_unknown_voices_end_a_continuous_conversation() {
         log.entries().last().unwrap().reason,
         SummoningReason::UnknownVoicesOnly
     );
+}
+
+#[test]
+fn a_television_that_talks_over_every_answer_ends_a_continuous_conversation() {
+    let (mut summoner, clock, _log) = setup();
+    let hall = device("hall");
+    make_continuous(&mut summoner, &hall);
+    open_conversation_on(&mut summoner, &clock, &hall);
+    summoner.on_speech(&hall);
+    for _ in 0..3 {
+        assert_eq!(summoner.state(&hall), SummoningState::Listening);
+        summoner.on_request_end(&hall, true);
+        summoner.on_speaker(&hall, SpeakerMatch::Unrecognised, &guests());
+        summoner.on_answer_ready(&hall, &guests());
+        summoner.on_talked_over(&hall);
+    }
+    assert_eq!(summoner.state(&hall), SummoningState::Idle);
+    assert!(!summoner.conversation_open(&hall));
 }
 
 #[test]
@@ -905,9 +924,11 @@ fn ending_the_call_closes_the_conversation_and_clears_mute() {
 
 #[test]
 fn a_closed_connection_clears_mute() {
-    let (mut summoner, _clock, _log) = setup();
+    let (mut summoner, clock, _log) = setup();
     let hall = device("hall");
+    open_conversation_on(&mut summoner, &clock, &hall);
     summoner.set_muted(&hall, true);
+    assert!(summoner.muted(&hall));
     summoner.on_connection_closed(&hall);
     assert!(!summoner.muted(&hall));
 }

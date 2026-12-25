@@ -108,6 +108,27 @@ impl Conversations {
         })
     }
 
+    /// Whether text from outside the house was read in the device's open voice
+    /// conversation. When it cannot be read, it counts as yes.
+    pub fn voice_conversation_read_outside(&self, device: &DeviceId) -> bool {
+        let conversations: Vec<String> = {
+            let devices = self.on_devices.devices.lock().unwrap();
+            let spoken = devices.get(device).map(|on_device| &on_device.spoken);
+            spoken
+                .into_iter()
+                .flat_map(|spoken| spoken.values())
+                .map(|spoken| spoken.conversation_id.clone())
+                .collect()
+        };
+        conversations.iter().any(|conversation| {
+            self.conversation_is_marked(conversation)
+                .unwrap_or_else(|error| {
+                    tracing::warn!(%error, "cannot read what a conversation holds");
+                    true
+                })
+        })
+    }
+
     /// A person's words went into this conversation on the device.
     pub(super) fn note_turn(
         &self,

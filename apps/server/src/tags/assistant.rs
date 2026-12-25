@@ -175,6 +175,7 @@ impl VoiceAssistant for TaggedAssistant {
         // The model's history keeps the tags of the clauses that were heard, and drops
         // those of clauses that were not played.
         let outcome = match outcome {
+            AnswerOutcome::NotSpoken => AnswerOutcome::NotSpoken,
             AnswerOutcome::Completed { answer_text } => {
                 let ledger = self.ledger.lock().unwrap();
                 // Clauses without sound are missing from `answer_text`, so match as the
