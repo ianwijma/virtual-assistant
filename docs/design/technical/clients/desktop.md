@@ -307,8 +307,9 @@ for 5 minutes at most (decision 2278); the sound is not built yet (#829).
 
 On GNOME with Wayland no app can place a window. The cards show at the top
 right there too, through our GNOME extension, before the first release
-(decision 2276). This is not built yet (#827). Until then, and on a
-Wayland desktop without `libgtk-layer-shell`, the cards show only in the
+(decision 2276). This is not built yet (#827). Until then, on GNOME
+without the extension, and on a Wayland desktop without
+`libgtk-layer-shell`, the cards show only in the
 main window, and a ringing timer is a system notification whenever the
 main window is not in front. A click on it does the same as a click on the
 card, and closing it stops the ring. When the desktop closes it by itself,
