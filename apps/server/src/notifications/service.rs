@@ -211,7 +211,7 @@ impl NotificationService {
         }
         if let Some(decoded) = envelope.decode::<NotificationSourceClosed>() {
             match decoded {
-                Ok(message) => self.from_source(|hub, now| {
+                Ok(message) => self.take_in(|hub, now| {
                     hub.source_closed(
                         &actor.device,
                         &message.source_key,
@@ -225,7 +225,7 @@ impl NotificationService {
         }
         if let Some(decoded) = envelope.decode::<NotificationReplyNotDelivered>() {
             match decoded {
-                Ok(message) => self.from_source(|hub, now| {
+                Ok(message) => self.take_in(|hub, now| {
                     hub.reply_not_delivered(
                         &actor.device,
                         &message.notification_id,
@@ -311,7 +311,7 @@ impl NotificationService {
     }
 
     /// Take in what a source device said of a notification it forwarded.
-    fn from_source(&self, change: impl FnOnce(&mut NotificationHub, Timestamp) -> Vec<Outgoing>) {
+    fn take_in(&self, change: impl FnOnce(&mut NotificationHub, Timestamp) -> Vec<Outgoing>) {
         let now = self.clock.now();
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();

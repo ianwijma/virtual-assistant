@@ -205,9 +205,7 @@ impl NotificationService {
             .shown
             .get(&replaces_id)
             .is_some_and(|shown| shown.sender == sender);
-        let replaced = replaces
-            .then(|| state.shown.remove(&replaces_id))
-            .flatten();
+        let replaced = replaces.then(|| state.shown.remove(&replaces_id)).flatten();
         let (id, times_replaced) = match replaced {
             Some(before) => {
                 self.tell_closed(&mut state, replaces_id, &before, true);
