@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.provider.Settings
+import android.util.Log
 import android.view.View
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
@@ -75,31 +76,43 @@ class MainActivity : TauriActivity() {
       insets
     }
 
-    startVoiceService()
+    askPermissions()
+  }
+
+  override fun onStart() {
+    seenScreens += 1
+    super.onStart()
+  }
+
+  override fun onStop() {
+    seenScreens -= 1
+    super.onStop()
   }
 
   // The voice service needs the microphone; notifications need their own
-  // permission. The service starts once the microphone is allowed.
-  private fun startVoiceService() {
+  // permission. `onResume` starts the service, also after this question.
+  private fun askPermissions() {
     val missing = arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
       .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-    if (missing.isEmpty()) {
-      VoiceService.start(this)
-    } else {
+    if (missing.isNotEmpty()) {
       ActivityCompat.requestPermissions(this, missing.toTypedArray(), VOICE_PERMISSIONS)
     }
   }
 
-  override fun onRequestPermissionsResult(
-    requestCode: Int,
-    permissions: Array<out String>,
-    grantResults: IntArray,
-  ) {
-    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-    if (requestCode == VOICE_PERMISSIONS &&
-      checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+  // Each time the app comes to the front: the microphone may have been allowed
+  // in the system settings meanwhile. A service that runs only looks whether
+  // its microphone can be had now.
+  private fun startVoiceService() {
+    if (restartAsked ||
+      checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
     ) {
+      return
+    }
+    try {
       VoiceService.start(this)
+    } catch (error: RuntimeException) {
+      // The app went to the background just now; the next time tries again.
+      Log.w("HeemVoice", "could not start the voice service", error)
     }
   }
 
@@ -186,6 +199,10 @@ class MainActivity : TauriActivity() {
     // How many of these activities exist: 0 when the screens are closed.
     var openScreens = 0
       private set
+
+    // How many of them a person can see now.
+    var seenScreens = 0
+      private set
   }
 
   override fun onWebViewCreate(webView: WebView) {
@@ -206,6 +223,7 @@ class MainActivity : TauriActivity() {
       return
     }
     Kiosk.retryHold(this)
+    startVoiceService()
   }
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {

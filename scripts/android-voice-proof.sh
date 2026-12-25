@@ -1335,8 +1335,7 @@ service_restart_proof() {
 
   # The recorder dies: Android's audio server is away for 30 seconds, which
   # needs an emulator image with root. A shorter absence is repaired inside
-  # Android. (The emulator has no way to make the recorder fail several times in
-  # a row, so the notification of that is not covered.)
+  # Android.
   close_screens || return 1
   adb root >/dev/null
   adb wait-for-device
@@ -1348,6 +1347,20 @@ service_restart_proof() {
     clause "a microphone that fails is opened again" ok
   else
     clause "a microphone that fails is opened again" failed
+  fi
+  # Android gives the app silence instead of an error, as during a call.
+  adb shell cmd appops set --uid app.heem.client RECORD_AUDIO deny
+  if wait_for 60 "the notification to say that the microphone hears nothing" 'ongoing_says "The microphone is not available"'; then
+    clause "silence from Android is said" ok
+  else
+    clause "silence from Android is said" failed
+  fi
+  shade_shot 04-microphone-silent
+  adb shell cmd appops set --uid app.heem.client RECORD_AUDIO foreground
+  if wait_for 60 "Listening after the silence" 'ongoing_says "Listening"'; then
+    clause "after the silence it listens again" ok
+  else
+    clause "after the silence it listens again" failed
   fi
   same_connection "a failing microphone keeps the connection" "$pid" "$ports"
 
@@ -1373,6 +1386,26 @@ service_restart_proof() {
   fi
   adb shell cmd statusbar collapse
   same_connection "listening again keeps the connection" "$pid" "$ports"
+
+  # The relay cannot start without the screens: the device's store cannot be
+  # opened. The service stops, and its notification outlives the process.
+  close_screens || return 1
+  local store=/data/data/app.heem.client/device.sqlite
+  adb shell chmod 000 "$store"
+  adb shell kill -9 "$(app_pid)"
+  if wait_for 60 "the notification of a service that stopped" 'ongoing_says "Heem stopped listening" && nothing_runs'; then
+    clause "a service that cannot start says so after its process is gone" ok
+  else
+    clause "a service that cannot start says so after its process is gone" failed
+  fi
+  adb shell chmod 600 "$store"
+  shade_shot 06-service-stopped open
+  if tap_text "Heem stopped listening. Tap to open." any && wait_for 60 "the screens after the stop" screens_show && wait_for 30 "Listening after the stop" 'ongoing_says "Listening"' && wait_for 30 "one connection" one_connection; then
+    clause "a tap brings it back" ok
+  else
+    clause "a tap brings it back" failed
+  fi
+  adb shell cmd statusbar collapse
 
   # An admin removes the phone while its screens are closed.
   close_screens || return 1

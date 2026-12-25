@@ -53,21 +53,31 @@ struct PhoneRelay {
     folder: Option<ReadyFolder>,
 }
 
+/// What came of a start without the screens.
+#[derive(uniffi::Enum)]
+pub enum RelayStart {
+    /// The relay runs, started now or before.
+    Runs,
+    /// This phone is not signed in: the service has nothing to do.
+    NotSignedIn,
+    /// Its data may not or cannot be opened. The screens show more when they
+    /// open.
+    Failed,
+}
+
 /// Start the relay for a voice service that Android made again without the
-/// screens. False when this phone is not signed in, or its data may not be
-/// opened: the service then has nothing to do. It may take seconds, so not on
-/// the main thread. Nothing is started when the relay runs already.
+/// screens. It may take seconds, so not on the main thread. Nothing is started
+/// when the relay runs already.
 #[uniffi::export]
-pub fn start_relay_without_screens(data_dir: String) -> bool {
+pub fn start_relay_without_screens(data_dir: String) -> RelayStart {
     app_log_lines::keep_panics();
     let data_dir = PathBuf::from(data_dir);
     let mut running = lock(&RELAY);
     if running.is_some() {
-        return true;
+        return RelayStart::Runs;
     }
-    // The screens show what is wrong with the folder when they open.
     let Ok(folder) = reset::ready_folder(&data_dir) else {
-        return false;
+        return RelayStart::Failed;
     };
     let started = signed_in(&data_dir).and_then(|signed_in| {
         if !signed_in {
@@ -79,12 +89,12 @@ pub fn start_relay_without_screens(data_dir: String) -> bool {
         Ok(Some(relay)) => {
             relay.pages.begin_without_a_page(&relay.bridge);
             *running = Some(relay);
-            true
+            RelayStart::Runs
         }
-        Ok(None) => false,
+        Ok(None) => RelayStart::NotSignedIn,
         Err(error) => {
             eprintln!("heem: could not start the relay without the screens: {error}");
-            false
+            RelayStart::Failed
         }
     }
 }

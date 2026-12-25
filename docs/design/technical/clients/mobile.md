@@ -150,16 +150,18 @@ one relay, which belongs to the app's process and not to its screens:
   the service stops and the process ends. What the device keeps stays, for
   the screens to act on.
 - **A microphone that does not work never ends the connection,** so
-  notifications and reminders go on. When it fails for a while, such as
-  during a call, the phone tries again after 1 second, doubling up to 30
-  seconds, and the ongoing notification reads "The microphone is not
-  available. Trying again…". When Android or the person does not allow it,
+  notifications and reminders go on. When it fails for a while, the phone
+  tries again after 1 second, doubling up to 30 seconds, and the ongoing
+  notification reads "The microphone is not available. Trying again…". It
+  reads the same while Android gives the app silence instead of an error,
+  as it often does during a call. When Android or the person does not
+  allow it,
   the service goes on without a microphone and the notification reads
   "Heem stopped listening. Tap to open.". Opening the app listens again
   when the microphone is allowed.
-- **A voice service that ends by itself while the screens are closed**
-  leaves a silent notification with that same text, which stays when the
-  process is gone.
+- **A voice service that ends by itself while no screen is seen** leaves
+  a silent notification with that same text, which stays when the process
+  is gone.
 - **Without screens only the latest session state is kept for them.** The
   rest they read from the device's own copy when they open.
 

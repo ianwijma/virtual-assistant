@@ -757,7 +757,7 @@ internal object UniffiLib {
     external fun uniffi_heem_client_lib_fn_func_listens_without_screens(uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_heem_client_lib_fn_func_start_relay_without_screens(`dataDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
+    ): RustBuffer.ByValue
     external fun uniffi_heem_client_lib_fn_func_voice_service_runs(`runs`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun ffi_heem_client_lib_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
@@ -882,7 +882,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_heem_client_lib_checksum_func_listens_without_screens() and 0xFFFF) != 38119) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_client_lib_checksum_func_start_relay_without_screens() and 0xFFFF) != 16413) {
+    if ((lib.uniffi_heem_client_lib_checksum_func_start_relay_without_screens() and 0xFFFF) != 4968) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_heem_client_lib_checksum_func_voice_service_runs() and 0xFFFF) != 26607) {
@@ -1060,6 +1060,54 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
         buf.put(byteBuf)
     }
 }
+
+
+
+/**
+ * What came of a start without the screens.
+ */
+
+enum class RelayStart {
+    
+    /**
+     * The relay runs, started now or before.
+     */
+    RUNS,
+    /**
+     * This phone is not signed in: the service has nothing to do.
+     */
+    NOT_SIGNED_IN,
+    /**
+     * Its data may not or cannot be opened. The screens show more when they
+     * open.
+     */
+    FAILED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRelayStart: FfiConverterRustBuffer<RelayStart> {
+    override fun read(buf: ByteBuffer) = try {
+        RelayStart.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: RelayStart) = 4UL
+
+    override fun write(value: RelayStart, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
         /**
          * Whether the voice service goes on when the screens close: only on a phone
          * that is signed in, and that the server did not refuse.
@@ -1076,11 +1124,10 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 
         /**
          * Start the relay for a voice service that Android made again without the
-         * screens. False when this phone is not signed in, or its data may not be
-         * opened: the service then has nothing to do. It may take seconds, so not on
-         * the main thread. Nothing is started when the relay runs already.
-         */ fun `startRelayWithoutScreens`(`dataDir`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
+         * screens. It may take seconds, so not on the main thread. Nothing is started
+         * when the relay runs already.
+         */ fun `startRelayWithoutScreens`(`dataDir`: kotlin.String): RelayStart {
+            return FfiConverterTypeRelayStart.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_heem_client_lib_fn_func_start_relay_without_screens(
     
