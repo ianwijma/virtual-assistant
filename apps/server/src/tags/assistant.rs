@@ -6,7 +6,7 @@ use futures::StreamExt;
 use heem_core::character::{StrippedPiece, TagOffer, TagStripper};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::character::TagMoment;
-use heem_voice::stream::{AnswerOutcome, AnswerStart, VoiceAssistant};
+use heem_voice::stream::{AnnouncementEnd, AnswerOutcome, AnswerStart, VoiceAssistant};
 
 use super::TagLogContext;
 use super::ledger::AnswerTags;
@@ -204,6 +204,23 @@ impl VoiceAssistant for TaggedAssistant {
             }
         };
         self.inner.finish(outcome).await;
+    }
+
+    async fn start_announcement(&self) -> Option<AnswerStart> {
+        let start = self.inner.start_announcement().await?;
+        // Its text has no tags: a tag in it would come from what somebody sent.
+        self.ledger.lock().unwrap().reset();
+        let ledger = self.ledger.clone();
+        Some(AnswerStart {
+            pieces: boxed(start.pieces.inspect(move |piece| {
+                ledger.lock().unwrap().push_text(piece);
+            })),
+            ..start
+        })
+    }
+
+    async fn finish_announcement(&self, end: AnnouncementEnd) {
+        self.inner.finish_announcement(end).await;
     }
 }
 

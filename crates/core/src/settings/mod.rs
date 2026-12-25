@@ -38,6 +38,10 @@ pub const CONTINUOUS_CONVERSATION: &str = "continuous";
 /// the household's.
 pub const CONVERSATION_SILENCE_SECONDS: &str = "conversation_silence_seconds";
 
+/// The household devices a person allows to show and say what their notifications hold.
+/// Only the person themselves may change it.
+pub const HOUSEHOLD_DEVICES_THAT_SAY_MORE: &str = "household_devices_that_say_more";
+
 /// Comfort setting of a household device: the volume.
 pub const VOLUME: &str = "volume";
 

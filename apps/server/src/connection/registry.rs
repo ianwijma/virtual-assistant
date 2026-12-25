@@ -13,6 +13,7 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use super::device_control::DeviceCommandWaiters;
 use crate::conversation::ReplySink;
+use crate::notifications::SpokenNotice;
 use crate::voice::VoiceSink;
 
 /// What the rest of the server asks a connection to do.
@@ -42,6 +43,8 @@ pub enum Command {
     Send(Envelope),
     /// Send these bytes to the device as a binary message (a frame of speech).
     VoiceBinary(Vec<u8>),
+    /// Speak this notification over the voice loop. Dropped, it counts as not spoken.
+    SpeakNotification(SpokenNotice),
     /// New events were stored: send the ones this device has not got.
     Wake,
     /// End the connection.
@@ -210,6 +213,18 @@ impl Registry {
             .send(Command::Send(envelope))
             .is_ok()
             .then_some(*connection)
+    }
+
+    /// Have the newest live connection of a device speak a notification.
+    pub fn speak_notification(&self, device: &DeviceId, notice: SpokenNotice) {
+        let entries = self.entries.lock().unwrap();
+        let newest = entries
+            .iter()
+            .filter(|(_, entry)| entry.device.as_ref() == Some(device))
+            .max_by_key(|(id, _)| **id);
+        if let Some((_, entry)) = newest {
+            let _ = entry.commands.send(Command::SpeakNotification(notice));
+        }
     }
 
     /// End every live connection of a device.

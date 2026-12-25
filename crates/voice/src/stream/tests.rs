@@ -41,6 +41,8 @@ struct ScriptedAssistant {
     calls: Mutex<Vec<&'static str>>,
     /// The text of each request the assistant was asked to answer.
     requests: Mutex<Vec<String>>,
+    /// How each announcement ended.
+    announcements: Mutex<Vec<AnnouncementEnd>>,
 }
 
 #[async_trait::async_trait]
@@ -80,6 +82,24 @@ impl VoiceAssistant for ScriptedAssistant {
         let dropped = self.stream_dropped.lock().unwrap().load(Ordering::SeqCst);
         self.stream_dropped_at_finish.lock().unwrap().push(dropped);
         self.outcomes.lock().unwrap().push(outcome);
+    }
+
+    async fn start_announcement(&self) -> Option<AnswerStart> {
+        Some(AnswerStart {
+            pieces: boxed(futures::stream::iter(
+                ["Dinner time. Come down.".to_owned()],
+            )),
+            voice: Voice {
+                id: "announcer".into(),
+                language: "en".into(),
+            },
+            tag_offer: None,
+            request_id: None,
+        })
+    }
+
+    async fn finish_announcement(&self, end: AnnouncementEnd) {
+        self.announcements.lock().unwrap().push(end);
     }
 }
 
@@ -158,6 +178,7 @@ struct Run {
     stream_dropped_at_finish: Vec<bool>,
     calls: Vec<&'static str>,
     requests: Vec<String>,
+    announcements: Vec<AnnouncementEnd>,
 }
 
 impl Run {
@@ -273,6 +294,7 @@ fn run_checked(
         stream_dropped_at_finish: Mutex::new(Vec::new()),
         calls: Mutex::new(Vec::new()),
         requests: Mutex::new(Vec::new()),
+        announcements: Mutex::new(Vec::new()),
     });
     let voice_loop = VoiceLoop::new(
         stt,
@@ -302,12 +324,14 @@ fn run_checked(
     let stream_dropped_at_finish = assistant.stream_dropped_at_finish.lock().unwrap().clone();
     let calls = assistant.calls.lock().unwrap().clone();
     let requests = assistant.requests.lock().unwrap().clone();
+    let announcements = assistant.announcements.lock().unwrap().clone();
     Run {
         outputs,
         outcomes,
         stream_dropped_at_finish,
         calls,
         requests,
+        announcements,
     }
 }
 
@@ -748,6 +772,111 @@ fn run_with_stop_listener_hearing(
     );
     let stop_words = *summon_check.0.lock().unwrap();
     (run, stop_words)
+}
+
+#[test]
+fn an_announcement_is_spoken_when_the_loop_is_free_and_is_no_request() {
+    let inputs = vec![
+        LoopInput::Announce,
+        played(4 * FRAME_SAMPLES as u64),
+        LoopInput::Closed,
+    ];
+    let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
+
+    assert_eq!(run.announcements, [AnnouncementEnd::Spoken]);
+    assert_eq!(run.speech_frames(), 4);
+    assert!(run.calls.is_empty());
+    // No text line, no timeline, and the device is never told that it thinks.
+    let others: Vec<&LoopOutput> = run
+        .outputs
+        .iter()
+        .filter(|output| !matches!(output, LoopOutput::Speech(_)))
+        .collect();
+    assert_eq!(
+        others,
+        [
+            &LoopOutput::State(LoopState::Listening),
+            &LoopOutput::State(LoopState::Speaking),
+            &LoopOutput::State(LoopState::Listening)
+        ]
+    );
+}
+
+#[test]
+fn a_late_stop_report_does_not_end_the_next_announcement() {
+    let all = 4 * FRAME_SAMPLES as u64;
+    let inputs = vec![
+        LoopInput::Announce,
+        played(all),
+        // The device has not said yet that it stopped: the next one waits.
+        LoopInput::Announce,
+        stopped(all),
+        LoopInput::Announce,
+        played(all),
+        LoopInput::Closed,
+    ];
+    let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
+
+    assert_eq!(
+        run.announcements,
+        [
+            AnnouncementEnd::Spoken,
+            AnnouncementEnd::Busy,
+            AnnouncementEnd::Spoken
+        ]
+    );
+    assert_eq!(run.speech_frames(), 8);
+}
+
+#[test]
+fn an_announcement_never_cuts_an_answer() {
+    let mut inputs = repeat(3, loud);
+    inputs.push(LoopInput::Announce);
+    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
+
+    assert_eq!(run.announcements, [AnnouncementEnd::Busy]);
+    assert_eq!(run.count(&LoopOutput::StopSpeech), 0);
+    assert!(matches!(
+        run.outcomes[..],
+        [AnswerOutcome::Completed { .. }]
+    ));
+}
+
+#[test]
+fn only_stop_or_the_device_itself_cuts_an_announcement() {
+    let two_frames = 2 * FRAME_SAMPLES as u64;
+    let hearing = |text: &str| {
+        let (mut stt, _) = RecordingStt::new(vec![SttEvent::EndOfTurn { text: text.into() }]);
+        stt.later_after = 20;
+        Arc::new(stt)
+    };
+    // Long talk in the room leaves it.
+    let mut inputs = vec![LoopInput::Announce, played(two_frames)];
+    inputs.extend(repeat(60, loud));
+    inputs.push(played(2 * two_frames));
+    inputs.push(LoopInput::Closed);
+    let talk = run(hearing("what a day"), inputs);
+    assert_eq!(talk.announcements, [AnnouncementEnd::Spoken]);
+    assert_eq!(talk.count(&LoopOutput::StopSpeech), 0);
+
+    let mut inputs = vec![LoopInput::Announce, played(two_frames)];
+    inputs.extend(repeat(20, loud));
+    inputs.push(stopped(two_frames));
+    inputs.push(LoopInput::Closed);
+    let stop = run(hearing("Stop."), inputs);
+    assert_eq!(stop.announcements, [AnnouncementEnd::Cut]);
+    assert_eq!(stop.count(&LoopOutput::StopSpeech), 1);
+
+    // The device was told to listen for a call that began: the loop listens too.
+    let inputs = vec![LoopInput::Announce, stopped(0), LoopInput::Closed];
+    let gave_way = run(hearing(""), inputs);
+    assert_eq!(gave_way.announcements, [AnnouncementEnd::NotSpoken]);
+    assert_eq!(
+        gave_way.outputs.last(),
+        Some(&LoopOutput::State(LoopState::Listening))
+    );
 }
 
 fn withdraw(request_id: &str) -> LoopInput {

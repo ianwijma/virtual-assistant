@@ -35,6 +35,19 @@ pub struct AnswerStart {
     pub request_id: Option<String>,
 }
 
+/// How an announcement ended: something said without a request, such as a notification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AnnouncementEnd {
+    /// It was spoken to the end.
+    Spoken,
+    /// A part was heard, then it was cut: "stop" was said, or the device stopped it.
+    Cut,
+    /// Nothing of it was heard: there was no sound, or the device played none.
+    NotSpoken,
+    /// The loop does something else. It may be asked again later.
+    Busy,
+}
+
 /// What answers the person. The server joins it to the conversation.
 #[async_trait::async_trait]
 pub trait VoiceAssistant: Send + Sync {
@@ -43,4 +56,13 @@ pub trait VoiceAssistant: Send + Sync {
 
     /// The answer is over.
     async fn finish(&self, outcome: AnswerOutcome);
+
+    /// The loop is free for the announcement it was asked for (`LoopInput::Announce`).
+    /// `None` when it is no longer to be said.
+    async fn start_announcement(&self) -> Option<AnswerStart> {
+        None
+    }
+
+    /// The announcement is over, or could not start.
+    async fn finish_announcement(&self, _end: AnnouncementEnd) {}
 }

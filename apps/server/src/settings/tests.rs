@@ -6,8 +6,8 @@ use futures::executor::block_on;
 use heem_core::fakes::{FakeClock, memory_sync_stores};
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::{
-    ColumnType, SETTING_CHANGED, SETTINGS, SettingDefinition, SettingOwner, SettingScope,
-    SettingShape, definition,
+    ColumnType, HOUSEHOLD_DEVICES_THAT_SAY_MORE, SETTING_CHANGED, SETTINGS, SettingDefinition,
+    SettingOwner, SettingScope, SettingShape, definition,
 };
 use heem_core::sync::{SyncClient, SyncSession};
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Timestamp, Version};
@@ -109,6 +109,7 @@ fn sample_setting(setting: &SettingDefinition) -> Value {
             "when": {"schedule": schedule}, "targets": [{"device": "a"}], "arrival": "sound"
         }]),
         SettingShape::QuietHours => schedule,
+        SettingShape::DevicesThatSayMore => json!(["a"]),
     }
 }
 
@@ -607,16 +608,20 @@ fn every_catalogue_setting_saves_and_reads_back_at_each_of_its_scopes() {
                 };
                 let value = sample_setting(setting);
                 let change = format!("{}-{scope:?}", setting.key);
-                let outcome = service
-                    .save(
-                        &actor,
-                        vec![SettingWrite {
-                            owner: owner.clone(),
-                            ..write(&change, setting.key, value.clone(), None)
-                        }],
-                    )
-                    .await
-                    .unwrap();
+                let writes = || {
+                    vec![SettingWrite {
+                        owner: owner.clone(),
+                        ..write(&change, setting.key, value.clone(), None)
+                    }]
+                };
+                let mut saver = actor.clone();
+                if setting.key == HOUSEHOLD_DEVICES_THAT_SAY_MORE {
+                    // Only the person themselves allows it, not an admin.
+                    let refused = service.save(&actor, writes()).await.unwrap();
+                    assert_eq!(refused.denied.len(), 1, "{change}: {refused:?}");
+                    saver.person = Some(PersonId("p".to_string()));
+                }
+                let outcome = service.save(&saver, writes()).await.unwrap();
                 assert_eq!(outcome.applied.len(), 1, "{change}: {outcome:?}");
                 assert_eq!(
                     service.values().value(&owner, setting.key).unwrap(),

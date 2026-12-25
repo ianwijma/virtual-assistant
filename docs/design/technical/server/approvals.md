@@ -45,8 +45,10 @@ Status: draft.
   routing rule that hands it to another person, or names another
   person's device, does not apply to it: it is not forwarded at all, not
   even as "an approval waits". When the rules leave none of the person's
-  own devices, it goes to their phone, as the fallback. When the server
-  cannot tell whose a device is, for example because the device list
+  own devices, it goes to their phone, as the fallback. Someone without
+  a phone gets it, with its sound, on every device of their own, such as
+  a tablet, unless a rule names one of them. When the server cannot tell
+  whose a device is, for example because the device list
   cannot be read, nothing of it goes to that device: the delivery waits
   and is tried again, so it still reaches its owner once the lookup
   works.

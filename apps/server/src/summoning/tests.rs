@@ -551,6 +551,35 @@ fn a_television_that_talks_over_every_answer_ends_a_continuous_conversation() {
 }
 
 #[test]
+fn the_follow_up_of_an_announcement_matches_the_voice_and_keeps_the_limits() {
+    let (mut summoner, clock, _log) = setup();
+    let hall = device("hall");
+    make_continuous(&mut summoner, &hall);
+    summoner.on_notification_spoken(&hall, heem());
+    // The follow-up of an announcement is nobody's: whoever speaks is matched.
+    summoner.on_speech(&hall);
+    assert!(summoner.voice_is_checked(&hall));
+    assert_eq!(summoner.speaker(&hall), None);
+    summoner.on_request_end(&hall, true);
+    summoner.on_speaker(&hall, SpeakerMatch::Unrecognised, &guests());
+    assert_eq!(summoner.speaker(&hall), Some(&Speaker::Guest));
+    summoner.on_answer_ready(&hall, &guests());
+    summoner.on_speaking_done(&hall, false);
+    // That was the first of three turns.
+    turn(&mut summoner, &hall, SpeakerMatch::Unrecognised, false);
+    assert!(summoner.conversation_open(&hall));
+    turn(&mut summoner, &hall, SpeakerMatch::Unrecognised, false);
+    assert!(!summoner.conversation_open(&hall));
+
+    // Nobody answers the next one: the silence closes what it opened.
+    summoner.on_notification_spoken(&hall, heem());
+    clock.advance(30_000);
+    summoner.tick();
+    assert_eq!(summoner.state(&hall), SummoningState::Idle);
+    assert!(!summoner.conversation_open(&hall));
+}
+
+#[test]
 fn only_a_question_to_the_one_who_started_is_answered_with_their_rights_by_another_voice() {
     let (mut summoner, clock, _log) = setup();
     let hall = device("hall");

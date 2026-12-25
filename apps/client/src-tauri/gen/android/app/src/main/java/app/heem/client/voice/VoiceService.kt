@@ -689,6 +689,16 @@ class VoiceService : Service() {
     }
   }
 
+  // Whether the person set the phone to silent, vibrate or do not disturb.
+  // Reading either needs no permission.
+  private fun phoneIsQuiet(): Boolean {
+    val ringer = getSystemService(AudioManager::class.java).ringerMode
+    val filter = getSystemService(NotificationManager::class.java).currentInterruptionFilter
+    return ringer != AudioManager.RINGER_MODE_NORMAL ||
+      (filter != NotificationManager.INTERRUPTION_FILTER_ALL &&
+        filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
+  }
+
   // What is playing now, counted from the start of the current answer.
   private inner class Playback(private var audio: AudioTrack) {
     private var speaking = false
@@ -702,6 +712,9 @@ class VoiceService : Service() {
     // Set when the track could not be brought back; speech is dropped until
     // the next state change.
     private var broken = false
+    // This speech is not played: the phone is on silent or do not disturb.
+    // Holds until the next state change.
+    private var refusing = false
     // An answer began and its one stopped report has not gone out yet.
     private var stopReportOwed = false
     private var lastReport = 0L
@@ -748,8 +761,17 @@ class VoiceService : Service() {
     fun state(name: String) {
       broken = false
       if (name == STATE_SPEAKING) {
-        startSpeaking()
+        if (previousState != STATE_IDLE) {
+          startSpeaking()
+        } else if (!speaking) {
+          // A spoken notification starts at its first frame: only then does
+          // the server take a report for it. A stop before that is
+          // acknowledged with nothing played.
+          answerBase = 0
+          stopReportOwed = true
+        }
       } else {
+        refusing = false
         previousState = name
         stop()
       }
@@ -768,6 +790,18 @@ class VoiceService : Service() {
       stopReportOwed = true
       speaking = true
       audio.play()
+    }
+
+    // Speech straight from `idle`, with nobody asking anything, is a spoken
+    // notification. A phone on silent or do not disturb stays quiet: it says
+    // that it stopped with nothing played, and the server lets the
+    // notification alert as a normal one, which Android keeps quiet too.
+    private fun refuseWhileQuiet(): Boolean {
+      if (speaking || previousState != STATE_IDLE || !phoneIsQuiet()) return false
+      refusing = true
+      stopReportOwed = false
+      reportPlayed(0, 0, true)
+      return true
     }
 
     // Any state other than `speaking`: cut the track and, while an answer is
@@ -808,6 +842,7 @@ class VoiceService : Service() {
       stopReportOwed = false
       previousState = STATE_IDLE
       broken = false
+      refusing = false
     }
 
     // The track died: a new one takes over, counting on from where the answer
@@ -875,7 +910,7 @@ class VoiceService : Service() {
     }
 
     fun speech(pcm: ByteArray, generation: Int) {
-      if (broken) return
+      if (broken || refusing || refuseWhileQuiet()) return
       if (!speaking) startSpeaking()
       var offset = 0
       var recoveries = 0

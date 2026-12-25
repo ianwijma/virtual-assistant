@@ -7,8 +7,8 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::{
-    ACCENT, COMFORT_KEYS, CONVERSATION_MODE, GLANCE_BAR_LISTS, SETTING_CHANGED, SettingChanged,
-    SettingOwner, definition, record_key,
+    ACCENT, COMFORT_KEYS, CONVERSATION_MODE, GLANCE_BAR_LISTS, HOUSEHOLD_DEVICES_THAT_SAY_MORE,
+    SETTING_CHANGED, SettingChanged, SettingOwner, definition, record_key,
 };
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, Seq, Version};
 use serde_json::Value;
@@ -208,7 +208,9 @@ impl SettingsService {
         }
         match owner {
             SettingOwner::Household => Self::is_admin(actor).then_some(LogId::Household),
-            SettingOwner::Person(person) => (Self::is_admin(actor)
+            // What a shared device may say of a person is theirs alone to allow.
+            SettingOwner::Person(person) => ((Self::is_admin(actor)
+                && setting_key != HOUSEHOLD_DEVICES_THAT_SAY_MORE)
                 || actor.person.as_ref() == Some(person))
             .then(|| LogId::Person(person.clone())),
             SettingOwner::Device(device) => match self.device_owners.log_of(device)? {

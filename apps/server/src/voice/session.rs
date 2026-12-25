@@ -157,6 +157,11 @@ impl VoiceSession {
             .unbounded_send(LoopInput::WithdrawAnswer { request_id });
     }
 
+    /// Say what the assistant has ready to announce, when the loop does nothing else.
+    pub fn announce(&self) {
+        let _ = self.reports.unbounded_send(LoopInput::Announce);
+    }
+
     /// The connection is closed: the loop ends once it has handled what is queued.
     pub fn close(&self) {
         self.inputs.lock().unwrap().close_channel();
