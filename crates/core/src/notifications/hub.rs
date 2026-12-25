@@ -574,9 +574,16 @@ impl NotificationHub {
     }
 
     /// A device was revoked for good: nothing waits for it any more, and a
-    /// later change of a notification it had no longer queues for it.
-    pub fn forget_device(&mut self, device: &DeviceId) {
+    /// later change of a notification it had no longer queues for it. A reply
+    /// that waited for it is taken back as not delivered, and no other is
+    /// offered on what it forwarded: the messages say so to the other devices.
+    pub fn forget_device(&mut self, device: &DeviceId, now: Timestamp) -> Vec<Outgoing> {
+        self.latest_now = now;
         self.connected.remove(device);
+        let mut out = Vec::new();
+        for id in self.forwarded_by(device, |_| true) {
+            self.source_is_lost(&id, &mut out);
+        }
         self.queues.remove(device);
         self.held.retain(|delivery| &delivery.device != device);
         self.unconfirmed
@@ -584,6 +591,7 @@ impl NotificationHub {
         for stored in self.notifications.values_mut() {
             stored.delivered_to.remove(device);
         }
+        out
     }
 
     /// Delete a notification whatever its section, and tell the devices it
@@ -816,28 +824,84 @@ impl NotificationHub {
         self.post(new, now, at)
     }
 
+    /// The notifications `device` forwarded whose key `wanted` picks.
+    fn forwarded_by(
+        &self,
+        device: &DeviceId,
+        wanted: impl Fn(&str) -> bool,
+    ) -> Vec<NotificationId> {
+        self.notifications
+            .iter()
+            .filter(|(_, stored)| {
+                stored
+                    .notification
+                    .forwarded_from
+                    .as_ref()
+                    .is_some_and(|origin| &origin.device == device && wanted(&origin.source_key))
+            })
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    /// Nothing can be done on the source of this notification any more. A reply that still
+    /// waited for it is taken back. Returns whether anything changed.
+    fn source_is_lost(&mut self, id: &NotificationId, out: &mut Vec<Outgoing>) -> bool {
+        let Some(stored) = self.notifications.get(id) else {
+            return false;
+        };
+        let waiting = stored.notification.waiting_for_source;
+        let can_reply = stored
+            .notification
+            .forwarded_from
+            .as_ref()
+            .is_some_and(|origin| origin.can_reply);
+        if waiting && stored.notification.answer_text.is_some() {
+            self.reopen_unanswered(id);
+        } else if waiting || can_reply {
+            self.edit(id, |n| {
+                n.waiting_for_source = false;
+                if let Some(origin) = &mut n.forwarded_from {
+                    origin.can_reply = false;
+                }
+            });
+        } else {
+            return false;
+        }
+        self.notify_changed(id, out);
+        true
+    }
+
+    /// The application service of `from` started afresh: it knows only the keys that begin
+    /// with `key_prefix`, so no reply reaches what an earlier run forwarded. `None` when
+    /// nothing changed.
+    pub fn source_started(
+        &mut self,
+        from: &DeviceId,
+        key_prefix: &str,
+        now: Timestamp,
+    ) -> Option<Vec<Outgoing>> {
+        self.latest_now = now;
+        let mut out = Vec::new();
+        let mut changed = false;
+        for id in self.forwarded_by(from, |key| !key.starts_with(key_prefix)) {
+            changed |= self.source_is_lost(&id, &mut out);
+        }
+        changed.then_some(out)
+    }
+
     /// The application on `from` has the notification it forwarded with this key no more:
     /// no reply can reach it. One it replaced is done with: the new one stands for it.
+    /// `None` when nothing changed.
     pub fn source_closed(
         &mut self,
         from: &DeviceId,
         source_key: &str,
         was_replaced: bool,
         now: Timestamp,
-    ) -> Vec<Outgoing> {
+    ) -> Option<Vec<Outgoing>> {
         self.latest_now = now;
-        let mut out = Vec::new();
-        let found = self.notifications.iter().find(|(_, stored)| {
-            stored
-                .notification
-                .forwarded_from
-                .as_ref()
-                .is_some_and(|origin| &origin.device == from && origin.source_key == source_key)
-        });
-        let Some((id, stored)) = found else {
-            return out;
-        };
-        let id = id.clone();
+        let id = self.forwarded_by(from, |key| key == source_key).pop()?;
+        let stored = self.notifications.get(&id)?;
         let could_reply = stored
             .notification
             .forwarded_from
@@ -845,7 +909,7 @@ impl NotificationHub {
             .is_some_and(|origin| origin.can_reply);
         let settles = was_replaced && stored.notification.section != Section::Settled;
         if !could_reply && !settles {
-            return out;
+            return None;
         }
         self.edit(&id, |n| {
             if let Some(origin) = &mut n.forwarded_from {
@@ -856,42 +920,49 @@ impl NotificationHub {
                 n.snoozed_until = None;
             }
         });
+        let mut out = Vec::new();
         self.notify_changed(&id, &mut out);
-        out
+        Some(out)
     }
 
     /// The device `from` could not hand the reply to the application: the notification
-    /// opens again, new for who replied, with the text of the reply kept.
+    /// opens again, new for who replied, with the text of the reply kept. `None` when
+    /// nothing changed.
     pub fn reply_not_delivered(
         &mut self,
         from: &DeviceId,
         id: &NotificationId,
         source_key: &str,
         now: Timestamp,
-    ) -> Vec<Outgoing> {
+    ) -> Option<Vec<Outgoing>> {
         self.latest_now = now;
-        let mut out = Vec::new();
-        let Some(stored) = self.notifications.get(id) else {
-            return out;
-        };
+        let stored = self.notifications.get(id)?;
         let from_its_source = stored
             .notification
             .forwarded_from
             .as_ref()
             .is_some_and(|origin| &origin.device == from && origin.source_key == source_key);
         if !from_its_source || stored.notification.answer_text.is_none() {
-            return out;
+            return None;
         }
-        let replied = stored
-            .answer
-            .as_ref()
+        self.reopen_unanswered(id);
+        let mut out = Vec::new();
+        self.notify_changed(id, &mut out);
+        Some(out)
+    }
+
+    /// Take a reply back that its sender believes to be sent: the notification is new for
+    /// them again.
+    fn reopen_unanswered(&mut self, id: &NotificationId) {
+        let replied = self
+            .notifications
+            .get(id)
+            .and_then(|stored| stored.answer.as_ref())
             .and_then(|answer| answer.answered_by.clone());
         self.take_reply_back(id);
         self.edit(id, |n| {
             n.seen_by.retain(|who| Some(who) != replied.as_ref())
         });
-        self.notify_changed(id, &mut out);
-        out
     }
 
     /// The reply of a notification did not reach its application, and no other will: it

@@ -142,16 +142,21 @@ approvals and questions from an assistant. How it looks is in
 - **A reply only reaches the message it was written for.** Each captured
   notification has a key of its own, also one that takes the place of
   another in the same application. The one before it is then settled. (A
-  reading, to confirm.)
+  reading, to confirm.) One that is replaced before it was sent to the
+  server is never sent.
 - **The desktop says when an application has a notification no more**
-  (`notifications.source_closed`), so Reply goes away. A reply that is
-  being typed keeps its field.
+  (`notifications.source_closed`), so Reply goes away. It also says when
+  its own service starts (`notifications.source_started`): what an earlier
+  run forwarded takes no reply any more. A reply that is being typed keeps
+  its field, whatever happens to the notification.
 - **A reply that did not arrive is never shown as sent.** The desktop
   reports it (`notifications.reply_not_delivered`). The notification then
   opens again, with the text of the reply kept, and takes no other reply.
-  The launcher shows a red banner above that text.
+  The launcher shows a red banner above that text (decision 2270).
 - **A reply for a desktop that is away waits until it is back.** The
-  launcher says so in a small line with the crossed cloud under the reply.
+  launcher says so in a small line with the crossed cloud under the reply
+  (decision 2271). When that desktop is removed instead, the reply did
+  not arrive.
 
 ## Notifications on every personal device
 

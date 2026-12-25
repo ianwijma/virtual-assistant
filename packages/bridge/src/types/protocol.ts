@@ -1243,6 +1243,12 @@ source_key: string,
  */
 request: SourceRequest, };
 
+export type NotificationSourceStarted = { 
+/**
+ * What every `source_key` of this run begins with.
+ */
+key_prefix: string, };
+
 export type NotificationSourceClosed = { 
 /**
  * The device's own key for it.
@@ -5763,6 +5769,7 @@ export type Messages = {
   "notifications.acted": NotificationActed,
   "notifications.answer_not_sent": NotificationAnswerNotSent,
   "notifications.source_action": SourceActionRequested,
+  "notifications.source_started": NotificationSourceStarted,
   "notifications.source_closed": NotificationSourceClosed,
   "notifications.reply_not_delivered": NotificationReplyNotDelivered,
   "device_control.command": DeviceCommand,

@@ -264,7 +264,9 @@ the owner.
     (from the review of #823) [notifications]
 25. A chat program puts a new message in the place of an older one. What
     happens to the older one in Notifications?
-    Reading: it is settled, and the new one stands for it.
+    Reading: it is settled, and the new one stands for it. A program that
+    replaces the same one again and again, such as a music player or a
+    progress bar, leaves a settled notification each time.
     (from the review of #823) [notifications]
 
 ## 1. Now

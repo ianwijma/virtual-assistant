@@ -448,6 +448,29 @@ fn a_message_its_application_closed_takes_no_reply_and_a_replaced_one_is_settled
 }
 
 #[test]
+fn a_reply_that_waits_for_a_device_that_is_revoked_is_taken_back() {
+    let setup = setup();
+    let service = &setup.service;
+    let id = chat_message(&setup, "k1");
+    service.device_disconnected(&device("ian-desktop"));
+    let reply = NotificationAction::Reply {
+        text: "On my way".to_owned(),
+    };
+    service.handle(&actor("ian-phone"), &acted(&id, reply));
+    assert!(service.notification(&id).unwrap().waiting_for_source);
+    setup.inboxes.take("ian-phone");
+
+    service.device_revoked(&device("ian-desktop"));
+    let told = setup.inboxes.take_of::<NotificationChanged>("ian-phone");
+    assert_eq!(told.len(), 1);
+    let open = &told[0].notification;
+    assert_eq!(open.section, Section::NeedsAttention);
+    assert!(!open.waiting_for_source);
+    let origin = open.forwarded_from.as_ref().unwrap();
+    assert_eq!(origin.undelivered_reply.as_deref(), Some("On my way"));
+}
+
+#[test]
 fn who_got_a_message_through_a_rule_is_offered_no_reply() {
     let setup = setup();
     let service = &setup.service;

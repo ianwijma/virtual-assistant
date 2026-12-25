@@ -14,8 +14,8 @@ use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     ApprovalView, Arrival, Notification, NotificationActed, NotificationAction,
     NotificationForwarded, NotificationId, NotificationKind, NotificationOwner,
-    NotificationReplyNotDelivered, NotificationSourceClosed, NotificationsConfirmed,
-    NotificationsReceived, Section,
+    NotificationReplyNotDelivered, NotificationSourceClosed, NotificationSourceStarted,
+    NotificationsConfirmed, NotificationsReceived, Section,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
@@ -209,6 +209,15 @@ impl NotificationService {
             }
             return true;
         }
+        if let Some(decoded) = envelope.decode::<NotificationSourceStarted>() {
+            match decoded {
+                Ok(message) => self.take_in(|hub, now| {
+                    hub.source_started(&actor.device, &message.key_prefix, now)
+                }),
+                Err(error) => tracing::warn!("bad notifications.source_started: {error}"),
+            }
+            return true;
+        }
         if let Some(decoded) = envelope.decode::<NotificationSourceClosed>() {
             match decoded {
                 Ok(message) => self.take_in(|hub, now| {
@@ -310,12 +319,19 @@ impl NotificationService {
         false
     }
 
-    /// Take in what a source device said of a notification it forwarded.
-    fn take_in(&self, change: impl FnOnce(&mut NotificationHub, Timestamp) -> Vec<Outgoing>) {
+    /// Take in what a source device said of what it forwarded. Nothing is saved when
+    /// `change` says with `None` that nothing changed.
+    fn take_in(
+        &self,
+        change: impl FnOnce(&mut NotificationHub, Timestamp) -> Option<Vec<Outgoing>>,
+    ) {
         let now = self.clock.now();
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
-        let sends = self.envelopes(change(&mut hub, now));
+        let Some(out) = change(&mut hub, now) else {
+            return;
+        };
+        let sends = self.envelopes(out);
         self.save(&hub);
         drop(hub);
         self.send_envelopes(sends);
@@ -431,11 +447,10 @@ impl NotificationService {
     }
 
     /// A device was revoked for good: drop what waits for it, so nothing is
-    /// kept for a device that can never connect again.
+    /// kept for a device that can never connect again, and tell the others
+    /// about a reply that waited for it.
     pub fn device_revoked(&self, device: &DeviceId) {
-        let mut hub = self.hub.lock().unwrap();
-        hub.forget_device(device);
-        self.save(&hub);
+        self.take_in(|hub, now| Some(hub.forget_device(device, now)));
     }
 
     /// A device disconnected. Called under the registry lock: takes only the
@@ -864,6 +879,11 @@ impl NotificationService {
         };
         let action = if remove {
             NotificationAction::Delete
+        } else if item.answer_text.is_some() {
+            // Answered before and back after a snooze: the first answer stands.
+            NotificationAction::Move {
+                section: Section::Settled,
+            }
         } else {
             NotificationAction::Reply {
                 text: outcome_text.to_owned(),

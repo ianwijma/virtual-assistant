@@ -384,6 +384,18 @@ impl Message for NotificationForwarded {
     const TYPE: &'static str = "notifications.forwarded";
 }
 
+/// Source device to server: its notification service started. It knows nothing of what an
+/// earlier run forwarded, so nothing can be done on those any more.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct NotificationSourceStarted {
+    /// What every `source_key` of this run begins with.
+    pub key_prefix: String,
+}
+
+impl Message for NotificationSourceStarted {
+    const TYPE: &'static str = "notifications.source_started";
+}
+
 /// Source device to server: the application has a forwarded notification no more, so
 /// nothing can be done on it: it closed it, replaced it, or was told to open it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
