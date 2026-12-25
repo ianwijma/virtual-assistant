@@ -186,7 +186,18 @@ export function AiProvidersPage({
   useEffect(() => {
     let current = true;
     aiProvidersApi.list().then((listed) => {
-      if (current) setProviders(listed);
+      if (!current) return;
+      setProviders(listed);
+      // Open again after a reload, with an address that was not edited: it
+      // shows what the server holds now.
+      const ollama = listed.find((one) => one.providerName === "ollama");
+      if (
+        ollama &&
+        kept?.openedName === "ollama" &&
+        kept.address === undefined
+      ) {
+        setKeyDraft(addressShown(ollama));
+      }
     });
     aiProvidersApi.backgroundModel().then(
       (stored) => {
@@ -201,7 +212,7 @@ export function AiProvidersPage({
     return () => {
       current = false;
     };
-  }, [aiProvidersApi]);
+  }, [aiProvidersApi, kept]);
 
   const replace = (changed: AiProvider) =>
     setProviders((now) =>
@@ -256,18 +267,20 @@ export function AiProvidersPage({
 
   const changed = changeCount > 0;
   // Until the providers are read nothing is known to be changed: what was kept stays.
+  // Only what was edited is kept: anything else would come back as an edit, and
+  // a save would write it over what someone else has set since.
   const isAddress = openedName === "ollama";
   const typed: KeptPage = {
     openedName,
-    address: isAddress ? keyDraft : undefined,
+    address: isAddress && keyDraft !== startValue ? keyDraft : undefined,
     keyTyped: !isAddress && (keyChanged || keyLost),
-    modelEdit,
+    modelEdit: modelChanged || savedModel === undefined ? modelEdit : undefined,
   };
   useKeptWhileOpen(
     AI_PROVIDERS_FORM,
     providers.length === 0
       ? kept
-      : changed || keyLost || modelEdit !== undefined
+      : changed || keyLost || typed.modelEdit !== undefined
         ? typed
         : undefined,
   );

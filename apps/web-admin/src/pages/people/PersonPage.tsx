@@ -19,7 +19,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { keptFormAfter } from "../../typed/keptTyped";
+import { keptTyped } from "../../typed/keptTyped";
 import type { IssuedCode, PeopleApi, PersonDetail } from "./api";
 import { ACCENT_FORMS, PersonAccentPage } from "./PersonAccentPage";
 
@@ -99,7 +99,7 @@ export function PersonPage(props: PersonPageProps) {
     setAccentFailed(false);
     setAssistants([]);
     // After a reload an accent that is not saved is open again.
-    setEditingAccent(keptFormAfter(ACCENT_FORMS) === person);
+    setEditingAccent(keptTyped(ACCENT_FORMS + person) !== undefined);
     setProblem("");
     setOpen(undefined);
     load();

@@ -569,6 +569,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           });
         } else {
           setPageChanged(false);
+          // First, because the page that starts again reads what is kept
+          // before the old one is gone.
+          forgetTyped(ASSISTANT_FORMS, AI_PROVIDERS_FORM);
           setDiscardCount((now) => now + 1);
           asking.go();
         }
@@ -816,6 +819,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             />
           ) : destination === "AI providers" ? (
             <AiProvidersPage
+              key={discardCount}
               aiProvidersApi={assistants.apis.aiProvidersApi}
               speechApi={assistants.apis.speechApi}
               onChangedChange={setPageChanged}
@@ -831,6 +835,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             />
           ) : destination === "Assistants" && assistantOpen ? (
             <AssistantPage
+              key={discardCount}
               {...assistants.apis}
               member={member}
               assistant={assistants.adding ? null : (assistants.chosen ?? null)}

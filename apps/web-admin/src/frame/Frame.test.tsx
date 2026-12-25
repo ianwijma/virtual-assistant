@@ -34,6 +34,7 @@ let onPhone = false;
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   onPhone = false;
 });
 
@@ -114,6 +115,40 @@ test("Discard on the leave sheet goes on", async () => {
   // Nothing stays "changed" for the next page.
   await press(/^Lists/);
   expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Lists");
+});
+
+test("on a phone, a discarded assistant and provider key are not kept", async () => {
+  onPhone = true;
+  render(
+    <ReducedMotionProvider reduced>
+      <Frame bridge={bridge} opened={{ householdName: "Home" }} />
+    </ReducedMotionProvider>,
+  );
+  const kept = () => sessionStorage.getItem("heem.typed");
+
+  await pressBack();
+  await press(/^Assistants/);
+  await userEvent.click(await screen.findByRole("button", { name: /Heem/ }));
+  await userEvent.type(await screen.findByLabelText(/^Personality/), "Kind");
+  expect(kept()).toContain("Kind");
+  await pressBack();
+  await pressOnSheet("Discard");
+  expect(kept()).toBeNull();
+  // The page that stays mounted has started again too.
+  await waitFor(() =>
+    expect(
+      (screen.getByLabelText(/^Personality/) as HTMLTextAreaElement).value,
+    ).not.toContain("Kind"),
+  );
+
+  await pressBack();
+  await press(/^AI providers/);
+  await press(/^OpenRouter/);
+  await userEvent.type(screen.getByLabelText("Key"), "sk-or");
+  expect(kept()).toContain("keyTyped");
+  await pressBack();
+  await pressOnSheet("Discard");
+  expect(kept()).toBeNull();
 });
 
 test("a failed Save stays, a good Save goes on", async () => {
