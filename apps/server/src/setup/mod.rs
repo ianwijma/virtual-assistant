@@ -3,9 +3,14 @@
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeMap;
+
 use heem_core::ports::PortError;
 
-use crate::assistants::{Assistant, AssistantStore, NewAssistant};
+use crate::assistants::{Assistant, AssistantFigure, AssistantStore, Guarded, NewAssistant};
+
+/// The figure of the default assistant, as the shipped figures name it.
+pub const DEFAULT_FIGURE_ID: &str = "butterfly";
 
 /// What the admin chose for the default assistant at the end of set-up.
 #[derive(Clone, Debug)]
@@ -24,14 +29,12 @@ pub struct DefaultAssistantChoice {
 /// make an assistant.
 static MAKE_DEFAULT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// Make the default household assistant: it serves guests, has every module
-/// and is on every device. Making it again is harmless: when the store already
-/// holds a household assistant (one without an owner), that one is returned and
-/// nothing is made.
+/// Make the default household assistant: it serves guests, has every module,
+/// is on every device and has the butterfly as its figure.
 ///
-/// A second save does not change the provider yet: `AssistantStore` has no
-/// update, which needs a separate pull request. The record has no figure field
-/// either, so the butterfly is not stored; that is a separate pull request too.
+/// When the store already holds a household assistant (one without an owner),
+/// no second one is made: that one gets the chosen AI provider and model, and
+/// keeps everything else it is set to.
 pub fn make_default_assistant(
     store: &AssistantStore,
     choice: DefaultAssistantChoice,
@@ -44,7 +47,23 @@ pub fn make_default_assistant(
         .into_iter()
         .find(|assistant| assistant.owner.is_none())
     {
-        return Ok(existing);
+        let changed = store.update_merging(
+            &existing.id,
+            None,
+            |stored| {
+                let mut new = NewAssistant::from(stored.clone());
+                new.provider_name = choice.provider_name;
+                new.model_name = choice.model_name;
+                new
+            },
+            |_, _| Ok(()),
+        )?;
+        return match changed {
+            Guarded::Done(assistant) => Ok(assistant),
+            Guarded::NotFound | Guarded::NotOwned => Err(PortError::other(
+                "the default assistant was removed during the save",
+            )),
+        };
     }
     let mut new = NewAssistant::default_household(
         choice.assistant_name,
@@ -52,5 +71,9 @@ pub fn make_default_assistant(
         choice.model_name,
     );
     new.language = choice.language;
+    new.figure = Some(AssistantFigure {
+        figure_id: DEFAULT_FIGURE_ID.to_string(),
+        choices: BTreeMap::new(),
+    });
     store.create(new)
 }

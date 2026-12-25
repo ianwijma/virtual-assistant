@@ -5,8 +5,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build && vite build --config vite.worker.config.ts",
+    "wasm": "bun run --filter @heem/figure-view wasm:build",
+    "dev": "bun run wasm && vite",
+    "build": "bun run wasm && vite build &&vite build --config vite.worker.config.ts",
     "typecheck": "tsc -p .",
     "test": "vitest run",
     "e2e:browser": "playwright install --only-shell chromium",
@@ -16,6 +17,7 @@
   "dependencies": {
     "@heem/assets": "workspace:*",
     "@heem/bridge": "workspace:*",
+    "@heem/figure-view": "workspace:*",
     "@heem/screens": "workspace:*",
     "@heem/tokens": "workspace:*",
     "@heem/ui": "workspace:*",

@@ -177,7 +177,7 @@ test("an admin adds an assistant, gives it a module, a person, a provider and a 
     </ReducedMotionProvider>,
   );
 
-  // Add an assistant, name it, give it the timers module, save.
+  // Add an assistant, name it, give it the bee and the timers module, save.
   await user.click(
     await screen.findByRole("button", { name: "Add an assistant" }),
   );
@@ -185,6 +185,10 @@ test("an admin adds an assistant, gives it a module, a person, a provider and a 
     await screen.findByRole("textbox", { name: /^Name/ }),
     "Juno",
   );
+  const figure = screen.getByRole("combobox", { name: /^Figure/ });
+  expect(figure.textContent).toContain("Butterfly");
+  await user.click(figure);
+  await user.click(await screen.findByRole("option", { name: "Bee" }));
   await user.click(screen.getByRole("switch", { name: "Timers" }));
   await user.click(screen.getByRole("button", { name: "Save" }));
 
@@ -194,6 +198,7 @@ test("an admin adds an assistant, gives it a module, a person, a provider and a 
   const create = sent.find((one) => one.type === "assistants.create");
   expect(create?.body.draft).toMatchObject({
     name: "Juno",
+    figure: { figure_id: "bee", choices: {} },
     modules: { type: "named", module_names: ["timers"] },
     owner: { type: "household" },
     devices: { type: "all" },
