@@ -198,6 +198,21 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
         assert_eq!(refused.reason, SetupRefusedReason::ProviderNotSupported);
         assert_eq!(server.state.vault.get(OPENROUTER_VAULT_SECRET_NAME), None);
     }
+    // A name that nobody can say is refused: "Hey" alone would wake it.
+    let refused: SetupRefused = panel
+        .ask(
+            "setup.ai_provider",
+            json!({
+                "assistant_name": " !? ",
+                "language": "en",
+                "provider_name": "openrouter",
+                "model_name": "test-model",
+                "api_key": "sk-test-key",
+            }),
+        )
+        .await;
+    assert_eq!(refused.reason, SetupRefusedReason::AssistantNameNotValid);
+    assert_eq!(server.state.vault.get(OPENROUTER_VAULT_SECRET_NAME), None);
     // OpenRouter without a key, and none in the vault, is refused.
     let refused: SetupRefused = panel
         .ask(

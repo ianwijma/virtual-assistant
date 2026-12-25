@@ -360,6 +360,10 @@ pub enum AdminRefusedReason {
     GalleryChanged,
     /// The admin has not stored a GitHub token.
     NoGitHubToken,
+    /// GitHub does not know the token, or it has expired. It is not stored.
+    TokenNotAccepted,
+    /// The token may not create issues. It is not stored.
+    TokenLacksRight,
     /// The issue was not created, or the provider could not be reached.
     ServiceFailed,
     /// The link or code is not valid, or is used or expired.
@@ -978,6 +982,9 @@ pub struct ReportPreviewed {
     pub issue_url: Option<String>,
     /// Whether the sender has stored a GitHub token. Without one they cannot send.
     pub has_github_token: bool,
+    /// GitHub's page for a new issue with this report filled in, for an admin
+    /// without a token. A report too long for a link is cut.
+    pub new_issue_link: String,
     /// A send ended without saying whether the issue was made. It is not sent
     /// again: the repository has to be looked at.
     pub is_send_uncertain: bool,
@@ -1062,7 +1069,77 @@ impl Message for ReportSent {
     const TYPE: &'static str = "feedback.sent";
 }
 
-/// Device to server: store the sender's GitHub token.
+/// Device to server: a report was filed on GitHub by hand, so it leaves the
+/// reports that wait. Nothing is sent. Answered with `feedback.edited`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct MarkReportReported {
+    /// The key of the report.
+    pub report_key: String,
+}
+
+impl Message for MarkReportReported {
+    const TYPE: &'static str = "feedback.mark_reported";
+}
+
+/// Device to server: whether the sender has a GitHub token, and whether it
+/// works. The server asks GitHub.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ReadGithubToken {}
+
+impl Message for ReadGithubToken {
+    const TYPE: &'static str = "feedback.read_token";
+}
+
+/// Device to server: remove the sender's own GitHub token.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct RemoveGithubToken {}
+
+impl Message for RemoveGithubToken {
+    const TYPE: &'static str = "feedback.remove_token";
+}
+
+/// What is known of a GitHub token.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum GithubTokenCheck {
+    /// There is no token.
+    NotSet,
+    /// GitHub takes it, and it may create issues in public repositories.
+    Works,
+    /// GitHub takes it, but does not say what it may do: a token for chosen
+    /// repositories only.
+    RightsUnknown,
+    /// GitHub takes it, but it may not create issues.
+    LacksRight,
+    /// GitHub does not take it: it is wrong, removed or expired.
+    NotAccepted,
+    /// GitHub could not be asked.
+    NotChecked,
+}
+
+/// Server to device: the state of the sender's own GitHub token, never the
+/// token. Answers `feedback.read_token`, `feedback.set_token` and
+/// `feedback.remove_token`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct GithubTokenState {
+    /// What is known of the token.
+    pub token_check: GithubTokenCheck,
+    /// The GitHub account it belongs to, when GitHub said so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub github_login: Option<String>,
+    /// The repository reports go to, as `owner/name`.
+    pub repository: String,
+}
+
+impl Message for GithubTokenState {
+    const TYPE: &'static str = "feedback.token_state";
+}
+
+/// Device to server: store the sender's GitHub token. Answered with
+/// `feedback.token_state`, or refused when GitHub does not take the token.
 #[derive(Clone, Serialize, Deserialize, TS)]
 pub struct SetGithubToken {
     /// The token.
@@ -1077,15 +1154,6 @@ impl std::fmt::Debug for SetGithubToken {
 
 impl Message for SetGithubToken {
     const TYPE: &'static str = "feedback.set_token";
-}
-
-/// Server to device: the token is stored.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[ts(type = "Record<string, never>")]
-pub struct GithubTokenSaved {}
-
-impl Message for GithubTokenSaved {
-    const TYPE: &'static str = "feedback.token_saved";
 }
 
 /// Device to server: leave one attachment out of the issue.

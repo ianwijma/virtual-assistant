@@ -38,6 +38,10 @@ Status: draft. Only the outline is decided.
   shown as stored. Setting a name that is already stored replaces its
   value without a warning, as `vault.set` does. Removing asks first.
   See [the web admin](../clients/web-admin.md).
+- **The admins' GitHub tokens are listed too, and can be replaced there,**
+  by any admin (decision 2219). They cannot be removed there: each admin
+  removes their own on the Feedback page. The server refuses to remove the
+  token of another admin, or to add one for them.
 - **Encrypting the secrets comes later,** together with the vault for
   sealed data and the password manager. The vault is built so that
   encryption can be added without a painful migration.
