@@ -129,17 +129,19 @@ drawn on their pages (2 December 2026).
 - **A switch while an answer comes in is made at once.** The earlier
   assistant finishes out of sight: the rest of its answer, and its cards,
   do not show in the conversation of the new one. A person who goes back
-  before saying anything to the new one finds the whole answer.
-- **(reading)** Speaking to another assistant, by its wake phrase or with
-  the push-to-talk key, shows that assistant, so its answer stands under
-  its own name. This is not a pick: it does not change "the last one
-  picked".
+  finds the whole answer. What an assistant said while another one was
+  shown is kept until it has been shown.
+- **Speaking to another assistant shows that assistant,** by its wake
+  phrase or with the push-to-talk key, so its answer stands under its own
+  name. It stays until another one is picked or spoken to. This is not a
+  pick: it does not change "the last one picked".
+- **A conversation with the push-to-talk key has End where a call has
+  it:** beside Chat on the assistant screen, and in every other area and
+  in Settings on the card or row of the folded call. The same holds for a
+  wake word on a device that does not open the stage for it. Between two
+  requests the card says "Ready", as the microphone is closed then.
 
 ## Open questions
 
-- What does the screen show when a person speaks to another assistant than
-  the one on the screen?
-  Reading: it changes to the assistant that is spoken to, and stays there
-  until another one is picked or spoken to.
 - Where does an archived conversation show, and how long after it is
   archived is it deleted?

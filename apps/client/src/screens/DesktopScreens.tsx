@@ -405,17 +405,18 @@ export function DesktopScreens({
   useEffect(() => {
     if (!call.callOn) setCallAssistant(undefined);
   }, [call.callOn]);
-  useEffect(() => {
-    onLiveChange?.(live);
-    return () => onLiveChange?.(false);
-  }, [live, onLiveChange]);
   // Words were spoken, and the conversation has not closed since: by the wake
   // phrase or the key, also where it does not open the stage.
   const [spokenOpen, setSpokenOpen] = useState(false);
+  const talking = live || spokenOpen;
+  useEffect(() => {
+    onLiveChange?.(talking);
+    return () => onLiveChange?.(false);
+  }, [talking, onLiveChange]);
   // To talk to another assistant a person ends the call first: the name has no
   // menu while a call or a spoken conversation is on.
   const assistantChoice = {
-    assistants: live || spokenOpen ? [] : shown.assistants,
+    assistants: talking ? [] : shown.assistants,
     assistantId,
     onChooseAssistant: shown.pick,
   };
@@ -436,6 +437,8 @@ export function DesktopScreens({
   const endConversation = () => {
     if (call.callOn) call.endCall();
     else bridge.send("call.end", {});
+    setSpokenOpen(false);
+    setTurnMuted(false);
   };
   // A conversation opens on the stage, unmuted, with its column shown.
   useEffect(() => {
@@ -458,6 +461,7 @@ export function DesktopScreens({
       bridge.on("voice.closed", (_, envelope) => {
         if (ofThisCall(envelope.re)) resetCall();
         setSpokenOpen(false);
+        setTurnMuted(false);
       }),
       bridge.on("voice.text", (message) => {
         if (message.from === "heard") setSpokenOpen(true);
@@ -565,7 +569,7 @@ export function DesktopScreens({
   } as const;
   // While another area or page is open the call goes on, folded.
   const foldedCall =
-    live && (covered || openKey !== "assistant")
+    talking && (covered || openKey !== "assistant")
       ? {
           face: (
             <AssistantFigure
@@ -575,7 +579,11 @@ export function DesktopScreens({
             />
           ),
           name: assistantName,
-          state: callState,
+          // Between two holds of the key the microphone is closed.
+          state:
+            !live && !muted && conversation.deviceState === "idle"
+              ? ("ready" as const)
+              : callState,
           onUnfold: () => {
             setOpenKey("assistant");
             if (covered) onUncover?.();
@@ -631,7 +639,9 @@ export function DesktopScreens({
             speakerChip={speakerChip}
             entries={conversation.entries}
             textSize={chatTextSize}
-            onSend={conversation.sendTyped}
+            onSend={emailWords.send}
+            draft={emailWords.draft}
+            onDraftChange={emailWords.setDraft}
           />
           {emailSheet}
           {coveredCall}
@@ -746,7 +756,10 @@ export function DesktopScreens({
             chatShown={assistantChat}
             onToggleChat={() => setAssistantChat((shown) => !shown)}
             entries={conversation.entries}
-            onSend={conversation.sendTyped}
+            onSend={emailWords.send}
+            draft={emailWords.draft}
+            onDraftChange={emailWords.setDraft}
+            onEnd={spokenOpen ? endConversation : undefined}
             speakerChip={speakerChip}
             wakeHintShown={wakeHintShown}
           />

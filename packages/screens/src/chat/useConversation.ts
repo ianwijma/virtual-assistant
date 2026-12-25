@@ -72,19 +72,25 @@ export function useConversation(
     connected,
   );
 
-  // The assistants that were spoken or typed to and have not finished their
-  // answer.
+  // The assistants that were given something to answer and have not finished.
   const atWork = useRef(new Set<string>());
+  // The assistants that said something while another one was shown, until they
+  // are shown.
+  const unseen = useRef(new Set<string>());
+  useEffect(() => {
+    unseen.current.delete(assistantId);
+  }, [assistantId]);
 
   useEffect(() => {
     // Change the conversation of one assistant. Words in the one shown let go
-    // of the others, but not of one whose answer still comes in: coming back
-    // to it shows the whole answer.
+    // of the others, but not of one whose answer still comes in or was not
+    // shown yet: going to it shows all of it.
     const changeConversation = (
       whose: string,
       change: (own: AssistantConversation) => AssistantConversation,
     ) => {
-      const stay = new Set(atWork.current);
+      if (whose !== assistantId) unseen.current.add(whose);
+      const stay = new Set([...atWork.current, ...unseen.current]);
       setKept((current) => [
         ...current.filter(
           (one) =>
@@ -99,8 +105,9 @@ export function useConversation(
         const number = conversation.current;
         // Each line goes to its own assistant, shown or not.
         const whose = message.assistant ?? assistantId;
-        if (message.from !== "assistant") atWork.current.add(whose);
-        else if (message.done) atWork.current.delete(whose);
+        if (message.from === "assistant" && message.done)
+          atWork.current.delete(whose);
+        else atWork.current.add(whose);
         changeConversation(whose, (own) => ({
           ...own,
           lines: applyVoiceText(own.lines, message, number),
@@ -148,8 +155,10 @@ export function useConversation(
           refusal,
           readEnteredValues: () => enteredValues.current.get(cardId),
           onValuesChange: (values) => enteredValues.current.set(cardId, values),
-          onAnswer: (actionName, actionValues, values) =>
-            answer(composed, actionName, actionValues, values),
+          onAnswer: (actionName, actionValues, values) => {
+            atWork.current.add(composed.assistant);
+            answer(composed, actionName, actionValues, values);
+          },
           onAnswerAgain: () => answerAgain(cardId),
         });
       }),

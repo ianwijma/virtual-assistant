@@ -212,6 +212,21 @@ test("an answer stays with its assistant when another one is picked meanwhile", 
   expect(screen.getByText("One, two, three.")).toBeTruthy();
 });
 
+test("an answer nobody typed for is kept until its assistant is shown", () => {
+  const { bridge, bring } = fakeBridge();
+  const view = render(<Chat bridge={bridge} open />);
+  const answer = { line: 4, from: "assistant", assistant: "juno" };
+  const typed = { from: "typed", assistant: "mira", append: "Hi", done: true };
+  // As after an approval: only the assistant's own line comes.
+  bring("voice.text", { ...answer, append: "One, ", done: false });
+  view.rerender(<Chat bridge={bridge} open assistantId="mira" />);
+  bring("voice.text", { ...typed, line: 1 });
+  bring("voice.text", { ...answer, append: "two.", done: true });
+  bring("voice.text", { ...typed, line: 3 });
+  view.rerender(<Chat bridge={bridge} open />);
+  expect(screen.getByText("One, two.")).toBeTruthy();
+});
+
 test("a result settles its card while another assistant's Chat is open", async () => {
   const { bridge, bring } = fakeBridge();
   const view = render(<Chat bridge={bridge} open />);
