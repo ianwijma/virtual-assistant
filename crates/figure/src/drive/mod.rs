@@ -190,13 +190,11 @@ impl FigureDriver {
         self.tags.set_shown_parts(parts.into_iter().collect());
     }
 
-    /// The figure state for a voice state. Muted wins over winding down, and both win over the
-    /// device state. A state the figure lacks becomes `idle`.
+    /// The figure state for a voice state. Muted wins over the device state. A state the
+    /// figure lacks becomes `idle`.
     fn figure_state_for(&self, voice_state: &VoiceState) -> String {
         let wanted = if voice_state.muted {
             "muted"
-        } else if voice_state.winding_down {
-            "winding-down"
         } else {
             match voice_state.state {
                 DeviceState::Listening | DeviceState::FollowUp => "listening",

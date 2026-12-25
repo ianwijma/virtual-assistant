@@ -162,6 +162,7 @@ impl Conversations {
             let heard_text = match heard {
                 AnswerOutcome::Completed { answer_text } => answer_text,
                 AnswerOutcome::Interrupted { heard_text } => heard_text,
+                AnswerOutcome::NotSpoken => String::new(),
             };
             // The reminder is saved once, after the answer, and only when it was heard.
             let (answer_heard, reminder_heard) = match reminder {

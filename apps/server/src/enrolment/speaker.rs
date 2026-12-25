@@ -273,7 +273,7 @@ mod tests {
         let notices = Arc::new(RecordingAdminNotices::new());
         let turns = Arc::new(TurnSpeakers::new());
         let summoner = Arc::new(Mutex::new(Summoner::new(
-            SummoningSettings::new(5_000),
+            SummoningSettings::default(),
             clock.clone(),
             Arc::new(SqliteSummoningLog::new(database.clone())),
             Box::new(HeardBest),

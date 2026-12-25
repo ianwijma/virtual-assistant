@@ -90,7 +90,6 @@ export function createFakeCoreTransport(steps: Step[]): Transport {
       send("voice.state", {
         state,
         muted: false,
-        winding_down: false,
         notification_arrived: false,
       });
     }
