@@ -493,16 +493,73 @@ fn a_call_on_a_household_device_has_no_speaker_until_it_is_identified() {
 }
 
 #[test]
-fn a_call_start_while_busy_is_ignored() {
+fn a_call_started_during_an_answer_listens_after_it() {
     let (mut summoner, _clock, log) = setup();
     let hall = device("hall");
-    summoner.on_typed(&hall, heem(), Speaker::Person(person()));
-    summoner.on_call_started(&hall, heem(), None);
-    assert_eq!(summoner.state(&hall), SummoningState::Thinking);
+    let other = AssistantId("other".to_string());
+    summoner.on_typed(&hall, heem(), Speaker::Guest);
+    let caller = Some(Speaker::Person(person()));
+    assert!(!summoner.on_call_started(&hall, other.clone(), caller.clone()));
     assert_eq!(
         log.entries().last().unwrap().reason,
-        SummoningReason::CallStartIgnoredBusy
+        SummoningReason::CallStartedDuringAnswer
     );
+    // The answer goes on as it was: its assistant and its speaker stay.
+    assert_eq!(summoner.state(&hall), SummoningState::Thinking);
+    summoner.on_answer_ready(&hall, &no_guests());
+    assert_eq!(summoner.state(&hall), SummoningState::Speaking);
+    assert_eq!(summoner.assistant(&hall), Some(&heem()));
+    assert_eq!(summoner.speaker(&hall), Some(&Speaker::Guest));
+
+    // Then the call listens, with its own.
+    summoner.on_speaking_done(&hall, false);
+    assert_eq!(summoner.state(&hall), SummoningState::Listening);
+    assert_eq!(summoner.assistant(&hall), Some(&other));
+    assert_eq!(summoner.speaker(&hall), caller.as_ref());
+    assert_eq!(summoner.open_conversation_assistant(&hall), Some(&other));
+
+    // A call that ends during the answer leaves nothing behind.
+    let den = device("den");
+    summoner.on_typed(&den, heem(), Speaker::Guest);
+    summoner.on_call_started(&den, other, None);
+    summoner.on_call_ended(&den);
+    assert_eq!(summoner.state(&den), SummoningState::Idle);
+    summoner.on_push_to_talk_pressed(&den, heem());
+    assert_eq!(summoner.assistant(&den), Some(&heem()));
+    assert!(!summoner.in_call(&den));
+}
+
+#[test]
+fn a_call_takes_over_a_held_key_and_the_release_does_not_end_it() {
+    let (mut summoner, _clock, _log) = setup();
+    let hall = device("hall");
+    summoner.on_push_to_talk_pressed(&hall, heem());
+    assert!(summoner.on_call_started(&hall, heem(), None));
+    summoner.on_push_to_talk_ended(&hall, true);
+    assert_eq!(summoner.state(&hall), SummoningState::Listening);
+    assert!(summoner.in_call(&hall));
+}
+
+#[test]
+fn late_words_of_a_hold_cut_the_answer_and_the_call_hears_them() {
+    let (mut summoner, _clock, _log) = setup();
+    let hall = device("hall");
+    let other = AssistantId("other".to_string());
+    summoner.on_typed(&hall, heem(), Speaker::Guest);
+    // Held and let go while it thinks; Call comes before the words are recognised.
+    summoner.on_push_to_talk_pressed(&hall, heem());
+    summoner.on_call_started(&hall, other.clone(), None);
+    summoner.on_push_to_talk_listening(&hall, heem());
+    assert_eq!(summoner.state(&hall), SummoningState::Listening);
+    assert_eq!(summoner.assistant(&hall), Some(&other));
+
+    // The words are the call's first request, and it listens again after the answer.
+    summoner.on_request_end(&hall, true);
+    assert_eq!(summoner.state(&hall), SummoningState::Thinking);
+    summoner.on_push_to_talk_ended(&hall, false);
+    summoner.on_answer_failed(&hall);
+    assert_eq!(summoner.state(&hall), SummoningState::Listening);
+    assert!(summoner.in_call(&hall));
 }
 
 #[test]
@@ -631,6 +688,80 @@ fn a_press_listens_unless_a_reply_or_a_ring_is_busy_or_a_call_is_on() {
     summoner.on_push_to_talk_listening(&porch, heem());
     assert_eq!(summoner.state(&porch), SummoningState::Ringing);
     assert_eq!(log.entries().len(), logged);
+}
+
+#[test]
+fn a_card_in_use_keeps_its_conversation_open_and_never_opens_one() {
+    let (mut summoner, clock, _log) = setup();
+    let hall = device("hall");
+    summoner.on_card_in_use(&hall);
+    assert!(!summoner.conversation_open(&hall));
+
+    summoner.on_typed(&hall, heem(), Speaker::Person(person()));
+    summoner.on_answer_ready(&hall, &guests());
+    summoner.on_speaking_done(&hall, false);
+    // Longer than the 30 seconds of silence, with the card in use.
+    for _ in 0..3 {
+        clock.advance(20_000);
+        summoner.tick();
+        summoner.on_card_in_use(&hall);
+    }
+    assert!(summoner.conversation_open(&hall));
+    clock.advance(30_000);
+    summoner.tick();
+    assert!(!summoner.conversation_open(&hall));
+}
+
+#[test]
+fn a_reported_match_leaves_a_call_open_and_its_next_voice_a_guest() {
+    let (mut summoner, _clock, log) = setup();
+    let hall = device("hall");
+    let matched = || SpeakerMatch::Person(person());
+    summoner.on_call_started(&hall, heem(), None);
+    summoner.on_request_end(&hall, true);
+    summoner.on_speaker(&hall, matched(), &guests());
+    summoner.on_answer_ready(&hall, &guests());
+    assert_eq!(summoner.speaker(&hall), Some(&Speaker::Person(person())));
+
+    summoner.on_wrong_match(&hall);
+    assert_eq!(summoner.state(&hall), SummoningState::Listening);
+    assert_eq!(summoner.speaker(&hall), None);
+    // The log says whose match was reported.
+    let reported = log
+        .entries()
+        .into_iter()
+        .find(|entry| entry.reason == SummoningReason::WrongMatchReported)
+        .unwrap();
+    assert_eq!(reported.person, Some(person()));
+
+    summoner.on_request_end(&hall, true);
+    summoner.on_speaker(&hall, matched(), &guests());
+    assert_eq!(summoner.speaker(&hall), Some(&Speaker::Guest));
+    summoner.on_answer_ready(&hall, &guests());
+    summoner.on_speaking_done(&hall, false);
+    // Guests are switched off meanwhile: the next voice is refused.
+    summoner.on_request_end(&hall, true);
+    summoner.on_speaker(&hall, matched(), &no_guests());
+    assert_eq!(summoner.state(&hall), SummoningState::Refusing);
+}
+
+#[test]
+fn a_match_reported_in_a_follow_up_ends_the_kept_permissions() {
+    let (mut summoner, _clock, _log) = setup();
+    let hall = device("hall");
+    summoner.on_typed(&hall, heem(), Speaker::Person(person()));
+    summoner.on_answer_ready(&hall, &no_guests());
+    summoner.on_speaking_done(&hall, true);
+    assert_eq!(summoner.state(&hall), SummoningState::FollowUp);
+
+    summoner.on_wrong_match(&hall);
+    assert_eq!(summoner.state(&hall), SummoningState::FollowUp);
+    summoner.on_speech(&hall);
+    summoner.on_request_end(&hall, true);
+    summoner.on_speaker(&hall, SpeakerMatch::Person(person()), &no_guests());
+    assert_eq!(summoner.state(&hall), SummoningState::Refusing);
+    // The refusal leaves the conversation open, so nobody is recognised in it again.
+    assert!(summoner.conversation_open(&hall));
 }
 
 #[test]

@@ -190,6 +190,11 @@ conversation with a start and an end, which the server tracks.
   `voice.closed`. See [the protocol](../server/protocol.md).
 - **A started call listens at once** for a request, as a desktop
   shortcut does. No wake word is needed to begin.
+- **A call started during an answer lets the answer finish** (decision
+  2201). The call starts and its screen opens, the assistant goes on
+  with its answer, and then the call listens. A ringing timer does not
+  stand in the way: the call starts, and the timer rings on until it is
+  stopped.
 - **Mute leaves a turn in progress running.** Only sound after Mute is
   dropped.
 - **The speaker of a call** is the device's person on a personal device.
@@ -231,6 +236,9 @@ is used.
   The assistant admin message carries it as a field of its own, and the
   admin handler writes it to that table. The time is allowed from 1 to 60
   seconds; the admin handler refuses a value outside that range.
+- **Where the strictness of voice recognition is kept:** in a table of its
+  own too, `assistant_recognition_strictness`. See
+  [speaker identification](speaker-identification.md#settings).
 
 ## Open questions
 

@@ -12,11 +12,13 @@ use std::time::Duration;
 
 use std::collections::BTreeMap;
 
+use super::call::follow_calls;
 use super::{ListeningControl, MicrophoneToggles, SystemKeyReport, store};
 use crate::voice::tests::{
-    ANSWER_SAMPLES, Desk, HELD_WORDS, ONE_SECOND, REQUEST_AMPLITUDE, RealModels, wait_for,
+    ANSWER_SAMPLES, Desk, HELD_WORDS, ONE_SECOND, REQUEST_AMPLITUDE, RealModels, Room, wait_for,
 };
 use heem_protocol::push_to_talk::PushToTalkChange;
+use heem_protocol::voice::{Closed, DeviceState};
 
 const KEY: &str = "Control+Shift+Space";
 #[cfg(target_os = "linux")]
@@ -138,6 +140,236 @@ async fn a_hold_with_always_listening_on_gets_a_reply_and_the_microphone_stays_o
         "still open after the release"
     );
     assert_eq!(desk.room.state().opens, 1, "never closed and opened again");
+    desk.server.shutdown().await;
+}
+
+/// The page starts a call with the desk's assistant.
+async fn start_call(desk: &mut Desk) {
+    let assistant = desk.assistant.clone();
+    desk.ui()
+        .send("call.start", serde_json::json!({ "assistant": assistant }))
+        .await;
+}
+
+/// The server has said `times` times that the device listens now.
+async fn listens(desk: &Desk, times: usize) {
+    let count = || {
+        let states = desk.states();
+        states
+            .iter()
+            .filter(|state| **state == DeviceState::Listening)
+            .count()
+    };
+    assert!(
+        wait_for(Duration::from_secs(5), || count() == times).await,
+        "listening {times} times: {:?}",
+        desk.states()
+    );
+}
+
+/// The microphone device itself is open (true) or let go (false) soon.
+async fn microphone_is(room: &Room, open: bool) -> bool {
+    wait_for(Duration::from_secs(5), || {
+        (room.state().mics_open > 0) == open
+    })
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_is_heard_without_a_key_and_end_closes_the_microphone() {
+    let (mut desk, control) = desk_with_control_hearing_held_words().await;
+    follow_calls(&desk.link.relay, control.clone());
+    control.on_lock_changed(false);
+    assert_eq!(desk.room.state().opens, 0, "closed before the call");
+
+    start_call(&mut desk).await;
+    assert!(microphone_is(&desk.room, true).await, "the call opens it");
+    desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
+    answer_plays_out(&desk).await;
+    assert_eq!(desk.heard(), [HELD_WORDS], "said without the wake phrase");
+    assert!(desk.room.state().mics_open > 0, "open for the whole call");
+
+    desk.ui().send("call.end", serde_json::json!({})).await;
+    assert!(microphone_is(&desk.room, false).await, "End closes it");
+    assert!(
+        desk.link.push_to_talk_changes().is_empty(),
+        "a call is no hold"
+    );
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_started_while_the_toggle_is_on_goes_on_after_the_toggle_is_off() {
+    let (mut desk, control) = desk_with_control_hearing_held_words().await;
+    follow_calls(&desk.link.relay, control.clone());
+    control.on_lock_changed(false);
+    control.toggle_microphone();
+    listens(&desk, 1).await;
+
+    // On one connection the release comes after the start.
+    start_call(&mut desk).await;
+    control.toggle_microphone();
+    assert!(
+        wait_for(Duration::from_secs(5), || {
+            desk.link.push_to_talk_changes().len() == 2
+        })
+        .await,
+        "the toggle is off on the server too"
+    );
+    // The call still hears a request without the wake phrase.
+    desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
+    answer_plays_out(&desk).await;
+    assert_eq!(desk.heard(), [HELD_WORDS]);
+    assert!(control.state().microphone_on, "the call is on");
+
+    desk.ui().send("call.end", serde_json::json!({})).await;
+    assert!(microphone_is(&desk.room, false).await, "End closes it");
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_started_during_an_answer_lets_it_finish_and_then_listens() {
+    let (mut desk, control) = desk_with_control_hearing_held_words().await;
+    follow_calls(&desk.link.relay, control.clone());
+    control.on_lock_changed(false);
+    control.toggle_microphone();
+    desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
+    person_has_finished(&desk).await;
+    control.toggle_microphone();
+    assert!(
+        wait_for(Duration::from_secs(10), || desk.room.played_total() > 0).await,
+        "the answer plays"
+    );
+
+    start_call(&mut desk).await;
+    answer_plays_out(&desk).await;
+    // The next request needs no wake phrase.
+    desk.room.person_says(78, 25, REQUEST_AMPLITUDE);
+    assert!(
+        wait_for(Duration::from_secs(10), || {
+            desk.room.played_total() > ANSWER_SAMPLES
+        })
+        .await,
+        "the call is answered: {:?}, heard {:?}",
+        desk.states(),
+        desk.heard()
+    );
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_toggle_still_on_after_a_call_is_heard_without_the_wake_phrase() {
+    let (mut desk, control) = desk_with_control_hearing_held_words().await;
+    follow_calls(&desk.link.relay, control.clone());
+    control.on_lock_changed(false);
+    start_call(&mut desk).await;
+    listens(&desk, 1).await;
+    control.toggle_microphone();
+    assert!(
+        wait_for(Duration::from_secs(5), || {
+            desk.link.push_to_talk_changes().len() == 1
+        })
+        .await,
+        "the server was told of the toggle"
+    );
+
+    desk.ui().send("call.end", serde_json::json!({})).await;
+    desk.ui().expect::<Closed>().await;
+    listens(&desk, 2).await;
+    assert!(control.state().microphone_on, "the toggle keeps it open");
+    desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
+    person_has_finished(&desk).await;
+    control.toggle_microphone();
+    answer_plays_out(&desk).await;
+    assert_eq!(desk.heard(), [HELD_WORDS]);
+    assert!(microphone_is(&desk.room, false).await);
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lost_connection_or_a_page_that_is_gone_closes_the_microphone_of_a_call() {
+    let (mut desk, control) = desk_with_control().await;
+    follow_calls(&desk.link.relay, control.clone());
+    control.on_lock_changed(false);
+    let room = desk.room.clone();
+
+    start_call(&mut desk).await;
+    assert!(microphone_is(&room, true).await);
+    desk.link.relay.end_call().await;
+    assert!(microphone_is(&room, false).await, "the page is gone");
+
+    start_call(&mut desk).await;
+    assert!(microphone_is(&room, true).await);
+    desk.server.shutdown().await;
+    assert!(microphone_is(&room, false).await, "the connection is lost");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn after_a_call_the_microphone_is_what_the_other_ways_ask_for() {
+    let (desk, control) = desk_with_control().await;
+    let open = || control.state().microphone_on;
+    control.on_lock_changed(false);
+
+    // Each other way that is on keeps it open after the call.
+    control.set_call(true);
+    control.set_always_listening(true).unwrap();
+    control.set_call(false);
+    assert!(open(), "always listening");
+    control.set_always_listening(false).unwrap();
+    assert!(!open());
+
+    control.set_call(true);
+    control.toggle_microphone();
+    control.set_call(false);
+    assert!(open(), "the toggle");
+    control.toggle_microphone();
+    assert!(!open());
+
+    control.push_to_talk(control.generation(), KEY, true);
+    control.set_call(true);
+    control.push_to_talk(control.generation(), KEY, false);
+    assert!(open(), "letting go does not close it during the call");
+    control.set_call(false);
+    assert!(!open());
+
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lock_ends_the_call_and_an_unknown_lock_state_does_not() {
+    let (mut desk, control) = desk_with_control().await;
+    follow_calls(&desk.link.relay, control.clone());
+    let room = desk.room.clone();
+
+    // Before the first reading, and while it cannot be read: no microphone,
+    // but the call stays.
+    let call_start = {
+        let assistant = desk.assistant.clone();
+        let body = serde_json::json!({ "assistant": assistant });
+        desk.ui().send("call.start", body).await
+    };
+    listens(&desk, 1).await;
+    control.on_lock_unreadable();
+    assert!(control.state().call_on && !control.state().microphone_on);
+    control.on_lock_changed(false);
+    assert!(microphone_is(&room, true).await, "the call is still on");
+
+    // The lock ends it, on the server and for the page.
+    control.on_lock_changed(true);
+    assert!(!control.state().call_on);
+    assert!(microphone_is(&room, false).await);
+    let (_, closed) = desk.ui().expect::<Closed>().await;
+    assert_eq!(closed.re.map(|re| re.0), Some(call_start), "of this call");
+
+    // One that starts just as the computer locks is ended too.
+    start_call(&mut desk).await;
+    desk.ui().expect::<Closed>().await;
+    control.on_lock_changed(false);
+    assert!(!control.state().microphone_on, "no call after unlock");
+
+    // A new call after unlock is heard again.
+    start_call(&mut desk).await;
+    assert!(microphone_is(&room, true).await);
     desk.server.shutdown().await;
 }
 

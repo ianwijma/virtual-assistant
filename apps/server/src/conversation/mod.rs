@@ -77,6 +77,13 @@ pub trait ReplySink: Send + Sync {
 pub trait ApprovalAsker: Send + Sync {
     /// Ask. The answer is the approval's id.
     async fn ask(&self, request: ApprovalRequest) -> Result<String, PortError>;
+
+    /// Whether the person answers this one on a device of their own, and not on the one
+    /// it is asked on. Refused when they have none: then nothing is to be asked. It is
+    /// answered where it is asked by default.
+    fn answered_on_own_device(&self, _request: &ApprovalRequest) -> Result<bool, PortError> {
+        Ok(false)
+    }
 }
 
 /// Where the reminders about waiting approvals are counted. The server wires it

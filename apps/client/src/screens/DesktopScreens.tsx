@@ -104,8 +104,11 @@ export type DesktopScreensProps = {
   conversationOpen?: boolean;
   /** The assistant to show and call, when it is not the first assigned one. */
   assistant?: { assistantId: string; name: string };
-  /** Called whenever a call that a button started begins or ends. */
-  onButtonCallChange?: (callOn: boolean) => void;
+  /**
+   * Called whenever a call that a button started begins, with the id of its
+   * `call.start`, or ends, with none.
+   */
+  onButtonCallChange?: (callStart: number | undefined) => void;
   /** The size of the text in the Chat area. Left out: medium. */
   chatTextSize?: ChatTextSize;
   /**
@@ -359,22 +362,25 @@ export function DesktopScreens({
     copyCode.notice
   );
   const timerEntries = useTimerEntries(bridge);
-  // The id of the `call.start` the server has not yet accepted or refused.
+  // The id of the last `call.start`: a refusal of it, or the `voice.closed`
+  // that ends its call, answers it.
   const startId = useRef<number | undefined>(undefined);
+  const [callStart, setCallStart] = useState<number>();
   const call = useCall({
     onStart: () => {
       startId.current = bridge.send("call.start", { assistant: assistantId });
+      setCallStart(startId.current);
     },
     onMute: (muted) => bridge.send("call.mute", { muted }),
     onEnd: () => bridge.send("call.end", {}),
   });
   const resetCall = call.reset;
-  const buttonCallOn = call.callOn;
+  const buttonCall = call.callOn ? callStart : undefined;
   useEffect(() => {
-    onButtonCallChange?.(buttonCallOn);
+    onButtonCallChange?.(buttonCall);
     // A screen that goes away takes no call with it that it still reports.
-    return () => onButtonCallChange?.(false);
-  }, [buttonCallOn, onButtonCallChange]);
+    return () => onButtonCallChange?.(undefined);
+  }, [buttonCall, onButtonCallChange]);
   // Mute, the transcript column and End of the call, or of a conversation
   // this screen did not start (a wake-word turn): the server takes the same
   // messages for both.
@@ -407,12 +413,17 @@ export function DesktopScreens({
   // The server refused the start, or the call is gone with the session: drop
   // the local call too.
   useEffect(() => {
+    const ofThisCall = (re: number | undefined) =>
+      re !== undefined && re === startId.current;
     const stops = [
       bridge.on("permission.denied", (_, envelope) => {
-        if (envelope.re !== undefined && envelope.re === startId.current)
-          resetCall();
+        if (ofThisCall(envelope.re)) resetCall();
       }),
-      bridge.on("voice.closed", () => resetCall()),
+      // Any other `voice.closed` leaves the call on: a typed turn in it that
+      // ends, or the late end of an earlier call.
+      bridge.on("voice.closed", (_, envelope) => {
+        if (ofThisCall(envelope.re)) resetCall();
+      }),
       // The connection dropped: the call is lost with it.
       bridge.on("session.connect_failed", () => resetCall()),
       // A new session (after a lost connection) starts with no call.
