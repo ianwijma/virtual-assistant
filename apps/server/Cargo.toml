@@ -53,6 +53,7 @@ tracing-subscriber = { workspace = true }
 [dev-dependencies]
 heem-bridge = { workspace = true, features = ["native-network"] }
 minisign = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite = { workspace = true }
 zip = { workspace = true }
 

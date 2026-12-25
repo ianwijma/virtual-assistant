@@ -142,9 +142,10 @@ const LIGHT_AND_DARK: &[&str] = &[
 ];
 const NIGHT_SCREENS: &[&str] = &["clock", "figure_asleep"];
 const DENSITIES: &[&str] = &["compact", "roomy"];
-/// Only the local engines exist; a cloud provider's name is refused until its
-/// engine does.
-const SPEECH_PROVIDERS: &[&str] = &[super::LOCAL_SPEECH_PROVIDER];
+/// Only the local engine can be chosen; a cloud provider's name is refused
+/// until it can.
+const SPEECH_TO_TEXT_PROVIDERS: &[&str] = &[super::LOCAL_SPEECH_PROVIDER];
+const TEXT_TO_SPEECH_PROVIDERS: &[&str] = &[super::LOCAL_SPEECH_PROVIDER, "elevenlabs", "cartesia"];
 const GLASS_LEVELS: &[&str] = &["clear", "thicker", "solid"];
 const VIBRATIONS: &[&str] = &["on", "off_in_conversation", "off"];
 const TEXT_SIZES: &[&str] = &["small", "medium", "large"];
@@ -419,13 +420,13 @@ pub const SETTINGS: &[SettingDefinition] = &[
         "speech_to_text_provider",
         HOUSEHOLD,
         "speech_to_text_provider",
-        ColumnType::Choice(SPEECH_PROVIDERS)
+        ColumnType::Choice(SPEECH_TO_TEXT_PROVIDERS)
     ),
     single!(
         "text_to_speech_provider",
         HOUSEHOLD,
         "text_to_speech_provider",
-        ColumnType::Choice(SPEECH_PROVIDERS)
+        ColumnType::Choice(TEXT_TO_SPEECH_PROVIDERS)
     ),
     single!(
         "speech_language",

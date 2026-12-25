@@ -22,9 +22,10 @@ import {
   SPEECH_TO_TEXT,
   type SpeechApi,
   type SpeechChoice,
-  type SpeechVoice,
   withSpeechDefaults,
 } from "./api";
+import { CloudVoicesGroup } from "./CloudVoicesGroup";
+import { useVoiceList } from "./cloudVoices";
 import { useFavourites } from "./favourites";
 import { MissingListeningModels } from "./MissingListeningModels";
 import {
@@ -110,39 +111,39 @@ export function SpeechPage(props: {
   );
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState("");
-  const [voices, setVoices] = useState<SpeechVoice[]>([]);
+  // The cloud voice keys typed and not saved, by provider name.
+  const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
+  const voiceList = useVoiceList(speechApi);
+  const { voices, companies } = voiceList;
   const { favourites, setFavourite, favouriteProblem } =
     useFavourites(speechApi);
-  const speechModels = useSpeechModels(
-    props.bridge,
-    speechApi,
-    voices,
-    setVoices,
-  );
+  const speechModels = useSpeechModels(props.bridge, voices, voiceList.reload);
 
   useEffect(() => {
     let current = true;
-    Promise.all([
-      speechApi.settings(),
-      speechApi.devices(),
-      speechApi.voices(),
-    ]).then(([settings, devices, listedVoices]) => {
-      if (!current) return;
-      setSaved({ settings, devices });
-      setDraft(
-        props.initialDraft ?? {
-          settings: withSpeechDefaults(settings),
-          devices,
-        },
-      );
-      setVoices(listedVoices);
-    });
+    Promise.all([speechApi.settings(), speechApi.devices()]).then(
+      ([settings, devices]) => {
+        if (!current) return;
+        setSaved({ settings, devices });
+        setDraft(
+          props.initialDraft ?? {
+            settings: withSpeechDefaults(settings),
+            devices,
+          },
+        );
+      },
+    );
     return () => {
       current = false;
     };
   }, [speechApi, props.initialDraft]);
 
-  const changed = !!saved && !!draft && speechChangeCount(saved, draft) > 0;
+  const typedKeys = companies.filter((one) =>
+    keyDrafts[one.providerName]?.trim(),
+  );
+  const changeCount =
+    saved && draft ? speechChangeCount(saved, draft) + typedKeys.length : 0;
+  const changed = changeCount > 0;
   useEffect(() => {
     onChangedChange?.(changed);
   }, [changed, onChangedChange]);
@@ -163,7 +164,6 @@ export function SpeechPage(props: {
 
   if (!saved || !draft) return null;
   const { settings, devices } = draft;
-  const changeCount = speechChangeCount(saved, draft);
 
   const setSettings = (next: SpeechDraft["settings"]) =>
     setDraft({ ...draft, settings: next });
@@ -172,6 +172,12 @@ export function SpeechPage(props: {
     setSaving(true);
     setProblem("");
     try {
+      for (const company of typedKeys) {
+        const { providerName } = company;
+        await speechApi.saveCompanyKey(company, keyDrafts[providerName] ?? "");
+        setKeyDrafts((now) => ({ ...now, [providerName]: "" }));
+      }
+      if (typedKeys.length > 0) await voiceList.reload();
       const savedSettings = await speechApi.saveSettings(settings);
       for (const device of changedDevices(saved.devices, devices)) {
         await speechApi.saveDevice(device);
@@ -237,6 +243,9 @@ export function SpeechPage(props: {
             label="Household voice"
             speechApi={speechApi}
             voices={selectorVoices(speechModels.models, voices)}
+            companies={companies}
+            listProblem={voices.length === 0 ? voiceList.problem : undefined}
+            onRetryList={voiceList.reload}
             onDownload={speechModels.download}
             voiceId={settings.voice}
             language={settings.language}
@@ -292,6 +301,15 @@ export function SpeechPage(props: {
           />
         </SettingsLine>
       </SettingsGroup>
+
+      <CloudVoicesGroup
+        companies={companies}
+        voices={voices}
+        keyDrafts={keyDrafts}
+        onKeyDraft={(providerName, key) =>
+          setKeyDrafts((now) => ({ ...now, [providerName]: key }))
+        }
+      />
 
       <SettingsGroup heading="Wake word">
         <SettingsLine>
@@ -394,12 +412,13 @@ export function SpeechPage(props: {
         <SaveBar
           changeCount={changeCount}
           saving={saving}
-          onDiscard={() =>
+          onDiscard={() => {
+            setKeyDrafts({});
             setDraft({
               ...saved,
               settings: withSpeechDefaults(saved.settings),
-            })
-          }
+            });
+          }}
           onSave={save}
         />
       </SaveDock>

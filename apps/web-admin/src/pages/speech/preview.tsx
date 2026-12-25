@@ -1,4 +1,5 @@
 import { HeemIconProvider } from "@heem/assets/icons";
+import type { CloudVoiceState } from "@heem/bridge";
 import { Backdrop, ReducedMotionProvider } from "@heem/ui";
 import "@heem/ui/styles.css";
 import { createRoot } from "react-dom/client";
@@ -6,9 +7,17 @@ import { createFakeSpeechApi } from "./api";
 import { SpeechPage } from "./SpeechPage";
 
 // Dev only: ?state=saved (default), changed, tested or elevenlabs (the
-// ElevenLabs voice chosen, which shows the referral link).
-const state = new URLSearchParams(location.search).get("state") ?? "saved";
-const speechApi = createFakeSpeechApi();
+// ElevenLabs voice chosen, which shows the referral link). ?elevenlabs= and
+// ?cartesia= give the state of a company, such as key_refused.
+const query = new URLSearchParams(location.search);
+const state = query.get("state") ?? "saved";
+const speechApi = createFakeSpeechApi(
+  ["elevenlabs", "cartesia"].map((providerName) => ({
+    providerName,
+    keySecretName: `${providerName}_api_key`,
+    state: (query.get(providerName) ?? "ready") as CloudVoiceState,
+  })),
+);
 
 const changedDraft = {
   settings: {
@@ -37,7 +46,7 @@ const elevenLabsDraft = {
   settings: {
     ...changedDraft.settings,
     textToSpeech: "elevenlabs",
-    voice: "rachel",
+    voice: "elevenlabs:rachel",
   },
 };
 
