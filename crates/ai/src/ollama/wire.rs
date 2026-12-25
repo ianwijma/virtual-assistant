@@ -167,9 +167,9 @@ mod tests {
             [
                 ("system", "Be short."),
                 ("user", "Hi"),
-                ("user", "Note: The person approved it."),
+                ("user", "(Note: The person approved it.)"),
                 ("assistant", "Done."),
-                ("user", "Note: It is Friday, 22:05.\n\nSet an alarm for 7"),
+                ("user", "(Note: It is Friday, 22:05.) Set an alarm for 7"),
             ]
         );
     }

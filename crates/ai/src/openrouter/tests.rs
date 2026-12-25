@@ -406,7 +406,7 @@ async fn cache_markers_only_for_models_that_take_them() {
     assert_eq!(plain["messages"][0]["content"], "Be short.");
     assert_eq!(
         plain["messages"][3]["content"],
-        "Note: It is Friday, 07:05.\n\nWake me at 8"
+        "(Note: It is Friday, 07:05.) Wake me at 8"
     );
     assert!(!received[1].1.contains("cache_control"));
 }

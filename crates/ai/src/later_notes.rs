@@ -18,7 +18,9 @@ pub(crate) fn fold_later_notes(messages: &[ChatMessage]) -> Vec<ChatMessage> {
     let mut notes = String::new();
     for message in &messages[start..] {
         if message.role == ChatRole::System {
-            notes.push_str(&format!("Note: {}\n\n", message.text));
+            // On the line of the words: a card's answer is one line, so that a
+            // typed value cannot look like a line of the server's.
+            notes.push_str(&format!("(Note: {}) ", message.text));
             continue;
         }
         let notes = std::mem::take(&mut notes);
