@@ -1,5 +1,6 @@
 //! The interface tools use to send a notification.
 
+use heem_protocol::ids::AssistantId;
 use heem_protocol::notifications::{ListRef, NotificationId, NotificationKind, TimerRingRef};
 
 use crate::ports::permission::Actor;
@@ -31,6 +32,8 @@ pub struct SendRequest {
     pub timer_ring: Option<TimerRingRef>,
     /// The list it opens, when a list is sent to a device.
     pub list_ref: Option<ListRef>,
+    /// The assistant that sends it, whose voice speaks an announcement.
+    pub sent_by_assistant: Option<AssistantId>,
 }
 
 /// Sends notifications for tools. The server fills it in.

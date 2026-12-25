@@ -2,6 +2,7 @@ import { ClockCounterClockwise } from "@heem/assets/icons";
 import { Card, Icon, IconBox, PageHead, Timeline, TopBar } from "@heem/ui";
 import { NarrowPage, topBarOffset } from "../layout/NarrowPage";
 import type { WidthClass } from "../layout/width";
+import { ApprovalOutcome } from "../overview/ApprovalOutcome";
 import { useQuiet } from "../quiet/QuietProvider";
 import { buildTimelineRows, type TimelineEntry } from "./entries";
 
@@ -31,6 +32,11 @@ export function TimelineScreen({
       leading={<Icon icon={entry.icon} />}
       title={entry.title}
       description={entry.text}
+      end={
+        entry.approvalOutcome ? (
+          <ApprovalOutcome outcome={entry.approvalOutcome} />
+        ) : undefined
+      }
     />
   ));
   if (!plain) {

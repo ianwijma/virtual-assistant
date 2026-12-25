@@ -4,6 +4,7 @@
 //! The source is `docs/design/technical/server/settings.md`, "The columns". The
 //! server's tables are built to match. Pure logic: no input or output.
 
+use heem_protocol::ids::DeviceId;
 use heem_protocol::pinned_areas::{PINNED_AREA_PLACES, PinnedArea};
 use serde_json::{Number, Value};
 
@@ -73,6 +74,9 @@ pub enum SettingShape {
     RoutingRules,
     /// A weekly schedule: a row per weekday a window holds. Person and device scope.
     QuietHours,
+    /// The household devices that may say more of a person's notifications: a row per device
+    /// in `person_devices_that_say_more`. Person scope only.
+    DevicesThatSayMore,
 }
 
 /// One setting: its wire key, where it is kept and how.
@@ -112,6 +116,8 @@ pub enum SettingCells {
     RoutingRules(Vec<RoutingRule>),
     /// A weekly schedule. No windows clears it.
     QuietHours(WeeklySchedule),
+    /// Devices, by id. Empty clears them.
+    Devices(Vec<DeviceId>),
 }
 
 const HOUSEHOLD: &[SettingScope] = &[SettingScope::Household];
@@ -413,6 +419,11 @@ pub const SETTINGS: &[SettingDefinition] = &[
         key: "quiet_hours",
         scopes: PERSON_DEVICE,
         shape: SettingShape::QuietHours,
+    },
+    SettingDefinition {
+        key: super::HOUSEHOLD_DEVICES_THAT_SAY_MORE,
+        scopes: PERSON,
+        shape: SettingShape::DevicesThatSayMore,
     },
     single!(
         "chat_history_advanced_mode",
@@ -807,6 +818,16 @@ impl SettingDefinition {
                 check_schedule(self.key, &schedule, true)?;
                 Ok(SettingCells::QuietHours(schedule))
             }
+            SettingShape::DevicesThatSayMore => {
+                if value.is_null() {
+                    return Ok(SettingCells::Devices(Vec::new()));
+                }
+                let mut devices: Vec<DeviceId> = serde_json::from_value(value.clone())
+                    .map_err(|error| format!("{} is not a list of devices: {error}", self.key))?;
+                devices.sort();
+                devices.dedup();
+                Ok(SettingCells::Devices(devices))
+            }
         }
     }
 
@@ -858,6 +879,13 @@ impl SettingDefinition {
                     None
                 } else {
                     serde_json::to_value(schedule).ok()
+                }
+            }
+            (SettingShape::DevicesThatSayMore, SettingCells::Devices(devices)) => {
+                if devices.is_empty() {
+                    None
+                } else {
+                    serde_json::to_value(devices).ok()
                 }
             }
             _ => None,

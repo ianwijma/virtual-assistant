@@ -366,6 +366,42 @@ async fn a_code_check_that_did_not_finish_shows_no_code_and_no_button() {
     assert!(!notification.has_login_code);
 }
 
+/// With no AI, or one that did not finish, a code in the subject is not found for certain.
+/// A household device that may say more still does not get that subject.
+#[tokio::test]
+async fn a_possible_code_in_the_subject_stays_off_a_household_device() {
+    for login_code in [CodeCheck::NoCode, CodeCheck::Unknown] {
+        let ai = FakeAi {
+            summary: None,
+            login_code,
+        };
+        let mut world = world_with(Arc::new(ai));
+        let imap = FakeImap::start().await;
+        let mailbox_id = world.watch(&imap, EmailNotificationLevel::Title).await;
+        world.service.check_mailbox(&mailbox_id).await.unwrap();
+        imap.add(
+            "Acme <no-reply@example.com>",
+            "493817 is your Acme login code",
+            "Welcome back.",
+        );
+        imap.add("Carol <carol@example.com>", "Lunch tomorrow", "At noon?");
+        assert_eq!(world.service.check_mailbox(&mailbox_id).await.unwrap(), 2);
+        let marked: Vec<String> = world
+            .database
+            .with(|connection| {
+                connection
+                    .prepare(
+                        "SELECT body FROM notifications \
+                         JOIN notification_possible_code_marks USING (notification_id)",
+                    )?
+                    .query_map([], |row| row.get(0))?
+                    .collect()
+            })
+            .unwrap();
+        assert_eq!(marked, ["493817 is your Acme login code"]);
+    }
+}
+
 #[tokio::test]
 async fn a_reply_is_sent_only_after_approval_and_is_read_back() {
     let mut world = world();

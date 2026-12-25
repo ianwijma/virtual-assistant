@@ -12,15 +12,18 @@ use common::client::{Received, TestClient};
 use common::{SmtpSink, start_server};
 use futures::StreamExt;
 use heem_core::fakes::{FakeSpeakerMatcher, FakeTextToSpeech, ScriptedAiProvider};
+use heem_core::notifications::{NotificationSender, SendRequest, SendTarget};
 use heem_core::ports::ai::{AiEvent, StopReason};
 use heem_core::ports::speaker_match::SpeakerMatch;
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
 use heem_core::ports::{PortError, Stream, boxed};
+use heem_core::settings::SettingOwner;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::character::TagEvent;
 use heem_protocol::enrolment::{Done, EnrolmentRecording, EnrolmentRefused, RecordingKind, Submit};
-use heem_protocol::ids::Credential;
+use heem_protocol::ids::{Credential, DeviceId};
+use heem_protocol::notifications::{Arrival, NotificationDelivered, NotificationKind};
 use heem_protocol::voice::{DeviceState, Played, Speaker, VoiceState, VoiceText};
 use heem_server::RunningServer;
 use heem_server::assistants::{AssistantFigure, AssistantWakePhrase, NewAssistant};
@@ -108,6 +111,7 @@ struct Setup {
     client: TestClient,
     /// The device's credential, to connect again as the same device.
     credential: Credential,
+    device: DeviceId,
     _folder: tempfile::TempDir,
     _sink: SmtpSink,
 }
@@ -174,6 +178,7 @@ async fn setup(heard: Vec<&'static str>) -> Setup {
         server,
         client,
         credential: granted.credential,
+        device: granted.device,
         _folder: folder,
         _sink: sink,
     }
@@ -295,6 +300,100 @@ async fn wake_word_speech_gets_a_spoken_reply() {
         heard.tags.iter().any(|tag| tag.tag == "smile"),
         "{:?}",
         heard.tags
+    );
+    setup.server.shutdown().await;
+}
+
+/// Announce "Dinner is ready" on the device of the test's client.
+async fn announce(setup: &Setup) {
+    let request = SendRequest {
+        target: SendTarget::Device(setup.device.0.clone()),
+        title: "Dinner is ready".to_string(),
+        body: String::new(),
+        announcement: true,
+        kind: NotificationKind::Notification,
+        timer_ring: None,
+        list_ref: None,
+        sent_by_assistant: None,
+    };
+    let actor = setup.server.state.identity.actor(&setup.device, None);
+    let service = &setup.server.state.notifications;
+    service.send(&actor.unwrap(), request).await.unwrap();
+}
+
+/// How the next notification arrives, and the speech frames that come until `limit`.
+async fn arrival_and_speech(client: &mut TestClient, limit: Duration) -> (Vec<Arrival>, usize) {
+    let until = Instant::now() + limit;
+    let (mut arrivals, mut frames) = (Vec::new(), 0);
+    while let Some(left) = until.checked_duration_since(Instant::now()) {
+        match client.next_frame(left).await {
+            Received::Envelope(envelope) => {
+                if let Some(Ok(delivered)) = envelope.decode::<NotificationDelivered>() {
+                    arrivals.push(delivered.arrival);
+                }
+            }
+            Received::Binary(_) => frames += 1,
+            Received::Quiet | Received::Closed => break,
+        }
+    }
+    (arrivals, frames)
+}
+
+#[tokio::test]
+async fn an_announcement_is_spoken_over_the_voice_path() {
+    let mut setup = setup(vec![""]).await;
+    // A device without a speaker is not spoken to: it makes its normal sound.
+    announce(&setup).await;
+    let short = Duration::from_millis(500);
+    assert_eq!(
+        arrival_and_speech(&mut setup.client, short).await,
+        (vec![Arrival::Sound], 0)
+    );
+
+    // The desktop has a speaker, and its microphone is closed: it is spoken to all the same.
+    setup
+        .server
+        .state
+        .database
+        .with(|connection| {
+            connection.execute(
+                "UPDATE devices SET capabilities_json = '{\"speaker\":true}'",
+                [],
+            )
+        })
+        .unwrap();
+    announce(&setup).await;
+    // The fake voice makes a frame for each of the three words.
+    assert_eq!(
+        arrival_and_speech(&mut setup.client, short).await,
+        (vec![Arrival::Spoken], 3)
+    );
+    let state = setup.server.state.clone();
+    setup
+        .client
+        .send(&Played {
+            samples_played: 3 * FRAME_SAMPLES as u64,
+            output_delay_ms: 0,
+            playback_stopped: true,
+        })
+        .await;
+    // Spoken to the end: it does not come again with a sound.
+    assert_eq!(
+        arrival_and_speech(&mut setup.client, Duration::from_millis(1500)).await,
+        (vec![], 0)
+    );
+
+    // With its sounds off the device is quiet.
+    let owner = SettingOwner::Device(setup.device.clone());
+    state
+        .settings
+        .values()
+        .put_value(&owner, "other_sounds", &serde_json::json!(false))
+        .unwrap();
+    announce(&setup).await;
+    assert_eq!(
+        arrival_and_speech(&mut setup.client, short).await,
+        (vec![Arrival::Sound], 0)
     );
     setup.server.shutdown().await;
 }
