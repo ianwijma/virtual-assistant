@@ -2,7 +2,6 @@ import type { Bridge } from "@heem/bridge";
 import {
   Banner,
   Path,
-  SaveBar,
   Select,
   Setting,
   SettingsGroup,
@@ -10,6 +9,7 @@ import {
   Toggle,
 } from "@heem/ui";
 import { useEffect, useState } from "react";
+import { PageSaveBar } from "../../frame/PageSaveBar";
 import { OWN_SETTINGS } from "./destinations";
 import { readOwnSettings, writeOwnSettings } from "./memberCalls";
 import {
@@ -139,8 +139,7 @@ export function OwnSettingsPage(props: { bridge: Bridge; person: string }) {
           "Shows how a screen was composed and which tools were used.",
         )}
       </SettingsGroup>
-      <SaveBar
-        className="sticky bottom-0 z-[2]"
+      <PageSaveBar
         changeCount={changes.length}
         saving={saving}
         onDiscard={() => {

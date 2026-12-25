@@ -2,18 +2,16 @@ import type { Bridge } from "@heem/bridge";
 import {
   Button,
   PageHead,
-  SaveBar,
-  SaveDock,
   Select,
   Setting,
   SettingsField,
   SettingsGroup,
   SettingsLine,
   Slider,
-  saveRoom,
   Toggle,
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { PageSaveBar } from "../../frame/PageSaveBar";
 import { DownloadFailure } from "../../models/ModelRows";
 import { ReferralLink } from "../../ReferralLink";
 import { ELEVENLABS_LINK } from "../../referralLinks";
@@ -187,9 +185,7 @@ export function SpeechPage(props: {
   saveNow.current = save;
 
   return (
-    <div
-      className={`relative flex min-w-[0] flex-col gap-4 px-pad ${saveRoom}`}
-    >
+    <div className="flex min-w-[0] flex-col gap-4 px-pad">
       <PageHead
         title="Speech"
         sentence="How the assistant listens and talks. Each assistant can use its own voice and language."
@@ -384,25 +380,24 @@ export function SpeechPage(props: {
         })}
       </SettingsGroup>
 
-      {problem || favouriteProblem || speechModels.problem ? (
+      {favouriteProblem || speechModels.problem ? (
         <p className="type-body m-[0] text-danger">
-          {problem || favouriteProblem || speechModels.problem}
+          {favouriteProblem || speechModels.problem}
         </p>
       ) : null}
 
-      <SaveDock>
-        <SaveBar
-          changeCount={changeCount}
-          saving={saving}
-          onDiscard={() =>
-            setDraft({
-              ...saved,
-              settings: withSpeechDefaults(saved.settings),
-            })
-          }
-          onSave={save}
-        />
-      </SaveDock>
+      <PageSaveBar
+        problem={problem}
+        changeCount={changeCount}
+        saving={saving}
+        onDiscard={() =>
+          setDraft({
+            ...saved,
+            settings: withSpeechDefaults(saved.settings),
+          })
+        }
+        onSave={save}
+      />
     </div>
   );
 }

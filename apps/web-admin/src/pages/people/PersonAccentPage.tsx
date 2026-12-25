@@ -1,6 +1,7 @@
 import { AccentChooser, isSameAccent, type StoredAccent } from "@heem/screens";
-import { Banner, Button, PageHead, SaveBar, SettingsGroup } from "@heem/ui";
+import { Banner, Button, PageHead, SettingsGroup } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { PageSaveBar } from "../../frame/PageSaveBar";
 import type { PeopleApi } from "./api";
 
 const BUILT_IN_FALLBACK: StoredAccent = { name: "tide" };
@@ -93,8 +94,7 @@ export function PersonAccentPage(props: {
           previewDevices={[]}
         />
       </SettingsGroup>
-      <SaveBar
-        className="sticky bottom-0 z-[2]"
+      <PageSaveBar
         changeCount={changed ? 1 : 0}
         saving={saving}
         onDiscard={() => {

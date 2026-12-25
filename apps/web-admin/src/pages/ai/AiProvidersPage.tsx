@@ -4,11 +4,11 @@ import {
   Chip,
   Field,
   PageHead,
-  SaveBar,
   SettingsGroup,
   SettingsLine,
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { PageSaveBar } from "../../frame/PageSaveBar";
 import type { SpeechApi } from "../speech/api";
 import {
   type AiProvider,
@@ -351,9 +351,8 @@ export function AiProvidersPage({
           </SettingsLine>
         </SettingsGroup>
       ) : null}
-      {problem ? <Banner kind="error">{problem}</Banner> : null}
-      <SaveBar
-        className="sticky bottom-3 z-[2]"
+      <PageSaveBar
+        problem={problem}
         changeCount={changeCount}
         saving={working}
         onDiscard={() => {

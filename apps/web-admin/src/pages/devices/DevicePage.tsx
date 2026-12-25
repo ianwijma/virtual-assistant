@@ -8,7 +8,6 @@ import {
   Icon,
   IconBox,
   PageHead,
-  SaveBar,
   Segmented,
   Select,
   Setting,
@@ -19,6 +18,7 @@ import {
   Toggle,
 } from "@heem/ui";
 import { Fragment, useEffect, useRef, useState } from "react";
+import { PageSaveBar } from "../../frame/PageSaveBar";
 import type { DeviceRecord, DevicesApi } from "./api";
 import { kindIcon, kindLabel } from "./DevicesList";
 import {
@@ -457,8 +457,7 @@ export function DevicePage(props: {
         ]}
         onConfirm={remove}
       />
-      <SaveBar
-        className="sticky bottom-0 z-[2]"
+      <PageSaveBar
         changeCount={changeCount}
         saving={saving}
         onDiscard={() => {
