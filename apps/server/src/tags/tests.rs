@@ -875,7 +875,7 @@ async fn a_pause_is_silence_in_the_sound_and_moves_the_tags_after_it() {
     // characters of 60 ms, and the wink comes after the 200 ms of silence.
     let moments: Vec<(&str, TagMoment)> = events
         .iter()
-        .map(|event| (event.tag.as_str(), event.moment.clone()))
+        .map(|event| (event.tag.as_str(), event.moment))
         .collect();
     assert_eq!(
         moments,

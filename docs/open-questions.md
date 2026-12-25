@@ -535,12 +535,6 @@ detail.
 
 40. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-41. What is said aloud when a cloud voice fails in the middle of an
-    answer? [text to speech]
-42. Where does an admin give the key of a cloud voice company, such as
-    ElevenLabs or Cartesia? [text to speech]
-43. How does the panel say that the assistant's words are sent to the
-    company of a cloud voice? [text to speech]
 
 ### The mockups
 
