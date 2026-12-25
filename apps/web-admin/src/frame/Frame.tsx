@@ -16,7 +16,7 @@ import {
   Users,
 } from "@heem/assets/icons";
 import type { Bridge } from "@heem/bridge";
-import { useRefreshCount } from "@heem/screens";
+import { AdminWaitLine, useRefreshCount } from "@heem/screens";
 import {
   Avatar,
   Backdrop,
@@ -778,6 +778,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       <div
         className={`relative min-h-[0] min-w-[0] flex-col ${showPage ? "flex" : "hidden"}`}
       >
+        {phone ? null : <AdminWaitLine bridge={bridge} />}
         <PageScroll key={refreshCount}>
           {phone ? (
             <BackLink
@@ -941,6 +942,10 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       {/* A changed page that is hidden (a phone's list) cannot show the sheet. */}
       {leaveSheet && !showPage ? (
         <div className="fixed inset-[0px] z-[10]">{leaveSheet}</div>
+      ) : null}
+      {/* A phone has one column at a time: the line is over the whole screen. */}
+      {phone ? (
+        <AdminWaitLine bridge={bridge} className="mt-[var(--safe-top)]" />
       ) : null}
       {sheet === "person" ? (
         <InviteSheet

@@ -269,6 +269,29 @@ the owner.
     progress bar, leaves a settled notification each time.
     (from the review of #823) [notifications]
 
+### Admin panel: logs and waiting
+
+26. Audit log: what does the chip "Kind of thing" offer?
+    Suggested answer: whose setting it is: Household, People or Devices.
+    Every change has one of the three, so none is ever without a kind.
+    (from #359) [web admin](design/technical/clients/web-admin.md)
+27. What does the page of a request say about a card the assistant
+    composed? The drawing has the card's name and a link to open it, but
+    the server keeps neither (decision 2040).
+    Suggested answer: only when it was shown and how many times it was
+    written. No name and no link, so an admin never sees what is on
+    another person's card.
+    (from #653) [web admin](design/technical/clients/web-admin.md)
+28. Does a typed request get a timeline in the Requests log too?
+    Suggested answer: not now, as an issue of its own. Every admin would
+    then see when each person types to an assistant.
+    (from #653) [web admin](design/technical/clients/web-admin.md)
+29. How long does the wait line of the admin panel stay when an answer
+    takes very long, or never comes?
+    Suggested answer: until the answer, and at most 60 seconds. It also
+    shows for what is meant to take long, such as a test of a provider.
+    (from #723) [web admin](design/technical/clients/web-admin.md)
+
 ## 1. Now
 
 ## 2. Next

@@ -627,3 +627,13 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   said nothing about signing out and removing.
   Reading: sign out and remove come later, in small pull requests of
   their own. (To confirm.)
+- Audit log: what does the chip "Kind of thing" offer?
+  Suggested answer: whose setting it is: Household, People or Devices.
+- What does the page of a request say about a card the assistant composed?
+  Suggested answer: only when it was shown and how many times it was
+  written. No name and no link.
+- Does a typed request get a timeline in the Requests log too?
+  Suggested answer: not now, as an issue of its own.
+- How long does the wait line of the admin panel stay when an answer takes
+  very long, or never comes?
+  Suggested answer: until the answer, and at most 60 seconds.
