@@ -31,7 +31,7 @@ import {
   saveHousehold,
   saveSpeech,
 } from "./firstRun";
-import { MailPane } from "./MailPane";
+import { EMPTY_MAIL_DRAFT, MailPane } from "./MailPane";
 import { SetupPane } from "./Pane";
 import { DEFAULT_PROVIDER, ProviderPane } from "./ProviderPane";
 import { useAction } from "./useAction";
@@ -79,6 +79,8 @@ export function SetupScreen(props: {
   useEffect(() => {
     keepPageLocation(bridge, `setup/${SETUP_STEP_NAMES[step]}`);
   }, [bridge, step]);
+  // What is typed is kept in memory only, for a step the person goes back to.
+  const [mailDraft, setMailDraft] = useState(EMPTY_MAIL_DRAFT);
   const [provider, setProvider] = useState(DEFAULT_PROVIDER);
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");
@@ -119,7 +121,15 @@ export function SetupScreen(props: {
     );
   }
   if (step === 1) {
-    return <MailPane bridge={bridge} onBack={back} onContinue={next} />;
+    return (
+      <MailPane
+        bridge={bridge}
+        draft={mailDraft}
+        onDraftChange={setMailDraft}
+        onBack={back}
+        onContinue={next}
+      />
+    );
   }
   if (step === 2) {
     return (

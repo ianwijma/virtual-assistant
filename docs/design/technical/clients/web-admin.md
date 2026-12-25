@@ -401,7 +401,7 @@ household assistant says "Hello": the real butterfly figure, playing its
 wave in a loop, on a canvas that holds only the butterfly. The welcome
 may grow taller for it. The panel's build carries the butterfly's package
 itself, because the server gives figures only to a signed-in device. With
-the device's reduced motion the butterfly stands without waving, and
+the device's reduced motion the butterfly stands still, and
 where it cannot be drawn the placeholder character stands in. See [the visual design](../../visual/admin-panel.md). Around it the greeting is shown in a
 fixed handful of languages, for show, whatever languages the setup itself
 is offered in. The language is chosen on the welcome; it offers English

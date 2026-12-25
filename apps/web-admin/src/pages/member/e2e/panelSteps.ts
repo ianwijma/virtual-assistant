@@ -33,6 +33,8 @@ export async function signIn(
 
 /** The first-run set-up, through the panel's own wizard. */
 export async function setUp(page: Page, server: TestServer) {
+  // The butterfly is drawn: without it a placeholder stands in, silently.
+  await expect(page.locator("canvas[data-figure-drawn]")).toBeVisible();
   await page.getByRole("button", { name: "Get started" }).click();
   await page.getByLabel("Host").fill("127.0.0.1");
   await page.getByLabel("Port").fill(String(server.mail.port));

@@ -1,7 +1,7 @@
 import { EnvelopeSimple } from "@heem/assets/icons";
 import type { Bridge, MailSecurity } from "@heem/bridge";
 import { Button, Field, Link, Select } from "@heem/ui";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { SETUP_STEP_NAMES, saveMailAccount } from "./firstRun";
 import { SetupPane } from "./Pane";
 import { useAction } from "./useAction";
@@ -36,33 +36,62 @@ const HINTS = {
   },
 };
 
-/** The mail account the server sends its codes from, with help to fill it in. */
+/** What is typed in the mail account pane. */
+export type MailDraft = {
+  host: string;
+  port: string;
+  security: MailSecurity;
+  username: string;
+  password: string;
+  fromAddress: string;
+  /** The steps for Gmail are open. */
+  gmailHelp: boolean;
+};
+
+export const EMPTY_MAIL_DRAFT: MailDraft = {
+  host: "",
+  port: "465",
+  security: "tls",
+  username: "",
+  password: "",
+  fromAddress: "",
+  gmailHelp: false,
+};
+
+/** The password to send. Google shows an app password in groups; the spaces between them are not part of it. */
+export function passwordToSend(host: string, password: string): string {
+  return host.trim().toLowerCase() === GMAIL.host
+    ? password.replace(/\s/g, "")
+    : password;
+}
+
+/**
+ * The mail account the server sends its codes from, with help to fill it in.
+ * The set-up keeps the draft: the account is first tried at the email step, so
+ * a person may come back here to correct it.
+ */
 export function MailPane(props: {
   bridge: Bridge;
+  draft: MailDraft;
+  onDraftChange: (draft: MailDraft) => void;
   onBack?: () => void;
   onContinue: () => void;
 }) {
-  const [host, setHost] = useState("");
-  const [port, setPort] = useState("465");
-  const [security, setSecurity] = useState<MailSecurity>("tls");
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [fromAddress, setFromAddress] = useState("");
-  const [gmailHelp, setGmailHelp] = useState(false);
+  const { draft } = props;
+  const { host, port, security, username, password, fromAddress, gmailHelp } =
+    draft;
+  const change = (patch: Partial<MailDraft>) =>
+    props.onDraftChange({ ...draft, ...patch });
   const action = useAction();
   const portProblem = action.problem === PORT_PROBLEM;
   const hints = gmailHelp ? HINTS.gmail : HINTS.other;
 
   const useGmail = () => {
-    setHost(GMAIL.host);
-    setPort(GMAIL.port);
-    setSecurity(GMAIL.security);
-    setGmailHelp(true);
+    change({ ...GMAIL, gmailHelp: true });
     action.clear();
   };
   const useOther = () => {
-    setHost("");
-    setGmailHelp(false);
+    change({ host: "", gmailHelp: false });
     action.clear();
   };
 
@@ -82,7 +111,7 @@ export function MailPane(props: {
         port: portNumber,
         security,
         username,
-        password,
+        password: passwordToSend(host, password),
         fromAddress,
       });
       props.onContinue();
@@ -110,7 +139,7 @@ export function MailPane(props: {
         label="Host"
         hint={hints.host}
         value={host}
-        onValueChange={setHost}
+        onValueChange={(value) => change({ host: value })}
       />
       <div className="flex flex-col gap-1">
         <div className="grid grid-cols-2 gap-3">
@@ -118,7 +147,7 @@ export function MailPane(props: {
             label="Port"
             type="number"
             value={port}
-            onValueChange={setPort}
+            onValueChange={(value) => change({ port: value })}
             error={portProblem}
             message={portProblem ? action.problem : undefined}
           />
@@ -126,7 +155,9 @@ export function MailPane(props: {
             label="Security"
             options={SECURITY_OPTIONS}
             value={security}
-            onValueChange={(value) => setSecurity(value as MailSecurity)}
+            onValueChange={(value) =>
+              change({ security: value as MailSecurity })
+            }
           />
         </div>
         <span className="type-caption text-text-2">
@@ -137,21 +168,21 @@ export function MailPane(props: {
         label="User name"
         hint={hints.username}
         value={username}
-        onValueChange={setUsername}
+        onValueChange={(value) => change({ username: value })}
       />
       <Field
         label="Password"
         type="password"
         hint={hints.password}
         value={password}
-        onValueChange={setPassword}
+        onValueChange={(value) => change({ password: value })}
       />
       <Field
         label="From address"
         type="email"
         hint={hints.fromAddress}
         value={fromAddress}
-        onValueChange={setFromAddress}
+        onValueChange={(value) => change({ fromAddress: value })}
         message={portProblem ? undefined : action.problem || undefined}
       />
     </SetupPane>

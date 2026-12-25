@@ -81,6 +81,10 @@ export function ProviderPane(props: {
   const provider =
     PROVIDERS.find((one) => one.name === props.provider) ?? PROVIDERS[0];
   if (!provider) return null;
+  const chooseModel = (chosen: string) => {
+    props.onModelChange(chosen);
+    action.clear();
+  };
 
   return (
     <SetupPane
@@ -148,16 +152,13 @@ export function ProviderPane(props: {
           provider={provider}
           apiKey={apiKey.trim()}
           model={model}
-          onChoose={(chosen) => {
-            props.onModelChange(chosen);
-            action.clear();
-          }}
+          onChoose={chooseModel}
         />
         {provider.name === "openrouter" ? (
           <div className="type-caption flex flex-col items-start gap-1 text-text-2">
             <span>Not sure? Press one of these:</span>
             {OPENROUTER_EXAMPLES.map((example) => (
-              <Link key={example} onClick={() => props.onModelChange(example)}>
+              <Link key={example} onClick={() => chooseModel(example)}>
                 {example}
               </Link>
             ))}
@@ -214,14 +215,13 @@ function SetupModelSelector(props: {
         })),
       });
     } catch (error) {
-      // Without a typed key the server may still hold one, so it is asked.
-      const message =
-        provider.needsKey && apiKey === ""
-          ? KEY_FIRST
-          : error instanceof Error
-            ? error.message
-            : String(error);
-      keep({ state: "failed", message });
+      const message = error instanceof Error ? error.message : String(error);
+      // Without a typed key the server may still hold one, so it is asked. It
+      // says "<provider> is not set up" (`list_models` in the server's
+      // `admin/models.rs`) only when it has none.
+      const noKey =
+        provider.needsKey && apiKey === "" && /not set up/i.test(message);
+      keep({ state: "failed", message: noKey ? KEY_FIRST : message });
     }
   };
 

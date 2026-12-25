@@ -9,7 +9,7 @@ const WAVE_CHECK_MS = 50;
 
 /**
  * The real butterfly, waving in a loop, on a canvas that holds nothing else.
- * With the device's reduced motion it stands without waving. Where it cannot
+ * With the device's reduced motion it stands still. Where it cannot
  * be drawn, the placeholder character stands in.
  */
 export function WelcomeFigure() {
@@ -42,6 +42,9 @@ export function WelcomeFigure() {
         }
         const followTheme = () => player.view.setDark(dark.matches);
         dark.addEventListener("change", followTheme);
+        const followMotion = () => player.setStill(stillWanted.matches);
+        stillWanted.addEventListener("change", followMotion);
+        followMotion();
         // The figure plays a tag only while it speaks. The wave plays once, so
         // it is asked for again each time it has ended.
         player.setVoiceState({ state: "speaking" });
@@ -58,6 +61,7 @@ export function WelcomeFigure() {
         stop = () => {
           clearInterval(timer);
           dark.removeEventListener("change", followTheme);
+          stillWanted.removeEventListener("change", followMotion);
           player.dispose();
         };
       })
