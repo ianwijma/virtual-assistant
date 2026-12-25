@@ -26,6 +26,8 @@
 //   bun scripts/proof-second-device.ts <https-port> <admin-file> watch <seconds>
 //       follow both logs and print every list.* and timer.* event as one
 //       JSON line, and every notification message, until the time is up.
+//   bun scripts/proof-second-device.ts <https-port> <admin-file> revoke <device-id>
+//       the admin removes that device (devices.revoke).
 import { readFileSync } from "node:fs";
 
 const [httpsPort, adminFile, mode, argument, argumentTwo] =
@@ -40,6 +42,7 @@ if (
     mode !== "lists" &&
     mode !== "watch" &&
     mode !== "commands" &&
+    mode !== "revoke" &&
     mode !== "stop")
 )
   throw new Error(
@@ -261,6 +264,18 @@ if (mode === "route") {
   const accepted = (result.accepted ?? []) as { change: string }[];
   if (!accepted.some((a) => a.change === changeId))
     throw new Error(`the stop ${changeId} was not accepted`);
+  socket.close();
+} else if (mode === "revoke") {
+  // The proof reads the server's table for the outcome.
+  socket.send(
+    JSON.stringify({
+      type: "devices.revoke",
+      id: next++,
+      body: { device: argument },
+    }),
+  );
+  await sleep(2000);
+  console.log(`[second-device] revoke sent for ${argument}`);
   socket.close();
 } else if (mode === "lists") {
   const reply = await ask("lists.household_read", {}, "lists.household");
