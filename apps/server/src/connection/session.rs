@@ -9,7 +9,9 @@ use heem_core::ports::event_log::EventLog;
 use heem_core::ports::permission::{Action, Actor, Decision, Owner, Risk, Role as CheckRole};
 use heem_core::ports::sound::PlaybackPosition;
 use heem_core::ports::{PortError, PortErrorKind};
-use heem_core::settings::{SETTING_CHANGED, SettingChanged};
+use heem_core::settings::{
+    ENGLISH, INTERFACE_LANGUAGE, INTERFACE_LANGUAGES, SETTING_CHANGED, SettingChanged,
+};
 use heem_core::sync::{Positions, SyncSession};
 use heem_modules::feedback::ReportKind;
 use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, CardAnswerResult};
@@ -2006,6 +2008,36 @@ impl Session {
                 self.refuse_setup(re);
                 return Ok(());
             }
+            // The set-up never stops on a language: one the interface does not
+            // have becomes English.
+            let language = household.interface_language.as_str();
+            let language = if INTERFACE_LANGUAGES.contains(&language) {
+                language
+            } else {
+                tracing::warn!("the interface has no language {language:?}: English is kept");
+                ENGLISH
+            };
+            let (person, device) = match (&self.principal, &self.confirmed_email) {
+                (Some(principal), _) => (principal.person.clone(), Some(principal.device.clone())),
+                (None, Some(email)) => (
+                    self.state
+                        .identity
+                        .person_by_email(email)?
+                        .map(|person| person.id),
+                    None,
+                ),
+                (None, None) => (None, None),
+            };
+            self.state
+                .settings
+                .save_in_setup(
+                    person.as_ref(),
+                    device.as_ref(),
+                    INTERFACE_LANGUAGE,
+                    language.into(),
+                )
+                .await?;
+            self.state.connections.wake_all();
             let name = household.household_name.trim().to_string();
             self.state.identity.set_household_name(&name)?;
         }
@@ -2425,7 +2457,11 @@ impl Session {
             return Ok(());
         }
         match self.state.device_invites.check(&invite.code)? {
-            Ok(()) => self.invite = Some(invite.code.trim().to_string()),
+            // Not used up yet: a use is counted when an admin approves the device.
+            Ok(()) => {
+                self.invite = Some(invite.code.trim().to_string());
+                self.reply(re, &SignInAccepted {});
+            }
             Err(reason) => {
                 self.wrong_invites += 1;
                 let reason = if self.wrong_invites >= MAX_INVITE_TRIES {
