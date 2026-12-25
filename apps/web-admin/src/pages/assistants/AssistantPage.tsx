@@ -15,6 +15,7 @@ import {
   SettingsField,
   SettingsGroup,
   SettingsLine,
+  Slider,
   Toggle,
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
@@ -54,6 +55,7 @@ import {
   draftProblem,
   isDraftChanged,
   newAssistantDraft,
+  STRICTNESS,
   withModule,
   withoutWakePhrase,
   withWakePhrase,
@@ -550,6 +552,36 @@ function AssistantForm(props: {
                   onFavouriteChange={setFavourite}
                   onChoose={(modelName) => change({ modelName })}
                 />
+              </SettingsLine>
+            </SettingsGroup>
+          )}
+
+          {member ? null : (
+            <SettingsGroup heading="Recognising voices">
+              <SettingsLine>
+                <SettingsField
+                  label="How strict"
+                  changed={draft.strictnessPercent !== saved.strictnessPercent}
+                >
+                  <Slider
+                    aria-label="How strict"
+                    min={STRICTNESS.lowest}
+                    max={STRICTNESS.highest}
+                    format={(percent) => `${percent}%`}
+                    value={draft.strictnessPercent ?? STRICTNESS.usual}
+                    onValueChange={(strictnessPercent) =>
+                      change({ strictnessPercent })
+                    }
+                  />
+                  <span className="type-label flex justify-between text-text-3">
+                    <span>Knows you more easily</span>
+                    <span>Fewer mix-ups</span>
+                  </span>
+                </SettingsField>
+                <span className="type-caption text-text-2">
+                  Too low: it may take someone else for you. Too high: it may
+                  not know you. {STRICTNESS.usual}% is the default.
+                </span>
               </SettingsLine>
             </SettingsGroup>
           )}

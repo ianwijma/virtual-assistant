@@ -13,13 +13,13 @@ function sorted(names: string[]): string[] {
 
 /** One line for a reply that is not the one asked for. */
 function refusal(answer: { type: string; body: unknown }): Error {
-  if (answer.type === "permission.denied") {
-    return new Error("Only an admin may use the vault.");
-  }
   const { reason, detail } = (answer.body ?? {}) as {
     reason?: string;
     detail?: string;
   };
+  if (answer.type === "permission.denied") {
+    return new Error(`The server refused this${reason ? `: ${reason}` : ""}.`);
+  }
   if (answer.type === "admin.refused") {
     return new Error(
       reason === "invalid_value"

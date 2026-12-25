@@ -64,6 +64,11 @@ export type Assistant = {
   // Assigned to
   owner: AssistantOwnerChoice;
   devices: DevicesChoice;
+  /**
+   * How alike a voice has to be to be recognised, from 40 to 100; `null`
+   * follows the server's default. Only an admin changes it.
+   */
+  strictnessPercent: number | null;
 };
 
 /** What is sent to add an assistant: everything but its id. */
@@ -185,6 +190,10 @@ function toDraft(
       ? {}
       : { figure: { figure_id: assistant.figure, choices: keptChoices } }),
     devices: devicesToWire(assistant.devices),
+    // Left out, the server keeps what it has.
+    ...(assistant.strictnessPercent === null
+      ? {}
+      : { strictness_percent: assistant.strictnessPercent }),
   };
 }
 
@@ -219,6 +228,7 @@ function fromRecord(
       record.devices.type === "all"
         ? { kind: "all" }
         : { kind: "chosen", deviceIds: record.devices.devices },
+    strictnessPercent: record.strictness_percent ?? null,
   };
 }
 
@@ -371,6 +381,7 @@ export function createFakeAssistantsApi(
       moduleNames: MODULES.map((module) => module.moduleName),
       owner: { kind: "household" },
       devices: { kind: "all" },
+      strictnessPercent: null,
     },
   ];
   const people: AssistantPerson[] = [

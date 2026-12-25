@@ -18,7 +18,7 @@ use serde_json::json;
 use super::{
     AppReport, CreateIssueError, DEVICE_TYPE_FACT_LABEL, FeedbackError, FeedbackService,
     GitHubIssues, IssueTracker, KeepReport, LogRemoval, ReportAttachments, ReportNotifier,
-    ReportStatus, SentIssue, StoredAttachment,
+    ReportStatus, SentIssue, StoredAttachment, TokenCheck,
 };
 use crate::db::Database;
 use crate::identity::Identity;
@@ -130,6 +130,15 @@ struct RecordingTracker {
 
 #[async_trait::async_trait]
 impl IssueTracker for RecordingTracker {
+    async fn check_token(&self, token: &str) -> TokenCheck {
+        let login = "ian".to_owned();
+        match token {
+            "expired" => TokenCheck::NotAccepted,
+            "no-rights" => TokenCheck::LacksRight { login },
+            _ => TokenCheck::Works { login },
+        }
+    }
+
     async fn create_issue(
         &self,
         repository: &str,
@@ -482,7 +491,16 @@ fn send_creates_issue_equal_to_preview() {
         Err(FeedbackError::NotAnAdmin)
     ));
 
-    feedback.set_github_token(&admin(), "test-token").unwrap();
+    block_on(feedback.set_github_token(&admin(), "test-token")).unwrap();
+    // A token that cannot be used is refused, and the one there is stays.
+    assert!(matches!(
+        block_on(feedback.set_github_token(&admin(), "expired")),
+        Err(FeedbackError::TokenNotAccepted)
+    ));
+    assert!(matches!(
+        block_on(feedback.set_github_token(&admin(), "no-rights")),
+        Err(FeedbackError::TokenLacksRight)
+    ));
     // A stale revision is refused, and nothing is created.
     assert!(matches!(
         block_on(feedback.send(&key, revision - 1, &preview.repository, &admin())),
@@ -687,7 +705,7 @@ fn a_send_with_a_lost_answer_is_not_sent_again() {
         &vault_dir,
     ));
     let key = file_through_tool(&feedback, &sam, "Crash");
-    feedback.set_github_token(&admin(), "test-token").unwrap();
+    block_on(feedback.set_github_token(&admin(), "test-token")).unwrap();
     let preview = feedback.preview(&key, &admin()).unwrap();
     let send =
         || block_on(feedback.send(&key, preview.review_revision, &preview.repository, &admin()));
@@ -705,6 +723,47 @@ fn a_send_with_a_lost_answer_is_not_sent_again() {
         feedback.remove_all_logs(&key, preview.review_revision, &admin()),
         Err(FeedbackError::AlreadySent)
     ));
+    // The admin finds the issue on GitHub, and says so.
+    feedback.mark_reported(&key, &admin()).unwrap();
+    assert!(!feedback.review(&key, &admin()).unwrap().is_send_uncertain);
+}
+
+#[test]
+fn a_report_filed_by_hand_is_marked_once_and_not_sent() {
+    let tracker = Arc::new(RecordingTracker::default());
+    let vault_dir = tempfile::tempdir().unwrap();
+    let db = Database::open_in_memory().unwrap();
+    let sam = sam(&db);
+    let feedback = Arc::new(service(
+        db.clone(),
+        Arc::new(NoNotifier(db)),
+        tracker.clone(),
+        &vault_dir,
+    ));
+    let key = file_through_tool(&feedback, &sam, "Crash");
+    assert!(matches!(
+        feedback.mark_reported(&key, &sam),
+        Err(FeedbackError::NotAnAdmin)
+    ));
+    assert!(matches!(
+        feedback.mark_reported("other", &admin()),
+        Err(FeedbackError::NotFound)
+    ));
+    feedback.mark_reported(&key, &admin()).unwrap();
+    let review = feedback.review(&key, &admin()).unwrap();
+    assert_eq!(review.report.status, ReportStatus::Sent);
+    assert_eq!(review.issue_url, None);
+    assert!(matches!(
+        feedback.mark_reported(&key, &admin()),
+        Err(FeedbackError::AlreadySent)
+    ));
+
+    block_on(feedback.set_github_token(&admin(), "test-token")).unwrap();
+    let preview = review.preview;
+    let sent =
+        block_on(feedback.send(&key, preview.review_revision, &preview.repository, &admin()));
+    assert!(matches!(sent, Err(FeedbackError::AlreadySent)));
+    assert!(tracker.created.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -721,7 +780,7 @@ async fn live_send_creates_and_closes_a_github_issue() {
         github.clone(),
         &vault_dir,
     ));
-    feedback.set_github_token(&admin(), &token).unwrap();
+    feedback.set_github_token(&admin(), &token).await.unwrap();
     let key = file_through_tool(&feedback, &sam, "[test] Feedback work package");
 
     let preview = feedback.preview(&key, &admin()).unwrap();

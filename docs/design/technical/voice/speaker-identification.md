@@ -420,7 +420,10 @@ The defaults of the enrolment recorder are not; they are in
   It is read for each request, for the assistant that was woken.
 - **Only an admin changes the strictness,** also for a person's own
   assistant (decision 2198). It goes from 40 to 100, with 60 as the
-  default; the server refuses anything else (decision 2199).
+  default; the server refuses anything else (decision 2199). On the
+  assistant's page it is a slider in a group "Recognising voices", with a
+  line on what too low and too high do. A member does not see it
+  (decision 2217).
 
 ## Open questions
 

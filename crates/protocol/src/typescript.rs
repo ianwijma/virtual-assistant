@@ -271,6 +271,7 @@ pub fn protocol_ts() -> String {
     o.plain::<admin::ReportAttachmentKind>();
     o.plain::<admin::ReportAttachment>();
     o.plain::<admin::ReportLogUndo>();
+    o.plain::<admin::GithubTokenCheck>();
     o.plain::<admin::AdminRefusedReason>();
     o.message::<admin::AdminRefused>();
     o.message::<admin::ListAssistants>();
@@ -325,7 +326,10 @@ pub fn protocol_ts() -> String {
     o.message::<admin::SendReport>();
     o.message::<admin::ReportSent>();
     o.message::<admin::SetGithubToken>();
-    o.message::<admin::GithubTokenSaved>();
+    o.message::<admin::ReadGithubToken>();
+    o.message::<admin::RemoveGithubToken>();
+    o.message::<admin::GithubTokenState>();
+    o.message::<admin::MarkReportReported>();
     o.message::<admin::RemoveReportAttachment>();
     o.message::<admin::RestoreReportAttachment>();
     o.message::<admin::RemoveReportLogs>();

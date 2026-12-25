@@ -35,6 +35,13 @@ function Layer(props: { onDismiss: () => void; children: ReactNode }) {
   );
 }
 
+/**
+ * An admin's GitHub token: here it is only replaced. Its owner removes it on the
+ * Feedback page, and the server refuses anyone else.
+ */
+const isGithubToken = (secretName: string) =>
+  secretName.startsWith("github_token_");
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong.";
 }
@@ -153,12 +160,14 @@ export function VaultPage(props: { api: VaultApi }) {
                   >
                     Replace
                   </Button>
-                  <Button
-                    kind="quiet"
-                    onClick={() => begin({ kind: "remove", secretName })}
-                  >
-                    Remove
-                  </Button>
+                  {isGithubToken(secretName) ? null : (
+                    <Button
+                      kind="quiet"
+                      onClick={() => begin({ kind: "remove", secretName })}
+                    >
+                      Remove
+                    </Button>
+                  )}
                 </>
               }
             />
