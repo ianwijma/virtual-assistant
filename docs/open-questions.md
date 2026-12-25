@@ -266,6 +266,14 @@ the owner.
     on the Feedback page.
     (from decision 2219) [vault](design/technical/server/vault.md)
 
+### Lists
+
+25. An item the assistant removed is put back. Who shows as the one who
+    added it? Today it is the person who asked to put it back.
+    Suggested answer: the person who added it first, with the time of
+    then, as if it had never been removed.
+    (from the review of #822) [lists]
+
 ## 1. Now
 
 ## 2. Next
