@@ -915,6 +915,7 @@ pub fn run() {
                 #[cfg(desktop)]
                 if window.label() == "main" {
                     card_window::main_window_gone(window.app_handle());
+                    heem_bridge::tauri::main_window_gone(window.app_handle());
                 }
             }
         });

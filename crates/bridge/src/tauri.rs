@@ -111,6 +111,13 @@ impl ServedPages {
         self.forward_from(bridge);
     }
 
+    /// Begin forwarding when nothing has begun it yet.
+    fn begin_unless_begun(&self, bridge: &Bridge) {
+        if !std::mem::replace(&mut self.served().subscribed, true) {
+            self.forward_from(bridge);
+        }
+    }
+
     /// The page with this label shows the alerts, such as the notification
     /// cards. While it is not ready, before its first load or during a reload,
     /// the alerts are kept for it. Call it before the main page is made.
@@ -205,6 +212,17 @@ pub fn attach_pages<R: Runtime>(app: &AppHandle<R>, bridge: Bridge, pages: Serve
     }));
     app.manage(pages);
     app.manage(bridge);
+}
+
+/// The main window is gone. When that happened before its page was ready,
+/// nothing began the core's subscription, and the other pages would hear
+/// nothing for the rest of the run: it begins now.
+pub fn main_window_gone<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(pages) = app.try_state::<ServedPages>()
+        && let Some(bridge) = app.try_state::<Bridge>()
+    {
+        pages.begin_unless_begun(&bridge);
+    }
 }
 
 /// Take one page off the list; the core is unsubscribed when none is left,
@@ -328,6 +346,32 @@ mod tests {
             vec!["launcher".to_owned(), "main".to_owned()]
         );
         assert_eq!(pages.receivers(r#"{"type":"c","id":3,"body":{}}"#).len(), 2);
+    }
+
+    #[test]
+    fn a_main_window_closed_before_it_was_ready_does_not_silence_the_others() {
+        let bridge = Bridge::new(Arc::new(crate::PingCore));
+        let pages = ServedPages::default();
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let hearing = heard.clone();
+        let _ = pages.emit.set(Box::new(move |label, _| {
+            hearing.lock().unwrap().push(label.to_owned());
+        }));
+        pages.served().labels.insert("cards".into());
+        let send = || {
+            let text = r#"{"type":"device_copy.timers_changed","id":1,"body":{}}"#;
+            let envelope = heem_protocol::Envelope::from_json(text).unwrap();
+            bridge.ui().forward(&envelope).unwrap();
+        };
+        // Held: only the main page begins it, and it never became ready.
+        send();
+        assert!(heard.lock().unwrap().is_empty());
+        pages.begin_unless_begun(&bridge);
+        assert_eq!(*heard.lock().unwrap(), ["cards"]);
+        // Begun once: nothing comes twice.
+        pages.begin_unless_begun(&bridge);
+        send();
+        assert_eq!(heard.lock().unwrap().len(), 2);
     }
 
     #[test]

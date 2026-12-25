@@ -280,7 +280,9 @@ the main window is closed.
 - **The cards show on one screen:** the one with the pointer when the
   first card comes. They stay there until the last one is gone.
 - **Cards show over a full-screen application,** such as a film, with
-  their sound.
+  their sound. A light window manager, such as openbox, may still put the
+  application over them. The app does not force its window on top there:
+  that would cover a simple lock program too.
 - **While the computer is locked no card shows.** The sound comes at
   once, and the card shows after the unlock, for its full 8 seconds. A
   lock state that cannot be read does not hold a card back.
