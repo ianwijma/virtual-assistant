@@ -8,7 +8,7 @@ async function routingController() {
   const features = createFakeFeaturesInterface();
   const controller = createDraftController(
     () => features.loadRouting(IAN),
-    (routing) => features.saveRouting(IAN, routing),
+    (routing, base) => features.saveRouting(IAN, routing, base),
   );
   await controller.load();
   return { features, controller };
@@ -50,9 +50,9 @@ describe("createDraftController", () => {
     });
     const controller = createDraftController(
       () => features.loadRouting(IAN),
-      async (routing) => {
+      async (routing, base) => {
         await gate;
-        return features.saveRouting(IAN, routing);
+        return features.saveRouting(IAN, routing, base);
       },
     );
     await controller.load();

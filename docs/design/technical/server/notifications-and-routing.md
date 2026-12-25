@@ -207,7 +207,8 @@ approvals and questions from an assistant. How it looks is in
 - **A rule with only removed devices no longer counts** (decision 2268).
   The notification goes to the fallback, as when no rule matches. While
   the rule has another device or person left, it decides, without the
-  removed one. A removed person counts in the same way.
+  removed one. A removed person counts in the same way, and so do their
+  devices.
 - **Quiet hours exist per person and per device.** What holds a
   notification back are the quiet hours of the person whose device it
   arrives on, next to the device's own. A notification a rule hands to
@@ -273,7 +274,9 @@ approvals and questions from an assistant. How it looks is in
     else says that it no longer counts.
   - Two admins who save at once keep each other's changes. When both
     changed the same rule or the same quiet hours, the second is told, and
-    nothing of theirs is stored.
+    nothing of theirs is stored. That also holds after a phone's browser
+    loaded the page again with unsaved changes. Quiet hours are compared
+    per day and start.
 - The system does not rely on guessing the nearest device, because that is
   unreliable.
 

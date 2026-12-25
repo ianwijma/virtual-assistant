@@ -1,4 +1,5 @@
 import {
+  Banner,
   Button,
   ChoiceChip,
   Field,
@@ -11,9 +12,14 @@ import {
   SheetLayer,
 } from "@heem/ui";
 import { type ReactNode, useState } from "react";
-import type { RoutingHow, RoutingRule, RoutingTarget } from "./features";
+import type {
+  RoutingHow,
+  RoutingRule,
+  RoutingTarget,
+  RuleWhat,
+} from "./features";
 import { WindowFields } from "./WeekWindows";
-import { WEEK, type WeekWindow } from "./weekSchedule";
+import { WEEK, type WeekWindow, windowContent } from "./weekSchedule";
 
 // The two sheets of the routing page: one rule, and one window of quiet hours.
 // Done puts the change in the page's draft; the page's Save stores it.
@@ -31,17 +37,25 @@ const WHEN_OPTIONS = [
   { value: "always", label: "Always" },
   { value: "times", label: "At set times" },
 ];
-const NAMED_SOURCES = ["Everything", "Email"];
-const WHAT_OPTIONS = [...NAMED_SOURCES, "Other"].map((value) => ({
+type WhatKind = "Everything" | "Email" | "Other";
+const WHAT_OPTIONS = ["Everything", "Email", "Other"].map((value) => ({
   value,
   label: value,
 }));
+/** The name the server gives the notification of a new email. */
+const EMAIL_SOURCE = "email";
 
 const WORK_HOURS = { startMinute: 9 * 60, endMinute: 17 * 60 };
 const NIGHT_HOURS = { startMinute: 22 * 60, endMinute: 7 * 60 };
 
+/** A rule keeps this id on the server, so a save that is sent twice adds it once. */
+export function newRuleKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  return `rule-${Array.from(bytes, (one) => one.toString(16).padStart(2, "0")).join("")}`;
+}
+
 /** The next free key: "new-4" after "new-3". */
-export function nextKey(keys: readonly string[]): string {
+function nextKey(keys: readonly string[]): string {
   const numbers = keys.map((key) => Number(/^new-(\d+)$/.exec(key)?.[1] ?? 0));
   return `new-${Math.max(0, ...numbers) + 1}`;
 }
@@ -77,6 +91,7 @@ const newRuleTime = (windows: readonly WeekWindow[]) =>
 function EditSheet({
   title,
   changed,
+  notice,
   ready,
   onDone,
   onRemove,
@@ -85,6 +100,7 @@ function EditSheet({
 }: {
   title: string;
   changed: boolean;
+  notice?: string;
   /** Everything it needs is filled in. */
   ready: boolean;
   onDone: () => void;
@@ -116,6 +132,7 @@ function EditSheet({
             </>
           }
         >
+          {notice ? <Banner kind="warning">{notice}</Banner> : null}
           {children}
         </Sheet>
       </SheetLayer>
@@ -136,6 +153,8 @@ type EditProps<T> = {
   /** It is not in the draft yet. */
   isNew: boolean;
   changed: boolean;
+  /** Says that it was changed or removed while the sheet was open. */
+  notice?: string;
   onChange: (value: T) => void;
   onDone: () => void;
   onRemove: () => void;
@@ -147,6 +166,7 @@ export function QuietHoursSheet({
   value,
   isNew,
   changed,
+  notice,
   onChange,
   onDone,
   onRemove,
@@ -156,6 +176,7 @@ export function QuietHoursSheet({
     <EditSheet
       title="Quiet hours"
       changed={changed}
+      notice={notice}
       ready={value.weekdays.length > 0}
       onDone={onDone}
       onRemove={isNew ? undefined : onRemove}
@@ -169,6 +190,23 @@ export function QuietHoursSheet({
 const sameTarget = (first: RoutingTarget, second: RoutingTarget) =>
   first.targetId === second.targetId && first.targetKind === second.targetKind;
 
+/** What a rule is for, in words. The server's own names are in small letters. */
+export function whatInWords(what: RuleWhat): string {
+  if (what === "everything") return "Everything";
+  const name =
+    what.sourceName.charAt(0).toUpperCase() + what.sourceName.slice(1);
+  return name.toLowerCase() === "everything" ? `The app ${name}` : name;
+}
+
+/** What a rule says, as text: the same for two that do the same. */
+export const ruleContent = (rule: RoutingRule) =>
+  JSON.stringify([
+    rule.what === "everything" ? null : rule.what.sourceName.toLowerCase(),
+    rule.windows.map(windowContent).sort(),
+    rule.where.map((one) => [one.targetKind, one.targetId]),
+    rule.how,
+  ]);
+
 /** Where a rule sends, in words. */
 export const whereInWords = (where: readonly RoutingTarget[]) =>
   where.map((one) => one.targetName).join(", ") || "Nowhere";
@@ -178,6 +216,7 @@ export function RuleSheet({
   value,
   isNew,
   changed,
+  notice,
   choices,
   onChange,
   onDone,
@@ -186,6 +225,14 @@ export function RuleSheet({
 }: EditProps<RoutingRule> & { choices: readonly RoutingTarget[] }) {
   const [choosing, setChoosing] = useState(value.where.length === 0);
   const { what, windows, where } = value;
+  // The kind is apart from the name: "Email Studio" is typed past "Email".
+  const [kind, setKind] = useState<WhatKind>(() =>
+    what === "everything"
+      ? "Everything"
+      : what.sourceName.toLowerCase() === EMAIL_SOURCE
+        ? "Email"
+        : "Other",
+  );
   // What the rule sends to now stays a choice, also when it is gone.
   const [first] = useState(where);
   const targets = [
@@ -199,10 +246,11 @@ export function RuleSheet({
       title="Rule"
       changed={changed}
       ready={
-        what.trim() !== "" &&
+        (what === "everything" || what.sourceName.trim() !== "") &&
         where.length > 0 &&
         windows.every((one) => one.weekdays.length > 0)
       }
+      notice={notice}
       onDone={onDone}
       onRemove={isNew ? undefined : onRemove}
       onClose={onClose}
@@ -211,21 +259,30 @@ export function RuleSheet({
         <Segmented
           aria-label="What"
           options={WHAT_OPTIONS}
-          value={NAMED_SOURCES.includes(what) ? what : "Other"}
-          onValueChange={(next) =>
-            onChange({ ...value, what: next === "Other" ? "" : next })
-          }
+          value={kind}
+          onValueChange={(next) => {
+            setKind(next as WhatKind);
+            onChange({
+              ...value,
+              what:
+                next === "Everything"
+                  ? "everything"
+                  : { sourceName: next === "Email" ? EMAIL_SOURCE : "" },
+            });
+          }}
         />
       </SettingsField>
-      {NAMED_SOURCES.includes(what) ? null : (
+      {kind === "Other" && what !== "everything" ? (
         <Field
           label="Name of the app"
           placeholder="Signal"
           autoComplete="off"
-          value={what}
-          onValueChange={(next) => onChange({ ...value, what: next })}
+          value={what.sourceName}
+          onValueChange={(sourceName) =>
+            onChange({ ...value, what: { sourceName } })
+          }
         />
-      )}
+      ) : null}
       <SettingsField label="Where">
         <Row
           title={whereInWords(where)}

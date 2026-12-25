@@ -210,7 +210,9 @@ pub fn route(
     let Some(owner) = only_for_owner(notification) else {
         return routes;
     };
-    let by_a_rule = rules.iter().any(|rule| rule.applies(notification, at));
+    let by_a_rule = rules
+        .iter()
+        .any(|rule| rule.applies(notification, at) && rule.has_target(directory));
     let mut routes: Vec<(DeviceId, Arrival)> = routes
         .into_iter()
         .filter(|(device, _)| {

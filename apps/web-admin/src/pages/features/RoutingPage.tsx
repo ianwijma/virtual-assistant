@@ -26,9 +26,11 @@ import type {
 import {
   HOW_WORDS,
   newQuietWindow,
-  nextKey,
+  newRuleKey,
   QuietHoursSheet,
   RuleSheet,
+  ruleContent,
+  whatInWords,
   whereInWords,
 } from "./routingSheets";
 import { useDraft } from "./useDraft";
@@ -38,16 +40,28 @@ import {
   hoursInWords,
   type WeekWindow,
   whenInWords,
+  windowContent,
 } from "./weekSchedule";
 
 const FORM_NAME = "features/routing/";
 /** What is typed in the open sheet, per person. */
 const SHEET_FORM = "features/routing-sheet/";
 
-/** What a sheet is open for. */
+/** What a sheet is open for. `before`: the row it was opened from, if any. */
 type OpenSheet =
-  | { kind: "rule"; rule: RoutingRule }
-  | { kind: "quiet"; window: WeekWindow };
+  | { kind: "rule"; rule: RoutingRule; before?: RoutingRule }
+  | { kind: "quiet"; window: WeekWindow; before?: WeekWindow };
+
+/** What to say when the row of an open sheet is not what it was. */
+function noticeOf(what: string, before?: string, now?: string) {
+  if (before === undefined || before === now) return undefined;
+  return now === undefined
+    ? `${what} removed in the meantime. Done adds it again.`
+    : `${what} changed in the meantime. Done replaces it with what is here.`;
+}
+
+const isSame = (first: unknown, second: unknown) =>
+  JSON.stringify(first) === JSON.stringify(second);
 
 const isRemoved = (rule: RoutingRule) =>
   rule.where.every((one) => one.targetKind === "removed");
@@ -64,16 +78,21 @@ export function RoutingView({
   const close = () => setOpen(undefined);
   const { rules, quietWindows } = draft;
 
-  const openRule = open?.kind === "rule" ? open.rule : undefined;
-  const ruleBefore = rules.find((one) => one.ruleKey === openRule?.ruleKey);
-  const openWindow = open?.kind === "quiet" ? open.window : undefined;
-  const windowBefore = quietWindows.find(
-    (one) => one.windowKey === openWindow?.windowKey,
-  );
+  const ruleSheet = open?.kind === "rule" ? open : undefined;
+  const ruleNow = rules.find((one) => one.ruleKey === ruleSheet?.rule.ruleKey);
+  const quietSheet = open?.kind === "quiet" ? open : undefined;
+  const windowBefore = quietSheet?.before;
+  // A save can give a window another key: then its hours find it.
+  const windowNow =
+    windowBefore &&
+    (quietWindows.find((one) => one.windowKey === windowBefore.windowKey) ??
+      quietWindows.find(
+        (one) => windowContent(one) === windowContent(windowBefore),
+      ));
   const phone = draft.targetChoices.find(
     (one) =>
       one.targetKind === "own-device" &&
-      one.targetName === draft.fallbackDeviceName,
+      one.targetId === draft.fallbackDeviceId,
   );
 
   const setRules = (next: RoutingRule[]) => {
@@ -93,7 +112,7 @@ export function RoutingView({
         {rules.map((rule) => (
           <Row
             key={rule.ruleKey}
-            title={`${rule.what} → ${whereInWords(rule.where)}`}
+            title={`${whatInWords(rule.what)} → ${whereInWords(rule.where)}`}
             wrapTitle
             description={`${whenInWords(rule.windows)} · ${HOW_WORDS[rule.how]}${
               isRemoved(rule)
@@ -102,7 +121,7 @@ export function RoutingView({
             }`}
             wrapDescription
             end={<RowChevron />}
-            onClick={() => setOpen({ kind: "rule", rule })}
+            onClick={() => setOpen({ kind: "rule", rule, before: rule })}
           />
         ))}
         <SettingsLine>
@@ -113,8 +132,8 @@ export function RoutingView({
                 setOpen({
                   kind: "rule",
                   rule: {
-                    ruleKey: nextKey(rules.map((one) => one.ruleKey)),
-                    what: "Everything",
+                    ruleKey: newRuleKey(),
+                    what: "everything",
                     windows: [],
                     where: phone ? [phone] : [],
                     how: "sound",
@@ -142,7 +161,7 @@ export function RoutingView({
             title={daysInWords(window.weekdays)}
             description={hoursInWords(window)}
             end={<RowChevron />}
-            onClick={() => setOpen({ kind: "quiet", window })}
+            onClick={() => setOpen({ kind: "quiet", window, before: window })}
           />
         ))}
         <SettingsLine>
@@ -172,42 +191,68 @@ export function RoutingView({
           </span>
         </div>
       </List>
-      {openRule ? (
+      {ruleSheet ? (
         <RuleSheet
-          value={openRule}
-          isNew={ruleBefore === undefined}
-          changed={JSON.stringify(ruleBefore) !== JSON.stringify(openRule)}
+          value={ruleSheet.rule}
+          isNew={ruleNow === undefined}
+          changed={!isSame(ruleSheet.before, ruleSheet.rule)}
+          notice={noticeOf(
+            "This rule was",
+            ruleSheet.before && ruleContent(ruleSheet.before),
+            ruleNow && ruleContent(ruleNow),
+          )}
           choices={draft.targetChoices}
-          onChange={(rule) => setOpen({ kind: "rule", rule })}
+          onChange={(rule) => setOpen({ ...ruleSheet, rule })}
           onDone={() => {
-            const done = { ...openRule, what: openRule.what.trim() };
+            const { rule } = ruleSheet;
+            const done: RoutingRule =
+              rule.what === "everything"
+                ? rule
+                : {
+                    ...rule,
+                    what: { sourceName: rule.what.sourceName.trim() },
+                  };
             setRules(
-              ruleBefore
-                ? rules.map((one) => (one === ruleBefore ? done : one))
+              ruleNow
+                ? rules.map((one) => (one === ruleNow ? done : one))
                 : [...rules, done],
             );
           }}
-          onRemove={() => setRules(rules.filter((one) => one !== ruleBefore))}
+          onRemove={() => setRules(rules.filter((one) => one !== ruleNow))}
           onClose={close}
         />
       ) : null}
-      {openWindow ? (
+      {quietSheet ? (
         <QuietHoursSheet
-          value={openWindow}
-          isNew={windowBefore === undefined}
-          changed={JSON.stringify(windowBefore) !== JSON.stringify(openWindow)}
-          onChange={(window) => setOpen({ kind: "quiet", window })}
-          onDone={() =>
+          value={quietSheet.window}
+          isNew={windowNow === undefined}
+          changed={!isSame(windowBefore, quietSheet.window)}
+          notice={noticeOf(
+            "These quiet hours were",
+            windowBefore && windowContent(windowBefore),
+            windowNow && windowContent(windowNow),
+          )}
+          onChange={(window) => setOpen({ ...quietSheet, window })}
+          onDone={() => {
+            const { window } = quietSheet;
             setQuiet(
-              windowBefore
+              windowNow
                 ? quietWindows.map((one) =>
-                    one === windowBefore ? openWindow : one,
+                    one === windowNow
+                      ? { ...window, windowKey: one.windowKey }
+                      : one,
                   )
-                : [...quietWindows, openWindow],
-            )
-          }
+                : [
+                    ...quietWindows,
+                    {
+                      ...window,
+                      windowKey: newQuietWindow(quietWindows).windowKey,
+                    },
+                  ],
+            );
+          }}
           onRemove={() =>
-            setQuiet(quietWindows.filter((one) => one !== windowBefore))
+            setQuiet(quietWindows.filter((one) => one !== windowNow))
           }
           onClose={close}
         />
@@ -232,9 +277,10 @@ function RoutingBody(
   // The draft is one person's; another person drops it, so ask first.
   const state = useDraft(
     () => features.loadRouting(chosenEmail),
-    (routing) => features.saveRouting(chosenEmail, routing),
+    (draft, base) => features.saveRouting(chosenEmail, draft, base),
     chosenEmail,
     FORM_NAME,
+    true,
   );
   const guard = useLeaveGuard(
     state,

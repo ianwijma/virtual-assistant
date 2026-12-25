@@ -20,10 +20,10 @@ vi.mock("../pages/features", async (importOriginal) => {
     createFakeFeaturesInterface: () => {
       const features = real.createFakeFeaturesInterface();
       const save = features.saveRouting.bind(features);
-      features.saveRouting = async (email, routing) => {
+      features.saveRouting = async (email, routing, base) => {
         await server.reply;
         if (server.refuses) throw new Error("The server said no.");
-        return save(email, routing);
+        return save(email, routing, base);
       };
       return features;
     },

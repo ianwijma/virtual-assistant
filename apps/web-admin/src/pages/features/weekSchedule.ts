@@ -54,17 +54,28 @@ export function windowContent(window: Omit<WeekWindow, "windowKey">): string {
   return `${inWeekOrder(window.weekdays).join("+")}@${window.startMinute}-${window.endMinute}`;
 }
 
-/** The windows of a schedule as the page holds them. */
+/**
+ * The windows of a schedule as the page holds them. One that says the same as
+ * a window of `known` keeps its key, so the page still knows it after a save.
+ */
 export function windowsFromServer(
   windows: readonly ServerWindow[],
+  known: readonly WeekWindow[] = [],
 ): WeekWindow[] {
+  const taken = new Set(known.map((one) => one.windowKey));
   return windows.map((one) => {
     const window = {
       weekdays: inWeekOrder(one.weekdays),
       startMinute: one.start_minute,
       endMinute: one.end_minute,
     };
-    return { windowKey: windowContent(window), ...window };
+    const content = windowContent(window);
+    const kept = known.find((other) => windowContent(other) === content);
+    if (kept) return { windowKey: kept.windowKey, ...window };
+    let windowKey = content;
+    while (taken.has(windowKey)) windowKey += "+";
+    taken.add(windowKey);
+    return { windowKey, ...window };
   });
 }
 

@@ -127,7 +127,7 @@ describe("the server features interface", () => {
     const routing = await features.loadRouting("ian@home.example");
     expect(routing.rules[0]).toMatchObject({
       ruleKey: "r1",
-      what: "Everything",
+      what: "everything",
       how: "sound",
       where: [{ targetKind: "household-device", targetName: "Kitchen tablet" }],
     });
@@ -137,7 +137,7 @@ describe("the server features interface", () => {
 
     const draft = structuredClone(routing);
     if (draft.rules[0]) draft.rules[0].how = "spoken";
-    await features.saveRouting("ian@home.example", draft);
+    await features.saveRouting("ian@home.example", draft, routing);
     const write = sent.find((one) => one.type === "settings.write");
     expect(write?.body).toEqual({
       owner: { type: "household" },
@@ -206,10 +206,11 @@ describe("the server features interface", () => {
     const features = createServerFeaturesInterface(bridge);
     const routing = await features.loadRouting("ian@home.example");
     await expect(
-      features.saveRouting("ian@home.example", {
-        ...routing,
-        quietWindows: [NIGHT],
-      }),
+      features.saveRouting(
+        "ian@home.example",
+        { ...routing, quietWindows: [NIGHT] },
+        routing,
+      ),
     ).rejects.toThrow("quiet_hours");
   });
 
@@ -419,19 +420,23 @@ describe("the server features interface", () => {
     const features = createServerFeaturesInterface(bridge);
     const routing = await features.loadRouting("ian@home.example");
     const error = await features
-      .saveRouting("ian@home.example", {
-        ...routing,
-        quietWindows: [NIGHT],
-        rules: [
-          {
-            ruleKey: "new-1",
-            what: "Everything",
-            windows: [],
-            where: routing.targetChoices.slice(0, 1),
-            how: "sound",
-          },
-        ],
-      })
+      .saveRouting(
+        "ian@home.example",
+        {
+          ...routing,
+          quietWindows: [NIGHT],
+          rules: [
+            {
+              ruleKey: "rule-abc",
+              what: "everything",
+              windows: [],
+              where: routing.targetChoices.slice(0, 1),
+              how: "sound",
+            },
+          ],
+        },
+        routing,
+      )
       .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(PartialSaveError);
     // The stored rule has its permanent key, and only the quiet hours stay pending.
@@ -440,10 +445,10 @@ describe("the server features interface", () => {
       quietWindows: WeekWindow[];
     }>;
     expect(partial.stored.rules.map((rule) => rule.ruleKey)).toEqual([
-      "p1:new-1",
+      "rule-abc",
     ]);
     expect(partial.stored.quietWindows).toEqual([]);
-    expect(partial.draft?.rules[0]?.ruleKey).toBe("p1:new-1");
+    expect(partial.draft?.rules[0]?.ruleKey).toBe("rule-abc");
     expect(partial.draft?.quietWindows).toEqual([NIGHT]);
   });
 

@@ -86,8 +86,15 @@ export function countChanges(saved: object, draft: object): number {
 /** The field that is never kept for the tab: a password is typed again. */
 const SECRET_FIELD = "newAppPassword";
 
-/** What is kept of a draft: its unsaved fields, and whether a password was one. */
-type KeptDraft<T> = { fields: Partial<T>; secretTyped: boolean };
+/**
+ * What is kept of a draft: its unsaved fields, and whether a password was one.
+ * `base`: what those fields were changed from, for a page that asks for it.
+ */
+type KeptDraft<T> = {
+  fields: Partial<T>;
+  secretTyped: boolean;
+  base?: Partial<T>;
+};
 
 function keptPartOf<T extends object>(saved: T, draft: T): KeptDraft<T> {
   const fields: Record<string, unknown> = { ...unsavedFields(saved, draft) };
@@ -138,6 +145,8 @@ export function createDraftController<T extends object>(
   save: (draft: T, saved: T) => Promise<T>,
   /** The name under which the unsaved fields are kept for the tab. */
   formName?: string,
+  /** Keep what the unsaved fields were changed from too, for a save that merges. */
+  keepsBase = false,
 ) {
   let snapshot: DraftSnapshot<T> = {
     saved: undefined,
@@ -165,6 +174,13 @@ export function createDraftController<T extends object>(
       // Typed again: it is not lost any more.
       if (kept.secretTyped) snapshot.secretLost = false;
       kept.secretTyped ||= snapshot.secretLost;
+      if (keepsBase) {
+        kept.base = Object.fromEntries(
+          Object.entries(merged.saved).filter(
+            ([field]) => field in kept.fields,
+          ),
+        ) as Partial<T>;
+      }
       const nothing =
         !kept.secretTyped && Object.keys(kept.fields).length === 0;
       keepTyped(formName, nothing ? undefined : kept);
@@ -172,6 +188,9 @@ export function createDraftController<T extends object>(
     for (const listener of listeners) listener();
   };
 
+  // What the server held when a kept draft was put back on its older base:
+  // Discard goes to this.
+  let newest: T | undefined;
   // The save that was started last.
   let running = Promise.resolve(false);
   // Goes up with each choice to save or drop on leaving: only the last counts.
@@ -199,8 +218,9 @@ export function createDraftController<T extends object>(
           formName === undefined || closed
             ? undefined
             : keptTyped<KeptDraft<T>>(formName);
+        newest = kept?.base === undefined ? undefined : loaded;
         set({
-          saved: loaded,
+          saved: { ...loaded, ...kept?.base },
           draft: { ...structuredClone(loaded), ...kept?.fields },
           secretLost: kept?.secretTyped ?? false,
         });
@@ -222,6 +242,7 @@ export function createDraftController<T extends object>(
       set({ saving: true, problem: "" });
       try {
         const stored = await save(sent, base);
+        newest = undefined;
         // An edit made while the save was pending stays in the draft.
         const untouched =
           snapshot.draft !== undefined &&
@@ -238,6 +259,7 @@ export function createDraftController<T extends object>(
         const untouched =
           snapshot.draft !== undefined &&
           JSON.stringify(snapshot.draft) === sentSnapshot;
+        if (error instanceof PartialSaveError) newest = undefined;
         set({
           ...(error instanceof PartialSaveError
             ? {
@@ -272,9 +294,12 @@ export function createDraftController<T extends object>(
     },
     discard(): void {
       leaving += 1;
-      if (snapshot.saved !== undefined) {
+      const held = newest ?? snapshot.saved;
+      if (held !== undefined) {
+        newest = undefined;
         set({
-          draft: structuredClone(snapshot.saved),
+          saved: held,
+          draft: structuredClone(held),
           problem: "",
           secretLost: false,
         });
@@ -310,13 +335,16 @@ export function createDraftController<T extends object>(
  * for the tab, so they are there when a phone's browser loads the page again.
  * The `reloadKey` is added to it: `keptFormAfter` gives it back, to open the
  * same person or mailbox again. Not for a page whose draft holds files, or
- * large parts of the household's data.
+ * large parts of the household's data. A page whose save merges its changes with
+ * those of another admin sets `keepsBase`: after a reload it still knows which
+ * of the differences are its own.
  */
 export function useDraft<T extends object>(
   load: () => Promise<T>,
   save: (draft: T, saved: T) => Promise<T>,
   reloadKey = "",
   formName?: string,
+  keepsBase = false,
 ): DraftState<T> {
   // The functions of the page are new on every render: the latest are kept here.
   const latest = useRef({ load, save });
@@ -327,8 +355,9 @@ export function useDraft<T extends object>(
         () => latest.current.load(),
         (draft, saved) => latest.current.save(draft, saved),
         formName === undefined ? undefined : formName + reloadKey,
+        keepsBase,
       ),
-    [reloadKey, formName],
+    [reloadKey, formName, keepsBase],
   );
   useEffect(() => {
     void controller.load();

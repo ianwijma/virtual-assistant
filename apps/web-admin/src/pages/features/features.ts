@@ -35,11 +35,14 @@ export type RoutingTarget = {
   targetName: string;
 };
 
+/** What a rule is for: every notification, or those of a source such as "email". */
+export type RuleWhat = "everything" | { sourceName: string };
+
 /** One rule: what, when, where, how. */
 export type RoutingRule = {
+  /** The id the server stores it under. A new rule gets its own when it is made. */
   ruleKey: string;
-  /** A source such as "Email", or "Everything". */
-  what: string;
+  what: RuleWhat;
   /** When it holds. None: always. */
   windows: WeekWindow[];
   where: RoutingTarget[];
@@ -50,6 +53,7 @@ export type PersonRouting = {
   personName: string;
   /** The phone a notification that matches no rule goes to. Empty: no phone. */
   fallbackDeviceName: string;
+  fallbackDeviceId: string;
   quietWindows: WeekWindow[];
   rules: RoutingRule[];
   /** What a rule can send to. */
@@ -336,7 +340,9 @@ export interface FeaturesInterface {
   loadRouting(personEmail: string): Promise<PersonRouting>;
   saveRouting(
     personEmail: string,
-    routing: PersonRouting,
+    draft: PersonRouting,
+    /** What the draft was made from: only the difference is a change. */
+    base: PersonRouting,
   ): Promise<PersonRouting>;
   loadFeedback(): Promise<FeedbackReports>;
   saveFeedback(feedback: FeedbackReports): Promise<FeedbackReports>;
@@ -427,6 +433,7 @@ const SEED_ROUTING: Record<string, PersonRouting> = {
   "ian@home.example": {
     personName: "Ian",
     fallbackDeviceName: "Ian's phone",
+    fallbackDeviceId: "Ian's phone",
     quietWindows: windowsFromServer([
       { weekdays: WORK_DAYS, start_minute: 1350, end_minute: 420 },
       { weekdays: ["saturday"], start_minute: 1380, end_minute: 540 },
@@ -436,7 +443,7 @@ const SEED_ROUTING: Record<string, PersonRouting> = {
     rules: [
       {
         ruleKey: "rule-1",
-        what: "Email",
+        what: { sourceName: "email" },
         windows: windowsFromServer([
           { weekdays: WORK_DAYS, start_minute: 540, end_minute: 1020 },
         ]),
@@ -445,14 +452,14 @@ const SEED_ROUTING: Record<string, PersonRouting> = {
       },
       {
         ruleKey: "rule-2",
-        what: "Everything",
+        what: "everything",
         windows: [],
         where: [seedTarget("own-device", "Ian's phone")],
         how: "silently",
       },
       {
         ruleKey: "rule-3",
-        what: "Signal",
+        what: { sourceName: "Signal" },
         windows: [],
         where: [
           seedTarget("household-device", "Kitchen tablet"),
@@ -462,7 +469,7 @@ const SEED_ROUTING: Record<string, PersonRouting> = {
       },
       {
         ruleKey: "rule-4",
-        what: "Slack",
+        what: { sourceName: "Slack" },
         windows: [],
         where: [
           {
@@ -485,13 +492,14 @@ const SEED_ROUTING: Record<string, PersonRouting> = {
   "sanne@home.example": {
     personName: "Sanne",
     fallbackDeviceName: "Sanne's phone",
+    fallbackDeviceId: "Sanne's phone",
     quietWindows: windowsFromServer([
       { weekdays: WORK_DAYS, start_minute: 1380, end_minute: 390 },
     ]),
     rules: [
       {
         ruleKey: "rule-1",
-        what: "Everything",
+        what: "everything",
         windows: [],
         where: [seedTarget("own-device", "Sanne's phone")],
         how: "sound",
@@ -507,6 +515,7 @@ const SEED_ROUTING: Record<string, PersonRouting> = {
   "daan@home.example": {
     personName: "Daan",
     fallbackDeviceName: "",
+    fallbackDeviceId: "",
     quietWindows: [],
     rules: [],
     targetChoices: [

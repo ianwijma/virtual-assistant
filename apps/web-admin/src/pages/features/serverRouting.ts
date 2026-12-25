@@ -8,30 +8,23 @@ import type {
   RoutingRule,
   RoutingTarget,
 } from "./features";
+import {
+  joinedWindows,
+  mergedRules,
+  mergedWindows,
+  type ServerRule,
+  type ServerTarget,
+} from "./routingMerge";
 import { readSetting, writeSetting } from "./serverSettings";
 import { PartialSaveError } from "./useDraft";
-import {
-  type ServerWindow,
-  type WeekWindow,
-  windowContent,
-  windowsForServer,
-  windowsFromServer,
-} from "./weekSchedule";
+import { type ServerWindow, windowsFromServer } from "./weekSchedule";
 
 // The routing of a person on the real server: the household's rules that are
 // theirs, their quiet hours, and the phone that is their fallback.
 
-type ServerTarget = { device: string } | { person: string };
-type ServerRule = {
-  rule_id: string;
-  owner: { type: "household" } | { type: "person"; person: string };
-  what: "everything" | { source: { source_name: string } };
-  when: "always" | { schedule: { windows: ServerWindow[] } };
-  targets: ServerTarget[];
-  arrival: "silent" | "sound" | "spoken";
-};
 type PersonOnServer = { id: string; name: string; email: string };
 type Household = { people: PersonOnServer[]; devices: ListedDevice[] };
+type Context = { person: PersonOnServer; household: Household };
 
 const RULES_KEY = "notification_routing_rules";
 const QUIET_KEY = "quiet_hours";
@@ -40,17 +33,12 @@ const HOW_OF_ARRIVAL: Record<ServerRule["arrival"], RoutingHow> = {
   sound: "sound",
   spoken: "spoken",
 };
-const ARRIVAL_OF_HOW: Record<RoutingHow, ServerRule["arrival"]> = {
-  silently: "silent",
-  sound: "sound",
-  spoken: "spoken",
-};
 
 const same = (first: unknown, second: unknown) =>
   JSON.stringify(first) === JSON.stringify(second);
 
 /** The phone the server falls back to: of several, the one registered last. */
-export function phoneOf(
+function phoneOf(
   personId: string,
   devices: readonly ListedDevice[],
 ): ListedDevice | undefined {
@@ -81,11 +69,19 @@ function targetOfDevice(
     return { targetKind: "household-device", ...named };
   }
   if (device.person === ownerId) return { targetKind: "own-device", ...named };
-  const holder = people.find((one) => one.id === device.person)?.name;
+  const holder = people.find((one) => one.id === device.person);
+  // Removing a person does not remove their devices, but nothing reaches them.
+  if (device.revoked || !holder) {
+    return {
+      targetKind: "removed",
+      targetId: `device:${device.device}`,
+      targetName: "Removed device",
+    };
+  }
   return {
     targetKind: "other-device",
     targetId: device.device,
-    targetName: holder ? `${device.name} (${holder})` : device.name,
+    targetName: `${device.name} (${holder.name})`,
   };
 }
 
@@ -114,135 +110,68 @@ function targetOf(
       };
 }
 
-/** A source name as it is shown: the server's own are in small letters. */
-const sourceWords = (name: string) =>
-  name.charAt(0).toUpperCase() + name.slice(1);
-
-/** The server rule as the page shows it. */
-function routingRuleOf(
-  rule: ServerRule,
-  ownerId: string,
-  household: Household,
-): RoutingRule {
+/** What is stored, as the page shows it. The windows of `draft` keep their keys. */
+function routingOf(
+  { person, household }: Context,
+  rules: readonly ServerRule[],
+  quietWindows: readonly ServerWindow[],
+  draft?: PersonRouting,
+): PersonRouting {
+  const { people, devices } = household;
+  const phone = phoneOf(person.id, devices);
   return {
-    ruleKey: rule.rule_id,
-    what:
-      rule.what === "everything"
-        ? "Everything"
-        : sourceWords(rule.what.source.source_name),
-    windows:
-      rule.when === "always"
-        ? []
-        : windowsFromServer(rule.when.schedule.windows),
-    where: rule.targets.map((target) => targetOf(target, ownerId, household)),
-    how: HOW_OF_ARRIVAL[rule.arrival],
+    personName: person.name,
+    fallbackDeviceId: phone?.device ?? "",
+    fallbackDeviceName: phone?.name ?? "",
+    quietWindows: windowsFromServer(quietWindows, draft?.quietWindows),
+    rules: rules.map(
+      (rule): RoutingRule => ({
+        ruleKey: rule.rule_id,
+        what:
+          rule.what === "everything"
+            ? "everything"
+            : { sourceName: rule.what.source.source_name },
+        windows:
+          rule.when === "always"
+            ? []
+            : windowsFromServer(
+                rule.when.schedule.windows,
+                draft?.rules.find((one) => one.ruleKey === rule.rule_id)
+                  ?.windows,
+              ),
+        where: rule.targets.map((target) =>
+          targetOf(target, person.id, household),
+        ),
+        how: HOW_OF_ARRIVAL[rule.arrival],
+      }),
+    ),
+    targetChoices: [
+      ...devices
+        .filter((one) => !one.revoked)
+        .map((one) => targetOfDevice(one, person.id, people))
+        .filter(
+          (one) =>
+            one.targetKind === "own-device" ||
+            one.targetKind === "household-device",
+        )
+        .sort(
+          (first, second) =>
+            Number(first.targetKind === "household-device") -
+            Number(second.targetKind === "household-device"),
+        ),
+      ...people
+        .filter((one) => one.id !== person.id)
+        .map((one) => targetOf({ person: one.id }, person.id, household)),
+    ],
   };
-}
-
-function serverTargetOf(target: RoutingTarget): ServerTarget {
-  if (target.targetKind === "person") return { person: target.targetId };
-  if (target.targetKind !== "removed") return { device: target.targetId };
-  const at = target.targetId.indexOf(":");
-  const id = target.targetId.slice(at + 1);
-  return target.targetId.startsWith("person:")
-    ? { person: id }
-    : { device: id };
-}
-
-/** The page's rule as the server stores it. */
-function serverRuleOf(
-  rule: RoutingRule,
-  ruleId: string,
-  ownerId: string,
-): ServerRule {
-  return {
-    rule_id: ruleId,
-    owner: { type: "person", person: ownerId },
-    what:
-      rule.what === "Everything"
-        ? "everything"
-        : { source: { source_name: rule.what } },
-    when:
-      rule.windows.length === 0
-        ? "always"
-        : { schedule: { windows: windowsForServer(rule.windows) } },
-    targets: rule.where.map(serverTargetOf),
-    arrival: ARRIVAL_OF_HOW[rule.how],
-  };
-}
-
-const CHANGED_ELSEWHERE =
-  "in another session. Discard your changes and reload to see it.";
-
-/**
- * The stored rules of a person with the page's changes in them. What another
- * session did to the other rules stays. A rule both changed is a conflict.
- */
-function mergedRules(
-  /** The rules as the page read them. */
-  base: { rules: ServerRule[]; shown: RoutingRule[] },
-  draft: readonly RoutingRule[],
-  stored: readonly ServerRule[],
-  ownerId: string,
-  taken: Set<string>,
-): ServerRule[] {
-  const wanted = new Map(draft.map((rule) => [rule.ruleKey, rule]));
-  const next = [...stored];
-  for (const shown of base.shown) {
-    const rule = wanted.get(shown.ruleKey);
-    wanted.delete(shown.ruleKey);
-    if (rule !== undefined && same(rule, shown)) continue;
-    const read = base.rules.find((one) => one.rule_id === shown.ruleKey);
-    const at = next.findIndex((one) => one.rule_id === shown.ruleKey);
-    if (at === -1 && rule === undefined) continue; // both removed it
-    if (at === -1 || !same(next[at], read)) {
-      throw new Error(`A rule was changed ${CHANGED_ELSEWHERE}`);
-    }
-    if (rule === undefined) next.splice(at, 1);
-    else next[at] = serverRuleOf(rule, shown.ruleKey, ownerId);
-  }
-  for (const rule of wanted.values()) {
-    let ruleId = `${ownerId}:${rule.ruleKey}`;
-    while (taken.has(ruleId)) ruleId += "x";
-    taken.add(ruleId);
-    next.push(serverRuleOf(rule, ruleId, ownerId));
-  }
-  return next;
-}
-
-/** The stored quiet hours with the page's changes in them, in the same way. */
-function mergedWindows(
-  base: readonly WeekWindow[],
-  draft: readonly WeekWindow[],
-  stored: readonly WeekWindow[],
-): WeekWindow[] {
-  const contents = (windows: readonly WeekWindow[]) =>
-    new Set(windows.map(windowContent));
-  const wasShown = contents(base);
-  const wanted = contents(draft);
-  const isStored = contents(stored);
-  const gone = base.filter((one) => !wanted.has(windowContent(one)));
-  const isGone = contents(gone);
-  if (gone.some((one) => !isStored.has(windowContent(one)))) {
-    throw new Error(`The quiet hours were changed ${CHANGED_ELSEWHERE}`);
-  }
-  return [
-    ...stored.filter((one) => !isGone.has(windowContent(one))),
-    ...draft.filter((one) => {
-      const content = windowContent(one);
-      return !wasShown.has(content) && !isStored.has(content);
-    }),
-  ];
 }
 
 export function createRouting(bridge: Bridge) {
-  // What the page last read for each person: the base of a save.
-  const bases = new Map<
-    string,
-    { routing: PersonRouting; rules: ServerRule[] }
-  >();
+  // The draft of a save that has not been answered, per person: its answer may
+  // be lost while the server stored it.
+  const sent = new Map<string, PersonRouting>();
 
-  async function context(personEmail: string) {
+  async function contextOf(personEmail: string): Promise<Context> {
     const people = (await listPeopleOnServer(bridge)).flatMap((one) =>
       one.id === undefined
         ? []
@@ -263,104 +192,81 @@ export function createRouting(bridge: Bridge) {
       []) as ServerRule[];
   const ownedBy = (rule: ServerRule, personId: string) =>
     rule.owner.type === "person" && rule.owner.person === personId;
-  const quietOf = async (personId: string) => {
+  const storedQuietOf = async (personId: string) => {
     const value = (await readSetting(
       bridge,
       { type: "person", person: personId },
       QUIET_KEY,
     )) as { windows?: ServerWindow[] } | null | undefined;
-    return windowsFromServer(value?.windows ?? []);
+    return value?.windows ?? [];
   };
 
   async function load(personEmail: string): Promise<PersonRouting> {
-    const { person, household } = await context(personEmail);
-    const rules = (await allRules()).filter((rule) => ownedBy(rule, person.id));
-    const { people, devices } = household;
-    const routing: PersonRouting = {
-      personName: person.name,
-      fallbackDeviceName: phoneOf(person.id, devices)?.name ?? "",
-      quietWindows: await quietOf(person.id),
-      rules: rules.map((rule) => routingRuleOf(rule, person.id, household)),
-      targetChoices: [
-        ...devices
-          .filter((one) => !one.revoked)
-          .map((one) => targetOfDevice(one, person.id, people))
-          .filter((one) => one.targetKind !== "other-device")
-          .sort(
-            (first, second) =>
-              Number(first.targetKind === "household-device") -
-              Number(second.targetKind === "household-device"),
-          ),
-        ...people
-          .filter((one) => one.id !== person.id)
-          .map((one) => targetOf({ person: one.id }, person.id, household)),
-      ],
-    };
-    bases.set(personEmail, { routing, rules });
+    const context = await contextOf(personEmail);
+    const personId = context.person.id;
+    const rules = (await allRules()).filter((rule) => ownedBy(rule, personId));
+    const routing = routingOf(context, rules, await storedQuietOf(personId));
+    sent.delete(personEmail);
     return routing;
   }
 
   async function save(
     personEmail: string,
-    routing: PersonRouting,
+    draft: PersonRouting,
+    base: PersonRouting,
   ): Promise<PersonRouting> {
-    const { person, household } = await context(personEmail);
-    if (!bases.has(personEmail)) await load(personEmail);
-    const base = bases.get(personEmail);
-    if (!base) throw new Error("The routing was not read yet.");
-    // The draft is applied to what the server holds now, as a change from what
-    // the page showed, so another session's edits are not undone.
+    const context = await contextOf(personEmail);
+    const personId = context.person.id;
+    const before = sent.get(personEmail);
     const fresh = await allRules();
-    const owned = fresh.filter((rule) => ownedBy(rule, person.id));
+    const owned = fresh.filter((rule) => ownedBy(rule, personId));
+    const storedQuiet = await storedQuietOf(personId);
+    // Both are merged before anything is written: a conflict stores nothing.
     const nextOwned = mergedRules(
-      { rules: base.rules, shown: base.routing.rules },
-      routing.rules,
+      base.rules,
+      draft.rules,
       owned,
-      person.id,
-      new Set(fresh.map((rule) => rule.rule_id)),
+      before?.rules,
+      personId,
     );
-    const storedQuiet = await quietOf(person.id);
     const nextQuiet = mergedWindows(
-      base.routing.quietWindows,
-      routing.quietWindows,
+      base.quietWindows,
+      draft.quietWindows,
       storedQuiet,
+      before?.quietWindows,
     );
 
+    sent.set(personEmail, structuredClone(draft));
     const rulesChanged = !same(nextOwned, owned);
     if (rulesChanged) {
       await writeSetting(bridge, { type: "household" }, RULES_KEY, [
-        ...fresh.filter((rule) => !ownedBy(rule, person.id)),
+        ...fresh.filter((rule) => !ownedBy(rule, personId)),
         ...nextOwned,
       ]);
     }
-    if (!same(nextQuiet, storedQuiet)) {
+    // No reload: what was written is what the page shows as saved now, so a
+    // link that is lost after the write cannot hide it.
+    const saved = routingOf(context, nextOwned, nextQuiet, draft);
+    if (!same(nextQuiet, joinedWindows(storedQuiet))) {
       try {
         await writeSetting(
           bridge,
-          { type: "person", person: person.id },
+          { type: "person", person: personId },
           QUIET_KEY,
-          { windows: windowsForServer(nextQuiet) },
+          { windows: nextQuiet },
         );
       } catch (error) {
         if (!rulesChanged) throw error;
-        // The rules are stored: what was written is what the page shows as
-        // saved now, with the permanent rule keys, and only the quiet hours
-        // stay pending. No reload is needed, so a lost link cannot hide it.
-        const stored: PersonRouting = {
-          ...base.routing,
-          rules: nextOwned.map((rule) =>
-            routingRuleOf(rule, person.id, household),
-          ),
-        };
-        bases.set(personEmail, { routing: stored, rules: nextOwned });
+        // The rules are stored, and only the quiet hours stay pending.
         throw new PartialSaveError(
           error instanceof Error ? error.message : String(error),
-          stored,
-          { ...stored, quietWindows: routing.quietWindows },
+          { ...saved, quietWindows: base.quietWindows },
+          { ...saved, quietWindows: draft.quietWindows },
         );
       }
     }
-    return load(personEmail);
+    sent.delete(personEmail);
+    return saved;
   }
 
   return {

@@ -2126,7 +2126,8 @@ mod tests {
                 Some(person("sam")),
                 false,
             )
-            .add_removed_device(device("old-tablet"));
+            .add_removed_device(device("old-tablet"))
+            .add_removed_person(person("gone"));
         let mut count = 0;
         let mut hub = NotificationHub::new(
             Arc::new(directory),
@@ -2341,6 +2342,69 @@ mod tests {
         let (_, out) = hub.post(new_notification(ian(), "email"), Timestamp(2), monday);
         assert_eq!(devices_of(out), [device("tablet")]);
         assert!(!hub.queues.contains_key(&device("old-tablet")));
+
+        // A removed person counts in the same way.
+        let mut to_gone = rule(RuleWhat::Everything, &[], Arrival::Sound);
+        to_gone.targets = vec![RuleTarget::Person(person("gone"))];
+        hub.set_rules(vec![to_gone]);
+        let (_, out) = hub.post(new_notification(ian(), "email"), Timestamp(3), monday);
+        assert_eq!(devices_of(out), [device("ian-phone")]);
+
+        // Handed to a person whose own rule names a removed device and one that is left.
+        let mut to_ian = rule(RuleWhat::Everything, &[], Arrival::Sound);
+        to_ian.owner = NotificationOwner::Household;
+        to_ian.targets = vec![RuleTarget::Person(person("ian"))];
+        let household = || new_notification(NotificationOwner::Household, "email");
+        hub.set_rules(vec![
+            to_ian.clone(),
+            rule(
+                RuleWhat::Everything,
+                &["old-tablet", "ian-desktop"],
+                Arrival::Sound,
+            ),
+        ]);
+        let (_, out) = hub.post(household(), Timestamp(4), monday);
+        assert_eq!(devices_of(out), [device("ian-desktop")]);
+        // With only the removed one: that person's phone.
+        hub.set_rules(vec![
+            to_ian,
+            rule(RuleWhat::Everything, &["old-tablet"], Arrival::Sound),
+        ]);
+        let (_, out) = hub.post(household(), Timestamp(5), monday);
+        assert_eq!(devices_of(out), [device("ian-phone")]);
+    }
+
+    #[test]
+    fn an_approval_reaches_the_tablet_of_someone_without_a_phone_despite_a_dead_rule() {
+        let directory = MemoryDirectory::new()
+            .add_person(person("ian"), "Ian", true)
+            .add_desktop(device("ian-desktop"), "Desktop", person("ian"))
+            .add_device(device("ian-tablet"), "Tablet", Some(person("ian")), false)
+            .add_removed_device(device("old-tablet"));
+        let mut approval = new_notification(ian(), "assistant");
+        approval.kind = NotificationKind::Approval;
+        approval.needs_answer = true;
+        approval.also_to_desktops = true;
+        let monday = at(Weekday::Monday, 12);
+        let mut count = 0;
+        let mut hub = NotificationHub::new(
+            Arc::new(directory),
+            Box::new(move || {
+                count += 1;
+                format!("n{count}")
+            }),
+        );
+        for name in ["ian-desktop", "ian-tablet"] {
+            hub.device_connected(&device(name), Timestamp(0), monday);
+        }
+        hub.set_rules(vec![rule(
+            RuleWhat::Everything,
+            &["old-tablet"],
+            Arrival::Sound,
+        )]);
+        let (_, out) = hub.post(approval, Timestamp(1), monday);
+        let devices: Vec<DeviceId> = out.into_iter().map(|sent| sent.device).collect();
+        assert_eq!(devices, [device("ian-desktop"), device("ian-tablet")]);
     }
 
     #[test]

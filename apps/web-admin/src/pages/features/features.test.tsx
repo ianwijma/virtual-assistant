@@ -73,7 +73,7 @@ describe("RoutingView", () => {
     if (firstRule) firstRule.how = "spoken";
     expect(countChanges(saved, draft)).toBe(2);
 
-    const stored = await features.saveRouting(IAN, draft);
+    const stored = await features.saveRouting(IAN, draft, saved);
     const reloaded = await features.loadRouting(IAN);
     expect(reloaded.quietWindows[0]?.startMinute).toBe(1260);
     expect(reloaded.rules[0]?.how).toBe("spoken");

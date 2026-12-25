@@ -129,7 +129,9 @@ impl Directory for TableDirectory {
 
     fn device_is_removed(&self, device: &DeviceId) -> bool {
         self.one_string(
-            "SELECT device_id FROM devices WHERE device_id = ?1 AND revoked_at IS NOT NULL",
+            // Removing a person does not revoke their devices.
+            "SELECT d.device_id FROM devices d LEFT JOIN people p ON p.person_id = d.person_id \
+             WHERE d.device_id = ?1 AND (d.revoked_at IS NOT NULL OR p.removed_at IS NOT NULL)",
             &device.0,
         )
         .is_some()
@@ -390,5 +392,56 @@ pub fn load_notification_settings(
         let owner = SettingOwner::Device(device.clone());
         let schedule = stored::<WeeklySchedule>(settings, &owner, QUIET_HOURS_SETTING);
         service.set_device_quiet(device, schedule.unwrap_or_default());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use heem_core::fakes::FakeClock;
+    use heem_protocol::people::Role;
+    use heem_protocol::session::Capabilities;
+    use heem_protocol::signin::DeviceKind;
+
+    use super::*;
+    use crate::identity::{Identity, NewDevice};
+
+    #[test]
+    fn a_device_is_removed_with_its_person_too() {
+        let db = Database::open_in_memory().unwrap();
+        let identity = Identity::new(db.clone(), Arc::new(FakeClock::new(Timestamp(1_000))));
+        let directory = TableDirectory::new(db);
+        identity.create_first_admin("a@example.org").unwrap();
+        let member = identity
+            .invite_person("b@example.org", Role::Member)
+            .unwrap()
+            .id;
+        let add = |name: &str, kind: DeviceKind, person: Option<PersonId>| {
+            let id = DeviceId(name.to_owned());
+            identity
+                .register_device(NewDevice {
+                    id: id.clone(),
+                    kind,
+                    person,
+                    name: name.to_owned(),
+                    room: None,
+                    capabilities: Capabilities::default(),
+                })
+                .unwrap();
+            id
+        };
+        let phone = add("phone", DeviceKind::Personal, Some(member.clone()));
+        let tablet = add("tablet", DeviceKind::Household, None);
+
+        assert!(!directory.person_is_removed(&member));
+        assert!(!directory.device_is_removed(&phone));
+        assert!(!directory.device_is_removed(&tablet));
+        // One that never was is not known to be removed.
+        assert!(!directory.device_is_removed(&DeviceId("other".to_owned())));
+
+        identity.remove_person(&member).unwrap();
+        assert!(directory.person_is_removed(&member));
+        assert!(directory.device_is_removed(&phone));
+        assert!(identity.revoke_device(&tablet).unwrap());
+        assert!(directory.device_is_removed(&tablet));
     }
 }
