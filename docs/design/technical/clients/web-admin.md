@@ -367,11 +367,19 @@ a person said.
   in time. Each step is recorded with its start and its end, so that steps
   that run at the same time overlap.
 - **A screen that an assistant composed** is recorded in it, one row per
-  card and no card text. See [A2UI](../a2ui.md).
+  card and no card text. See [A2UI](../a2ui.md). The row of the request has
+  a sparkle, and its page says under the step when the card was shown and,
+  when it took more than one try, how many times it was written. There is
+  no name and no link, so an admin never sees what is on another person's
+  card.
+- **Only spoken requests have a timeline.** A typed request has none for
+  now.
 - **Clicking a row of the Requests log opens the page of that request,**
   with its bars. It is part of "Admin pages: logs".
-- **The Audit log has no "Kind of thing" filter chip** until the backend
-  can filter by kind. All four logs filter by person, device and time.
+- **All four logs filter by person, device and time.** The Audit log has
+  one chip more, "Kind of thing". It is whose setting was changed:
+  Household, People or Devices. The server filters on it
+  (`setting_scope`), together with the other filters and on every page.
   The time filter offers Any time, Today, Last 7 days, Last 30 days and a
   custom range. The four logs sit flat in the side bar after Vault. See
   [the admin panel](../../visual/admin-panel.md).
@@ -627,13 +635,3 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   said nothing about signing out and removing.
   Reading: sign out and remove come later, in small pull requests of
   their own. (To confirm.)
-- Audit log: what does the chip "Kind of thing" offer?
-  Suggested answer: whose setting it is: Household, People or Devices.
-- What does the page of a request say about a card the assistant composed?
-  Suggested answer: only when it was shown and how many times it was
-  written. No name and no link.
-- Does a typed request get a timeline in the Requests log too?
-  Suggested answer: not now, as an issue of its own.
-- How long does the wait line of the admin panel stay when an answer takes
-  very long, or never comes?
-  Suggested answer: until the answer, and at most 60 seconds.

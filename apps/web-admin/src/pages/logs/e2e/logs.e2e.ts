@@ -278,7 +278,11 @@ test("the four logs show rows, a filter narrows them and a change is undone", as
     await expect(admin.getByText(`${SETTING} of grace`).first()).toBeVisible();
     // Together with the kind: hers are of a person, none is of a device.
     const pickKind = async (now: string, next: string) => {
-      await admin.getByRole("button", { name: now, exact: true }).click();
+      // The last: the side bar has a Devices too.
+      await admin
+        .getByRole("button", { name: now, exact: true })
+        .last()
+        .click();
       await admin.getByRole("option", { name: next, exact: true }).click();
     };
     await pickKind("Kind of thing", "Devices");
