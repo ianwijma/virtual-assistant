@@ -1,6 +1,6 @@
 import type { HouseholdTimer } from "@heem/bridge";
 import { Button, Sheet, SheetLayer } from "@heem/ui";
-import { remainingLabel, remainingMs } from "./useRunningTimers";
+import { timeLabel } from "./useRunningTimers";
 
 const timerWords = { timer: "Timer", alarm: "Alarm", reminder: "Reminder" };
 
@@ -22,7 +22,6 @@ export type TimerSheetProps = {
  * changes (the server needs the record version only the core holds).
  */
 export function TimerSheet({ timer, now, onClose }: TimerSheetProps) {
-  const left = timer ? remainingMs(timer, now) : 0;
   const title = timer
     ? timer.timer.label || timerWords[timer.timer.kind]
     : "Timer";
@@ -46,7 +45,7 @@ export function TimerSheet({ timer, now, onClose }: TimerSheetProps) {
         }
       >
         <div className="type-heading text-text">
-          {timer && timer.state !== "done" ? remainingLabel(left) : "Done"}
+          {timer && timer.state !== "done" ? timeLabel(timer, now) : "Done"}
         </div>
         <div className="type-caption text-text-2">
           {timer?.state === "paused"

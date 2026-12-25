@@ -146,6 +146,7 @@ mod tests {
             ring_on: Some(device("kitchen")),
             duration_ms: Some(60_000),
             minute_of_day: None,
+            due_date: None,
             repeat_days: Vec::new(),
             state: TimerState::Running,
             next_due_at: Some(Timestamp(60_000)),
@@ -153,6 +154,7 @@ mod tests {
             finished_by_device_ring: false,
             switched_on: true,
             created_at: Timestamp(0),
+            finished_at: None,
         }
     }
 

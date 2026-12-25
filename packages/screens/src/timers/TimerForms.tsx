@@ -1,4 +1,5 @@
 import type { Bridge, TimerKind, TimerSet } from "@heem/bridge";
+import { isoDay } from "../../layouts";
 import { NewAlarmSheet } from "./NewAlarmSheet";
 import { NewReminderSheet } from "./NewReminderSheet";
 import { NewTimerSheet } from "./NewTimerSheet";
@@ -11,6 +12,14 @@ export type FormTarget = { kind: TimerKind; timerId?: string };
 /** The device a form shows as chosen: none or this device is "This device". */
 function ringOnStart(ringOn: string | undefined, deviceId: string | undefined) {
   return ringOn === undefined || ringOn === deviceId ? thisDevice : ringOn;
+}
+
+/** The day an alarm or reminder has. One that rings once and was set without a day has that of its due time. */
+function dayOf(timer: TimerSet): string | undefined {
+  if (timer.due_date !== undefined) return timer.due_date;
+  return timer.repeat_days.length === 0 && timer.next_due_at !== undefined
+    ? isoDay(new Date(timer.next_due_at))
+    : undefined;
 }
 
 export type TimerFormsProps = {
@@ -56,6 +65,7 @@ export function TimerForms({
         open={form?.kind === "alarm"}
         onClose={onClose}
         devices={copy.otherDevices}
+        now={now}
         editing={editing !== undefined}
         start={
           editing
@@ -63,6 +73,7 @@ export function TimerForms({
                 label: editing.label,
                 minuteOfDay: editing.minute_of_day ?? 0,
                 repeatDays: editing.repeat_days,
+                dueDate: dayOf(editing),
                 ringOn: ringOnStart(editing.ring_on, copy.deviceId),
               }
             : undefined
@@ -74,6 +85,7 @@ export function TimerForms({
               label: values.label,
               minute_of_day: values.minute_of_day,
               repeat_days: values.repeat_days,
+              due_date: values.due_date,
               ring_on: ringOnForSave(values.ring_on),
             });
           } else {
@@ -82,6 +94,7 @@ export function TimerForms({
               label: values.label,
               minute_of_day: values.minute_of_day,
               repeat_days: values.repeat_days,
+              due_date: values.due_date,
               ring_on: values.ring_on,
             });
           }
@@ -99,6 +112,7 @@ export function TimerForms({
                 label: editing.label,
                 minuteOfDay: editing.minute_of_day ?? 0,
                 repeatDays: editing.repeat_days,
+                dueDate: dayOf(editing),
               }
             : undefined
         }
@@ -109,6 +123,7 @@ export function TimerForms({
               label: values.label,
               minute_of_day: values.minute_of_day,
               repeat_days: values.repeat_days,
+              due_date: values.due_date,
             });
           } else {
             write("device_copy.timer_set", {
@@ -116,7 +131,7 @@ export function TimerForms({
               label: values.label,
               minute_of_day: values.minute_of_day,
               repeat_days: values.repeat_days,
-              due_at: values.due_at,
+              due_date: values.due_date,
             });
           }
           onClose();

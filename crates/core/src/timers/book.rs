@@ -13,7 +13,11 @@ use super::model::{
     DeviceRingRecord, NewTimer, RingRecord, Timer, TimerEdit, TimerId, TimerKind, TimerState,
 };
 use super::records::TimerRecords;
-use super::schedule::{first_due, next_repeat};
+use super::schedule::{first_due, kept_date, next_repeat, repeat_after_ring};
+
+/// How long the server keeps a finished timer, alarm or reminder, and the
+/// settled rings of one that repeats, in milliseconds: 7 days.
+pub const FINISHED_KEPT_MS: i64 = 7 * 86_400_000;
 
 /// Why a request about a timer was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -78,13 +82,28 @@ pub struct Acknowledged {
     pub stops: bool,
 }
 
+/// What [`TimerBook::forget_finished`] took out of the book.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Forgotten {
+    /// The finished timers that were removed.
+    pub timers: Vec<Timer>,
+    /// How many settled rings of the timers that stay were removed.
+    pub rings: usize,
+}
+
 /// Move a timer past the occurrence due at `due_at`, which was settled without
-/// the server ringing it: done, or waiting for its next repeat.
-fn move_on(timer: &mut Timer, due_at: Timestamp, cal: &dyn LocalCalendar) {
+/// the server ringing it: done, or waiting for its next repeat after `now`.
+fn move_on(timer: &mut Timer, due_at: Timestamp, now: Timestamp, cal: &dyn LocalCalendar) {
     match (timer.repeat_days.is_empty(), timer.minute_of_day) {
         (false, Some(minute)) => {
             timer.state = TimerState::Running;
-            timer.next_due_at = Some(next_repeat(minute, &timer.repeat_days, due_at, cal));
+            timer.next_due_at = Some(repeat_after_ring(
+                minute,
+                &timer.repeat_days,
+                due_at,
+                now,
+                cal,
+            ));
         }
         _ => {
             timer.state = TimerState::Done;
@@ -145,15 +164,24 @@ impl TimerBook {
                     .is_some_and(|timer| timer.next_due_at == Some(due_at)))
     }
 
-    /// Whether the server knows the occurrence a device reports it rang: the
-    /// server rang it, or it is the one due next, whatever the server's clock
-    /// says. The device's report is authoritative, because the device is the
-    /// one that rang; its clock may be ahead of the server's.
+    /// Whether the server takes a device's report that it rang this occurrence:
+    /// the server rang it, or it is the one due next, whatever the server's
+    /// clock says. The device is the one that rang, so for an alarm that waits
+    /// two more are taken:
+    ///
+    /// - any occurrence of one that repeats. The server may have skipped it while
+    ///   the device was away, or have heard of the alarm only after it rang.
+    /// - a later one than the server waits for. The device was away when the
+    ///   household's time zone changed, and rang at the time it had.
     pub fn knows_reported_occurrence(&self, id: &TimerId, due_at: Timestamp) -> bool {
         self.rings_of(id, due_at).next().is_some()
-            || self
-                .get(id)
-                .is_some_and(|timer| timer.next_due_at == Some(due_at))
+            || self.get(id).is_some_and(|timer| {
+                timer.next_due_at.is_some_and(|next| {
+                    next == due_at
+                        || (timer.minute_of_day.is_some()
+                            && (!timer.repeat_days.is_empty() || due_at > next))
+                })
+            })
     }
 
     /// The notifications of the timer's ring records that are not settled yet.
@@ -281,8 +309,13 @@ impl TimerBook {
             .find(|timer| timer.id == record.timer_id)?;
         let mut stopped = false;
         let mut moved_on = false;
-        if timer.next_due_at == Some(record.due_at) {
-            move_on(timer, record.due_at, cal);
+        // Also when an alarm rang later than the server waited for: it is that
+        // ring, at the time the device had.
+        let is_next = timer.next_due_at.is_some_and(|next| {
+            next == record.due_at || (timer.minute_of_day.is_some() && next < record.due_at)
+        });
+        if is_next {
+            move_on(timer, record.due_at, now, cal);
             moved_on = true;
         } else if !notifications.is_empty()
             && timer.state == TimerState::Ringing
@@ -337,6 +370,7 @@ impl TimerBook {
             }
         }
         let next_due_at = first_due(&new, now, cal)?;
+        let due_date = kept_date(&new, next_due_at, cal);
         let ring_on = match new.kind {
             TimerKind::Reminder => None,
             _ => Some(new.ring_on.unwrap_or_else(|| actor.device.clone())),
@@ -350,6 +384,7 @@ impl TimerBook {
             ring_on,
             duration_ms: new.duration_ms.filter(|_| new.kind == TimerKind::Timer),
             minute_of_day: new.minute_of_day.filter(|_| new.kind != TimerKind::Timer),
+            due_date,
             repeat_days: if new.kind == TimerKind::Timer {
                 Vec::new()
             } else {
@@ -361,6 +396,7 @@ impl TimerBook {
             finished_by_device_ring: false,
             switched_on: true,
             created_at: now,
+            finished_at: None,
         };
         self.timers.push(timer.clone());
         Ok(timer)
@@ -380,9 +416,11 @@ impl TimerBook {
             .iter_mut()
             .find(|timer| &timer.id == id)
             .ok_or(TimerError::NotFound)?;
-        let was_ringing = timer.state == TimerState::Ringing;
+        let before = timer.state;
         change(timer)?;
-        if was_ringing && timer.state != TimerState::Ringing {
+        // One that is over and is set again leaves its ring behind too, such as
+        // the notification of a reminder nobody answered.
+        if matches!(before, TimerState::Ringing | TimerState::Done) && timer.state != before {
             let settled = self
                 .rings
                 .iter_mut()
@@ -500,6 +538,89 @@ impl TimerBook {
         Ok(())
     }
 
+    /// Note when each timer finished: `now` for one that is Done since the last
+    /// time, nothing for one that runs again. The server calls it before it
+    /// saves.
+    pub fn note_finished(&mut self, now: Timestamp) {
+        for timer in &mut self.timers {
+            timer.finished_at =
+                (timer.state == TimerState::Done).then(|| timer.finished_at.unwrap_or(now));
+        }
+    }
+
+    /// Remove what finished [`FINISHED_KEPT_MS`] ago or longer: the timers, with
+    /// their rings, and the settled rings of the timers that stay. A timer with
+    /// a ring nobody answered yet, such as a due reminder that still waits or an
+    /// alarm a device rang and nobody stopped, is not removed.
+    pub fn forget_finished(&mut self, now: Timestamp) -> Forgotten {
+        let old = |at: Timestamp| at.0.saturating_add(FINISHED_KEPT_MS) <= now.0;
+        let open: HashSet<TimerId> = self
+            .rings
+            .iter()
+            .filter(|ring| ring.settled_at.is_none())
+            .map(|ring| ring.timer_id.clone())
+            .collect();
+        let (gone, kept): (Vec<Timer>, Vec<Timer>) = std::mem::take(&mut self.timers)
+            .into_iter()
+            .partition(|timer| {
+                timer.state == TimerState::Done
+                    && timer.finished_at.is_some_and(old)
+                    && !timer.finished_by_device_ring
+                    && !open.contains(&timer.id)
+            });
+        self.timers = kept;
+        let is_gone = |id: &TimerId| gone.iter().any(|timer| &timer.id == id);
+        self.rings.retain(|ring| !is_gone(&ring.timer_id));
+        self.device_rings.retain(|ring| !is_gone(&ring.timer_id));
+        // A finished timer that stays keeps its rings: its last device ring says
+        // whether somebody stopped it.
+        let finished: HashSet<TimerId> = self
+            .timers
+            .iter()
+            .filter(|timer| timer.state == TimerState::Done)
+            .map(|timer| timer.id.clone())
+            .collect();
+        let before = self.rings.len() + self.device_rings.len();
+        self.rings
+            .retain(|ring| finished.contains(&ring.timer_id) || !ring.settled_at.is_some_and(old));
+        self.device_rings
+            .retain(|ring| finished.contains(&ring.timer_id) || !old(ring.rang_at));
+        Forgotten {
+            rings: before - self.rings.len() - self.device_rings.len(),
+            timers: gone,
+        }
+    }
+
+    /// The household's time zone changed: work out again when the alarms and
+    /// reminders that wait are due, at the same day and time on the wall. One
+    /// that is due already is left alone. Returns those that moved.
+    pub fn follow_new_zone(&mut self, now: Timestamp, cal: &dyn LocalCalendar) -> Vec<Timer> {
+        let mut moved = Vec::new();
+        for timer in &mut self.timers {
+            let (Some(minute), Some(due)) = (timer.minute_of_day, timer.next_due_at) else {
+                continue;
+            };
+            if due <= now {
+                continue;
+            }
+            let new_due = match (timer.due_date, timer.repeat_days.is_empty()) {
+                // Its time may have passed in the new zone: then it rings now.
+                (Some(date), true) => cal.moment_at(date, minute),
+                // Set before it had a day: it waits for the time of day.
+                (None, true) => continue,
+                (date, false) => {
+                    let start = date.map_or(now, |date| Timestamp(cal.moment_at(date, 0).0 - 1));
+                    next_repeat(minute, &timer.repeat_days, now.max(start), cal)
+                }
+            };
+            if new_due != due {
+                timer.next_due_at = Some(new_due);
+                moved.push(timer.clone());
+            }
+        }
+        moved
+    }
+
     /// The timers that are due. Those that fell due while the server was
     /// down are among them, and ring once.
     pub fn due(&self, now: Timestamp) -> Vec<Timer> {
@@ -511,11 +632,13 @@ impl TimerBook {
     }
 
     /// Record that a timer rang the occurrence due at `due_at`, and work out
-    /// what comes next, counting from that occurrence.
+    /// what comes next, counting from when it rang: the repeats that were missed
+    /// in between are skipped, so an alarm rings once after the server was off.
     ///
     /// The schedule moves only when `due_at` is still the one the timer waits
     /// for; the ring records are kept either way, so each can be settled later.
-    /// Records stay until their timer is cancelled.
+    /// Records stay until their timer is cancelled, or [`Self::forget_finished`]
+    /// removes them.
     /// Returns whether the schedule moved. False too when there is no such timer.
     pub fn rang(
         &mut self,
@@ -527,6 +650,7 @@ impl TimerBook {
         let Some(timer) = self.timers.iter_mut().find(|timer| &timer.id == id) else {
             return false;
         };
+        let rang_at = rings.iter().map(|ring| ring.rang_at).max();
         self.rings.extend(rings);
         if timer.next_due_at != Some(due_at) {
             return false;
@@ -540,9 +664,13 @@ impl TimerBook {
                 } else {
                     TimerState::Ringing
                 };
-                // The next repeat after this occurrence. When that is already in
-                // the past it is simply due, and rings once.
-                timer.next_due_at = Some(next_repeat(minute, &timer.repeat_days, due_at, cal));
+                timer.next_due_at = Some(repeat_after_ring(
+                    minute,
+                    &timer.repeat_days,
+                    due_at,
+                    rang_at.unwrap_or(due_at),
+                    cal,
+                ));
             }
             _ => {
                 timer.state = if is_reminder {
@@ -641,7 +769,7 @@ impl TimerBook {
                 };
             }
         } else if timer.next_due_at == Some(due_at) && due_at <= now {
-            move_on(timer, due_at, cal);
+            move_on(timer, due_at, now, cal);
         } else {
             return None;
         }
@@ -717,6 +845,7 @@ mod tests {
             minute_of_day: None,
             repeat_days: Vec::new(),
             ring_on: None,
+            due_date: None,
         };
         let timer = book.set(&actor(), new, Timestamp(0), &cal).unwrap();
         assert!(book.due(Timestamp(59_999)).is_empty());
@@ -761,6 +890,7 @@ mod tests {
                 crate::notifications::schedule::Weekday::Sunday,
             ],
             ring_on: None,
+            due_date: None,
         };
         let timer = book.set(&actor(), new, Timestamp(0), &cal).unwrap();
         let ring = |notification: &str, due_at: i64| RingRecord {
@@ -817,6 +947,7 @@ mod tests {
             minute_of_day,
             repeat_days: Vec::new(),
             ring_on: None,
+            due_date: None,
         };
         let timer = book
             .set(
@@ -1015,6 +1146,7 @@ mod tests {
                     minute_of_day: Some(480),
                     repeat_days: Vec::new(),
                     ring_on: None,
+                    due_date: None,
                 },
                 Timestamp(0),
                 &cal,
@@ -1065,6 +1197,7 @@ mod tests {
                     minute_of_day: None,
                     repeat_days: Vec::new(),
                     ring_on: None,
+                    due_date: None,
                 },
                 Timestamp(0),
                 &cal,
@@ -1086,6 +1219,7 @@ mod tests {
                 minute_of_day: Some(480),
                 repeat_days: Vec::new(),
                 ring_on: None,
+                due_date: None,
             },
             Timestamp(0),
             cal,
@@ -1168,6 +1302,241 @@ mod tests {
     }
 
     #[test]
+    fn an_edit_and_a_switch_keep_a_day_ahead_and_let_a_past_one_go() {
+        let cal = FixedOffsetCalendar { offset_minutes: 0 };
+        let mut book = book();
+        let date = |text: &str| text.parse().unwrap();
+        let at = |text: &str, minute| cal.moment_at(date(text), minute);
+        let now = at("2026-12-26", 600);
+        let alarm = book
+            .set(
+                &actor(),
+                NewTimer {
+                    kind: TimerKind::Alarm,
+                    label: "airport".into(),
+                    duration_ms: None,
+                    minute_of_day: Some(420),
+                    due_date: Some(date("2027-01-15")),
+                    repeat_days: Vec::new(),
+                    ring_on: None,
+                },
+                now,
+                &cal,
+            )
+            .unwrap();
+        assert_eq!(alarm.next_due_at, Some(at("2027-01-15", 420)));
+        let mut edit = |edit: TimerEdit, now| {
+            book.edit(&alarm.id, &edit, None, None, now, &cal)?;
+            Ok::<Timer, TimerError>(book.get(&alarm.id).unwrap().clone())
+        };
+        let switch = |on| TimerEdit {
+            switched_on: Some(on),
+            ..TimerEdit::default()
+        };
+
+        // A new time stays on its day. So does switching it off and on.
+        let earlier = TimerEdit {
+            minute_of_day: Some(360),
+            ..TimerEdit::default()
+        };
+        assert_eq!(
+            edit(earlier, now).unwrap().next_due_at,
+            Some(at("2027-01-15", 360))
+        );
+        let off = edit(switch(false), now).unwrap();
+        assert_eq!(off.next_due_at, None);
+        assert_eq!(off.due_date, Some(date("2027-01-15")));
+        assert_eq!(
+            edit(switch(true), now).unwrap().next_due_at,
+            Some(at("2027-01-15", 360))
+        );
+
+        // A new day must be ahead; a refused one changes nothing.
+        let move_to = |day: &str| TimerEdit {
+            due_date: Some(date(day)),
+            ..TimerEdit::default()
+        };
+        assert!(edit(move_to("2026-12-25"), now).is_err());
+        let moved = edit(move_to("2027-01-20"), now).unwrap();
+        assert_eq!(moved.next_due_at, Some(at("2027-01-20", 360)));
+
+        // Switched on after its day has passed, it rings at the next 06:00.
+        edit(switch(false), now).unwrap();
+        let on = edit(switch(true), at("2027-02-01", 600)).unwrap();
+        assert_eq!(on.next_due_at, Some(at("2027-02-02", 360)));
+        assert_eq!(on.due_date, Some(date("2027-02-02")));
+
+        // Once it has rung, a new day sets it again. A new name does not.
+        let due = at("2027-02-02", 360);
+        assert!(book.rang(&alarm.id, due, vec![ring_of(&alarm, "n1", due)], &cal));
+        book.acknowledged(&NotificationId("n1".into()), due)
+            .unwrap();
+        let rename = TimerEdit {
+            label: Some("plane".into()),
+            due_date: Some(date("2027-02-02")),
+            ..TimerEdit::default()
+        };
+        book.edit(&alarm.id, &rename, None, None, due, &cal)
+            .unwrap();
+        let renamed = book.get(&alarm.id).unwrap();
+        assert_eq!(renamed.label, "plane");
+        assert_eq!(renamed.state, TimerState::Done);
+        assert_eq!(renamed.next_due_at, None);
+        book.edit(&alarm.id, &move_to("2027-03-01"), None, None, due, &cal)
+            .unwrap();
+        let again = book.get(&alarm.id).unwrap();
+        assert_eq!(again.state, TimerState::Running);
+        assert_eq!(again.next_due_at, Some(at("2027-03-01", 360)));
+    }
+
+    #[test]
+    fn a_daily_alarm_missed_for_days_rings_once() {
+        const DAY: i64 = 86_400_000;
+        let cal = FixedOffsetCalendar { offset_minutes: 0 };
+        let mut book = book();
+        let alarm = one_shot_alarm(&mut book, &cal);
+        let every_day = TimerEdit {
+            repeat_days: Some(
+                (0..7)
+                    .map(|day| {
+                        crate::notifications::schedule::Weekday::of(
+                            heem_protocol::calendar_date::CalendarDate::from_days_since_1970(day),
+                        )
+                    })
+                    .collect(),
+            ),
+            ..TimerEdit::default()
+        };
+        book.edit(&alarm.id, &every_day, None, None, Timestamp(0), &cal)
+            .unwrap();
+        let first = Timestamp(480 * 60_000);
+        // The server was off for three days and rings on the fourth, at noon.
+        let noon = Timestamp(3 * DAY + 720 * 60_000);
+        let mut ring = ring_of(&alarm, "n1", first);
+        ring.rang_at = noon;
+        assert!(book.rang(&alarm.id, first, vec![ring], &cal));
+        assert_eq!(
+            book.get(&alarm.id).unwrap().next_due_at,
+            Some(Timestamp(first.0 + 4 * DAY))
+        );
+        assert!(book.due(noon).is_empty());
+        // A device that rang a skipped day itself may still report it, also when
+        // it was set offline and the server heard of it later.
+        book.timers[0].created_at = noon;
+        assert!(book.knows_reported_occurrence(&alarm.id, Timestamp(first.0 + DAY)));
+    }
+
+    #[test]
+    fn a_device_that_missed_a_new_time_zone_reports_its_later_ring() {
+        const HOUR: i64 = 3_600_000;
+        let old = FixedOffsetCalendar { offset_minutes: 0 };
+        let new = FixedOffsetCalendar { offset_minutes: 60 };
+        let mut book = book();
+        let alarm = one_shot_alarm(&mut book, &old);
+        let old_due = alarm.next_due_at.unwrap();
+        book.follow_new_zone(Timestamp(0), &new);
+        let waits = book.get(&alarm.id).unwrap().next_due_at.unwrap();
+        assert_eq!(waits, Timestamp(old_due.0 - HOUR));
+
+        // The device was offline and rang an hour later than the server waits for.
+        assert!(book.knows_reported_occurrence(&alarm.id, old_due));
+        let report = DeviceRingRecord {
+            timer_id: alarm.id.clone(),
+            due_at: old_due,
+            device: DeviceId("kitchen".into()),
+            rang_at: old_due,
+        };
+        book.device_rang(report, old_due, &new).unwrap();
+        let held = book.get(&alarm.id).unwrap();
+        assert_eq!(held.state, TimerState::Done);
+        assert!(held.finished_by_device_ring);
+        assert!(book.due(Timestamp(old_due.0 + HOUR)).is_empty());
+    }
+
+    #[test]
+    fn a_finished_timer_is_forgotten_after_seven_days_but_not_while_its_ring_is_open() {
+        let cal = FixedOffsetCalendar { offset_minutes: 0 };
+        let mut book = book();
+        let answered = one_shot_alarm(&mut book, &cal);
+        let waiting = book
+            .set(
+                &actor(),
+                NewTimer {
+                    kind: TimerKind::Reminder,
+                    label: "bins".into(),
+                    duration_ms: None,
+                    minute_of_day: Some(480),
+                    due_date: None,
+                    repeat_days: Vec::new(),
+                    ring_on: None,
+                },
+                Timestamp(0),
+                &cal,
+            )
+            .unwrap();
+        let due = Timestamp(480 * 60_000);
+        for (timer, notification) in [(&answered, "n1"), (&waiting, "n2")] {
+            assert!(book.rang(
+                &timer.id,
+                due,
+                vec![ring_of(timer, notification, due)],
+                &cal
+            ));
+        }
+        book.acknowledged(&NotificationId("n1".into()), due)
+            .unwrap();
+        book.note_finished(due);
+        // A later save does not move the time it finished.
+        book.note_finished(Timestamp(due.0 + 5_000));
+
+        let week_on = Timestamp(due.0 + FINISHED_KEPT_MS);
+        assert_eq!(
+            book.forget_finished(Timestamp(week_on.0 - 1)),
+            Forgotten::default()
+        );
+        let gone = book.forget_finished(week_on);
+        assert_eq!(gone.timers.len(), 1);
+        assert_eq!(gone.timers[0].id, answered.id);
+        assert!(!book.has_ring(&NotificationId("n1".into())));
+        // The reminder nobody answered stays, and goes once it is answered.
+        assert!(book.get(&waiting.id).is_some());
+        book.acknowledged(&NotificationId("n2".into()), week_on)
+            .unwrap();
+        assert_eq!(book.forget_finished(week_on).timers.len(), 1);
+
+        // Neither does an alarm go that a device rang and nobody stopped.
+        let rung = one_shot_alarm(&mut book, &cal);
+        let report = DeviceRingRecord {
+            timer_id: rung.id.clone(),
+            due_at: due,
+            device: DeviceId("kitchen".into()),
+            rang_at: due,
+        };
+        book.device_rang(report, due, &cal).unwrap();
+        book.note_finished(due);
+        assert!(book.forget_finished(week_on).timers.is_empty());
+        assert!(book.stopped_after_device_ring(&rung.id, due));
+        assert_eq!(book.forget_finished(week_on).timers.len(), 1);
+    }
+
+    #[test]
+    fn a_new_time_zone_keeps_the_day_and_the_time_on_the_wall() {
+        let old = FixedOffsetCalendar { offset_minutes: 0 };
+        let new = FixedOffsetCalendar {
+            offset_minutes: 120,
+        };
+        let mut book = book();
+        let alarm = one_shot_alarm(&mut book, &old);
+        let moved = book.follow_new_zone(Timestamp(0), &new);
+        assert_eq!(moved.len(), 1);
+        assert_eq!(
+            book.get(&alarm.id).unwrap().next_due_at,
+            Some(new.moment_at(alarm.due_date.unwrap(), 480))
+        );
+        assert!(book.follow_new_zone(Timestamp(0), &new).is_empty());
+    }
+
+    #[test]
     fn acknowledging_one_fallback_keeps_the_other_open_until_a_report() {
         let cal = FixedOffsetCalendar { offset_minutes: 0 };
         let mut book = book();
@@ -1178,6 +1547,7 @@ mod tests {
             minute_of_day: None,
             repeat_days: Vec::new(),
             ring_on: None,
+            due_date: None,
         };
         let timer = book.set(&actor(), new, Timestamp(0), &cal).unwrap();
         let ring = |notification: &str| RingRecord {

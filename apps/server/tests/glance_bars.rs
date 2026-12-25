@@ -86,6 +86,7 @@ async fn an_idle_household_tablet_is_sent_at_most_three_bars_with_the_alarm() {
                     label: format!("wake {minute_of_day}"),
                     duration_ms: None,
                     minute_of_day: Some(minute_of_day),
+                    due_date: None,
                     repeat_days: Vec::new(),
                     ring_on: None,
                 },

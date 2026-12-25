@@ -3,6 +3,8 @@
 //! They depend only on the assistant record and the device, so they stay the
 //! same at the start of every turn and the provider can keep them ready.
 
+use heem_core::notifications::LocalCalendar;
+use heem_protocol::ids::Timestamp;
 use heem_protocol::session::{Capabilities, CharacterView};
 
 use crate::assistants::Assistant;
@@ -41,6 +43,37 @@ pub fn instructions(assistant: &Assistant, capabilities: &Capabilities) -> Strin
     }
     sections.push(device_section(capabilities));
     sections.join("\n\n")
+}
+
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+/// What a turn tells the model of the day and the time in the household. It is
+/// not part of the instructions, because it is different in every turn.
+pub fn time_note(calendar: &dyn LocalCalendar, now: Timestamp) -> String {
+    let date = calendar.local_date(now);
+    let time = calendar.local_time(now);
+    format!(
+        "It is {:?} {} {} {}, {:02}:{:02} at home.",
+        time.weekday,
+        date.day(),
+        MONTHS[usize::from(date.month() - 1)],
+        date.year(),
+        time.minute_of_day / 60,
+        time.minute_of_day % 60,
+    )
 }
 
 fn device_section(capabilities: &Capabilities) -> String {
@@ -135,6 +168,17 @@ mod tests {
             voice_id: None,
             figure: None,
         }
+    }
+
+    #[test]
+    fn the_time_note_names_the_day_and_time_of_the_household() {
+        // 31 December 2026, 23:05 UTC is New Year's Day an hour east of it.
+        let now = Timestamp(1_798_758_300_000);
+        let calendar = heem_core::notifications::FixedOffsetCalendar { offset_minutes: 60 };
+        assert_eq!(
+            time_note(&calendar, now),
+            "It is Friday 1 January 2027, 00:05 at home."
+        );
     }
 
     #[test]

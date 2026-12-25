@@ -4,6 +4,8 @@ use heem_core::ports::ai::{AiRequest, ChatRole};
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::later_notes::fold_later_notes;
+
 /// The body of one chat request.
 #[derive(Debug, Serialize)]
 pub(super) struct ChatBody {
@@ -57,14 +59,15 @@ struct WireFunction {
     parameters: Value,
 }
 
-/// Map our request to the body. Tool names are sent as they are.
+/// Map our request to the body. Tool names are sent as they are. System messages
+/// go only at the start: a later one is put into the person's words.
 pub(super) fn chat_body(
     request: &AiRequest,
     context_window: Option<u32>,
     keep_alive: Option<&str>,
 ) -> ChatBody {
-    let messages = request
-        .messages
+    let sent = fold_later_notes(&request.messages);
+    let messages = sent
         .iter()
         .enumerate()
         .map(|(index, message)| {
@@ -76,7 +79,7 @@ pub(super) fn chat_body(
             };
             // Ollama matches a result to its call by name, not by id.
             let tool_name = message.tool_call_id.as_ref().and_then(|id| {
-                request.messages[..index]
+                sent[..index]
                     .iter()
                     .flat_map(|earlier| &earlier.tool_calls)
                     .rev()
@@ -128,6 +131,48 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    /// Ollama copies every system message to the top, and templates such as those
+    /// of `llama3.1` and `mistral` give the tools only when the person's words
+    /// are the last message.
+    #[test]
+    fn a_later_system_message_goes_into_the_words_of_the_person() {
+        let message = |role, text: &str| ChatMessage {
+            role,
+            text: text.to_string(),
+            tool_calls: Vec::new(),
+            tool_call_id: None,
+        };
+        let request = AiRequest {
+            model: "llama3.1".to_string(),
+            messages: vec![
+                message(ChatRole::System, "Be short."),
+                message(ChatRole::User, "Hi"),
+                message(ChatRole::System, "The person approved it."),
+                message(ChatRole::Assistant, "Done."),
+                message(ChatRole::System, "It is Friday, 22:05."),
+                message(ChatRole::User, "Set an alarm for 7"),
+            ],
+            tools: Vec::new(),
+        };
+        let body = serde_json::to_value(chat_body(&request, None, None)).unwrap();
+        let sent: Vec<_> = body["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| (m["role"].as_str().unwrap(), m["content"].as_str().unwrap()))
+            .collect();
+        assert_eq!(
+            sent,
+            [
+                ("system", "Be short."),
+                ("user", "Hi"),
+                ("user", "(Note: The person approved it.)"),
+                ("assistant", "Done."),
+                ("user", "(Note: It is Friday, 22:05.) Set an alarm for 7"),
+            ]
+        );
+    }
 
     #[test]
     fn tool_result_gets_the_name_of_its_call() {

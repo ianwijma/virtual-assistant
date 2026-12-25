@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::admin::SettingOwner;
+use crate::calendar_date::CalendarDate;
 use crate::enrolment::EnrolmentState;
 use crate::envelope::Message;
 use crate::ids::{
@@ -266,6 +267,11 @@ pub struct DeviceTimerSet {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub minute_of_day: Option<u16>,
+    /// The day an alarm or reminder is due, or the first day a repeating one may
+    /// ring. Absent: the next time of day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub due_date: Option<CalendarDate>,
     /// The weekdays it repeats on. Empty: it does not repeat.
     #[serde(default)]
     pub repeat_days: Vec<Weekday>,
@@ -273,10 +279,6 @@ pub struct DeviceTimerSet {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub ring_on: Option<DeviceId>,
-    /// The time of a one-off reminder on a chosen day.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub due_at: Option<Timestamp>,
 }
 
 impl Message for DeviceTimerSet {
@@ -361,6 +363,10 @@ pub struct DeviceTimerChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub minute_of_day: Option<u16>,
+    /// The new day of an alarm or reminder, when it changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub due_date: Option<CalendarDate>,
     /// The new repeat days, when they change. Empty: it does not repeat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -1148,6 +1154,7 @@ mod tests {
                     ring_on: Some(DeviceId("d1".into())),
                     duration_ms: None,
                     minute_of_day: Some(420),
+                    due_date: None,
                     repeat_days: vec![Weekday::Monday],
                     started_at: None,
                     next_due_at: Some(Timestamp(9)),
@@ -1323,9 +1330,9 @@ mod tests {
             label: "Bins".into(),
             duration_ms: None,
             minute_of_day: Some(480),
+            due_date: "2027-01-15".parse().ok(),
             repeat_days: vec![Weekday::Monday],
             ring_on: None,
-            due_at: Some(Timestamp(9)),
         });
         round_trip(DeviceTimerExtend {
             timer_id: TimerId("t1".into()),

@@ -2,6 +2,7 @@ import type { ClipboardSendTarget, Weekday } from "@heem/bridge";
 import { Button, ChoiceChip, Field, Sheet, SheetLayer } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import { clockWords, parseClock, weekdays } from "./clock";
+import { DaySelect, passedMessage, useDayChoice } from "./DaySelect";
 import { RingsOnSelect, ringOnOf, thisDevice } from "./RingsOnSelect";
 
 /** What the alarm form holds when it is saved. */
@@ -9,6 +10,8 @@ export type AlarmForm = {
   label: string;
   minute_of_day: number;
   repeat_days: Weekday[];
+  /** The day it rings, such as "2027-01-15"; for one that repeats, its first day. */
+  due_date?: string;
   ring_on?: string;
 };
 
@@ -17,6 +20,8 @@ export type AlarmFormStart = {
   label: string;
   minuteOfDay: number;
   repeatDays: readonly Weekday[];
+  /** The day it has, such as "2027-01-15". */
+  dueDate?: string;
   /** A device id, or `thisDevice`. */
   ringOn: string;
 };
@@ -32,17 +37,20 @@ export type NewAlarmSheetProps = {
   open: boolean;
   onClose: () => void;
   devices: readonly ClipboardSendTarget[];
+  /** The time now, in milliseconds: the days on offer count from it. */
+  now: number;
   onSave: (form: AlarmForm) => void;
   /** Changing an alarm: the sheet says "Edit alarm" and starts from this one. */
   start?: AlarmFormStart;
   editing?: boolean;
 };
 
-/** The "New alarm" form sheet: the time, seven day chips, an optional name, where it rings, and Save. */
+/** The "New alarm" form sheet: the time, the day, seven day chips, an optional name, where it rings, and Save. */
 export function NewAlarmSheet({
   open,
   onClose,
   devices,
+  now,
   onSave,
   start = newAlarmStart,
   editing,
@@ -64,16 +72,36 @@ export function NewAlarmSheet({
   }, [open]);
 
   const minuteOfDay = parseClock(time);
+  const choice = useDayChoice(
+    open,
+    now,
+    minuteOfDay,
+    start.dueDate,
+    start.minuteOfDay,
+  );
+  const repeats = days.length > 0;
+  const passed = !repeats && choice.passed;
+  const ready =
+    minuteOfDay !== undefined && choice.day !== undefined && !passed;
   const toggle = (day: Weekday) =>
     setDays((held) =>
       held.includes(day) ? held.filter((one) => one !== day) : [...held, day],
     );
   const save = () => {
-    if (minuteOfDay === undefined) return;
+    if (!ready || minuteOfDay === undefined) return;
     onSave({
       label: label.trim(),
       minute_of_day: minuteOfDay,
       repeat_days: days,
+      // One that repeats follows its days, from the day a person chose if any. A
+      // change that leaves the day and the time alone names no day: a new name on
+      // an alarm that has rung does not set it again.
+      due_date:
+        editing && !choice.touched && minuteOfDay === start.minuteOfDay
+          ? undefined
+          : repeats
+            ? choice.chosenDay
+            : choice.day,
       ring_on: ringOnOf(ringOn),
     });
   };
@@ -84,11 +112,7 @@ export function NewAlarmSheet({
         title={editing ? "Edit alarm" : "New alarm"}
         onClose={onClose}
         actions={
-          <Button
-            kind="primary"
-            disabled={minuteOfDay === undefined}
-            onClick={save}
-          >
+          <Button kind="primary" disabled={!ready} onClick={save}>
             Save
           </Button>
         }
@@ -100,11 +124,13 @@ export function NewAlarmSheet({
             placeholder="07:00"
             value={time}
             error={time !== "" && minuteOfDay === undefined}
+            message={passed ? passedMessage : undefined}
             onValueChange={setTime}
             onKeyDown={(event) => {
               if (event.key === "Enter") save();
             }}
           />
+          <DaySelect choice={choice} now={now} repeats={repeats} />
           <div className="flex flex-col gap-2">
             <span className="type-label text-text-2">Repeats on</span>
             <div className="flex justify-between gap-1">

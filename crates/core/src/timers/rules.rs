@@ -10,7 +10,7 @@ use crate::notifications::schedule::LocalCalendar;
 
 use super::book::TimerError;
 use super::model::{NewTimer, Timer, TimerEdit, TimerKind, TimerState};
-use super::schedule::first_due;
+use super::schedule::{first_due, kept_date};
 
 /// What one more minute adds, in milliseconds.
 pub const EXTRA_MINUTE_MS: u64 = 60_000;
@@ -138,7 +138,7 @@ impl Timer {
 
     /// Edit a timer by hand. A new length on a running timer restarts it at that
     /// length (decision 1442). On a paused timer it stays paused, with the new
-    /// length left (decision 1443). A new time of day or new weekdays work out
+    /// length left (decision 1443). A new day, time of day or weekdays work out
     /// the next due time again, also of a ringing repeat. `due` and `remaining`
     /// are what the device worked out.
     pub fn edit(
@@ -150,15 +150,20 @@ impl Timer {
         cal: &dyn LocalCalendar,
     ) -> Result<(), TimerError> {
         // A one-shot alarm that has gone off is Done, and it can still be switched off
-        // and on again: switching it on schedules its next occurrence.
-        let alarm_switch = self.kind == TimerKind::Alarm && edit.switched_on.is_some();
-        if self.state == TimerState::Done && !alarm_switch {
+        // and on again: switching it on schedules its next occurrence. So does a
+        // new day or time, for a reminder too. A new name or place alone leaves it
+        // as it is.
+        let set_again = self.is_set_again(edit);
+        if self.state == TimerState::Done && self.kind == TimerKind::Timer {
             return Err(invalid("a finished timer cannot be edited"));
         }
         match self.kind {
             TimerKind::Timer => {
-                if edit.minute_of_day.is_some() || edit.repeat_days.is_some() {
-                    return Err(invalid("a timer has no time of day"));
+                if edit.minute_of_day.is_some()
+                    || edit.due_date.is_some()
+                    || edit.repeat_days.is_some()
+                {
+                    return Err(invalid("a timer has no day and no time of day"));
                 }
                 if edit.duration_ms == Some(0) {
                     return Err(invalid("a timer needs a duration"));
@@ -210,11 +215,17 @@ impl Timer {
         if let Some(minute) = edit.minute_of_day {
             timer.minute_of_day = Some(minute);
         }
+        let new_date = edit.due_date.filter(|date| self.due_date != Some(*date));
+        if new_date.is_some() {
+            timer.due_date = new_date;
+        }
         if let Some(days) = &edit.repeat_days {
             timer.repeat_days = days.clone();
         }
         if let Some(on) = edit.switched_on {
             timer.switched_on = on;
+        } else if set_again {
+            timer.switched_on = true;
         }
         if !timer.switched_on {
             // An alarm that is off has no next occurrence. Switching it off ends the
@@ -232,6 +243,7 @@ impl Timer {
                 };
             }
         } else if edit.minute_of_day.is_some()
+            || new_date.is_some()
             || edit.repeat_days.is_some()
             || edit.switched_on == Some(true)
         {
@@ -239,57 +251,84 @@ impl Timer {
             // that has no occurrence after the one that rings gets one only when
             // it repeats.
             let switched_on_again = edit.switched_on == Some(true);
-            if timer.state == TimerState::Done && switched_on_again {
-                // A finished one-shot alarm switched on again waits for its next
-                // occurrence, counted from now.
+            if timer.state == TimerState::Done && (switched_on_again || set_again) {
+                // A finished one-shot alarm switched on or set again waits for its
+                // next occurrence, counted from now.
                 timer.state = TimerState::Running;
                 timer.finished_by_device_ring = false;
                 timer.remaining_ms = None;
-                timer.next_due_at = Some(match due {
-                    Some(due) => due,
-                    None => first_due(
-                        &NewTimer {
-                            kind: timer.kind,
-                            label: String::new(),
-                            duration_ms: None,
-                            minute_of_day: timer.minute_of_day,
-                            repeat_days: timer.repeat_days.clone(),
-                            ring_on: None,
-                        },
-                        now,
-                        cal,
-                    )?,
-                });
+                timer.schedule_again(new_date.is_some(), due, now, cal)?;
             } else if timer.state == TimerState::Running
                 || (timer.state == TimerState::Ringing
                     && (timer.next_due_at.is_some()
                         || (switched_on_again && !timer.repeat_days.is_empty())))
             {
-                timer.next_due_at =
-                    if timer.state == TimerState::Ringing && timer.repeat_days.is_empty() {
-                        // No repeat is left, so no later occurrence follows the one
-                        // that rings now.
-                        None
-                    } else {
-                        Some(match due {
-                            Some(due) => due,
-                            None => first_due(
-                                &NewTimer {
-                                    kind: timer.kind,
-                                    label: String::new(),
-                                    duration_ms: None,
-                                    minute_of_day: timer.minute_of_day,
-                                    repeat_days: timer.repeat_days.clone(),
-                                    ring_on: None,
-                                },
-                                now,
-                                cal,
-                            )?,
-                        })
-                    };
+                if timer.state == TimerState::Ringing && timer.repeat_days.is_empty() {
+                    // No repeat is left, so no later occurrence follows the one
+                    // that rings now.
+                    timer.next_due_at = None;
+                } else {
+                    timer.schedule_again(new_date.is_some(), due, now, cal)?;
+                }
             }
         }
         *self = timer;
+        Ok(())
+    }
+
+    /// Whether this edit gives an alarm or reminder that is over a new day, time
+    /// or weekdays, so that it rings again. An edit that repeats what it has, or
+    /// that switches it off, does not.
+    pub(super) fn is_set_again(&self, edit: &TimerEdit) -> bool {
+        let new = |changed: bool| changed && edit.switched_on != Some(false);
+        self.state == TimerState::Done
+            && self.kind != TimerKind::Timer
+            && new(
+                (edit.minute_of_day.is_some() && edit.minute_of_day != self.minute_of_day)
+                    || (edit.due_date.is_some() && edit.due_date != self.due_date)
+                    || edit
+                        .repeat_days
+                        .as_ref()
+                        .is_some_and(|days| *days != self.repeat_days),
+            )
+    }
+
+    /// Work out again when an alarm or reminder is due, after an edit or a
+    /// switch. `due` is the due time the device worked out.
+    ///
+    /// A day the edit names (`new_date`) must be ahead. The day it had before is
+    /// kept while its time is ahead, and is let go once that has passed: an old
+    /// alarm that is switched on again rings at the next time of day.
+    fn schedule_again(
+        &mut self,
+        new_date: bool,
+        due: Option<Timestamp>,
+        now: Timestamp,
+        cal: &dyn LocalCalendar,
+    ) -> Result<(), TimerError> {
+        let minute = self.minute_of_day.unwrap_or(0);
+        if !new_date
+            && self
+                .due_date
+                .is_some_and(|date| cal.moment_at(date, minute) <= now)
+        {
+            self.due_date = None;
+        }
+        let new = NewTimer {
+            kind: self.kind,
+            label: String::new(),
+            duration_ms: None,
+            minute_of_day: self.minute_of_day,
+            due_date: self.due_date,
+            repeat_days: self.repeat_days.clone(),
+            ring_on: None,
+        };
+        let due = match due {
+            Some(due) => due,
+            None => first_due(&new, now, cal)?,
+        };
+        self.due_date = kept_date(&new, due, cal);
+        self.next_due_at = Some(due);
         Ok(())
     }
 }

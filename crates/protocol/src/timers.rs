@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::calendar_date::CalendarDate;
 use crate::envelope::Message;
 use crate::ids::{DeviceId, PersonId, TimerId, Timestamp};
 use crate::notifications::NotificationId;
@@ -110,6 +111,11 @@ pub struct TimerSet {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub minute_of_day: Option<u16>,
+    /// The day an alarm or reminder that rings once is due. For one that
+    /// repeats, the first day it may ring, when a person chose one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub due_date: Option<CalendarDate>,
     /// The weekdays it repeats on. Empty: it does not repeat.
     #[serde(default)]
     pub repeat_days: Vec<Weekday>,
@@ -226,6 +232,11 @@ pub struct TimerChanged {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub minute_of_day: Option<u16>,
+    /// The day of an alarm or reminder after the edit, whether or not the edit
+    /// changed it. Absent when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub due_date: Option<CalendarDate>,
     /// The new weekdays it repeats on. Empty: it does not repeat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -394,6 +405,7 @@ mod tests {
                     ring_on: Some(DeviceId("d1".into())),
                     duration_ms: None,
                     minute_of_day: Some(420),
+                    due_date: "2027-01-15".parse().ok(),
                     repeat_days: vec![Weekday::Monday, Weekday::Friday],
                     started_at: None,
                     next_due_at: Some(Timestamp(9)),
@@ -410,6 +422,6 @@ mod tests {
             serde_json::from_str::<HouseholdTimers>(&json).unwrap(),
             reply
         );
-        assert!(json.contains(r#""repeat_days":["monday","friday"]"#));
+        assert!(json.contains(r#""due_date":"2027-01-15","repeat_days":["monday","friday"]"#));
     }
 }

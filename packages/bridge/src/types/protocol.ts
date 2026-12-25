@@ -54,6 +54,8 @@ export type Version = number;
 
 export type Timestamp = number;
 
+export type CalendarDate = string;
+
 export type ProtocolVersion = { 
 /**
  * The major version.
@@ -3334,6 +3336,11 @@ duration_ms?: number,
  */
 minute_of_day?: number, 
 /**
+ * The day an alarm or reminder that rings once is due. For one that
+ * repeats, the first day it may ring, when a person chose one.
+ */
+due_date?: CalendarDate, 
+/**
  * The weekdays it repeats on. Empty: it does not repeat.
  */
 repeat_days: Array<Weekday>, 
@@ -3466,6 +3473,11 @@ duration_ms?: number,
  * The new local time of an alarm or reminder, in minutes since midnight.
  */
 minute_of_day?: number, 
+/**
+ * The day of an alarm or reminder after the edit, whether or not the edit
+ * changed it. Absent when it has none.
+ */
+due_date?: CalendarDate, 
 /**
  * The new weekdays it repeats on. Empty: it does not repeat.
  */
@@ -4589,17 +4601,18 @@ duration_ms?: number,
  */
 minute_of_day?: number, 
 /**
+ * The day an alarm or reminder is due, or the first day a repeating one may
+ * ring. Absent: the next time of day.
+ */
+due_date?: CalendarDate, 
+/**
  * The weekdays it repeats on. Empty: it does not repeat.
  */
 repeat_days: Array<Weekday>, 
 /**
  * The device it rings on. Absent: this device.
  */
-ring_on?: DeviceId, 
-/**
- * The time of a one-off reminder on a chosen day.
- */
-due_at?: Timestamp, };
+ring_on?: DeviceId, };
 
 export type DeviceTimerPause = { 
 /**
@@ -4652,6 +4665,10 @@ duration_ms?: number,
  * The new local time of an alarm or reminder, when it changes.
  */
 minute_of_day?: number, 
+/**
+ * The new day of an alarm or reminder, when it changes.
+ */
+due_date?: CalendarDate, 
 /**
  * The new repeat days, when they change. Empty: it does not repeat.
  */
