@@ -21,6 +21,7 @@ import {
 } from "@heem/ui";
 import { useEffect, useState } from "react";
 import { PHONE_QUERY, useMedia } from "../../frame/useMedia";
+import { keptFormAfter } from "../../typed/keptTyped";
 import { emailTextLine, NO_BACKGROUND_MODEL } from "../ai/api";
 import {
   FeaturePage,
@@ -499,6 +500,8 @@ function MailboxColumn({
 /** Stands for the mailbox that is being added where a key would be. */
 const ADDING = "adding";
 
+const FORM_NAME = "features/email/";
+
 type EmailDraft = MailboxDraft | HouseholdKept;
 
 /** The mailboxes, and one mailbox or the household's kept time. */
@@ -509,7 +512,10 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
   // The list is what the server last gave: it is not part of the draft.
   const [watched, setWatched] = useState<WatchedMailboxes>();
   // A mailbox's key, or `ADDING`. None: the page before a mailbox is chosen.
-  const [chosen, setChosen] = useState<string>();
+  // After a reload the one with unsaved changes is open again.
+  const [chosen, setChosen] = useState<string | undefined>(
+    () => keptFormAfter(FORM_NAME) || undefined,
+  );
   const [removingKey, setRemovingKey] = useState<string>();
 
   /** What the page edits, out of what the server holds. */
@@ -598,6 +604,7 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
     },
     save,
     chosen,
+    FORM_NAME,
   );
   const { saved, saving, clearProblem, showProblem } = state;
   const mailbox = watched?.mailboxes.find((one) => one.mailboxKey === chosen);

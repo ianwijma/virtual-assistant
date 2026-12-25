@@ -1,0 +1,69 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, expect, test } from "vitest";
+import { createDraftController } from "../pages/features/useDraft";
+import { forgetTyped, keptFormAfter } from "./keptTyped";
+import { useTyped, useTypedSecret } from "./useTyped";
+
+// Unmounting and mounting again stands for the browser loading the page again.
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+});
+
+test("what was typed is there after the page is loaded again, until it is forgotten", () => {
+  const first = renderHook(() => useTyped("setup/household", ""));
+  act(() => first.result.current[1]("Lovelace"));
+  first.unmount();
+  const again = renderHook(() => useTyped("setup/household", ""));
+  expect(again.result.current[0]).toBe("Lovelace");
+  again.unmount();
+  forgetTyped("setup/");
+  const later = renderHook(() => useTyped("setup/household", ""));
+  expect(later.result.current[0]).toBe("");
+});
+
+test("a password is never kept, only that it has to be typed again", () => {
+  const first = renderHook(() => useTypedSecret("setup/mail-password"));
+  expect(first.result.current.typeAgain).toBe(false);
+  act(() => first.result.current.setSecret("abcd efgh"));
+  expect(JSON.stringify({ ...sessionStorage })).not.toContain("abcd");
+  first.unmount();
+  const again = renderHook(() => useTypedSecret("setup/mail-password"));
+  expect(again.result.current).toMatchObject({ secret: "", typeAgain: true });
+  act(() => again.result.current.setSecret("abcd efgh"));
+  expect(again.result.current.typeAgain).toBe(false);
+});
+
+test("the unsaved fields of a page's draft come back over what the server holds", async () => {
+  const stored = {
+    loginName: "ada",
+    imapHost: "imap.example.org",
+    newAppPassword: "",
+  };
+  const open = async (server: typeof stored) => {
+    const controller = createDraftController(
+      async () => server,
+      async (draft) => ({ ...draft, newAppPassword: "" }),
+      "features/email/m1",
+    );
+    await controller.load();
+    return controller;
+  };
+  const first = await open(stored);
+  first.setDraft({ ...stored, loginName: "ada2", newAppPassword: "secret" });
+  expect(JSON.stringify({ ...sessionStorage })).not.toContain("secret");
+  expect(keptFormAfter("features/email/")).toBe("m1");
+
+  // Someone else changed another field meanwhile: that one is the server's.
+  const again = await open({ ...stored, imapHost: "mail.example.org" });
+  expect(again.getSnapshot().draft).toEqual({
+    loginName: "ada2",
+    imapHost: "mail.example.org",
+    newAppPassword: "",
+  });
+  expect(again.getSnapshot().changeCount).toBe(1);
+  await again.save();
+  expect(keptFormAfter("features/email/")).toBeUndefined();
+});

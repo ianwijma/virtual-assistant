@@ -14,6 +14,7 @@ import {
 import { SetupScreen } from "./setup/SetupScreen";
 import { SignInScreen } from "./setup/SignInScreen";
 import { type Route, startRoute } from "./startRoute";
+import { forgetTyped } from "./typed/keptTyped";
 
 /** How long the start-up waits for the welcome and the pong. */
 const START_WAIT_MS = 15_000;
@@ -167,7 +168,11 @@ function Screens(props: {
           setStart(chosen);
           onStarted(true);
         })
-        .catch(() => setOffline(true));
+        // The connection was lost meanwhile: start again at the next welcome.
+        // The timer says so when that takes too long.
+        .catch(() => {
+          decided = false;
+        });
     });
     return () => {
       clearTimeout(timer);
@@ -180,6 +185,17 @@ function Screens(props: {
   // The phone's one-time link is not kept in the address where the browser is
   // already signed in (the sign-in screen takes it out itself, after use).
   const routeScreen = start?.route.screen;
+  // What was typed for a screen this browser is not on any more is forgotten:
+  // of a set-up that is done, and of the person who was signed in before.
+  useEffect(() => {
+    if (routeScreen === undefined) return;
+    if (routeScreen !== "setup" && routeScreen !== "welcome") {
+      forgetTyped("setup/");
+    }
+    if (!["people", "person", "feature"].includes(routeScreen)) {
+      forgetTyped("features/");
+    }
+  }, [routeScreen]);
   useEffect(() => {
     if (routeScreen === undefined || routeScreen === "signin") return;
     const url = new URL(window.location.href);

@@ -108,6 +108,8 @@ export function ClipboardPage(props: PageProps<FeaturesInterface>) {
       }
       return limitOf(await features.saveClipboard({ ...limit, ...kept }));
     },
+    "",
+    "features/clipboard",
   );
   return (
     <FeaturePage

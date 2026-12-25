@@ -185,6 +185,8 @@ function useConnection(
         const edited = isBeingEdited(typedIn);
         const updated = before?.server_version !== server_version;
         if (!same || (updated && !edited)) {
+          // Hidden until it is loaded: it may not be this person's to see.
+          setGone(true);
           latest.current.reload();
           return;
         }

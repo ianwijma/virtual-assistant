@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-
 /**
  * What a person typed and has not saved, kept for this tab: a phone may throw
  * a page away while another app is in front, and load it again afterwards. It
@@ -59,17 +57,4 @@ export function keptFormAfter(start: string): string | undefined {
   return Object.keys(read())
     .find((formName) => formName.startsWith(start))
     ?.slice(start.length);
-}
-
-/** `useState` for something typed: its value is kept for the tab. */
-export function useTyped<T>(formName: string, initial: T) {
-  const [value, setValue] = useState<T>(() => keptTyped<T>(formName) ?? initial);
-  const [untouched] = useState(() => JSON.stringify(initial));
-  useEffect(() => {
-    keepTyped(
-      formName,
-      JSON.stringify(value) === untouched ? undefined : value,
-    );
-  }, [formName, value, untouched]);
-  return [value, setValue] as const;
 }

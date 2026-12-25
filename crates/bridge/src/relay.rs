@@ -901,11 +901,7 @@ impl RelayCore {
 
     /// The server to try again after a lost connection, if any.
     fn url_to_retry(&self, state: &State) -> Option<String> {
-        let start = || {
-            self.address
-                .clone()
-                .filter(|_| self.retries_start_address)
-        };
+        let start = || self.address.clone().filter(|_| self.retries_start_address);
         state.retry_url.clone().or_else(start)
     }
 

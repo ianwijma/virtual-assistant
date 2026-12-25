@@ -16,6 +16,7 @@ import {
   Users,
 } from "@heem/assets/icons";
 import type { Bridge } from "@heem/bridge";
+import { useRefreshCount } from "@heem/screens";
 import {
   Avatar,
   Backdrop,
@@ -114,6 +115,7 @@ import {
   peopleOf,
   signOut,
 } from "../setup/firstRun";
+import { forgetTyped } from "../typed/keptTyped";
 import {
   createMemberAiProvidersApi,
   createMemberSpeechApi,
@@ -218,9 +220,10 @@ function useAssistants(
   }, [apis, member]);
 
   // Listed on each visit, so a changed AI provider shows.
+  const refreshCount = useRefreshCount();
   useEffect(() => {
     if (shown) reload().catch(() => {});
-  }, [shown, reload]);
+  }, [shown, reload, refreshCount]);
 
   const chosen = assistants.find((one) => one.assistantId === chosenId);
   return {
@@ -296,6 +299,18 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     destination === "Devices",
     member,
   );
+  // The connection was away: the lists are read again, and the page below
+  // starts again. Never while something is being typed.
+  const refreshCount = useRefreshCount();
+  const { reload: reloadPeople } = peopleState;
+  const { reload: reloadAllDevices } = devicesState;
+  const refreshed = useRef(refreshCount);
+  useEffect(() => {
+    if (!onServer || refreshed.current === refreshCount) return;
+    refreshed.current = refreshCount;
+    if (!member) reloadPeople();
+    reloadAllDevices();
+  }, [onServer, member, refreshCount, reloadPeople, reloadAllDevices]);
   // The first admin is chosen on arrival (the mock's people, by email).
   const [mockChosen, setMockChosen] = useState<string | undefined>(
     mockPeople[0]?.email,
@@ -361,7 +376,10 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           setSigningOut(true);
           setSignOutProblem("");
           signOut(bridge, opened.device as string).then(
-            () => window.location.reload(),
+            () => {
+              forgetTyped("");
+              window.location.reload();
+            },
             (error: Error) => {
               setSigningOut(false);
               setSignOutProblem(error.message);
@@ -702,7 +720,10 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       <div
         className={`relative min-h-[0] min-w-[0] flex-col ${showPage ? "flex" : "hidden"}`}
       >
-        <main className="relative flex min-h-[0] flex-1 flex-col gap-4 overflow-y-auto p-6">
+        <main
+          key={refreshCount}
+          className="relative flex min-h-[0] flex-1 flex-col gap-4 overflow-y-auto p-6"
+        >
           {phone ? (
             <BackLink
               className="self-start"

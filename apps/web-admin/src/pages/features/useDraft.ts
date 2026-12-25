@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { keepTyped, keptTyped } from "../../typed/keptTyped";
 
 /** What `useDraft` gives a page. `saved` and `draft` are undefined until the load is done. */
 export type DraftState<T> = {
@@ -80,6 +81,25 @@ export function countChanges(saved: object, draft: object): number {
   return count;
 }
 
+/** Fields that are never kept for the tab: a password is typed again. */
+const SECRET_FIELDS: ReadonlySet<string> = new Set(["newAppPassword"]);
+
+/** The fields of the draft that are not saved. Undefined: there are none to keep. */
+function unsavedFields<T extends object>(
+  saved: T,
+  draft: T,
+): Partial<T> | undefined {
+  const before = saved as Record<string, unknown>;
+  const unsaved = Object.entries(draft).filter(
+    ([field, value]) =>
+      !SECRET_FIELDS.has(field) &&
+      JSON.stringify(before[field]) !== JSON.stringify(value),
+  );
+  return unsaved.length === 0
+    ? undefined
+    : (Object.fromEntries(unsaved) as Partial<T>);
+}
+
 /**
  * A save that stored only a part of the draft. `stored` is what the server
  * holds now: it becomes the saved value, and the draft keeps the rest pending.
@@ -120,6 +140,8 @@ export function createDraftController<T extends object>(
   load: () => Promise<T>,
   /** Also given the saved value the draft was made from. */
   save: (draft: T, saved: T) => Promise<T>,
+  /** The name under which the unsaved fields are kept for the tab. */
+  formName?: string,
 ) {
   let snapshot: DraftSnapshot<T> = {
     saved: undefined,
@@ -139,6 +161,9 @@ export function createDraftController<T extends object>(
           ? 0
           : countChanges(merged.saved, merged.draft),
     };
+    if (formName !== undefined && merged.saved && merged.draft) {
+      keepTyped(formName, unsavedFields(merged.saved, merged.draft));
+    }
     for (const listener of listeners) listener();
   };
 
@@ -158,7 +183,13 @@ export function createDraftController<T extends object>(
     async load(): Promise<void> {
       try {
         const loaded = await load();
-        set({ saved: loaded, draft: structuredClone(loaded) });
+        // Edits the browser threw away with the page are put back.
+        const unsaved =
+          formName === undefined ? undefined : keptTyped<Partial<T>>(formName);
+        set({
+          saved: loaded,
+          draft: { ...structuredClone(loaded), ...unsaved },
+        });
       } catch (error) {
         set({ problem: wordsOf(error) });
       }
@@ -255,11 +286,18 @@ export function createDraftController<T extends object>(
  * resolves when the server has stored it; the stored value then becomes the
  * saved one. A new `reloadKey` drops the draft and loads again: guard that
  * with `useLeaveGuard` when there are changes.
+ *
+ * With a `formName`, such as `features/routing/`, the unsaved fields are kept
+ * for the tab, so they are there when a phone's browser loads the page again.
+ * The `reloadKey` is added to it: `keptFormAfter` gives it back, to open the
+ * same person or mailbox again. Not for a page whose draft holds files, or
+ * large parts of the household's data.
  */
 export function useDraft<T extends object>(
   load: () => Promise<T>,
   save: (draft: T, saved: T) => Promise<T>,
   reloadKey = "",
+  formName?: string,
 ): DraftState<T> {
   // The functions of the page are new on every render: the latest are kept here.
   const latest = useRef({ load, save });
@@ -269,8 +307,9 @@ export function useDraft<T extends object>(
       createDraftController<T>(
         () => latest.current.load(),
         (draft, saved) => latest.current.save(draft, saved),
+        formName === undefined ? undefined : formName + reloadKey,
       ),
-    [reloadKey],
+    [reloadKey, formName],
   );
   useEffect(() => {
     void controller.load();
