@@ -70,17 +70,7 @@ reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
-1. When more than one assistant is assigned to a desktop device, which
-   one does the desktop show? Today it shows only the oldest assigned one
-   (`apps/client/src/screens/useSession.ts:69`).
-   Reading: the desktop supports several assigned assistants the same
-   way the phone does, instead of showing only one. The phone's way is
-   in [the phone design](design/visual/phone.md) (with several
-   assistants, the name in the top bar opens a menu of them) and
-   [the talking screens](design/visual/talking-screens.md). Building it
-   is work for the desktop thread, not this pull request.
-   (from the M2 joined screens run) [desktop]
-2. What does decision 727 mean by "until then GNOME shows the system's
+1. What does decision 727 mean by "until then GNOME shows the system's
    notifications"? On GNOME the app also needs to be the notification
    service.
    Reading: with our GNOME extension enabled, the app is the notification
@@ -96,21 +86,21 @@ the owner.
    GNOME before 45 is tested in a real older shell, not only
    syntax-checked.
    (from 2. Next) [desktop]
-3. In the package "Claude Code and Codex": what can an admin do with an
+2. In the package "Claude Code and Codex": what can an admin do with an
    installed tool besides install, sign in and update? (The owner decided
    that updating to the new fixed version is built in this package, and
    said nothing about signing out and removing.)
    Reading: sign out and remove come later, in small pull requests of
    their own.
    [admin panel] [ai providers]
-4. In the package "Claude Code and Codex": how is a test of Claude Code
+3. In the package "Claude Code and Codex": how is a test of Claude Code
    or Codex made, as they have no key and a chat call would use the
    person's subscription? (Decision 1809 says "set up" means installed
    and signed in, and says nothing about the test.)
    Reading: for Claude Code and Codex the test is the tool's own check
    (installed version and signed in), not a chat call.
    (from decision 1809) [ai providers]
-5. In the package "Cloud speech": what does the ElevenLabs link show
+4. In the package "Cloud speech": what does the ElevenLabs link show
    until the owner has a referral address? The owner (19 December 2026,
    dictated): "No, leave it for now. Just have it linked to the websites
    for now until we update the actual referral links."
@@ -120,7 +110,7 @@ the owner.
    to it; they show as soon as the address is a referral address. With
    the plain address the two pull requests (#565, #566) may be merged.
    (from 3. Later) [licensing] [admin panel]
-6. Push-to-talk: what does pressing do while the reply plays? The owner
+5. Push-to-talk: what does pressing do while the reply plays? The owner
    chose "Stops when you speak: the reply plays on until you really say
    something, then it stops" (decision 1982).
    Reading: while the key is held, the reply stops for good at the first
@@ -131,13 +121,13 @@ the owner.
    its end. Words said from the press on belong to the request, also
    those said before the reply stopped. The reply's own sound does not
    count as words. (from decision 1982) [summoning]
-7. Push-to-talk: what does pressing do while the assistant is still
+6. Push-to-talk: what does pressing do while the assistant is still
    thinking? The owner approved that the new request replaces the one
    being worked on (decision 1983).
    Reading: the request being worked on is replaced only once words are
    said in the hold. A tap while thinking changes nothing.
    (from decision 1983) [summoning]
-8. Push-to-talk: what does pressing do during a call started with a
+7. Push-to-talk: what does pressing do during a call started with a
    button (`call.start`)?
    Reading: the press is ignored, since a call listens without a wake
    word until End. The call still answers at each pause.
@@ -145,7 +135,7 @@ the owner.
 
 ### Cards an assistant composes
 
-9. An assistant may use all of A2UI's basic catalogue (decision 2046).
+8. An assistant may use all of A2UI's basic catalogue (decision 2046).
    What then protects against untrusted content?
    Reading: the rule under "Untrusted content" still holds. Text always
    shows as plain characters, never as markdown. The server refuses a
@@ -157,14 +147,14 @@ the owner.
    assistant gives them only an id, never an address. For a YouTube item,
    Heem itself makes the address of YouTube's player from the video's id.
    (from decision 2046) [a2ui]
-10. How does "Open in mail" on the desktop use the default mail opener
+9.  How does "Open in mail" on the desktop use the default mail opener
     (decision 2050)?
     Reading: the desktop looks up the system's default handler for mail.
     An application is asked to open that exact message by its
     Message-ID, through a `mid:` link; when the handler is a browser, the
     message is opened in Gmail by a search on its Message-ID. When nothing can open it, one
     line says so. (from decision 2050) [email]
-11. Where does a sender's address that is too long for its line start
+10. Where does a sender's address that is too long for its line start
     (decision 2059)?
     Reading: at its end, as the domain that counts stands there. An edge
     where the line goes on is faded. Otherwise a long address could look
@@ -173,7 +163,7 @@ the owner.
 
 ### Updates and backups
 
-12. In the package "Updates and backups": where are the ignored version
+11. In the package "Updates and backups": where are the ignored version
     and the removal period of the database copies kept? (The design says
     "a version that an admin has ignored is a setting", and the settings
     catalogue lists neither.)
@@ -182,7 +172,7 @@ the owner.
     settings catalogue. An admin changes them through the update
     messages.
     (from the Updates and backups run) [server]
-13. In the package "Updates and backups": which icon and word does the
+12. In the package "Updates and backups": which icon and word does the
     update notice get in the list of notifications? The design does not
     say.
     Reading: the icon of two arrows in a circle (`ArrowsClockwise`) and
@@ -192,7 +182,7 @@ the owner.
 
 ### Accents of the household and a device
 
-14. A device's own accent is shown also when the signed-in person has an
+13. A device's own accent is shown also when the signed-in person has an
     accent of their own (decision 2101). Does that hold on a household
     tablet too, when it recognises a person's voice?
     Reading: no. Nobody is signed in on a household tablet, so the
@@ -202,30 +192,30 @@ the owner.
 
 ### Admin pages: features of milestone 3
 
-15. How does an admin get from an open mailbox back to the page with the
+14. How does an admin get from an open mailbox back to the page with the
     household's choices, on a wide screen?
     Reading: by pressing "Email" in the side bar again.
     (from the Admin pages: features of milestone 3 run) [admin panel]
-16. What does the page say when the model for background work belongs to
+15. What does the page say when the model for background work belongs to
     a provider that is no longer set up?
     Reading: "<Provider> is not set up. No email text goes to an AI."
     (from the Admin pages: features of milestone 3 run) [admin panel]
-17. What does the leave sheet call a changed model for background work?
+16. What does the leave sheet call a changed model for background work?
     Reading: "This provider", as for the other changes of the AI
     providers page.
     (from the Admin pages: features of milestone 3 run) [admin panel]
-18. Two admins put the same pictures of a gallery in another order. Which
+17. Two admins put the same pictures of a gallery in another order. Which
     order holds (decision 2091 covers added and removed pictures only)?
     Reading: the one of the last admin to save.
     (from the Admin pages: features of milestone 3 run) [wallpapers]
-19. Which providers does the selector of the model for background work
+18. Which providers does the selector of the model for background work
     list (decision 2087 says those that are set up)? The server can use
     only OpenRouter and Ollama for background work, and refuses Claude and
     Codex.
     Reading: only those that are set up and that the server can use for
     background work, so not Claude and Codex.
     (from the Admin pages: features of milestone 3 run) [admin panel]
-20. When Save stops because somebody else changed the gallery (decision
+19. When Save stops because somebody else changed the gallery (decision
     2091), what happens to the page's other unsaved changes?
     Reading: only the new order is dropped. Other changes stay on the
     page, unsaved, also a picture added or removed in that gallery.
@@ -233,13 +223,13 @@ the owner.
 
 ### Signed packages
 
-21. What does an unsigned first release (decision 2163) mean for updates
+20. What does an unsigned first release (decision 2163) mean for updates
     from the admin panel?
     Reading: the server keeps accepting only signed updates, so it does
     not look for updates in the first release. An admin replaces the
     program by hand until a release is signed.
     (from the Signed packages run) [server]
-22. Which key signs the APK of the first release? The owner said "For
+21. Which key signs the APK of the first release? The owner said "For
     now, Android apps are unsigned." Android does not install an APK
     without any signature.
     Reading: there is no secret key for now. The APK keeps the public
@@ -248,7 +238,7 @@ the owner.
 
 ### Household mode on any device
 
-23. Esc takes a household desktop out of full screen (decision 2188). How
+22. Esc takes a household desktop out of full screen (decision 2188). How
     does it get back?
     Reading: F11 switches full screen on and off, and the app is full
     screen again each time it starts. Esc closes an open sheet or menu
@@ -258,7 +248,7 @@ the owner.
 
 ### Feedback token
 
-24. Does the vault page still show the admins' GitHub tokens, now that
+23. Does the vault page still show the admins' GitHub tokens, now that
     another admin may not remove one? The owner (26 December 2026):
     "Allow replacing it."
     Reading: the page lists them, and any admin may replace one, also
@@ -268,7 +258,7 @@ the owner.
 
 ### Lists
 
-25. An item the assistant removed is put back. Who shows as the one who
+24. An item the assistant removed is put back. Who shows as the one who
     added it? Today it is the person who asked to put it back.
     Suggested answer: the person who added it first, with the time of
     then, as if it had never been removed.

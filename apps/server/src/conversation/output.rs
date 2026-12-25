@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use heem_core::character::{OfferedTag, ReplyTag, StrippedPiece, SystemTag, TagOffer, TagStripper};
 use heem_protocol::character::{TagEvent, TagMoment};
+use heem_protocol::ids::AssistantId;
 use heem_protocol::voice::{Closed, DeviceState, Speaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
 
@@ -13,6 +14,8 @@ use super::ReplySink;
 /// of text back so that the last piece can say `done`, and tracks the state.
 pub(super) struct Output {
     sink: Arc<dyn ReplySink>,
+    /// The assistant the turn is with, told with every line of it.
+    assistant: Option<AssistantId>,
     /// The line the assistant's words go on.
     assistant_line: u32,
     speaking: bool,
@@ -118,6 +121,7 @@ impl Output {
     pub(super) fn new(sink: Arc<dyn ReplySink>) -> Self {
         Self {
             sink,
+            assistant: None,
             assistant_line: 2,
             speaking: false,
             held: None,
@@ -129,6 +133,12 @@ impl Output {
             saved_with_calls: String::new(),
             tagging: None,
         }
+    }
+
+    /// Name the assistant of the turn on every line.
+    pub(super) fn with_assistant(mut self, assistant: &AssistantId) -> Self {
+        self.assistant = Some(assistant.clone());
+        self
     }
 
     /// Cut the reply tags out of the words and send them as `character.tag` when the
@@ -177,6 +187,7 @@ impl Output {
             from: Speaker::Typed,
             append: text.to_string(),
             done: true,
+            assistant: self.assistant.clone(),
         });
     }
 
@@ -199,6 +210,7 @@ impl Output {
             from: Speaker::Assistant,
             append,
             done,
+            assistant: self.assistant.clone(),
         });
     }
 
@@ -362,6 +374,7 @@ impl Output {
             from: Speaker::Assistant,
             append: text.to_string(),
             done: true,
+            assistant: self.assistant.clone(),
         });
     }
 

@@ -520,6 +520,16 @@ const steps: Record<string, Step> = {
     return `picked the found entry "${HOUSEHOLD_NAME}" (${chosen.slice(0, 80)}); code ${code}`;
   },
 
+  /** The person picks the new assistant from the menu on the name. */
+  async pick_assistant() {
+    await click("Assistant");
+    // The name is a button once the device has several assistants.
+    await click(SET_UP_ASSISTANT, showWait);
+    await click(ASSISTANT);
+    await click("Overview");
+    return `picked ${ASSISTANT} from the menu on the name`;
+  },
+
   /** The new assistant shows, and its figure is the one the panel chose. */
   async assistant_shows() {
     await waitText(`Talk to ${ASSISTANT}`, showWait);

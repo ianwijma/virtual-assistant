@@ -756,7 +756,12 @@ append: string,
 /**
  * The line is complete.
  */
-done: boolean, };
+done: boolean, 
+/**
+ * The assistant whose words these are, or that the person spoke or typed to. A device
+ * that shows another one leaves the line out. Absent only when the server knows none.
+ */
+assistant?: AssistantId, };
 
 export type DeviceState = "idle" | "listening" | "thinking" | "speaking" | "follow_up" | "refusing" | "ringing";
 
