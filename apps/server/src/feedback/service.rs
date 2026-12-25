@@ -9,6 +9,8 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::{FEEDBACK_REPOSITORY, SettingOwner};
 use heem_modules::feedback::{FeedbackFiler, FiledReport, ReportKey, ReportKind};
+use heem_protocol::ids::PersonId;
+use heem_protocol::people::Role as PersonRole;
 use rusqlite::Transaction;
 use sha2::{Digest, Sha256};
 
@@ -213,6 +215,9 @@ pub struct FeedbackService {
     /// The reports being sent now. Kept in memory: after a restart a report
     /// still marked `sending` has an unknown outcome.
     sending: Mutex<HashSet<String>>,
+    /// Held while a token is stored or deleted, so a token checked for someone
+    /// who stops being an admin meanwhile is not stored after the delete.
+    changing_tokens: Mutex<()>,
 }
 
 impl FeedbackService {
@@ -235,6 +240,7 @@ impl FeedbackService {
             vault,
             tracker,
             sending: Mutex::new(HashSet::new()),
+            changing_tokens: Mutex::new(()),
         }
     }
 
@@ -483,10 +489,31 @@ impl FeedbackService {
             | TokenCheck::RightsUnknown { .. }
             | TokenCheck::NotChecked => {}
         }
-        self.vault
-            .set(&github_token_secret_name(&person), token)
-            .map_err(vault_failed)?;
+        {
+            let _held = self.changing_tokens.lock().unwrap();
+            // GitHub took its time: the role may be gone by now.
+            let no_admin_now = self
+                .identity
+                .person_by_id(&PersonId(person.clone()))?
+                .is_some_and(|now| now.removed || now.role != PersonRole::Admin);
+            if no_admin_now {
+                return Err(FeedbackError::NotAnAdmin);
+            }
+            self.vault
+                .set(&github_token_secret_name(&person), token)
+                .map_err(vault_failed)?;
+        }
         self.token_state(Some(check))
+    }
+
+    /// Delete the GitHub token of someone who is no longer an admin: they cannot
+    /// remove it any more, and it opens their own account.
+    pub fn forget_github_token(&self, person: &PersonId) -> Result<(), FeedbackError> {
+        let _held = self.changing_tokens.lock().unwrap();
+        self.vault
+            .remove(&github_token_secret_name(&person.0))
+            .map(|_| ())
+            .map_err(vault_failed)
     }
 
     /// Remove the admin's own GitHub token. Fine when there is none.

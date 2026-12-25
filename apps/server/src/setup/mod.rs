@@ -27,6 +27,12 @@ pub struct DefaultAssistantChoice {
     pub model_name: String,
 }
 
+/// Whether an assistant with this name can be woken by it. The wake phrase is
+/// matched on letters and digits, so without any of them only "Hey" is left.
+pub fn can_be_called(assistant_name: &str) -> bool {
+    assistant_name.chars().any(char::is_alphanumeric)
+}
+
 /// Held across the existence check and the insert, so two saves cannot both
 /// make an assistant.
 static MAKE_DEFAULT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

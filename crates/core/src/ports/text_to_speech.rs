@@ -22,6 +22,9 @@ pub struct SpeechChunk {
     pub frames: Vec<AudioFrame>,
     /// This is the last chunk of the clause.
     pub last: bool,
+    /// The clause is spoken again from its start with this chunk, as another
+    /// voice took over. Its earlier sound still counts in the word times.
+    pub restarts: bool,
     /// Word times for the whole clause. Only the last chunk of a clause has
     /// them; other chunks carry `None`.
     pub timings: Option<ClauseTimings>,

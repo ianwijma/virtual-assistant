@@ -238,7 +238,13 @@ are a plain list under the search field.
 - **Settings pages are made by hand,** so that they belong together. A page
   generated from a feature's description is allowed where making one by
   hand is not worth it. See [A2UI](../a2ui.md).
-- **Changes are saved with the Save bar,** as in every client.
+- **Changes are saved with the Save bar,** as in every client. It floats at
+  the bottom of the screen on every page, wherever the page is scrolled to.
+  While the on-screen keyboard is open it sits right above the keyboard.
+- **The panel is exactly as high as the part of the screen that is
+  visible.** A phone's address bar, its own bar at the bottom and the
+  on-screen keyboard do not cover it. Each column scrolls inside itself, so
+  a long list or page never makes the panel taller.
 - **It shows the accent of the person signed in,** and the household's
   before anyone is signed in. It uses the compact density.
 - **Choosing an accent shows a preview.** The household's accent is
@@ -313,8 +319,9 @@ are a plain list under the search field.
   (chosen with that selector), the sensitivity of the wake word, and a
   button to test each. The page saves speech to text in
   `speech_to_text_provider` and text to speech in
-  `text_to_speech_provider` (the provider of the chosen voice); the voice
-  no longer implies the provider. An advanced part of the page, folded
+  `text_to_speech_provider` (the provider of the chosen voice). The keys
+  of the cloud voice companies are given there too, see
+  [cloud voices](../voice/text-to-speech.md#cloud-voices). An advanced part of the page, folded
   at first, holds the interruption numbers (2000 ms, 500 ms and
   4000 ms), which an admin sets there. See
   [speech to text](../voice/speech-to-text.md) and

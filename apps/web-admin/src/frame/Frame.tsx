@@ -126,6 +126,7 @@ import {
   createMemberAiProvidersApi,
   createMemberSpeechApi,
 } from "./memberApis";
+import { PageScroll } from "./PageSaveBar";
 import { PHONE_QUERY, useMedia } from "./useMedia";
 import { useShownAccent } from "./useShownAccent";
 
@@ -581,7 +582,12 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   ) : null;
 
   return (
-    <Backdrop className={`grid h-screen gap-3 p-3 ${columns}`}>
+    // As high as the screen, with one row that never grows past it: each column
+    // scrolls inside itself. `contain:layout` keeps the sheets, which are
+    // `fixed`, inside the frame, so also above the keyboard.
+    <Backdrop
+      className={`relative top-[var(--screen-top)] grid h-[var(--screen-h)] grid-rows-[minmax(0,1fr)] gap-3 pt-[max(var(--s-3),var(--safe-top))] pr-[max(var(--s-3),var(--safe-right))] pb-[max(var(--s-3),var(--safe-bottom))] pl-[max(var(--s-3),var(--safe-left))] [contain:layout] ${columns}`}
+    >
       {rail ? (
         <Glass className="flex flex-col items-center gap-3 overflow-y-auto p-3">
           {destinations.map((one) => (
@@ -652,7 +658,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         </Glass>
       ) : null}
       <div
-        className={`min-w-0 flex-col gap-3 py-3 ${showList ? "flex" : "hidden"}`}
+        className={`min-h-[0] min-w-0 flex-col gap-3 overflow-y-auto py-3 ${showList ? "flex" : "hidden"}`}
       >
         {phone ? (
           <BackLink
@@ -755,10 +761,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       <div
         className={`relative min-h-[0] min-w-[0] flex-col ${showPage ? "flex" : "hidden"}`}
       >
-        <main
-          key={refreshCount}
-          className="relative flex min-h-[0] flex-1 flex-col gap-4 overflow-y-auto p-6"
-        >
+        <PageScroll key={refreshCount}>
           {phone ? (
             <BackLink
               className="self-start"
@@ -914,7 +917,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
                   : (shown?.summary ?? "")}
             </p>
           )}
-        </main>
+        </PageScroll>
         {showPage ? leaveSheet : null}
       </div>
       {/* A changed page that is hidden (a phone's list) cannot show the sheet. */}

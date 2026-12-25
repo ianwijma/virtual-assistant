@@ -259,7 +259,8 @@ Status: agreed.
   frame (S6 Admin panel) shows the leave sheet before it switches to
   another destination in the side bar.
 - **The page of an assistant has the character card beside its
-  settings,** which stays in view while they scroll.
+  settings,** which stays in view while they scroll. On a narrow screen it
+  stands above them and scrolls away with them.
 - **The page of an assistant has a group "Assigned to"** in place of a
   "Scope" group. It holds a "Belongs to" select (Household, or one
   person, shown by email address) and a "Devices" choice with the

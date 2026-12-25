@@ -63,9 +63,10 @@ pub fn build_preview(report: &StoredReport, repository: &str) -> IssuePreview {
     }
 }
 
-/// The most characters of a link to a filled in issue. GitHub refuses a longer
-/// address at about 8,000.
-const LINK_CHARS_MAX: usize = 7_000;
+/// The most characters of a link to a filled in issue. Someone who is not signed
+/// in signs in first, and GitHub then loses an address of about 6,000; one of
+/// about 5,000 survives.
+const LINK_CHARS_MAX: usize = 4_500;
 
 /// GitHub's page for a new issue with the report filled in, for an admin
 /// without a token. When it does not fit in an address the oldest log lines
@@ -101,6 +102,10 @@ pub fn new_issue_link(report: &StoredReport, repository: &str) -> String {
             fits(&cut_link(&report.words, last_logs(count)))
         });
         return cut_link(&report.words, last_logs(count));
+    }
+    // Facts in a script that takes many characters in an address can fill it.
+    if !fits(&cut_link("", &[])) {
+        return link("Shortened to fit in a link.\n");
     }
     let first_words = |count: usize| report.words.chars().take(count).collect::<String>();
     let count = most_that_fits(report.words.chars().count(), |count| {
@@ -242,6 +247,20 @@ mod tests {
         report.words = "é".repeat(4_000);
         let body = filled_in(&report);
         assert!(body.contains("ééé") && !body.contains("line 299:"));
+
+        // And facts that fill the address on their own.
+        report.attachments = (0..3)
+            .map(|position| StoredAttachment {
+                position,
+                content: AttachmentContent::Fact {
+                    label: "Platform".to_string(),
+                    value: "\u{1F41D}".repeat(100),
+                },
+                removed: false,
+            })
+            .collect();
+        report.title = "\u{1F41D}".repeat(80);
+        assert!(new_issue_link(&report, "owner/repo").len() <= LINK_CHARS_MAX);
     }
 
     #[test]

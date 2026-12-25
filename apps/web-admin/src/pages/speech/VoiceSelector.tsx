@@ -13,6 +13,12 @@ import {
   type SpeechVoice,
   TEXT_TO_SPEECH,
 } from "./api";
+import {
+  type CloudCompany,
+  companyOfVoice,
+  companyTitle,
+  whyNotSpeaking,
+} from "./cloudVoices";
 import { sameFavourite, voiceFavourite } from "./favourites";
 import { createPreviewPlayer } from "./previewPlayer";
 
@@ -27,7 +33,7 @@ const PROVIDER_LOOKS: Record<string, { mark: ReactNode; where: string }> = {
   local: { mark: <HardDrives />, where: "Runs on this server" },
 };
 const PROVIDER_NAMES: Record<string, string> = { local: "On this server" };
-const CLOUD_LOOK = { mark: <Cloud />, where: "Cloud, needs a key" };
+const CLOUD_LOOK = { mark: <Cloud />, where: "In the cloud" };
 
 const languageTitle = (language: string) =>
   LANGUAGES.find((one) => one.value === language)?.title ?? language;
@@ -39,10 +45,49 @@ export type SelectorVoice = SpeechVoice & {
   download?: SelectorDownload;
 };
 
-/** The voices as the selector's providers: one provider for each text-to-speech provider that has voices. */
-function voiceProviders(voices: readonly SelectorVoice[]): SelectorProvider[] {
+/** What a company without listed voices shows in their place. */
+function withoutVoices({
+  providerName,
+  state,
+}: CloudCompany): Partial<SelectorProvider> {
+  const title = companyTitle(providerName);
+  switch (state) {
+    case "loading":
+      return { entryList: { state: "loading" } };
+    case "not_set_up":
+      return {
+        blocked: { reason: "Needs a key. Add it on the Speech page." },
+      };
+    case "key_refused":
+      return {
+        blocked: { reason: "The key is refused. Check it on the Speech page." },
+      };
+    case "unreachable":
+      return { blocked: { reason: `${title} cannot be reached now.` } };
+    case "ready":
+      return { blocked: { reason: `${title} has no voices for this key.` } };
+  }
+}
+
+/**
+ * The voices as the selector's providers: one for each text-to-speech provider
+ * that has voices, and then the cloud companies that have none now.
+ */
+function voiceProviders(
+  voices: readonly SelectorVoice[],
+  companies: readonly CloudCompany[],
+): SelectorProvider[] {
   const providerNames = [...new Set(voices.map((one) => one.providerName))];
-  return providerNames.map((providerName) => {
+  const empty = companies
+    .filter((one) => !providerNames.includes(one.providerName))
+    .map((company) => ({
+      id: company.providerName,
+      name: companyTitle(company.providerName),
+      description: CLOUD_LOOK.where,
+      mark: CLOUD_LOOK.mark,
+      ...withoutVoices(company),
+    }));
+  const filled = providerNames.map((providerName): SelectorProvider => {
     const look = PROVIDER_LOOKS[providerName] ?? CLOUD_LOOK;
     return {
       id: providerName,
@@ -65,11 +110,14 @@ function voiceProviders(voices: readonly SelectorVoice[]): SelectorProvider[] {
       },
     };
   });
+  return [...filled, ...empty];
 }
 
 export type VoiceSelectorProps = {
   speechApi: SpeechApi;
   voices: readonly SelectorVoice[];
+  /** The companies that offer cloud voices, also those that cannot be used now. */
+  companies: readonly CloudCompany[];
   /** Set where a missing voice can be downloaded: it starts the download. */
   onDownload?: () => void;
   /** The chosen voice; none shows "Choose a voice". */
@@ -84,6 +132,16 @@ export type VoiceSelectorProps = {
   listProblem?: string;
   onRetryList?: () => void;
 };
+
+/** Says that the text leaves the house, under a cloud voice (decision 2214). */
+export function SentToLine({ company }: { company: string }) {
+  return (
+    <span className="type-caption text-text-2">
+      Everything the assistant says with this voice is sent to{" "}
+      {companyTitle(company)}.
+    </span>
+  );
+}
 
 /** The voice selector of the assistant's page and the Speech page. Only the Speech page offers a download. */
 export function VoiceSelector(props: VoiceSelectorProps) {
@@ -118,11 +176,18 @@ export function VoiceSelector(props: VoiceSelectorProps) {
           entryList: { state: "failed", message: props.listProblem },
         },
       ]
-    : voiceProviders(voices);
+    : voiceProviders(voices, props.companies);
   const chosenVoice = voices.find((one) => one.voiceId === voiceId);
+  const chosenCompany = voiceId ? companyOfVoice(voiceId) : undefined;
+  const notSpeaking = voiceId
+    ? whyNotSpeaking(voiceId, voices, props.companies)
+    : undefined;
   // A stored voice the server does not list stays visible, as it is.
   const chosen: SelectorEntryKey | undefined = voiceId
-    ? { providerId: chosenVoice?.providerName ?? "", entryId: voiceId }
+    ? {
+        providerId: chosenVoice?.providerName ?? chosenCompany ?? "",
+        entryId: voiceId,
+      }
     : undefined;
   const starred: SelectorEntryKey[] = voices
     .filter((voice) =>
@@ -195,6 +260,10 @@ export function VoiceSelector(props: VoiceSelectorProps) {
             });
         }}
       />
+      {chosenCompany ? <SentToLine company={chosenCompany} /> : null}
+      {notSpeaking ? (
+        <span className="type-caption text-danger">{notSpeaking}</span>
+      ) : null}
       {problem ? (
         <span className="type-caption text-danger">{problem}</span>
       ) : null}

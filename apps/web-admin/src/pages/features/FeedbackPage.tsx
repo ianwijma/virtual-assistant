@@ -189,6 +189,11 @@ function SendPart(props: { report: FeedbackReport; sending: Sending }) {
   const saveFirst = unsaved ? (
     <p className="type-label m-0 text-text-2">Save your changes first.</p>
   ) : null;
+  const isPublic = (
+    <p className="type-label m-0 text-text-2 [overflow-wrap:anywhere]">
+      {report.repository} is public: everyone can read the issue.
+    </p>
+  );
   if (canSend || !tokenKnown) {
     return (
       <div className="flex flex-col items-start gap-2">
@@ -200,11 +205,7 @@ function SendPart(props: { report: FeedbackReport; sending: Sending }) {
         >
           Send to GitHub
         </Button>
-        {saveFirst ?? (
-          <p className="type-label m-0 text-text-2">
-            {report.repository} is public: everyone can read the issue.
-          </p>
-        )}
+        {saveFirst ?? isPublic}
       </div>
     );
   }
@@ -217,8 +218,9 @@ function SendPart(props: { report: FeedbackReport; sending: Sending }) {
         <>
           <p className="type-label m-0 text-text-2">
             Or send this one without a token. GitHub opens with the report
-            filled in. A long log is cut.
+            filled in. A long report is cut.
           </p>
+          {isPublic}
           <GithubLink href={report.newIssueLink}>Open on GitHub</GithubLink>
           <p className="type-label m-0 pt-2 text-text-2">
             Did you create the issue there?

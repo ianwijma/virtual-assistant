@@ -105,6 +105,16 @@ export function TokenSteps({ repository }: { repository: string }) {
       <p className="m-[0]">
         A token is a key. With it, Heem creates issues on GitHub in your name.
       </p>
+      <p className="m-[0] [overflow-wrap:anywhere]">
+        <b className="text-text">Is {repository} yours?</b> Then{" "}
+        <OutsideLink href={ownRepositoryTokenLink(owner)}>
+          make a token for only that one
+        </OutsideLink>
+        . Pick it under "Only select repositories", and go to step 3.
+      </p>
+      <p className="m-[0]">
+        <b className="text-text">Is it someone else's?</b> Follow all steps.
+      </p>
       <ol className="m-[0] flex list-decimal flex-col gap-2 pl-4">
         <li>
           Sign in to GitHub. No account?{" "}
@@ -121,15 +131,9 @@ export function TokenSteps({ repository }: { repository: string }) {
         <li>Copy the token and paste it below. GitHub shows it only once.</li>
       </ol>
       <p className="m-[0]">
-        This right covers all your public repositories. GitHub has no smaller
-        one for a repository of someone else.
-      </p>
-      <p className="m-[0] [overflow-wrap:anywhere]">
-        Is {repository} yours? Then{" "}
-        <OutsideLink href={ownRepositoryTokenLink(owner)}>
-          make a token for only that one
-        </OutsideLink>
-        . Pick it under "Only select repositories".
+        Know this: with public_repo, a token can also change the code in all
+        your public repositories. GitHub has no smaller right for a repository
+        of someone else.
       </p>
     </section>
   );

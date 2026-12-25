@@ -256,9 +256,20 @@ the owner.
     (from decision 2188)
     [household device](design/technical/clients/household-tablet.md)
 
+### Reply tags
+
+24. The sound is never held back for a tag (decision 1135). Does that hold
+    for a pause between two words, whose place is known only when the
+    sound of its clause is complete?
+    Reading: no. A clause with such a pause is sent when its sound is
+    complete, so it can start a little later. All other clauses, also one
+    with a pause before its first word, are sent as they come.
+    (from decision 1135 and issue #130)
+    [reply tags](design/technical/voice/reply-tags.md)
+
 ### Feedback token
 
-24. Does the vault page still show the admins' GitHub tokens, now that
+25. Does the vault page still show the admins' GitHub tokens, now that
     another admin may not remove one? The owner (26 December 2026):
     "Allow replacing it."
     Reading: the page lists them, and any admin may replace one, also

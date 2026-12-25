@@ -10,7 +10,7 @@ import {
   unlessLost,
   useModelStates,
 } from "../../models/modelStates";
-import type { SpeechApi, SpeechVoice } from "./api";
+import type { SpeechVoice } from "./api";
 import type { SelectorVoice } from "./VoiceSelector";
 
 /**
@@ -87,14 +87,13 @@ const LIST_AGAIN_MS = 1000;
 const LIST_AGAIN_TIMES = 10;
 
 /**
- * The models of the server and their download. `onVoices` gets the voice list
- * again once a downloaded voice should be in it.
+ * The models of the server and their download. `reloadVoices` asks for the voice
+ * list again, once a downloaded voice should be in it.
  */
 export function useSpeechModels(
   bridge: Bridge | undefined,
-  speechApi: SpeechApi,
   voices: readonly SpeechVoice[],
-  onVoices: (voices: SpeechVoice[]) => void,
+  reloadVoices: () => Promise<void>,
 ) {
   const { models, problem } = useModelStates(bridge);
   const [requesting, setRequesting] = useState(false);
@@ -134,15 +133,9 @@ export function useSpeechModels(
     let current = true;
     const timer = setTimeout(
       () => {
-        speechApi
-          .voices()
-          .then((listed) => {
-            if (current) onVoices(listed);
-          })
-          .catch(() => {})
-          .finally(() => {
-            if (current) setAttempt({ asked: asked + 1 });
-          });
+        reloadVoices().finally(() => {
+          if (current) setAttempt({ asked: asked + 1 });
+        });
       },
       asked === 0 ? 0 : LIST_AGAIN_MS,
     );
@@ -150,7 +143,7 @@ export function useSpeechModels(
       current = false;
       clearTimeout(timer);
     };
-  }, [awaited, attempt, speechApi, onVoices]);
+  }, [awaited, attempt, reloadVoices]);
 
   /** Downloads every model that is missing; also the Retry. */
   const download = async () => {

@@ -49,6 +49,7 @@ use crate::settings::SettingsService;
 use crate::timers::TimerService;
 use crate::vault::Vault;
 use crate::vendor_tools::VendorTools;
+use crate::voice::CloudVoices;
 pub use speech::{SpeechEngines, VoiceLoader};
 
 /// What the admin handlers need. Each area adds a field only for a service
@@ -90,6 +91,8 @@ pub struct Admin {
     /// The voices an admin can choose, once the server gives them. Kept in
     /// memory and forgotten on restart.
     voices: Mutex<Vec<ListedVoice>>,
+    /// The voices of the cloud companies with a key in the vault.
+    cloud_voices: Arc<CloudVoices>,
     /// The lists, read for the admin. A handle on the same tables the list
     /// service uses; built here from the database and the clock.
     list_store: SqliteListStore,
@@ -135,6 +138,7 @@ impl Admin {
             failing_providers: Mutex::new(HashSet::new()),
             speech_engines: Mutex::new(None),
             voices: Mutex::new(Vec::new()),
+            cloud_voices: CloudVoices::new(vault.clone()),
             list_store: SqliteListStore::new(database.clone(), clock.clone()),
             timers: OnceLock::new(),
             clipboard: OnceLock::new(),

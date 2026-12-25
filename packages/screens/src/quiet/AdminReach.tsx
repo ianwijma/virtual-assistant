@@ -248,7 +248,10 @@ export function AdminReach({
   return (
     <RefreshCount value={refreshCount}>
       {away ? (
-        <OutOfReachBanner onTryAgain={() => connectAnew.current()} />
+        // Clear of a phone's notch: the panel is drawn edge to edge.
+        <div className="pt-[env(safe-area-inset-top,0px)] pr-[env(safe-area-inset-right,0px)] pl-[env(safe-area-inset-left,0px)]">
+          <OutOfReachBanner onTryAgain={() => connectAnew.current()} />
+        </div>
       ) : null}
       <div ref={panel} hidden={away} className={away ? undefined : "contents"}>
         {children}

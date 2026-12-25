@@ -54,10 +54,11 @@ release.
   belongs to. Its button opens a sheet with the steps and the field
   (decision 2216).
 - **The admin panel explains how** to make a GitHub account and a token,
-  in that sheet. The one right it asks for is `public_repo`. That is a
-  classic token: GitHub's newer tokens, for chosen repositories only,
-  cannot create an issue in a public repository of someone else. The
-  sheet also links to such a token for the owner of the repository.
+  in that sheet. It first points the owner of the repository to a token
+  for only that repository. Anyone else needs a classic token with the
+  one right `public_repo`, as GitHub's newer tokens cannot create an issue
+  in a public repository of someone else. The sheet says that this right
+  can also change the code in all their public repositories.
 - **A token is checked before it is stored.** The server asks GitHub
   whose it is and what it may do. A token GitHub does not take, or one
   that may not create issues, is refused, and the earlier one stays. When
@@ -67,10 +68,14 @@ release.
 - **The token goes in and never comes out.** It is in the
   [vault](vault.md), and no reply, log or browser storage holds it. An
   admin reads the state of, uses and removes only their own.
+- **An admin who is removed or becomes a member loses their token:** it is
+  deleted from the vault, and a restore does not bring it back. It is a key
+  to their own GitHub account, and nobody else could remove it.
 - **Without a token the admin gets a link** to GitHub's page for a new
   issue, with the report filled in. It holds what is left of the report. A
-  report too long for a link is cut: the oldest log lines first, then the
-  end of the person's words, and the issue says so.
+  report too long for a link of 4,500 characters is cut: the oldest log
+  lines first, then the end of the person's words, and the issue says so.
+  GitHub loses a longer link when the admin still has to sign in.
 - **An admin can mark a report as reported,** as the server cannot see
   that an issue was created by hand (decision 2218). The panel asks first.
   The report then leaves the list and counts as sent, without the address

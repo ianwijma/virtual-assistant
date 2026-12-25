@@ -22,7 +22,8 @@ device. A household can have several, each a distinct character.
   (for example "Hey Jeff"), following the name chosen in set-up. It is made when the AI provider pane of the set-up is
   saved, with the `setup.ai_provider` message, with the provider and the
   model the admin chose there. Saving that pane again changes its
-  provider and model, and nothing else. It is used by everyone and on every device, personal devices
+  provider and model, and nothing else. A name without a letter or a
+  digit is refused, as only "Hey" would be left to wake it. It is used by everyone and on every device, personal devices
   included, until someone customises it or makes their own. It is a
   starting point, with every module switched on. It can be
   removed, provided other assistants cover what it did, such as answering
@@ -134,7 +135,9 @@ device. A household can have several, each a distinct character.
   created and keeps them when it is changed. Only an admin changes them.
   When the household has no assistant, there is nothing to copy: the
   server refuses a member's create of an own assistant, and the panel
-  shows "Ask an admin to set up the household's assistant first".
+  shows "Ask an admin to set up the household's assistant first". A cloud
+  voice too is only an admin's to choose, see
+  [text to speech](text-to-speech.md#cloud-voices).
 - **The server stores `serves_guests` as false for an assistant with a
   person owner,** on create, change and transfer, whoever sends it.
 - An assistant acting for a person can read what others have shared with
