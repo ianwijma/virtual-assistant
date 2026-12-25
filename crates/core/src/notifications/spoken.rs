@@ -8,6 +8,17 @@ use crate::character::strip_tags;
 /// alerts with a sound, so nothing old is read out.
 pub const SPOKEN_WITHIN_MS: i64 = 10 * 60_000;
 
+/// How many notifications are read one after another. Of the rest only the number is said.
+pub const READ_IN_A_ROW: usize = 3;
+
+/// What is said for the notifications that are not read, such as "And 7 more notifications."
+pub fn and_more(count: usize) -> String {
+    match count {
+        1 => "And 1 more notification.".to_owned(),
+        _ => format!("And {count} more notifications."),
+    }
+}
+
 /// The most characters of a notification's text that are read out.
 const LONGEST_SPOKEN_BODY: usize = 400;
 

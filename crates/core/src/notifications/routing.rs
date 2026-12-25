@@ -179,7 +179,7 @@ pub fn people_handed_to(
 /// A personal approval or question never goes to a device of another person.
 /// When the rules leave none of its owner's own devices, it goes to the
 /// owner's phone, as the fallback, and with `also_to_desktops` to their desktops. An
-/// owner whom that does not reach gets it on every device of their own, such as a tablet.
+/// owner without a phone gets it on every device of their own, such as a tablet.
 pub fn route(
     notification: &Notification,
     rules: &[RoutingRule],
@@ -191,6 +191,7 @@ pub fn route(
     let Some(owner) = only_for_owner(notification) else {
         return routes;
     };
+    let by_a_rule = rules.iter().any(|rule| rule.applies(notification, at));
     let mut routes: Vec<(DeviceId, Arrival)> = routes
         .into_iter()
         .filter(|(device, _)| {
@@ -203,14 +204,14 @@ pub fn route(
         .iter()
         .any(|(device, _)| directory.person_of_device(device).as_ref() == Some(owner));
     if !reaches_owner {
-        let others = routes.len();
         add_own_devices(&mut routes, owner, directory, also_to_desktops);
-        // Without a phone, the devices they do have are the only place to answer it: a
-        // tablet of their own, for example.
-        if routes.len() == others && notification.needs_answer {
-            for device in directory.devices_of(owner) {
-                add(&mut routes, &device, Arrival::Sound);
-            }
+    }
+    // Without a phone, and without a rule that names a device of theirs, any device they
+    // have may be the one at hand: a tablet, for example, while their desktop is off.
+    let chosen = by_a_rule && reaches_owner;
+    if !chosen && notification.needs_answer && directory.phone_of(owner).is_none() {
+        for device in directory.devices_of(owner) {
+            add(&mut routes, &device, Arrival::Sound);
         }
     }
     routes

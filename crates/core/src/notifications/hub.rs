@@ -597,23 +597,18 @@ impl NotificationHub {
     }
 
     /// What a device may say of a notification now, and the assistant that sent it. `None`
-    /// when it is not said: it is gone, settled, snoozed, seen by its person or not for
-    /// this device, or the quiet hours have begun.
+    /// when it needs no alert any more: it is gone, settled, snoozed, seen by its person or
+    /// not for this device. Quiet hours are for the caller: see [`Self::hold_back`].
     pub fn to_speak(
         &self,
         id: &NotificationId,
         device: &DeviceId,
         now: Timestamp,
-        at: LocalTime,
     ) -> Option<ToSpeak> {
         let stored = self.notifications.get(id)?;
         let notification = &stored.notification;
         let snoozed = notification.snoozed_until.is_some_and(|until| until > now);
-        if notification.section == Section::Settled
-            || snoozed
-            || !is_worth_speaking(notification)
-            || self.hold_back(device, at)
-        {
+        if notification.section == Section::Settled || snoozed || !is_worth_speaking(notification) {
             return None;
         }
         let (copy, owner_only) = self.copy_for(notification, device)?;
@@ -1229,7 +1224,7 @@ impl NotificationHub {
     /// waits for Sam's quiet hours, and a household one that falls back to the
     /// admins' phones waits for each admin's. A household device has no person
     /// and only has its own quiet hours. Kept in one place so it is easy to change.
-    fn hold_back(&self, device: &DeviceId, at: LocalTime) -> bool {
+    pub fn hold_back(&self, device: &DeviceId, at: LocalTime) -> bool {
         let device_quiet = self
             .device_quiet
             .get(device)
@@ -1378,15 +1373,15 @@ impl NotificationHub {
         {
             return None;
         }
-        // The person may have allowed this device to say what it holds.
-        let owner_only = person
-            .as_ref()
-            .is_some_and(|person| !self.directory.may_say_more(&placement.device, person));
+        // The person may have allowed this device to say what it holds. That never opens up
+        // a message of an application, nor an email with a login code.
+        let private = notification.forwarded_from.is_some() || notification.has_login_code;
+        let owner_only = person.as_ref().is_some_and(|person| {
+            private || !self.directory.may_say_more(&placement.device, person)
+        });
         if person.is_some() && !owner_only {
             // Still nothing that is only for a device of their own.
-            notification.forwarded_from = None;
             notification.timer_ring = None;
-            notification.has_login_code = false;
             notification.seen_by.clear();
         }
         if owner_only {
@@ -2826,6 +2821,20 @@ mod tests {
         let mut approval = new_notification(ian(), "assistant");
         approval.kind = NotificationKind::Approval;
         assert!(to_tablet(&mut hub, approval).1.is_empty());
+        // Nor a message of an application, or an email with a login code.
+        let mut message = new_notification(ian(), "chat");
+        message.forwarded_from = Some(ForwardOrigin {
+            device: device("ian-desktop"),
+            application: "chat".to_owned(),
+            source_key: "k".to_owned(),
+        });
+        let mut code = new_notification(ian(), "email");
+        code.has_login_code = true;
+        for private in [message, code] {
+            let (_, out) = to_tablet(&mut hub, private);
+            assert!(matches!(&out[0].message, OutgoingMessage::Delivered(sent)
+                if sent.owner_only && sent.notification.body.is_empty()));
+        }
 
         let (id, out) = to_tablet(&mut hub, new_notification(ian(), "email"));
         let OutgoingMessage::Delivered(delivered) = &out[0].message else {
@@ -2835,7 +2844,7 @@ mod tests {
         assert_eq!(delivered.notification.title, "Title");
         assert_eq!(delivered.arrival, Arrival::Spoken);
         assert!(
-            hub.to_speak(&id, &device("tablet"), Timestamp(2), noon)
+            hub.to_speak(&id, &device("tablet"), Timestamp(2))
                 .is_some_and(|spoken| spoken.on_household_device && !spoken.owner_only)
         );
 
@@ -2880,6 +2889,8 @@ mod tests {
             .add_person(person("ian"), "Ian", false)
             .add_person(person("sam"), "Sam", false)
             .add_device(device("ian-tablet"), "Tablet", Some(person("ian")), false)
+            // Switched off: the tablet is the one at hand.
+            .add_desktop(device("ian-desktop"), "Desktop", person("ian"))
             .add_device(device("sam-tablet"), "Tablet", Some(person("sam")), false)
             .add_device(device("sam-phone"), "Phone", Some(person("sam")), true)
             .add_device(device("hall"), "Hall", None, false);

@@ -13,7 +13,10 @@ use std::fmt;
 use std::sync::{Arc, Mutex, Weak};
 
 use heem_core::notifications::{SPOKEN_WITHIN_MS, SpokenDetail, spoken_text, who_it_is_for};
-use heem_core::notifications::{ToSpeak, spoken::is_worth_speaking};
+use heem_core::notifications::{
+    ToSpeak,
+    spoken::{READ_IN_A_ROW, and_more, is_worth_speaking},
+};
 use heem_protocol::ids::{AssistantId, DeviceId, Timestamp};
 use heem_protocol::notifications::{Notification, NotificationId, NotificationOwner};
 use heem_voice::stream::AnnouncementEnd;
@@ -51,6 +54,8 @@ pub struct SpokenNotice {
     /// What the assistant is told was said, for a question about it. It never holds text
     /// that came from outside the house.
     pub said_for_follow_up: String,
+    /// Another one follows: the device does not listen for a question yet.
+    pub more_follows: bool,
     /// Where the end goes. Taken once it is told.
     ended: Option<(EndedSpeeches, DeviceId, NotificationId)>,
 }
@@ -86,11 +91,14 @@ impl fmt::Debug for SpokenNotice {
     }
 }
 
-/// What one device says now, and what waits.
+/// What one device says now, and what waits. It is forgotten once nothing is left.
 #[derive(Default)]
 struct DeviceSpeech {
-    speaking: Option<NotificationId>,
+    /// What is said now: one notification, or all those that "and 7 more" stands for.
+    speaking: Vec<NotificationId>,
     waiting: VecDeque<NotificationId>,
+    /// How many were read since the device last had nothing left to say.
+    read_in_a_row: usize,
 }
 
 /// What waits to be spoken, for every device.
@@ -159,12 +167,25 @@ impl SpeechQueues {
             text,
             sent_by_assistant: said.sent_by_assistant,
             said_for_follow_up,
+            more_follows: false,
             ended: Some((
                 self.ended.clone(),
                 device.clone(),
                 said.copy.notification_id,
             )),
         })
+    }
+
+    /// The notice that stands for all of these: only how many there are.
+    fn notice_of_the_rest(&self, device: &DeviceId, ids: &[NotificationId]) -> SpokenNotice {
+        let text = and_more(ids.len());
+        SpokenNotice {
+            said_for_follow_up: text.clone(),
+            text,
+            sent_by_assistant: None,
+            more_follows: false,
+            ended: Some((self.ended.clone(), device.clone(), ids[0].clone())),
+        }
     }
 }
 
@@ -200,63 +221,95 @@ impl NotificationService {
         let at = self.calendar.local_time(now);
         let mut hub = self.hub.lock().unwrap();
         let mut devices = self.speech.devices.lock().unwrap();
-        let mut alerts = Vec::new();
+        // Those that are not spoken. The device shows them all already, so one sound is
+        // enough: that of the newest.
+        let mut unspoken: HashMap<DeviceId, NotificationId> = HashMap::new();
+        // Quiet hours began: each waits for their end, like any other notification.
+        let mut held = Vec::new();
         let mut notices = Vec::new();
         for ended in std::mem::take(&mut *self.speech.ended.lock().unwrap()) {
             let Some(speech) = devices
                 .get_mut(&ended.device)
-                .filter(|speech| speech.speaking.as_ref() == Some(&ended.notification_id))
+                .filter(|speech| speech.speaking.first() == Some(&ended.notification_id))
             else {
                 continue;
             };
-            speech.speaking = None;
+            let ids = std::mem::take(&mut speech.speaking);
             match ended.end {
-                AnnouncementEnd::Busy => speech.waiting.push_front(ended.notification_id),
+                AnnouncementEnd::Busy => {
+                    if ids.len() == 1 {
+                        speech.read_in_a_row = speech.read_in_a_row.saturating_sub(1);
+                    }
+                    for id in ids.into_iter().rev() {
+                        speech.waiting.push_front(id);
+                    }
+                }
                 AnnouncementEnd::NotSpoken => {
-                    alerts.push((ended.notification_id, ended.device));
+                    if let Some(newest) = ids.into_iter().next_back() {
+                        unspoken.insert(ended.device, newest);
+                    }
                 }
                 AnnouncementEnd::Spoken | AnnouncementEnd::Cut => {}
             }
         }
         for (device, speech) in devices.iter_mut() {
-            while speech.speaking.is_none()
-                && let Some(id) = speech.waiting.pop_front()
-            {
-                // Settled, seen or in quiet hours by now: it is on the device's list.
-                let Some(said) = hub.to_speak(&id, device, now, at) else {
+            if !speech.speaking.is_empty() || speech.waiting.is_empty() {
+                continue;
+            }
+            let quiet = hub.hold_back(device, at);
+            let speaks = hub.is_connected(device) && path.can_speak(device);
+            for id in std::mem::take(&mut speech.waiting) {
+                // Settled or seen by now: it needs no alert any more.
+                let Some(said) = hub.to_speak(&id, device, now) else {
                     continue;
                 };
-                let still_speaks =
-                    hub.is_connected(device) && !is_late(&said.copy, now) && path.can_speak(device);
-                if !still_speaks {
-                    alerts.push((id, device.clone()));
+                if quiet {
+                    held.push((id, device.clone()));
+                } else if !speaks || is_late(&said.copy, now) {
+                    unspoken.insert(device.clone(), id);
+                } else {
+                    speech.waiting.push_back(id);
+                }
+            }
+            if speech.waiting.is_empty() || !path.is_free(device) {
+                continue;
+            }
+            if speech.read_in_a_row >= READ_IN_A_ROW {
+                speech.speaking = std::mem::take(&mut speech.waiting).into();
+                let notice = self.speech.notice_of_the_rest(device, &speech.speaking);
+                notices.push((device.clone(), notice));
+                continue;
+            }
+            while let Some(id) = speech.waiting.pop_front() {
+                let Some(said) = hub.to_speak(&id, device, now) else {
                     continue;
-                }
-                if !path.is_free(device) {
-                    speech.waiting.push_front(id);
-                    break;
-                }
+                };
                 let name = match &said.copy.owner {
                     NotificationOwner::Person { person } => self.directory.person_name(person),
                     NotificationOwner::Household => None,
                 };
-                match self.speech.notice(device, said, name) {
-                    Some(notice) => {
-                        speech.speaking = Some(id);
-                        notices.push((device.clone(), notice));
-                    }
-                    None => alerts.push((id, device.clone())),
-                }
+                let Some(mut notice) = self.speech.notice(device, said, name) else {
+                    unspoken.insert(device.clone(), id);
+                    continue;
+                };
+                notice.more_follows = !speech.waiting.is_empty();
+                speech.speaking = vec![id];
+                speech.read_in_a_row += 1;
+                notices.push((device.clone(), notice));
+                break;
             }
         }
-        devices.retain(|_, speech| speech.speaking.is_some() || !speech.waiting.is_empty());
+        devices.retain(|_, speech| !speech.speaking.is_empty() || !speech.waiting.is_empty());
         drop(devices);
         let mut out = Vec::new();
-        for (id, device) in alerts {
+        let alerted = !held.is_empty() || !unspoken.is_empty();
+        let unspoken = unspoken.into_iter().map(|(device, id)| (id, device));
+        for (id, device) in held.into_iter().chain(unspoken) {
             out.extend(hub.alert_with_sound(&id, &device, now, at));
         }
         let sends = self.envelopes(out);
-        if !sends.is_empty() {
+        // Also when nothing goes out now: one held for the morning is stored.
+        if alerted {
             self.save(&hub);
         }
         drop(hub);

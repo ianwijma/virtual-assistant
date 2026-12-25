@@ -335,7 +335,20 @@ fn load_notifications(connection: &Connection) -> rusqlite::Result<Vec<Notificat
     Ok(records)
 }
 
-/// Keep settled notifications in the history, for good.
+/// Delete a notification from the history, when it is there.
+pub(super) fn remove_from_history(
+    transaction: &Transaction<'_>,
+    id: &NotificationId,
+) -> rusqlite::Result<()> {
+    transaction
+        .execute(
+            "DELETE FROM past_notifications WHERE notification_id = ?1",
+            [&id.0],
+        )
+        .map(|_| ())
+}
+
+/// Keep settled notifications in the history, until their source removes them.
 pub(super) fn keep_in_history(
     transaction: &Transaction<'_>,
     records: &[NotificationRecord],

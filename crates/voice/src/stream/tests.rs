@@ -744,6 +744,32 @@ fn an_announcement_is_spoken_when_the_loop_is_free_and_is_no_request() {
 }
 
 #[test]
+fn a_late_stop_report_does_not_end_the_next_announcement() {
+    let all = 4 * FRAME_SAMPLES as u64;
+    let inputs = vec![
+        LoopInput::Announce,
+        played(all),
+        // The device has not said yet that it stopped: the next one waits.
+        LoopInput::Announce,
+        stopped(all),
+        LoopInput::Announce,
+        played(all),
+        LoopInput::Closed,
+    ];
+    let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
+
+    assert_eq!(
+        run.announcements,
+        [
+            AnnouncementEnd::Spoken,
+            AnnouncementEnd::Busy,
+            AnnouncementEnd::Spoken
+        ]
+    );
+    assert_eq!(run.speech_frames(), 8);
+}
+
+#[test]
 fn an_announcement_never_cuts_an_answer() {
     let mut inputs = repeat(3, loud);
     inputs.push(LoopInput::Announce);

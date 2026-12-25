@@ -715,6 +715,37 @@ fn what_is_not_spoken_alerts_with_a_sound() {
 }
 
 #[test]
+fn one_that_waits_when_quiet_hours_begin_sounds_when_they_end() {
+    let (setup, speech) = setup_speaking();
+    let Setup {
+        service,
+        inboxes,
+        clock,
+    } = &setup;
+    // START is sixteen minutes past midnight.
+    let at_night = |start_minute, end_minute| WeeklySchedule {
+        windows: vec![WeeklyWindow {
+            weekdays: vec![Weekday::Thursday],
+            start_minute,
+            end_minute,
+        }],
+    };
+    *speech.busy.lock().unwrap() = true;
+    announce(service, SendTarget::Person("Ian".to_owned()), "Dinner");
+    assert_eq!(arrivals(inboxes, "ian-phone"), [Arrival::Spoken]);
+    service.set_person_quiet(ian(), at_night(20, 7 * 60));
+    clock.advance(5 * 60_000);
+    *speech.busy.lock().unwrap() = false;
+    service.speak_waiting();
+    assert!(speech.take().is_empty());
+    assert!(arrivals(inboxes, "ian-phone").is_empty());
+
+    clock.advance(7 * HOUR_MS as u64);
+    service.tick();
+    assert_eq!(arrivals(inboxes, "ian-phone"), [Arrival::Sound]);
+}
+
+#[test]
 fn a_shared_device_says_only_who_a_personal_one_is_for() {
     let (setup, speech) = setup_speaking();
     let Setup { service, .. } = &setup;
@@ -768,8 +799,19 @@ fn a_settled_notification_leaves_for_the_history_after_the_days_kept() {
         .unwrap();
     assert_eq!(kept, ("Backup".to_owned(), START));
     // Gone after a restart too.
-    let Setup { service, .. } = setup_on(db);
+    let Setup { service, .. } = setup_on(db.clone());
     assert!(service.notification(&id).is_none());
+
+    // Its source deletes it, as an email that is no longer kept: its text goes as well.
+    service.remove_notification(&id).unwrap();
+    let left: i64 = db
+        .with(|connection| {
+            connection.query_row("SELECT count(*) FROM past_notifications", [], |row| {
+                row.get(0)
+            })
+        })
+        .unwrap();
+    assert_eq!(left, 0);
 }
 
 #[test]

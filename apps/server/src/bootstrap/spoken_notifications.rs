@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use heem_core::settings::SettingOwner;
 use heem_protocol::ids::{AssistantId, DeviceId};
+use heem_protocol::signin::DeviceForm;
 use heem_voice::stream::AnnouncementEnd;
 
 use super::VoiceWiring;
@@ -15,9 +16,6 @@ use crate::settings::SqliteSettingStore;
 
 /// The device setting that holds whether its sounds are on, other than in a conversation.
 const OTHER_SOUNDS_SETTING: &str = "other_sounds";
-
-/// The form of a device whose app plays speech at any time, also with its microphone closed.
-const DESKTOP_FORM: &str = "desktop";
 
 /// Speaks notifications through the voice loops of the connected devices.
 pub struct VoiceSpeechPath {
@@ -63,9 +61,11 @@ impl SpeechPath for VoiceSpeechPath {
         let has_speaker = matches!(self.identity.device_record(device),
             Ok(Some(record)) if !record.revoked && record.capabilities.speaker);
         // A phone or a tablet plays speech only while its voice service runs, which streams
-        // its microphone: then it has a voice loop.
-        let is_desktop =
-            matches!(self.identity.device_form(device), Ok(Some(form)) if form == DESKTOP_FORM);
+        // its microphone: then it has a voice loop. A desktop's app plays it at any time.
+        let is_desktop = matches!(
+            self.identity.device_form(device),
+            Ok(Some(DeviceForm::Desktop))
+        );
         has_speaker
             && self.voice.can_announce(device, is_desktop)
             && self.sounds_are_on(device)
@@ -114,13 +114,14 @@ impl Announcing {
     }
 
     /// It ended. Gives what was said and the assistant for a question about it, when it was
-    /// said to the end.
+    /// said to the end and no other one follows it.
     pub fn end(&self, end: AnnouncementEnd) -> Option<(String, AssistantId)> {
         let said_now = self.said_now.lock().unwrap().take();
         if let Some((notice, assistant)) = said_now {
             let said = notice.said_for_follow_up.clone();
+            let listens = end == AnnouncementEnd::Spoken && !notice.more_follows;
             notice.end(end);
-            return (end == AnnouncementEnd::Spoken).then_some((said, assistant));
+            return listens.then_some((said, assistant));
         }
         // The loop could not start it.
         if let Some(notice) = self.take_ready() {

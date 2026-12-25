@@ -220,6 +220,9 @@ enum Event {
     Input(Option<LoopInput>),
 }
 
+/// How long an announcement waits for the device's stop report of what was spoken before it.
+const LAST_STOP_REPORT_WAIT_MS: u64 = 5_000;
+
 /// How long an announcement may go on without the device playing more of it. A device that
 /// cannot play now, such as a phone whose voice service has stopped, reports nothing.
 const ANNOUNCEMENT_WAIT: std::time::Duration = std::time::Duration::from_secs(15);
@@ -292,6 +295,10 @@ struct Runner {
     held: Option<Hold>,
     /// Set while an announcement is said: over when the device plays nothing more of it.
     announcement_wait: Option<futures_timer::Delay>,
+    /// When speech last ended without a stop being asked for. The device still reports its
+    /// stop once it hears that the speech is over: a report that comes late would count for
+    /// the announcement after it. `None` once it came.
+    last_stop_expected_since_ms: Option<u64>,
 }
 
 /// Frames kept from before the recogniser reports speech: 200 ms at 20 ms a frame.
@@ -441,6 +448,7 @@ impl Runner {
             paused_speech_started_ms: None,
             held: None,
             announcement_wait: None,
+            last_stop_expected_since_ms: None,
         }
     }
 
@@ -481,7 +489,10 @@ impl Runner {
                 Event::Stt(stt) => self.on_stt(stt).await?,
                 Event::StopListener(event) => self.on_stop_listener(event).await?,
                 Event::ReleaseWaitOver => self.conclude_hold().await?,
-                Event::AnnouncementStuck => self.drop_announcement().await?,
+                Event::AnnouncementStuck => {
+                    self.expect_last_stop_report();
+                    self.drop_announcement().await?;
+                }
                 Event::Report(Some(input)) | Event::Input(Some(input)) => {
                     if self.on_input(input).await? {
                         return self.on_closed().await;
@@ -634,6 +645,7 @@ impl Runner {
             && self.answer.is_none()
             && self.cut_pending.is_none()
             && !self.stop_report_owed
+            && !self.awaits_last_stop_report()
             && !self.utterance.speech_started;
         if !free {
             self.config
@@ -661,6 +673,19 @@ impl Runner {
         }
         self.announcement_wait = Some(futures_timer::Delay::new(ANNOUNCEMENT_WAIT));
         Ok(())
+    }
+
+    /// The speech is over with no stop asked for: the device's report of it follows.
+    fn expect_last_stop_report(&mut self) {
+        self.last_stop_expected_since_ms = Some(self.config.clock.monotonic_ms());
+    }
+
+    /// Whether the device may still report the stop of what was spoken last. Not for ever:
+    /// a report can get lost.
+    fn awaits_last_stop_report(&self) -> bool {
+        let now = self.config.clock.monotonic_ms();
+        self.last_stop_expected_since_ms
+            .is_some_and(|since| now < since.saturating_add(LAST_STOP_REPORT_WAIT_MS))
     }
 
     /// Whether what is said now is an announcement.
@@ -809,6 +834,7 @@ impl Runner {
     /// the usual check. With no answer playing (or one that has sent nothing
     /// yet) the report is late and is ignored.
     async fn on_unasked_stop_report(&mut self, position: PlaybackPosition) -> Flow {
+        self.last_stop_expected_since_ms = None;
         // A pause leaves the voice stopped on purpose.
         if self.tracker.is_paused() {
             return Ok(());
@@ -1157,6 +1183,9 @@ impl Runner {
     async fn complete(&mut self) -> Flow {
         // The answer's streams are dropped before the assistant hears of it.
         let answer = self.cancel_answer();
+        if answer.as_ref().is_some_and(|answer| answer.sent > 0) {
+            self.expect_last_stop_report();
+        }
         // A held key may still hear the end of this reply's sound.
         if let (Some(hold), Some(answer)) = (&mut self.held, &answer) {
             hold.ended_reply_text = answer

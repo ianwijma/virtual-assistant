@@ -20,7 +20,7 @@ use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
 use super::speech::SpeechQueues;
-use super::store::{SqliteNotificationStore, keep_in_history};
+use super::store::{SqliteNotificationStore, keep_in_history, remove_from_history};
 use crate::db::Database;
 use crate::enrolment::{WrongMatchReportId, delete_snippet};
 use crate::identity::secrets::new_id;
@@ -846,8 +846,8 @@ impl NotificationService {
         }
     }
 
-    /// Delete a notification, whatever its section and owner, and tell the
-    /// devices. One that is already gone is left alone. Returns the error of
+    /// Delete a notification, whatever its section and owner, also from the
+    /// history, and tell the devices. One that is already gone is left alone. Returns the error of
     /// the save, so the caller keeps its owed removal until it is stored; a
     /// retry saves again.
     pub fn remove_notification(&self, id: &NotificationId) -> Result<(), PortError> {
@@ -855,7 +855,10 @@ impl NotificationService {
         let mut hub = self.hub.lock().unwrap();
         let out = hub.remove_notification(id);
         let sends = self.envelopes(out);
-        let saved = self.save_checked(&hub);
+        // It may have left for the history already: its text goes there too.
+        let saved = self.store.save_with(&hub.export(), |transaction| {
+            remove_from_history(transaction, id)
+        });
         drop(hub);
         self.send_envelopes(sends);
         saved

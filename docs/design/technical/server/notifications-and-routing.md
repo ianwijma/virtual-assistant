@@ -216,8 +216,8 @@ approvals and questions from an assistant. How it looks is in
   A personal approval or question is never handed on, and never goes to
   another person's device; when the rules leave none of the owner's own
   devices, it goes to the owner's phone (decision 1740). An owner without
-  a phone, and without a desktop it reaches, gets it on every device of
-  their own, such as a tablet. See [approvals](approvals.md).
+  a phone gets it on every device of their own, such as a tablet, unless
+  a rule names one of them. See [approvals](approvals.md).
 - **A notification a tool sends to a device** belongs to the person the
   device belongs to, or to the household for a household device. A
   household item that no rule matches goes to the phone of every admin,
@@ -248,8 +248,12 @@ fallback work for it as for an answer.
 | The device is free | It is spoken at once |
 | It is in a conversation, a call or a turn | It is spoken when that is over, if that is within 10 minutes of its arrival. It never breaks in and never ends a conversation |
 | It was held back by quiet hours, or the device was away | It is spoken when it arrives within those 10 minutes, and else it makes the normal sound |
-| The rule names several devices | Every one of them speaks it |
+| Quiet hours begin while it waits | It makes the normal sound when they end |
+| Several wait | Three are read, then "And 7 more notifications." All of them are on the screen |
+| Several waited too long | One normal sound for all of them |
+| The rule names several devices | Every one of them speaks it, also two in one room |
 | The device's sounds are switched off | It is only shown |
+| The phone is on silent, vibrate or do not disturb | It is only shown. The phone itself refuses the speech, so the server need not know |
 | The device has no way to speak now: no speaker, no voice on the server, or a phone whose voice service does not run | It makes the normal sound |
 | The speech fails, or nothing of it is played | It comes again, with the normal sound |
 | Its person has seen it, or it is settled, before its turn comes | It is not spoken |
@@ -264,12 +268,14 @@ fallback work for it as for an answer.
 - **A timer or an alarm is never spoken:** it rings.
 - **It is no line of a conversation.** It is not shown in the chat and
   leaves no request in the logs.
-- After it, a household device listens for a moment. The assistant is
+- After it, a household device listens for a moment, when no other one
+  follows at once. The assistant is
   told what the device just said, so "what does it say?" is understood.
   Of a notification no assistant sent, it is only told who it was for and
   what kind it is, as its text comes from outside the house.
 - **What waits to be spoken is kept in memory and forgotten on a
-  restart.** The notification itself is stored, and the device has it.
+  restart.** It is then not spoken any more. The notification itself is
+  stored, and the device shows it.
 
 ## Household devices
 
@@ -283,9 +289,11 @@ unprompted because it knows the person is there.
 A person allows this per household device. That device then shows and says
 the same as their own phone: the title and the text. For an email the
 level chosen for that mailbox still counts. Only the person themselves can
-allow it, not an admin, and it never holds for a personal approval. The
-server keeps and follows the choice; the screen to make it is not built
-yet.
+allow it, not an admin. It never holds for a personal approval, for a
+message forwarded from an application, such as a chat message from Alex,
+or for an email with a login code: of those the device keeps to who it is
+for, or shows nothing at all of an approval. The server keeps and follows
+the choice; the screen to make it is not built yet.
 
 For a personal notification forwarded from an application on a person's
 desktop, the device says only who it is for, such as "Ian, you have a
@@ -482,7 +490,9 @@ row, and never changes the `notifications` table.
 - **`notification_settlements`** holds when a notification was settled.
 - **`notification_sending_assistants`** holds the assistant that sent it.
 - **`past_notifications`** is the history: what left Notifications some
-  time after it was settled, with its answer. Nothing shows it yet.
+  time after it was settled, with its answer. Nothing shows it yet. When
+  the source removes its notification, such as an email that is no longer
+  kept, it goes from the history too.
 - **`person_devices_that_say_more`** holds the household devices a person
   allows to say more, a row per device.
 - The code handles one reply and one snooze per notification for now.
