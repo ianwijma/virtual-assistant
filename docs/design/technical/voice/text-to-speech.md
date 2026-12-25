@@ -75,6 +75,42 @@ assistant, where this part works. It is to be confirmed in Rust.
   then drops the speech it holds. See
   [the protocol](../server/protocol.md#playback-position-and-stopping-speech).
 
+## Cloud voices
+
+- **The key is given on the Speech page,** in the group "Cloud voices":
+  one row for each company, with whether it is set up. An opened row takes
+  the key, which is kept in the vault (`elevenlabs_api_key`,
+  `cartesia_api_key`). A new or removed key counts at once.
+- **A company with a key has its voices in the list,** on the Speech page
+  and on an assistant's page. ElevenLabs lists the voices of the account,
+  Cartesia its English voices, at most 500 of each. The server asks a
+  company only when somebody looks at the list, and answers with what it
+  knows, so a company that is slow or gone never holds up the page or the
+  local voices. The lists are kept in memory, forgotten on restart.
+- **A cloud voice's id names its company,** such as `elevenlabs:abc`. An
+  assistant's record and the household's setting hold that id, and it
+  decides who gets the text.
+- **The page says that the text leaves the house.** While a cloud voice is
+  chosen, a line of small text under it says "Everything the assistant says
+  with this voice is sent to ElevenLabs." A second line says why the voice
+  does not speak, when the key is missing or refused, the company cannot be
+  reached, or it no longer has the voice.
+  An assistant without a voice of its own shows the line when the
+  household's voice is a cloud voice. A member sees it on the page of their
+  own assistant too.
+- **Only an admin chooses a cloud voice,** also for a member's own
+  assistant, as it spends the household's key. The server keeps the stored
+  voice when a member sends another cloud voice.
+- **When a cloud voice fails, the server's own voice goes on.** It says the
+  clause that broke off again from its start, and then the rest. A voice
+  counts as failed on an error, or when no sound comes for 5 seconds. It is
+  then left alone for a minute, unless its key changes. The own voice is
+  the household's when that is a local one, else ljspeech, else the first
+  installed voice.
+- **A local voice never falls back to the cloud.** Its text was not meant
+  to leave the house.
+- **A voice test never falls back.** It says why the voice cannot speak.
+
 ## Local voices
 
 How Piper and Kokoro are run.

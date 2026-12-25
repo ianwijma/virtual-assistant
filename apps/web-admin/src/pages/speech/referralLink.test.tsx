@@ -52,7 +52,7 @@ function renderPage(textToSpeech: string, voice: string) {
 }
 
 test("the ElevenLabs link shows when an ElevenLabs voice is chosen", async () => {
-  renderPage("elevenlabs", "rachel");
+  renderPage("elevenlabs", "elevenlabs:rachel");
   const link = await screen.findByRole("link", {
     name: "Get an ElevenLabs key",
   });

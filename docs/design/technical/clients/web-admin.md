@@ -317,8 +317,9 @@ are a plain list under the search field.
   (chosen with that selector), the sensitivity of the wake word, and a
   button to test each. The page saves speech to text in
   `speech_to_text_provider` and text to speech in
-  `text_to_speech_provider` (the provider of the chosen voice); the voice
-  no longer implies the provider. An advanced part of the page, folded
+  `text_to_speech_provider` (the provider of the chosen voice). The keys
+  of the cloud voice companies are given there too, see
+  [cloud voices](../voice/text-to-speech.md#cloud-voices). An advanced part of the page, folded
   at first, holds the interruption numbers (2000 ms, 500 ms and
   4000 ms), which an admin sets there. See
   [speech to text](../voice/speech-to-text.md) and
