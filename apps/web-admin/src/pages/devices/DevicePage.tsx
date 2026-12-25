@@ -405,7 +405,6 @@ export function DevicePage(props: {
           </Chip>
         }
       />
-      {problem ? <Banner kind="error">{problem}</Banner> : null}
       <SettingsGroup heading="This device">
         <SettingsGrid>
           <Field
@@ -458,6 +457,7 @@ export function DevicePage(props: {
         onConfirm={remove}
       />
       <PageSaveBar
+        problem={problem}
         changeCount={changeCount}
         saving={saving}
         onDiscard={() => {

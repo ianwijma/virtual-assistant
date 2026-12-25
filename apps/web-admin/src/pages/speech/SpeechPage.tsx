@@ -390,12 +390,13 @@ export function SpeechPage(props: {
         problem={problem}
         changeCount={changeCount}
         saving={saving}
-        onDiscard={() =>
+        onDiscard={() => {
           setDraft({
             ...saved,
             settings: withSpeechDefaults(saved.settings),
-          })
-        }
+          });
+          setProblem("");
+        }}
         onSave={save}
       />
     </div>

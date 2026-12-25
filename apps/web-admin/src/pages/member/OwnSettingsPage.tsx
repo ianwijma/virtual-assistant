@@ -109,7 +109,6 @@ export function OwnSettingsPage(props: { bridge: Bridge; person: string }) {
     <>
       <Path parts={[OWN_SETTINGS]} />
       <h1 className="type-title">{OWN_SETTINGS}</h1>
-      {problem ? <Banner kind="error">{problem}</Banner> : null}
       <SettingsGroup heading="Approvals">
         {toggle(
           "approval_reminder_after_answers",
@@ -140,6 +139,7 @@ export function OwnSettingsPage(props: { bridge: Bridge; person: string }) {
         )}
       </SettingsGroup>
       <PageSaveBar
+        problem={problem}
         changeCount={changes.length}
         saving={saving}
         onDiscard={() => {

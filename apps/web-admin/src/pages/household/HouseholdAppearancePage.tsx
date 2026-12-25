@@ -108,8 +108,11 @@ export function HouseholdAppearancePage(props: {
         title="Appearance"
         sentence="How every device looks, unless a device or a person has chosen their own."
       />
-      {problem ? <Banner kind="error">{problem}</Banner> : null}
-      {saved === undefined ? null : (
+      {saved === undefined ? (
+        problem ? (
+          <Banner kind="error">{problem}</Banner>
+        ) : null
+      ) : (
         <SettingsGroup
           heading="Accent"
           sentence="Used on every device unless a device or a person sets their own."
@@ -130,6 +133,7 @@ export function HouseholdAppearancePage(props: {
         </SettingsGroup>
       )}
       <PageSaveBar
+        problem={saved === undefined ? "" : problem}
         changeCount={changed ? 1 : 0}
         saving={saving}
         onDiscard={() => {

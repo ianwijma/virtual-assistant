@@ -118,15 +118,17 @@ export function FeaturePage<T extends object>({
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-4">
       <PageHead path={path} title={title} sentence={sentence} />
-      {problem ? <Banner kind="error">{problem}</Banner> : null}
       {draft === undefined ? (
-        problem ? null : (
+        problem ? (
+          <Banner kind="error">{problem}</Banner>
+        ) : (
           <p className="type-body text-text-2">Loading</p>
         )
       ) : (
         children(draft, setDraft)
       )}
       <PageSaveBar
+        problem={draft === undefined ? "" : problem}
         changeCount={changeCount}
         saving={saving}
         onDiscard={discard}

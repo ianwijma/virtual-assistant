@@ -20,8 +20,9 @@ export function PageScroll({ children }: { children: ReactNode }) {
     // The scroll padding keeps a focused field clear of the bar. The page has no
     // padding at its foot: browsers differ in whether a sticky part counts it.
     // The bar's place has it instead: 12 px under the bar, and together with
-    // the gap 24 px while there is none.
-    <main className="relative flex min-h-[0] flex-1 scroll-pb-[calc(var(--s-16)+var(--s-6))] flex-col gap-4 overflow-y-auto px-6 pt-6">
+    // the gap 24 px while there is none. No part shrinks: a list would clip its
+    // rows instead of making the page scroll.
+    <main className="[&>*]:shrink-0 relative flex min-h-[0] flex-1 scroll-pb-[calc(var(--s-16)+var(--s-6))] flex-col gap-4 overflow-y-auto px-6 pt-6">
       <SaveSlot value={slot}>{children}</SaveSlot>
       <div
         ref={setSlot}

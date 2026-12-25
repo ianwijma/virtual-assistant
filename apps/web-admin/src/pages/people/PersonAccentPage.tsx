@@ -1,5 +1,5 @@
 import { AccentChooser, isSameAccent, type StoredAccent } from "@heem/screens";
-import { Banner, Button, PageHead, SettingsGroup } from "@heem/ui";
+import { Button, PageHead, SettingsGroup } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import { PageSaveBar } from "../../frame/PageSaveBar";
 import type { PeopleApi } from "./api";
@@ -74,7 +74,6 @@ export function PersonAccentPage(props: {
         title="Accent"
         sentence="Only this person. Their own accent shows on any device that recognises them."
       />
-      {problem ? <Banner kind="error">{problem}</Banner> : null}
       <div>
         <Button kind="quiet" onClick={onBack}>
           Back to {name}
@@ -95,6 +94,7 @@ export function PersonAccentPage(props: {
         />
       </SettingsGroup>
       <PageSaveBar
+        problem={problem}
         changeCount={changed ? 1 : 0}
         saving={saving}
         onDiscard={() => {
