@@ -279,8 +279,8 @@ Status: agreed.
 - **The page of an assistant has a group "Assigned to"** in place of a
   "Scope" group. It holds a "Belongs to" select (Household, or one
   person, shown by name and email address, or by the whole email address
-  when no name is set) and a "Devices" choice with the labels "All" and "Chosen", with a toggle for each device when Chosen is
-  picked. It is saved with the Save bar, like the other fields.
+  when no name is set) and a "Devices" choice with the labels "All" and
+  "Chosen", with a toggle for each device when Chosen is picked. It is saved with the Save bar, like the other fields.
 - **The list of assistants may show a still picture of each figure.**
   The rule of one character on a screen is about live characters.
 - **At the width of a phone the destinations are a plain list under the
