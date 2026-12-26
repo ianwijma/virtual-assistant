@@ -165,6 +165,24 @@ export function bridgeSettingsStore(
     return overlayOnDefaults(shown);
   }
 
+  /**
+   * What a refused change of the household devices still asks for: the switches
+   * the person changed, on top of the list that stands. The core works it out, so
+   * its card says the same. Undefined: all of it stands already.
+   */
+  async function ownSwitches(): Promise<SettingValue | undefined> {
+    const reply = await bridge.request("device_copy.sync_state_read", {});
+    const { refused_changes } = reply.body as DeviceSyncState;
+    const card = refused_changes.find(
+      (kept) =>
+        kept.setting_key === sayMoreSetting &&
+        kept.setting_owner?.type === "person",
+    );
+    return card?.yours.type === "setting"
+      ? fromWire(sayMoreSetting, card.yours.setting_value)
+      : undefined;
+  }
+
   return {
     load: read,
     waiting: () => [...pending.keys()],
@@ -174,9 +192,8 @@ export function bridgeSettingsStore(
         const reply = await bridge.request("device_copy.sync_state_read", {});
         const { refused_changes } = reply.body as DeviceSyncState;
         for (const kept of refused_changes) {
-          if (kept.setting_key !== settingKey) continue;
-          if (kept.setting_owner?.type !== "device") continue;
-          if (kept.setting_owner.device !== owner.device) continue;
+          if (kept.setting_key !== settingKey || !kept.setting_owner) continue;
+          if (!isShownHere(kept.setting_owner, settingKey, owner)) continue;
           await bridge.request("device_copy.refused_change_dismiss", {
             change_id: kept.change_id,
           });
@@ -192,8 +209,12 @@ export function bridgeSettingsStore(
         for (const { setting_key, outcome } of results)
           if (inflight.has(setting_key) && outcome.type !== "waiting")
             settledEarly.set(setting_key, outcome);
-        void read()
-          .then((saved) => {
+        const switchesRefused = results.some(
+          ({ setting_key, outcome }) =>
+            setting_key === sayMoreSetting && outcome.type === "stale",
+        );
+        void Promise.all([read(), switchesRefused ? ownSwitches() : undefined])
+          .then(([saved, switches]) => {
             const settled: SettledSettings = {
               saved,
               waiting: [...pending.keys()],
@@ -203,9 +224,15 @@ export function bridgeSettingsStore(
             for (const { setting_key, outcome } of results) {
               const change = kept.get(setting_key);
               if (!change || pending.has(setting_key)) continue;
+              const ofSwitches = setting_key === sayMoreSetting;
+              // Every switch the person changed stands already.
+              if (outcome.type === "stale" && ofSwitches && !switches) continue;
               if (outcome.type === "stale")
                 settled.refused.push({
-                  change,
+                  change:
+                    ofSwitches && switches
+                      ? { ...change, value: switches }
+                      : change,
                   current: fromWire(setting_key, outcome.current_value),
                   version: outcome.current_version,
                 });
@@ -277,9 +304,25 @@ export function bridgeSettingsStore(
           });
           outcome.waiting = [...(outcome.waiting ?? []), change.setting_key];
         } else if (result.type === "stale") {
+          const current = fromWire(change.setting_key, result.current_value);
+          let yours: SettingValue | undefined;
+          if (change.setting_key === sayMoreSetting) {
+            // Not known what is left of it: then nothing is offered to switch on.
+            yours = await ownSwitches().catch(() => undefined);
+            if (yours === undefined && current !== undefined) {
+              outcome.applied.push({
+                change: change.change,
+                setting_key: change.setting_key,
+                value: current,
+                version: result.current_version,
+              });
+              continue;
+            }
+          }
           outcome.refused.push({
             change: change.change,
-            current: fromWire(change.setting_key, result.current_value),
+            yours,
+            current,
             version: result.current_version,
           });
         } else if (result.type === "invalid") {

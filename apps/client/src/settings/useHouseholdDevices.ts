@@ -1,38 +1,52 @@
 import type { Bridge, HouseholdDeviceName } from "@heem/bridge";
 import { useEffect, useState } from "react";
 
+export type KnownHouseholdDevices = {
+  devices: HouseholdDeviceName[];
+  /** They were never read, as home cannot be reached. */
+  notLoaded: boolean;
+};
+
 /**
  * The household's devices, for a signed-in person; none without one. Asked
- * again at each entry to the settings and after each new connection. What was
- * known stays while the server cannot be reached.
+ * again when `active` begins and after each new connection. What was known
+ * stays while the server cannot be reached.
  */
 export function useHouseholdDevices(
   bridge: Bridge,
   personId: string | undefined,
+  connected: boolean,
   active: boolean,
-): HouseholdDeviceName[] {
-  const [devices, setDevices] = useState<HouseholdDeviceName[]>([]);
+): KnownHouseholdDevices {
+  const [devices, setDevices] = useState<HouseholdDeviceName[]>();
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (!personId || !active) return;
+    if (!personId || !connected || !active) return;
     let current = true;
-    const ask = () => {
-      bridge.request("devices.household_read", {}).then(
-        (answer) => {
-          if (!current || answer.type !== "devices.household") return;
-          const body = answer.body as {
-            household_devices: HouseholdDeviceName[];
-          };
-          setDevices(body.household_devices);
-        },
-        () => {},
-      );
-    };
-    ask();
-    const stop = bridge.on("session.welcome", ask);
+    bridge.request("devices.household_read", {}).then(
+      (answer) => {
+        if (!current) return;
+        if (answer.type !== "devices.household") {
+          setFailed(true);
+          return;
+        }
+        const body = answer.body as {
+          household_devices: HouseholdDeviceName[];
+        };
+        setDevices(body.household_devices);
+        setFailed(false);
+      },
+      () => {
+        if (current) setFailed(true);
+      },
+    );
     return () => {
       current = false;
-      stop();
     };
-  }, [bridge, personId, active]);
-  return personId ? devices : [];
+  }, [bridge, personId, connected, active]);
+  if (!personId) return { devices: [], notLoaded: false };
+  return {
+    devices: devices ?? [],
+    notLoaded: devices === undefined && (failed || !connected),
+  };
 }

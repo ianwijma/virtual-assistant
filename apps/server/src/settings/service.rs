@@ -173,8 +173,15 @@ impl SettingsService {
     fn note_say_more(&self, owner: &SettingOwner, setting_key: &str) {
         if setting_key == HOUSEHOLD_DEVICES_THAT_SAY_MORE
             && let SettingOwner::Person(person) = owner
-            && let Some(listener) = self.say_more_listener.get()
         {
+            self.tell_say_more(person);
+        }
+    }
+
+    /// Tell the listener that what household devices may say of a person is another now,
+    /// also without a write: the person was removed, or is back.
+    pub fn tell_say_more(&self, person: &PersonId) {
+        if let Some(listener) = self.say_more_listener.get() {
             listener(person);
         }
     }

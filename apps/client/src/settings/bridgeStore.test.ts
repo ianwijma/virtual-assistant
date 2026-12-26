@@ -1,5 +1,5 @@
 import type { Bridge, Envelope } from "@heem/bridge";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { bridgeSettingsStore } from "./bridgeStore";
 import { deviceList, type SettledSettings, sayMoreSetting } from "./store";
 
@@ -110,6 +110,63 @@ it("reads and saves the household devices that may say more as the person's", as
       ],
     },
   ]);
+});
+
+it("offers only the switches the person changed, and Keep clears the card", async () => {
+  const person = { type: "person", person: "p1" } as const;
+  const dismissed: unknown[] = [];
+  const bridge = {
+    async request(type: string, body: unknown): Promise<Envelope> {
+      const answers: Record<string, unknown> = {
+        "device_copy.settings_save": {
+          results: [
+            {
+              owner: person,
+              setting_key: sayMoreSetting,
+              outcome: { type: "stale", current_value: [], current_version: 9 },
+            },
+          ],
+        },
+        // The core put the person's own switch on top of what stands.
+        "device_copy.sync_state_read": {
+          refused_changes: [
+            {
+              change_id: "r1",
+              setting_owner: person,
+              setting_key: sayMoreSetting,
+              yours: { type: "setting", setting_value: ["hall"] },
+            },
+          ],
+        },
+      };
+      if (type === "device_copy.refused_change_dismiss") dismissed.push(body);
+      return { type: "reply", id: 1, re: 1, body: answers[type] ?? {} };
+    },
+  } as unknown as Bridge;
+  const store = bridgeSettingsStore(
+    bridge,
+    thisDevice,
+    Promise.resolve(person),
+  );
+  const outcome = await store.save([
+    {
+      change: "c1",
+      setting_key: sayMoreSetting,
+      // The kitchen was on when this was made, and is off by now.
+      value: deviceList(["hall", "kitchen"]),
+      based_on: 7,
+    },
+  ]);
+  expect(outcome.refused).toEqual([
+    {
+      change: "c1",
+      yours: deviceList(["hall"]),
+      current: deviceList([]),
+      version: 9,
+    },
+  ]);
+  store.dismissRefused?.(sayMoreSetting);
+  await vi.waitFor(() => expect(dismissed).toEqual([{ change_id: "r1" }]));
 });
 
 it("reads only the settings of this device", async () => {

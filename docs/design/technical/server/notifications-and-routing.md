@@ -344,7 +344,18 @@ for, or shows nothing at all of an approval. The server keeps and follows
 the choice. The person makes it in the app's Settings on their own phone,
 tablet or computer: a group "Household devices" with a switch per device,
 and a line that says what is never shown there (decision 2312). When they
-switch a device off, it also loses the text it already shows.
+switch a device off, it also loses the text it already shows. The same
+holds when the person is removed; the choice counts again when they
+return.
+
+Each device is a switch of its own. When two of the person's devices
+change the list at the same time, the second change is refused, as with any
+setting. "Use mine" then sets only the switches that were changed there, on
+top of the list as it is now, so it never opens a device the person left
+alone.
+
+A sentence that a device is speaking when it is switched off is finished.
+Everything after it follows the new choice. (A reading, to confirm.)
 
 For a personal notification forwarded from an application on a person's
 desktop, the device says only who it is for, such as "Ian, you have a

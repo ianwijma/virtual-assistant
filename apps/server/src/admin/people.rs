@@ -177,6 +177,8 @@ impl Admin {
                     let change = self.identity.remove_person(&message.person)?;
                     if matches!(change, PersonChange::Changed(_)) {
                         self.end_conversations_of(&message.person);
+                        // Household devices lose the text they still show of them.
+                        self.settings.tell_say_more(&message.person);
                         self.close_devices_of(&message.person)?;
                     }
                     self.reply_person_change(actor, envelope, change)?;
@@ -189,6 +191,9 @@ impl Admin {
                 }
                 if let Some(message) = self.decode::<RestorePerson>(envelope) {
                     let change = self.identity.restore_person(&message.person)?;
+                    if matches!(change, PersonChange::Changed(_)) {
+                        self.settings.tell_say_more(&message.person);
+                    }
                     self.reply_person_change(actor, envelope, change)?;
                 }
             }
@@ -286,6 +291,12 @@ mod tests {
     async fn remove_closes_and_blocks_and_restore_brings_back() {
         let w = world();
         let admin = actor_of(&w.ann, CoreRole::Admin);
+        let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let heard = told.clone();
+        w.harness
+            .admin
+            .settings
+            .on_say_more_written(move |person| heard.lock().unwrap().push(person.clone()));
         w.harness
             .send(
                 &admin,
@@ -294,6 +305,8 @@ mod tests {
                 },
             )
             .await;
+        // What household devices show of Bob is looked at again.
+        assert_eq!(*told.lock().unwrap(), [w.bob.id.clone()]);
         // The device's connection was told to close, then the reply came.
         assert!(matches!(w.harness.next_command(), Command::Close));
         let changed: PersonChanged = w.harness.next().decode().unwrap().unwrap();

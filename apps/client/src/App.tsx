@@ -326,6 +326,7 @@ export function App(props: { walk?: boolean }) {
   const householdDevices = useHouseholdDevices(
     notificationHub.bridge,
     personId,
+    signedIn,
     screen === "settings",
   );
   // This device's own id, for "Dangerous actions" in the settings.

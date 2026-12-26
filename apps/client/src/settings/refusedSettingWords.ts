@@ -1,3 +1,4 @@
+import type { HouseholdDeviceName } from "@heem/bridge";
 import type { SettingWords } from "@heem/screens";
 import { fromWire } from "./bridgeStore";
 import { describeValue } from "./SettingNotices";
@@ -9,6 +10,7 @@ import { settingDefinitions, withAssistants } from "./store";
  */
 export function refusedSettingWords(
   assistants: { assistantId: string; name: string }[],
+  householdDevices: HouseholdDeviceName[] = [],
 ): SettingWords {
   return (settingKey, value) => {
     const definition = settingDefinitions.find(
@@ -21,7 +23,11 @@ export function refusedSettingWords(
       value:
         shown === undefined
           ? "No value"
-          : describeValue(withAssistants(definition, assistants, shown), shown),
+          : describeValue(
+              withAssistants(definition, assistants, shown),
+              shown,
+              householdDevices,
+            ),
     };
   };
 }

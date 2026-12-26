@@ -120,7 +120,10 @@ export function applyOutcome(
     }
     notSaved.push({
       kind: "refused",
-      change,
+      change:
+        refused.yours === undefined
+          ? change
+          : { ...change, value: refused.yours },
       current: refused.current,
       version: refused.version,
     });

@@ -1,13 +1,15 @@
 //! What a refused change is about: its record, the parts the person wrote or
 //! chose, and what the device's saved events say about the record.
 
+use std::collections::BTreeSet;
+
 use heem_core::lists::events::{
     LIST_CREATED, LIST_DELETED, LIST_ITEM_ADDED, LIST_ITEM_CHANGED, LIST_ITEM_REMOVED,
     LIST_KIND_CHANGED, LIST_MOVED_IN, LIST_MOVED_OUT, LIST_RENAMED, ListMovedOut, item_key,
     kind_name, list_key,
 };
 use heem_core::lists::view::{ListView, ViewList};
-use heem_core::settings::SETTING_CHANGED;
+use heem_core::settings::{HOUSEHOLD_DEVICES_THAT_SAY_MORE, SETTING_CHANGED};
 use heem_core::timers::sync::TimerView;
 use heem_protocol::ids::{ListId, LogId, PersonId, Version};
 use heem_protocol::sync::{Change, LogEvent};
@@ -96,6 +98,27 @@ impl Record {
             .filter(|(_, value)| !value.is_null() || matches!(self, Self::Setting(_)))
             .collect()
     }
+}
+
+/// The devices in a value that is a list of them. Null stands for none.
+fn devices_in(value: Option<&Value>) -> BTreeSet<String> {
+    value
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|device| device.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// The switches that differ between two lists of devices, set the same way on a third:
+/// what is only in `to` comes on, what is only in `from` goes off, and every other
+/// device stays as it is in `onto`.
+fn switches_again(from: Option<&Value>, to: Option<&Value>, onto: Option<&Value>) -> Value {
+    let (from, to) = (devices_in(from), devices_in(to));
+    let mut devices = devices_in(onto);
+    devices.extend(to.difference(&from).cloned());
+    devices.retain(|device| to.contains(device) || !from.contains(device));
+    json!(devices)
 }
 
 /// What the person wanted: the record gone, or these values for its parts.
@@ -222,6 +245,62 @@ impl RecordHistory {
                 .clone(),
         };
         Some(self.record.fields_of(whole.as_object()?))
+    }
+
+    /// Whether the record is the list of household devices that may say more of the
+    /// person's notifications. It is a switch per device: a refused change of it is only
+    /// ever the switches the person changed, so it never opens a device they left alone.
+    fn is_say_more(&self) -> bool {
+        matches!(&self.record, Record::Setting(key)
+            if key.rsplit('/').next() == Some(HOUSEHOLD_DEVICES_THAT_SAY_MORE))
+    }
+
+    /// Put the switches the person changed on top of the list that stands, in place of
+    /// their whole list. Any other record is left as it is.
+    pub fn keep_own_switches(&self, change: &Change, own: &mut OwnValue, standing: &Fields) {
+        if !self.is_say_more() {
+            return;
+        }
+        let Some(mine) = own.fields.get("value") else {
+            return;
+        };
+        let stands = standing.get("value");
+        let merged = match change.based_on.filter(|version| *version > Version(0)) {
+            // The person saw no value: every device was off.
+            None => switches_again(None, Some(mine), stands),
+            Some(seen) => match self.fields_at(seen) {
+                Some(seen) => switches_again(seen.get("value"), Some(mine), stands),
+                // Not known what they saw: then no device comes on by it.
+                None => json!(
+                    devices_in(stands)
+                        .intersection(&devices_in(Some(mine)))
+                        .collect::<Vec<_>>()
+                ),
+            },
+        };
+        own.fields.insert("value".to_owned(), merged);
+    }
+
+    /// The person's own value of a setting, to save again over the newest value the
+    /// device holds. `standing` is what the card showed, at this version.
+    pub fn setting_again(
+        &self,
+        own: &OwnValue,
+        standing: Option<&Fields>,
+        version: Version,
+    ) -> Value {
+        let mine = own.fields.get("value");
+        if !self.is_say_more() {
+            return mine.cloned().unwrap_or(Value::Null);
+        }
+        let shown = standing.and_then(|standing| standing.get("value"));
+        // What the card showed may not have arrived here as an event yet.
+        let newest = self
+            .newest_version()
+            .filter(|newest| *newest >= version)
+            .and_then(|newest| self.fields_at(newest));
+        let onto = newest.as_ref().map_or(shown, |newest| newest.get("value"));
+        switches_again(shown, mine, onto)
     }
 
     /// The name of the record as the person knew it when they made this change:

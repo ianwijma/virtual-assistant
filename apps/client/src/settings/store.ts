@@ -19,10 +19,34 @@ export function deviceList(deviceIds: Iterable<string>): DeviceList {
 }
 
 /**
+ * The switches that differ between two lists, set the same way on a third. Every
+ * other device stays as it is there, so none comes on that nobody touched.
+ */
+export function switchesAgain(
+  from: DeviceList,
+  to: DeviceList,
+  onto: DeviceList,
+): DeviceList {
+  const before = new Set(from.device_ids);
+  const after = new Set(to.device_ids);
+  return deviceList([
+    ...onto.device_ids.filter((id) => after.has(id) || !before.has(id)),
+    ...to.device_ids.filter((id) => !before.has(id)),
+  ]);
+}
+
+/**
  * A setting's value: a switch is a boolean, a choice is the word chosen. The
  * accent may also be own colours, and one setting is a list of devices.
  */
 export type SettingValue = boolean | string | OwnAccent | DeviceList;
+
+/** The ids in a list of devices; none for a value that is no list. */
+export function idsOf(value: SettingValue | undefined): string[] {
+  return typeof value === "object" && value.kind === "device_list"
+    ? value.device_ids
+    : [];
+}
 
 /**
  * The household devices that may show and say the text of this person's
@@ -52,6 +76,8 @@ export type SettingChange = {
 export type RefusedSetting = {
   /** The id of the change that was refused. */
   change: string;
+  /** What is left of it to choose, when that is not all that was sent. */
+  yours?: SettingValue;
   /** What the setting is now. Absent when it has no value. */
   current?: SettingValue;
   /** The version now. */

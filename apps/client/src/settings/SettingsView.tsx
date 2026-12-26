@@ -1,10 +1,5 @@
 import { MagnifyingGlass } from "@heem/assets/icons";
-import type {
-  Bridge,
-  DeviceForm,
-  FeedbackKind,
-  HouseholdDeviceName,
-} from "@heem/bridge";
+import type { Bridge, DeviceForm, FeedbackKind } from "@heem/bridge";
 import {
   DangerSettings,
   type DangerSettingsProps,
@@ -71,6 +66,7 @@ import {
   settingsGroups,
   withAssistants,
 } from "./store";
+import type { KnownHouseholdDevices } from "./useHouseholdDevices";
 import { useListening } from "./useListening";
 import { useSettingsDraft } from "./useSettingsDraft";
 import {
@@ -113,7 +109,7 @@ export type SettingsViewProps = {
    * The household's devices, for the switches of what they may say of this
    * person. None, or no person: there is no such group.
    */
-  householdDevices?: HouseholdDeviceName[];
+  householdDevices?: KnownHouseholdDevices;
   /** A draft to start with, for a preview. */
   initialDraft?: SettingsDraft;
   /** When false, the view ignores keys (it is hidden, or the card list is open). */
@@ -202,7 +198,7 @@ const inertListeningApi: ListeningApi = {
 const AboutPage = lazy(() => import("./AboutPage"));
 
 const noAssistants: { assistantId: string; name: string }[] = [];
-const noDevices: HouseholdDeviceName[] = [];
+const noDevices: KnownHouseholdDevices = { devices: [], notLoaded: false };
 
 const matches = (text: string, search: string) =>
   text.toLowerCase().includes(search.trim().toLowerCase());
@@ -430,7 +426,8 @@ export function SettingsView({
       settingDefinitions.filter(
         (definition) =>
           (!!accent || definition.setting_key !== "accent") &&
-          (householdDevices.length > 0 ||
+          (householdDevices.devices.length > 0 ||
+            householdDevices.notLoaded ||
             definition.setting_key !== sayMoreSetting) &&
           (severalAssistants ||
             !assistantSettings.includes(definition.setting_key)) &&
@@ -459,7 +456,11 @@ export function SettingsView({
       )
     : undefined;
   const notices = (
-    <SettingNotices settings={settings} assistants={assistants} />
+    <SettingNotices
+      settings={settings}
+      assistants={assistants}
+      householdDevices={householdDevices.devices}
+    />
   );
   const allChangeCount = settings.changeCount + listening.changeCount;
   // The Microphone row is local to the desktop, so it is not in the
@@ -837,10 +838,11 @@ export function SettingsView({
               )
               .map((group) =>
                 group.group_id === "household_devices" ? (
-                  householdDevices.length > 0 ? (
+                  householdDevices.devices.length > 0 ||
+                  householdDevices.notLoaded ? (
                     <HouseholdDevicesRows
                       key={group.group_id}
-                      devices={householdDevices}
+                      known={householdDevices}
                       saved={
                         settings.saved.find(
                           (setting) => setting.setting_key === sayMoreSetting,

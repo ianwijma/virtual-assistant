@@ -77,6 +77,7 @@ export function LauncherRoot() {
   const householdDevices = useHouseholdDevices(
     hub.bridge,
     session.personId,
+    session.signedIn,
     active && settingsOpen,
   );
   const [leaveRequest, setLeaveRequest] = useState(0);

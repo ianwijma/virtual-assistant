@@ -250,11 +250,14 @@ pub async fn use_mine(
             let Some((owner, setting_key)) = setting_of(record_key) else {
                 return Ok(false);
             };
-            let value = stored.own.fields.get("value").cloned();
             let changed = SettingChanged {
                 owner,
                 setting_key,
-                value: value.unwrap_or(Value::Null),
+                value: history.setting_again(
+                    &stored.own,
+                    stored.standing.as_ref(),
+                    standing_version,
+                ),
             };
             // The new value takes the place of the refused one in the same write.
             sync.change(Change {
