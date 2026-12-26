@@ -915,6 +915,9 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     app_log_lines::keep_panics();
+    // Before anything is set up: it may start the program again.
+    #[cfg(target_os = "linux")]
+    command_keys::pass_activation_token_on();
     let page = page();
     let fake = use_fake_core();
 
@@ -952,6 +955,10 @@ pub fn run() {
     let builder = builder.manage(listening::MicrophoneToggles::new(
         std::env::args().any(|arg| arg == listening::TOGGLE_MICROPHONE_FLAG),
     ));
+    #[cfg(desktop)]
+    let builder = builder.manage(command_keys::EarlyRequests::new(
+        &std::env::args().collect::<Vec<_>>(),
+    ));
     // First of the plugins: a second start hands its command line to this
     // process and quits. `--toggle-microphone` opens or closes the microphone,
     // `--toggle-mute` mutes or unmutes it, `--open-launcher` opens the launcher.
@@ -964,7 +971,9 @@ pub fn run() {
         {
             toggles.toggle();
         }
-        command_keys::run_flags(app, &argv);
+        if let Some(requests) = app.try_state::<command_keys::EarlyRequests>() {
+            requests.hand_over(app, &argv);
+        }
     }));
     let builder = builder
         .plugin(heem_bridge::tauri::plugin())
@@ -1043,8 +1052,8 @@ pub fn run() {
             #[cfg(desktop)]
             if !household {
                 launcher::create_launcher_window(app)?;
-                // The first start's own flags, such as `--open-launcher`.
-                command_keys::run_flags(app.handle(), &std::env::args().collect::<Vec<_>>());
+                app.state::<command_keys::EarlyRequests>()
+                    .launcher_ready(app.handle());
             }
             Ok(())
         });

@@ -17,6 +17,7 @@
 //! One binary message is one 20 ms frame of 320 `i16` samples, little-endian,
 //! mono, 16 kHz, in both directions.
 
+use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -36,6 +37,7 @@ use heem_voice::echo::EchoCanceller;
 mod far_end;
 #[cfg(test)]
 mod joined_tests;
+mod mute_gate;
 mod outbox;
 mod own_sounds;
 #[cfg(test)]
@@ -53,6 +55,7 @@ use heem_bridge::enrolment_run::{
     MicrophoneWanted,
 };
 use heem_bridge::spoken_loudness::SpokenLoudness;
+use mute_gate::MuteGate;
 use outbox::{SharedOutbox, send_outgoing};
 pub use own_sounds::OwnSoundKind;
 use own_sounds::{OwnSpeaker, mixed};
@@ -124,6 +127,8 @@ enum Incoming {
     /// computer is known to be unlocked and the microphone is not muted. Sent
     /// apart from `Listening`, which stays off when nobody asked for listening.
     RecordingAllowed(bool),
+    /// The mute with this number: let go of the microphone, whoever has it.
+    Muted(u64),
     /// The enrolment screens ask the recorder for something.
     Enrolment(EnrolmentCommand),
     /// The chosen microphone changed: an open microphone opens again.
@@ -158,9 +163,34 @@ impl OwnSoundSender {
 #[derive(Clone)]
 pub struct ListeningSwitch {
     incoming: UnboundedSender<Incoming>,
+    mute_gate: MuteGate,
 }
 
 impl ListeningSwitch {
+    /// Mute the microphone: from now on nothing it hears is passed on. Gives
+    /// the number of this mute. Call [`Self::muted`] with it after the calls
+    /// that close the microphone.
+    pub fn close_mute_gate(&self) -> u64 {
+        self.mute_gate.close()
+    }
+
+    /// The microphone was told to close for the mute `number`. The voice says
+    /// through [`Self::on_mute_in_effect`] when that is done.
+    pub fn muted(&self, number: u64) {
+        let _ = self.incoming.unbounded_send(Incoming::Muted(number));
+    }
+
+    /// Unmute. Call it before the calls that open the microphone again.
+    pub fn open_mute_gate(&self) {
+        self.mute_gate.open();
+    }
+
+    /// Call `in_effect` with the number of each mute once the microphone is
+    /// let go and what it heard before the mute has gone out.
+    pub fn on_mute_in_effect(&self, in_effect: impl Fn(u64) + Send + Sync + 'static) {
+        self.mute_gate.on_in_effect(Arc::new(in_effect));
+    }
+
     /// Open the microphone (on) or close it (off). While it is off nothing
     /// is captured and nothing is sent. The speaker is not touched.
     pub fn set(&self, on: bool) {
@@ -261,6 +291,7 @@ pub struct DesktopVoice {
     /// The number the microphone stamps its frames with; the enrolment
     /// recorder raises it at each run start and end.
     capture_generation: CaptureGeneration,
+    mute_gate: MuteGate,
 }
 
 /// A voice for this microphone and speaker, and the inbox the connection
@@ -271,11 +302,15 @@ pub fn desktop_voice(
     echo: EchoCancelling,
 ) -> (VoiceInbox, ListeningSwitch, DesktopVoice) {
     let (sender, incoming) = unbounded();
+    let mute_gate = MuteGate::default();
     (
         VoiceInbox {
             incoming: sender.clone(),
         },
-        ListeningSwitch { incoming: sender },
+        ListeningSwitch {
+            incoming: sender,
+            mute_gate: mute_gate.clone(),
+        },
         DesktopVoice {
             sound_in,
             sound_out,
@@ -285,6 +320,7 @@ pub fn desktop_voice(
             own_sounds: None,
             enrolment: None,
             capture_generation: CaptureGeneration::default(),
+            mute_gate,
         },
     )
 }
@@ -369,6 +405,7 @@ impl DesktopVoice {
             own_sounds,
             enrolment,
             capture_generation,
+            mute_gate,
         } = self;
         let outbox = Arc::new(SharedOutbox::default());
         let speech = Speech {
@@ -379,6 +416,8 @@ impl DesktopVoice {
             outbox: outbox.clone(),
             heard_watcher,
             own: own_sounds.map(OwnSpeaker::new),
+            mute_gate: mute_gate.clone(),
+            mutes_handled: 0,
         };
         let voice = std::pin::pin!(voice_loop(
             sound_in,
@@ -388,7 +427,8 @@ impl DesktopVoice {
             enrolment
                 .map(|events| EnrolmentRun::with_capture_generation(events, capture_generation)),
         ));
-        let sender = std::pin::pin!(send_outgoing(&outbox, &*link));
+        let on_muted = |number| mute_gate.tell_in_effect(number);
+        let sender = std::pin::pin!(send_outgoing(&outbox, &*link, &on_muted));
         // The sender never ends by itself: the voice ending ends both.
         futures::future::select(voice, sender).await;
     }
@@ -422,7 +462,8 @@ async fn fresh_capture(
     *microphone = None;
     *canceller = None;
     if open {
-        let (stream, new) = open_microphone(sound_in, echo).await?;
+        let muted = speech.mute_gate.closed(speech.mutes_handled);
+        let (stream, new) = open_microphone(sound_in, echo, muted).await?;
         *microphone = Some(stream);
         *canceller = new;
         // The new capture starts from the speakers' position now.
@@ -484,6 +525,9 @@ struct Speech {
     heard_watcher: Option<HeardWatcher>,
     /// The second speaker. Nothing above sees it.
     own: Option<OwnSpeaker>,
+    mute_gate: MuteGate,
+    /// The number of the last mute the voice let go of the microphone for.
+    mutes_handled: u64,
 }
 
 impl Speech {
@@ -567,12 +611,22 @@ impl Speech {
     }
 }
 
-/// Open the microphone, with the echo canceller that goes with it.
+/// Open the microphone, with the echo canceller that goes with it. When
+/// `muted` is ready, now or meanwhile, it is not opened: an opening that is
+/// under way is given up, and its stream is dropped with it.
 async fn open_microphone(
     sound_in: &dyn SoundIn,
     echo: EchoCancelling,
+    muted: impl Future<Output = ()>,
 ) -> Result<(Stream<'static, AudioFrame>, Option<EchoCanceller>), PortError> {
-    let stream = sound_in.open().await?;
+    let muted = std::pin::pin!(muted);
+    // The mute is looked at first, so while muted nothing is even started.
+    let stream = match futures::future::select(muted, sound_in.open()).await {
+        futures::future::Either::Left(_) => {
+            return Err(PortError::refused("the microphone is muted"));
+        }
+        futures::future::Either::Right((stream, _)) => stream?,
+    };
     let canceller = new_canceller(echo)
         .map_err(|error| PortError::other(format!("could not start echo cancelling: {error}")))?;
     Ok((stream, canceller))
@@ -657,6 +711,10 @@ fn queue_frame(
     enrolment: &mut Option<EnrolmentRun>,
     frame: AudioFrame,
 ) {
+    // Checked here, where every frame comes by, also those of a recording.
+    if !speech.mute_gate.passes(speech.mutes_handled) {
+        return;
+    }
     let heard = speech.sound_out.position().samples_played;
     let mut far_end = speech.far_end.frame(heard);
     // The own sounds on the second speaker are part of what the microphone
@@ -854,6 +912,14 @@ async fn voice_loop(
                     )
                     .await;
                 }
+            }
+            // It comes after the messages that closed the microphone and ended
+            // a recording. Here the capture goes in any case.
+            Wake::Event(Some(Incoming::Muted(number))) => {
+                microphone = None;
+                canceller = None;
+                speech.mutes_handled = number;
+                speech.outbox.push_muted(number);
             }
             Wake::Event(Some(Incoming::Enrolment(command))) => {
                 let Some(run) = enrolment.as_mut() else {

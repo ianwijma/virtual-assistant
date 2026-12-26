@@ -9,13 +9,14 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use std::collections::BTreeMap;
 
 use super::call::follow_calls;
 use super::recorder_check::OtherRecorder;
 use super::{ListeningControl, MicrophoneToggles, SystemKeyReport, store};
+use crate::command_keys::EarlyRequests;
 use crate::voice::tests::{
     ANSWER_SAMPLES, Desk, HELD_WORDS, ONE_SECOND, REQUEST_AMPLITUDE, RealModels, Room, wait_for,
 };
@@ -483,7 +484,10 @@ async fn a_muted_microphone_stays_closed_whatever_asks_for_it() {
     assert!(open());
 
     control.toggle_mute();
-    assert!(!open() && control.status().muted, "always listening");
+    assert!(!open(), "always listening");
+    // Shown once the voice let go of the microphone.
+    assert!(shows_muted(&control).await);
+    assert_eq!(desk.room.state().mics_open, 0);
     control.push_to_talk(control.generation(), KEY, true);
     assert!(!open(), "a held key");
     assert_eq!(told.load(Ordering::SeqCst), 1, "the person is told");
@@ -503,6 +507,23 @@ async fn a_muted_microphone_stays_closed_whatever_asks_for_it() {
     control.push_to_talk(control.generation(), KEY, false);
     control.set_always_listening(true).unwrap();
     assert!(open());
+    desk.server.shutdown().await;
+}
+
+/// The status says soon that the microphone is muted.
+async fn shows_muted(control: &ListeningControl) -> bool {
+    wait_for(Duration::from_secs(5), || control.status().muted).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mute_asked_for_at_the_start_holds_before_the_microphone_opens() {
+    let (desk, control) = desk_with_control().await;
+    control.set_always_listening(true).unwrap();
+    let requests = EarlyRequests::new(&["heem-client".to_owned(), "--toggle-mute".to_owned()]);
+    requests.attach_control(control.clone());
+    control.on_lock_changed(false);
+    assert!(shows_muted(&control).await);
+    assert_eq!(desk.room.state().opens, 0, "never opened");
     desk.server.shutdown().await;
 }
 
@@ -583,6 +604,10 @@ async fn the_microphone_is_open_while_any_of_two_keys_is_held() {
     assert!(!open(), "a new registration drops the held keys");
     control.push_to_talk(generation, "Control+A", true);
     assert!(!open(), "an old registration is ignored");
+    assert!(
+        control.talk_keys().allow_command(Instant::now()),
+        "and its key does not block the launcher"
+    );
     let generation = control.generation();
     control.push_to_talk(generation, "Control+A", true);
     control.on_lock_changed(true);

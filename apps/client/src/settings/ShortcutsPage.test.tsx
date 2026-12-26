@@ -72,6 +72,14 @@ test("a new key is saved, and a key that Heem uses already is refused", async ()
   expect(screen.getByRole("alert").textContent).toMatch(/opens the launcher/);
   press({ code: "Space", key: " ", shiftKey: true });
   expect(screen.getByRole("alert").textContent).toMatch(/push-to-talk key/);
+  // The keyboard went to another window with Ctrl down: its release is lost.
+  const field = screen.getByRole("textbox", { name: "New key" });
+  fireEvent.keyDown(field, {
+    code: "ControlLeft",
+    key: "Control",
+    ctrlKey: true,
+  });
+  fireEvent.blur(field);
   press({ code: "KeyM", key: "m" });
   fireEvent.click(await screen.findByRole("button", { name: "Save 1" }));
   await screen.findByRole("button", { name: "Save 0" });

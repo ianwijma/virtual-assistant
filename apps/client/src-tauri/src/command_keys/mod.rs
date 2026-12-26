@@ -21,10 +21,12 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{Shortcut, ShortcutState};
 
 use crate::launcher::{bring_launcher_forward_with, launcher_hide};
-use crate::listening::shortcut::{PushToTalkKeys, checked_key_combination};
+use crate::listening::shortcut::{
+    KEY_CHANGE_TURN, KeyGrabs, PushToTalkKeys, checked_key_combination,
+};
 use crate::listening::{KeyChoice, ListeningControl};
 use crate::storage::DeviceStore;
 use store::KeyOfCommand;
@@ -33,6 +35,9 @@ use store::KeyOfCommand;
 pub const OPEN_LAUNCHER_FLAG: &str = "--open-launcher";
 /// The flag of the command that mutes or unmutes the microphone.
 pub const TOGGLE_MUTE_FLAG: &str = "--toggle-mute";
+/// The app's own argument, with the token the desktop gave to the program that
+/// opens the launcher (see [`pass_activation_token_on`]).
+const ACTIVATION_TOKEN_ARGUMENT: &str = "--activation-token=";
 
 /// The event the pages hear when the keys or their registration change.
 const STATUS_EVENT: &str = "heem-command-keys:status";
@@ -78,6 +83,17 @@ impl KeyCommand {
     }
 }
 
+/// Whether the desktop took a key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum KeyRegistration {
+    /// Asked for, and not answered yet. Also after the desktop ended it, until
+    /// it is asked again. The key does not work.
+    Waiting,
+    Registered,
+    Refused,
+}
+
 /// A command with its key.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -85,8 +101,7 @@ pub struct CommandShortcut {
     pub command_name: KeyCommand,
     /// Text of the global shortcut parser, such as `Control+Space`.
     pub key: Option<String>,
-    /// Whether the desktop took the key. True as long as nothing else is known.
-    pub registered: bool,
+    pub registration: KeyRegistration,
     /// The key the system reports for it (Wayland), when it says one.
     pub system_key: Option<String>,
 }
@@ -94,7 +109,10 @@ pub struct CommandShortcut {
 impl CommandShortcut {
     /// The key in words, such as `Ctrl Space`. None when no key works.
     pub fn key_words(&self) -> Option<String> {
-        let key = self.key.as_ref().filter(|_| self.registered)?;
+        let key = self
+            .key
+            .as_ref()
+            .filter(|_| self.registration == KeyRegistration::Registered)?;
         Some(match &self.system_key {
             Some(system_key) => system_key.replace('+', " "),
             None => key_words(key),
@@ -132,8 +150,8 @@ pub struct CommandKeys {
     shortcuts: Mutex<Vec<CommandShortcut>>,
     /// The commands whose key is down and that ran.
     down: Mutex<HashSet<KeyCommand>>,
-    /// One change runs from its check to its registration before the next.
-    turn: futures::lock::Mutex<()>,
+    /// The keys the plugin holds for the commands.
+    grabs: KeyGrabs,
     #[cfg(target_os = "linux")]
     portal: Option<crate::linux::command_shortcuts::PortalCommands>,
 }
@@ -167,7 +185,7 @@ pub fn start(app: &AppHandle) {
     app.manage(CommandKeys {
         shortcuts: Mutex::new(shortcuts_of(kept_keys(app))),
         down: Mutex::default(),
-        turn: futures::lock::Mutex::default(),
+        grabs: KeyGrabs::default(),
         #[cfg(target_os = "linux")]
         portal: crate::linux::command_shortcuts::PortalCommands::if_wayland(),
     });
@@ -182,9 +200,8 @@ pub fn start(app: &AppHandle) {
         let app = app.clone();
         // The portal may wait for the person.
         tauri::async_runtime::spawn(async move {
-            let keys = app.state::<CommandKeys>();
-            let _turn = keys.turn.lock().await;
-            keys.register(&app).await;
+            let _turn = KEY_CHANGE_TURN.lock().await;
+            app.state::<CommandKeys>().register(&app).await;
         });
         return;
     }
@@ -196,7 +213,7 @@ fn shortcuts_of(keys: KeyOfCommand) -> Vec<CommandShortcut> {
         .map(|(command_name, key)| CommandShortcut {
             command_name,
             key,
-            registered: true,
+            registration: KeyRegistration::Waiting,
             system_key: None,
         })
         .collect()
@@ -235,17 +252,18 @@ fn keys_to_take(app: &AppHandle, keys: &CommandKeys) -> Vec<(KeyCommand, String)
 /// Register the keys with the plugin. One that fails is logged and shows in
 /// the status.
 fn register_with_plugin(app: &AppHandle) {
-    let keys = keys_to_take(app, &app.state::<CommandKeys>());
+    let command_keys = app.state::<CommandKeys>();
+    let keys = keys_to_take(app, &command_keys);
     let mut taken = BTreeSet::new();
     for (command, key) in &keys {
         let registered = checked_key_combination(key).and_then(|shortcut| {
             let command = *command;
-            app.global_shortcut()
-                .on_shortcut(shortcut, move |app, _shortcut, event| match event.state {
+            command_keys
+                .grabs
+                .take(app, shortcut, move |app, state| match state {
                     ShortcutState::Pressed => pressed(app, command, None),
                     ShortcutState::Released => released(app, command),
                 })
-                .map_err(|error| error.to_string())
         });
         match registered {
             Ok(()) => {
@@ -260,17 +278,20 @@ fn register_with_plugin(app: &AppHandle) {
         }
     }
     set_registration(app, &keys, |command| {
-        taken.contains(&command).then_some(None)
+        if taken.contains(&command) {
+            (KeyRegistration::Registered, None)
+        } else {
+            (KeyRegistration::Refused, None)
+        }
     });
 }
 
-/// What became of the keys asked for: `outcome` gives the key the system
-/// reports for a command it registered, if it says one, and None for a command
-/// it did not register.
+/// What became of the keys asked for: `outcome` gives it for a command, with
+/// the key the system reports for it, if it says one.
 pub(crate) fn set_registration(
     app: &AppHandle,
     asked: &[(KeyCommand, String)],
-    outcome: impl Fn(KeyCommand) -> Option<Option<String>>,
+    outcome: impl Fn(KeyCommand) -> (KeyRegistration, Option<String>),
 ) {
     {
         let keys = app.state::<CommandKeys>();
@@ -281,9 +302,9 @@ pub(crate) fn set_registration(
             }) else {
                 continue;
             };
-            let outcome = outcome(*command);
-            shortcut.registered = outcome.is_some();
-            shortcut.system_key = outcome.flatten().filter(|text| !text.is_empty());
+            let (registration, system_key) = outcome(*command);
+            shortcut.registration = registration;
+            shortcut.system_key = system_key.filter(|text| !text.is_empty());
         }
     }
     tell(app);
@@ -345,19 +366,29 @@ pub(crate) fn released(app: &AppHandle, command: KeyCommand) {
     }
 }
 
+/// The way the keys are heard is over, such as an ended portal session: no
+/// release comes for a key that is down.
+pub(crate) fn forget_down(app: &AppHandle) {
+    if let Some(keys) = app.try_state::<CommandKeys>() {
+        lock(&keys.down).clear();
+    }
+}
+
 /// A talk key went down while a command key was down: the command was only the
 /// first part of it.
 fn take_back(app: &AppHandle) {
     let Some(keys) = app.try_state::<CommandKeys>() else {
         return;
     };
-    let commands = std::mem::take(&mut *lock(&keys.down));
-    for command in commands {
-        match command {
-            KeyCommand::OpenLauncher => launcher_hide(app.clone()),
-            KeyCommand::ToggleMute => toggle_mute(app),
-        }
+    if closes_launcher(std::mem::take(&mut *lock(&keys.down))) {
+        launcher_hide(app.clone());
     }
+}
+
+/// Whether taking back these commands closes the launcher. It is all that is
+/// ever taken back: the mute changes only when a person asks for it.
+fn closes_launcher(down: HashSet<KeyCommand>) -> bool {
+    down.contains(&KeyCommand::OpenLauncher)
 }
 
 /// Mute the microphone, or unmute it. Nothing without a voice.
@@ -367,16 +398,130 @@ pub fn toggle_mute(app: &AppHandle) {
     }
 }
 
-/// The flags on the command line of a start of the app, this one or a second
-/// one that hands its line over.
-pub fn run_flags(app: &AppHandle, arguments: &[String]) {
-    let has = |flag: &str| arguments.iter().any(|argument| argument == flag);
-    if has(TOGGLE_MUTE_FLAG) {
-        toggle_mute(app);
+/// What the flags on a command line ask for.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct FlagRequest {
+    toggle_mute: bool,
+    /// Open the launcher, with the desktop's activation token when it gave one.
+    open_launcher: Option<Option<String>>,
+}
+
+impl FlagRequest {
+    fn of(arguments: &[String]) -> Self {
+        let has = |flag: &str| arguments.iter().any(|argument| argument == flag);
+        let token = arguments
+            .iter()
+            .find_map(|argument| argument.strip_prefix(ACTIVATION_TOKEN_ARGUMENT))
+            .filter(|token| !token.is_empty())
+            .map(str::to_owned);
+        Self {
+            toggle_mute: has(TOGGLE_MUTE_FLAG),
+            open_launcher: has(OPEN_LAUNCHER_FLAG).then_some(token),
+        }
     }
-    if has(OPEN_LAUNCHER_FLAG) {
-        bring_launcher_forward_with(app, None);
+}
+
+/// What the flags of this start, and of second starts that hand their command
+/// line over, ask for. It is kept until the app can do it. In the app's state
+/// before the plugin that hears of second starts.
+pub struct EarlyRequests(Mutex<Requests>);
+
+struct Requests {
+    /// The mute was asked for an odd number of times: two are none.
+    mute: bool,
+    control: Option<ListeningControl>,
+    open_launcher: Option<Option<String>>,
+    launcher_ready: bool,
+}
+
+impl EarlyRequests {
+    /// `arguments`: the command line of this start.
+    pub fn new(arguments: &[String]) -> Self {
+        let request = FlagRequest::of(arguments);
+        Self(Mutex::new(Requests {
+            mute: request.toggle_mute,
+            control: None,
+            open_launcher: request.open_launcher,
+            launcher_ready: false,
+        }))
     }
+
+    /// A second start handed this command line over.
+    pub fn hand_over(&self, app: &AppHandle, arguments: &[String]) {
+        let request = FlagRequest::of(arguments);
+        if request.toggle_mute {
+            self.toggle_mute();
+        }
+        if let Some(token) = request.open_launcher {
+            {
+                let mut requests = lock(&self.0);
+                if !requests.launcher_ready {
+                    requests.open_launcher = Some(token);
+                    return;
+                }
+            }
+            bring_launcher_forward_with(app, token.as_deref());
+        }
+    }
+
+    /// The lock is held throughout, so none is lost between the count and the
+    /// hand-over.
+    fn toggle_mute(&self) {
+        let mut requests = lock(&self.0);
+        match &requests.control {
+            Some(control) => control.toggle_mute(),
+            None => requests.mute = !requests.mute,
+        }
+    }
+
+    /// The control exists, and nothing has opened the microphone yet: apply the
+    /// mute that was asked for, and send every later one on.
+    pub fn attach_control(&self, control: ListeningControl) {
+        let mut requests = lock(&self.0);
+        if std::mem::take(&mut requests.mute) {
+            control.toggle_mute();
+        }
+        requests.control = Some(control);
+    }
+
+    /// The launcher's window exists: open it when that was asked for.
+    pub fn launcher_ready(&self, app: &AppHandle) {
+        let asked = {
+            let mut requests = lock(&self.0);
+            requests.launcher_ready = true;
+            requests.open_launcher.take()
+        };
+        if let Some(token) = asked {
+            bring_launcher_forward_with(app, token.as_deref());
+        }
+    }
+}
+
+/// Start the program again with the desktop's activation token as an argument,
+/// when it opens the launcher and the desktop gave one. A second start hands
+/// over only its arguments, and a Wayland desktop gives the launcher the
+/// keyboard only with that token. Returns when there is nothing to pass on, or
+/// when that failed.
+#[cfg(target_os = "linux")]
+pub fn pass_activation_token_on() {
+    use std::os::unix::process::CommandExt;
+
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let token = std::env::var("XDG_ACTIVATION_TOKEN").unwrap_or_default();
+    let passed_on = arguments
+        .iter()
+        .any(|argument| argument.starts_with(ACTIVATION_TOKEN_ARGUMENT));
+    if token.is_empty() || passed_on || !arguments.iter().any(|a| a == OPEN_LAUNCHER_FLAG) {
+        return;
+    }
+    let Ok(program) = std::env::current_exe() else {
+        return;
+    };
+    let error = std::process::Command::new(program)
+        .args(arguments)
+        .arg(format!("{ACTIVATION_TOKEN_ARGUMENT}{token}"))
+        .exec();
+    eprintln!("heem: could not pass the activation token on: {error}");
 }
 
 /// The changed keys as they are kept, or why they cannot be. `kept` are all
@@ -430,7 +575,7 @@ pub async fn command_keys_set(
     keys: State<'_, CommandKeys>,
     changed_keys: KeyOfCommand,
 ) -> Result<(), String> {
-    let turn = keys.turn.lock().await;
+    let turn = KEY_CHANGE_TURN.lock().await;
     let kept = kept_keys(&app);
     let talk_keys = app
         .try_state::<ListeningControl>()
@@ -448,7 +593,7 @@ pub async fn command_keys_set(
         store::write_changed_keys(&store, &changed, chrono::Utc::now().timestamp_millis())
             .map_err(|error| error.to_string())?;
     }
-    unregister_from_plugin(&app, &keys);
+    keys.grabs.release_all(&app);
     let mut now = kept;
     now.extend(changed);
     *lock(&keys.shortcuts) = shortcuts_of(now);
@@ -458,23 +603,6 @@ pub async fn command_keys_set(
     drop(turn);
     retry_talk_keys(&app);
     Ok(())
-}
-
-/// Let go of the keys the plugin holds for the commands.
-fn unregister_from_plugin(app: &AppHandle, keys: &CommandKeys) {
-    #[cfg(target_os = "linux")]
-    if keys.portal.is_some() {
-        return;
-    }
-    for shortcut in lock(&keys.shortcuts)
-        .iter()
-        .filter(|shortcut| shortcut.registered)
-    {
-        if let Some(Ok(key)) = shortcut.key.as_deref().map(checked_key_combination) {
-            // A key that is already gone is no error.
-            let _ = app.global_shortcut().unregister(key);
-        }
-    }
 }
 
 /// A push-to-talk key that a command held may be free now. In the background:
@@ -488,14 +616,10 @@ fn retry_talk_keys(app: &AppHandle) {
         ) else {
             return;
         };
-        let status = control.status();
-        if status.unregistered_keys.is_empty() {
+        if control.status().unregistered_keys.is_empty() {
             return;
         }
-        if let Err(error) = talk_keys
-            .set(&app, &control, status.push_to_talk_keys)
-            .await
-        {
+        if let Err(error) = talk_keys.try_again(&app, &control).await {
             eprintln!("heem: could not try the push-to-talk keys again: {error}");
         }
     });
@@ -546,13 +670,36 @@ mod tests {
         let mut shortcut = CommandShortcut {
             command_name: KeyCommand::ToggleMute,
             key: key("Control+Shift+KeyM"),
-            registered: true,
+            registration: KeyRegistration::Registered,
             system_key: None,
         };
         assert_eq!(shortcut.key_words(), key("Ctrl Shift M"));
         shortcut.system_key = key("Super+M");
         assert_eq!(shortcut.key_words(), key("Super M"));
-        shortcut.registered = false;
-        assert_eq!(shortcut.key_words(), None);
+        for registration in [KeyRegistration::Waiting, KeyRegistration::Refused] {
+            shortcut.registration = registration;
+            assert_eq!(shortcut.key_words(), None);
+        }
+    }
+
+    #[test]
+    fn a_talk_key_takes_back_the_launcher_and_never_a_mute() {
+        assert!(!closes_launcher([KeyCommand::ToggleMute].into()));
+        assert!(closes_launcher(KeyCommand::ALL.into()));
+    }
+
+    #[test]
+    fn flags_are_read_from_a_command_line() {
+        let request = |arguments: &[&str]| {
+            let arguments: Vec<_> = arguments.iter().map(|text| (*text).to_owned()).collect();
+            FlagRequest::of(&arguments)
+        };
+        assert_eq!(request(&["heem-client"]), FlagRequest::default());
+        let open = request(&["heem-client", "--open-launcher", "--activation-token=t-1"]);
+        assert_eq!(open.open_launcher, Some(key("t-1")));
+        assert!(!open.toggle_mute);
+        let both = request(&["heem-client", "--toggle-mute", "--open-launcher"]);
+        assert_eq!(both.open_launcher, Some(None));
+        assert!(both.toggle_mute);
     }
 }

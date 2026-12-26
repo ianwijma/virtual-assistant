@@ -12,8 +12,8 @@ export type CommandShortcut = {
   commandName: CommandName;
   /** Tauri global-shortcut text, such as `Control+Space`. */
   key: string | null;
-  /** Whether the desktop took the key. */
-  registered: boolean;
+  /** Whether the desktop took the key. It works only when `registered`. */
+  registration: "waiting" | "registered" | "refused";
   /** The key the system reports for it (Wayland), when it says one. */
   systemKey: string | null;
 };
@@ -70,13 +70,13 @@ export const firstCommandKeys: CommandKeysStatus = {
     {
       commandName: "open_launcher",
       key: "Control+Space",
-      registered: true,
+      registration: "registered",
       systemKey: null,
     },
     {
       commandName: "toggle_mute",
       key: null,
-      registered: true,
+      registration: "waiting",
       systemKey: null,
     },
   ],
@@ -100,7 +100,7 @@ export function fakeCommandKeysApi(
           return {
             ...shortcut,
             key: key === undefined ? shortcut.key : key,
-            registered: true,
+            registration: "registered",
             systemKey: key === undefined ? shortcut.systemKey : null,
           };
         }),
@@ -120,14 +120,18 @@ export function commandKeysFromUrl(search: string): CommandKeysStatus {
   const which = new URLSearchParams(search).get("shortcuts");
   const launcher = firstCommandKeys.shortcuts[0];
   const mute = firstCommandKeys.shortcuts[1];
-  const withMute = { ...mute, key: "Control+Alt+KeyM" };
+  const withMute: CommandShortcut = {
+    ...mute,
+    key: "Control+Alt+KeyM",
+    registration: "registered",
+  };
   switch (which) {
     case "set":
       return { ...firstCommandKeys, shortcuts: [launcher, withMute] };
     case "not-registered":
       return {
         ...firstCommandKeys,
-        shortcuts: [{ ...launcher, registered: false }, withMute],
+        shortcuts: [{ ...launcher, registration: "refused" }, withMute],
       };
     case "wayland":
       return { ...firstCommandKeys, keyChoice: "systemDialog" };
@@ -144,7 +148,8 @@ export function workingKeys(
   const shortcut = status?.shortcuts.find(
     (entry) => entry.commandName === commandName,
   );
-  if (!shortcut?.key || !shortcut.registered) return undefined;
+  if (!shortcut?.key || shortcut.registration !== "registered")
+    return undefined;
   return shortcut.systemKey
     ? keysShown(shortcut.key, { [shortcut.key]: shortcut.systemKey })
     : chordShown(shortcut.key);
@@ -172,7 +177,12 @@ export function shownKeys(
     const drafted = draft[shortcut.commandName];
     return drafted === undefined
       ? shortcut
-      : { ...shortcut, key: drafted, registered: true, systemKey: null };
+      : {
+          ...shortcut,
+          key: drafted,
+          registration: "waiting",
+          systemKey: null,
+        };
   });
 }
 

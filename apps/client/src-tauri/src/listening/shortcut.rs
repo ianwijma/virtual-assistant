@@ -10,6 +10,7 @@
 //!   ([`super::ListeningControl::toggle_microphone`]).
 
 use std::str::FromStr;
+use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use tauri::AppHandle;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
@@ -67,12 +68,60 @@ enum Way {
     Portal(super::portal::PortalKeys),
 }
 
+/// Held for a change of any global key of the app, those of push-to-talk and
+/// those of the commands, from its check to its registration. The two check
+/// each other's keys and take over what the other gave up, so one change runs
+/// at a time.
+pub(crate) static KEY_CHANGE_TURN: LazyLock<futures::lock::Mutex<()>> =
+    LazyLock::new(Default::default);
+
+/// The keys the plugin holds for one owner: push-to-talk, or the commands. An
+/// owner lets go of exactly what it took, whatever the settings say by then.
+#[derive(Default)]
+pub(crate) struct KeyGrabs(Mutex<Vec<Shortcut>>);
+
+impl KeyGrabs {
+    fn held(&self) -> MutexGuard<'_, Vec<Shortcut>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Take the key. One that another program has, or a system that does not
+    /// allow global keys, is an error.
+    pub fn take(
+        &self,
+        app: &AppHandle,
+        shortcut: Shortcut,
+        on_key: impl Fn(&AppHandle, ShortcutState) + Send + Sync + 'static,
+    ) -> Result<(), String> {
+        app.global_shortcut()
+            .on_shortcut(shortcut, move |app, _shortcut, event| {
+                on_key(app, event.state);
+            })
+            .map_err(|error| error.to_string())?;
+        self.held().push(shortcut);
+        Ok(())
+    }
+
+    /// Let go of every key. One that could not be let go stays on the list, so
+    /// the next change tries it again.
+    pub fn release_all(&self, app: &AppHandle) {
+        // No lock is held meanwhile: the plugin waits for the main thread.
+        let held = std::mem::take(&mut *self.held());
+        for shortcut in held {
+            if let Err(error) = app.global_shortcut().unregister(shortcut) {
+                eprintln!("heem: could not let go of the key {shortcut}: {error}");
+                self.held().push(shortcut);
+            }
+        }
+    }
+}
+
 /// The push-to-talk keys of this desktop and how they are taken. Start-up,
-/// Save and retry take turns: one runs from the new generation to the
-/// published outcome before the next begins.
+/// Save and retry take turns ([`KEY_CHANGE_TURN`]): one runs from the new
+/// generation to the published outcome before the next begins.
 pub struct PushToTalkKeys {
     way: Way,
-    registration: futures::lock::Mutex<()>,
+    grabs: KeyGrabs,
 }
 
 impl PushToTalkKeys {
@@ -91,7 +140,7 @@ impl PushToTalkKeys {
         let way = Way::Plugin;
         Self {
             way,
-            registration: futures::lock::Mutex::new(()),
+            grabs: KeyGrabs::default(),
         }
     }
 
@@ -111,7 +160,8 @@ impl PushToTalkKeys {
         let keys = control.setting().push_to_talk_keys;
         let generation = control.begin_registration();
         match self.way {
-            Way::Plugin => register_all(app, control, generation, &keys),
+            // Nothing else changes a key yet: the pages are not there.
+            Way::Plugin => self.register_all(app, control, generation, &keys),
             #[cfg(target_os = "linux")]
             Way::Portal(_) => {
                 // A desktop reports a talk key as up when one of its modifiers
@@ -126,7 +176,7 @@ impl PushToTalkKeys {
                 tauri::async_runtime::spawn(async move {
                     let _gate_guard = gate_guard;
                     let shortcuts = tauri::Manager::state::<PushToTalkKeys>(&app);
-                    let _turn = shortcuts.registration.lock().await;
+                    let _turn = KEY_CHANGE_TURN.lock().await;
                     // A Save that came first has made this registration old.
                     if control.generation() == generation {
                         shortcuts
@@ -194,67 +244,83 @@ impl PushToTalkKeys {
                 super::portal::xdg_trigger(key)?;
             }
         }
-        // Held from the new generation to the published outcome.
-        let _turn = self.registration.lock().await;
-        let old_keys = control.setting().push_to_talk_keys;
+        let _turn = KEY_CHANGE_TURN.lock().await;
+        self.replace(app, control, &unique).await
+    }
+
+    /// Register the keys that are kept again. They are read in turn, so a Save
+    /// that came just before is not undone.
+    pub async fn try_again(
+        &self,
+        app: &AppHandle,
+        control: &ListeningControl,
+    ) -> Result<(), String> {
+        let _turn = KEY_CHANGE_TURN.lock().await;
+        let keys = control.setting().push_to_talk_keys;
+        self.replace(app, control, &keys).await
+    }
+
+    /// Keep and register these keys in place of the old ones. The caller holds
+    /// [`KEY_CHANGE_TURN`], up to the published outcome.
+    async fn replace(
+        &self,
+        app: &AppHandle,
+        control: &ListeningControl,
+        keys: &[String],
+    ) -> Result<(), String> {
         // From here on the callbacks of the old registration are ignored.
         let generation = control
-            .keep_push_to_talk_keys(&unique)
+            .keep_push_to_talk_keys(keys)
             .map_err(|error| error.to_string())?;
         match self.way {
             Way::Plugin => {
-                for old_key in &old_keys {
-                    // A command's key was never taken by push-to-talk: it stays.
-                    if let Ok(shortcut) = checked_key_combination(old_key)
-                        && !command_keys::has_command(app, &shortcut)
-                    {
-                        // An old key that is already gone is no error.
-                        let _ = app.global_shortcut().unregister(shortcut);
-                    }
-                }
-                register_all(app, control, generation, &unique);
+                self.grabs.release_all(app);
+                self.register_all(app, control, generation, keys);
             }
             #[cfg(target_os = "linux")]
-            Way::Portal(_) => self.bind_portal(app, control, generation, &unique).await,
+            Way::Portal(_) => self.bind_portal(app, control, generation, keys).await,
         }
         Ok(())
     }
-}
 
-/// Register every key with the plugin; the ones that fail are logged and go
-/// into the status.
-fn register_all(app: &AppHandle, control: &ListeningControl, generation: u64, keys: &[String]) {
-    let mut failed = Vec::new();
-    for key in keys {
-        if let Err(error) = register_push_to_talk(app, control, generation, key) {
-            eprintln!("heem: could not set the push-to-talk key {key}: {error}");
-            failed.push(key.clone());
+    /// Register every key with the plugin; the ones that fail are logged and go
+    /// into the status.
+    fn register_all(
+        &self,
+        app: &AppHandle,
+        control: &ListeningControl,
+        generation: u64,
+        keys: &[String],
+    ) {
+        let mut failed = Vec::new();
+        for key in keys {
+            if let Err(error) = self.register(app, control, generation, key) {
+                eprintln!("heem: could not set the push-to-talk key {key}: {error}");
+                failed.push(key.clone());
+            }
         }
+        // The app takes these keys itself: the system reports none.
+        control.set_registration(generation, failed, SystemKeyReport::AppTakesKeys);
     }
-    // The app takes these keys itself: the system reports none.
-    control.set_registration(generation, failed, SystemKeyReport::AppTakesKeys);
-}
 
-/// Make the key hold the microphone open while it is pressed. A key that
-/// another app has taken, or a system that does not allow global keys, is
-/// an error.
-fn register_push_to_talk(
-    app: &AppHandle,
-    control: &ListeningControl,
-    generation: u64,
-    key: &str,
-) -> Result<(), String> {
-    let shortcut = checked_key_combination(key)?;
-    if command_keys::has_command(app, &shortcut) {
-        return Err("this key has a command already".to_owned());
-    }
-    let control = control.clone();
-    let key = key.to_owned();
-    app.global_shortcut()
-        .on_shortcut(shortcut, move |_app, _shortcut, event| {
-            control.push_to_talk(generation, &key, event.state == ShortcutState::Pressed);
+    /// Make the key hold the microphone open while it is pressed.
+    fn register(
+        &self,
+        app: &AppHandle,
+        control: &ListeningControl,
+        generation: u64,
+        key: &str,
+    ) -> Result<(), String> {
+        let shortcut = checked_key_combination(key)?;
+        if command_keys::has_command(app, &shortcut) {
+            return Err("this key has a command already".to_owned());
+        }
+        let control = control.clone();
+        let key = key.to_owned();
+        self.grabs.take(app, shortcut, move |_app, state| {
+            control.push_to_talk(generation, &key, state == ShortcutState::Pressed);
         })
-        .map_err(|error| error.to_string())
+    }
 }
 
 #[cfg(test)]

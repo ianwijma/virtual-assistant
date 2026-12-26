@@ -42,6 +42,14 @@ export function KeyCapture({
     if (text) onChosen(text);
   };
 
+  // Another window has the keyboard: the releases go there. Without this a
+  // modifier would count as held for good, and no chord would ever be done.
+  const onBlur = () => {
+    down.current.clear();
+    chord.current = null;
+    setHeld([]);
+  };
+
   return (
     <div className="flex items-center gap-2">
       {/* biome-ignore lint/a11y/useSemanticElements: it shows keys, which an input cannot */}
@@ -52,6 +60,7 @@ export function KeyCapture({
         aria-label="New key"
         onKeyDown={onKeyDown}
         onKeyUp={onKeyUp}
+        onBlur={onBlur}
         className="flex h-control-sm min-w-[0] flex-1 items-center rounded-sm border border-line border-solid bg-control px-2 type-body text-text outline-solid outline-accent outline-focus outline-offset-focus"
       >
         {held.length > 0 ? <Keys keys={held} /> : null}

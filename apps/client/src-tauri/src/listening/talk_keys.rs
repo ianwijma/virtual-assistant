@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 /// Longer than the wait before a held key starts to repeat (up to 660 ms).
 pub const QUIET_AFTER_RELEASE: Duration = Duration::from_millis(700);
 
-/// Called at each press of a talk key, before the press counts.
+/// Called at each press of a talk key.
 pub type PressWatcher = Arc<dyn Fn() + Send + Sync>;
 
 #[derive(Default)]
@@ -48,22 +48,21 @@ impl TalkKeys {
         self.down().press_watcher = Some(watcher);
     }
 
-    /// The talk `key` went down or up.
-    pub(super) fn set(&self, key: &str, held: bool, now: Instant) {
+    /// The talk `key` went down or up. Gives the watcher to call for a press,
+    /// once the caller holds no lock.
+    pub(super) fn set(&self, key: &str, held: bool, now: Instant) -> Option<PressWatcher> {
         let mut down = self.down();
         if held {
-            let watcher = down
+            return down
                 .keys
                 .insert(key.to_owned())
                 .then(|| down.press_watcher.clone())
                 .flatten();
-            drop(down);
-            if let Some(watcher) = watcher {
-                watcher();
-            }
-        } else if down.keys.remove(key) && down.keys.is_empty() {
+        }
+        if down.keys.remove(key) && down.keys.is_empty() {
             down.quiet_until = Some(now + down.quiet_after_release);
         }
+        None
     }
 
     /// No release will come for the keys that are down.

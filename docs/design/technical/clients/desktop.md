@@ -175,8 +175,8 @@ item. A new feature adds commands, and they can be bound at once.
   key repeats, and a repeat is matched with the modifiers held at that
   moment: with Ctrl, Shift and Space to talk, letting go of Shift first
   would open the launcher. When the push-to-talk keys go down one by one
-  and a command came first, the press of the push-to-talk key takes it
-  back. On Wayland a command key is also ignored until 0.7 seconds after
+  and the launcher came first, the press of the push-to-talk key closes it
+  again. A mute is never undone this way. On Wayland a command key is also ignored until 0.7 seconds after
   the push-to-talk key, since a desktop may report it as let go while
   Space still repeats.
 - **The keys are kept in `command_shortcuts`,** a row for each command
@@ -378,6 +378,11 @@ only: the assistant can still speak.
 - **Muted goes before everything.** The microphone stays closed for always
   listening, a held push-to-talk key, a call and a recording of the
   person's voice.
+- **The mute is checked where sound is taken in,** so it holds at once, also
+  while the app is busy or is still opening the microphone. "Muted" shows
+  only when the microphone is let go and nothing it heard is still on its
+  way out. A mute asked for with `--toggle-mute` at the start of the app
+  holds before the microphone can open.
 - **What was said before the mute still counts,** as in a call (decision
   1493). A request with the push-to-talk key that was not finished is
   dropped.

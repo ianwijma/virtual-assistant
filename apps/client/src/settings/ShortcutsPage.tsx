@@ -61,7 +61,7 @@ export function ShortcutsPage({
     (shortcut) => saved.canMute || shortcut.commandName !== "toggle_mute",
   );
   const unregistered = saved.shortcuts.filter(
-    (shortcut) => shortcut.key && !shortcut.registered,
+    (shortcut) => shortcut.key && shortcut.registration === "refused",
   );
   const choose = (commandName?: CommandName) => {
     setRefused(undefined);

@@ -3,6 +3,7 @@
 //! and not the page: a page that is gone cannot leave it open.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use heem_bridge::relay::RelayCore;
 use tauri::{AppHandle, Manager};
@@ -11,6 +12,9 @@ use super::ListeningControl;
 
 /// The window that shows the call.
 const CALL_WINDOW: &str = "main";
+
+/// How long telling the server of a mute may take.
+const SEND_WAIT: Duration = Duration::from_secs(5);
 
 /// The relay core, kept in the app's state to end a call whose page is gone.
 struct CallRelay(Arc<RelayCore>);
@@ -30,19 +34,29 @@ pub fn follow_calls(relay: &Arc<RelayCore>, control: ListeningControl) {
 }
 
 /// Tell the server when the microphone is muted or unmuted, so that an open
-/// conversation is muted with it: its silence does not close it. One task
-/// sends them, so the last one sent is how it is now.
+/// conversation is muted with it: its silence does not close it. A call that
+/// starts while muted is told after its start. One task sends all of them, each
+/// as it is at that moment, so the last one sent is how it is now.
 fn tell_mutes(relay: &Arc<RelayCore>, control: &ListeningControl) {
     let (tell, mut told) = tokio::sync::watch::channel(false);
+    let tell = Arc::new(tell);
+    let tell_again = tell.clone();
     control.set_mute_teller(Arc::new(move |muted| {
         tell.send_replace(muted);
     }));
+    relay.on_call_start_sent(move || {
+        if *tell_again.borrow() {
+            tell_again.send_modify(|_| {});
+        }
+    });
     let relay = Arc::downgrade(relay);
     tauri::async_runtime::spawn(async move {
         while told.changed().await.is_ok() {
             let muted = *told.borrow_and_update();
             let Some(relay) = relay.upgrade() else { return };
-            relay.set_microphone_muted(muted).await;
+            // A write that hangs on a dead connection must not hold up the
+            // next one, on a new connection.
+            let _ = tokio::time::timeout(SEND_WAIT, relay.send_microphone_muted(muted)).await;
         }
     });
 }

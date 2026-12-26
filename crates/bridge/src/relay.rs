@@ -61,6 +61,10 @@ impl<T: Fn(&Credential) + SendOutsideWasm + SyncOutsideWasm + 'static> Credentia
 pub trait CallHook: Fn(bool) + SendOutsideWasm + SyncOutsideWasm + 'static {}
 impl<T: Fn(bool) + SendOutsideWasm + SyncOutsideWasm + 'static> CallHook for T {}
 
+/// Told when the start of a call of this app went out.
+pub trait CallStartHook: Fn() + SendOutsideWasm + SyncOutsideWasm + 'static {}
+impl<T: Fn() + SendOutsideWasm + SyncOutsideWasm + 'static> CallStartHook for T {}
+
 /// Gives the verified key fingerprint of the connection the network made last.
 pub trait KeyHook: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 'static {}
 impl<T: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 'static> KeyHook for T {}
@@ -231,8 +235,7 @@ struct State {
     call_start_going_out: bool,
     /// The host ended the call meanwhile: its `call.end` follows the start.
     end_call_after_start: bool,
-    /// The host muted its microphone: a call that starts is muted too.
-    microphone_muted: bool,
+    on_call_start_sent: Option<Arc<dyn CallStartHook>>,
     on_call: Option<Arc<dyn CallHook>>,
 }
 
@@ -1046,33 +1049,36 @@ impl RelayCore {
         }
     }
 
-    /// The host muted or unmuted its microphone, outside a call too. The server
-    /// is told, so the open conversation is muted with it; it ignores this when
-    /// there is none. A call that starts later is told after its start.
-    pub async fn set_microphone_muted(&self, muted: bool) {
-        let session = {
-            let mut state = lock(&self.state);
-            state.microphone_muted = muted;
-            state.session
-        };
+    /// Tell the server that the host's microphone is muted, or is not, so that
+    /// the open conversation is muted with it. The server ignores it when there
+    /// is none. One task of the host sends all of them, so they keep their
+    /// order; [`Self::on_call_start_sent`] says when to send it again.
+    pub async fn send_microphone_muted(&self, muted: bool) {
+        let session = lock(&self.state).session;
         if let Some(session) = session {
             self.send_message_in(session, &MuteCall { muted }).await;
         }
     }
 
-    /// The `call.start` went out on `connection`: the mute of the microphone
-    /// and an end that waited for it follow.
+    /// Call `hook` when the `call.start` of the UI went out: a mute sent from
+    /// now on is of that call. It must not block.
+    pub fn on_call_start_sent(&self, hook: impl CallStartHook) {
+        lock(&self.state).on_call_start_sent = Some(Arc::new(hook));
+    }
+
+    /// The `call.start` went out on `connection`: the host hears of it, and an
+    /// end that waited for it follows.
     async fn call_start_sent(&self, connection: &dyn Connection) {
-        let (muted, end) = {
+        let (hook, end) = {
             let mut state = lock(&self.state);
             state.call_start_going_out = false;
             (
-                state.microphone_muted,
+                state.on_call_start_sent.clone(),
                 std::mem::take(&mut state.end_call_after_start),
             )
         };
-        if muted {
-            self.send_new(connection, &MuteCall { muted }).await;
+        if let Some(hook) = hook {
+            hook();
         }
         if end {
             self.send_new(connection, &EndCall {}).await;

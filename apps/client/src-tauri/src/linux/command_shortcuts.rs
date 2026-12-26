@@ -20,7 +20,9 @@ use tauri::AppHandle;
 use tauri::async_runtime::JoinHandle;
 use tokio::sync::watch;
 
-use crate::command_keys::{KeyCommand, pressed, released, set_registration};
+use crate::command_keys::{
+    KeyCommand, KeyRegistration, forget_down, pressed, released, set_registration,
+};
 use crate::listening::desktop_file;
 use crate::listening::portal::{
     APP_ID, BIND_TURN, PORTAL_BUS_NAME, STARTUP_BIND, SessionItem, is_wayland_session,
@@ -129,6 +131,8 @@ async fn keep_bound(app: &AppHandle, keys: &AskedKeys, stopped: &mut watch::Rece
                 // The session ended (closed, the portal restarted): start again.
                 was_bound = true;
                 attempts_left = RESTART_ATTEMPTS;
+                // Until then no key works.
+                set_registration(app, keys, |_| (KeyRegistration::Waiting, None));
             }
             Err(error) => {
                 eprintln!("heem: the command keys are not registered with the portal: {error}");
@@ -136,7 +140,7 @@ async fn keep_bound(app: &AppHandle, keys: &AskedKeys, stopped: &mut watch::Rece
                 // a working session the portal may still be coming back.
                 attempts_left -= 1;
                 if !was_bound || attempts_left == 0 {
-                    set_registration(app, keys, |_| None);
+                    set_registration(app, keys, |_| (KeyRegistration::Refused, None));
                     return;
                 }
             }
@@ -223,13 +227,18 @@ async fn run(
             .map_err(|error| error.to_string())?;
         drop(turn);
         set_registration(app, keys, |command| {
-            let (_, key) = keys.iter().find(|(asked, _)| *asked == command)?;
-            let id = shortcut_id(command, key);
-            bound
-                .shortcuts()
+            let taken = keys
                 .iter()
-                .find(|shortcut| shortcut.id() == id)
-                .map(|shortcut| Some(shortcut.trigger_description().to_owned()))
+                .find(|(asked, _)| *asked == command)
+                .map(|(_, key)| shortcut_id(command, key))
+                .and_then(|id| bound.shortcuts().iter().find(|taken| taken.id() == id));
+            match taken {
+                Some(taken) => (
+                    KeyRegistration::Registered,
+                    Some(taken.trigger_description().to_owned()),
+                ),
+                None => (KeyRegistration::Refused, None),
+            }
         });
         if bound.shortcuts().is_empty() {
             return Err("the desktop did not accept the keys".to_owned());
@@ -266,6 +275,8 @@ async fn run(
         Ok(())
     };
     let ended = unless_stopped(stopped, commands).await;
+    // No release comes any more for a key that is down.
+    forget_down(app);
     let _ = session.close().await;
     match ended {
         None => Ok(Ended::Stopped),

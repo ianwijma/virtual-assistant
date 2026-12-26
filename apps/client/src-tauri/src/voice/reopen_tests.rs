@@ -5,7 +5,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use futures::StreamExt;
-use futures::channel::mpsc::unbounded;
+use futures::channel::mpsc::{UnboundedSender, unbounded};
+use heem_bridge::relay::{SessionEvent, SessionId};
 use heem_core::fakes::{FakeClock, FakeSoundOut};
 use heem_core::ports::sound::SoundIn;
 use heem_core::ports::{PortError, Stream, boxed};
@@ -13,6 +14,8 @@ use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::ids::Timestamp;
 
 use super::far_end::FarEnd;
+use super::mute_gate::MuteGate;
+use super::outbox::Outgoing;
 use super::playback::PlaybackMachine;
 use super::{EchoCancelling, Incoming, SharedOutbox, Speech, voice_loop};
 
@@ -52,6 +55,21 @@ impl SoundIn for CountingMicrophone {
     }
 }
 
+/// Speech on a speaker nobody hears, into this outbox.
+fn speech_into(outbox: Arc<SharedOutbox>, mute_gate: MuteGate) -> Speech {
+    Speech {
+        machine: PlaybackMachine::new(),
+        far_end: FarEnd::default(),
+        loudness: Default::default(),
+        sound_out: Arc::new(FakeSoundOut::new(Arc::new(FakeClock::new(Timestamp(0))))),
+        outbox,
+        heard_watcher: None,
+        own: None,
+        mute_gate,
+        mutes_handled: 0,
+    }
+}
+
 /// Run the voice loop on `messages`, and return how often the microphone opened.
 async fn opens_after(behaviour: Behaviour, messages: Vec<Incoming>, wait: Duration) -> usize {
     let opens = Arc::new(AtomicUsize::new(0));
@@ -66,19 +84,90 @@ async fn opens_after(behaviour: Behaviour, messages: Vec<Incoming>, wait: Durati
         }),
         EchoCancelling::Off,
         incoming,
-        Speech {
-            machine: PlaybackMachine::new(),
-            far_end: FarEnd::default(),
-            loudness: Default::default(),
-            sound_out: Arc::new(FakeSoundOut::new(Arc::new(FakeClock::new(Timestamp(0))))),
-            outbox: Arc::new(SharedOutbox::default()),
-            heard_watcher: None,
-            own: None,
-        },
+        speech_into(Arc::default(), MuteGate::default()),
         None,
     );
     let _ = tokio::time::timeout(wait, voice).await;
     opens.load(Ordering::SeqCst)
+}
+
+/// A microphone that hears a frame every millisecond, or that never gets open.
+struct BusyMicrophone {
+    opens: bool,
+}
+
+#[async_trait::async_trait]
+impl SoundIn for BusyMicrophone {
+    async fn open(&self) -> Result<Stream<'static, AudioFrame>, PortError> {
+        if !self.opens {
+            return std::future::pending().await;
+        }
+        Ok(boxed(futures::stream::unfold((), |()| async {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            let samples = vec![1; FRAME_SAMPLES];
+            Some((AudioFrame { samples }, ()))
+        })))
+    }
+}
+
+/// What a listening voice with this microphone queues for the server: the
+/// messages to it, its gate, and what comes out.
+fn listening_voice(
+    opens: bool,
+) -> (
+    UnboundedSender<Incoming>,
+    MuteGate,
+    impl FnMut() -> Vec<Outgoing>,
+) {
+    let (sender, incoming) = unbounded();
+    let (outbox, gate) = (Arc::<SharedOutbox>::default(), MuteGate::default());
+    outbox.on_session_event(SessionEvent::SignedIn(SessionId(1)));
+    sender.unbounded_send(Incoming::Listening(true)).unwrap();
+    let speech = speech_into(outbox.clone(), gate.clone());
+    tokio::spawn(voice_loop(
+        Arc::new(BusyMicrophone { opens }),
+        EchoCancelling::Off,
+        incoming,
+        speech,
+        None,
+    ));
+    (sender, gate, move || outbox.take_all())
+}
+
+#[tokio::test]
+async fn nothing_passes_a_closed_mute_gate_before_the_voice_hears_of_the_mute() {
+    let wait = || tokio::time::sleep(Duration::from_millis(100));
+    let (sender, gate, mut queued) = listening_voice(true);
+    wait().await;
+    assert!(!queued().is_empty(), "the microphone is heard");
+
+    // Only the gate: the messages that close the microphone still wait.
+    let number = gate.close();
+    queued();
+    wait().await;
+    assert_eq!(queued(), [], "muted");
+    // Unmuted at once: that capture ran while muted.
+    gate.open();
+    wait().await;
+    assert_eq!(queued(), []);
+
+    sender.unbounded_send(Incoming::Muted(number)).unwrap();
+    wait().await;
+    assert_eq!(queued(), [Outgoing::Muted(number)], "let go");
+    sender.unbounded_send(Incoming::Listening(true)).unwrap();
+    wait().await;
+    assert!(!queued().is_empty(), "heard again");
+}
+
+#[tokio::test]
+async fn a_mute_gives_up_an_opening_that_hangs() {
+    let (sender, gate, mut queued) = listening_voice(false);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let number = gate.close();
+    sender.unbounded_send(Incoming::Listening(false)).unwrap();
+    sender.unbounded_send(Incoming::Muted(number)).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(queued(), [Outgoing::Muted(number)]);
 }
 
 #[tokio::test]
