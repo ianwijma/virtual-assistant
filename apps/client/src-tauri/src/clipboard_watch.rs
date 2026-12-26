@@ -568,6 +568,7 @@ fn copy_change(
         log: LogId::Person(person),
         record_key: Some(heem_core::clipboard::clipboard_record_key(item_id)),
         based_on: None,
+        creates_record: false,
         kind: CLIPBOARD_COPIED.to_owned(),
         data,
     })

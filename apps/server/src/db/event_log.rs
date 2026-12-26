@@ -85,7 +85,9 @@ pub fn append_in(
             return Ok(Appended::Duplicate(Seq(seq as u64)));
         }
     }
-    if let (Some(record_key), Some(Version(based_on))) = (&event.record_key, event.based_on) {
+    if let Some(record_key) = &event.record_key
+        && (event.creates_record || event.based_on.is_some())
+    {
         let version: Option<i64> = tx
             .query_row(
                 "SELECT version FROM record_versions WHERE log = ?1 AND record_key = ?2",
@@ -94,7 +96,10 @@ pub fn append_in(
             )
             .optional()?;
         if let Some(version) = version
-            && version as u64 > based_on
+            && (event.creates_record
+                || event
+                    .based_on
+                    .is_some_and(|Version(based_on)| version as u64 > based_on))
         {
             let current: Option<String> = tx
                 .query_row(
@@ -274,6 +279,7 @@ mod tests {
             kind: "test.event".to_string(),
             record_key: record_key.map(str::to_string),
             based_on: based_on.map(Version),
+            creates_record: false,
             by: None,
             data: json!({ "n": n }),
         }
@@ -331,6 +337,38 @@ mod tests {
             }
         );
         assert_eq!(count(&s.db), 2);
+    }
+
+    #[test]
+    fn making_a_record_that_exists_is_refused() {
+        let s = setup();
+        let log = LogId::Household;
+        let made = |change: &str, n| NewEvent {
+            creates_record: true,
+            ..event(Some(change), Some("t"), None, n)
+        };
+        assert_eq!(
+            block_on(s.log.append(&log, made("a", 1))).unwrap(),
+            Appended::Stored(Seq(1))
+        );
+        // Another device made the same record: the first stands.
+        assert_eq!(
+            block_on(s.log.append(&log, made("b", 2))).unwrap(),
+            Appended::Refused {
+                current: Some(json!({ "n": 1 })),
+                version: Version(1),
+            }
+        );
+        // The same change sent twice is no conflict.
+        assert_eq!(
+            block_on(s.log.append(&log, made("a", 1))).unwrap(),
+            Appended::Duplicate(Seq(1))
+        );
+        // A change that only adds to the record is always applied.
+        assert_eq!(
+            block_on(s.log.append(&log, event(None, Some("t"), None, 3))).unwrap(),
+            Appended::Stored(Seq(2))
+        );
     }
 
     #[test]

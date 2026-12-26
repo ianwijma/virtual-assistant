@@ -120,6 +120,7 @@ impl TimerService {
             kind: kind.to_owned(),
             record_key: Some(record_key),
             based_on: Some(version),
+            creates_record: false,
             by: actor.person.clone(),
             data,
         };

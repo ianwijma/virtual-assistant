@@ -320,6 +320,7 @@ impl WallpaperService {
             kind: kind.to_string(),
             record_key: Some(record_key),
             based_on: None,
+            creates_record: false,
             by,
             data: serde_json::to_value(payload).unwrap_or(Value::Null),
         }
