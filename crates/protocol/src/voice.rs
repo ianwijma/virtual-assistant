@@ -72,9 +72,9 @@ pub struct ToolsUsed {
     pub assistant: Option<AssistantId>,
     /// The assistant composed a card and it was shown.
     pub screen_composed: bool,
-    /// The modules whose tools did their work, such as `timers`, each once, in the order
-    /// of their first use.
-    pub tool_module_names: Vec<String>,
+    /// The other tools that did their work, such as `timers.set_timer`, each once, in the
+    /// order of their first use.
+    pub tool_names: Vec<String>,
 }
 
 impl Message for ToolsUsed {

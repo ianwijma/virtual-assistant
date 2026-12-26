@@ -2,14 +2,16 @@
 
 use std::sync::Arc;
 
-use heem_core::character::{OfferedTag, ReplyTag, StrippedPiece, SystemTag, TagOffer, TagStripper};
+use heem_core::character::{
+    OfferedTag, ReplyTag, StrippedPiece, SystemTag, TagLogContext, TagOffer, TagStripper,
+};
 use heem_protocol::character::{TagEvent, TagMoment};
 use heem_protocol::ids::AssistantId;
 use heem_protocol::voice::{Closed, DeviceState, Speaker, ToolsUsed, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
 
 use super::ReplySink;
-use super::used_tools::SharedUsedTools;
+use super::used_tools::UsedTools;
 
 /// The sending side of one turn. It numbers the assistant's line, holds one piece
 /// of text back so that the last piece can say `done`, and tracks the state.
@@ -35,7 +37,7 @@ pub(super) struct Output {
     /// The words of earlier steps, saved already with their tool calls.
     pub(super) saved_with_calls: String,
     /// The tools the turn used so far.
-    pub(super) used_tools: SharedUsedTools,
+    pub(super) used_tools: Arc<UsedTools>,
     /// Cuts the reply tags out of the words, for a typed turn.
     tagging: Option<Tagging>,
 }
@@ -43,6 +45,8 @@ pub(super) struct Output {
 /// The reply tags of a typed turn: cut out of the text, sent when the message is complete.
 struct Tagging {
     offer: TagOffer,
+    /// Who answers, for the log.
+    context: TagLogContext,
     stripper: TagStripper,
     /// The good tags, held until the answer is complete.
     kept: Vec<KeptTag>,
@@ -111,6 +115,9 @@ impl Tagging {
                 Err(refusal) => tracing::warn!(
                     tag = %placed.tag.name,
                     reason = ?refusal,
+                    assistant = %self.context.assistant,
+                    figure = ?self.context.figure,
+                    model = %self.context.model,
                     "a tag in the reply was removed"
                 ),
             }
@@ -134,7 +141,7 @@ impl Output {
             skip_final_answer: false,
             request_id: None,
             saved_with_calls: String::new(),
-            used_tools: SharedUsedTools::default(),
+            used_tools: Arc::default(),
             tagging: None,
         }
     }
@@ -146,10 +153,11 @@ impl Output {
     }
 
     /// Cut the reply tags out of the words and send them as `character.tag` when the
-    /// answer is complete.
-    pub(super) fn with_tags(&mut self, offer: TagOffer) {
+    /// answer is complete. A tag that is removed is logged with `context`.
+    pub(super) fn with_tags(&mut self, offer: TagOffer, context: TagLogContext) {
         self.tagging = Some(Tagging {
             offer,
+            context,
             stripper: TagStripper::new(),
             kept: Vec::new(),
             text: String::new(),

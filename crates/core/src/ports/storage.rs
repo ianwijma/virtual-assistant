@@ -55,6 +55,8 @@ pub trait SavedEventStore: SendOutsideWasm + SyncOutsideWasm {
     async fn save(&self, log: &LogId, events: Vec<LogEvent>) -> Result<(), PortError>;
     /// The saved events of one log with seq > `after`, in seq order.
     async fn after(&self, log: &LogId, after: Seq) -> Result<Vec<LogEvent>, PortError>;
+    /// Drop every saved event of one record of a log: its share has ended.
+    async fn drop_record(&self, log: &LogId, record_key: &str) -> Result<(), PortError>;
 }
 
 /// The sign-in the bridge keeps: which server, its key fingerprint, the credential.

@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::StreamExt;
-use heem_core::character::{TagOffer, figure_tags_from_manifest, fire_at_sample};
+use heem_core::character::{TagLogContext, TagOffer, figure_tags_from_manifest, fire_at_sample};
 use heem_core::fakes::{FakeClock, FakeSpeechToText, FakeTextToSpeech};
 use heem_core::ports::speech_to_text::SttSettings;
 use heem_core::ports::text_to_speech::{
@@ -23,7 +23,7 @@ use heem_voice::stream::{
 use heem_voice::tts::timings::{estimate_timings, tag_time_ms};
 use tokio::sync::mpsc;
 
-use super::{TagLogContext, attach};
+use super::attach;
 use crate::voice::{VoiceParts, VoiceSession, VoiceSink, VoiceTimelines, encode_speech};
 
 const BEE: &str = include_str!("../../../../figures/bee/figure.toml");
@@ -71,7 +71,14 @@ fn answer_start_with_offer(pieces: Vec<String>, tag_offer: Option<TagOffer>) -> 
             id: "test".into(),
             language: "en".into(),
         },
-        tag_offer,
+        tag_offer: tag_offer.map(|offer| {
+            let context = TagLogContext {
+                assistant: "test".into(),
+                figure: None,
+                model: "test".into(),
+            };
+            (offer, context)
+        }),
         request_id: None,
     }
 }

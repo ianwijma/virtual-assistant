@@ -276,13 +276,35 @@ the owner.
     lock state cannot be read.
     (from issue #619) [desktop]
 
-### The advanced mode of the chat
+### Sharing
 
-27. Which names stand in the advanced line, as drawn: "Screen composed.
-    Tools: timers, clock" (decision 1672)?
-    Reading: the names of the modules the tools belong to, such as
-    "timers", each once. Only a tool that did its work is named.
-    (from decision 1672) [protocol](design/technical/server/protocol.md)
+27. Does a share end when its list moves to the household? It matters once
+    there is a screen for sharing.
+    Suggested answer: yes. Otherwise, when the list is made private again
+    later, the other person sees it anew.
+    (from the review of #845) [data]
+28. Can others still read a shared record while its owner is a removed
+    person? It matters once there is a screen for sharing.
+    Suggested answer: no, the share pauses while the person is removed.
+    Removing a person puts what is theirs out of sight, and brings it back
+    when they return.
+    (from the review of #845) [data]
+
+### The folded call
+
+29. The character still waves in a folded call, which shows only its face
+    (decision 2301). What do its other tags do there, such as a hand under
+    its chin or a swish of its tail?
+    Reading: the same. They play as on the whole figure, also when little
+    or nothing of them is in view. (from decision 2301) [reply tags]
+
+### Removing a person
+
+30. Bob starts a conversation on a shared device, and Ana talks on in it.
+    Bob is removed while Ana gets an answer. Does the conversation close?
+    Reading: yes, it closes, and the device's connection with it. Ana's
+    answer is cut, and Ana starts a new conversation.
+    (from the review of #848) [identity]
 
 ## 1. Now
 

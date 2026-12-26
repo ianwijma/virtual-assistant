@@ -13,14 +13,16 @@ use futures::StreamExt;
 use heem_core::approvals::{Answerer, ApprovalAnswer, ApprovalKind};
 use heem_core::fakes::{FakeTextToSpeech, FakeTool, ScriptedAiProvider};
 use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
-use heem_core::ports::permission::Risk;
+use heem_core::ports::permission::{Actor, Risk};
 use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher, Voiceprint};
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::tool::{Tool, ToolSpec};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Message;
 use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, CardAnswerResult};
-use heem_protocol::admin::{PersonChanged, SetPersonName};
+use heem_protocol::admin::{
+    PersonChanged, SetPersonName, SettingOwner, SettingValue, SettingsWritten, WriteSettings,
+};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
 use heem_protocol::enrolment::{Done, EnrolmentRecording, RecordingKind, Submit};
@@ -30,7 +32,7 @@ use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::{DeviceForm, DeviceKind, Granted, Register, WaitingForApproval};
 use heem_protocol::speaker::{ReportWrongMatch, SpeakerChipId, SpeakerGuest, SpeakerRecognised};
-use heem_protocol::voice::{DeviceState, Played, VoiceState, VoiceText};
+use heem_protocol::voice::{DeviceState, Played, ToolsUsed, VoiceState, VoiceText};
 use heem_server::assistants::{AssistantWakePhrase, NewAssistant};
 use heem_server::bootstrap::VoiceEngines;
 use heem_server::voice::encode_speech;
@@ -418,6 +420,87 @@ name = TextField(\"Name\", $/form/name)\n\
 ok = Button(okText, Event(\"save\", {name: $/form/name}))\n\
 okText = Text(\"Save\")\n\
 $/form/name = \"\"\n";
+
+#[tokio::test]
+async fn only_a_person_with_the_advanced_mode_is_told_the_tools_where_they_are_known() {
+    let tool = Arc::new(FakeTool::new(
+        ToolSpec {
+            name: "test.look_up".to_string(),
+            module: "test".to_string(),
+            description: "Look something up.".to_string(),
+            parameters: json!({}),
+            risk: Risk::Read,
+            approval: None,
+            touches_admin_matters: false,
+        },
+        Ok(json!({ "found": true })),
+    ));
+    let looks_up = vec![
+        AiEvent::ToolCall(ToolCall {
+            id: "call-1".to_string(),
+            name: "test.look_up".to_string(),
+            args: json!({}),
+        }),
+        AiEvent::Done {
+            stop: StopReason::ToolCalls,
+        },
+    ];
+    // A goodbye: the conversation closes with this answer.
+    let mut home = home(vec![looks_up, words("Goodbye. [[end]]")], vec![tool]).await;
+    let (mut kitchen, kitchen_granted) =
+        household_device(&home.server, &mut home.admin, "Kitchen tablet").await;
+
+    let conversations = home.server.state.conversations.clone();
+    let may_be_told = |device: &DeviceId, person: Option<&PersonId>| {
+        conversations.may_be_told_tools(&Actor {
+            device: device.clone(),
+            person: person.cloned(),
+            role: None,
+        })
+    };
+    let (own, tablet, ada) = (
+        &home.admin_granted.device,
+        &kitchen_granted.device,
+        &home.person,
+    );
+    assert!(!may_be_told(own, Some(ada)), "the setting is off at first");
+    let written: SettingsWritten = home
+        .admin
+        .ask(&WriteSettings {
+            owner: SettingOwner::Person {
+                person: ada.clone(),
+            },
+            values: vec![SettingValue {
+                setting_key: "chat_history_advanced_mode".to_string(),
+                value: json!(true),
+            }],
+        })
+        .await;
+    assert!(written.denied.is_empty());
+    assert!(may_be_told(own, Some(ada)));
+    assert!(!may_be_told(own, None), "a guest");
+    assert!(!may_be_told(tablet, Some(ada)), "nobody is recognised yet");
+
+    speak_as_enrolled(&mut kitchen).await;
+    assert!(may_be_told(tablet, Some(ada)));
+    assert!(!may_be_told(tablet, None));
+
+    // The answer sounds and is played to its end.
+    loop {
+        match kitchen.next_frame(Duration::from_secs(5)).await {
+            Received::Binary(_) => break,
+            Received::Envelope(_) => {}
+            Received::Quiet | Received::Closed => panic!("the answer is spoken"),
+        }
+    }
+    playback_stopped(&mut kitchen, 10_000_000).await;
+    let used = wait_for::<ToolsUsed>(&mut kitchen, Duration::from_secs(5), &mut Vec::new())
+        .await
+        .expect("the tools are named");
+    assert_eq!(used.tool_names, ["test.look_up"]);
+    assert_eq!(used.assistant, Some(home.assistant.clone()));
+    home.server.shutdown().await;
+}
 
 #[tokio::test]
 async fn a_recognised_persons_card_is_answered_on_the_tablet_until_a_report() {

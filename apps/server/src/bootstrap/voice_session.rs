@@ -6,7 +6,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 
-use heem_core::character::{TagOffer, figure_tags_from_manifest};
+use heem_core::character::{TagLogContext, TagOffer, figure_tags_from_manifest};
+use heem_core::notifications::Directory;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher};
 use heem_core::ports::speech_to_text::{SpeechToText, SttSettings};
@@ -21,6 +22,7 @@ use heem_core::settings::{
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::character::TagEvent;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
+use heem_protocol::session::{Capabilities, CharacterView};
 use heem_protocol::signin::{DeviceForm, DeviceKind};
 use heem_protocol::speaker::{SpeakerGuest, SpeakerRecognised};
 use heem_protocol::voice::{Closed, DeviceState, Speaker as LineSpeaker, VoiceState, VoiceText};
@@ -33,6 +35,7 @@ use heem_voice::wake::{WakeMatch, WakeSensitivity, best_match};
 use rusqlite::OptionalExtension;
 
 use super::lone_wake::{self, LoneWakeWait, WaitAction};
+use super::notifications::TableDirectory;
 use super::spoken_notifications::Announcing;
 use crate::assistants::{Assistant, AssistantFigure, AssistantStore};
 use crate::connection::{ConnectionId, Registry};
@@ -46,7 +49,7 @@ use crate::settings::SqliteSettingStore;
 use crate::summoning::{
     ConversationMode, ConversationRules, GuestPolicy, Speaker, Summoner, SummoningState,
 };
-use crate::tags::{TagLogContext, attach};
+use crate::tags::{attach, log_context};
 use crate::voice::{RequestScreens, VoiceParts, VoiceSession, VoiceSink, VoiceTimelines};
 
 /// The language heard when the household has not set one. The same as the admin speech test.
@@ -363,7 +366,7 @@ impl VoiceWiring {
             sink,
             self.summoner.clone(),
         ));
-        let offer = tag_offer_for(record.figure.as_ref());
+        let offer = tag_offer_for(record.figure.as_ref(), &origin.capabilities, true);
         let summon_check = SummonerCheck::new(
             device.clone(),
             assistant.clone(),
@@ -435,14 +438,7 @@ impl VoiceWiring {
                 }
             },
         };
-        let context = TagLogContext {
-            assistant: record.name.clone(),
-            figure: record
-                .figure
-                .as_ref()
-                .map(|figure| figure.figure_id.clone()),
-            model: record.model_name.clone(),
-        };
+        let context = log_context(&record);
         // The tags send their messages through the state sink, which hears `listen` and
         // turns the loop's `Listening` into the summoner's state.
         let (parts, tagged_sink) = attach(parts, state_sink.clone(), offer, context);
@@ -478,6 +474,20 @@ impl VoiceWiring {
         };
         link.set_muted(muted);
         true
+    }
+
+    /// The device says again what it can do, such as when it no longer shows the
+    /// character. Its next spoken answer follows it. Nothing without a voice session: a
+    /// new one starts with what the connection knows.
+    pub fn set_capabilities(
+        &self,
+        device: &DeviceId,
+        connection: ConnectionId,
+        capabilities: &Capabilities,
+    ) {
+        if let Some(link) = self.link_of(device, connection) {
+            *link.changed_capabilities.lock().unwrap() = Some(capabilities.clone());
+        }
     }
 
     /// End the device's call, or its other conversation: it closes, mute is cleared, speech
@@ -793,22 +803,19 @@ const FIGURE_MANIFESTS: [(&str, &str); 3] = [
 /// The tags an assistant may write: the system tags, and the tags of its stored figure.
 /// An assistant with no figure, or a figure whose manifest is not known, gets the system
 /// tags only.
-pub(crate) fn tag_offer_for(figure: Option<&AssistantFigure>) -> TagOffer {
-    tag_offer(figure, true)
-}
-
-/// The tags offered to a device: `pause` only when it has a speaker, and the figure's
-/// tags only when it shows a character.
-pub(crate) fn tag_offer_for_device(
+///
+/// The figure's tags are offered only where the device shows a live character: a still
+/// picture cannot act. No part counts as hidden: a call that is folded to the face still
+/// plays every tag, and the prompt stays the same.
+///
+/// `device_speaks` offers `pause`: always for a spoken answer.
+pub(crate) fn tag_offer_for(
     figure: Option<&AssistantFigure>,
-    capabilities: &heem_protocol::session::Capabilities,
+    capabilities: &Capabilities,
+    device_speaks: bool,
 ) -> TagOffer {
-    let figure = figure.filter(|_| capabilities.character.is_some());
-    tag_offer(figure, capabilities.speaker)
-}
-
-fn tag_offer(figure: Option<&AssistantFigure>, device_speaks: bool) -> TagOffer {
     let tags = figure
+        .filter(|_| capabilities.character == Some(CharacterView::Live))
         .and_then(|figure| {
             FIGURE_MANIFESTS
                 .iter()
@@ -890,7 +897,12 @@ impl ConversationVoiceAssistant {
             Some(Speaker::Person(person)) => Some(person),
             // Also on a device of one person: a voice that is not theirs has nothing of them.
             Some(Speaker::Guest) => None,
-            None => return Ok(self.origin.clone()),
+            None => {
+                return Ok(TurnOrigin {
+                    actor: self.origin.actor.clone(),
+                    capabilities: self.capabilities(),
+                });
+            }
         };
         let actor = self.identity.actor(&self.origin.actor.device, person)?;
         if person.is_some() && actor.person.is_none() {
@@ -898,8 +910,14 @@ impl ConversationVoiceAssistant {
         }
         Ok(TurnOrigin {
             actor,
-            capabilities: self.origin.capabilities.clone(),
+            capabilities: self.capabilities(),
         })
+    }
+
+    /// What the device can do now: it may have said so again since the session started.
+    fn capabilities(&self) -> Capabilities {
+        let changed = self.link.changed_capabilities.lock().unwrap().clone();
+        changed.unwrap_or_else(|| self.origin.capabilities.clone())
     }
 
     /// The answer could not start: the turn is over and the device is told.
@@ -1078,11 +1096,6 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             device,
             self.policy,
         );
-        let mut offer = tag_offer_for(record.as_ref().and_then(|record| record.figure.as_ref()));
-        // On a device of one person only once their voice can be told from others.
-        if self.summoner.lock().unwrap().may_listen_on(device) {
-            offer = offer.with_converse();
-        }
         let origin = match self.origin_of(speaker.as_ref()) {
             Ok(origin) => origin,
             Err(error) => {
@@ -1090,6 +1103,20 @@ impl VoiceAssistant for ConversationVoiceAssistant {
                 self.answer_failed();
                 return Err(error);
             }
+        };
+        let figure = record.as_ref().and_then(|record| record.figure.as_ref());
+        let mut offer = tag_offer_for(figure, &origin.capabilities, true);
+        // On a device of one person only once their voice can be told from others.
+        if self.summoner.lock().unwrap().may_listen_on(device) {
+            offer = offer.with_converse();
+        }
+        let context = match &record {
+            Some(record) => log_context(record),
+            None => TagLogContext {
+                assistant: assistant.0.clone(),
+                figure: None,
+                model: "unknown".to_string(),
+            },
         };
         let turn = match self
             .conversations
@@ -1142,7 +1169,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         Ok(AnswerStart {
             pieces: boxed(turn.pieces),
             voice,
-            tag_offer: Some(offer),
+            tag_offer: Some((offer, context)),
             request_id: Some(turn.request_id),
         })
     }
@@ -1150,6 +1177,14 @@ impl VoiceAssistant for ConversationVoiceAssistant {
     async fn finish(&self, outcome: AnswerOutcome) {
         let device = &self.origin.actor.device;
         self.link.take_matched_answer();
+        let ending = self.pending.lock().unwrap().take();
+        // The answer's words went out before this, on the same connection. Before anything
+        // here closes the conversation, as the person is known only until then.
+        if let Some(used) = ending.as_ref().and_then(|it| it.tools_used(&outcome))
+            && let Ok(envelope) = Envelope::new(MessageId(0), &used)
+        {
+            self.state_sink.send(envelope);
+        }
         // The tags send `listen` and `end` before the loop calls `finish`.
         let mut after = self.state_sink.take_after_answer();
         let asked_to_converse = self.state_sink.take_converse_heard();
@@ -1199,13 +1234,8 @@ impl VoiceAssistant for ConversationVoiceAssistant {
                 self.state_sink.refresh();
             }
         }
-        let ending = self.pending.lock().unwrap().take();
-        // The answer's words went out before this, on the same connection.
-        if let Some(ending) = ending
-            && let Some(used) = ending.finish(outcome).await
-            && let Ok(envelope) = Envelope::new(MessageId(0), &used)
-        {
-            self.state_sink.send(envelope);
+        if let Some(ending) = ending {
+            ending.finish(outcome).await;
         }
     }
 
@@ -1327,6 +1357,8 @@ pub struct SessionLink {
     matched_answer: Mutex<Option<String>>,
     /// The notification the session says.
     announcing: Announcing,
+    /// What the device can do, once it said so again during the session.
+    changed_capabilities: Mutex<Option<Capabilities>>,
 }
 
 impl SessionLink {
@@ -1356,6 +1388,7 @@ impl SessionLink {
             turns: OnceLock::new(),
             matched_answer: Mutex::new(None),
             announcing: Announcing::default(),
+            changed_capabilities: Mutex::new(None),
         }
     }
 
@@ -1944,6 +1977,20 @@ impl SummonerCheck {
             // speaks the refusal, not a stuck device.
             if let Some(matched) = voice_match {
                 summoner.on_speaker(&self.device, matched, &policy);
+            }
+            // The person may have been removed since their voice was matched. A removal is
+            // stored before the summoner is told of it, so one of the two sees it.
+            let is_removed = matches!(
+                summoner.speaker(&self.device),
+                Some(Speaker::Person(person))
+                    if TableDirectory::new(self.link.database.clone()).person_is_removed(person)
+            );
+            if is_removed {
+                summoner.close_for_removed_person(&self.device);
+                if let Some(household) = chips {
+                    household.turns.forget(&self.device, household.connection);
+                }
+                return SummonVerdict::NotForAssistant;
             }
             let refused = summoner.state(&self.device) == SummoningState::Refusing;
             if let Some(household) = chips {
@@ -2927,17 +2974,33 @@ mod tests {
     }
 
     #[test]
-    fn a_stored_figure_gives_its_tags_to_the_offer() {
+    fn a_stored_figure_gives_its_tags_where_the_device_shows_it_live() {
         let figure = AssistantFigure {
             figure_id: "bee".into(),
             choices: Default::default(),
         };
-        let with_figure = tag_offer_for(Some(&figure)).prompt_section();
-        assert!(with_figure.contains("[[buzz]]"));
-        assert!(with_figure.contains("[[listen]]"));
-        let without = tag_offer_for(None).prompt_section();
-        assert!(!without.contains("[[buzz]]"));
-        assert!(without.contains("[[listen]]"));
+        let section = |figure: Option<&AssistantFigure>, character: Option<CharacterView>| {
+            let capabilities = Capabilities {
+                character,
+                ..Capabilities::default()
+            };
+            tag_offer_for(figure, &capabilities, true).prompt_section()
+        };
+        let live = section(Some(&figure), Some(CharacterView::Live));
+        assert!(live.contains("[[buzz]]"));
+        assert!(live.contains("small character"));
+        // No figure, no character on the device, or a picture that cannot act: only the
+        // tags that work without a figure.
+        for without in [
+            section(None, Some(CharacterView::Live)),
+            section(Some(&figure), None),
+            section(Some(&figure), Some(CharacterView::Still)),
+        ] {
+            assert!(!without.contains("[[buzz]]"));
+            assert!(!without.contains("small character"));
+            assert!(without.contains("[[listen]]"));
+            assert!(without.contains("[[pause:ms]]"));
+        }
     }
 
     #[tokio::test]
@@ -3613,6 +3676,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_person_removed_before_the_speaker_is_set_is_not_answered() {
+        // The held key takes the owner without a match, as when a match came just before.
+        let (check, summoner, _, _, _) = voices_rig(Some(PersonId("ana".into())), Vec::new());
+        ana_lives_here(&check, "member");
+        assert!(check.on_push_to_talk_pressed().await);
+        check
+            .link()
+            .database
+            .with(|connection| connection.execute("UPDATE people SET removed_at = 2", []))
+            .unwrap();
+        assert_eq!(
+            check.check("what time is it", &[]).await,
+            SummonVerdict::NotForAssistant
+        );
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+        let summoner = summoner.lock().unwrap();
+        assert_eq!(summoner.speaker(&kitchen()), None);
+        assert!(!summoner.conversation_open(&kitchen()));
+    }
+
+    #[tokio::test]
     async fn without_a_voice_engine_nobody_wakes_a_personal_device() {
         let (check, summoner, _, _) = rig_with_owner(Some(PersonId("ana".into())));
         ana_lives_here(&check, "admin");
@@ -3715,7 +3799,9 @@ mod tests {
         };
         let start = side.answer(request_text).await.unwrap();
         // It is on offer on a household device; the tags send it after the answer.
-        let offer = start.tag_offer.unwrap();
+        let (offer, context) = start.tag_offer.unwrap();
+        // A removed tag is logged under the assistant that answers.
+        assert_eq!(context.assistant, "Jeff");
         assert!(offer.prompt_section().contains("[[converse]]"));
         let _: Vec<String> = futures::StreamExt::collect(start.pieces).await;
         let converse = TagEvent {
@@ -3743,7 +3829,7 @@ mod tests {
             .await;
         let start = side.answer("let us have a conversation".into()).await;
         let start = start.unwrap();
-        let offer = start.tag_offer.unwrap();
+        let (offer, _) = start.tag_offer.unwrap();
         assert!(offer.prompt_section().contains("[[converse]]"));
         let _: Vec<String> = futures::StreamExt::collect(start.pieces).await;
         side.state_sink.converse_heard.store(true, Ordering::SeqCst);

@@ -32,7 +32,7 @@ use serde_json::Value;
 pub use providers::{AiProviders, OPENROUTER, OPENROUTER_VAULT_SECRET_NAME};
 pub use spoken::{SpokenEnding, SpokenTurn};
 use store::ConversationStore;
-pub use used_tools::ToolsToldCheck;
+pub use used_tools::{ToolsToldCheck, UsedTools};
 pub use vendor_turn::{VendorTurn, VendorTurnStart, VendorTurns};
 
 use crate::assistants::AssistantStore;

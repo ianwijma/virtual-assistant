@@ -52,23 +52,46 @@ export function draftOf(list: HouseholdList): NoteDraft {
   };
 }
 
-/** The lines after the text was edited: each one that stays keeps its tick. */
+/**
+ * The lines after the text was edited. A list adds lines only at its end, so
+ * one put in between moves the words on to the next lines. The ticks go with
+ * the words: first to the lines with the same words, then a reworded line keeps
+ * the tick of its place, when no other line took it.
+ */
 function itemsOfText(items: readonly DraftItem[], text: string): DraftItem[] {
-  let kept = [...items];
-  const lines = items.map((item) => ({
+  let lines = [...items];
+  const before = items.map((item) => ({
     item_id: item.key,
     item_text: item.text,
   }));
-  for (const change of lineChanges(lines, text)) {
-    if (change.what === "add") kept.push(newItem(change.text));
+  for (const change of lineChanges(before, text)) {
+    if (change.what === "add") lines.push(newItem(change.text));
     else if (change.what === "remove")
-      kept = kept.filter((item) => item.key !== change.itemId);
+      lines = lines.filter((item) => item.key !== change.itemId);
     else
-      kept = kept.map((item) =>
+      lines = lines.map((item) =>
         item.key === change.itemId ? { ...item, text: change.text } : item,
       );
   }
-  return kept;
+  const free = new Map(items.map((item) => [item.key, item]));
+  const take = (item: DraftItem | undefined): boolean | undefined => {
+    if (item) free.delete(item.key);
+    return item?.ticked;
+  };
+  // Two lines can have the same words: each takes the one in its own place.
+  const sameWords = lines.map((line) => {
+    const own = free.get(line.key);
+    return own?.text === line.text ? take(own) : undefined;
+  });
+  const ticks = lines.map(
+    (line, index) =>
+      sameWords[index] ??
+      take([...free.values()].find((item) => item.text === line.text)),
+  );
+  return lines.map((line, index) => ({
+    ...line,
+    ticked: ticks[index] ?? take(free.get(line.key)) ?? false,
+  }));
 }
 
 export function withAdded(draft: NoteDraft, texts: string[]): NoteDraft {

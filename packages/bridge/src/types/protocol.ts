@@ -784,10 +784,10 @@ assistant?: AssistantId,
  */
 screen_composed: boolean, 
 /**
- * The modules whose tools did their work, such as `timers`, each once, in the order
- * of their first use.
+ * The other tools that did their work, such as `timers.set_timer`, each once, in the
+ * order of their first use.
  */
-tool_module_names: Array<string>, };
+tool_names: Array<string>, };
 
 export type DeviceState = "idle" | "listening" | "thinking" | "speaking" | "follow_up" | "refusing" | "ringing";
 

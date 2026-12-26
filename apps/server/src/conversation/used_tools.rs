@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use heem_core::ports::permission::Actor;
-use heem_modules::Gateway;
 use heem_protocol::ids::AssistantId;
 use heem_protocol::voice::ToolsUsed;
 
@@ -15,49 +14,51 @@ use crate::a2ui::SHOW_TOOL;
 /// Whether who acts may be told now which tools were used.
 pub type ToolsToldCheck = Box<dyn Fn(&Actor) -> bool + Send + Sync>;
 
-/// The tools a turn used so far.
+/// The tools one turn used, noted while it runs. A tool that did its work is
+/// noted, also when the answer then failed.
 #[derive(Default)]
-pub(super) struct UsedTools {
+pub struct UsedTools(Mutex<Names>);
+
+#[derive(Default)]
+struct Names {
     screen_composed: bool,
-    /// Each module once, in the order of its first use.
-    module_names: Vec<String>,
+    /// Each tool once, in the order of its first use.
+    tool_names: Vec<String>,
 }
 
-/// The same, noted while the turn runs.
-pub(super) type SharedUsedTools = Arc<Mutex<UsedTools>>;
+impl UsedTools {
+    /// Note a tool that did its work.
+    pub(crate) fn note(&self, tool_name: &str) {
+        let mut names = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if tool_name == SHOW_TOOL {
+            names.screen_composed = true;
+        } else if !names.tool_names.iter().any(|name| name == tool_name) {
+            names.tool_names.push(tool_name.to_string());
+        }
+    }
 
-/// Note a tool that did its work.
-pub(super) fn note_tool(used: &SharedUsedTools, gateway: &Gateway, tool_name: &str) {
-    let mut used = used.lock().unwrap_or_else(PoisonError::into_inner);
-    if tool_name == SHOW_TOOL {
-        used.screen_composed = true;
-    } else if let Some(module_name) = gateway.module_of(tool_name)
-        && !used.module_names.contains(&module_name)
-    {
-        used.module_names.push(module_name);
+    /// What a device is told of them. `None` when none was used.
+    pub(super) fn message(&self, assistant: Option<&AssistantId>) -> Option<ToolsUsed> {
+        let names = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        (names.screen_composed || !names.tool_names.is_empty()).then(|| ToolsUsed {
+            assistant: assistant.cloned(),
+            screen_composed: names.screen_composed,
+            tool_names: names.tool_names.clone(),
+        })
     }
 }
 
-/// The turns a vendor's tool runs, by conversation. Their tools run in the
-/// tool server, which knows only the conversation. In memory, forgotten on
-/// restart: a turn does not outlive one.
+/// The turns a vendor's tool runs, by conversation: their tools run in the tool
+/// server. In memory, forgotten on restart: a turn does not outlive one.
 #[derive(Default)]
-pub(super) struct VendorUsedTools(Mutex<HashMap<String, Weak<Mutex<UsedTools>>>>);
+pub(super) struct VendorUsedTools(Mutex<HashMap<String, Weak<UsedTools>>>);
 
 impl VendorUsedTools {
     /// A vendor's turn of this conversation starts.
-    pub(super) fn follow(&self, conversation: &str, used: &SharedUsedTools) {
+    pub(super) fn follow(&self, conversation: &str, used: &Arc<UsedTools>) {
         let mut turns = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         turns.retain(|_, turn| turn.strong_count() > 0);
         turns.insert(conversation.to_string(), Arc::downgrade(used));
-    }
-
-    fn of(&self, conversation: &str) -> Option<SharedUsedTools> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(conversation)?
-            .upgrade()
     }
 }
 
@@ -68,32 +69,22 @@ impl Conversations {
         let _ = self.tools_told_check.set(check);
     }
 
-    /// A tool did its work in a vendor's turn of this conversation.
-    pub(crate) fn note_vendor_tool(&self, conversation: &str, tool_name: &str) {
-        if let Some(used) = self.vendor_used_tools.of(conversation) {
-            note_tool(&used, &self.gateway, tool_name);
-        }
+    /// Whether who acts may be told now which tools were used.
+    pub fn may_be_told_tools(&self, actor: &Actor) -> bool {
+        self.tools_told_check
+            .get()
+            .is_some_and(|check| check(actor))
     }
 
-    /// What the device is told of a turn's tools. `None` when none was used, or
-    /// when who acts is not to be told.
-    pub(super) fn tools_used_message(
-        &self,
-        actor: &Actor,
-        assistant: Option<&AssistantId>,
-        used: &SharedUsedTools,
-    ) -> Option<ToolsUsed> {
-        let (screen_composed, tool_module_names) = {
-            let used = used.lock().unwrap_or_else(PoisonError::into_inner);
-            (used.screen_composed, used.module_names.clone())
-        };
-        if !screen_composed && tool_module_names.is_empty() {
-            return None;
-        }
-        self.tools_told_check.get()?(actor).then(|| ToolsUsed {
-            assistant: assistant.cloned(),
-            screen_composed,
-            tool_module_names,
-        })
+    /// Where the tools of the vendor's turn that just started are noted. The
+    /// tool server asks once for each turn, so that a call which ends after its
+    /// turn is never named under the next answer.
+    pub(crate) fn used_tools_of_vendor_turn(&self, conversation: &str) -> Option<Arc<UsedTools>> {
+        self.vendor_used_tools
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(conversation)?
+            .upgrade()
     }
 }

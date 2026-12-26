@@ -121,7 +121,7 @@ fn seen(sink: &Collect) -> Vec<Seen> {
             } else if let Some(Ok(state)) = envelope.decode::<VoiceState>() {
                 Seen::State(state.state)
             } else if let Some(Ok(used)) = envelope.decode::<ToolsUsed>() {
-                Seen::Tools(used.screen_composed, used.tool_module_names)
+                Seen::Tools(used.screen_composed, used.tool_names)
             } else {
                 panic!("an unexpected envelope");
             }
@@ -281,7 +281,7 @@ async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
             text(2, Speaker::Assistant, "I've added", false),
             text(2, Speaker::Assistant, " eggs to", false),
             text(2, Speaker::Assistant, " Shopping.", true),
-            Seen::Tools(false, vec!["lists".to_string()]),
+            Seen::Tools(false, vec!["lists.add_item".to_string()]),
             Seen::State(DeviceState::Idle),
         ]
     );
@@ -613,7 +613,8 @@ async fn a_tool_that_needs_an_approval_is_asked_and_the_turn_ends() {
 
 #[tokio::test]
 async fn an_approved_request_runs_the_tool_and_the_assistant_answers() {
-    let setup = approval_setup(vec![finished_with("Watered.")]);
+    // The tag is for a figure the device does not show: it is never shown as text.
+    let setup = approval_setup(vec![finished_with("[[nod]]Watered.")]);
     let person = PersonId("person-1".to_string());
     let conversation = setup
         .conversations
@@ -645,9 +646,11 @@ async fn an_approved_request_runs_the_tool_and_the_assistant_answers() {
         settlement: Settlement::Approved,
     };
     let sink = Arc::new(Collect::default());
+    let mut origin = person_origin();
+    origin.capabilities.microphone = true;
     setup
         .conversations
-        .after_approval(person_origin(), settled, sink.clone())
+        .after_approval(origin, settled, sink.clone())
         .await;
 
     let calls = setup.tool.calls();
@@ -656,6 +659,10 @@ async fn an_approved_request_runs_the_tool_and_the_assistant_answers() {
     assert!(seen(&sink).contains(&text(1, Speaker::Assistant, "Watered.", true)));
     let requests = setup.ai.requests();
     assert_eq!(requests.len(), 1);
+    // The model is told which tags it may write.
+    let system = &requests[0].messages[0];
+    assert_eq!(system.role, ChatRole::System);
+    assert!(system.text.contains("[[listen]]"), "{}", system.text);
     assert!(
         requests[0].messages.iter().any(|message| {
             message.role == ChatRole::System && message.text.contains("approved")
@@ -664,6 +671,92 @@ async fn an_approved_request_runs_the_tool_and_the_assistant_answers() {
     assert!(requests[0].messages.iter().any(|message| {
         message.role == ChatRole::Tool && message.tool_call_id.as_deref() == Some("call-1-approved")
     }));
+}
+
+/// An approval the assistant asked person-1 for in this conversation on device-1, approved.
+fn settled_without_a_tool(
+    assistant: &crate::assistants::Assistant,
+    conversation: String,
+) -> SettledApproval {
+    SettledApproval {
+        approval_id: "approval-1".to_string(),
+        request: ApprovalRequest {
+            kind: ApprovalKind::Personal,
+            touches_admin_matters: false,
+            form: ApprovalForm::Approval,
+            for_person: PersonId("person-1".to_string()),
+            asked_by_assistant: assistant.id.clone(),
+            origin: ApprovalOrigin::Conversation {
+                conversation_id: conversation,
+                device: DeviceId("device-1".to_string()),
+            },
+            prompt_text: "Heem asks to use test.water_plants".to_string(),
+            answer_needed_by: None,
+            waiting_tool_call: None,
+        },
+        settlement: Settlement::Approved,
+    }
+}
+
+/// The answer after an approval ends its own conversation. The device is told only when it
+/// still shows that one, not when the person talks to another assistant there by now.
+#[tokio::test]
+async fn an_approvals_answer_does_not_close_another_conversation_on_the_device() {
+    for talks_to_mia in [false, true] {
+        let mut script = vec![finished_with("I have asked.")];
+        if talks_to_mia {
+            script.push(finished_with("Hello from Mia."));
+        }
+        script.push(finished_with("Watered.[[end]]"));
+        let setup = approval_setup(script);
+        let mia = setup
+            .conversations
+            .assistants
+            .create(NewAssistant::default_household(
+                "Mia",
+                "scripted",
+                "test-model",
+            ))
+            .unwrap();
+        let say_to = async |assistant: &AssistantId| {
+            let typed = Typed {
+                about_email: None,
+                assistant: assistant.clone(),
+                text: "Hello".to_string(),
+            };
+            let sink = Arc::new(Collect::default());
+            setup
+                .conversations
+                .typed(person_origin(), typed, sink)
+                .await;
+        };
+        say_to(&setup.assistant.id).await;
+        let person = PersonId("person-1".to_string());
+        let asked_in = setup
+            .conversations
+            .store
+            .latest_conversation(&setup.assistant.id, Some(&person))
+            .unwrap()
+            .unwrap();
+        if talks_to_mia {
+            say_to(&mia.id).await;
+        }
+        let sink = Arc::new(Collect::default());
+        let settled = settled_without_a_tool(&setup.assistant, asked_in.clone());
+        setup
+            .conversations
+            .after_approval(person_origin(), settled, sink.clone())
+            .await;
+
+        assert!(setup.conversations.store.was_ended(&asked_in).unwrap());
+        let closed = sink
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|envelope| envelope.decode::<heem_protocol::voice::Closed>().is_some());
+        assert_eq!(closed, !talks_to_mia);
+    }
 }
 
 #[tokio::test]
@@ -675,24 +768,7 @@ async fn the_turn_after_an_approval_takes_lines_of_its_own() {
         .store
         .continue_or_start(&setup.assistant.id, Some(&person), None)
         .unwrap();
-    let settled = SettledApproval {
-        approval_id: "approval-1".to_string(),
-        request: ApprovalRequest {
-            kind: ApprovalKind::Personal,
-            touches_admin_matters: false,
-            form: ApprovalForm::Approval,
-            for_person: person,
-            asked_by_assistant: setup.assistant.id.clone(),
-            origin: ApprovalOrigin::Conversation {
-                conversation_id: conversation,
-                device: DeviceId("device-1".to_string()),
-            },
-            prompt_text: "Heem asks to use test.water_plants".to_string(),
-            answer_needed_by: None,
-            waiting_tool_call: None,
-        },
-        settlement: Settlement::Approved,
-    };
+    let settled = settled_without_a_tool(&setup.assistant, conversation);
     let sink = Arc::new(Collect::default());
     setup
         .conversations
@@ -1509,12 +1585,20 @@ async fn a_typed_reply_shows_no_tags_and_sends_them_as_events() {
     assert_eq!(closed, 1);
 }
 
+fn log_context() -> heem_core::character::TagLogContext {
+    heem_core::character::TagLogContext {
+        assistant: "test".into(),
+        figure: None,
+        model: "test".into(),
+    }
+}
+
 #[test]
 fn a_reply_of_only_an_end_tag_is_an_answer() {
     use heem_core::character::TagOffer;
     let sink = Arc::new(Collect::default());
     let mut out = output::Output::new(sink);
-    out.with_tags(TagOffer::new(false, None));
+    out.with_tags(TagOffer::new(false, None), log_context());
     out.piece("[[end]]".to_string());
     assert!(out.has_answered());
 }
@@ -1526,10 +1610,8 @@ fn a_typed_tag_fires_at_its_place_in_the_text() {
     let bee = include_str!("../../../../figures/bee/figure.toml");
     let sink = Arc::new(Collect::default());
     let mut out = output::Output::new(sink.clone());
-    out.with_tags(TagOffer::new(
-        false,
-        Some(figure_tags_from_manifest(bee, &[]).unwrap()),
-    ));
+    let bee_tags = figure_tags_from_manifest(bee, &[]).unwrap();
+    out.with_tags(TagOffer::new(false, Some(bee_tags)), log_context());
     out.piece("Héllo [[smile]]there. Bye[[wink]][[end]]".to_string());
     out.finish();
     let envelopes = sink.0.lock().unwrap();
@@ -1560,10 +1642,8 @@ fn a_typed_tag_is_sent_as_the_stream_reaches_it() {
     let bee = include_str!("../../../../figures/bee/figure.toml");
     let sink = Arc::new(Collect::default());
     let mut out = output::Output::new(sink.clone());
-    out.with_tags(TagOffer::new(
-        false,
-        Some(figure_tags_from_manifest(bee, &[]).unwrap()),
-    ));
+    let bee_tags = figure_tags_from_manifest(bee, &[]).unwrap();
+    out.with_tags(TagOffer::new(false, Some(bee_tags)), log_context());
     out.piece("Hi [[smile]]".to_string());
     out.piece("there and ".to_string());
     // Before the rest of the reply streams in, the tag has gone out.
@@ -1597,7 +1677,7 @@ fn a_failure_sentence_is_not_swallowed_by_an_open_tag() {
     use heem_core::character::TagOffer;
     let sink = Arc::new(Collect::default());
     let mut out = output::Output::new(sink.clone());
-    out.with_tags(TagOffer::new(false, None));
+    out.with_tags(TagOffer::new(false, None), log_context());
     out.piece("Here is [[smi".to_string());
     out.fail("Sorry.");
     let envelopes = sink.0.lock().unwrap();
