@@ -6,7 +6,13 @@ import { createNotificationHub } from "../notificationHub";
 import { usePeople } from "../screens/usePeople";
 import { useSession } from "../screens/useSession";
 import { useShownAssistant } from "../screens/useShownAssistant";
-import { SettingsView, useHouseholdDevices } from "../settings";
+import {
+  SettingsView,
+  useCommandKeysStatus,
+  useHouseholdDevices,
+  useMicrophoneMute,
+  workingKeys,
+} from "../settings";
 import { LauncherView } from "./LauncherView";
 import {
   type LauncherHost,
@@ -56,6 +62,8 @@ export function LauncherRoot() {
   const session = useSession(hub.bridge);
   const voiceRecorded = useVoiceRecorded(hub.bridge);
   const shownAssistant = useShownAssistant(hub.bridge);
+  const microphone = useMicrophoneMute(settings.listeningApi);
+  const commandKeys = useCommandKeysStatus(settings.commandKeysApi);
   const { householdAccent, accentWhenFollowing } = useShownAccent(
     hub.bridge,
     settings.deviceOwner,
@@ -150,6 +158,9 @@ export function LauncherRoot() {
     const off = () => setActive(false);
     window.addEventListener("focus", on);
     window.addEventListener("blur", off);
+    // Opened before this page listened, such as by `--open-launcher` at the
+    // start of the app: the search line gets the keyboard now.
+    if (document.hasFocus()) on();
     return () => {
       stopFocusLost();
       stopOpen();
@@ -173,6 +184,12 @@ export function LauncherRoot() {
           personId={session.personId ?? ""}
           personName={me?.name ?? ""}
           personAccent={typeof me?.accent === "string" ? me.accent : undefined}
+          microphone={
+            microphone && {
+              ...microphone,
+              keys: workingKeys(commandKeys, "toggle_mute")?.join(" "),
+            }
+          }
           onOpenArea={(key) =>
             host.handOver({ command: "open_area", area_key: key })
           }
@@ -187,6 +204,7 @@ export function LauncherRoot() {
             store={settings.store}
             householdDevices={householdDevices}
             assistants={shownAssistant.assistants}
+            commandKeysApi={settings.commandKeysApi}
             listeningApi={settings.listeningApi}
             voiceRecorded={voiceRecorded}
             accent={{ device: "desktop", householdAccent, accentWhenFollowing }}

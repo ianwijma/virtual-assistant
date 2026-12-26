@@ -235,14 +235,18 @@ export function DangerSection({
   // It runs when the open action changes.
   useEffect(() => {
     const target = focusTarget.current;
-    focusTarget.current = null;
     const root = rootRef.current;
     if (!target || !root) return;
     const place =
       "row" in target
         ? `[data-danger-row="${CSS.escape(target.row)}"] button`
         : "[data-danger-field] input";
-    root.querySelector<HTMLElement>(place)?.focus();
+    const found = root.querySelector<HTMLElement>(place);
+    // Not there yet: opened before this effect of the first drawing ran. It
+    // runs again once the field is drawn.
+    if (!found) return;
+    focusTarget.current = null;
+    found.focus();
   }, [open]);
 
   const openAction = (id: string) => {

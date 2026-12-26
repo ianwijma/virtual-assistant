@@ -36,6 +36,17 @@ test("a key event becomes Tauri key text, and none without a modifier", () => {
   expect(keyTextOf(press("ControlLeft", { ctrlKey: true }))).toBeNull();
 });
 
+test("a letter is the one on the key, whatever the keyboard layout", () => {
+  const ctrl = (code: string, key: string) =>
+    keyTextOf({ ...press(code, { ctrlKey: true }), key });
+  // The key with A on it, on a French keyboard.
+  expect(ctrl("KeyQ", "a")).toBe("Control+KeyA");
+  expect(ctrl("KeyM", "m")).toBe("Control+KeyM");
+  // A Russian layout, and a digit that types a sign.
+  expect(ctrl("KeyA", "ф")).toBe("Control+KeyA");
+  expect(ctrl("Digit1", "&")).toBe("Control+Digit1");
+});
+
 test("Tauri key text is shown as a chord", () => {
   expect(chordShown("Control+Shift+Space")).toEqual(["Ctrl", "⇧", "Space"]);
   expect(chordShown("Alt+Digit1")).toEqual(["Alt", "1"]);

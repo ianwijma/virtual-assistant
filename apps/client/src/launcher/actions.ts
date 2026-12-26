@@ -3,6 +3,8 @@ import {
   ClipboardText,
   GearSix,
   type Icon,
+  Microphone,
+  MicrophoneSlash,
   Sparkle,
   Timer,
 } from "@heem/assets/icons";
@@ -45,11 +47,48 @@ const areasWithOwnAction = new Set([
   "timers",
 ]);
 
+/** The microphone, as the launcher shows and mutes it. */
+export type LauncherMicrophone = {
+  muted: boolean;
+  setMuted: (muted: boolean) => void;
+  /** The global key that mutes, in plain words, such as `Ctrl Alt M`. */
+  keys?: string;
+};
+
+/**
+ * Mutes the microphone, or unmutes it when it is muted. It does what its title
+ * says, also when the mute has changed since it was drawn.
+ */
+export function muteAction(microphone: LauncherMicrophone): LauncherAction {
+  const { muted, setMuted, keys } = microphone;
+  const shown = muted
+    ? {
+        title: "Unmute the microphone",
+        icon: Microphone,
+        run: () => setMuted(false),
+      }
+    : {
+        title: "Mute the microphone",
+        icon: MicrophoneSlash,
+        run: () => setMuted(true),
+      };
+  return {
+    name: "toggle_mute",
+    keywords: ["mute", "unmute", "silence", "stop listening", "mic"],
+    keys,
+    ...shown,
+  };
+}
+
 /**
  * The registry, in its fixed order (it breaks ties between equal use). The
  * assistant's name is part of one title, so the list is built for a name.
+ * Without a microphone there is nothing to mute.
  */
-export function launcherActions(assistantName: string): LauncherAction[] {
+export function launcherActions(
+  assistantName: string,
+  microphone?: LauncherMicrophone,
+): LauncherAction[] {
   const areas: LauncherAction[] = screenAreas
     .filter((area) => !areasWithOwnAction.has(area.key))
     .map((area) => ({
@@ -96,6 +135,7 @@ export function launcherActions(assistantName: string): LauncherAction[] {
       keywords: ["assistant", "voice", "call", "ask", assistantName],
       run: (context) => context.openArea("assistant"),
     },
+    ...(microphone ? [muteAction(microphone)] : []),
     ...areas,
   ];
 }

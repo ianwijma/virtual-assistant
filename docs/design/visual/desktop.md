@@ -146,8 +146,14 @@ Status: agreed.
 - **It uses the compact density.** See
   [shape and spacing](shape-and-spacing.md).
 - **The launcher returns to its neutral state after one minute.**
-- **The tray icon's menu holds:** open the launcher, the settings, the
-  state of the connection, and quit.
+- **The tray icon's menu holds:** open the launcher, mute the microphone,
+  the settings, the state of the connection, and quit. The first two name
+  their key, such as "Open the launcher (Ctrl Space)".
+- **"Shortcuts" is a group of the settings,** after Look. A row for each
+  command has its keys, Change and Remove, or "Add a key". Under the rows
+  are the commands to bind in the desktop's own settings (decision 2341).
+- **The last step of the set-up names the launcher's key** in a line on
+  the accent: "Open Heem from any app with Ctrl Space" (decision 2340).
 - **In the settings Esc first clears a search,** and then returns to the
   list.
 - **A notification is answered in the launcher's notification centre,**
@@ -187,7 +193,9 @@ Status: agreed.
   action shows its Ctrl key.
 - **The tray icon is the solid small form of the logo,** in one colour
   that follows the system tray. It is drawn from the butterfly figure, in
-  the drawing "A Chibi Front" (decision 1793).
+  the drawing "A Chibi Front" (decision 1793). While the microphone is
+  muted it is a white slashed microphone on the danger colour, and that is
+  the only sign outside the app (decision 2342).
 - **The account switch shows the people as photos in their rings, and then
   asks for a passcode.** Where the accounts on a shared computer come from
   is for the technical design.
