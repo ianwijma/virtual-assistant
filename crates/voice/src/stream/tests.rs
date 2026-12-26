@@ -1877,7 +1877,8 @@ impl TextToSpeech for VoiceThatNeverSpeaks {
     }
 }
 
-/// The fake voice, with its first sound only after the loop has looked for it five times.
+/// The fake voice, with its first sound only after the loop has looked for it ten times:
+/// once for each piece of the answer and for each microphone frame.
 struct SlowVoice(FakeTextToSpeech);
 
 #[async_trait::async_trait]
@@ -1891,7 +1892,7 @@ impl TextToSpeech for SlowVoice {
         let mut looks = 0;
         Ok(boxed(futures::stream::poll_fn(move |context| {
             looks += 1;
-            if looks <= 5 {
+            if looks <= 10 {
                 context.waker().wake_by_ref();
                 return std::task::Poll::Pending;
             }
