@@ -72,10 +72,11 @@ pub async fn answer(
     })
 }
 
-struct Writer<'a> {
-    store: &'a DeviceStore,
-    sync: &'a SyncClient,
-    own_person: Option<PersonId>,
+/// Writes to the device's lists, each with its change for the server.
+pub(crate) struct Writer<'a> {
+    pub store: &'a DeviceStore,
+    pub sync: &'a SyncClient,
+    pub own_person: Option<PersonId>,
 }
 
 impl Writer<'_> {
@@ -407,18 +408,23 @@ impl Writer<'_> {
         )
     }
 
-    fn held_list(&self, list_id: &ListId) -> Result<Option<StoredList>, PortError> {
-        Ok(self
-            .store
-            .stored_lists()?
-            .into_iter()
-            .find(|list| &list.list_id == list_id))
+    /// The list, when the device holds it and may write to it: a household list, or
+    /// one of the signed-in person's own. Another person's list is only shared for
+    /// reading, so a write to it is not made at all.
+    pub fn held_list(&self, list_id: &ListId) -> Result<Option<StoredList>, PortError> {
+        Ok(self.store.stored_lists()?.into_iter().find(|list| {
+            &list.list_id == list_id
+                && (list.owner_person_id.is_none() || list.owner_person_id == self.own_person)
+        }))
     }
 
     /// The version a list edit is based on, and the change it stands on. A list
     /// the device changed and the server has not settled has no version to base
     /// on yet: the edit stands on the device's latest change to it.
-    async fn list_base(&self, list: &StoredList) -> Result<(Version, Option<ChangeId>), PortError> {
+    pub async fn list_base(
+        &self,
+        list: &StoredList,
+    ) -> Result<(Version, Option<ChangeId>), PortError> {
         let pending = self.pending(&list_key(&list.list_id)).await?;
         Ok(match pending.last() {
             Some(last) => (Version(0), Some(last.change.clone())),
@@ -426,11 +432,24 @@ impl Writer<'_> {
         })
     }
 
+    /// The same for a line of a list.
+    pub async fn item_base(
+        &self,
+        list_id: &ListId,
+        item: &StoredListItem,
+    ) -> Result<(Version, Option<ChangeId>), PortError> {
+        let pending = self.pending(&item_key(list_id, &item.item_id)).await?;
+        Ok(match pending.last() {
+            Some(last) => (Version(0), Some(last.change.clone())),
+            None => (item.item_version, None),
+        })
+    }
+
     /// The log the version an edit is based on comes from: where the device's copy of the
     /// list was settled. A list the device moved and the server has not settled yet is
     /// still the copy of the log it was first moved out of; otherwise it is the log the
     /// list is in. None for an edit on a pending change, which has no version.
-    async fn base_log(
+    pub async fn base_log(
         &self,
         list: &StoredList,
         based_on: Version,
@@ -460,13 +479,13 @@ impl Writer<'_> {
 }
 
 /// The log a list is kept in: the household's, or its owner's.
-fn log_of(list: &StoredList) -> LogId {
+pub(crate) fn log_of(list: &StoredList) -> LogId {
     list.owner_person_id
         .clone()
         .map_or(LogId::Household, LogId::Person)
 }
 
 /// Every write is a change of its own, so a resend of one is the same change.
-fn new_change_id() -> ChangeId {
+pub(crate) fn new_change_id() -> ChangeId {
     ChangeId(format!("list-{}", uuid::Uuid::new_v4()))
 }

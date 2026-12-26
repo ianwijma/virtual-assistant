@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use heem_protocol::ids::ChangeId;
+use heem_protocol::ids::{ChangeId, Version};
 use heem_protocol::sync::Change;
 
 use crate::ports::PortError;
@@ -36,6 +36,15 @@ impl OutboxStore for MemoryOutbox {
             .lock()
             .unwrap()
             .retain(|change| !change_ids.contains(&change.change));
+        Ok(())
+    }
+
+    async fn rebase(&self, change_id: &ChangeId, based_on: Version) -> Result<(), PortError> {
+        for change in self.waiting.lock().unwrap().iter_mut() {
+            if &change.change == change_id {
+                change.based_on = Some(based_on);
+            }
+        }
         Ok(())
     }
 }

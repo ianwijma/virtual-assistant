@@ -69,6 +69,10 @@ pub struct Accepted {
     pub seq: Seq,
 }
 
+/// The reason of a change its sender may not make. Such an answer never holds the
+/// value that stands.
+pub const NOT_ALLOWED: &str = "you may not change this";
+
 /// A change the server refused because the record is newer.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct RefusedChange {
