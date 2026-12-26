@@ -3,8 +3,9 @@ use heem_core::ports::text_to_speech::Clause;
 /// Cuts streamed answer text into clauses for the voice.
 ///
 /// A clause ends after `,` `.` `!` `?` `;` or `:` followed by whitespace, or at
-/// a newline. Clause ids count from 0 for each answer, so use one splitter
-/// per answer.
+/// a newline. Chinese and Japanese put no space between sentences: there a
+/// clause ends after `。` `！` or `？`, with a closing quote behind it. Clause
+/// ids count from 0 for each answer, so use one splitter per answer.
 #[derive(Debug, Default)]
 pub struct ClauseSplitter {
     buffer: String,
@@ -44,6 +45,13 @@ impl ClauseSplitter {
             let ends_clause = matches!(character, ',' | '.' | '!' | '?' | ';' | ':');
             if ends_clause && chars.peek().is_some_and(|(_, next)| next.is_whitespace()) {
                 return Some(index + 1);
+            }
+            if matches!(character, '。' | '！' | '？') {
+                // With the quote that closes after it. More of it may still come.
+                let closing = ['。', '！', '？', '」', '』', '）', '”', '’'];
+                return self.buffer[index..]
+                    .find(|next| !closing.contains(&next))
+                    .map(|length| index + length);
             }
         }
         None

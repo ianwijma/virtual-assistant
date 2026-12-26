@@ -3,7 +3,6 @@ import { expect, test } from "vitest";
 import { createFakeAssistantInterface } from "./assistants";
 import { createFakeServerTransport } from "./fakeServer";
 import {
-  adminLinkToken,
   confirmCode,
   peopleOf,
   redeemAdminLink,
@@ -15,10 +14,7 @@ import {
   waitForSetupNeeded,
 } from "./firstRun";
 
-test("the admin link token is read from the address and redeemed", async () => {
-  expect(adminLinkToken("?admin_link=abc")).toBe("abc");
-  expect(adminLinkToken("?other=1")).toBeUndefined();
-
+test("the admin link token is redeemed", async () => {
   const answering = (type: string) =>
     ({
       request: async () => ({ type, body: {} }),

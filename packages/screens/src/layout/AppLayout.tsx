@@ -2,6 +2,7 @@ import {
   type AllAreasLink,
   AllAreasSheet,
   Backdrop,
+  Banner,
   FoldedCall,
   type FoldedCallCardProps,
   type SideBarPerson,
@@ -44,8 +45,9 @@ export type AppLayoutProps = {
   /** The sheet asks to open or close. */
   onSheetOpenChange?: (open: boolean) => void;
   /**
-   * Tiles after the areas in the all-areas sheet (narrow only). A link does
-   * something instead of opening an area; it cannot be put on the bar.
+   * Tiles after the areas in the all-areas sheet, and entries at the end of
+   * the side bar. A link does something instead of opening an area; it cannot
+   * be put on the bar.
    */
   links?: AllAreasLink[];
   /** The signed-in person, at the foot of the side bar and the rail. */
@@ -226,12 +228,14 @@ export function AppLayout({
     );
   }
 
+  const linkError = links?.find((link) => link.error)?.error;
   return (
     <Backdrop className="flex h-[calc(100dvh-var(--away-bar-h,0px))] gap-3 overflow-hidden pt-[calc(0.75rem+var(--safe-top,0px))] pr-[calc(0.75rem+var(--safe-right,0px))] pb-[calc(0.75rem+var(--safe-bottom,0px))] pl-[calc(0.75rem+var(--safe-left,0px))]">
       <AppSideBar
         areas={areas}
         barKeys={barKeys}
         openKey={openKey}
+        links={links}
         person={person}
         rail={width === "rail"}
         foldedCall={foldedCall}
@@ -263,6 +267,9 @@ export function AppLayout({
       />
       <div className="flex min-w-[0] flex-1 flex-col gap-3">
         <QuietTop />
+        {width === "rail" && linkError ? (
+          <Banner kind="error">{linkError}</Banner>
+        ) : null}
         <div className="min-h-[0] flex-1 overflow-y-auto rounded-lg bg-bg">
           <QuietFramed>{children}</QuietFramed>
         </div>

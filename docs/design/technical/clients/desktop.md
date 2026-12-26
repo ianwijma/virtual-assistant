@@ -264,7 +264,8 @@ item. A new feature adds commands, and they can be bound at once.
   [admin panel](web-admin.md), in three columns, with a search field,
   and a larger window than the launcher's list. Changes are saved with
   the Save bar. A person's own settings open in the admin panel, through
-  a link that is already signed in.
+  a link that is already signed in: "Admin panel", the last entry of the
+  main window's side bar.
 
 ### Notifications
 
