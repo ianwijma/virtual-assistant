@@ -734,11 +734,11 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_heem_client_lib_checksum_func_server_search_gone(
     ): Int
-    external fun uniffi_heem_client_lib_checksum_func_server_search_number(
-    ): Int
     external fun uniffi_heem_client_lib_checksum_func_server_search_resolved(
     ): Int
     external fun uniffi_heem_client_lib_checksum_func_server_search_started(
+    ): Int
+    external fun uniffi_heem_client_lib_checksum_func_wanted_server_search(
     ): Int
     external fun uniffi_heem_client_lib_checksum_func_listens_without_screens(
     ): Int
@@ -764,12 +764,12 @@ internal object UniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_heem_client_lib_fn_func_server_search_gone(`number`: Int,`instanceName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_heem_client_lib_fn_func_server_search_number(uniffi_out_err: Pointer, 
-    ): Int
     external fun uniffi_heem_client_lib_fn_func_server_search_resolved(`number`: Int,`service`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_client_lib_fn_func_server_search_started(`number`: Int,`running`: Byte,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_heem_client_lib_fn_func_wanted_server_search(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_heem_client_lib_fn_func_listens_without_screens(uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_heem_client_lib_fn_func_start_relay_without_screens(`dataDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -898,13 +898,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_heem_client_lib_checksum_func_server_search_gone() and 0xFFFF) != 2133) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_client_lib_checksum_func_server_search_number() and 0xFFFF) != 43246) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_heem_client_lib_checksum_func_server_search_resolved() and 0xFFFF) != 25098) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_heem_client_lib_checksum_func_server_search_started() and 0xFFFF) != 9007) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_heem_client_lib_checksum_func_wanted_server_search() and 0xFFFF) != 60381) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_heem_client_lib_checksum_func_listens_without_screens() and 0xFFFF) != 38119) {
@@ -1298,6 +1298,38 @@ public object FfiConverterTypeRelayStart: FfiConverterRustBuffer<RelayStart> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
+    override fun read(buf: ByteBuffer): kotlin.UInt? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUInt.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UInt?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUInt.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UInt?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUInt.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -1361,19 +1393,6 @@ public object FfiConverterSequenceTypeServerAddress: FfiConverterRustBuffer<List
 }
     
     
-
-        /**
-         * The number of the search Kotlin is asked to start.
-         */ fun `serverSearchNumber`(): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_heem_client_lib_fn_func_server_search_number(
-    
-        _status)
-}
-    )
-    }
-    
  fun `serverSearchResolved`(`number`: kotlin.UInt, `service`: ResolvedServer)
         = 
     uniffiRustCall() { _status ->
@@ -1398,6 +1417,20 @@ public object FfiConverterSequenceTypeServerAddress: FfiConverterRustBuffer<List
         FfiConverterBoolean.lower(`running`),_status)
 }
     
+    
+
+        /**
+         * The number of the search that is to run; none after a stop. Kotlin asks on
+         * every `updateServerSearch`, so the order of those calls does not matter.
+         */ fun `wantedServerSearch`(): kotlin.UInt? {
+            return FfiConverterOptionalUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_client_lib_fn_func_wanted_server_search(
+    
+        _status)
+}
+    )
+    }
     
 
         /**

@@ -44,13 +44,16 @@ static SEARCH: Mutex<Search> = Mutex::new(Search {
 #[tauri::command]
 pub async fn discovery_start(window: WebviewWindow) -> Result<(), String> {
     let (sender, answer) = oneshot::channel();
-    {
+    let number = {
         let mut search = lock(&SEARCH);
         search.end();
         search.app = Some(window.app_handle().clone());
         search.answer = Some(sender);
-    }
-    app_settings::call_activity(&window, "startServerSearch")?;
+        search.number
+    };
+    app_settings::call_activity_or(&window, "updateServerSearch", move || {
+        server_search_started(number, false);
+    })?;
     match answer.await {
         Ok(true) => Ok(()),
         _ => Err("could not search the home network".to_owned()),
@@ -61,13 +64,15 @@ pub async fn discovery_start(window: WebviewWindow) -> Result<(), String> {
 #[tauri::command]
 pub async fn discovery_stop(window: WebviewWindow) -> Result<(), String> {
     lock(&SEARCH).end();
-    app_settings::call_activity(&window, "stopServerSearch")
+    app_settings::call_activity(&window, "updateServerSearch")
 }
 
-/// The number of the search Kotlin is asked to start.
+/// The number of the search that is to run; none after a stop. Kotlin asks on
+/// every `updateServerSearch`, so the order of those calls does not matter.
 #[uniffi::export]
-pub fn server_search_number() -> u32 {
-    lock(&SEARCH).number
+pub fn wanted_server_search() -> Option<u32> {
+    let search = lock(&SEARCH);
+    search.app.is_some().then_some(search.number)
 }
 
 /// Kotlin tells whether the search runs.

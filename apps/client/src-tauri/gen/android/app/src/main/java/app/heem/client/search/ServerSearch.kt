@@ -3,9 +3,11 @@ package app.heem.client.search
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.ext.SdkExtensions
 import android.util.Log
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -18,7 +20,7 @@ import uniffi.heem_client_lib.serverSearchStarted
 // One search for Heem servers with the system's NsdManager. Each `_heem._tcp`
 // service is resolved, one at a time, and told to Rust with the number of this
 // search (discovery/android.rs). Used once; all state is on the main thread.
-class ServerSearch(context: Context, private val number: UInt) {
+class ServerSearch(context: Context, val number: UInt) {
   private class Pending(var service: NsdServiceInfo) {
     var tries = 0
     var lost = false
@@ -30,6 +32,18 @@ class ServerSearch(context: Context, private val number: UInt) {
   private var resolving: Pending? = null
   private var stopped = false
 
+  // Android 13 before T extension 7 hears no mDNS answers without this lock.
+  private val multicastLock =
+    if (Build.VERSION.SDK_INT == Build.VERSION_CODES.TIRAMISU &&
+      SdkExtensions.getExtensionVersion(Build.VERSION_CODES.TIRAMISU) < 7
+    ) {
+      context.applicationContext.getSystemService(WifiManager::class.java)
+        ?.createMulticastLock(TAG)
+        ?.apply { setReferenceCounted(false) }
+    } else {
+      null
+    }
+
   private val discovery = object : NsdManager.DiscoveryListener {
     override fun onDiscoveryStarted(serviceType: String) = onMain {
       serverSearchStarted(number, true)
@@ -37,6 +51,7 @@ class ServerSearch(context: Context, private val number: UInt) {
 
     override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) = onMain {
       Log.w(TAG, "could not search the home network: $errorCode")
+      releaseLock()
       serverSearchStarted(number, false)
     }
 
@@ -62,9 +77,11 @@ class ServerSearch(context: Context, private val number: UInt) {
 
   fun start() {
     try {
+      multicastLock?.acquire()
       manager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discovery)
     } catch (error: RuntimeException) {
       Log.w(TAG, "could not search the home network", error)
+      releaseLock()
       serverSearchStarted(number, false)
     }
   }
@@ -74,11 +91,16 @@ class ServerSearch(context: Context, private val number: UInt) {
     stopped = true
     queue.clear()
     main.removeCallbacksAndMessages(null)
+    releaseLock()
     try {
       manager.stopServiceDiscovery(discovery)
     } catch (error: IllegalArgumentException) {
       // It never started.
     }
+  }
+
+  private fun releaseLock() {
+    multicastLock?.let { if (it.isHeld) it.release() }
   }
 
   // NsdManager calls back on a thread of its own.

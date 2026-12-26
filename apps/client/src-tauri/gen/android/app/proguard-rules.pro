@@ -22,8 +22,7 @@
 
 # And the server search (discovery/android.rs).
 -keepclassmembers class app.heem.client.MainActivity {
-    public void startServerSearch();
-    public void stopServerSearch();
+    public void updateServerSearch();
 }
 
 # Add project specific ProGuard rules here.

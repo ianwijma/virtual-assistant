@@ -12,10 +12,10 @@ Status: draft. The rules it builds on are in
    `mdns-sd` crate; the desktop uses the same crate, and Android and iOS
    use the system's own API). An app lists the servers it finds, by
    household name. On Android 17 the app asks once for access to the
-   local network: when it opens, in the same question round as the
-   microphone and notifications. After a refusal only the typed address
-   is left, and it cannot connect at home either until the access is
-   allowed in the system settings.
+   local network: when it opens, in the same question
+   round as the microphone and notifications. After a refusal only the
+   typed address is left, and it cannot connect at home either until the
+   access is allowed in the system settings.
 2. If none is found, the person types the server's address, or scans a QR
    code that holds it.
    On a guest network the app says that the Wi-Fi keeps devices apart.

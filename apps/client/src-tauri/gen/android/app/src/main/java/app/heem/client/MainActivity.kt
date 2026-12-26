@@ -31,8 +31,8 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.File
 import uniffi.heem_client_lib.listensWithoutScreens
-import uniffi.heem_client_lib.serverSearchNumber
 import uniffi.heem_client_lib.serverSearchStarted
+import uniffi.heem_client_lib.wantedServerSearch
 
 // The app draws behind the status bar and the navigation bar (edge to edge).
 // Two things keep it usable:
@@ -106,7 +106,10 @@ class MainActivity : TauriActivity() {
       Manifest.permission.RECORD_AUDIO,
       Manifest.permission.POST_NOTIFICATIONS,
     )
-    if (Build.VERSION.SDK_INT >= LOCAL_NETWORK_SDK) {
+    // The local network is asked only until the person answered once.
+    if (Build.VERSION.SDK_INT >= LOCAL_NETWORK_SDK &&
+      !localNetworkAnswered().exists()
+    ) {
       wanted += Manifest.permission.ACCESS_LOCAL_NETWORK
     }
     val missing = wanted.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
@@ -125,27 +128,37 @@ class MainActivity : TauriActivity() {
     super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     if (requestCode != VOICE_PERMISSIONS) return
     permissionsAsked = false
+    // A cancelled request has no results, so it is not an answer.
+    if (Manifest.permission.ACCESS_LOCAL_NETWORK in permissions) {
+      localNetworkAnswered().createNewFile()
+    }
     searchWaits?.let {
       searchWaits = null
       beginServerSearch(it)
     }
   }
 
+  // Outside the backup: a new phone has to be asked itself.
+  private fun localNetworkAnswered() = File(noBackupFilesDir, LOCAL_NETWORK_ANSWERED)
+
   private fun mayReachLocalNetwork() =
     Build.VERSION.SDK_INT < LOCAL_NETWORK_SDK ||
       checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) ==
       PackageManager.PERMISSION_GRANTED
 
-  // Starts the search for servers on the home network; while the permission
-  // question is open, after its answer. The search never asks by itself. Rust
-  // calls it by name (discovery/android.rs), so keep the name.
-  fun startServerSearch() {
-    stopServerSearch()
-    val number = serverSearchNumber()
+  // Makes the search for servers on the home network the one Rust wants: none,
+  // or that one, begun after the answer while the permission question is open.
+  // The search never asks by itself. Rust calls it by name
+  // (discovery/android.rs), so keep the name.
+  fun updateServerSearch() {
+    val wanted = wantedServerSearch()
+    if (wanted != null && (wanted == serverSearch?.number || wanted == searchWaits)) return
+    endServerSearch()
+    if (wanted == null) return
     if (!mayReachLocalNetwork() && permissionsAsked) {
-      searchWaits = number
+      searchWaits = wanted
     } else {
-      beginServerSearch(number)
+      beginServerSearch(wanted)
     }
   }
 
@@ -157,8 +170,7 @@ class MainActivity : TauriActivity() {
     }
   }
 
-  // Rust calls it by name (discovery/android.rs), so keep the name.
-  fun stopServerSearch() {
+  private fun endServerSearch() {
     searchWaits = null
     serverSearch?.stop()
     serverSearch = null
@@ -243,9 +255,9 @@ class MainActivity : TauriActivity() {
   // (decision 2206). The service stops before Rust hears of the closing: Rust
   // then ends the process, and Android does not make the service again.
   override fun onDestroy() {
-    // A search that still waits for the permission will not run any more.
-    searchWaits?.let { serverSearchStarted(it, false) }
-    stopServerSearch()
+    // A start that has no answer yet gets one; Rust ignores it otherwise.
+    (searchWaits ?: serverSearch?.number)?.let { serverSearchStarted(it, false) }
+    endServerSearch()
     openScreens -= 1
     if (openScreens == 0 && !isChangingConfigurations && !listensWithoutScreens()) {
       stopService(Intent(this, VoiceService::class.java))
@@ -257,6 +269,7 @@ class MainActivity : TauriActivity() {
     private const val VOICE_PERMISSIONS = 1
     // Android 17, where the local network has a permission of its own.
     private const val LOCAL_NETWORK_SDK = 37
+    private const val LOCAL_NETWORK_ANSWERED = "local_network_answered"
     private const val HOLD_AFTER_RESTART = "hold_kiosk_after_restart"
     private const val END_PROCESS_AFTER_MILLIS = 3_000L
 
