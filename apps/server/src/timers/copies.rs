@@ -16,8 +16,9 @@ use crate::notifications::NotificationService;
 
 /// The devices that hold their own copy, read from the identity tables.
 ///
-/// Reading: a household device, or a personal device whose
-/// stated form is `desktop`. A revoked device holds nothing.
+/// A household device, or a personal device that stated its form: the apps do
+/// (desktop, phone and tablet), and a page in a browser does not. A revoked
+/// device holds nothing.
 pub struct TableCopyHolders {
     db: Database,
 }
@@ -38,7 +39,7 @@ impl TimerCopyHolders for TableCopyHolders {
                      LEFT JOIN device_forms f ON f.device_id = d.device_id \
                      WHERE d.device_id = ?1 AND d.revoked_at IS NULL \
                        AND (d.device_kind = 'household' \
-                            OR (d.device_kind = 'personal' AND f.device_form = 'desktop'))",
+                            OR (d.device_kind = 'personal' AND f.device_form IS NOT NULL))",
                     [&device.0],
                     |row| row.get::<_, i64>(0),
                 )

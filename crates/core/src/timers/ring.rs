@@ -101,7 +101,13 @@ pub fn plan_ring(
         .as_ref()
         .and_then(|person| directory.phone_of(person))
     {
-        return RingPlan::Devices(vec![phone]);
+        // The phone itself is the one that is away, such as outside the house:
+        // it rings from its own copy, and nothing else needs to.
+        return RingPlan::Devices(if phone == ring_on {
+            queue_on(phone)
+        } else {
+            vec![phone]
+        });
     }
     let devices = household_devices(connected, directory, Some(&ring_on));
     RingPlan::Devices(if devices.is_empty() {
@@ -224,6 +230,22 @@ mod tests {
         reminder.kind = TimerKind::Reminder;
         let plan = plan_ring(&reminder, &connected(&[]), &directory(), &Holds("kitchen"));
         assert_eq!(plan, RingPlan::Devices(vec![device("kitchen")]));
+    }
+
+    #[test]
+    fn a_phone_that_is_away_rings_its_own_alarm_and_nothing_is_sent() {
+        let mut on_the_phone = timer(Some("ann"));
+        on_the_phone.ring_on = Some(device("ann-phone"));
+        let connected = HashSet::from([device("hall")]);
+        let plan = |copies: &dyn TimerCopyHolders| {
+            plan_ring(&on_the_phone, &connected, &directory(), copies)
+        };
+        assert_eq!(plan(&Holds("ann-phone")), RingPlan::Devices(Vec::new()));
+        // Without a copy of its own the ring waits for the phone.
+        assert_eq!(
+            plan(&NoOwnCopies),
+            RingPlan::Devices(vec![device("ann-phone")])
+        );
     }
 
     #[test]

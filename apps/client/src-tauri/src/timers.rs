@@ -61,14 +61,13 @@ const SOUND_AT_MOST: Duration = Duration::from_secs(5 * 60);
 #[derive(Clone, Default)]
 pub struct RefusedSignIn(Arc<AtomicBool>);
 
-#[cfg_attr(target_os = "android", allow(dead_code))]
 impl RefusedSignIn {
     /// The server refused the sign-in (true), or signed the device in (false).
     pub fn set(&self, refused: bool) {
         self.0.store(refused, Ordering::Relaxed);
     }
 
-    fn is_refused(&self) -> bool {
+    pub fn is_refused(&self) -> bool {
         self.0.load(Ordering::Relaxed)
     }
 }
@@ -252,8 +251,6 @@ pub struct DesktopTimers {
     sink: Arc<dyn RingSink>,
     /// Told after a step changed the timer copy.
     on_changed: Option<Arc<crate::device_copy::TimersNotice>>,
-    /// False on a phone: it keeps the copy up to date but rings nothing.
-    rings: bool,
     /// While the server refuses the sign-in, a step does nothing.
     refused: RefusedSignIn,
 }
@@ -266,22 +263,13 @@ impl DesktopTimers {
             sync,
             sink,
             on_changed: None,
-            rings: true,
             refused: RefusedSignIn::default(),
         }
     }
 
     /// Do nothing while the server refuses this device's sign-in.
-    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub fn with_refused_sign_in(mut self, refused: RefusedSignIn) -> Self {
         self.refused = refused;
-        self
-    }
-
-    /// Only keep the copy up to date from the saved events; ring nothing.
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-    pub fn without_rings(mut self) -> Self {
-        self.rings = false;
         self
     }
 
@@ -319,9 +307,6 @@ impl DesktopTimers {
             if !self.apply_log(&generation, &position.log, now, cal).await? {
                 return Ok(());
             }
-        }
-        if !self.rings {
-            return Ok(());
         }
 
         let timers = DeviceTimers::new(self.store.clone(), generation.device.clone());
@@ -543,27 +528,47 @@ pub fn start(
     );
 }
 
-/// The sink of a phone, which rings nothing.
+/// The sink of a phone: Kotlin makes the sound, and hears what rings from the
+/// list that follows each step (`phone_alarms`).
 #[cfg(target_os = "android")]
-struct NoRings;
+struct ToldAfterTheStep;
 
 #[cfg(target_os = "android")]
-impl RingSink for NoRings {
-    fn ring(&self, _ringing: Ringing) {}
+impl RingSink for ToldAfterTheStep {
+    fn ring(&self, ringing: Ringing) {
+        eprintln!(
+            "heem: timer {} rings, due at {}",
+            ringing.timer_id, ringing.due_at
+        );
+    }
 }
 
-/// Starts the timers runner of a phone: it only keeps the copy up to date for
-/// the Timers area, also without the screens. The server rings its timers.
+/// Starts the timers runner of a phone: it rings its timers from its own copy,
+/// with or without the screens, and tells `listener` what rings and what waits.
 #[cfg(target_os = "android")]
-pub fn start_without_rings(store: Arc<DeviceStore>, notice: Arc<crate::device_copy::TimersNotice>) {
-    run_every_second(
-        DesktopTimers::new(store, Arc::new(NoRings))
-            .with_notice(notice)
-            .without_rings(),
-    );
+pub fn start_on_a_phone(
+    store: Arc<DeviceStore>,
+    notice: Arc<crate::device_copy::TimersNotice>,
+    refused: RefusedSignIn,
+    acts: Arc<Mutex<Vec<crate::phone_alarms::AlarmAct>>>,
+    listener: Arc<dyn crate::phone_alarms::AlarmsTold>,
+) {
+    let timers = DesktopTimers::new(store.clone(), Arc::new(ToldAfterTheStep)).with_notice(notice);
+    let mut runner = crate::phone_alarms::PhoneAlarmRunner::new(store, timers, refused, acts);
+    tauri::async_runtime::spawn_blocking(move || {
+        loop {
+            let calendar = system_calendar();
+            let step = runner.step(now(), &calendar, &*listener);
+            if let Err(error) = futures::executor::block_on(step) {
+                eprintln!("heem: timer step failed: {error}");
+            }
+            std::thread::sleep(STEP_EVERY);
+        }
+    });
 }
 
 /// Runs a step of the runner every second.
+#[cfg(desktop)]
 fn run_every_second(runner: DesktopTimers) {
     tauri::async_runtime::spawn_blocking(move || {
         loop {

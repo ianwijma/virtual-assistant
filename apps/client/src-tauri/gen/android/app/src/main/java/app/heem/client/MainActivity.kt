@@ -2,6 +2,7 @@ package app.heem.client
 
 import android.Manifest
 import android.app.ActivityManager
+import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -82,11 +83,21 @@ class MainActivity : TauriActivity() {
   override fun onStart() {
     seenScreens += 1
     super.onStart()
+    VoiceService.surroundingsChanged()
   }
 
   override fun onStop() {
     seenScreens -= 1
     super.onStop()
+    VoiceService.surroundingsChanged()
+  }
+
+  // Opens Android's page where the person lets this app past Do Not Disturb,
+  // unless they did. Rust calls it by name (app_settings.rs), so keep the name.
+  fun openDoNotDisturbSettings() {
+    val manager = getSystemService(NotificationManager::class.java)
+    if (manager.isNotificationPolicyAccessGranted) return
+    startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
   }
 
   // The voice service needs the microphone; notifications need their own

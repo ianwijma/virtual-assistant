@@ -11,11 +11,11 @@
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, Weak};
 
 use heem_bridge::Bridge;
 use heem_bridge::android_voice;
-use heem_bridge::relay::SessionEvent;
+use heem_bridge::relay::{RelayCore, SessionEvent, SessionSender};
 use heem_bridge::tauri::ServedPages;
 use heem_protocol::session::{Capabilities, CharacterView};
 use tauri::{App, AppHandle, Manager, RunEvent, WindowEvent};
@@ -25,7 +25,10 @@ use crate::phone_sign_in::RefusedSignIn;
 use crate::reset::{self, ReadyFolder, ServerRemoval};
 use crate::stated_capabilities::StatedCapabilities;
 use crate::storage::DeviceStore;
-use crate::{VoiceTaps, app_log_lines, app_settings, enrolment, kiosk_exit, lock, sounds, timers};
+use crate::{
+    VoiceTaps, app_log_lines, app_settings, enrolment, kiosk_exit, lock, phone_voice, sounds,
+    timers,
+};
 
 /// The relay of this process. The lock is held while one is started.
 static RELAY: Mutex<Option<PhoneRelay>> = Mutex::new(None);
@@ -35,6 +38,17 @@ static SERVICE_RUNS: AtomicBool = AtomicBool::new(false);
 
 /// Whether the server refused this phone's sign-in.
 static REFUSED: RefusedSignIn = RefusedSignIn::new();
+
+/// The same for the timers runner: nothing rings on a phone that was removed.
+static RINGS_REFUSED: LazyLock<timers::RefusedSignIn> = LazyLock::new(Default::default);
+
+/// The connection that is live, to send something on.
+static LIVE_CORE: OnceLock<Weak<RelayCore>> = OnceLock::new();
+
+/// A way to send on the live connection. None without one.
+pub fn session_sender() -> Option<SessionSender> {
+    LIVE_CORE.get()?.upgrade()?.session_sender()
+}
 
 /// The server let a pinned screen go while there was no window to do it.
 static KIOSK_RELEASE_WAITS: AtomicBool = AtomicBool::new(false);
@@ -240,9 +254,16 @@ impl PhoneRelay {
         // A reset waits on a household tablet, which the kept sign-in tells.
         let kept = store.clone();
         removal.read_kept_sign_in_with(move || crate::signed_in_as_household(&kept));
-        // A phone does not ring: the server rings its timers. It still keeps
-        // the copy up to date, which the Timers area reads.
-        timers::start_without_rings(store.clone(), copy.timers_notice());
+        phone_voice::attach_store(&store);
+        // A phone rings its own alarms and timers from its copy, also without
+        // the server.
+        timers::start_on_a_phone(
+            store.clone(),
+            copy.timers_notice(),
+            RINGS_REFUSED.clone(),
+            phone_voice::alarm_acts(),
+            Arc::new(phone_voice::ToKotlin),
+        );
         // Kotlin reads this device's alert settings from the same store.
         let settings_store = store.clone();
         android_voice::set_alert_settings_source(move || {
@@ -256,11 +277,14 @@ impl PhoneRelay {
         // An admin may remove this phone while its screens are closed.
         let core = core.with_refused_sign_in_observer(|| {
             REFUSED.refused();
+            RINGS_REFUSED.set(true);
             android_voice::sign_in_refused();
         });
         let core = crate::observed_core(core, &removal, &kiosk_exit);
+        phone_voice::follow_calls(&core);
         // The phone's microphone frames and playback reports go out on the
         // relay, queued short and dropped when the connection ends.
+        let _ = LIVE_CORE.set(Arc::downgrade(&core));
         android_voice::attach(core.clone(), tauri::async_runtime::handle().inner().clone());
         let bridge = Bridge::new(core.clone());
         let ui = bridge.ui();
@@ -306,14 +330,23 @@ impl PhoneRelay {
 /// to it (`android_voice::attach` is the way back out).
 fn voice_taps() -> VoiceTaps {
     VoiceTaps {
-        text: Some(Box::new(android_voice::server_text)),
+        text: Some(Box::new(|message, stored| {
+            android_voice::server_text(message, stored);
+            phone_voice::server_text(message);
+        })),
         binary: Some(Box::new(android_voice::server_binary)),
         // Audio is queued and sent for one connection only, through its own
         // handle: what was queued for a connection is never sent on the next.
         session: Some(Box::new(|event| match event {
-            SessionEvent::Started(sender) => android_voice::session_started(sender),
+            SessionEvent::Started(sender) => {
+                phone_voice::send_server_ring_acts(sender.clone());
+                android_voice::session_started(sender);
+            }
             SessionEvent::Ended(_) => android_voice::session_ended(),
-            SessionEvent::SignedIn(_) => REFUSED.signed_in(),
+            SessionEvent::SignedIn(_) => {
+                REFUSED.signed_in();
+                RINGS_REFUSED.set(false);
+            }
         })),
         capabilities: Some(Capabilities {
             screen: true,

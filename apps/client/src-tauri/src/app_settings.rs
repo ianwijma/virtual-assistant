@@ -21,16 +21,26 @@ pub(crate) fn call_activity(window: &WebviewWindow, method: &'static str) -> Res
         .map_err(|error| error.to_string())
 }
 
+/// Opens Android's page where the person lets this app past Do Not Disturb.
+#[tauri::command]
+pub fn open_do_not_disturb_settings(window: WebviewWindow) -> Result<(), String> {
+    open_settings_page(&window, "openDoNotDisturbSettings")
+}
+
 /// Opens this app's page in the Android settings.
 #[tauri::command]
 pub fn open_app_settings(window: WebviewWindow) -> Result<(), String> {
+    open_settings_page(&window, "openAppSettings")
+}
+
+fn open_settings_page(window: &WebviewWindow, method: &'static str) -> Result<(), String> {
     #[cfg(target_os = "android")]
     {
-        call_activity(&window, "openAppSettings")
+        call_activity(window, method)
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = window;
+        let _ = (window, method);
         Err("The app's settings page opens on Android only.".to_string())
     }
 }
