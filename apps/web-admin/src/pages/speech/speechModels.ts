@@ -3,6 +3,7 @@
 // the speech to text row. One download takes every missing model.
 
 import type { Bridge, ModelState } from "@heem/bridge";
+import { askInBackground } from "@heem/screens/waits";
 import { useEffect, useState } from "react";
 import { formatSize, licenceLabel } from "../../models/ModelRows";
 import {
@@ -133,7 +134,7 @@ export function useSpeechModels(
     let current = true;
     const timer = setTimeout(
       () => {
-        reloadVoices().finally(() => {
+        askInBackground(reloadVoices).finally(() => {
           if (current) setAttempt({ asked: asked + 1 });
         });
       },
@@ -151,7 +152,7 @@ export function useSpeechModels(
     setRequesting(true);
     setRequestProblem("");
     try {
-      await unlessLost(bridge, askModels(bridge, "models.download"));
+      await unlessLost(bridge, () => askModels(bridge, "models.download"));
     } catch (error) {
       setRequestProblem(error instanceof Error ? error.message : String(error));
     } finally {

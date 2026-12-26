@@ -16,8 +16,9 @@ mod show_tool;
 mod text_limits;
 mod type_check;
 
-use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Duration;
 
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
@@ -53,13 +54,50 @@ const CARDS_CATALOGUE_ID: &str = "heem.local:cards/1";
 /// How many cards of one turn may be in the making at once.
 const DRAFT_LIMIT: usize = 8;
 
+/// How long a request's timeline waits for the cards still being made. A
+/// request that is over has its turn stopped, so this is a moment.
+const SETTLE_WAIT: Duration = Duration::from_secs(2);
+
 /// A turn that is running, with the cards it is writing.
 struct RunningTurn {
     turn: WatchedTurn,
     /// By the index of the call that writes each.
     drafts: BTreeMap<u32, CardDraft>,
-    /// How often the card being written was wrong or refused so far.
-    mistakes: u32,
+    rounds: CardRounds,
+    /// How many cards are being checked and sent right now.
+    showing: u32,
+    /// The turn is over, and stays only until its last card is sent.
+    ended: bool,
+}
+
+/// How often each card of a turn was written. The model does not say which
+/// card it writes again, so they are taken in order.
+#[derive(Default)]
+struct CardRounds {
+    /// How often each card that failed in an earlier step was written.
+    to_write_again: VecDeque<u32>,
+    /// The same for this step. The model has not heard of these yet, so another
+    /// card of the same step is no new try of one.
+    failed_in_step: Vec<u32>,
+}
+
+impl CardRounds {
+    fn step_started(&mut self) {
+        self.to_write_again.extend(self.failed_in_step.drain(..));
+    }
+
+    /// The round of a card written in this step.
+    fn next_round(&mut self) -> u32 {
+        self.to_write_again
+            .pop_front()
+            .unwrap_or(0)
+            .saturating_add(1)
+    }
+
+    fn failed(&mut self) {
+        let round = self.next_round();
+        self.failed_in_step.push(round);
+    }
 }
 
 /// The running turns, by their ids.
@@ -75,10 +113,31 @@ pub struct PressedCard {
     pub from_outside: bool,
 }
 
+/// A card being checked and sent. Its turn stays known until this is dropped.
+struct ShowingCard<'a> {
+    service: &'a CardService,
+    turn: WatchedTurn,
+}
+
+impl Drop for ShowingCard<'_> {
+    fn drop(&mut self) {
+        let mut turns = self.service.turns();
+        if let Some(running) = turns.get_mut(&self.turn.turn_id) {
+            running.showing = running.showing.saturating_sub(1);
+            if running.ended && running.showing == 0 {
+                turns.remove(&self.turn.turn_id);
+            }
+        }
+        self.service.turn_settled.notify_all();
+    }
+}
+
 /// The composed cards of the server.
 pub struct CardService {
     catalogues: Arc<Catalogues>,
     turns: Mutex<Turns>,
+    /// Told when a turn is over and when a card is sent.
+    turn_settled: Condvar,
     open_cards: Arc<dyn OpenCardStore>,
     registry: Arc<Registry>,
     clock: Arc<dyn Clock>,
@@ -110,6 +169,7 @@ impl CardService {
             )),
             catalogues,
             turns: Mutex::default(),
+            turn_settled: Condvar::new(),
             registry,
             clock,
             request_cards: RequestCards::default(),
@@ -192,16 +252,19 @@ impl CardService {
 
     /// The turn that makes a call. A person has one turn at a time with an
     /// assistant, so the three name it.
-    fn calling_turn(&self, ctx: &ToolContext) -> Option<WatchedTurn> {
-        self.turns()
-            .values()
-            .map(|running| &running.turn)
-            .find(|turn| {
-                turn.device == ctx.actor.device
-                    && turn.assistant == ctx.assistant
-                    && turn.person == ctx.actor.person
-            })
-            .cloned()
+    fn calling_turn(&self, ctx: &ToolContext) -> Option<ShowingCard<'_>> {
+        let mut turns = self.turns();
+        let running = turns.values_mut().find(|running| {
+            !running.ended
+                && running.turn.device == ctx.actor.device
+                && running.turn.assistant == ctx.assistant
+                && running.turn.person == ctx.actor.person
+        })?;
+        running.showing += 1;
+        Some(ShowingCard {
+            service: self,
+            turn: running.turn.clone(),
+        })
     }
 
     /// The draft of this text: the one the turn made while it streamed, or a
@@ -261,11 +324,13 @@ impl CardService {
 
     /// Check a card, note it as open and send it to the device.
     fn show(&self, ctx: &ToolContext, screen_text: &str) -> Result<CardId, PortError> {
-        let Some(turn) = self.calling_turn(ctx) else {
+        // Held to the end: the request's timeline waits for the card.
+        let Some(showing) = self.calling_turn(ctx) else {
             return Err(PortError::refused(
                 "the card was not shown: there is no conversation to answer it in",
             ));
         };
+        let turn = &showing.turn;
         if let (Some(check), Some(person)) = (self.person_check.get(), &ctx.actor.person)
             && !check(&ctx.actor.device, person)
         {
@@ -291,7 +356,7 @@ impl CardService {
         // Saved first: the answer can come before the send returns.
         self.open_cards.note_open(&ShownCard {
             card_id: card_id.clone(),
-            conversation_id: turn.conversation_id,
+            conversation_id: turn.conversation_id.clone(),
             device: ctx.actor.device.clone(),
             card_text: card.screen_text,
             from_outside: turn.read_outside,
@@ -305,17 +370,17 @@ impl CardService {
                 "the card was not shown: the device is not connected",
             ));
         }
-        let mistakes = self
+        let rounds_needed = self
             .turns()
             .get_mut(&turn.turn_id)
-            .map_or(0, |running| std::mem::take(&mut running.mistakes));
+            .map_or(1, |running| running.rounds.next_round());
         // Only a spoken request has a timeline to note the card on.
-        if let Some(request_id) = turn.request_id {
+        if let Some(request_id) = turn.request_id.clone() {
             self.request_cards.add(
                 &ctx.actor.device,
                 RequestScreen {
                     request_id,
-                    rounds_needed: mistakes.saturating_add(1),
+                    rounds_needed,
                     shown_monotonic_ms: self.clock.monotonic_ms(),
                 },
             );
@@ -325,7 +390,18 @@ impl CardService {
 }
 
 impl RequestScreens for CardService {
+    // A request can end while its turn still makes a card, when speech fails:
+    // that card is on the device, so it belongs in the record.
     fn take(&self, device: &DeviceId, request_id: &str) -> Vec<RequestScreen> {
+        drop(
+            self.turn_settled
+                .wait_timeout_while(self.turns(), SETTLE_WAIT, |turns| {
+                    turns
+                        .values()
+                        .any(|running| running.turn.request_id.as_deref() == Some(request_id))
+                })
+                .unwrap_or_else(PoisonError::into_inner),
+        );
         self.request_cards.take(device, request_id)
     }
 }
@@ -337,9 +413,17 @@ impl ToolInputWatcher for CardService {
             RunningTurn {
                 turn,
                 drafts: BTreeMap::new(),
-                mistakes: 0,
+                rounds: CardRounds::default(),
+                showing: 0,
+                ended: false,
             },
         );
+    }
+
+    fn step_started(&self, turn_id: &str) {
+        if let Some(running) = self.turns().get_mut(turn_id) {
+            running.rounds.step_started();
+        }
     }
 
     // The tool itself does not see every attempt: the gateway refuses some,
@@ -348,7 +432,7 @@ impl ToolInputWatcher for CardService {
         if tool_name == show_tool::SHOW_TOOL
             && let Some(running) = self.turns().get_mut(turn_id)
         {
-            running.mistakes = running.mistakes.saturating_add(1);
+            running.rounds.failed();
         }
     }
 
@@ -389,7 +473,15 @@ impl ToolInputWatcher for CardService {
     }
 
     fn turn_ended(&self, turn_id: &str) {
-        self.turns().remove(turn_id);
+        let mut turns = self.turns();
+        if let Some(running) = turns.get_mut(turn_id) {
+            running.ended = true;
+            running.drafts.clear();
+            if running.showing == 0 {
+                turns.remove(turn_id);
+            }
+        }
+        self.turn_settled.notify_all();
     }
 }
 

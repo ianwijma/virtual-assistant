@@ -983,6 +983,7 @@ mod vendor_turns {
             let started = format!("started {}", turn.conversation_id);
             self.0.lock().unwrap().push(started);
         }
+        fn step_started(&self, _turn_id: &str) {}
         fn turn_read_outside(&self, _turn_id: &str) {}
         fn conversation_read_outside(&self, _conversation_id: &str) {}
         fn piece(&self, _turn_id: &str, _call_index: u32, _tool_name: &str, _piece: &str) {}

@@ -1,4 +1,5 @@
 import type { Bridge, ModelState } from "@heem/bridge";
+import { askWithLimit } from "@heem/screens/waits";
 import { useEffect, useState } from "react";
 
 /** The calls and the live list of the speech models, without a screen. */
@@ -36,9 +37,10 @@ const ANSWER_WAIT_MS = 10_000;
  */
 export async function unlessLost<T>(
   bridge: Bridge,
-  work: Promise<T>,
+  work: () => Promise<T>,
   waitMs = ANSWER_WAIT_MS,
 ): Promise<T> {
+  const { answer, giveUp } = askWithLimit(work);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stop: (() => void) | undefined;
   const lost = new Promise<never>((_, reject) => {
@@ -52,8 +54,9 @@ export async function unlessLost<T>(
   });
   lost.catch(() => {});
   try {
-    return await Promise.race([work, lost]);
+    return await Promise.race([answer, lost]);
   } finally {
+    giveUp();
     clearTimeout(timer);
     stop?.();
   }
@@ -79,7 +82,7 @@ export function useModelStates(bridge: Bridge | undefined): {
       if (alive) setModels(body.models);
     });
     const list = () =>
-      unlessLost(bridge, askModels(bridge, "models.list")).then(
+      unlessLost(bridge, () => askModels(bridge, "models.list")).then(
         () => {
           if (alive) setProblem("");
         },

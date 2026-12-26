@@ -31,11 +31,13 @@ vi.mock("../pages/features", async (importOriginal) => {
 });
 
 let onPhone = false;
+let inNarrowWindow = false;
 
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
   onPhone = false;
+  inNarrowWindow = false;
 });
 
 // jsdom has no matchMedia or ResizeObserver; the components ask for them.
@@ -47,7 +49,9 @@ beforeAll(() => {
   };
   window.matchMedia = (query: string) =>
     ({
-      matches: onPhone && query === "(max-width: 599px)",
+      matches:
+        (onPhone && query === "(max-width: 599px)") ||
+        (inNarrowWindow && query.includes("(max-width: 1000px)")),
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -320,6 +324,20 @@ test("Set a model asks once, then opens AI providers", async () => {
   expect(leaveSheet()).toBeNull();
   expect(screen.queryByText("Household mailboxes")).toBeNull();
   await screen.findByText("OpenRouter");
+});
+
+test("in a narrow window the wait line is in view without a page", async () => {
+  inNarrowWindow = true;
+  showFrame();
+  await press("Devices");
+  await act(async () => {
+    bridge.request("people.list", {}).catch(() => {});
+  });
+  const lines = screen.getAllByRole("progressbar", {
+    name: "Waiting for the server",
+  });
+  expect(lines).toHaveLength(1);
+  expect(lines[0]?.closest(".hidden")).toBeNull();
 });
 
 test("leaving Wallpapers and Clipboard with changes asks first", async () => {

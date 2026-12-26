@@ -111,6 +111,10 @@ pub trait ToolInputWatcher: Send + Sync {
     /// A turn started to ask the model.
     fn turn_started(&self, turn: WatchedTurn);
 
+    /// The model is asked again, or for the first time. What failed before
+    /// this may be written again from now on.
+    fn step_started(&self, turn_id: &str);
+
     /// The turn has read text from outside the house: what it calls from now
     /// on is made with it.
     fn turn_read_outside(&self, turn_id: &str);
