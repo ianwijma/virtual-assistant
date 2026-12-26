@@ -288,9 +288,23 @@ Mute, Chat, End and the field to type. See
   [approvals](../server/approvals.md).
 - **Comfort settings can be changed by anyone at the tablet,** without
   signing in: volume, brightness, the size of the chat's text, and how
-  dark it gets. They are saved for the device. On a household computer,
-  volume and brightness control the computer's own. Until that is built,
-  both rows are hidden there.
+  dark it gets. They are saved for the device, except the volume and
+  brightness of a household computer.
+- **On a household computer, Volume and Brightness are the computer's
+  own.** The rows show what the computer has now, also when it was changed
+  outside Heem. Heem changes them only when somebody does so in Heem: it
+  keeps no copy of them, and leaves them as they are when it starts.
+  - Volume is that of the sound output in use, such as a headset that was
+    just plugged in. A muted output shows as 0%, and is heard again when
+    the slider is moved up. Without a sound output the slider is off, with
+    the line "This computer has no sound output now."
+  - Brightness is that of the computer's built-in screen, while Heem is on
+    that screen. At 0% the screen is at its dimmest, not off. On a screen
+    Heem cannot set, such as most separate monitors, the slider is off,
+    with the line "Heem cannot set this screen. Use the buttons on the
+    screen."
+  - This is built for Linux. On Windows and macOS both rows are hidden
+    until it is built there.
 - **Everything else is for an admin,** and is changed in the admin panel
   only, except the lists on the glance bars, which a recognised
   household member may also change, by voice or in the tablet's
