@@ -60,8 +60,6 @@ pub enum SummoningReason {
     SpeakerResultIgnored,
     /// Speech came in the follow-up state after its window.
     FollowUpSpeechTooLate,
-    /// Speech came on an idle device, without the wake word.
-    SpeechWithoutWakeWord,
     /// An event came in a state it does not belong to.
     EventIgnored { event: &'static str },
     /// The conversation closed after the long silence.
@@ -97,6 +95,8 @@ pub enum SummoningReason {
     WrongMatchReported,
     /// The answer made for the wrong person was cut.
     AnswerWithdrawn,
+    /// The person of the conversation was removed from the household.
+    PersonRemoved,
 }
 
 impl SummoningReason {
@@ -129,7 +129,6 @@ impl SummoningReason {
             Self::TypedIgnoredBusy => "typed_ignored_busy",
             Self::SpeakerResultIgnored => "speaker_result_ignored",
             Self::FollowUpSpeechTooLate => "follow_up_speech_too_late",
-            Self::SpeechWithoutWakeWord => "speech_without_wake_word",
             Self::EventIgnored { .. } => "event_ignored",
             Self::ConversationClosed => "conversation_closed",
             Self::ConversationEnded => "conversation_ended",
@@ -147,6 +146,7 @@ impl SummoningReason {
             Self::PushToTalkIgnoredInCall => "push_to_talk_ignored_in_call",
             Self::WrongMatchReported => "wrong_match_reported",
             Self::AnswerWithdrawn => "answer_withdrawn",
+            Self::PersonRemoved => "person_removed",
         }
     }
 
@@ -190,7 +190,6 @@ impl SummoningReason {
             Self::TypedIgnoredBusy => "typed request ignored, device busy".to_string(),
             Self::SpeakerResultIgnored => "speaker result ignored".to_string(),
             Self::FollowUpSpeechTooLate => "speech ignored, follow-up window over".to_string(),
-            Self::SpeechWithoutWakeWord => "speech ignored, no wake word".to_string(),
             Self::EventIgnored { event } => format!("{event} ignored, not its state"),
             Self::ConversationClosed => "conversation closed after silence".to_string(),
             Self::ConversationEnded => "the answer ended the conversation".to_string(),
@@ -216,6 +215,7 @@ impl SummoningReason {
                 "wrong person reported, the conversation is a guest's".to_string()
             }
             Self::AnswerWithdrawn => "answer for the wrong person cut".to_string(),
+            Self::PersonRemoved => "conversation closed, the person was removed".to_string(),
         }
     }
 }

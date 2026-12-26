@@ -298,6 +298,22 @@ the owner.
     Reading: the same. They play as on the whole figure, also when little
     or nothing of them is in view. (from decision 2301) [reply tags]
 
+### Removing a person
+
+30. Bob starts a conversation on a shared device, and Ana talks on in it.
+    Bob is removed while Ana gets an answer. Does the conversation close?
+    Reading: yes, it closes, and the device's connection with it. Ana's
+    answer is cut, and Ana starts a new conversation.
+    (from the review of #848) [identity]
+
+### Refused changes
+
+31. "Use mine" on a countdown that is done starts a new timer (decision
+    2310). Does it do so when the person had only changed the name?
+    Reading: no. Then the card shows the name, with Dismiss. A new timer
+    starts only for a length the person chose.
+    (from decision 2310) [data]
+
 ## 1. Now
 
 ## 2. Next

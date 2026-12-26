@@ -1,10 +1,11 @@
 //! The lists of the device store: one table for the lists and one for their lines.
 use heem_core::ports::PortError;
-use heem_protocol::ids::{ListId, PersonId, Timestamp, Version};
+use heem_protocol::ids::{ChangeId, ListId, PersonId, Timestamp, Version};
 use heem_protocol::sync::Change;
 use rusqlite::params;
 use std::sync::atomic::Ordering;
 
+use super::refused_changes::settle_in;
 use super::{DeviceStore, from_sql_integer, insert_outbox_change, port_error, to_sql_integer};
 
 /// A list as the device keeps it.
@@ -129,7 +130,28 @@ impl DeviceStore {
         deleted_lists: &[ListId],
         removed_items: &[(ListId, String)],
     ) -> Result<bool, PortError> {
-        self.write_lists(generation, lists, deleted_lists, removed_items, None)
+        self.write_lists(generation, lists, deleted_lists, removed_items, &[], None)
+    }
+
+    /// The rows and the changes that carry out the person's choice for a refused
+    /// change, and the end of that refused change, in one transaction.
+    pub fn write_lists_for_choice(
+        &self,
+        generation: u64,
+        lists: &[(StoredList, Vec<StoredListItem>)],
+        deleted_lists: &[ListId],
+        removed_items: &[(ListId, String)],
+        changes: &[Change],
+        refused: &ChangeId,
+    ) -> Result<bool, PortError> {
+        self.write_lists(
+            generation,
+            lists,
+            deleted_lists,
+            removed_items,
+            changes,
+            Some(refused),
+        )
     }
 
     /// A write the device makes itself: the same rows as
@@ -149,7 +171,8 @@ impl DeviceStore {
             lists,
             deleted_lists,
             removed_items,
-            Some(change),
+            std::slice::from_ref(change),
+            None,
         )
     }
 
@@ -159,7 +182,8 @@ impl DeviceStore {
         lists: &[(StoredList, Vec<StoredListItem>)],
         deleted_lists: &[ListId],
         removed_items: &[(ListId, String)],
-        change: Option<&Change>,
+        changes: &[Change],
+        for_choice: Option<&ChangeId>,
     ) -> Result<bool, PortError> {
         let mut connection = self.lock()?;
         // Resets bump the generation while holding this lock, so the check and
@@ -188,12 +212,15 @@ impl DeviceStore {
                 upsert_list_item_row(&transaction, &list.list_id, item)?;
             }
         }
-        if let Some(change) = change {
+        for change in changes {
             insert_outbox_change(&transaction, change)?;
+        }
+        if let Some(refused) = for_choice {
+            settle_in(&transaction, refused)?;
         }
         transaction.commit().map_err(port_error)?;
         drop(connection);
-        if change.is_some() {
+        if !changes.is_empty() {
             self.outbox_changed();
         }
         Ok(true)

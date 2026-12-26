@@ -155,6 +155,23 @@ impl VoiceTimelines {
         })
     }
 
+    /// Remove at most `most_rows` timelines that finished before `limit`, each with its
+    /// steps and screens (cascade; foreign keys are on). Returns how many timelines went.
+    pub fn remove_older_than(
+        &self,
+        limit: Timestamp,
+        most_rows: usize,
+    ) -> Result<usize, PortError> {
+        self.db.with(|connection| {
+            connection.execute(
+                "DELETE FROM request_timelines WHERE request_timeline_id IN \
+                 (SELECT request_timeline_id FROM request_timelines \
+                  WHERE finished_at < ?1 LIMIT ?2)",
+                params![limit.0, most_rows as i64],
+            )
+        })
+    }
+
     /// The newest `count` timelines, oldest first, each with its steps in order.
     pub fn latest(&self, count: usize) -> Result<Vec<KeptTimeline>, PortError> {
         let count = i64::try_from(count).unwrap_or(i64::MAX);

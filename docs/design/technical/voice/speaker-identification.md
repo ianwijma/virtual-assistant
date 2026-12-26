@@ -41,6 +41,13 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   blobs in database tables, so that one file holds everything to back up
   and a person's deletion is one transaction. A person can delete
   their own at any time, and they are then no longer recognised.
+- **The voice of a removed person is kept but not used.** They are not
+  recognised from the moment they are removed. When they are restored,
+  their voice works again without a new recording.
+- **A deleted voice stays in older database copies.** The copies made
+  before an update are left as they are. The voice goes with them when
+  they are removed, after 90 days by default. An admin can remove a copy
+  sooner.
 - An unknown or uncertain voice is treated as unrecognised. There is no
   "probably this person" level. If recognition is not good enough, it is
   improved; it is kept as a part that can be replaced.
