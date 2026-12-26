@@ -2020,6 +2020,26 @@ impl SummonerCheck {
             .map_or_else(|| self.assistant.clone(), |record| record.id)
     }
 
+    /// The known person who said this kept speech.
+    async fn known_speaker_of(&self, speech: KeptSpeech<'_>) -> Option<PersonId> {
+        match self.link.rights_of_kept(&speech.origin) {
+            KeptRights::Of(Speaker::Person(person)) => return Some(person),
+            KeptRights::Of(Speaker::Guest) | KeptRights::NeedsWakeWord => return None,
+            KeptRights::Matched if speech.frames.is_empty() => return None,
+            KeptRights::Matched => {}
+        }
+        let household = self.household.as_ref()?;
+        let strictness = strictness_of(&household.database, &self.assistant);
+        match household
+            .enrolment
+            .identify(speech.frames, strictness)
+            .await
+        {
+            SpeakerMatch::Person(person) => Some(person),
+            SpeakerMatch::Unrecognised => None,
+        }
+    }
+
     /// The summoner's state for the device, after it has done what is due.
     fn state_now(&self) -> SummoningState {
         let mut summoner = self.summoner.lock().unwrap();
@@ -2364,6 +2384,16 @@ impl SummonCheck for SummonerCheck {
             summoner.on_kept_words(&self.device, speaker);
         }
         self.check(heard_text, speech.frames).await
+    }
+
+    async fn kept_after_stop(&self, stop: KeptSpeech<'_>, turns: &[KeptSpeech<'_>]) -> Vec<bool> {
+        let stopped_by = self.known_speaker_of(stop).await;
+        let mut stays = Vec::new();
+        for turn in turns {
+            let speaker = self.known_speaker_of(*turn).await;
+            stays.push(speaker.is_some() && speaker != stopped_by);
+        }
+        stays
     }
 
     async fn kept_turns_together(&self, turns: &[KeptSpeech<'_>]) -> usize {

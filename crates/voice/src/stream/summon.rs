@@ -59,6 +59,12 @@ pub trait SummonCheck: Send + Sync {
         self.check(heard_text, speech.frames).await
     }
 
+    /// Which of these kept turns stay after this "stop": those of known people other than the
+    /// one who said it. With a voice nobody recognises, those of all known people.
+    async fn kept_after_stop(&self, _stop: KeptSpeech<'_>, turns: &[KeptSpeech<'_>]) -> Vec<bool> {
+        vec![false; turns.len()]
+    }
+
     /// How many of the first of these kept turns were said by one known speaker, and so are
     /// one request. At least 1.
     async fn kept_turns_together(&self, turns: &[KeptSpeech<'_>]) -> usize {

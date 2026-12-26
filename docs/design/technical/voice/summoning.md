@@ -259,8 +259,10 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   words come after them.
 - **(reading)** The newest 8 turns are kept, for 2 minutes. The timeline
   of the request says when one was dropped.
-- **(reading)** "Stop" alone drops the request, and everything said since.
-  What a tool already did stays done.
+- **(reading)** "Stop" alone drops the request. Anybody may say it, as
+  over a spoken answer. It drops what was said since too, but not what
+  other recognised people said: that is asked next. What a tool already
+  did stays done.
 - **Where speech came from is noted when it begins:** in which call, and
   how many voices were refused before it. Its rights follow from that and
   from its own sound only, also when it is answered much later. Words from

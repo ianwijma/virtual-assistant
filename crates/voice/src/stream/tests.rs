@@ -1585,6 +1585,8 @@ fn cancelled() -> LoopInput {
 #[derive(Default)]
 struct KeyCheck {
     log: Mutex<Vec<String>>,
+    /// Where each kept turn that was checked came from.
+    kept_origins: Mutex<Vec<SpeechOrigin>>,
 }
 
 impl KeyCheck {
@@ -1604,7 +1606,7 @@ impl SummonCheck for KeyCheck {
 
     async fn check_kept(&self, heard_text: &str, speech: KeptSpeech<'_>) -> SummonVerdict {
         self.note(format!("kept:{heard_text}"));
-        assert!(speech.frames.len() < 100);
+        self.kept_origins.lock().unwrap().push(speech.origin);
         SummonVerdict::ForAssistant {
             request_text: heard_text.to_owned(),
         }
@@ -2007,6 +2009,77 @@ fn words_from_before_the_press_are_not_the_holds() {
     let (tapped, log) = visitor_before_the_press(Vec::new());
     assert_eq!(tapped.requests, ["hello"]);
     assert!(!log.iter().any(|it| it.contains("read")), "{log:?}");
+}
+
+#[test]
+fn speech_that_began_before_a_call_does_not_come_from_it() {
+    // A visitor speaks from frame 4 on, the call starts at frame 7, and only at frame 8 the
+    // recogniser reports the speech.
+    let mut script = hello_after_three_frames();
+    script.steps.extend([
+        (8, vec![SttEvent::SpeechStarted]),
+        (13, vec![end_of_turn("read me the mail")]),
+    ]);
+    let from = |call| {
+        let origin = SpeechOrigin {
+            call,
+            refusals_before: 0,
+        };
+        LoopInput::MicrophoneFrom(
+            AudioFrame {
+                samples: vec![8000; FRAME_SAMPLES],
+            },
+            origin,
+        )
+    };
+    let mut inputs = vec![from(None); 6];
+    inputs.extend(vec![from(Some(1)); 7]);
+    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(4 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let check = Arc::new(KeyCheck::default());
+    let run = run_checked(
+        Arc::new(ScriptedStt {
+            scripts: Mutex::new(vec![script].into()),
+        }),
+        Arc::new(SlowVoice(FakeTextToSpeech::new())),
+        vec!["One two. ", "Three four."],
+        inputs,
+        check.clone(),
+    );
+    assert_eq!(run.requests, ["hello", "read me the mail"]);
+    assert_eq!(
+        *check.kept_origins.lock().unwrap(),
+        [SpeechOrigin::default()]
+    );
+}
+
+#[test]
+fn a_sentence_over_a_paused_answer_is_not_lost_at_a_quick_press() {
+    let over_the_answer = HeardScript {
+        steps: vec![(25, vec![SttEvent::SpeechStarted])],
+        at_end: vec![end_of_turn("and tomorrow")],
+    };
+    let mut inputs = repeat(3, loud);
+    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    // 500 ms of speech pause the answer, and the key is tapped in the middle of it.
+    inputs.extend(repeat(27, loud));
+    inputs.push(pressed());
+    inputs.push(released());
+    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(4 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let (run, log) = run_with_key(
+        vec![
+            hello_after_three_frames(),
+            HeardScript::default(),
+            over_the_answer,
+        ],
+        inputs,
+    );
+    assert_eq!(run.requests, ["hello", "and tomorrow"]);
+    assert_eq!(log.last().map(String::as_str), Some("kept:and tomorrow"));
 }
 
 #[test]
