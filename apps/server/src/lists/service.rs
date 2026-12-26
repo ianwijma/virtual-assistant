@@ -53,6 +53,7 @@ impl ListService {
             kind: LIST_CREATED.to_string(),
             record_key: Some(list_key(&list)),
             based_on: None,
+            creates_record: true,
             by: None,
             data: payload(ListCreated {
                 list_id: list,
@@ -98,6 +99,7 @@ impl ListService {
             kind: kind.to_string(),
             record_key: Some(record_key),
             based_on: None,
+            creates_record: false,
             by: actor.person.clone(),
             data,
         };

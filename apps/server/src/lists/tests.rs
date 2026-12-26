@@ -280,6 +280,7 @@ fn a_list_record_key_on_another_kind_of_event_is_refused() {
             kind: "note.something".to_string(),
             record_key: Some("list:list-1".to_string()),
             based_on: None,
+            creates_record: false,
             by: None,
             data: json!({}),
         };
@@ -340,6 +341,7 @@ fn the_first_change_to_an_item_stands() {
             kind: "list.item_changed".to_string(),
             record_key: Some(format!("list:{}/item:{milk}", list.0)),
             based_on: Some(seen),
+            creates_record: false,
             by: None,
             data: json!({ "list_id": list.0, "item_id": milk, "ticked": true }),
         };
@@ -458,6 +460,7 @@ fn a_second_create_of_a_list_shows_what_stands() {
             kind: "list.created".to_string(),
             record_key: Some("list:list-shopping".to_string()),
             based_on: None,
+            creates_record: false,
             by: None,
             data: json!({
                 "list_id": "list-shopping", "list_name": "Other", "list_kind": "note"
@@ -525,6 +528,7 @@ fn an_item_added_and_ticked_offline_keeps_both() {
             kind: "list.item_changed".to_string(),
             record_key: Some(format!("list:{}/item:item-x", list.0)),
             based_on,
+            creates_record: false,
             by: None,
             data: json!({ "list_id": list.0, "item_id": "item-x", "item_text": text, "ticked": ticked }),
         };
@@ -533,6 +537,7 @@ fn an_item_added_and_ticked_offline_keeps_both() {
             kind: "list.item_added".to_string(),
             record_key: Some(format!("list:{}/item:item-x", list.0)),
             based_on: None,
+            creates_record: false,
             by: None,
             data: json!({ "list_id": list.0, "item_id": "item-x", "item_text": "jam" }),
         };
@@ -739,6 +744,7 @@ fn a_refusal_in_the_household_log_does_not_show_a_private_item() {
         kind: kind.to_string(),
         record_key: Some(key.to_string()),
         based_on: None,
+        creates_record: false,
         by: None,
         data,
     };
@@ -767,6 +773,7 @@ fn a_refusal_in_the_household_log_does_not_show_a_private_item() {
         kind: "list.item_changed".to_string(),
         record_key: Some("list:list-p/item:item-s".to_string()),
         based_on: Some(Version(5)),
+        creates_record: false,
         by: None,
         data: json!({ "list_id": "list-p", "item_id": "item-s", "item_text": "x", "ticked": null }),
     };

@@ -367,6 +367,7 @@ fn queue_action<T: serde::Serialize>(
             clipboard_item_id,
         )),
         based_on: None,
+        creates_record: false,
         kind: kind.to_owned(),
         data: serde_json::to_value(payload)
             .map_err(|error| PortError::other(format!("clipboard event: {error}")))?,
@@ -954,6 +955,7 @@ mod tests {
                 log: LogId::Person(person),
                 record_key: Some(heem_core::clipboard::clipboard_record_key(&item_id)),
                 based_on: None,
+                creates_record: false,
                 kind: CLIPBOARD_COPIED.to_owned(),
                 data: serde_json::to_value(&copied).unwrap(),
             })
@@ -1069,6 +1071,7 @@ mod tests {
                 log: LogId::Person(person),
                 record_key: Some(heem_core::clipboard::clipboard_record_key(&item_id)),
                 based_on: None,
+                creates_record: false,
                 kind: CLIPBOARD_COPIED.to_owned(),
                 data: serde_json::to_value(&copied).unwrap(),
             })
@@ -1207,6 +1210,7 @@ mod tests {
                 log: LogId::Person(person),
                 record_key: Some(heem_core::clipboard::clipboard_record_key(&item_id)),
                 based_on: None,
+                creates_record: false,
                 kind: CLIPBOARD_COPIED.to_owned(),
                 data: serde_json::to_value(&copied).unwrap(),
             })

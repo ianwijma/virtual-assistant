@@ -266,6 +266,7 @@ impl SettingsService {
             kind: SETTING_CHANGED.to_owned(),
             record_key: Some(record_key(owner, setting_key)),
             based_on: None,
+            creates_record: false,
             by: actor.person.clone(),
             data: serde_json::to_value(&data).unwrap_or(Value::Null),
         };
@@ -415,6 +416,7 @@ impl SettingsService {
             record_key: Some(record_key(&write.owner, &write.setting_key)),
             // A client that saw no value is based on version 0: refused when one exists.
             based_on: write.based_on.or(Some(Version(0))),
+            creates_record: false,
             by: changed_by.cloned(),
             data: serde_json::to_value(&data)
                 .map_err(|error| PortError::other(format!("setting data: {error}")))?,
@@ -513,6 +515,7 @@ impl SettingsService {
             record_key: Some(record_key(&entry.owner, &entry.setting_key)),
             // No record version check: the undo is never stale.
             based_on: None,
+            creates_record: false,
             by: actor.person.clone(),
             data: serde_json::to_value(&data)
                 .map_err(|error| PortError::other(format!("setting data: {error}")))?,

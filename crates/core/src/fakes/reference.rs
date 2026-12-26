@@ -255,6 +255,7 @@ pub async fn reference_conversation() -> Result<ReferenceRun, PortError> {
         log: LogId::Household,
         record_key: None,
         based_on: None,
+        creates_record: false,
         kind: "list.item_added".to_string(),
         data: json!({ "list": "list-shopping", "item": "local-1", "text": "milk" }),
     };

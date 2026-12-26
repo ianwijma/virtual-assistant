@@ -21,6 +21,11 @@ pub struct Change {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub based_on: Option<Version>,
+    /// The change makes the record. It is refused, with the value that stands,
+    /// when the record is already there. Absent means false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub creates_record: bool,
     /// The kind of event, for example `list.item_added`.
     pub kind: String,
     /// The event's own data.

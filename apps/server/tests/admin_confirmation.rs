@@ -234,6 +234,7 @@ async fn push_accent(client: &mut TestClient, device: &DeviceId, change: &str) -
                 log: LogId::Household,
                 record_key: None,
                 based_on: None,
+                creates_record: false,
                 kind: SETTING_CHANGED.to_string(),
                 data: json!({
                     "owner": { "device": device.0 },

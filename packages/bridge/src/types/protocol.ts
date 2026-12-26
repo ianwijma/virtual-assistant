@@ -614,6 +614,11 @@ record_key?: string,
  */
 based_on?: Version, 
 /**
+ * The change makes the record. It is refused, with the value that stands,
+ * when the record is already there. Absent means false.
+ */
+creates_record?: boolean, 
+/**
  * The kind of event, for example `list.item_added`.
  */
 kind: string, 
