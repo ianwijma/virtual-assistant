@@ -60,6 +60,27 @@ impl Message for VoiceText {
     const TYPE: &'static str = "voice.text";
 }
 
+/// Server to device: what the answer that just ended was made with, for the advanced line
+/// under it. It follows the answer's last `voice.text`, and belongs to the newest line of
+/// that assistant. Sent only to the device of a person who has the advanced mode of the
+/// chat's history on, and only when there is something to name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ToolsUsed {
+    /// The assistant that answered, as in `voice.text`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub assistant: Option<AssistantId>,
+    /// The assistant composed a card and it was shown.
+    pub screen_composed: bool,
+    /// The other tools that did their work, such as `timers.set_timer`, each once, in the
+    /// order of their first use.
+    pub tool_names: Vec<String>,
+}
+
+impl Message for ToolsUsed {
+    const TYPE: &'static str = "voice.tools_used";
+}
+
 /// What a device is doing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]

@@ -314,19 +314,28 @@ the owner.
     starts only for a length the person chose.
     (from decision 2310) [data]
 
+### The advanced mode of the chat
+
+32. The advanced line gives the exact names of the tools, and those are not
+    in one style: `timers.set_timer` and `lists.add_item`, but `email_read`
+    and `control_window`. Are they renamed to one style?
+    Reading: not here. The line shows the names as they are. Renaming the
+    tools is separate work.
+    (from the review of #849) [protocol](design/technical/server/protocol.md)
+
 ### Replying to an email from the launcher
 
-32. A mail server can stop answering halfway, and then nobody knows whether
+33. A mail server can stop answering halfway, and then nobody knows whether
     a reply went out. What do the person's other devices show?
     Suggested answer: the notification stays open and says on every device
     that a reply may already have been sent, so nobody sends a second one
     unseen.
     (from the review of #853) [email]
-33. Does the launcher show from which mailbox a reply is sent?
+34. Does the launcher show from which mailbox a reply is sent?
     Suggested answer: yes, always, on a line of its own under the address
     it goes to. It is short, and the same for everybody.
     (from the review of #853) [email]
-34. Does a reply through the assistant answer the email's notification too?
+35. Does a reply through the assistant answer the email's notification too?
     Suggested answer: yes. Otherwise a second reply can go out from the
     launcher unseen.
     (from the review of #853) [email]

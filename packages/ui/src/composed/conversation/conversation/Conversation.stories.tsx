@@ -398,7 +398,7 @@ export const AdvancedMode: Story = {
             id: "2",
             side: "assistant",
             text: "Done. Eight minutes, ending at 18:40.",
-            advanced: "Screen composed. Tools: timers, clock",
+            advanced: "Screen composed. Tools: timers.set_timer",
           },
           {
             kind: "message",
@@ -411,7 +411,7 @@ export const AdvancedMode: Story = {
             id: "4",
             side: "assistant",
             text: "Milk is on the shopping list.",
-            advanced: "Tools: lists",
+            advanced: "Tools: lists.add_item",
           },
         ]}
       />

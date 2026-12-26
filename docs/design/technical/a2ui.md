@@ -278,8 +278,8 @@ It depends on the content:
   history and in the request timeline of the admin panel. The history
   shows that a screen was composed, and which tools were used, only in an
   advanced mode, which is a setting. See
-  [components](../visual/components.md). That line, "Screen composed", is
-  built later, as an item of its own.
+  [components](../visual/components.md) and
+  [protocol](server/protocol.md).
 - **In the request timeline a composed card is one row** of the table
   `request_timeline_screens`, with exactly the columns
   `request_timeline_id`, `screen_number`, `rounds_needed` and
@@ -294,8 +294,11 @@ It depends on the content:
   `shown_at` and `answer_entry_number` (the entry of the conversation
   that holds the answer, empty until it is answered). What a person
   entered stays in the conversation. A row goes with its conversation.
-- **New values for a card already shown** are built later, as an item of
-  its own.
+- **An assistant can give new values to a card already shown.** The card
+  then moves to the end of the conversation, so that it is seen. A new
+  value also replaces what the person entered in that field. A card that
+  was answered gets no new values: the assistant shows a new card. This
+  is built later, as an item of its own.
 
 ## Untrusted content
 
@@ -358,8 +361,16 @@ first release. Each has a spoken form.
   When a person asks for something, its card shows large for 10 seconds
   by default, and then returns to its small form. The time is set for the
   household, and a device can differ. The client tells the character that
-  a card is on screen. The large form and its setting are built later,
-  as an item of their own.
+  a card is on screen. The large form is built later, as an item of its
+  own.
+- **Only a card that is one thing shows large:** one timer, alarm,
+  reminder, checklist, note or email. A card that holds several keeps its
+  rows. Only the newest card is large: when another comes, the one before
+  folds at once.
+- **The time of a large card runs only while the card is in sight,** not
+  while Chat is closed or the screen sleeps. A card that someone touches
+  or types in stays large, and folds when nobody has touched it for the
+  set time.
 - **A column of cards shows as many as fit and then scrolls.**
 - **The email card, the note card, the feedback preview and the media
   player are designed:** a row and an opened sheet each, drawn and approved

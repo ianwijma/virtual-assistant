@@ -4,10 +4,10 @@ import type {
   HouseholdList,
   Messages,
 } from "@heem/bridge";
-import { type LineChange, lineChanges } from "./noteChanges";
+import type { DraftItem } from "./noteDraft";
 
 /** What a note's edit form holds when Save is pressed. */
-export type NoteEdit = { name: string; kind: string; text: string };
+export type NoteEdit = { name: string; kind: string; items: DraftItem[] };
 
 export type NoteSaved = {
   /** Every change was saved. */
@@ -17,6 +17,8 @@ export type NoteSaved = {
    * compared with.
    */
   before: HouseholdList;
+  /** The lines of the form, each saved one with the id the list gave it. */
+  items: DraftItem[];
 };
 
 /**
@@ -34,6 +36,19 @@ export async function saveNote(
 ): Promise<NoteSaved> {
   const list_id = before.list_id;
   let held = before;
+  const tickNow = (itemId: string) =>
+    now.find((line) => line.item_id === itemId)?.ticked;
+  // A tick nobody touched here is as it is in the list now, also when its words
+  // stand on another line. Settled before the first write changes a line.
+  let items = edit.items.map((item): DraftItem => {
+    const { tickOf } = item;
+    if (!tickOf || tickOf.ticked !== item.ticked)
+      return { ...item, tickOf: undefined };
+    const ticked = tickNow(tickOf.itemId) ?? item.ticked;
+    const own = tickOf.itemId === item.itemId;
+    return { ...item, ticked, tickOf: own ? { ...tickOf, ticked } : undefined };
+  });
+  const stopped = () => ({ saved: false, before: held, items });
   const write = async (type: keyof Messages, body: unknown) => {
     try {
       const reply = await bridge.request(type, body as never);
@@ -45,82 +60,88 @@ export async function saveNote(
       return undefined;
     }
   };
-  /** Add a line. Gives it as the list now holds it, or nothing. */
-  const add = async (text: string) => {
+  const holdLine = (
+    itemId: string,
+    changed: Partial<HouseholdList["lines"][number]>,
+  ) => {
+    const lines = held.lines.map((line) =>
+      line.item_id === itemId ? { ...line, ...changed } : line,
+    );
+    held = { ...held, lines };
+  };
+  const tick = async (item_id: string): Promise<boolean> => {
+    const body = { list_id, item_id, ticked: true };
+    if (!(await write("device_copy.list_item_change", body))) return false;
+    holdLine(item_id, { ticked: true });
+    return true;
+  };
+  /** Add a line, held at the end or in the place of a line that is gone. */
+  const add = async (item: DraftItem, inPlaceOf?: string): Promise<boolean> => {
     const answer = await write("device_copy.list_item_add", {
       list_id,
-      item_text: text,
+      item_text: item.text,
     });
-    return answer?.item_id
-      ? {
-          item_id: answer.item_id,
-          item_text: text,
-          ticked: false,
-          added_at: Date.now(),
-        }
-      : undefined;
+    const item_id = answer?.item_id;
+    if (!item_id) return false;
+    items = items.map((entry) =>
+      entry.key === item.key ? { ...entry, itemId: item_id } : entry,
+    );
+    const added = {
+      item_id,
+      item_text: item.text,
+      ticked: false,
+      added_at: Date.now(),
+    };
+    if (inPlaceOf) holdLine(inPlaceOf, added);
+    else held = { ...held, lines: [...held.lines, added] };
+    return !item.ticked || tick(item_id);
   };
-  const line = async (change: LineChange): Promise<boolean> => {
-    if (change.what === "add") {
-      const added = await add(change.text);
-      if (!added) return false;
-      held = { ...held, lines: [...held.lines, added] };
-      return true;
-    }
-    const item_id = change.itemId;
+
+  for (const line of before.lines) {
+    const { item_id } = line;
     // Someone else may have removed the line meanwhile.
     const gone = !now.some((entry) => entry.item_id === item_id);
-    if (change.what === "edit" && gone) {
-      // What was typed comes back as a new line, held where the old one was.
-      const added = await add(change.text);
-      if (!added) return false;
-      const lines = held.lines.map((entry) =>
-        entry.item_id === item_id ? added : entry,
-      );
-      held = { ...held, lines };
-      return true;
-    }
-    if (change.what === "remove") {
+    const item = items.find((entry) => entry.itemId === item_id);
+    if (!item) {
       if (
         !gone &&
         !(await write("device_copy.list_item_remove", { list_id, item_id }))
       ) {
-        return false;
+        return stopped();
       }
       const lines = held.lines.filter((entry) => entry.item_id !== item_id);
       held = { ...held, lines };
-      return true;
+      continue;
     }
-    const answer = await write("device_copy.list_item_change", {
-      list_id,
-      item_id,
-      item_text: change.text,
-    });
-    if (!answer) return false;
-    const lines = held.lines.map((entry) =>
-      entry.item_id === item_id ? { ...entry, item_text: change.text } : entry,
-    );
-    held = { ...held, lines };
-    return true;
-  };
-
-  for (const change of lineChanges(before.lines, edit.text)) {
-    if (!(await line(change))) return { saved: false, before: held };
+    const reworded = item.text !== line.item_text;
+    if (gone) {
+      // What was typed comes back as a new line. A tick alone does not.
+      if (reworded && !(await add(item, item_id))) return stopped();
+      continue;
+    }
+    const changed = {
+      ...(reworded ? { item_text: item.text } : {}),
+      ...(item.ticked !== tickNow(item_id) ? { ticked: item.ticked } : {}),
+    };
+    if (Object.keys(changed).length === 0) continue;
+    const body = { list_id, item_id, ...changed };
+    if (!(await write("device_copy.list_item_change", body))) return stopped();
+    holdLine(item_id, changed);
   }
+  for (const item of items.filter((entry) => !entry.itemId)) {
+    if (!(await add(item))) return stopped();
+  }
+
   const name = edit.name.trim();
   if (name && name !== before.list_name) {
     const body = { list_id, list_name: name };
-    if (!(await write("device_copy.list_rename", body))) {
-      return { saved: false, before: held };
-    }
+    if (!(await write("device_copy.list_rename", body))) return stopped();
     held = { ...held, list_name: name };
   }
   if (edit.kind !== before.list_kind) {
     const body = { list_id, list_kind: edit.kind };
-    if (!(await write("device_copy.list_kind_change", body))) {
-      return { saved: false, before: held };
-    }
+    if (!(await write("device_copy.list_kind_change", body))) return stopped();
     held = { ...held, list_kind: edit.kind as HouseholdList["list_kind"] };
   }
-  return { saved: true, before: held };
+  return { saved: true, before: held, items };
 }
