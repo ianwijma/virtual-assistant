@@ -8,6 +8,7 @@ vi.mock("#heem-figure-wasm", () => ({
   DriveHandle: class {
     modelBytes = () => new Uint8Array();
     hiddenParts = () => [];
+    texturedMaterials = () => [];
     stateNames = () => [];
     setHeardLoudness = () => {};
     setAsleep = (asleep: boolean) => {
@@ -28,6 +29,7 @@ vi.mock("../figure-view", () => ({
   FigureView: class {
     load = async () => {};
     hideParts = () => {};
+    setTextures = async () => {};
     applyPose = () => {};
     update = () => {};
     dispose = () => {};
