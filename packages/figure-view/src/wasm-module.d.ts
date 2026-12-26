@@ -28,6 +28,8 @@ declare module "#heem-figure-wasm" {
     setShownParts(parts: string[]): void;
     modelBytes(): Uint8Array;
     hiddenParts(): string[];
+    texturedMaterials(): string[];
+    textureBytes(material: string): Uint8Array;
     stateNames(): string[];
     setVoiceState(json: string): void;
     setAsleep(asleep: boolean): void;

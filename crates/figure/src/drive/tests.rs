@@ -177,6 +177,7 @@ fn a_tag_fires_in_its_clause_and_ends_with_the_reply() {
 
 const AXOLOTL_ZIP: &[u8] = include_bytes!("../../../../figures/axolotl/package/axolotl.zip");
 const BEE_ZIP: &[u8] = include_bytes!("../../../../figures/bee/package/bee.zip");
+const BUTTERFLY_ZIP: &[u8] = include_bytes!("../../../../figures/butterfly/package/butterfly.zip");
 
 fn reference(id: &str, options: &[(&str, &str)]) -> FigureReference {
     FigureReference {
@@ -198,6 +199,102 @@ fn the_character_record_picks_the_choices_and_the_figure() {
     assert_ne!(default.hidden_parts(), chosen.hidden_parts());
     let wrong = FigureDriver::for_character(BEE_ZIP, &reference("axolotl", &[]), 1);
     assert!(matches!(wrong, Err(FigureError::Manifest(_))));
+}
+
+#[test]
+fn a_chosen_colour_gives_its_textures_and_an_unknown_one_the_figures_own() {
+    let textures = |zip: &[u8], id: &str, option: &str, choice: &str| {
+        let figure = reference(id, &[(option, choice)]);
+        let driver = FigureDriver::for_character(zip, &figure, 1).unwrap();
+        driver.chosen_textures().clone()
+    };
+    let gold = textures(AXOLOTL_ZIP, "axolotl", "colour", "gold");
+    assert_eq!(gold.keys().collect::<Vec<_>>(), ["body", "face"]);
+    assert!(gold.values().all(|png| png.starts_with(b"\x89PNG")));
+    // The first choice is the look in the model, and a colour that is gone falls back to it.
+    assert!(textures(AXOLOTL_ZIP, "axolotl", "colour", "pink").is_empty());
+    assert!(textures(AXOLOTL_ZIP, "axolotl", "colour", "tartan").is_empty());
+}
+
+#[test]
+fn every_colour_the_shipped_figures_offer_is_in_their_package() {
+    for zip in [AXOLOTL_ZIP, BEE_ZIP, BUTTERFLY_ZIP] {
+        let manifest = FigurePackage::from_zip(zip).unwrap().manifest;
+        for option in &manifest.options {
+            for choice in &option.choices {
+                let figure = reference(&manifest.id, &[(&option.name, &choice.name)]);
+                let driver = FigureDriver::for_character(zip, &figure, 1).unwrap();
+                let own = choice.name == option.choices[0].name;
+                let wanted = if own { 0 } else { choice.textures.len() };
+                assert_eq!(driver.chosen_textures().len(), wanted, "{}", choice.name);
+            }
+        }
+    }
+}
+
+/// How far the hips are above those of the same figure without the tag.
+fn height(pose: &Pose, control: &Pose) -> f32 {
+    pose.hips_position[1] - control.hips_position[1]
+}
+
+/// Two butterflies that speak: the first flies from 0.5 s on.
+fn flying_butterfly() -> (FigureDriver, FigureDriver) {
+    let [mut flying, mut standing] =
+        [(); 2].map(|()| FigureDriver::from_zip(BUTTERFLY_ZIP, 3).unwrap());
+    for figure in [&mut flying, &mut standing] {
+        figure.set_voice_state(&voice_state(DeviceState::Speaking));
+        figure.set_speech(vec![0.0; (20.0 * RATE) as usize], RATE);
+    }
+    flying.add_tag_event(in_clause("fly", 0.5));
+    (flying, standing)
+}
+
+#[test]
+fn a_butterfly_leaves_the_floor_while_it_speaks_and_lands_softly() {
+    let (mut flying, mut standing) = flying_butterfly();
+    let up = speak_until(&mut flying, 0.0, 4.0);
+    let down = speak_until(&mut standing, 0.0, 4.0);
+    assert!(height(&up, &down) > 0.15, "{}", height(&up, &down));
+    for figure in [&mut flying, &mut standing] {
+        figure.set_voice_state(&voice_state(DeviceState::Idle));
+    }
+    let mut before = height(&up, &down);
+    for _ in 0..45 {
+        let now = height(&flying.step(DT, None), &standing.step(DT, None));
+        assert!(
+            (now - before).abs() < 0.03,
+            "it jumps from {before} to {now}"
+        );
+        before = now;
+    }
+    assert!(before.abs() < 1e-4, "it is still {before} up");
+}
+
+#[test]
+fn a_long_reply_does_not_keep_a_figure_in_the_air() {
+    let (mut flying, mut standing) = flying_butterfly();
+    let up = speak_until(&mut flying, 0.0, 8.0);
+    let down = speak_until(&mut standing, 0.0, 8.0);
+    assert!(height(&up, &down) > 0.15);
+    let landed = speak_until(&mut flying, 8.0, 10.0);
+    let stood = speak_until(&mut standing, 8.0, 10.0);
+    assert!(height(&landed, &stood).abs() < 1e-4);
+}
+
+#[test]
+fn a_figure_waves_while_it_flies_and_lands_when_somebody_speaks() {
+    let (mut flying, mut standing) = flying_butterfly();
+    flying.add_tag_event(in_clause("wave", 2.0));
+    let waving = speak_until(&mut flying, 0.0, 3.0);
+    let down = speak_until(&mut standing, 0.0, 3.0);
+    assert_eq!(flying.status().gesture.as_deref(), Some("wave"));
+    assert!(height(&waving, &down) > 0.15);
+    for figure in [&mut flying, &mut standing] {
+        figure.set_voice_state(&voice_state(DeviceState::Listening));
+    }
+    let landed = run(&mut flying, 0.6);
+    let stood = run(&mut standing, 0.6);
+    assert!(height(&landed, &stood).abs() < 1e-4);
 }
 
 /// Speaks `tag` at 0.5 s with the real axolotl and returns the pose at 1.0 s.
@@ -385,6 +482,7 @@ fn the_fixed_table_is_tried_for_a_tag_without_a_working_fallback() {
         hold: None,
         clip: None,
         computed: None,
+        lift: None,
         fallback: None,
         set: Default::default(),
         needs: needs.iter().map(|part| part.to_string()).collect(),

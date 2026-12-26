@@ -82,6 +82,19 @@ painted, validation of all seven kinds about 150 s (5,425 poses, 2,660 of
 them the combined limits, 280 the single limits), all renders about 25 minutes, export with its
 thumbnail under a minute.
 
+**Only the textures:** `--steps textures` paints the texture of every colour,
+kind or pattern into `<out>/textures/` and builds nothing else. It needs no
+VRM Add-on. The butterfly's ten wing patterns take about four minutes; they
+are painted again only when `wings.py` is newer.
+
+**The package:** `figure-pack` puts the model, the clips and the texture of
+every choice in one zip:
+
+```sh
+cargo run --release -p heem-figure --bin figure-pack -- \
+    figures/out/bee figures/bee/figure.toml figures/bee/package/bee.zip
+```
+
 ## Conventions
 
 **Units and axes.** Parts are written in kit units: x to the figure's

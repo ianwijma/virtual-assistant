@@ -21,6 +21,10 @@ declare module "#heem-figure-wasm" {
     modelBytes(): Uint8Array;
     /** The optional meshes to hide: those the chosen choices do not show. */
     hiddenParts(): string[];
+    /** The materials the chosen colours give another texture. */
+    texturedMaterials(): string[];
+    /** The PNG the chosen colours give this material. */
+    textureBytes(material: string): Uint8Array;
     stateNames(): string[];
     /** A `VoiceState` as JSON. */
     setVoiceState(json: string): void;

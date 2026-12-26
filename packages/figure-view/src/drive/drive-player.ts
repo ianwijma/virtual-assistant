@@ -124,6 +124,13 @@ export async function createDrivePlayer(
   const view = new FigureView(canvas, options);
   await view.load(handle.modelBytes());
   view.hideParts(handle.hiddenParts());
+  await view.setTextures(
+    new Map(
+      handle
+        .texturedMaterials()
+        .map((material) => [material, handle.textureBytes(material)]),
+    ),
+  );
 
   let audioContext: AudioContext | null = null;
   let source: AudioBufferSourceNode | null = null;

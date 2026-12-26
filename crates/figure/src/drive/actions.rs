@@ -6,6 +6,7 @@ use std::path::Path;
 
 use heem_protocol::figure::{ExpressionWeight, Pose};
 
+use super::flight::Flight;
 use super::tags::{ParsedTags, TagDef, open_zip, read_entry};
 use crate::clip::HumanoidClip;
 use crate::drivers::ease;
@@ -101,8 +102,10 @@ impl ComputedKind {
 
 /// A gesture clip with the bones it moves.
 pub struct Gesture {
-    clip: HumanoidClip,
+    pub clip: HumanoidClip,
     bones: BTreeSet<String>,
+    /// How high the hips stand at rest, in metres.
+    pub hips_rest_y: f64,
 }
 
 /// The bones a channel moves (animation.md "Channels").
@@ -162,9 +165,16 @@ pub fn load_gestures(
                 .collect(),
             None => clip.rotations.keys().cloned().collect(),
         };
-        // A gesture never moves the hips.
+        // A gesture never moves the hips; only a flight does.
         let bones = bones.into_iter().filter(|bone| bone != "hips").collect();
-        gestures.insert(path.clone(), Gesture { clip, bones });
+        gestures.insert(
+            path.clone(),
+            Gesture {
+                clip,
+                bones,
+                hips_rest_y,
+            },
+        );
     }
     Ok(gestures)
 }
@@ -304,14 +314,20 @@ pub struct Actions {
     expressions: Vec<ExpressionAction>,
     gestures: Vec<GestureAction>,
     computed: Vec<ComputedAction>,
+    /// The body is off the floor. It goes on under a gesture that starts meanwhile.
+    flight: Option<Flight>,
 }
 
 impl Actions {
     /// Whether the tag is playing now.
     fn is_active(&self, tag: &str) -> bool {
-        self.expressions
-            .iter()
-            .any(|action| action.tag == tag && action.release.is_none())
+        self.flight
+            .as_ref()
+            .is_some_and(|flight| flight.tag == tag && !flight.is_landing())
+            || self
+                .expressions
+                .iter()
+                .any(|action| action.tag == tag && action.release.is_none())
             || self
                 .gestures
                 .iter()
@@ -334,6 +350,14 @@ impl Actions {
             return Fired::Ignored;
         }
         let moves = matches!(tag.kind.as_str(), "gesture" | "reaction");
+        let from_level = self.flight.as_ref().map_or(0.0, Flight::level);
+        if moves && let Some(flight) = Flight::take_off(tag, scope, from_level, gestures) {
+            if late {
+                return Fired::DroppedLate;
+            }
+            self.flight = Some(flight);
+            return Fired::Played;
+        }
         let computed = ComputedKind::for_tag(tag).filter(|_| moves);
         // A computed swing of the head takes the place of the clip.
         let clip = tag.clip.as_ref().filter(|path| {
@@ -433,10 +457,23 @@ impl Actions {
         for action in self.expressions.iter_mut().filter(|a| a.scope == scope) {
             action.release(seconds);
         }
+        if scope == Scope::Reply
+            && let Some(flight) = &mut self.flight
+        {
+            flight.end_with_reply();
+        }
     }
 
-    /// Releases everything over `seconds`.
+    /// Brings the body down to the floor, softly but soon.
+    pub fn land(&mut self) {
+        if let Some(flight) = &mut self.flight {
+            flight.land_quickly();
+        }
+    }
+
+    /// Releases everything over `seconds`. A figure in the air takes longer to land.
     pub fn release_all(&mut self, seconds: f64) {
+        self.land();
         for action in &mut self.expressions {
             action.release(seconds);
         }
@@ -462,6 +499,10 @@ impl Actions {
 
     /// Moves time on and removes what has finished.
     pub fn advance(&mut self, dt: f64) {
+        if let Some(flight) = &mut self.flight {
+            flight.advance(dt);
+        }
+        self.flight.take_if(|flight| flight.has_landed());
         for action in &mut self.expressions {
             action.advance(dt);
         }
@@ -508,12 +549,17 @@ impl Actions {
                     .rfind(|action| action.release.is_none())
                     .map(|action| action.tag.clone())
             })
+            .or_else(|| self.flight.as_ref().map(|flight| flight.tag.clone()))
     }
 
     /// The driver values a playing tag sets, and how strongly: the weight of its expression or
     /// gesture. With several, the strongest wins; a later one wins a tie. `None` when no
     /// playing tag sets a driver.
     pub fn driver_set(&self) -> Option<(&BTreeMap<String, f64>, f64)> {
+        // A figure in the air keeps beating its wings, whatever else it does.
+        if let Some(flight) = self.flight.as_ref().filter(|flight| !flight.set.is_empty()) {
+            return Some((&flight.set, flight.level()));
+        }
         let expressions = self
             .expressions
             .iter()
@@ -545,8 +591,17 @@ impl Actions {
         offset
     }
 
-    /// Lays the actions over the pose the runtime made.
-    pub fn overlay(&self, pose: &mut Pose, gestures: &BTreeMap<String, Gesture>) {
+    /// Lays the actions over the pose the runtime made. `beat_seconds` is the time the drivers
+    /// of the tags beat by.
+    pub fn overlay(
+        &self,
+        pose: &mut Pose,
+        gestures: &BTreeMap<String, Gesture>,
+        beat_seconds: f64,
+    ) {
+        if let Some(flight) = &self.flight {
+            flight.overlay(pose, gestures, beat_seconds);
+        }
         for action in &self.gestures {
             let level = action.level();
             let Some(gesture) = gestures.get(&action.clip) else {

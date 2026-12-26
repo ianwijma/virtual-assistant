@@ -3,6 +3,7 @@
 
 mod actions;
 mod character;
+mod flight;
 mod gaze;
 mod set_drivers;
 mod tags;
@@ -23,7 +24,7 @@ use actions::{
 };
 use gaze::Gaze;
 use set_drivers::SetDrivers;
-use tags::{ParsedTags, TagTable, is_figure_tag};
+use tags::{ParsedTags, TagTable, is_figure_tag, open_zip, read_entry};
 
 pub use character::{CharacterRecord, FigureReference};
 
@@ -78,6 +79,9 @@ pub struct FigureDriver {
     voice_figure_state: String,
     /// The device asks the figure to sleep while nothing goes on.
     asleep: bool,
+    /// Material name to the PNG the chosen choices give it. Empty for the first choices,
+    /// whose textures are in the model.
+    chosen_textures: BTreeMap<String, Vec<u8>>,
     device_state: DeviceState,
     queue: Vec<QueuedTag>,
     /// The device cut its playback of this reply short: its tags are dropped.
@@ -125,6 +129,7 @@ impl FigureDriver {
                 package.manifest.id, figure.id
             )));
         }
+        let mut texture_paths = BTreeMap::new();
         for option in &mut package.manifest.options {
             let chosen = figure.options.get(&option.name).and_then(|name| {
                 option
@@ -134,10 +139,21 @@ impl FigureDriver {
             });
             if let Some(index) = chosen {
                 let choice = option.choices.remove(index);
+                if index > 0 {
+                    texture_paths.extend(choice.textures.clone());
+                }
                 option.choices.insert(0, choice);
             }
         }
-        Self::build(package_bytes, package, seed)
+        // A texture the package lacks is left out: that part keeps the figure's own colours.
+        let mut archive = open_zip(package_bytes)?;
+        let chosen_textures = texture_paths
+            .into_iter()
+            .filter_map(|(material, path)| Some((material, read_entry(&mut archive, &path)?)))
+            .collect();
+        let mut driver = Self::build(package_bytes, package, seed)?;
+        driver.chosen_textures = chosen_textures;
+        Ok(driver)
     }
 
     fn build(package_bytes: &[u8], package: FigurePackage, seed: u64) -> Result<Self, FigureError> {
@@ -162,6 +178,7 @@ impl FigureDriver {
             figure_state: runtime.state().to_string(),
             voice_figure_state: runtime.state().to_string(),
             asleep: false,
+            chosen_textures: BTreeMap::new(),
             runtime,
             model,
             state_names,
@@ -188,6 +205,11 @@ impl FigureDriver {
     /// The optional meshes to hide.
     pub fn hidden_parts(&self) -> Vec<String> {
         self.runtime.hidden_parts()
+    }
+
+    /// The textures of the chosen colours: material name to PNG.
+    pub fn chosen_textures(&self) -> &BTreeMap<String, Vec<u8>> {
+        &self.chosen_textures
     }
 
     /// The names of the states the figure has.
@@ -238,6 +260,9 @@ impl FigureDriver {
         };
         if wanted != self.figure_state && self.runtime.set_state(wanted).is_ok() {
             self.figure_state = wanted.to_string();
+            if self.figure_state == ASLEEP_STATE {
+                self.actions.land();
+            }
         }
     }
 
@@ -484,10 +509,11 @@ impl FigureDriver {
         self.fire_text_tags();
         self.actions.advance(seconds);
         let mut pose = self.runtime.step(dt, audio_position);
-        self.actions.overlay(&mut pose, &self.gestures);
         let driver_set = self.actions.driver_set();
         self.set_drivers
             .advance(seconds, driver_set.map(|(set, _)| set));
+        self.actions
+            .overlay(&mut pose, &self.gestures, self.set_drivers.time());
         self.set_drivers
             .overlay(&mut pose, driver_set.map_or(0.0, |(_, weight)| weight));
         self.gaze.advance(seconds);

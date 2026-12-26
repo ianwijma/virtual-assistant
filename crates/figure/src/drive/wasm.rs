@@ -62,6 +62,22 @@ impl DriveHandle {
         self.driver.hidden_parts()
     }
 
+    /// The materials the chosen colours give another texture.
+    #[wasm_bindgen(js_name = texturedMaterials)]
+    pub fn textured_materials(&self) -> Vec<String> {
+        self.driver.chosen_textures().keys().cloned().collect()
+    }
+
+    /// The PNG the chosen colours give a material, empty when they give it none.
+    #[wasm_bindgen(js_name = textureBytes)]
+    pub fn texture_bytes(&self, material: &str) -> Vec<u8> {
+        self.driver
+            .chosen_textures()
+            .get(material)
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// The names of the states the figure has.
     #[wasm_bindgen(js_name = stateNames)]
     pub fn state_names(&self) -> Vec<String> {
