@@ -146,9 +146,10 @@ Status: agreed.
 - **It uses the compact density.** See
   [shape and spacing](shape-and-spacing.md).
 - **The launcher returns to its neutral state after one minute.**
-- **The tray icon's menu holds:** open the launcher, mute the microphone,
-  the settings, the state of the connection, and quit. The first two name
-  their key, such as "Open the launcher (Ctrl Space)".
+- **The tray icon's menu holds:** open the launcher, open the assistant, mute
+  the microphone, the settings, the state of the connection, and quit. The
+  launcher and the mute name their key, such as "Open the launcher (Ctrl
+  Space)".
 - **"Shortcuts" is a group of the settings,** after Look. A row for each
   command has its keys, Change and Remove, or "Add a key". Under the rows
   are the commands to bind in the desktop's own settings (decision 2341).
@@ -207,17 +208,22 @@ settings, in three sizes. This holds for a person's own computer; a
 household computer keeps its full screen.
 
 - **The bar:** a small preview of the assistant on the left, its name and
-  its state, such as "Listening", and Mute and Close on the right. An
-  option, off by default, shows the words it says in place of the state,
-  in a longer bar.
+  its state, such as "Listening", and Mute, Larger and Close on the right.
+  Larger opens the small window. An option, off by default, shows the
+  words it says in place of the state, in a longer bar.
 - **The small window is an upright card:** the name and the state at the top
   left, the buttons of the window at the top right, the figure large in the
   middle, and Mute and End with their words at the foot. It has no chat.
 - **The large window** has the figure and the chat, and a person can resize
   it. When it is wider than it is high the chat is at the right of the
   figure; when it is higher than it is wide the chat is under it.
-- **"Talk to" and "Ask" in the launcher, and the assistant button, open the
-  size that was used last.**
+- **One size becomes another at once,** without an animation.
+- **At rest it says "Ready",** and one button on the accent starts a
+  conversation: "Start a conversation" in the small and the large window,
+  and a microphone in the bar.
+- **"Talk to" and "Ask" in the launcher, and the assistant's line in the tray
+  menu, open the size that was used last.** The side bar of the main window
+  has no Assistant, and the main window has no page for it.
 - **One tap on the button, or on the figure, starts a conversation.** It is
   open until the person presses the button again or ends it.
 - **While the window is closed, the bar appears at the top right as the
