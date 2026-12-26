@@ -13,7 +13,7 @@ import {
 } from "./setup/firstRun";
 import { SetupScreen } from "./setup/SetupScreen";
 import { SignInScreen } from "./setup/SignInScreen";
-import { type Route, startRoute } from "./startRoute";
+import { type Route, startLocation, startRoute } from "./startRoute";
 import { forgetTyped } from "./typed/keptTyped";
 
 /** How long the start-up waits for the welcome and the pong. */
@@ -135,6 +135,16 @@ function Screens(props: {
     [bridge],
   );
 
+  // The page an app's link asks for (`?page=`) is read once and not kept in
+  // the address: a reload opens the page the person is on by then.
+  const [asked] = useState(() => window.location.search);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("page")) return;
+    url.searchParams.delete("page");
+    history.replaceState(history.state, "", url);
+  }, []);
+
   // The kept location comes before the welcome, and `setup.needed` right after
   // it. A ping goes after both, and its answer comes after both: then it is
   // known whether the server offered the set-up.
@@ -161,7 +171,10 @@ function Screens(props: {
       decided = true;
       bridge
         .request("health.ping", {})
-        .then(() => chooseStart(bridge, body, kept, needed, assigned.count))
+        .then(() => {
+          kept = startLocation(asked, kept);
+          return chooseStart(bridge, body, kept, needed, assigned.count);
+        })
         .then((chosen) => {
           started = true;
           setLocation(kept);
@@ -180,7 +193,7 @@ function Screens(props: {
       stopNeeded();
       stopWelcome();
     };
-  }, [bridge, assigned, onStarted]);
+  }, [bridge, assigned, onStarted, asked]);
 
   // The phone's one-time link is not kept in the address where the browser is
   // already signed in (the sign-in screen takes it out itself, after use).

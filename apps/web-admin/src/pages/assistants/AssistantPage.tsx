@@ -2,7 +2,6 @@ import { Trash, X } from "@heem/assets/icons";
 import {
   Banner,
   Button,
-  Character,
   CharacterCard,
   Chip,
   DangerSection,
@@ -42,6 +41,7 @@ import {
 } from "../speech/cloudVoices";
 import { useFavourites } from "../speech/favourites";
 import { SentToLine, VoiceSelector } from "../speech/VoiceSelector";
+import { AssistantFigure } from "./AssistantFigure";
 import type {
   Assistant,
   AssistantDevice,
@@ -389,7 +389,7 @@ function AssistantForm(props: {
           // In view while the settings scroll, only where it stands beside
           // them. Above them it would lie over them.
           className="min-[900px]:sticky min-[900px]:top-4"
-          figure={<Character size={72} />}
+          figure={<AssistantFigure figure={draft.figure} />}
           name={shownName}
           wakePhrase={draft.wakePhrases[0] ?? ""}
           kind={draft.owner.kind === "household" ? "household" : "personal"}

@@ -104,7 +104,7 @@ export function StageScreen({
         <CallControls
           muted={muted}
           chatShown={chatShown}
-          captions={captionsOn && caption ? { now: caption } : undefined}
+          captions={captionsOn ? caption : undefined}
           onMute={onMute}
           onChat={onChat}
           onEnd={onEnd}

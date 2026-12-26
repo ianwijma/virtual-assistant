@@ -20,6 +20,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { captionWords } from "../call/captionWords";
 import {
   addCard,
   type ConversationCard,
@@ -345,5 +346,12 @@ export function useConversation(
     [bridge, assistantId],
   );
 
-  return { entries, deviceState, muted, sendTyped };
+  return {
+    entries,
+    // What the assistant says now, for the captions of a call.
+    caption: captionWords(lines, conversation.current),
+    deviceState,
+    muted,
+    sendTyped,
+  };
 }

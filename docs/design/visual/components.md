@@ -601,7 +601,10 @@ Drawn on [the approval view page](components/composed/approval-view.html).
   are off.
 - **The line of captions sits on a small glass ground between the figure and
   the buttons,** at most 320 wide, the words of the moment in full strength
-  and the words already said lighter.
+  and the words already said lighter. It holds the sentence the assistant
+  is in, after the sentence before it when both fit in 140 characters. A
+  longer sentence shows its end. The line goes away when the person
+  speaks. It also shows while the chat is open.
 - **The stage of the household tablet has the captions button,** since the
   household has the same controls, at the top right of the figure's side.
 
