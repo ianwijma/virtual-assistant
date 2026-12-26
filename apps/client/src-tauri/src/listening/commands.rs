@@ -14,6 +14,12 @@ pub fn listening_setting(control: State<'_, ListeningControl>) -> ListeningStatu
     control.status()
 }
 
+/// Mute or unmute the microphone.
+#[tauri::command]
+pub fn listening_set_muted(control: State<'_, ListeningControl>, muted: bool) {
+    control.set_muted(muted);
+}
+
 /// Switch listening always on or off.
 #[tauri::command]
 pub fn listening_set_always(control: State<'_, ListeningControl>, on: bool) -> Result<(), String> {

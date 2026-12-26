@@ -15,20 +15,16 @@ use tauri::AppHandle;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 use super::{KeyChoice, ListeningControl, SystemKeyReport};
+use crate::command_keys;
 
 /// The shortcut a text names. A key needs a modifier, so typing cannot open
 /// the microphone; only F1 to F24 may be used alone (decision 1554).
-fn checked_key_combination(text: &str) -> Result<Shortcut, String> {
+pub(crate) fn checked_key_combination(text: &str) -> Result<Shortcut, String> {
     let shortcut = Shortcut::from_str(text).map_err(|error| error.to_string())?;
     if shortcut.mods == Modifiers::empty() && !is_function_key(shortcut.key) {
-        return Err("a push-to-talk key needs a modifier, such as Control or Shift".to_owned());
+        return Err("A key needs a modifier with it, such as Ctrl or Shift.".to_owned());
     }
     Ok(shortcut)
-}
-
-/// Whether the shortcut is the global key that opens the launcher.
-fn is_launcher_key(shortcut: &Shortcut) -> bool {
-    Shortcut::from_str(crate::launcher::LAUNCHER_OPEN_KEY).is_ok_and(|key| key == *shortcut)
 }
 
 /// F1 to F24.
@@ -118,7 +114,12 @@ impl PushToTalkKeys {
             Way::Plugin => register_all(app, control, generation, &keys),
             #[cfg(target_os = "linux")]
             Way::Portal(_) => {
-                // The launcher's key waits for this bind (see `BindGate`).
+                // A desktop reports a talk key as up when one of its modifiers
+                // is, while its main key still repeats.
+                control
+                    .talk_keys()
+                    .set_quiet_after_release(super::talk_keys::QUIET_AFTER_RELEASE);
+                // The command keys wait for this bind (see `BindGate`).
                 // The guard opens the gate when the task ends, however it ends.
                 let gate_guard = (!keys.is_empty()).then(|| super::portal::STARTUP_BIND.begin());
                 let (app, control) = (app.clone(), control.clone());
@@ -128,7 +129,9 @@ impl PushToTalkKeys {
                     let _turn = shortcuts.registration.lock().await;
                     // A Save that came first has made this registration old.
                     if control.generation() == generation {
-                        shortcuts.bind_portal(&control, generation, &keys).await;
+                        shortcuts
+                            .bind_portal(&app, &control, generation, &keys)
+                            .await;
                     }
                 });
             }
@@ -136,14 +139,24 @@ impl PushToTalkKeys {
     }
 
     #[cfg(target_os = "linux")]
-    async fn bind_portal(&self, control: &ListeningControl, generation: u64, keys: &[String]) {
+    async fn bind_portal(
+        &self,
+        app: &AppHandle,
+        control: &ListeningControl,
+        generation: u64,
+        keys: &[String],
+    ) {
         let Way::Portal(portal) = &self.way else {
             return;
         };
-        match portal.bind(control, generation, keys).await {
+        // A key that has a command already keeps it (decision 1580).
+        let (taken, free): (Vec<String>, Vec<String>) = keys.iter().cloned().partition(|key| {
+            checked_key_combination(key).is_ok_and(|key| command_keys::has_command(app, &key))
+        });
+        match portal.bind(control, generation, &free).await {
             Ok(Some(outcome)) => control.set_registration(
                 generation,
-                outcome.unregistered,
+                taken.into_iter().chain(outcome.unregistered).collect(),
                 SystemKeyReport::Reported(outcome.system_keys),
             ),
             // A newer registration took over.
@@ -191,9 +204,9 @@ impl PushToTalkKeys {
         match self.way {
             Way::Plugin => {
                 for old_key in &old_keys {
-                    // The launcher's key was never taken by push-to-talk: it stays.
+                    // A command's key was never taken by push-to-talk: it stays.
                     if let Ok(shortcut) = checked_key_combination(old_key)
-                        && !is_launcher_key(&shortcut)
+                        && !command_keys::has_command(app, &shortcut)
                     {
                         // An old key that is already gone is no error.
                         let _ = app.global_shortcut().unregister(shortcut);
@@ -202,7 +215,7 @@ impl PushToTalkKeys {
                 register_all(app, control, generation, &unique);
             }
             #[cfg(target_os = "linux")]
-            Way::Portal(_) => self.bind_portal(control, generation, &unique).await,
+            Way::Portal(_) => self.bind_portal(app, control, generation, &unique).await,
         }
         Ok(())
     }
@@ -232,8 +245,8 @@ fn register_push_to_talk(
     key: &str,
 ) -> Result<(), String> {
     let shortcut = checked_key_combination(key)?;
-    if is_launcher_key(&shortcut) {
-        return Err("this key opens the launcher".to_owned());
+    if command_keys::has_command(app, &shortcut) {
+        return Err("this key has a command already".to_owned());
     }
     let control = control.clone();
     let key = key.to_owned();
@@ -265,15 +278,6 @@ mod tests {
         assert!(checked_key_combination("F24").is_ok());
         #[cfg(target_os = "linux")]
         assert_eq!(super::super::portal::xdg_trigger("F9").unwrap(), "F9");
-    }
-
-    #[test]
-    fn the_launcher_key_is_known_in_any_spelling() {
-        let shortcut = checked_key_combination("Control+Space").unwrap();
-        assert!(is_launcher_key(&shortcut));
-        assert!(!is_launcher_key(
-            &checked_key_combination("Control+Shift+Space").unwrap()
-        ));
     }
 
     #[test]

@@ -46,15 +46,17 @@ import {
 } from "react";
 import type { FollowedAccent } from "../accent/useShownAccent";
 import { AccentRow } from "./AccentRow";
+import type { CommandKeysApi } from "./commandKeys";
 import { DraftAccentPage } from "./DraftAccentPage";
 import type { SettingsDraft } from "./draft";
 import { HouseholdDevicesRows } from "./HouseholdDevicesRows";
-import { ListeningPage } from "./ListeningPage";
+import { ListeningPage, MutedBanner } from "./ListeningPage";
 import type { ListeningApi } from "./listening";
 import type { ListeningDraft } from "./listeningDraft";
 import { MicrophoneSetting } from "./MicrophoneSetting";
 import type { MicrophoneApi } from "./microphone";
 import { SettingNotices } from "./SettingNotices";
+import { ShortcutsPage } from "./ShortcutsPage";
 import {
   assistantSettings,
   desktopOnlySettings,
@@ -66,6 +68,7 @@ import {
   settingsGroups,
   withAssistants,
 } from "./store";
+import { useCommandKeys } from "./useCommandKeys";
 import type { KnownHouseholdDevices } from "./useHouseholdDevices";
 import { useListening } from "./useListening";
 import { useSettingsDraft } from "./useSettingsDraft";
@@ -123,6 +126,11 @@ export type SettingsViewProps = {
   leaveRequest?: number;
   /** The person chose Stay on the leave sheet. */
   onStay?: () => void;
+  /**
+   * The global keys of this desktop. Without it there is no group "Shortcuts"
+   * (the phone).
+   */
+  commandKeysApi?: CommandKeysApi;
   /** The listening setting of this desktop. */
   listeningApi: ListeningApi;
   /** A listening draft to start with, for a preview. */
@@ -185,6 +193,7 @@ const sideWidth =
 /** Stands in for the listening commands where there are none (the phone). */
 const inertListeningApi: ListeningApi = {
   read: () => Promise.reject(new Error("Listening is not on this device.")),
+  setMuted: () => Promise.reject(new Error("Listening is not on this device.")),
   setAlways: () =>
     Promise.reject(new Error("Listening is not on this device.")),
   setKeys: () => Promise.reject(new Error("Listening is not on this device.")),
@@ -219,6 +228,7 @@ export function SettingsView({
   onLeave,
   leaveRequest = 0,
   onStay,
+  commandKeysApi,
   listeningApi,
   initialListeningDraft,
   initialGroupId,
@@ -240,6 +250,7 @@ export function SettingsView({
     hideListening ? inertListeningApi : listeningApi,
     initialListeningDraft,
   );
+  const commandKeys = useCommandKeys(commandKeysApi);
   const [search, setSearch] = useState("");
   const [asking, setAsking] = useState(false);
   const [leaveAfterSave, setLeaveAfterSave] = useState(false);
@@ -335,8 +346,10 @@ export function SettingsView({
   }, []);
 
   const hasUnsavedChanges =
-    settings.hasUnsavedChanges || listening.changeCount > 0;
-  const saving = settings.saving || listening.saving;
+    settings.hasUnsavedChanges ||
+    listening.changeCount > 0 ||
+    commandKeys.changeCount > 0;
+  const saving = settings.saving || listening.saving || commandKeys.saving;
   useEffect(
     () => onUnsavedChanges?.(hasUnsavedChanges),
     [hasUnsavedChanges, onUnsavedChanges],
@@ -391,13 +404,28 @@ export function SettingsView({
     .filter((definition) => definition.setting_key in settings.draft)
     .map((definition) => definition.label);
   if (listening.changeCount > 0) changedLabels.push("Listening");
+  if (commandKeys.changeCount > 0) changedLabels.push("Shortcuts");
 
+  // A key can go from push-to-talk to a command or back in one Save: the page
+  // that gives it up is saved first.
+  const saveKeys = async () => {
+    const listeningFirst = Object.values(commandKeys.draft).some(
+      (key) => !!key && listening.saved?.pushToTalkKeys.includes(key),
+    );
+    const saveListening = async () =>
+      listening.changeCount > 0 ? listening.save() : true;
+    const early = listeningFirst ? await saveListening() : true;
+    const commandsOk =
+      commandKeys.changeCount > 0 ? await commandKeys.save() : true;
+    const late = listeningFirst ? true : await saveListening();
+    return early && commandsOk && late;
+  };
   const saveAll = async () => {
-    const [settingsOk, listeningOk] = await Promise.all([
+    const [settingsOk, keysOk] = await Promise.all([
       settings.changeCount > 0 ? settings.save() : true,
-      listening.changeCount > 0 ? listening.save() : true,
+      saveKeys(),
     ]);
-    return settingsOk && listeningOk;
+    return settingsOk && keysOk;
   };
   const discardSettings = () => {
     settings.discard();
@@ -406,7 +434,10 @@ export function SettingsView({
   const discardAll = () => {
     discardSettings();
     listening.discard();
+    commandKeys.discard();
   };
+  const shortcutsShown =
+    !!commandKeysApi && !search.trim() && chosenGroupId === "shortcuts";
   const voiceShown =
     voiceGroupShown && !search.trim() && chosenGroupId === "voice";
   const yourVoiceOnPhone = yourVoice?.app === "phone";
@@ -462,7 +493,8 @@ export function SettingsView({
       householdDevices={householdDevices.devices}
     />
   );
-  const allChangeCount = settings.changeCount + listening.changeCount;
+  const allChangeCount =
+    settings.changeCount + listening.changeCount + commandKeys.changeCount;
   // The Microphone row is local to the desktop, so it is not in the
   // catalogue; the same search filters it.
   const microphoneFound =
@@ -474,16 +506,18 @@ export function SettingsView({
   const visibleGroups = settingsGroups.filter((group) =>
     group.group_id === "voice"
       ? voiceGroupShown && !search.trim()
-      : group.group_id === "feedback"
-        ? !!feedback && (!search.trim() || feedbackShown.length > 0)
-        : group.group_id === "about"
-          ? !search.trim()
-          : group.group_id === "danger"
-            ? dangerFound
-            : found.some(
-                (definition) => definition.group_id === group.group_id,
-              ) ||
-              (group.group_id === "sound" && microphoneFound),
+      : group.group_id === "shortcuts"
+        ? !!commandKeysApi && !search.trim()
+        : group.group_id === "feedback"
+          ? !!feedback && (!search.trim() || feedbackShown.length > 0)
+          : group.group_id === "about"
+            ? !search.trim()
+            : group.group_id === "danger"
+              ? dangerFound
+              : found.some(
+                  (definition) => definition.group_id === group.group_id,
+                ) ||
+                (group.group_id === "sound" && microphoneFound),
   );
   // While searching, every group that has a hit is shown; otherwise the chosen one.
   const shownGroups = search.trim()
@@ -646,6 +680,24 @@ export function SettingsView({
             </p>
           ) : null}
         </nav>
+        {shortcutsShown ? (
+          <div className="relative flex min-h-[0] min-w-[0] flex-1 flex-col">
+            <ShortcutsPage
+              commandKeys={commandKeys}
+              pushToTalkKeys={listening.shown?.pushToTalkKeys ?? []}
+              notices={notices}
+              changeCount={allChangeCount}
+            />
+            <SaveDock className={saveDockClear}>
+              <SaveBar
+                changeCount={allChangeCount}
+                saving={saving}
+                onSave={() => void saveAll()}
+                onDiscard={discardAll}
+              />
+            </SaveDock>
+          </div>
+        ) : null}
         {voiceShown ? (
           <>
             {/* Second column: the Voice group's pages, one chosen. On the phone it is the whole list. */}
@@ -759,6 +811,13 @@ export function SettingsView({
                       leaveRequest={voiceLeaveRequest}
                       onLeaveAllowed={onVoiceLeaveAllowed}
                       onLeaveDropped={onVoiceLeaveDropped}
+                      mutedNotice={
+                        listening.saved?.muted ? (
+                          <MutedBanner onUnmute={listening.unmute}>
+                            The microphone is muted, so nothing can be recorded.
+                          </MutedBanner>
+                        ) : undefined
+                      }
                       microphonePicker={
                         microphoneApi ? (
                           <MicrophoneSetting api={microphoneApi} />
@@ -789,7 +848,7 @@ export function SettingsView({
         ) : null}
         {/* Second column: the group's settings. */}
         <div
-          className={`${voiceShown || aboutShown ? "hidden" : "flex"} min-h-[0] min-w-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
+          className={`${voiceShown || aboutShown || shortcutsShown ? "hidden" : "flex"} min-h-[0] min-w-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
             settings.changeCount > 0 ? saveRoom : ""
           }`}
         >
@@ -884,7 +943,7 @@ export function SettingsView({
             </div>
           ) : null}
         </div>
-        {voiceShown ? null : (
+        {voiceShown || shortcutsShown ? null : (
           <SaveDock className={saveDockClear}>
             <SaveBar
               changeCount={settings.changeCount}

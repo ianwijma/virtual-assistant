@@ -28,7 +28,7 @@ use heem_protocol::admin_confirmation::{
     AdminConfirmationAccepted, AdminConfirmationCheckCode, AdminConfirmationNeeded,
     AdminConfirmationRequestCode,
 };
-use heem_protocol::call::{EndCall, StartCall};
+use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::device_copy::{DeviceEnrolment, DeviceEnrolmentChanged, DeviceEnrolmentRead};
 use heem_protocol::devices::{DeviceDone, RevokeDevice};
 use heem_protocol::email::{EmailReplyOutcome, EmailReplyResult, EmailReplySend};
@@ -231,6 +231,8 @@ struct State {
     call_start_going_out: bool,
     /// The host ended the call meanwhile: its `call.end` follows the start.
     end_call_after_start: bool,
+    /// The host muted its microphone: a call that starts is muted too.
+    microphone_muted: bool,
     on_call: Option<Arc<dyn CallHook>>,
 }
 
@@ -1044,14 +1046,34 @@ impl RelayCore {
         }
     }
 
-    /// The `call.start` went out on `connection`: an end that waited for it
-    /// follows.
+    /// The host muted or unmuted its microphone, outside a call too. The server
+    /// is told, so the open conversation is muted with it; it ignores this when
+    /// there is none. A call that starts later is told after its start.
+    pub async fn set_microphone_muted(&self, muted: bool) {
+        let session = {
+            let mut state = lock(&self.state);
+            state.microphone_muted = muted;
+            state.session
+        };
+        if let Some(session) = session {
+            self.send_message_in(session, &MuteCall { muted }).await;
+        }
+    }
+
+    /// The `call.start` went out on `connection`: the mute of the microphone
+    /// and an end that waited for it follow.
     async fn call_start_sent(&self, connection: &dyn Connection) {
-        let end = {
+        let (muted, end) = {
             let mut state = lock(&self.state);
             state.call_start_going_out = false;
-            std::mem::take(&mut state.end_call_after_start)
+            (
+                state.microphone_muted,
+                std::mem::take(&mut state.end_call_after_start),
+            )
         };
+        if muted {
+            self.send_new(connection, &MuteCall { muted }).await;
+        }
         if end {
             self.send_new(connection, &EndCall {}).await;
         }

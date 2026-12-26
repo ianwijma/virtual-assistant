@@ -10,83 +10,32 @@ import {
   saveRoom,
   Toggle,
 } from "@heem/ui";
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import {
-  chordShown,
-  chordWords,
-  heldKeys,
-  keysShown,
-  keyTextOf,
-  toggleMicrophoneCommand,
-} from "./listening";
+import { type ReactNode, useState } from "react";
+import { KeyCapture } from "./KeyCapture";
+import { chordWords, keysShown, toggleMicrophoneCommand } from "./listening";
 import type { useListening } from "./useListening";
 
 export type ListeningState = ReturnType<typeof useListening>;
 
-/**
- * The field that waits for keys: it shows the keys held, and when all are
- * released a chord with a modifier and one other key, or F1 to F24 alone, is
- * handed on. Any other chord is ignored and the field keeps waiting.
- */
-function KeyCapture({
-  onChosen,
-  onCancel,
+/** Says that the microphone is muted, with the way to unmute it. */
+export function MutedBanner({
+  onUnmute,
+  children = "The microphone is muted. Heem hears nothing.",
 }: {
-  onChosen: (keyText: string) => void;
-  onCancel: () => void;
+  onUnmute: () => void;
+  children?: ReactNode;
 }) {
-  const field = useRef<HTMLDivElement>(null);
-  const down = useRef(new Set<string>());
-  const chord = useRef<string | null>(null);
-  const [held, setHeld] = useState<string[]>([]);
-
-  useEffect(() => field.current?.focus(), []);
-
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.key === "Escape") return onCancel();
-    down.current.add(event.code);
-    const { modifiers, key } = heldKeys(event);
-    const text = keyTextOf(event);
-    if (text) chord.current = text;
-    setHeld(chordShown([...modifiers, ...(key ? [key] : [])].join("+")));
-  };
-
-  const onKeyUp = (event: KeyboardEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    down.current.delete(event.code);
-    if (down.current.size > 0) return;
-    const text = chord.current;
-    chord.current = null;
-    setHeld([]);
-    if (text) onChosen(text);
-  };
-
   return (
-    <div className="flex items-center gap-2">
-      {/* biome-ignore lint/a11y/useSemanticElements: it shows keys, which an input cannot */}
-      <div
-        ref={field}
-        tabIndex={0}
-        role="textbox"
-        aria-label="New key"
-        onKeyDown={onKeyDown}
-        onKeyUp={onKeyUp}
-        className="flex h-control-sm min-w-[0] flex-1 items-center rounded-sm border border-line border-solid bg-control px-2 type-body text-text outline-solid outline-accent outline-focus outline-offset-focus"
-      >
-        {held.length > 0 ? <Keys keys={held} /> : null}
-      </div>
-      <Button size="small" onClick={onCancel}>
-        Cancel
-      </Button>
-    </div>
+    <Banner
+      kind="warning"
+      action={
+        <Button size="small" onClick={onUnmute}>
+          Unmute
+        </Button>
+      }
+    >
+      {children}
+    </Banner>
   );
 }
 
@@ -130,6 +79,7 @@ export function ListeningPage({
 
   return (
     <>
+      {saved.muted ? <MutedBanner onUnmute={listening.unmute} /> : null}
       {firstUnregistered ? (
         <Banner
           kind="warning"
@@ -220,7 +170,7 @@ export function ListeningPage({
               <Setting
                 key={keyText}
                 title={<Keys keys={keysShown(keyText, saved.systemKeys)} />}
-                description="Hold to talk. Say the wake word while you hold it."
+                description="Hold to talk, and let go when you are done. No wake word needed."
                 changed={!saved.pushToTalkKeys.includes(keyText)}
               >
                 <Button

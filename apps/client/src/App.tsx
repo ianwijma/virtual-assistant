@@ -26,6 +26,7 @@ import {
   useRingingTimers,
   useSentItems,
   useSignInEnded,
+  useTalkWhileMuted,
   useTimersInSight,
 } from "./notifications";
 import {
@@ -40,6 +41,8 @@ import { DesktopScreens } from "./screens";
 import { useSession, watchSession } from "./screens/useSession";
 import {
   bridgeSettingsStore,
+  commandKeysFromUrl,
+  fakeCommandKeysApi,
   fakeListeningApi,
   fakeMicrophoneApi,
   fakeResetApi,
@@ -48,10 +51,12 @@ import {
   type SettingsLeaveGate,
   type SettingsStore,
   SettingsView,
+  tauriCommandKeysApi,
   tauriListeningApi,
   tauriMicrophoneApi,
   tauriResetApi,
   useHouseholdDevices,
+  useMicrophoneMute,
 } from "./settings";
 import { deviceForm } from "./setup/device-form";
 import { SetupScreen } from "./setup/SetupScreen";
@@ -104,6 +109,12 @@ const listeningApi =
   import.meta.env.DEV && inMock
     ? fakeListeningApi(listeningPreview?.status)
     : tauriListeningApi();
+// The global keys of this computer. The phone has none.
+const commandKeysApi = phone
+  ? undefined
+  : import.meta.env.DEV && inMock
+    ? fakeCommandKeysApi(commandKeysFromUrl(location.search))
+    : tauriCommandKeysApi();
 const microphoneApi =
   import.meta.env.DEV && inMock ? fakeMicrophoneApi() : tauriMicrophoneApi();
 const resetApi =
@@ -358,6 +369,10 @@ export function App(props: { walk?: boolean }) {
   const timersInSight = useTimersInSight(
     screen === "main" && openKey === "timers",
   );
+  useTalkWhileMuted(showCard, ownCards);
+  const microphoneMute = useMicrophoneMute(
+    phone || kiosk ? undefined : listeningApi,
+  );
   const ringing = useRingingTimers(notificationHub.bridge, ownCards);
   useSentItems(notificationHub.bridge, showCard, playSentItemSound, ownCards);
   useSignInEnded(notificationHub.bridge, clearCards);
@@ -434,6 +449,7 @@ export function App(props: { walk?: boolean }) {
           <SetupScreen
             bridge={bridge}
             walk={walk}
+            commandKeysApi={commandKeysApi}
             onGranted={() => setScreen("main")}
           />
         </div>
@@ -458,6 +474,7 @@ export function App(props: { walk?: boolean }) {
               startArea={areaAtStart}
               onOpenSettings={openSettings}
               enrolmentApp={phone ? "phone" : "desktop"}
+              microphoneMute={microphoneMute}
               playback={playback}
               onCard={onCard}
               onOpenPlayer={openPlayer}
@@ -485,6 +502,7 @@ export function App(props: { walk?: boolean }) {
             householdDevices={householdDevices}
             assistants={assistants}
             leaveGate={leaveGate}
+            commandKeysApi={commandKeysApi}
             listeningApi={listeningApi}
             microphoneApi={microphoneApi}
             // The household tablet's accent is in its own settings (TabletRoot).

@@ -361,6 +361,17 @@ the owner.
     by itself always replaces what was entered.
     (from the review of #854) [a2ui](design/technical/a2ui.md)
 
+### The launcher key and mute on the desktop
+
+38. Can a person record their voice while the microphone is muted?
+    Reading: no. Muted means that Heem hears nothing. The page says that the
+    microphone is muted, with a button to unmute it.
+    (from feedback 7) [desktop](design/technical/clients/desktop.md)
+39. Can a household computer be muted with the shortcut?
+    Reading: no. It has no tray icon and no launcher to show the mute and
+    end it. A conversation there has its own Mute button.
+    (from feedback 7) [desktop](design/technical/clients/desktop.md)
+
 ## 1. Now
 
 ## 2. Next

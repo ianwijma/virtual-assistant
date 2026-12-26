@@ -120,9 +120,10 @@ enum Incoming {
     Listening(bool),
     /// The microphone is switched off while somebody may be speaking.
     Pause,
-    /// The computer is known to be unlocked (true) or not (false). Sent
+    /// A recording of the person's voice may run (true) or not (false): the
+    /// computer is known to be unlocked and the microphone is not muted. Sent
     /// apart from `Listening`, which stays off when nobody asked for listening.
-    Unlocked(bool),
+    RecordingAllowed(bool),
     /// The enrolment screens ask the recorder for something.
     Enrolment(EnrolmentCommand),
     /// The chosen microphone changed: an open microphone opens again.
@@ -167,15 +168,19 @@ impl ListeningSwitch {
     }
 
     /// Close the microphone in the middle of listening, because another
-    /// application records. What was said before is ended as by a silence.
+    /// application records or the person muted it. What was said before is
+    /// ended as by a silence.
     pub fn pause(&self) {
         let _ = self.incoming.unbounded_send(Incoming::Pause);
     }
 
-    /// Tell whether the computer is known to be unlocked. A recording is
-    /// cancelled at a lock and refused until unlocked.
-    pub fn set_unlocked(&self, unlocked: bool) {
-        let _ = self.incoming.unbounded_send(Incoming::Unlocked(unlocked));
+    /// Tell whether a recording of the person's voice may run: the computer is
+    /// known to be unlocked and the microphone is not muted. A running one is
+    /// cancelled when it no longer may.
+    pub fn set_recording_allowed(&self, allowed: bool) {
+        let _ = self
+            .incoming
+            .unbounded_send(Incoming::RecordingAllowed(allowed));
     }
 
     /// Where the app's own sounds are played, for the same voice.
@@ -729,8 +734,8 @@ async fn voice_loop(
     // Whether listening is on. The enrolment recorder may hold the
     // microphone open while it is off.
     let mut listening_on = false;
-    // Whether the computer is known to be unlocked. A recording needs it.
-    let mut unlocked = false;
+    // Whether a recording may run: unlocked and not muted.
+    let mut recording_allowed = false;
     // A microphone that ends (unplugged) is opened again while listening is
     // on, on the default when the chosen one is gone, with a back-off and a limit.
     let mut recovery = Recovery::new();
@@ -828,11 +833,11 @@ async fn voice_loop(
                     canceller = None;
                 }
             }
-            Wake::Event(Some(Incoming::Unlocked(now_unlocked))) => {
-                unlocked = now_unlocked;
-                // Locking the computer cancels a recording, also when listening
-                // is off and no `Listening` event follows.
-                if !unlocked
+            Wake::Event(Some(Incoming::RecordingAllowed(now_allowed))) => {
+                recording_allowed = now_allowed;
+                // Locking the computer or muting cancels a recording, also when
+                // listening is off and no `Listening` event follows.
+                if !recording_allowed
                     && let Some(run) = enrolment.as_mut()
                     && run.muted()
                 {
@@ -856,8 +861,9 @@ async fn voice_loop(
                 };
                 match command {
                     EnrolmentCommand::Start(kind) => {
-                        // Not before the computer is known to be unlocked.
-                        if !unlocked {
+                        // Not before the computer is known to be unlocked, and
+                        // not while muted.
+                        if !recording_allowed {
                             run.fail(FailedReason::MicrophoneNotAllowed);
                             continue;
                         }

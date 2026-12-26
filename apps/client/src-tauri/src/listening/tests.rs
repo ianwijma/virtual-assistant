@@ -7,7 +7,8 @@
 //! with the real speech models and are ignored there (run by hand, see
 //! `crates/voice/README.md`).
 
-use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use std::collections::BTreeMap;
@@ -19,7 +20,7 @@ use crate::voice::tests::{
     ANSWER_SAMPLES, Desk, HELD_WORDS, ONE_SECOND, REQUEST_AMPLITUDE, RealModels, Room, wait_for,
 };
 use heem_protocol::push_to_talk::PushToTalkChange;
-use heem_protocol::voice::{Closed, DeviceState};
+use heem_protocol::voice::{Closed, DeviceState, VoiceState};
 
 const KEY: &str = "Control+Shift+Space";
 #[cfg(target_os = "linux")]
@@ -463,6 +464,100 @@ async fn a_pause_right_after_the_request_still_gets_its_whole_answer() {
 
     answer_plays_out(&desk).await;
     assert!(microphone_is(&desk.room, false).await);
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_muted_microphone_stays_closed_whatever_asks_for_it() {
+    let (desk, control) = desk_with_control().await;
+    let open = || control.state().microphone_on;
+    let told = Arc::new(AtomicUsize::new(0));
+    control.set_talk_while_muted(Arc::new({
+        let told = told.clone();
+        move || {
+            told.fetch_add(1, Ordering::SeqCst);
+        }
+    }));
+    control.on_lock_changed(false);
+    control.set_always_listening(true).unwrap();
+    assert!(open());
+
+    control.toggle_mute();
+    assert!(!open() && control.status().muted, "always listening");
+    control.push_to_talk(control.generation(), KEY, true);
+    assert!(!open(), "a held key");
+    assert_eq!(told.load(Ordering::SeqCst), 1, "the person is told");
+    control.toggle_microphone();
+    assert!(!open(), "the bound command");
+    assert_eq!(told.load(Ordering::SeqCst), 2);
+    control.set_call(true);
+    assert!(!open(), "a call");
+    control.on_lock_changed(true);
+    control.on_lock_changed(false);
+    assert!(!open(), "an unlock");
+
+    // Unmuting gives back what is still asked for, and no old hold.
+    control.set_always_listening(false).unwrap();
+    control.toggle_mute();
+    assert!(!open() && !control.status().muted);
+    control.push_to_talk(control.generation(), KEY, false);
+    control.set_always_listening(true).unwrap();
+    assert!(open());
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn muting_drops_a_held_request() {
+    let (desk, control) = desk_with_control_hearing_held_words().await;
+    control.on_lock_changed(false);
+    control.push_to_talk(control.generation(), KEY, true);
+    control.set_muted(true);
+    control.set_muted(false);
+    control.push_to_talk(control.generation(), KEY, false);
+    assert!(
+        wait_for(Duration::from_secs(5), || {
+            desk.link.push_to_talk_changes().len() == 2
+        })
+        .await
+    );
+    assert_eq!(
+        desk.link.push_to_talk_changes(),
+        [PushToTalkChange::Pressed, PushToTalkChange::Cancelled]
+    );
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_that_starts_while_muted_is_muted_on_the_server() {
+    let (mut desk, control) = desk_with_control().await;
+    follow_calls(&desk.link.relay, control.clone());
+    control.on_lock_changed(false);
+    control.set_muted(true);
+    start_call(&mut desk).await;
+    muted_on_the_server(&mut desk, true).await;
+    assert!(!control.state().microphone_on);
+
+    control.set_muted(false);
+    muted_on_the_server(&mut desk, false).await;
+    assert!(microphone_is(&desk.room, true).await, "the call is heard");
+    desk.server.shutdown().await;
+}
+
+/// The server says soon that the conversation is muted, or is not.
+async fn muted_on_the_server(desk: &mut Desk, muted: bool) {
+    let told = async { while desk.ui().expect::<VoiceState>().await.0.muted != muted {} };
+    tokio::time::timeout(Duration::from_secs(5), told)
+        .await
+        .expect("the server tells the mute");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_household_computer_is_not_muted() {
+    let (desk, store) = Desk::start_through_app_unswitched(Desk::standard_script(None)).await;
+    let control = ListeningControl::start_household(store, desk.switch.clone());
+    control.on_lock_changed(false);
+    control.toggle_mute();
+    assert!(control.state().microphone_on && !control.status().muted);
     desk.server.shutdown().await;
 }
 

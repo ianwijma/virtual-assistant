@@ -27,8 +27,10 @@ import {
   tauriEnrolmentRecorder,
 } from "../enrolment/tauriEnrolment";
 import { isPhone } from "../phone";
+import { type CommandKeysApi, workingKeys } from "../settings/commandKeys";
 import { MicrophoneSetting } from "../settings/MicrophoneSetting";
 import { tauriMicrophoneApi } from "../settings/microphone";
+import { useCommandKeysStatus } from "../settings/useCommandKeys";
 import { DevicePane } from "./DevicePane";
 import { deviceForm } from "./device-form";
 import { PairingScreen } from "./PairingScreen";
@@ -64,9 +66,15 @@ type Pane =
 export function SetupScreen(props: {
   bridge: Bridge;
   walk: boolean;
+  /** The global keys of a computer: the last pane names the launcher's. */
+  commandKeysApi?: CommandKeysApi;
   onGranted: (granted: Granted) => void;
 }) {
   const { bridge, walk, onGranted } = props;
+  const launcherKeys = workingKeys(
+    useCommandKeysStatus(props.commandKeysApi),
+    "open_launcher",
+  );
   // Every device is asked whose it is (decision 2180).
   const form = deviceForm();
   // Welcome, server, kind, sign-in, device and the voice step.
@@ -250,6 +258,8 @@ export function SetupScreen(props: {
       steps={steps}
       walk={walk}
       kind={kind}
+      // A household device has no launcher.
+      launcherKeys={kind === "personal" ? launcherKeys : undefined}
       onBack={() => setPane("signin")}
       onGranted={afterGranted}
     />

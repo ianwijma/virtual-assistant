@@ -26,6 +26,9 @@ mod clipboard_sources;
 mod clipboard_watch;
 // Whether a card in the assistant's area was closed on this device.
 mod closed_cards;
+// The global keys of the launcher and the mute.
+#[cfg(desktop)]
+mod command_keys;
 // The volume and the brightness of a household computer.
 #[cfg(desktop)]
 mod computer_comfort;
@@ -950,7 +953,8 @@ pub fn run() {
         std::env::args().any(|arg| arg == listening::TOGGLE_MICROPHONE_FLAG),
     ));
     // First of the plugins: a second start hands its command line to this
-    // process and quits. `--toggle-microphone` opens or closes the microphone.
+    // process and quits. `--toggle-microphone` opens or closes the microphone,
+    // `--toggle-mute` mutes or unmutes it, `--open-launcher` opens the launcher.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
         if argv
@@ -960,6 +964,7 @@ pub fn run() {
         {
             toggles.toggle();
         }
+        command_keys::run_flags(app, &argv);
     }));
     let builder = builder
         .plugin(heem_bridge::tauri::plugin())
@@ -1009,12 +1014,10 @@ pub fn run() {
                 .is_some_and(|store| signed_in_as_household(&store));
             #[cfg(desktop)]
             if !household {
-                launcher::register_launcher_key(app.handle());
-                // On Wayland the launcher key goes through the portal; the tray
-                // and the notification service are the Linux glue's.
+                command_keys::start(app.handle());
+                // The tray and the notification service are the Linux glue's.
                 #[cfg(target_os = "linux")]
                 {
-                    linux::launcher_shortcut::start(app.handle());
                     linux::tray::build_tray(app.handle());
                     linux::notifications::start();
                     if let Some(store) = app.try_state::<Arc<DeviceStore>>() {
@@ -1040,6 +1043,8 @@ pub fn run() {
             #[cfg(desktop)]
             if !household {
                 launcher::create_launcher_window(app)?;
+                // The first start's own flags, such as `--open-launcher`.
+                command_keys::run_flags(app.handle(), &std::env::args().collect::<Vec<_>>());
             }
             Ok(())
         });
@@ -1057,8 +1062,11 @@ pub fn run() {
         discovery::discovery_start,
         discovery::discovery_stop,
         listening::commands::listening_setting,
+        listening::commands::listening_set_muted,
         listening::commands::listening_set_always,
         listening::commands::listening_set_push_to_talk_keys,
+        command_keys::command_keys,
+        command_keys::command_keys_set,
         sounds::player::notification_sound,
         sounds::player::clipboard_arrival_sound,
         card_window::card_surroundings,

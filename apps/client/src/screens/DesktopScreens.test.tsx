@@ -67,12 +67,17 @@ function App({ bridge }: { bridge: Bridge }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [live, setLive] = useState(false);
   const [place, setPlace] = useState<HTMLElement | null>(null);
+  const [muted, setMuted] = useState(false);
   return (
     <ReducedMotionProvider reduced>
+      <button type="button" onClick={() => setMuted(!muted)}>
+        The mute key
+      </button>
       <div hidden={settingsOpen}>
         <DesktopScreens
           bridge={bridge}
           startArea="assistant"
+          microphoneMute={{ muted, setMuted }}
           playback={playback}
           onCard={() => {}}
           onOpenPlayer={() => {}}
@@ -96,7 +101,8 @@ function App({ bridge }: { bridge: Bridge }) {
 const press = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
 
-test("a call keeps its Mute and End in another area and in Settings", () => {
+/** The screens of a signed-in person, with a call to Juno on. */
+function startCall() {
   const { bridge, sent, bring } = fakeBridge();
   render(<App bridge={bridge} />);
   bring("session.welcome", { device: "d1", person: "p1" });
@@ -107,6 +113,28 @@ test("a call keeps its Mute and End in another area and in Settings", () => {
     ],
   });
   press("Talk to Juno");
+  return sent;
+}
+
+test("the mute of the microphone shows in a call, and its button ends it", () => {
+  const sent = startCall();
+  const isMuted = () => screen.queryByRole("button", { name: "Muted" }) != null;
+  press("The mute key");
+  expect(isMuted()).toBe(true);
+  press("Muted");
+  expect(isMuted()).toBe(false);
+  // The app itself tells the server of this mute.
+  expect(sent).not.toContain("call.mute");
+
+  // Muted in the call too: unmuting the microphone ends both.
+  press("Mute");
+  press("The mute key");
+  press("The mute key");
+  expect(isMuted()).toBe(false);
+});
+
+test("a call keeps its Mute and End in another area and in Settings", () => {
+  const sent = startCall();
   press("Show the side bar");
   press("Timeline");
   press("Mute");

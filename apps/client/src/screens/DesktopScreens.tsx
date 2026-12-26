@@ -70,6 +70,7 @@ import { unreachableWords, useCopyCode } from "../notifications/CopyCodeButton";
 import { refusedSettingWords } from "../settings/refusedSettingWords";
 import { sayMoreSetting } from "../settings/store";
 import { useHouseholdDevices } from "../settings/useHouseholdDevices";
+import type { MicrophoneMute } from "../settings/useMicrophoneMute";
 import { AssistantFigure } from "./AssistantFigure";
 import { EnrolmentCards } from "./EnrolmentCards";
 import {
@@ -128,6 +129,11 @@ export type DesktopScreensProps = {
   onOpenYourVoice?: () => void;
   /** Which app draws the cards. Left out: the desktop. */
   enrolmentApp?: EnrolmentApp;
+  /**
+   * The mute of this computer's microphone, outside calls too. The app tells
+   * the server of it. None on a phone and on a household device.
+   */
+  microphoneMute?: MicrophoneMute;
   /** The one playback of the app, kept above every page. */
   playback: MediaPlayback;
   /** Called for each card that arrives. */
@@ -198,6 +204,7 @@ export function DesktopScreens({
   chatTextSize,
   onOpenYourVoice,
   enrolmentApp = "desktop",
+  microphoneMute,
   playback,
   onCard,
   onOpenPlayer,
@@ -449,9 +456,15 @@ export function DesktopScreens({
     assistantId,
     onChooseAssistant: shown.pick,
   };
-  const muted = call.callOn ? call.muted : turnMuted;
+  const microphoneMuted = microphoneMute?.muted === true;
+  const muted = microphoneMuted || (call.callOn ? call.muted : turnMuted);
   const chatOpen = call.callOn ? call.chatShown : turnChatShown;
   const toggleMute = () => {
+    // Muted by the key, the tray or the launcher: that mute goes.
+    if (microphoneMuted) {
+      microphoneMute?.setMuted(false);
+      return;
+    }
     if (call.callOn) {
       call.toggleMute();
       return;
@@ -459,6 +472,18 @@ export function DesktopScreens({
     setTurnMuted(!turnMuted);
     bridge.send("call.mute", { muted: !turnMuted });
   };
+  // The microphone was unmuted: the server unmutes the conversation with it,
+  // so a mute of the conversation itself is over too.
+  const callMuted = call.callOn && call.muted;
+  const { toggleMute: toggleCallMute } = call;
+  const wasMicrophoneMuted = useRef(false);
+  useEffect(() => {
+    const unmuted = wasMicrophoneMuted.current && !microphoneMuted;
+    wasMicrophoneMuted.current = microphoneMuted;
+    if (!unmuted) return;
+    setTurnMuted(false);
+    if (callMuted) toggleCallMute();
+  }, [microphoneMuted, callMuted, toggleCallMute]);
   const toggleChat = () => {
     if (call.callOn) call.toggleChat();
     else setTurnChatShown(!turnChatShown);

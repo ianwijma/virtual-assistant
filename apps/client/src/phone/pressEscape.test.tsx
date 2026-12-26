@@ -44,6 +44,7 @@ test("Back closes the report page only, and the words stay", async () => {
         store={{ load: async () => [], save: vi.fn() }}
         listeningApi={{
           read: vi.fn(),
+          setMuted: vi.fn(),
           setAlways: vi.fn(),
           setKeys: vi.fn(),
           onStatus: () => () => {},
@@ -83,6 +84,7 @@ test("Back closes an open dangerous action only", () => {
         store={{ load: async () => [], save: vi.fn() }}
         listeningApi={{
           read: vi.fn(),
+          setMuted: vi.fn(),
           setAlways: vi.fn(),
           setKeys: vi.fn(),
           onStatus: () => () => {},

@@ -25,7 +25,26 @@ pub fn follow_calls(relay: &Arc<RelayCore>, control: ListeningControl) {
             end_call(relay);
         }
     }));
+    tell_mutes(relay, &control);
     relay.on_call(move |on| control.set_call(on));
+}
+
+/// Tell the server when the microphone is muted or unmuted, so that an open
+/// conversation is muted with it: its silence does not close it. One task
+/// sends them, so the last one sent is how it is now.
+fn tell_mutes(relay: &Arc<RelayCore>, control: &ListeningControl) {
+    let (tell, mut told) = tokio::sync::watch::channel(false);
+    control.set_mute_teller(Arc::new(move |muted| {
+        tell.send_replace(muted);
+    }));
+    let relay = Arc::downgrade(relay);
+    tauri::async_runtime::spawn(async move {
+        while told.changed().await.is_ok() {
+            let muted = *told.borrow_and_update();
+            let Some(relay) = relay.upgrade() else { return };
+            relay.set_microphone_muted(muted).await;
+        }
+    });
 }
 
 /// End the call that is on, on a task of its own: the server is told, and its

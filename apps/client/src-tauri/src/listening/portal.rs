@@ -90,6 +90,11 @@ impl Drop for BindGuard {
 /// The start-up bind of push-to-talk.
 pub(crate) static STARTUP_BIND: LazyLock<BindGate> = LazyLock::new(BindGate::new);
 
+/// Held while keys are asked of the portal. Push-to-talk and the command keys
+/// have a session each, and both can be changed at any time: on GNOME two binds
+/// that overlap lose the first one.
+pub(crate) static BIND_TURN: LazyLock<Mutex<()>> = LazyLock::new(Mutex::default);
+
 /// The portal's bus name.
 pub(crate) const PORTAL_BUS_NAME: &str = "org.freedesktop.portal.Desktop";
 const SHORTCUTS_INTERFACE: &str = "org.freedesktop.portal.GlobalShortcuts";
@@ -468,6 +473,7 @@ async fn open_session(
                 .preferred_trigger(trigger.as_str())
         })
         .collect::<Vec<_>>();
+    let turn = BIND_TURN.lock().await;
     let bound = match portal
         .bind_shortcuts(&session, &shortcuts, None, Default::default())
         .await
@@ -484,6 +490,7 @@ async fn open_session(
             return Err(format!("the desktop refused the push-to-talk key: {error}"));
         }
     };
+    drop(turn);
     // A requested id the portal left out is not registered.
     let mut outcome = BindOutcome::default();
     for key in keys {

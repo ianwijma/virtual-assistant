@@ -19,6 +19,7 @@ import { useRingingTimers } from "./ringingTimers";
 import { useNotificationCards } from "./useNotificationCards";
 import { useSentItems } from "./useSentItems";
 import { useSignInEnded } from "./useSignInEnded";
+import { useTalkWhileMuted } from "./useTalkWhileMuted";
 
 const inTauri = "__TAURI_INTERNALS__" in window;
 
@@ -65,6 +66,7 @@ export function CardsRoot() {
     useNotificationCards(feed, playNotificationSound);
   useSignInEnded(bridge, clearCards);
   useSentItems(bridge, showCard, playSentItemSound);
+  useTalkWhileMuted(showCard, inTauri);
   const ringing = useRingingTimers(bridge);
 
   // While locked no card times out: each gets its full time after the unlock.
