@@ -282,6 +282,7 @@ impl SqliteClipboardStore {
                     kind: CLIPBOARD_HISTORY_LIMIT_CHANGED.to_string(),
                     record_key: None,
                     based_on: None,
+                    creates_record: false,
                     by: None,
                     data: serde_json::to_value(ClipboardHistoryLimitChanged { history_limit })
                         .unwrap_or_default(),
@@ -362,6 +363,7 @@ fn prune(
                 kind: CLIPBOARD_DELETED.to_string(),
                 record_key: Some(clipboard_record_key(&item)),
                 based_on: None,
+                creates_record: false,
                 by: None,
                 data: serde_json::to_value(ClipboardDeleted {
                     clipboard_item_id: item.clone(),

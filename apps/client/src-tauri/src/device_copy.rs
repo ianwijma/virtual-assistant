@@ -849,6 +849,7 @@ impl DeviceCopy {
             log: self.log_of(&save.owner).await?,
             record_key: Some(settings::record_key(&owner, &save.setting_key)),
             based_on: save.based_on_version,
+            creates_record: false,
             kind: SETTING_CHANGED.to_owned(),
             data: serde_json::to_value(&data)
                 .map_err(|e| PortError::other(format!("setting data: {e}")))?,
@@ -2127,6 +2128,7 @@ mod tests {
             log: LogId::Household,
             record_key: None,
             based_on: None,
+            creates_record: false,
             kind: SETTING_CHANGED.to_owned(),
             data: serde_json::to_value(SettingChanged {
                 owner: settings::SettingOwner::Household,
@@ -2729,6 +2731,7 @@ mod tests {
                 log: LogId::Household,
                 record_key: Some(format!("timer:{timer_id}")),
                 based_on: None,
+                creates_record: false,
                 kind: TIMER_SET.into(),
                 data: serde_json::to_value(&set).unwrap(),
             })
@@ -2855,6 +2858,7 @@ mod tests {
                 log: LogId::Household,
                 record_key: Some(format!("timer:{timer_id}")),
                 based_on: None,
+                creates_record: false,
                 kind: TIMER_SET.into(),
                 data: serde_json::to_value(&set).unwrap(),
             })

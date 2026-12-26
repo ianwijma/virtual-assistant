@@ -16,6 +16,8 @@ pub struct NewEvent {
     pub record_key: Option<String>,
     /// The version the change was based on.
     pub based_on: Option<Version>,
+    /// The event makes the record: refused when the record is already there.
+    pub creates_record: bool,
     /// The person who caused the event.
     pub by: Option<PersonId>,
     /// The event's own data.
@@ -27,7 +29,8 @@ pub struct NewEvent {
 pub enum Appended {
     /// The event was stored at this position.
     Stored(Seq),
-    /// The record is newer than the change was based on.
+    /// The record is newer than the change was based on, or the change makes a
+    /// record that is already there.
     Refused {
         /// What the record is now.
         current: Option<serde_json::Value>,
@@ -42,7 +45,8 @@ pub enum Appended {
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 pub trait EventLog: SendOutsideWasm + SyncOutsideWasm {
-    /// Add an event to one log. Refused when `based_on` is older than the record's version.
+    /// Add an event to one log. Refused when `based_on` is older than the record's version,
+    /// and when it `creates_record` for a record that has a version.
     async fn append(&self, log: &LogId, event: NewEvent) -> Result<Appended, PortError>;
     /// Add an event to one log: a change pushed by `device`.
     async fn append_from(

@@ -494,6 +494,7 @@ fn pushed_set(id: &str) -> NewEvent {
         kind: "timer.set".to_owned(),
         record_key: Some(format!("timer:{id}")),
         based_on: None,
+        creates_record: false,
         by: None,
         data: serde_json::to_value(set).unwrap(),
     }
@@ -511,6 +512,7 @@ fn pushed_rang(id: &str, due_at: i64) -> NewEvent {
         kind: "timer.rang_on_device".to_owned(),
         record_key: Some(format!("timer:{id}")),
         based_on: None,
+        creates_record: false,
         by: None,
         data: serde_json::to_value(rang).unwrap(),
     }
@@ -640,6 +642,7 @@ fn another_person_stops_a_household_timer_and_settles_the_phones_ring() {
         kind: "timer.stopped".to_owned(),
         record_key: Some(format!("timer:{id}")),
         based_on: None,
+        creates_record: false,
         by: Some(PersonId("bob".to_owned())),
         data: json!({ "timer_id": id, "due_at": START + 60_000 }),
     };
@@ -847,6 +850,7 @@ fn an_edit_of_a_timer_a_tool_set_for_the_device_is_not_a_continuation_of_its_own
         kind: "timer.paused".to_owned(),
         record_key: Some(format!("timer:{id}")),
         based_on: Some(Version(0)),
+        creates_record: false,
         by: None,
         data: json!({ "timer_id": id, "remaining_ms": 30_000 }),
     };
@@ -1078,6 +1082,7 @@ fn a_cancel_during_the_send_keeps_no_ring_and_settles_it() {
             kind: "timer.cancelled".to_owned(),
             record_key: Some(format!("timer:{ID1}")),
             based_on: Some(Version(1)),
+            creates_record: false,
             by: None,
             data: json!({ "timer_id": ID1 }),
         };
@@ -1221,6 +1226,7 @@ fn a_report_of_an_own_repeating_alarm_logs_the_servers_next_time() {
         kind: "timer.stopped".to_owned(),
         record_key: Some(format!("timer:{ID2}")),
         based_on: None,
+        creates_record: false,
         by: None,
         data: json!({ "timer_id": ID2, "due_at": due_at.0 }),
     };
@@ -1260,6 +1266,7 @@ fn push_cancel(g: &Gated) -> Appended {
         kind: "timer.cancelled".to_owned(),
         record_key: Some(format!("timer:{ID1}")),
         based_on: Some(version),
+        creates_record: false,
         by: None,
         data: json!({ "timer_id": ID1 }),
     };
@@ -1337,6 +1344,7 @@ fn a_stale_label_edit_does_not_bring_back_the_deadline_that_rang() {
         record_key: Some(format!("timer:{ID2}")),
         // The alarm's own set is the second event of the log.
         based_on: Some(Version(2)),
+        creates_record: false,
         by: None,
         data: json!({ "timer_id": ID2, "label": "wake", "next_due_at": due_at.0 }),
     };
@@ -1361,6 +1369,7 @@ fn a_stop_older_than_another_devices_change_or_ahead_of_the_history_is_refused()
         kind: "timer.changed".to_owned(),
         record_key: Some(format!("timer:{ID1}")),
         based_on: Some(Version(1)),
+        creates_record: false,
         by: None,
         data: json!({ "timer_id": ID1, "label": "tea" }),
     };
@@ -1372,6 +1381,7 @@ fn a_stop_older_than_another_devices_change_or_ahead_of_the_history_is_refused()
         kind: "timer.stopped".to_owned(),
         record_key: Some(format!("timer:{ID1}")),
         based_on: Some(Version(based_on)),
+        creates_record: false,
         by: None,
         data: json!({ "timer_id": ID1, "due_at": due_at }),
     };
@@ -1402,6 +1412,7 @@ fn one_more_minute_queued_before_the_ring_is_accepted_after_a_fallback_ring() {
         kind: "timer.extended".to_owned(),
         record_key: Some(format!("timer:{ID1}")),
         based_on: Some(Version(1)),
+        creates_record: false,
         by: None,
         data: json!({ "timer_id": ID1, "added_ms": 60_000, "next_due_at": due_at + 60_000 }),
     };

@@ -46,6 +46,7 @@ fn new_event(change: &str, record_key: &str, based_on: Option<u64>) -> NewEvent 
         kind: "setting.changed".into(),
         record_key: Some(record_key.into()),
         based_on: based_on.map(Version),
+        creates_record: false,
         by: None,
         data: json!({ "value": change }),
     }
@@ -57,6 +58,7 @@ fn change(id: &str) -> heem_protocol::sync::Change {
         log: LogId::Household,
         record_key: None,
         based_on: None,
+        creates_record: false,
         kind: "list.item_added".into(),
         data: json!({}),
     }

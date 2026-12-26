@@ -141,6 +141,7 @@ fn event(kind: &str, timer: &TimerId, by: Option<PersonId>, payload: &impl Seria
         kind: kind.to_owned(),
         record_key: Some(timer_key(timer)),
         based_on: None,
+        creates_record: false,
         by,
         data: serde_json::to_value(payload).expect("a timer payload is JSON"),
     }
