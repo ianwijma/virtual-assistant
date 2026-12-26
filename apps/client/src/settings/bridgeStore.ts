@@ -13,6 +13,7 @@ import { accentFromWire, accentToWire } from "@heem/screens";
 import { builtInAccents } from "@heem/ui";
 import {
   assistantSettings,
+  deviceList,
   followHousehold,
   lastPicked,
   overlayOnDefaults,
@@ -22,6 +23,7 @@ import {
   type SettingsStore,
   type SettingValue,
   type SettledSettings,
+  sayMoreSetting,
 } from "./store";
 
 /**
@@ -36,6 +38,13 @@ function fromWire(
 ): SettingValue | undefined {
   if (assistantSettings.includes(settingKey) && value === null)
     return lastPicked;
+  if (settingKey === sayMoreSetting) {
+    // Null stands for no devices.
+    const ids = value ?? [];
+    return Array.isArray(ids) && ids.every((id) => typeof id === "string")
+      ? deviceList(ids)
+      : undefined;
+  }
   if (settingKey !== "accent")
     return typeof value === "boolean" || typeof value === "string"
       ? value
@@ -50,6 +59,8 @@ function fromWire(
 function toWire(settingKey: string, value: SettingValue): unknown {
   if (assistantSettings.includes(settingKey) && value === lastPicked)
     return null;
+  if (typeof value === "object" && value.kind === "device_list")
+    return value.device_ids;
   if (settingKey !== "accent") return value;
   if (value === followHousehold) return null;
   return accentToWire(
@@ -60,16 +71,47 @@ function toWire(settingKey: string, value: SettingValue): unknown {
 }
 
 type DeviceOwner = Extract<SettingOwner, { type: "device" }>;
+type PersonOwner = Extract<SettingOwner, { type: "person" }>;
 
 /**
- * The settings of one device. `owner` is that device, or a promise of it for
- * when the id is not known yet: load and save wait for it, only its settings
- * are read, and every save is made for it.
+ * The person of this device, once a message names them. It never resolves on a
+ * household device, which has none. Call it before the identity is asked.
+ */
+export function personOfDevice(bridge: Bridge): Promise<PersonOwner> {
+  return new Promise((resolve) => {
+    const known = (person: string | null | undefined) => {
+      if (!person) return;
+      for (const stop of stops) stop();
+      resolve({ type: "person", person });
+    };
+    const stops = [
+      bridge.on("session.welcome", (body) => known(body.person)),
+      bridge.on("signin.granted", (body) => known(body.person)),
+      bridge.on("device_copy.identity", (body) => known(body.person_id)),
+    ];
+  });
+}
+
+/**
+ * The settings of one device, and the one setting here that is its person's.
+ * `owner` is that device, or a promise of it for when the id is not known yet:
+ * load and save wait for it, only its settings are read, and every save is made
+ * for it. Without `person` the person's setting cannot be saved.
  */
 export function bridgeSettingsStore(
   bridge: Bridge,
   device: DeviceOwner | Promise<DeviceOwner>,
+  person?: Promise<PersonOwner>,
 ): SettingsStore {
+  // A device's copy holds the settings of no other person than its own.
+  const isShownHere = (
+    owner: SettingOwner,
+    settingKey: string,
+    here: DeviceOwner,
+  ) =>
+    settingKey === sayMoreSetting
+      ? owner.type === "person"
+      : owner.type === "device" && owner.device === here.device;
   // The changes kept on the device, by setting key.
   const pending = new Map<string, SettingChange>();
   // The changes of a Save whose reply has not come yet, and what the server
@@ -86,8 +128,7 @@ export function bridgeSettingsStore(
     const { settings, waiting_changes } = reply.body as DeviceSettings;
     const saved: SavedSetting[] = [];
     for (const setting of settings) {
-      if (setting.owner.type !== "device") continue;
-      if (setting.owner.device !== owner.device) continue;
+      if (!isShownHere(setting.owner, setting.setting_key, owner)) continue;
       const value = fromWire(setting.setting_key, setting.value);
       if (value === undefined) continue;
       saved.push({
@@ -98,8 +139,7 @@ export function bridgeSettingsStore(
     }
     pending.clear();
     for (const kept of waiting_changes) {
-      if (kept.owner.type !== "device" || kept.owner.device !== owner.device)
-        continue;
+      if (!isShownHere(kept.owner, kept.setting_key, owner)) continue;
       const value = fromWire(kept.setting_key, kept.value);
       if (value === undefined) continue;
       pending.set(kept.setting_key, {
@@ -162,6 +202,10 @@ export function bridgeSettingsStore(
       const outcome: SaveOutcome = { applied: [], refused: [], denied: [] };
       if (changes.length === 0) return outcome;
       const owner = await device;
+      // The person is known by then: their switches show only to them.
+      const personOwner = changes.some((c) => c.setting_key === sayMoreSetting)
+        ? await person
+        : undefined;
       // One batch for the whole Save.
       let results: DeviceSettingsSaved["results"];
       settledEarly.clear();
@@ -169,7 +213,10 @@ export function bridgeSettingsStore(
       try {
         const reply = await bridge.request("device_copy.settings_save", {
           changes: changes.map((change) => ({
-            owner,
+            owner:
+              change.setting_key === sayMoreSetting && personOwner
+                ? personOwner
+                : owner,
             setting_key: change.setting_key,
             value: toWire(change.setting_key, change.value),
             based_on_version: change.based_on,

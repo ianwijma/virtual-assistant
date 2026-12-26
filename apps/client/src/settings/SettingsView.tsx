@@ -1,5 +1,10 @@
 import { MagnifyingGlass } from "@heem/assets/icons";
-import type { Bridge, DeviceForm, FeedbackKind } from "@heem/bridge";
+import type {
+  Bridge,
+  DeviceForm,
+  FeedbackKind,
+  HouseholdDeviceName,
+} from "@heem/bridge";
 import {
   DangerSettings,
   type DangerSettingsProps,
@@ -48,6 +53,7 @@ import type { FollowedAccent } from "../accent/useShownAccent";
 import { AccentRow } from "./AccentRow";
 import { DraftAccentPage } from "./DraftAccentPage";
 import type { SettingsDraft } from "./draft";
+import { HouseholdDevicesRows } from "./HouseholdDevicesRows";
 import { ListeningPage } from "./ListeningPage";
 import type { ListeningApi } from "./listening";
 import type { ListeningDraft } from "./listeningDraft";
@@ -60,6 +66,7 @@ import {
   type SettingDefinition,
   type SettingsStore,
   type SettingValue,
+  sayMoreSetting,
   settingDefinitions,
   settingsGroups,
   withAssistants,
@@ -102,6 +109,11 @@ export type SettingsViewProps = {
    * shell's close event uses it to ask Save, Discard or Stay.
    */
   onUnsavedChanges?: (hasUnsavedChanges: boolean) => void;
+  /**
+   * The household's devices, for the switches of what they may say of this
+   * person. None, or no person: there is no such group.
+   */
+  householdDevices?: HouseholdDeviceName[];
   /** A draft to start with, for a preview. */
   initialDraft?: SettingsDraft;
   /** When false, the view ignores keys (it is hidden, or the card list is open). */
@@ -190,6 +202,7 @@ const inertListeningApi: ListeningApi = {
 const AboutPage = lazy(() => import("./AboutPage"));
 
 const noAssistants: { assistantId: string; name: string }[] = [];
+const noDevices: HouseholdDeviceName[] = [];
 
 const matches = (text: string, search: string) =>
   text.toLowerCase().includes(search.trim().toLowerCase());
@@ -224,6 +237,7 @@ export function SettingsView({
   openYourVoiceRequest = 0,
   feedback,
   dangerous,
+  householdDevices = noDevices,
 }: SettingsViewProps) {
   const settings = useSettingsDraft(store, initialDraft, active);
   const listening = useListening(
@@ -416,6 +430,8 @@ export function SettingsView({
       settingDefinitions.filter(
         (definition) =>
           (!!accent || definition.setting_key !== "accent") &&
+          (householdDevices.length > 0 ||
+            definition.setting_key !== sayMoreSetting) &&
           (severalAssistants ||
             !assistantSettings.includes(definition.setting_key)) &&
           (showOpeningScreen || definition.setting_key !== "opening_screen") &&
@@ -434,6 +450,7 @@ export function SettingsView({
       showOpeningScreen,
       showVibration,
       hideDesktopOnly,
+      householdDevices,
     ],
   );
   const talksTo = severalAssistants
@@ -814,20 +831,36 @@ export function SettingsView({
                 (group) =>
                   group.group_id !== "feedback" && group.group_id !== "danger",
               )
-              .map((group) => (
-                <SettingsGroup key={group.group_id} heading={group.label}>
-                  {found
-                    .filter(
-                      (definition) => definition.group_id === group.group_id,
-                    )
-                    .map(line)}
-                  {group.group_id === "sound" &&
-                  microphoneApi &&
-                  microphoneFound ? (
-                    <MicrophoneSetting api={microphoneApi} />
-                  ) : null}
-                </SettingsGroup>
-              ))
+              .map((group) =>
+                group.group_id === "household_devices" ? (
+                  householdDevices.length > 0 ? (
+                    <HouseholdDevicesRows
+                      key={group.group_id}
+                      devices={householdDevices}
+                      saved={
+                        settings.saved.find(
+                          (setting) => setting.setting_key === sayMoreSetting,
+                        )?.value
+                      }
+                      value={shownValue(sayMoreSetting)}
+                      onChange={(next) => settings.change(sayMoreSetting, next)}
+                    />
+                  ) : null
+                ) : (
+                  <SettingsGroup key={group.group_id} heading={group.label}>
+                    {found
+                      .filter(
+                        (definition) => definition.group_id === group.group_id,
+                      )
+                      .map(line)}
+                    {group.group_id === "sound" &&
+                    microphoneApi &&
+                    microphoneFound ? (
+                      <MicrophoneSetting api={microphoneApi} />
+                    ) : null}
+                  </SettingsGroup>
+                ),
+              )
           )}
           {/* Stays mounted, so typed words stay while the settings are open. */}
           {feedback ? (

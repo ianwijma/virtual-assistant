@@ -1,7 +1,7 @@
 import type { Bridge, Envelope } from "@heem/bridge";
 import { expect, it } from "vitest";
 import { bridgeSettingsStore } from "./bridgeStore";
-import type { SettledSettings } from "./store";
+import { deviceList, type SettledSettings, sayMoreSetting } from "./store";
 
 const thisDevice = { type: "device", device: "d1" } as const;
 
@@ -42,6 +42,74 @@ it("gives a stale change back with the current value", async () => {
     refused: [{ change: "c1", current: "roomy", version: 4 }],
     denied: [],
   });
+});
+
+it("reads and saves the household devices that may say more as the person's", async () => {
+  const person = { type: "person", person: "p1" } as const;
+  const saved: unknown[] = [];
+  const bridge = {
+    async request(type: string, body: unknown): Promise<Envelope> {
+      if (type === "device_copy.settings_save") saved.push(body);
+      const answer =
+        type === "device_copy.settings_save"
+          ? {
+              results: [
+                {
+                  owner: person,
+                  setting_key: sayMoreSetting,
+                  outcome: { type: "applied", version: 8 },
+                },
+              ],
+            }
+          : {
+              waiting_changes: [],
+              settings: [
+                {
+                  owner: person,
+                  setting_key: sayMoreSetting,
+                  value: ["tablet", "hall"],
+                  version: 7,
+                },
+              ],
+            };
+      return { type: "reply", id: 1, re: 1, body: answer };
+    },
+  } as unknown as Bridge;
+  const store = bridgeSettingsStore(
+    bridge,
+    thisDevice,
+    Promise.resolve(person),
+  );
+
+  const read = (await store.load()).find(
+    (setting) => setting.setting_key === sayMoreSetting,
+  );
+  expect(read).toEqual({
+    setting_key: sayMoreSetting,
+    value: deviceList(["hall", "tablet"]),
+    version: 7,
+  });
+  const outcome = await store.save([
+    {
+      change: "c1",
+      setting_key: sayMoreSetting,
+      value: deviceList(["hall"]),
+      based_on: 7,
+    },
+  ]);
+  expect(outcome.applied).toHaveLength(1);
+  expect(saved).toEqual([
+    {
+      changes: [
+        {
+          owner: person,
+          setting_key: sayMoreSetting,
+          value: ["hall"],
+          based_on_version: 7,
+        },
+      ],
+    },
+  ]);
 });
 
 it("reads only the settings of this device", async () => {

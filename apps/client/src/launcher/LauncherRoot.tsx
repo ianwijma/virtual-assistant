@@ -6,7 +6,7 @@ import { createNotificationHub } from "../notificationHub";
 import { usePeople } from "../screens/usePeople";
 import { useSession } from "../screens/useSession";
 import { useShownAssistant } from "../screens/useShownAssistant";
-import { SettingsView } from "../settings";
+import { SettingsView, useHouseholdDevices } from "../settings";
 import { LauncherView } from "./LauncherView";
 import {
   type LauncherHost,
@@ -74,6 +74,11 @@ export function LauncherRoot() {
 
   // The settings are a view of this window: it grows while they show.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const householdDevices = useHouseholdDevices(
+    hub.bridge,
+    session.personId,
+    active && settingsOpen,
+  );
   const [leaveRequest, setLeaveRequest] = useState(0);
   const settingsOpenNow = useRef(false);
   settingsOpenNow.current = settingsOpen;
@@ -179,6 +184,7 @@ export function LauncherRoot() {
         <div className="h-full w-full bg-bg">
           <SettingsView
             store={settings.store}
+            householdDevices={householdDevices}
             assistants={shownAssistant.assistants}
             listeningApi={settings.listeningApi}
             voiceRecorded={voiceRecorded}

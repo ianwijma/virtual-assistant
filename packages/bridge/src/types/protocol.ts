@@ -522,6 +522,24 @@ export type WaitingDevices = {
  */
 devices: Array<WaitingDevice>, };
 
+export type HouseholdDevicesRead = Record<string, never>;
+
+export type HouseholdDeviceName = { 
+/**
+ * The device.
+ */
+device_id: DeviceId, 
+/**
+ * Its name.
+ */
+device_name: string, };
+
+export type HouseholdDevices = { 
+/**
+ * The devices, by name.
+ */
+household_devices: Array<HouseholdDeviceName>, };
+
 export type ApproveDevice = { 
 /**
  * The device to approve.
@@ -5298,16 +5316,6 @@ assigned_device_ids: Array<DeviceId>,
  */
 assigned_to_all_household_devices: boolean, };
 
-export type HouseholdDeviceName = { 
-/**
- * The device.
- */
-device_id: DeviceId, 
-/**
- * Its name.
- */
-device_name: string, };
-
 export type WallpaperPictureAdded = { 
 /**
  * The picture that was added.
@@ -5822,6 +5830,8 @@ export type Messages = {
   "people.household": HouseholdPeople,
   "devices.list_waiting": ListWaitingDevices,
   "devices.waiting_list": WaitingDevices,
+  "devices.household_read": HouseholdDevicesRead,
+  "devices.household": HouseholdDevices,
   "devices.approve": ApproveDevice,
   "devices.revoke": RevokeDevice,
   "devices.done": DeviceDone,

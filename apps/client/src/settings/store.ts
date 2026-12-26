@@ -10,11 +10,25 @@ import { accentName, builtInAccents } from "@heem/ui";
 /** An accent of one's own colours, the one setting that is more than a word. */
 export type OwnAccent = { kind: "own_accent"; colours: OwnColours };
 
+/** Some of the household's devices, by id, in a fixed order. */
+export type DeviceList = { kind: "device_list"; device_ids: string[] };
+
+/** A list of devices, always in the same order, so two can be compared. */
+export function deviceList(deviceIds: Iterable<string>): DeviceList {
+  return { kind: "device_list", device_ids: [...new Set(deviceIds)].sort() };
+}
+
 /**
  * A setting's value: a switch is a boolean, a choice is the word chosen. The
- * accent may also be own colours.
+ * accent may also be own colours, and one setting is a list of devices.
  */
-export type SettingValue = boolean | string | OwnAccent;
+export type SettingValue = boolean | string | OwnAccent | DeviceList;
+
+/**
+ * The household devices that may show and say the text of this person's
+ * notifications. The one setting here that is the person's, not the device's.
+ */
+export const sayMoreSetting = "household_devices_that_say_more";
 
 /** A value as it is saved, with the version the server holds. */
 export type SavedSetting = {
@@ -108,6 +122,8 @@ export const settingsGroups: SettingsGroupDefinition[] = [
   // The Voice group has a page of its own (ListeningPage), no definitions.
   { group_id: "voice", label: "Voice" },
   { group_id: "sound", label: "Sound" },
+  // Shown to a person, where the household has devices of its own.
+  { group_id: "household_devices", label: "Household devices" },
   // The Feedback group has rows of its own (FeedbackSettings), no definitions.
   { group_id: "feedback", label: "Feedback" },
   // The About group is its own page (the Licences screen), no definitions.
@@ -157,6 +173,15 @@ export function withAssistants(
 
 /** The desktop settings of the device table in settings.md. */
 export const settingDefinitions: SettingDefinition[] = [
+  {
+    // The view shows a switch per device (HouseholdDevicesRows).
+    setting_key: sayMoreSetting,
+    label: "Household devices",
+    description:
+      "Which ones may show and say your notifications in full. Only you can change this.",
+    group_id: "household_devices",
+    starts_as: deviceList([]),
+  },
   {
     // A row of the Listening page (the desktop), with several assistants.
     setting_key: "push_to_talk_assistant_id",

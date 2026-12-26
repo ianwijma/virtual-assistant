@@ -43,6 +43,7 @@ import {
   fakeListeningApi,
   fakeMicrophoneApi,
   fakeResetApi,
+  personOfDevice,
   previewFromUrl,
   type SettingsLeaveGate,
   type SettingsStore,
@@ -50,6 +51,7 @@ import {
   tauriListeningApi,
   tauriMicrophoneApi,
   tauriResetApi,
+  useHouseholdDevices,
 } from "./settings";
 import { deviceForm } from "./setup/device-form";
 import { SetupScreen } from "./setup/SetupScreen";
@@ -148,10 +150,11 @@ const deviceOwner = new Promise<{ type: "device"; device: string }>(
     });
   },
 );
+const personOwner = personOfDevice(bridge);
 bridge.send("device_copy.identity_read", {});
 
 // The store of this device's settings: it reads and saves once the id is known.
-const settingsStore = bridgeSettingsStore(bridge, deviceOwner);
+const settingsStore = bridgeSettingsStore(bridge, deviceOwner, personOwner);
 
 // `?area=` opens that area of the shared screens at start (a main window the
 // launcher made again).
@@ -320,6 +323,11 @@ export function App(props: { walk?: boolean }) {
     assistants,
   } = useSession(notificationHub.bridge);
   const voiceRecorded = useVoiceRecorded(notificationHub.bridge);
+  const householdDevices = useHouseholdDevices(
+    notificationHub.bridge,
+    personId,
+    screen === "settings",
+  );
   // This device's own id, for "Dangerous actions" in the settings.
   const [ownDeviceId, setOwnDeviceId] = useState<string>();
   useEffect(() => {
@@ -473,6 +481,7 @@ export function App(props: { walk?: boolean }) {
         <div className={slot("settings")}>
           <SettingsView
             store={phone ? watchedStore : settingsStore}
+            householdDevices={householdDevices}
             assistants={assistants}
             leaveGate={leaveGate}
             listeningApi={listeningApi}

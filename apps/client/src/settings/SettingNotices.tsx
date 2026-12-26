@@ -13,6 +13,11 @@ export function describeValue(
   value: SettingValue,
 ) {
   if (typeof value === "boolean") return value ? "On" : "Off";
+  if (typeof value === "object" && value.kind === "device_list") {
+    const count = value.device_ids.length;
+    if (count === 0) return "No device";
+    return count === 1 ? "1 device" : `${count} devices`;
+  }
   if (typeof value === "object") return "Own colours";
   return (
     definition.choices?.find((choice) => choice.value === value)?.label ?? value

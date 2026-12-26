@@ -14,9 +14,15 @@ export function discardDraft(): SettingsDraft {
   return {};
 }
 
-// Own colours are compared by content, every other value as it is.
+// Own colours and devices are compared by content, every other value as it is.
 function isSameValue(a: SettingValue | undefined, b: SettingValue) {
   if (typeof a !== "object" || typeof b !== "object") return a === b;
+  if (a.kind === "device_list" || b.kind === "device_list")
+    return (
+      a.kind === "device_list" &&
+      b.kind === "device_list" &&
+      a.device_ids.join() === b.device_ids.join()
+    );
   return isSameAccent(
     { name: "own", colours: a.colours },
     { name: "own", colours: b.colours },

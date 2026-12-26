@@ -1907,6 +1907,33 @@ impl NotificationHub {
         devices
     }
 
+    /// This person changed which household devices may say more: every household
+    /// device gets their notifications again as it may show them now, so one that may
+    /// not any more also loses the text it has.
+    pub fn say_more_changed(&mut self, person: &PersonId, now: Timestamp) -> Vec<Outgoing> {
+        self.latest_now = now;
+        let shown: Vec<(NotificationId, DeviceId)> = self
+            .notifications
+            .iter()
+            .filter(|(_, stored)| {
+                matches!(&stored.notification.owner,
+                    NotificationOwner::Person { person: owner } if owner == person)
+            })
+            .flat_map(|(id, stored)| {
+                stored
+                    .delivered_to
+                    .iter()
+                    .filter(|device| self.directory.is_household_device(device))
+                    .map(|device| (id.clone(), device.clone()))
+            })
+            .collect();
+        let mut out = Vec::new();
+        for (id, device) in shown {
+            self.emit_changed(&id, &device, None, &mut out);
+        }
+        out
+    }
+
     /// Send Changed to every device that must know.
     fn notify_changed(&mut self, id: &NotificationId, out: &mut Vec<Outgoing>) {
         let Some(stored) = self.notifications.get(id) else {
@@ -3189,6 +3216,44 @@ mod tests {
         hub.note_may_hold_code(&id);
         let said = hub.to_speak(&id, &device("tablet"), Timestamp(4)).unwrap();
         assert!(said.owner_only && said.copy.title.is_empty());
+    }
+
+    #[test]
+    fn a_household_device_that_may_not_say_more_any_longer_loses_the_text_it_has() {
+        let household = || {
+            MemoryDirectory::new()
+                .add_person(person("ian"), "Ian", true)
+                .add_person(person("sam"), "Sam", false)
+                .add_device(device("ian-phone"), "Phone", Some(person("ian")), true)
+                .add_device(device("tablet"), "Tablet", None, false)
+        };
+        let allowed = household().allow_more(device("tablet"), person("ian"));
+        let mut hub = NotificationHub::new(Arc::new(allowed), Box::new(|| "n".to_owned()));
+        let noon = at(Weekday::Monday, 12);
+        for name in ["tablet", "ian-phone"] {
+            hub.device_connected(&device(name), Timestamp(0), noon);
+        }
+        let new = new_notification(ian(), "email");
+        hub.post_to_device(new, device("tablet"), Arrival::Sound, Timestamp(1), noon);
+
+        // The same hub, now that Ian no longer allows it.
+        let mut hub = NotificationHub::restore(
+            Arc::new(household()),
+            Box::new(|| "m".to_owned()),
+            hub.export(),
+        );
+        for name in ["tablet", "ian-phone"] {
+            hub.device_connected(&device(name), Timestamp(2), noon);
+        }
+        assert!(
+            hub.say_more_changed(&person("sam"), Timestamp(3))
+                .is_empty()
+        );
+        let out = hub.say_more_changed(&person("ian"), Timestamp(3));
+        assert_eq!(out.len(), 1, "only the household device: {out:?}");
+        assert_eq!(out[0].device, device("tablet"));
+        assert!(matches!(&out[0].message, OutgoingMessage::Changed(changed)
+            if changed.notification.title.is_empty() && changed.notification.body.is_empty()));
     }
 
     #[test]
