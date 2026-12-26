@@ -376,6 +376,27 @@ the owner.
 
 ### Described screens
 
+### The assistant's own window
+
+These come from the owner's feedback 5, 16, 17, 19, 21 and 22. All are for
+[desktop] and [visual desktop].
+
+1. Which design does the small window of the assistant get: an upright
+   card, the figure alone on the desktop with a pill under it, or a low
+   card with the figure on the left and its words on the right?
+2. Which size opens from "Talk to" and "Ask" in the launcher and from the
+   assistant button? Feedback 16 asks for a small window without a chat,
+   and feedback 22 for a small version of the chat.
+3. What does one tap to listen do: take one question and stop by itself,
+   or start a call as it does now?
+4. What happens to a call when its window is closed?
+5. Does the small window stay on top of other windows?
+6. Does the app start when a person logs in to the computer? Today it does
+   not, so after a restart nothing hears the wake word until the app is
+   opened.
+7. Where does the sign that the assistant hears you stand while its window
+   is closed?
+
 ### Clients
 
 3. The Lists admin page is not designed. A page built on a reading
