@@ -365,12 +365,13 @@ the owner.
 
 38. A device sends its local time "when you start chatting". When exactly?
     Reading: it names its time zone each time it connects. In every turn the
-    server works out the time there, and tells the model when it is not the
-    time at home.
+    server works out the time there, and tells the model when the device is
+    in another time zone than home.
     (from feedback 24 and 33) [harness core](design/technical/harness/core.md)
 39. How does a household that is already set up get a time zone?
     Reading: from the first device of an admin that connects, once, while
-    none is set. An admin can change it on the Household page.
+    none is set. The Household page then asks "Taken from your device. Is
+    this right?" until an admin saves it.
     (from feedback 24 and 33) [settings](design/technical/server/settings.md)
 40. How does the model know that a typed answer may be longer than a spoken
     one?
@@ -381,7 +382,8 @@ the owner.
     two computers. Which one is it?
     Reading: the phone that was signed in last, as for every notification.
     For computers it is the one they talk through, and otherwise the
-    assistant asks.
+    assistant asks. On a household device the assistant also asks when the
+    voice of that turn is not recognised.
     (from feedback 13) [notifications and
     routing](design/technical/server/notifications-and-routing.md)
 
