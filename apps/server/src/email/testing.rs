@@ -318,6 +318,10 @@ pub enum SmtpMood {
     Refuses,
     /// It closes the connection without an answer.
     HangsUp,
+    /// It takes the connection and never says a word.
+    NeverGreets,
+    /// It takes the whole mail and says no more, with the connection open.
+    FallsSilent,
 }
 
 impl FakeSmtp {
@@ -356,6 +360,11 @@ impl FakeSmtp {
 async fn talk(stream: TcpStream, received: Arc<Mutex<Vec<String>>>, mood: Arc<Mutex<SmtpMood>>) {
     let (read, mut write) = stream.into_split();
     let mut lines = BufReader::new(read).lines();
+    if *mood.lock().unwrap() == SmtpMood::NeverGreets {
+        // Until the client gives up.
+        while let Ok(Some(_)) = lines.next_line().await {}
+        return;
+    }
     if write.write_all(b"220 fake smtp\r\n").await.is_err() {
         return;
     }
@@ -374,6 +383,7 @@ async fn talk(stream: TcpStream, received: Arc<Mutex<Vec<String>>>, mood: Arc<Mu
                     }
                     SmtpMood::Refuses => b"554 no\r\n",
                     SmtpMood::HangsUp => return,
+                    SmtpMood::NeverGreets | SmtpMood::FallsSilent => continue,
                 }
             } else {
                 mail.push_str(&line);
@@ -390,7 +400,7 @@ async fn talk(stream: TcpStream, received: Arc<Mutex<Vec<String>>>, mood: Arc<Mu
                 in_body = true;
                 b"354 go ahead\r\n"
             } else if command == "QUIT" {
-                let _ = write.write_all(b"221 bye\r\n").await;
+                // Without a goodbye, as some real servers do.
                 return;
             } else {
                 b"250 ok\r\n"

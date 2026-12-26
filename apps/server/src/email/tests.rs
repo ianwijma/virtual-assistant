@@ -477,6 +477,10 @@ async fn a_reply_is_sent_only_after_approval_and_is_read_back() {
     assert!(sent[0].contains("Subject: Re: Lunch tomorrow"));
     assert!(sent[0].contains("In-Reply-To: <1@example.com>"));
     assert!(sent[0].contains("Noon is fine."));
+    // The notification is answered, so no second reply goes out from there.
+    let answered = &world.bobs_notifications()[0];
+    assert_eq!(answered.answer_text.as_deref(), Some("Noon is fine."));
+    assert_eq!(answered.section, Section::Settled);
 }
 
 /// A world with one new email in a mailbox of this owner, and its notification.
@@ -516,6 +520,7 @@ async fn world_with_an_email(owner: MailboxOwner, smtp: &FakeSmtp) -> (World, No
 fn own_reply(notification: &Notification, reply_address: &str, reply_text: &str) -> EmailReplySend {
     EmailReplySend {
         notification_id: notification.notification_id.clone(),
+        attempt_key: "attempt-1".into(),
         reply_address: reply_address.into(),
         reply_text: reply_text.into(),
     }
@@ -552,19 +557,36 @@ async fn a_persons_own_reply_answers_the_notification_only_once_it_is_sent() {
     }
     assert!(smtp.messages().is_empty());
 
-    // A reply that failed leaves the notification as it was.
-    for (mood, outcome) in [
-        (SmtpMood::Refuses, "mail_server_failed"),
-        (SmtpMood::HangsUp, "unknown"),
+    // A reply that failed leaves the notification open. That one may have gone out is
+    // kept, also when a later try surely failed, and a silent server ends in time.
+    for (mood, outcome, may_have_gone_out) in [
+        (SmtpMood::Refuses, "mail_server_failed", false),
+        (SmtpMood::NeverGreets, "mail_server_failed", false),
+        (SmtpMood::HangsUp, "unknown", true),
+        (SmtpMood::NeverGreets, "mail_server_failed", true),
+        (SmtpMood::FallsSilent, "unknown", true),
     ] {
         smtp.set_mood(mood);
         let got = world.send(&bob, good.clone()).await;
         assert_eq!(got.kind, "email.reply_result");
         assert_eq!(got.body["outcome"], outcome);
+        assert_eq!(got.body["attempt_key"], "attempt-1");
         let open = &world.bobs_notifications()[0];
         assert_eq!(open.answer_text, None);
         assert_eq!(open.section, Section::NeedsAttention);
+        assert_eq!(open.reply_may_have_gone_out, may_have_gone_out);
     }
+    // Also after a restart of the server.
+    let again = NotificationService::new(
+        world.database.clone(),
+        world.clock.clone(),
+        Arc::new(MemoryDirectory::new()),
+        Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
+        Arc::new(NoDevices),
+    )
+    .unwrap();
+    let kept = again.notification(&notification.notification_id).unwrap();
+    assert!(kept.reply_may_have_gone_out);
 
     // Pressed twice at once: one goes out.
     smtp.set_mood(SmtpMood::Takes);
@@ -573,7 +595,7 @@ async fn a_persons_own_reply_answers_the_notification_only_once_it_is_sent() {
         world.service.send_own_reply(&bob, &good),
     );
     assert_eq!(first, EmailReplyOutcome::Sent);
-    assert_eq!(second, EmailReplyOutcome::AlreadyReplied);
+    assert_eq!(second, EmailReplyOutcome::OnItsWay);
     let sent = smtp.messages();
     assert_eq!(sent.len(), 1);
     assert!(sent[0].contains("To: <carol@example.com>"));
@@ -582,6 +604,7 @@ async fn a_persons_own_reply_answers_the_notification_only_once_it_is_sent() {
     let answered = &world.bobs_notifications()[0];
     assert_eq!(answered.answer_text.as_deref(), Some("Noon is fine."));
     assert_eq!(answered.section, Section::Settled);
+    assert!(!answered.reply_may_have_gone_out);
 
     // And later: the first reply stands.
     let got = world.send(&bob, good).await;

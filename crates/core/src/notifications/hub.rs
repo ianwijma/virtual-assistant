@@ -1041,6 +1041,7 @@ impl NotificationHub {
                 self.mark_seen(id, person);
                 self.edit(id, |n| {
                     n.answer_text = Some(text.clone());
+                    n.reply_may_have_gone_out = false;
                     n.section = Section::Settled;
                     n.snoozed_until = None;
                 });
@@ -1489,6 +1490,7 @@ impl NotificationHub {
             approval_view: new.approval_view,
             list_ref: new.list_ref,
             feedback_report_key: new.feedback_report_key,
+            reply_may_have_gone_out: false,
         };
         self.notifications.insert(
             id.clone(),
@@ -1616,6 +1618,7 @@ impl NotificationHub {
             notification.seen_by.clear();
             // The title and the text, not what the person answered.
             notification.answer_text = None;
+            notification.reply_may_have_gone_out = false;
         }
         if owner_only {
             // The name of a forwarded application can say too much.
@@ -1625,6 +1628,7 @@ impl NotificationHub {
             notification.title.clear();
             notification.body.clear();
             notification.answer_text = None;
+            notification.reply_may_have_gone_out = false;
             notification.forwarded_from = None;
             notification.timer_ring = None;
             notification.has_login_code = false;
@@ -1905,6 +1909,24 @@ impl NotificationHub {
             devices.extend(self.directory.devices_of(person));
         }
         devices
+    }
+
+    /// Note whether a reply to the email of a notification may have gone out. Tells no
+    /// device yet: see [`Self::tell_changed`]. Returns what was noted before; false for
+    /// a notification that is gone.
+    pub fn set_reply_may_have_gone_out(&mut self, id: &NotificationId, may_have: bool) -> bool {
+        let before = self
+            .notification(id)
+            .is_some_and(|notification| notification.reply_may_have_gone_out);
+        self.edit(id, |n| n.reply_may_have_gone_out = may_have);
+        before
+    }
+
+    /// Tell every device that shows a notification how it is now.
+    pub fn tell_changed(&mut self, id: &NotificationId) -> Vec<Outgoing> {
+        let mut out = Vec::new();
+        self.notify_changed(id, &mut out);
+        out
     }
 
     /// Send Changed to every device that must know.

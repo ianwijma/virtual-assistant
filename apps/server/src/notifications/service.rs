@@ -123,13 +123,22 @@ impl NotificationService {
         records.latest_now = clock.now();
         // Random ids: an id is never used twice, also not after a delete and a restart.
         let next_id = Box::new(new_id);
+        // The server may have stopped while a mail server took a reply: nobody was told
+        // yet. Nobody is connected, so this waits for each device.
+        let maybe_sent: Vec<NotificationId> = records
+            .notifications
+            .iter()
+            .map(|record| &record.notification)
+            .filter(|notification| notification.reply_may_have_gone_out)
+            .map(|notification| notification.notification_id.clone())
+            .collect();
+        let mut hub = NotificationHub::restore(directory.clone(), next_id, records);
+        for id in &maybe_sent {
+            hub.tell_changed(id);
+        }
         Ok(Self {
             send_order: Mutex::new(()),
-            hub: Mutex::new(NotificationHub::restore(
-                directory.clone(),
-                next_id,
-                records,
-            )),
+            hub: Mutex::new(hub),
             store,
             clock,
             directory,
@@ -936,41 +945,65 @@ impl NotificationService {
         }
     }
 
-    /// Note that the mail server took this person's reply to the email of a notification:
-    /// it is answered and settled, also when somebody settled it meanwhile. One that is gone
-    /// is left alone. The household's notification reaches shared devices, so it says who
-    /// replied and never the words.
-    pub fn note_email_reply(&self, actor: &Actor, id: &NotificationId, reply_text: &str) {
-        let now = self.clock.now();
+    /// A reply to the email of a notification is about to be handed to a mail server: store
+    /// that it may have gone out, so that is known also when this server stops halfway. No
+    /// device is told yet. Returns whether an earlier reply may have gone out already.
+    /// `note_email_reply` or `set_reply_may_have_gone_out` follows.
+    pub fn expect_email_reply(&self, id: &NotificationId) -> Result<bool, PortError> {
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
-        let Some(item) = hub.notification(id) else {
-            return;
-        };
-        let text = match &item.owner {
-            NotificationOwner::Person { .. } => reply_text.to_owned(),
-            NotificationOwner::Household => actor
-                .person
-                .as_ref()
-                .and_then(|person| self.directory.person_name(person))
-                .map_or_else(|| "Replied".to_owned(), |name| format!("{name} replied")),
-        };
-        match hub.act(
-            &actor.device,
-            actor.person.as_ref(),
-            id,
-            NotificationAction::Reply { text },
-            now,
-            self.calendar.as_ref(),
-        ) {
-            Ok(out) => {
-                let sends = self.envelopes(out);
-                self.save(&hub);
-                drop(hub);
-                self.send_envelopes(sends);
-            }
-            Err(error) => tracing::warn!("cannot note the reply to an email: {error}"),
+        let before = hub.set_reply_may_have_gone_out(id, true);
+        if let Err(error) = self.save_checked(&hub) {
+            hub.set_reply_may_have_gone_out(id, before);
+            return Err(error);
         }
+        Ok(before)
+    }
+
+    /// Say on every device whether a reply to the email of a notification may have gone out.
+    pub fn set_reply_may_have_gone_out(&self, id: &NotificationId, may_have: bool) {
+        self.take_in(|hub, _| {
+            hub.set_reply_may_have_gone_out(id, may_have);
+            Some(hub.tell_changed(id))
+        });
+    }
+
+    /// Note that the mail server took this person's reply to the email of a notification:
+    /// it is answered and settled, also when somebody settled it meanwhile. One that is gone
+    /// is left alone. Without `words` it only says that they replied: for the household by
+    /// name, as others see it too.
+    pub fn note_email_reply(&self, actor: &Actor, id: &NotificationId, words: Option<&str>) {
+        let now = self.clock.now();
+        self.take_in(|hub, _| {
+            // It is known now, also when an earlier reply was the first answer.
+            hub.set_reply_may_have_gone_out(id, false);
+            let item = hub.notification(id)?;
+            let name = match &item.owner {
+                NotificationOwner::Person { .. } => None,
+                NotificationOwner::Household => actor
+                    .person
+                    .as_ref()
+                    .and_then(|person| self.directory.person_name(person)),
+            };
+            let text = match (words, name) {
+                (Some(words), _) => words.to_owned(),
+                (None, Some(name)) => format!("{name} replied"),
+                (None, None) => "Replied".to_owned(),
+            };
+            let answered = hub.act(
+                &actor.device,
+                actor.person.as_ref(),
+                id,
+                NotificationAction::Reply { text },
+                now,
+                self.calendar.as_ref(),
+            );
+            Some(match answered {
+                Ok(out) => out,
+                // Answered before: the first answer stands.
+                Err(_) => hub.tell_changed(id),
+            })
+        });
     }
 
     /// Delete a notification, whatever its section and owner, also from the
