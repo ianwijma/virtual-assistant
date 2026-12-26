@@ -294,7 +294,8 @@ It depends on the content:
   `shown_at`, `answer_entry_number` (the entry of the conversation
   that holds the answer, empty until it is answered) and `current_values`
   (all values as the assistant last gave them, empty until it changes
-  some). What a person entered stays in the conversation. A row goes with its conversation.
+  some). What a person entered stays in the conversation. A row goes with
+  its conversation.
 - **An assistant can give new values to a card already shown.** The card
   then moves to the end of the conversation, so that it is seen. A new
   value also replaces what the person entered in that field. A card that
