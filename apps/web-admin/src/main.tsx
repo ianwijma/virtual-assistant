@@ -1,3 +1,5 @@
+// First: it takes a sign-in link out of the address before anything else runs.
+import "./openedLink";
 import { HeemIconProvider } from "@heem/assets/icons";
 import { ReducedMotionProvider } from "@heem/ui";
 import "@heem/ui/styles.css";

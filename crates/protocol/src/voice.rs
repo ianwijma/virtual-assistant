@@ -153,6 +153,23 @@ impl Message for SpeechLoudness {
     const TYPE: &'static str = "voice.speech_loudness";
 }
 
+/// Server to device: the words of one clause of the answer being spoken, with the place of
+/// their sound, for the captions of a call. It comes before the first sound of the clause.
+/// `voice.text` runs ahead of the sound, so it cannot say what is heard now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct SpeechClause {
+    /// The words, as they are spoken.
+    pub clause_text: String,
+    /// Where the clause's audio starts, in samples of the answer, as `voice.played` counts
+    /// them. 0 starts a new answer.
+    #[ts(type = "number")]
+    pub clause_start_sample: u64,
+}
+
+impl Message for SpeechClause {
+    const TYPE: &'static str = "voice.speech_clause";
+}
+
 /// Server to device: the conversation has closed, for whatever reason: after a long
 /// silence, by a goodbye, or with End. The one that ends a call answers (`re`) the
 /// `call.start` of that call. One without `re` ends no call.

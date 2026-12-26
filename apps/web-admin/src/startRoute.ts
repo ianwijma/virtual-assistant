@@ -30,15 +30,14 @@ export type StartInput = {
 };
 
 /**
- * The place to start at: the page an app's link asks for (`?page=`), else the
- * stored one. Only a features page can be asked for, and a set-up that is not
+ * The place to start at: the page an app's link asks for, else the stored
+ * one. Only a features page can be asked for, and a set-up that is not
  * finished goes first.
  */
 export function startLocation(
-  search: string,
+  asked: string | undefined,
   stored: string | undefined,
 ): string | undefined {
-  const asked = new URLSearchParams(search).get("page");
   return asked?.startsWith("features/") && !stored?.startsWith("setup/")
     ? asked
     : stored;

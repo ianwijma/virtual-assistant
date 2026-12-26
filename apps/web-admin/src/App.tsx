@@ -4,6 +4,7 @@ import { AdminReach, onWelcome } from "@heem/screens";
 import { Banner, Button, OutOfReachBanner } from "@heem/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Frame } from "./frame/Frame";
+import { openedLink } from "./openedLink";
 import { createAssistantInterface } from "./setup/assistants";
 import {
   type Opened,
@@ -135,16 +136,6 @@ function Screens(props: {
     [bridge],
   );
 
-  // The page an app's link asks for (`?page=`) is read once and not kept in
-  // the address: a reload opens the page the person is on by then.
-  const [asked] = useState(() => window.location.search);
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    if (!url.searchParams.has("page")) return;
-    url.searchParams.delete("page");
-    history.replaceState(history.state, "", url);
-  }, []);
-
   // The kept location comes before the welcome, and `setup.needed` right after
   // it. A ping goes after both, and its answer comes after both: then it is
   // known whether the server offered the set-up.
@@ -172,7 +163,7 @@ function Screens(props: {
       bridge
         .request("health.ping", {})
         .then(() => {
-          kept = startLocation(asked, kept);
+          kept = startLocation(openedLink.page, kept);
           return chooseStart(bridge, body, kept, needed, assigned.count);
         })
         .then((chosen) => {
@@ -193,10 +184,8 @@ function Screens(props: {
       stopNeeded();
       stopWelcome();
     };
-  }, [bridge, assigned, onStarted, asked]);
+  }, [bridge, assigned, onStarted]);
 
-  // The phone's one-time link is not kept in the address where the browser is
-  // already signed in (the sign-in screen takes it out itself, after use).
   const routeScreen = start?.route.screen;
   // What was typed for a screen this browser is not on any more is forgotten:
   // of a set-up that is done, and of the person who was signed in before.
@@ -209,12 +198,10 @@ function Screens(props: {
       forgetTyped("features/", "panel/");
     }
   }, [routeScreen]);
+  // A browser that is signed in already has no use for a sign-in link.
   useEffect(() => {
     if (routeScreen === undefined || routeScreen === "signin") return;
-    const url = new URL(window.location.href);
-    if (!url.searchParams.has("admin_link")) return;
-    url.searchParams.delete("admin_link");
-    history.replaceState(history.state, "", url);
+    openedLink.adminLink = undefined;
   }, [routeScreen]);
 
   if (opened) return <Frame bridge={bridge} opened={opened} />;

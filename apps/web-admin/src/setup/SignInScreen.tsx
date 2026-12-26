@@ -1,11 +1,7 @@
 import type { Bridge } from "@heem/bridge";
 import { useEffect, useRef, useState } from "react";
-import {
-  adminLinkToken,
-  redeemAdminLink,
-  registerBrowser,
-  takeNotice,
-} from "./firstRun";
+import { openedLink } from "../openedLink";
+import { redeemAdminLink, registerBrowser, takeNotice } from "./firstRun";
 import { SignInPane } from "./SetupScreen";
 
 /**
@@ -14,8 +10,8 @@ import { SignInPane } from "./SetupScreen";
  * routes like the start-up does. Only an admin may sign in: a browser of anyone
  * else is removed again and the form says why after a reload.
  *
- * A page opened with `?admin_link=` (from the phone) redeems that link once,
- * instead of asking for a code.
+ * A page opened with a link of the desktop or the phone redeems that link
+ * once, instead of asking for a code.
  */
 export function SignInScreen(props: {
   bridge: Bridge;
@@ -31,13 +27,10 @@ export function SignInScreen(props: {
 
   useEffect(() => {
     if (started.current) return;
-    const token = adminLinkToken(window.location.search);
+    const token = openedLink.adminLink;
     if (!token) return;
     started.current = true;
-    // Gone from the address at once, so a reload does not use it again.
-    const url = new URL(window.location.href);
-    url.searchParams.delete("admin_link");
-    history.replaceState(history.state, "", url);
+    openedLink.adminLink = undefined;
     void (async () => {
       try {
         await redeemAdminLink(bridge, token);

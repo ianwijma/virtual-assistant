@@ -217,6 +217,11 @@ with four fields:
   one microphone stream. The server tells the clauses of its speech apart
   by counting samples against the playback position, so speech needs no
   clause number.
+- **`voice.speech_clause` names each clause of an answer,** just before
+  its first sound: `clause_text`, and `clause_start_sample`, counted from
+  the start of the answer. The captions of a call use it with the
+  playback position, since `voice.text` runs ahead of the sound. An
+  announcement has none. It is not kept.
 - **The playback position** is sent by the device as `voice.played`, with
   `samples_played`, `output_delay_ms` and `playback_stopped`, counted
   from the start of each answer. The device sends it about every 100 ms

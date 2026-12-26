@@ -62,16 +62,13 @@ export function NotificationCards({
   held,
 }: NotificationCardsProps) {
   const now = Date.now();
-  // Without a card the stack keeps its size, and would take the clicks of the
-  // buttons under it, such as Captions.
-  const empty = cards.length === 0 && ringing.length === 0;
   return (
     <div
       data-notification-cards=""
       className="pointer-events-none fixed top-4 right-4 bottom-4 z-[200] flex flex-col items-end"
     >
       <NotificationStack
-        className={held || empty ? undefined : "pointer-events-auto"}
+        untouchable={held}
         open={listOpen}
         onOpenChange={onListOpenChange}
         notifications={[

@@ -16,16 +16,16 @@ fn is_allowed(url: &str, on_desktop: bool) -> bool {
 
 /// Open `url` in the person's browser. Only the main window shows cards, so
 /// only it may ask. The address is one argument of the opener, with no shell.
-#[tauri::command]
+/// Not on the main thread: it waits a moment to see whether the opener fails.
+#[tauri::command(async)]
 pub fn open_page(window: tauri::WebviewWindow, url: String) -> Result<(), String> {
     if window.label() != "main" || !is_allowed(&url, cfg!(desktop)) {
         return Err("The page may not be opened.".to_owned());
     }
     #[cfg(desktop)]
     {
-        use crate::device_clipboard::{Opener, SystemOpener};
-        SystemOpener
-            .open(url.as_ref())
+        crate::device_clipboard::SystemOpener
+            .open_and_watch(url.as_ref())
             .map_err(|error| error.to_string())
     }
     #[cfg(mobile)]

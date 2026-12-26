@@ -16,7 +16,7 @@ const ringing: CardEntry = {
 
 /** The places in the layer that take a click themselves. */
 const taking = () =>
-  document.querySelectorAll("[data-notification-cards] > .pointer-events-auto")
+  document.querySelectorAll("[data-notification-cards] .pointer-events-auto")
     .length;
 
 test("the layer takes clicks only while it has a card", () => {

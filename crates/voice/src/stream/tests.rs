@@ -424,6 +424,19 @@ fn a_request_is_answered_and_spoken() {
     assert_eq!(run.count(&heard), 1);
     // The fake voice gives one frame per word: four words.
     assert_eq!(run.speech_frames(), 4);
+    // Each clause is named with the place of its sound, for the captions.
+    let clauses: Vec<(&str, u64)> = run
+        .outputs
+        .iter()
+        .filter_map(|output| match output {
+            LoopOutput::SpeechClause { text, start_sample } => Some((text.as_str(), *start_sample)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        clauses,
+        [("One two.", 0), ("Three four.", 2 * FRAME_SAMPLES as u64)]
+    );
     assert_eq!(
         run.outcomes,
         [AnswerOutcome::Completed {
@@ -1507,6 +1520,17 @@ fn text_is_cut_into_clauses() {
     texts.push(last.text);
     assert_eq!(texts, ["Well,", "this is it.", "Next", "last one"]);
     assert_eq!(last.id, 3);
+}
+
+#[test]
+fn japanese_is_cut_after_a_sentence_without_a_space() {
+    let mut splitter = ClauseSplitter::new();
+    let mut texts: Vec<String> = Vec::new();
+    for piece in ["はい。", "あと九分", "です！「もう？」と"] {
+        texts.extend(splitter.push(piece).into_iter().map(|clause| clause.text));
+    }
+    texts.extend(splitter.finish().map(|clause| clause.text));
+    assert_eq!(texts, ["はい。", "あと九分です！", "「もう？」と"]);
 }
 
 /// What one stream of `ScriptedStt` hears.

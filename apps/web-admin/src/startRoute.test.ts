@@ -7,12 +7,12 @@ import {
 } from "./startRoute";
 
 test("a link opens the features page it asks for, and nothing else", () => {
-  const asked = "?admin_link=abc&page=features%2Ffeedback";
+  const asked = "features/feedback";
   expect(startLocation(asked, "people")).toBe("features/feedback");
   expect(startLocation(asked, undefined)).toBe("features/feedback");
   expect(startLocation(asked, "setup/speech")).toBe("setup/speech");
-  expect(startLocation("?page=setup/email", "people")).toBe("people");
-  expect(startLocation("", undefined)).toBeUndefined();
+  expect(startLocation("setup/email", "people")).toBe("people");
+  expect(startLocation(undefined, undefined)).toBeUndefined();
 });
 
 const base: StartInput = {

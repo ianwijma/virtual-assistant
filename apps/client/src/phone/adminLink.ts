@@ -38,6 +38,7 @@ export async function openAdminPanel(
       return { ok: false, error: "The server could not make the admin link." };
     }
     const { url } = reply.body as AdminLinkCreated;
+    // The address ends with `#admin_link=...`: the page goes after it.
     await openUrl(
       page === undefined ? url : `${url}&page=${encodeURIComponent(page)}`,
     );

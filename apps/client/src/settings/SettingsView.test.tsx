@@ -81,6 +81,19 @@ test("narrow: the list, then the page, and back with the link or Escape", async 
   expect(onLeave).toHaveBeenCalledOnce();
 });
 
+test("a window made narrow takes the focus of a group to the way back, and no other", async () => {
+  wide = true;
+  await open();
+  const toggle = screen.getByRole("switch", { name: "Reduced motion" });
+  toggle.focus();
+  setWide(false);
+  expect(document.activeElement).toBe(toggle);
+  setWide(true);
+  look().focus();
+  setWide(false);
+  expect(document.activeElement).toBe(back());
+});
+
 test("a window made narrow keeps the page, with what was changed", async () => {
   wide = true;
   await open();

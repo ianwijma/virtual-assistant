@@ -40,6 +40,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -255,6 +256,17 @@ export function SettingsView({
   const listOnly = onList && !search.trim();
   const groupsNav = useRef<HTMLElement>(null);
   const backToList = useRef<HTMLDivElement>(null);
+  // A window made narrow hides the groups. The focus goes on to the way back,
+  // when it was on one of them; elsewhere it stays.
+  const wasNarrow = useRef(narrow);
+  useLayoutEffect(() => {
+    if (wasNarrow.current === narrow) return;
+    wasNarrow.current = narrow;
+    const nav = groupsNav.current;
+    if (!nav?.contains(document.activeElement)) return;
+    if (nav.classList.contains("hidden"))
+      backToList.current?.querySelector<HTMLElement>("button")?.focus();
+  }, [narrow]);
   // Going between the list and a page takes the focus along: what it was on
   // is gone.
   const wasOnList = useRef(onList);

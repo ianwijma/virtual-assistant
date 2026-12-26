@@ -37,6 +37,7 @@ import {
   TimersArea,
   timelineEntriesFromNotifications,
   useCall,
+  useCallCaptions,
   useConversation,
   useEmailWords,
   useFeedbackReview,
@@ -269,6 +270,7 @@ export function DesktopScreens({
   const [now, setNow] = useState(Date.now());
   const [assistantChat, setAssistantChat] = useState(false);
   const [captionsOn, setCaptionsOn] = useState(false);
+  const caption = useCallCaptions(bridge);
   // The mute and the transcript column of a conversation this screen did not
   // start. Each conversation begins unmuted, with the column shown.
   const [turnMuted, setTurnMuted] = useState(false);
@@ -605,7 +607,7 @@ export function DesktopScreens({
     onMute: toggleMute,
     onEnd: endConversation,
     captionsOn,
-    caption: conversation.caption,
+    caption,
     onToggleCaptions: () => setCaptionsOn((on) => !on),
   } as const;
   // While another area or page is open the call goes on, folded.

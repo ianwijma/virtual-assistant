@@ -79,12 +79,7 @@ export async function confirmCode(bridge: Bridge, email: string, code: string) {
   throw new Error(REFUSED_LINES[reason ?? ""] ?? "That code was refused.");
 }
 
-/** The one-time link token of the page address (`?admin_link=`), if any. */
-export function adminLinkToken(search: string): string | undefined {
-  return new URLSearchParams(search).get("admin_link") || undefined;
-}
-
-/** Redeems the phone's one-time link. Rejects with one line when refused. */
+/** Redeems the one-time link of the desktop or the phone. Rejects with one line when refused. */
 export async function redeemAdminLink(bridge: Bridge, linkToken: string) {
   const answer = await bridge.request("signin.link", { link_token: linkToken });
   if (answer.type === "signin.accepted") return;

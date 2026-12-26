@@ -847,6 +847,17 @@ from_sample: number,
  */
 loudness: Array<number>, };
 
+export type SpeechClause = { 
+/**
+ * The words, as they are spoken.
+ */
+clause_text: string, 
+/**
+ * Where the clause's audio starts, in samples of the answer, as `voice.played` counts
+ * them. 0 starts a new answer.
+ */
+clause_start_sample: number, };
+
 export type Closed = Record<string, never>;
 
 export type StartCall = { 
@@ -6069,6 +6080,7 @@ export type Messages = {
   "voice.state": VoiceState,
   "voice.played": Played,
   "voice.speech_loudness": SpeechLoudness,
+  "voice.speech_clause": SpeechClause,
   "voice.closed": Closed,
   "call.start": StartCall,
   "call.mute": MuteCall,
