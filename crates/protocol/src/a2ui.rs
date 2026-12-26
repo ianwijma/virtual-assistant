@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::envelope::Message;
-use crate::ids::{AssistantId, CardId, Timestamp};
+use crate::ids::{AssistantId, CardId};
 
 /// Server to device: a card, checked and complete.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -39,8 +39,9 @@ pub struct CardValues {
     /// A2UI 1.0 `updateDataModel` messages, in order. They name only what differs.
     #[ts(type = "Array<unknown>")]
     pub a2ui_messages: Vec<serde_json::Value>,
-    /// From then on the server waits no more, and the device leaves the card as it is.
-    pub expires_at: Timestamp,
+    /// How long the server waits for the result, in milliseconds. When this has passed
+    /// since the message arrived, the device leaves the card as it is.
+    pub expires_after_ms: u32,
 }
 
 impl Message for CardValues {

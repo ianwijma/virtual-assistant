@@ -17,8 +17,10 @@ pub(crate) const UPDATE_TOOL: &str = "screen.update";
 const DESCRIPTION: &str = "Change the values of a card you showed earlier in this conversation, \
 such as a new time or a new score. The card moves to the end of the chat. Only its data changes: \
 what stands in the card as $/name. A new value also replaces what the person entered there, so \
-name only what changes. A map changes the keys you give and leaves the others. A card the person \
-has answered cannot change: show a new card with screen.show.";
+name only what changes. A map changes the keys you give and leaves the others. Inside a map, or a \
+list of maps, a value that is the same as before leaves what the person entered there: name it by \
+its own path to replace that too. A card the person has answered cannot change: show a new card \
+with screen.show.";
 
 pub(super) struct UpdateTool {
     pub(super) service: Arc<CardService>,

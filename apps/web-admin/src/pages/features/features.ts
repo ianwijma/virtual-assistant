@@ -193,20 +193,25 @@ export type BackupCopies = {
   autoRemoveAfterDays: number | null;
 };
 
-// Timers and alarms.
+// Timers, alarms and reminders, in names and counts. Read-only.
 
 export type HouseholdTimer = {
   timerKey: string;
-  kind: "timer" | "alarm";
+  kind: "timer" | "alarm" | "reminder";
+  /** May be empty. */
   label: string;
+  /** Who set it. Empty: nobody was recognised. */
   personName: string;
-  deviceName: string;
-  /** What it is set for, in words: "07:00 on weekdays", "8 minutes left". */
-  setFor: string;
-  enabled: boolean;
+  /** False for an alarm that is off. */
+  switchedOn: boolean;
 };
 
-export type HouseholdTimers = { timers: HouseholdTimer[] };
+export type HouseholdTimers = {
+  /** Every timer and alarm, and the reminders of nobody in particular. */
+  timers: HouseholdTimer[];
+  /** Every person, with how many reminders they have. */
+  people: { personKey: string; personName: string; reminderCount: number }[];
+};
 
 // Lists.
 
@@ -337,8 +342,8 @@ export const DEFAULT_CONVERSATIONS: ConversationSettings = {
 };
 
 export interface FeaturesInterface {
-  /** Pages the server has no write message for show their data read-only. */
-  canEdit: { timers: boolean; lists: boolean };
+  /** A page the server has no write message for shows its data read-only. */
+  canEdit: { lists: boolean };
   listRoutingPeople(): Promise<RoutingPerson[]>;
   loadRouting(personEmail: string): Promise<PersonRouting>;
   saveRouting(
@@ -378,7 +383,6 @@ export interface FeaturesInterface {
   /** Acts at once, not with the save bar. Gives back what the server holds. */
   removeBackupCopy(copyKey: string): Promise<BackupCopies>;
   loadTimers(): Promise<HouseholdTimers>;
-  saveTimers(timers: HouseholdTimers): Promise<HouseholdTimers>;
   loadLists(): Promise<HouseholdLists>;
   saveLists(lists: HouseholdLists): Promise<HouseholdLists>;
   loadMailboxes(): Promise<WatchedMailboxes>;
@@ -663,28 +667,34 @@ const SEED_TIMERS: HouseholdTimers = {
       kind: "alarm",
       label: "School run",
       personName: "Sanne",
-      deviceName: "Ian's phone",
-      setFor: "07:15 on weekdays",
-      enabled: true,
+      switchedOn: true,
     },
     {
       timerKey: "timer-2",
       kind: "timer",
       label: "Pasta",
-      personName: "Ian",
-      deviceName: "Kitchen tablet",
-      setFor: "8 minutes left",
-      enabled: true,
+      personName: "",
+      switchedOn: true,
     },
     {
       timerKey: "timer-3",
       kind: "alarm",
       label: "Weekend lie-in",
       personName: "Daan",
-      deviceName: "Daan's tablet",
-      setFor: "09:30 on Saturday",
-      enabled: false,
+      switchedOn: false,
     },
+    {
+      timerKey: "timer-4",
+      kind: "reminder",
+      label: "Put the bins out",
+      personName: "",
+      switchedOn: true,
+    },
+  ],
+  people: [
+    { personKey: "person-1", personName: "Ian", reminderCount: 6 },
+    { personKey: "person-2", personName: "Sanne", reminderCount: 1 },
+    { personKey: "person-3", personName: "Daan", reminderCount: 0 },
   ],
 };
 
@@ -805,7 +815,7 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
   const conversations = makeStore(DEFAULT_CONVERSATIONS);
 
   return {
-    canEdit: { timers: true, lists: true },
+    canEdit: { lists: true },
     async listRoutingPeople() {
       return structuredClone(SEED_PEOPLE);
     },
@@ -873,7 +883,6 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
         copies: current.copies.filter((copy) => copy.copyKey !== copyKey),
       })),
     loadTimers: timers.load,
-    saveTimers: timers.save,
     loadLists: lists.load,
     saveLists: lists.save,
     loadMailboxes: mailboxes.load,

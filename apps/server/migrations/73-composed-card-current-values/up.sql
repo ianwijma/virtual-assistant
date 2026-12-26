@@ -4,3 +4,9 @@
 -- person entered on the card is never here.
 
 ALTER TABLE composed_cards ADD COLUMN current_values TEXT;
+
+-- The places in those values that were sent to the device without a word back
+-- whether the card shows them: a JSON list of paths, such as ["/stops"]. A next
+-- change there is sent whole. Null when there are none.
+
+ALTER TABLE composed_cards ADD COLUMN unconfirmed_places TEXT;

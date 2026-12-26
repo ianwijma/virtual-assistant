@@ -298,11 +298,7 @@ test("a card that was asked for is large until its time in sight is over", async
   }
 });
 
-const values = (
-  update_id: string,
-  card_id = "card-1",
-  expires_at = Date.now() + 5_000,
-) => ({
+const values = (update_id: string, card_id = "card-1") => ({
   update_id,
   card_id,
   a2ui_messages: [
@@ -311,11 +307,11 @@ const values = (
       updateDataModel: { surfaceId: card_id, path: "/name", value: "Sam" },
     },
   ],
-  expires_at,
+  expires_after_ms: 5_000,
 });
 
 test("new values wait for a finger, for a field in use, and not for ever", async () => {
-  vi.useFakeTimers({ toFake: ["Date", "performance"] });
+  vi.useFakeTimers({ toFake: ["performance"] });
   try {
     const { bridge, sent, bring } = fakeBridge();
     const view = render(<Chat bridge={bridge} open />);
@@ -336,7 +332,7 @@ test("new values wait for a finger, for a field in use, and not for ever", async
     fireEvent.pointerDown(field, { pointerId: 1 });
     bring("a2ui.values", values("u1"));
     expect(sent).toEqual([]);
-    vi.setSystemTime(Date.now() + 6_000);
+    vi.advanceTimersByTime(6_000);
     fireEvent.pointerUp(field, { pointerId: 1 });
     await waitFor(() =>
       expect(sent).toEqual([

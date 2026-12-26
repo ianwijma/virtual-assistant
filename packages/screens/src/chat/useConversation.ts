@@ -153,17 +153,17 @@ export function useConversation(
       change: (one: AssistantConversation) => AssistantConversation,
     ) => setKept((current) => current.map(change));
     /** Puts new values in a card. False when it cannot take them any more. */
-    const showNewValues = ({
-      card_id,
-      a2ui_messages,
-      expires_at,
-    }: ComposedCardValues): boolean => {
+    const showNewValues = (
+      { card_id, a2ui_messages, expires_after_ms }: ComposedCardValues,
+      arrivedAt: number,
+    ): boolean => {
       const card = keptNow.current
         .flatMap((one) => one.cards)
         .find((one) => one.composed.card_id === card_id);
       // An answer that is on its way holds what the card shows now. And the
       // assistant was told already that values which come late are not shown.
-      if (card?.state !== "open" || Date.now() > expires_at) return false;
+      const isLate = performance.now() - arrivedAt > expires_after_ms;
+      if (card?.state !== "open" || isLate) return false;
       const newValues = withNewValues(
         enteredValues.current.get(card_id) ?? firstValuesOf(card.composed),
         a2ui_messages,
@@ -247,9 +247,10 @@ export function useConversation(
       }),
       bridge.on("a2ui.values", (values) => {
         const { card_id } = values;
+        const arrivedAt = performance.now();
         const inUse = cardsInUse.current.get(card_id);
         const show = () => {
-          const shown = showNewValues(values);
+          const shown = showNewValues(values, arrivedAt);
           if (shown) {
             inUse?.takeNoPress();
             // Moving its element would end a word that is half typed.

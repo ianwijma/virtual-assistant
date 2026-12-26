@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use heem_core::ports::PortError;
 use heem_core::ports::tool::ToolContext;
 use heem_protocol::a2ui::{CardValues, CardValuesResult};
-use heem_protocol::ids::{CardId, DeviceId, Timestamp};
+use heem_protocol::ids::{CardId, DeviceId};
 use heem_protocol::{Envelope, MessageId};
 use serde_json::{Map, Value, json};
 use tokio::sync::oneshot;
@@ -16,6 +16,7 @@ use tokio::sync::oneshot;
 use super::CardService;
 use super::catalogue::Catalogues;
 use super::draft::CardDraft;
+use super::open_cards::KeptValues;
 use super::text_limits::{DEPTH_LIMIT, WRITTEN_OUT_LIMIT, path_segments};
 use super::type_check::check_components;
 use crate::connection::OUTCOME_TIMEOUT;
@@ -85,15 +86,25 @@ pub(super) struct CheckedValues {
     pub(super) a2ui_messages: Vec<Value>,
     /// All values the card then holds.
     pub(super) all_values: Value,
+    /// The paths that the messages put values in.
+    pub(super) sent_places: Vec<String>,
 }
 
-/// Check new values on a card that holds `current_values` now, or those of its
-/// text. The mistake is in words for the model.
+/// Whether a path is `around`, or lies in it.
+fn is_in(path: &str, around: &str) -> bool {
+    path.strip_prefix(around)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// Check new values on a card that holds the kept values now, or those of its
+/// text. Where it is not known what the card shows, all of a value is sent: a
+/// comparison would leave out what never arrived. The mistake is in words for
+/// the model.
 pub(super) fn check_new_values(
     catalogues: &Arc<Catalogues>,
     card_id: &CardId,
     card_text: &str,
-    current_values: Option<Value>,
+    kept: &KeptValues,
     new_values: &Map<String, Value>,
 ) -> Result<CheckedValues, String> {
     if new_values.is_empty() {
@@ -109,8 +120,11 @@ pub(super) fn check_new_values(
         .flatten()
         .filter_map(|component| Some((component["id"].as_str()?.to_string(), component.clone())))
         .collect();
-    let mut all_values = current_values.unwrap_or_else(|| created["dataModel"].clone());
-    let mut a2ui_messages = Vec::new();
+    let mut all_values = kept
+        .current_values
+        .clone()
+        .unwrap_or_else(|| created["dataModel"].clone());
+    let mut sent_places: Vec<String> = Vec::new();
     for (name, value) in new_values {
         let path = format!("/{}", name.trim_start_matches(['$', '/']));
         path_segments(&path)?;
@@ -125,19 +139,42 @@ pub(super) fn check_new_values(
             ));
         };
         let mut changes = Vec::new();
-        if value.is_object() || value.is_array() {
+        if value.is_object() || is_list_of_maps(value) {
             find_changes(&path, now, value, &mut changes);
         } else {
             // Named by itself: it is put there also when the person changed it.
-            changes.push((path, value.clone()));
+            changes.push((path.clone(), value.clone()));
         }
-        for (path, value) in changes {
-            put(&mut all_values, &path, value.clone());
-            a2ui_messages.push(json!({
-                "version": "1.0",
-                "updateDataModel": { "surfaceId": card_id.0, "path": path, "value": value },
-            }));
+        for (path, value) in &changes {
+            put(&mut all_values, path, value.clone());
         }
+        let unconfirmed = |is_near: &dyn Fn(&str) -> bool| {
+            kept.unconfirmed_places
+                .iter()
+                .filter(|place| is_near(place))
+                .min_by_key(|place| place.len())
+        };
+        if let Some(around) = unconfirmed(&|place| is_in(&path, place)) {
+            sent_places.push(around.clone());
+        } else if unconfirmed(&|place| is_in(place, &path)).is_some() {
+            sent_places.push(path);
+        } else {
+            sent_places.extend(changes.into_iter().map(|(path, _)| path));
+        }
+    }
+    // Two values in one unconfirmed place.
+    sent_places.sort();
+    sent_places.dedup();
+    let mut a2ui_messages = Vec::new();
+    for path in &sent_places {
+        a2ui_messages.push(json!({
+            "version": "1.0",
+            "updateDataModel": {
+                "surfaceId": card_id.0,
+                "path": path,
+                "value": all_values.pointer(path),
+            },
+        }));
     }
     if all_values.to_string().len() > WRITTEN_OUT_LIMIT || depth(&all_values) > DEPTH_LIMIT {
         return Err("Its values would be too large. Make them smaller.".to_string());
@@ -146,7 +183,16 @@ pub(super) fn check_new_values(
     Ok(CheckedValues {
         a2ui_messages,
         all_values,
+        sent_places,
     })
+}
+
+/// Its entries are compared one by one. Any other list is one value, such as
+/// the choices that are ticked.
+fn is_list_of_maps(value: &Value) -> bool {
+    value
+        .as_array()
+        .is_some_and(|list| !list.is_empty() && list.iter().all(Value::is_object))
 }
 
 /// What of `new` differs from `now`, as deep in it as it can be told, so that
@@ -164,8 +210,10 @@ fn find_changes(path: &str, now: &Value, new: &Value, changes: &mut Vec<(String,
                 }
             }
         }
-        (Value::Array(now), Value::Array(new)) if now.len() == new.len() => {
-            for (index, (now, value)) in now.iter().zip(new).enumerate() {
+        (Value::Array(now_list), Value::Array(new_list))
+            if now_list.len() == new_list.len() && is_list_of_maps(now) && is_list_of_maps(new) =>
+        {
+            for (index, (now, value)) in now_list.iter().zip(new_list).enumerate() {
                 find_changes(&format!("{path}/{index}"), now, value, changes);
             }
         }
@@ -193,10 +241,11 @@ fn depth(value: &Value) -> usize {
     }
 }
 
-/// A change that was sent, and what the card held before it.
+/// A change that was sent, and the values to keep once its device answers.
 struct SentChange {
     shown: oneshot::Receiver<bool>,
-    values_before: Option<String>,
+    when_shown: KeptValues,
+    when_refused: KeptValues,
 }
 
 impl CardService {
@@ -211,13 +260,12 @@ impl CardService {
         let _one_at_a_time = self.changing_cards.hold(card_id).await;
         let sent = self.send_values(ctx, card_id, new_values)?;
         match tokio::time::timeout(OUTCOME_TIMEOUT, sent.shown).await {
-            Ok(Ok(true)) => Ok(()),
+            Ok(Ok(true)) => self.open_cards.keep_values(card_id, &sent.when_shown),
             Ok(Ok(false)) => {
-                self.open_cards
-                    .keep_current_values(card_id, sent.values_before.as_deref())?;
+                self.open_cards.keep_values(card_id, &sent.when_refused)?;
                 Err(show_a_new_one("it is no longer there to change."))
             }
-            // The device may show them still: the values are kept as sent.
+            // The device may show them or not: they stay kept as unconfirmed.
             _ => Err(PortError::other(NOT_KNOWN)),
         }
     }
@@ -247,15 +295,11 @@ impl CardService {
         if card.is_answered {
             return Err(show_a_new_one("the person has answered it."));
         }
-        let current_values = card
-            .current_values
-            .as_deref()
-            .and_then(|values| serde_json::from_str(values).ok());
         let checked = check_new_values(
             &self.catalogues,
             card_id,
             &card.shown.card_text,
-            current_values,
+            &card.kept_values,
             new_values,
         )
         .map_err(|mistake| not_changed(&mistake))?;
@@ -264,10 +308,21 @@ impl CardService {
         if turn.read_outside {
             self.open_cards.note_from_outside(card_id)?;
         }
-        self.open_cards
-            .keep_current_values(card_id, Some(&checked.all_values.to_string()))?;
+        let when_refused = card.kept_values;
+        let mut unconfirmed_places = when_refused.unconfirmed_places.clone();
+        unconfirmed_places.retain(|place| {
+            let is_sent = |sent: &String| is_in(place, sent);
+            !checked.sent_places.iter().any(is_sent)
+        });
+        let when_shown = KeptValues {
+            current_values: Some(checked.all_values),
+            unconfirmed_places,
+        };
+        // Before the wait, as the turn can be cancelled meanwhile.
+        let mut until_then = when_shown.clone();
+        until_then.unconfirmed_places.extend(checked.sent_places);
+        self.open_cards.keep_values(card_id, &until_then)?;
         let update_id = new_id();
-        let wait_ms = i64::try_from(OUTCOME_TIMEOUT.as_millis()).unwrap_or(i64::MAX);
         let shown = self.waiting_updates.expect(&update_id, device);
         let sent = Envelope::new(
             MessageId(0),
@@ -275,20 +330,20 @@ impl CardService {
                 update_id,
                 card_id: card_id.clone(),
                 a2ui_messages: checked.a2ui_messages,
-                expires_at: Timestamp(self.clock.now().0.saturating_add(wait_ms)),
+                expires_after_ms: u32::try_from(OUTCOME_TIMEOUT.as_millis()).unwrap_or(u32::MAX),
             },
         )
         .is_ok_and(|envelope| self.registry.send_to_connected_device(device, envelope));
         if !sent {
-            self.open_cards
-                .keep_current_values(card_id, card.current_values.as_deref())?;
+            self.open_cards.keep_values(card_id, &when_refused)?;
             return Err(PortError::unavailable(
                 "The card was not changed: the device is not connected.",
             ));
         }
         Ok(SentChange {
             shown,
-            values_before: card.current_values,
+            when_shown,
+            when_refused,
         })
     }
 

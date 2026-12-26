@@ -35,7 +35,7 @@ use serde_json::json;
 
 pub use answer::answer_text;
 pub use draft::{CardDraft, CardMistake, CheckedCard};
-pub use open_cards::{OpenCard, OpenCardStore, ShownCard, StoredCard};
+pub use open_cards::{KeptValues, OpenCard, OpenCardStore, ShownCard, StoredCard};
 pub(crate) use show_tool::SHOW_TOOL;
 pub(crate) use update_tool::UPDATE_TOOL;
 

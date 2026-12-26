@@ -15,7 +15,7 @@ use super::catalogue::{BASIC_CATALOGUE, CARDS_CATALOGUE, Catalogues, example_tex
 use super::draft::{CardDraft, CardMistake, CheckedCard};
 use super::fill::Choosable;
 use super::new_values::check_new_values;
-use super::open_cards::ShownCard;
+use super::open_cards::{KeptValues, ShownCard};
 use super::request_cards::RequestCards;
 use super::type_check::KNOWN_KEYWORDS;
 use super::{CardRounds, CardService};
@@ -433,11 +433,15 @@ fn new_values_keep_to_the_card_they_are_for() {
                 rows = List(_template($/stops, stop))\nstop = Text($name)\n\
                 $/train = {time: \"9:04\"}\n$/stops = [{name: \"Utrecht\"}]\n";
     let change = |current_values: Option<Value>, new_values: Value| {
+        let kept = KeptValues {
+            current_values,
+            unconfirmed_places: Vec::new(),
+        };
         check_new_values(
             &catalogues,
             &CardId("card".to_string()),
             card,
-            current_values,
+            &kept,
             new_values.as_object().unwrap(),
         )
     };
@@ -475,6 +479,61 @@ fn new_values_keep_to_the_card_they_are_for() {
         checked.all_values["train"],
         json!({ "time": "9:12", "note": "by the window" })
     );
+
+    // A list of plain values is one value: its entries are never mixed with
+    // what the person chose.
+    let now = json!({ "train": { "time": "9:04", "picked": ["tea", "milk"] }, "stops": [] });
+    let new = json!({ "train": { "picked": ["water", "milk"] } });
+    assert_eq!(
+        change(Some(now.clone()), new).unwrap().a2ui_messages,
+        vec![update("/train/picked", json!(["water", "milk"]))]
+    );
+    // Named by itself it is sent also when it is the same.
+    let same = json!({ "train/picked": ["tea", "milk"] });
+    assert_eq!(
+        change(Some(now), same).unwrap().a2ui_messages,
+        vec![update("/train/picked", json!(["tea", "milk"]))]
+    );
+}
+
+/// A change that nobody answered, by the time-out or by a cancelled turn, may
+/// or may not show: the same change again must bring the values again.
+#[tokio::test(start_paused = true)]
+async fn values_without_an_answer_are_sent_whole_the_next_time() {
+    let on = service();
+    let card = "root = Column([when, rows])\nwhen = Text($/time)\n\
+                rows = List(_template($/stops, stop))\nstop = Text($name)\n\
+                $/time = \"9:04\"\n$/stops = [{name: \"Utrecht\"}]\n";
+    let (context, card_id, mut to_device) = card_on_device(&on, card).await;
+    let gouda = json!([{ "name": "Gouda" }]);
+    let stops = json!({ "card_id": card_id.0, "new_values": { "stops": gouda } });
+    let time = json!({ "card_id": card_id.0, "new_values": { "time": "9:12" } });
+    let whole = |messages: &[Value]| {
+        messages.len() == 1
+            && messages[0]["updateDataModel"]["path"] == "/stops"
+            && messages[0]["updateDataModel"]["value"] == gouda
+    };
+
+    let tool = on.service.update_tool();
+    let unknown = tool.call(&context, stops.clone()).await.unwrap_err();
+    assert!(unknown.message.contains("not known"), "{}", unknown.message);
+    to_device.try_recv().expect("the values were sent");
+    // An answer about another value says nothing about these.
+    change_shown_card(&on, &context, &mut to_device, time).await;
+    let again = change_shown_card(&on, &context, &mut to_device, stops.clone()).await;
+    assert!(whole(&again), "{again:?}");
+    // Now they are known, and the same again changes nothing.
+    let known = change_shown_card(&on, &context, &mut to_device, stops.clone()).await;
+    assert!(known.is_empty(), "{known:?}");
+
+    // A turn that is cancelled while it waits.
+    let delft = json!({ "card_id": card_id.0, "new_values": { "stops": [{ "name": "Delft" }] } });
+    let cancelled = std::time::Duration::from_secs(1);
+    let waiting = tokio::time::timeout(cancelled, tool.call(&context, delft.clone())).await;
+    assert!(waiting.is_err());
+    to_device.try_recv().expect("the values were sent");
+    let again = change_shown_card(&on, &context, &mut to_device, delft).await;
+    assert_eq!(again.len(), 1);
 }
 
 /// A card shown on the device `device`, and the context its assistant calls in.

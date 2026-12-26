@@ -8,6 +8,7 @@ use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_protocol::ids::{AssistantId, CardId, DeviceId, PersonId};
 use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::{Value, json};
 
 use super::catalogue::Catalogues;
 use super::draft::CardDraft;
@@ -29,8 +30,16 @@ pub struct ShownCard {
 pub struct StoredCard {
     pub shown: ShownCard,
     pub is_answered: bool,
-    /// All values it holds now, as JSON, once the assistant changed some.
-    pub current_values: Option<String>,
+    pub kept_values: KeptValues,
+}
+
+/// The values of a shown card, as the assistant gave them.
+#[derive(Clone, Default)]
+pub struct KeptValues {
+    /// All of them, once the assistant changed some.
+    pub current_values: Option<Value>,
+    /// The paths that were sent without a word back whether the card shows them.
+    pub unconfirmed_places: Vec<String>,
 }
 
 /// A card that can be answered. It has no `Debug` form, as its action names are
@@ -74,12 +83,8 @@ pub trait OpenCardStore: Send + Sync {
     /// The card got values made while the conversation held content from
     /// outside the house.
     fn note_from_outside(&self, card_id: &CardId) -> Result<(), PortError>;
-    /// Keep all values the card holds now, as JSON. `None`: those of its text.
-    fn keep_current_values(
-        &self,
-        card_id: &CardId,
-        current_values: Option<&str>,
-    ) -> Result<(), PortError>;
+    /// Keep the values the card holds now.
+    fn keep_values(&self, card_id: &CardId, values: &KeptValues) -> Result<(), PortError>;
 }
 
 pub(super) struct TableOpenCards {
@@ -183,10 +188,13 @@ impl OpenCardStore for TableOpenCards {
             connection
                 .query_row(
                     "SELECT conversation_id, device_id, card_text, from_outside,
-                            answer_entry_number IS NOT NULL, current_values
+                            answer_entry_number IS NOT NULL, current_values,
+                            unconfirmed_places
                      FROM composed_cards WHERE card_id = ?1",
                     [&card_id.0],
                     |row| {
+                        let current_values: Option<String> = row.get(5)?;
+                        let unconfirmed_places: Option<String> = row.get(6)?;
                         Ok(StoredCard {
                             shown: ShownCard {
                                 card_id: card_id.clone(),
@@ -196,7 +204,13 @@ impl OpenCardStore for TableOpenCards {
                                 from_outside: row.get(3)?,
                             },
                             is_answered: row.get(4)?,
-                            current_values: row.get(5)?,
+                            kept_values: KeptValues {
+                                current_values: current_values
+                                    .and_then(|values| serde_json::from_str(&values).ok()),
+                                unconfirmed_places: unconfirmed_places
+                                    .and_then(|places| serde_json::from_str(&places).ok())
+                                    .unwrap_or_default(),
+                            },
                         })
                     },
                 )
@@ -214,15 +228,15 @@ impl OpenCardStore for TableOpenCards {
         })
     }
 
-    fn keep_current_values(
-        &self,
-        card_id: &CardId,
-        current_values: Option<&str>,
-    ) -> Result<(), PortError> {
+    fn keep_values(&self, card_id: &CardId, values: &KeptValues) -> Result<(), PortError> {
+        let current_values = values.current_values.as_ref().map(Value::to_string);
+        let places = &values.unconfirmed_places;
+        let unconfirmed_places = (!places.is_empty()).then(|| json!(places).to_string());
         self.database.with(|connection| {
             connection.execute(
-                "UPDATE composed_cards SET current_values = ?2 WHERE card_id = ?1",
-                params![card_id.0, current_values],
+                "UPDATE composed_cards SET current_values = ?2, unconfirmed_places = ?3
+                 WHERE card_id = ?1",
+                params![card_id.0, current_values, unconfirmed_places],
             )?;
             Ok(())
         })

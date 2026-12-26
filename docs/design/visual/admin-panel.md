@@ -275,6 +275,21 @@ Status: agreed.
   and it cannot be undone. Below it stand the number of items and the
   size of the text kept, for everyone together. No one's history is
   shown.
+- **The Timers page names what is set at home and counts each person's
+  reminders.** It has two groups:
+  - "Household" has a row for every timer and alarm, and for the reminders
+    set when nobody was recognised: the icon of its kind, its name, who
+    set it as the second line, and its kind at the end. Those of nobody in
+    particular come first; each part goes timers, alarms, reminders. An
+    alarm that is off is dimmed and says "Alarm, off". One without a name
+    says so, such as "Timer without a name".
+  - "People" has a row for each person with their avatar and how many
+    reminders they have, or "No reminders". What a reminder says is never
+    shown.
+
+  An admin only looks: nothing on it can be pressed. With nothing set the
+  first group says "Nothing set". One set by a person who was removed says
+  "A removed person". The Lists page can follow the same shape.
 - **Leaving a page with unsaved changes asks first.** A page tells the
   frame of its unsaved changes through its `onUnsavedChanges` prop. The
   frame (S6 Admin panel) shows the leave sheet before it switches to

@@ -292,10 +292,11 @@ It depends on the content:
   shown), `card_text` (the card as the assistant wrote it),
   `from_outside` (whether content from outside was in the conversation),
   `shown_at`, `answer_entry_number` (the entry of the conversation
-  that holds the answer, empty until it is answered) and `current_values`
+  that holds the answer, empty until it is answered), `current_values`
   (all values as the assistant last gave them, empty until it changes
-  some). What a person entered stays in the conversation. A row goes with
-  its conversation.
+  some) and `unconfirmed_places` (where the device did not say whether the
+  card shows them, empty when there are none). What a person entered stays
+  in the conversation. A row goes with its conversation.
 - **An assistant can give new values to a card already shown.** The card
   then moves to the end of the conversation, so that it is seen. A new
   value also replaces what the person entered in that field. A card that
@@ -303,14 +304,18 @@ It depends on the content:
 - **Only the values are sent.** The assistant calls the tool
   `screen.update` with the card's id and the new values. The server checks
   them against the card's text and the values it holds now, as it checks a
-  card, and sends `a2ui.values`. A list or map is compared with what the
-  assistant gave before, and only what differs is sent, so that other
-  fields keep what a person typed. What a map leaves out stays.
+  card, and sends `a2ui.values`. A map, or a list of maps, is compared with
+  what the assistant gave before, and only what differs is sent, so that
+  other fields keep what a person typed. What a map leaves out stays. Any
+  other list is one value, such as the choices that are ticked. Reading: a
+  value in a map or list that is the same as before leaves what the person
+  entered there, and a value named by itself always replaces it.
 - **The device says whether the card shows them,** with
   `a2ui.values_result`. When it does not, as after a restart of the app,
   the assistant is told to show a new card. The values expire after 5
   seconds: the device then leaves the card as it is, and the assistant is
-  told that it is not known whether the card changed.
+  told that it is not known whether the card changed. The next change of
+  those values is then sent whole, without comparing.
 - **A card does not change under a finger.** New values wait until what is
   pressed on the card is let go. After a change the card takes no press
   for 0.7 seconds. While a text field in the card has the focus, the card

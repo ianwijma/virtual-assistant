@@ -83,6 +83,9 @@ export function useCardInUse(
           window.removeEventListener(type, end, type !== "blur");
         setTimeout(() => {
           presses -= 1;
+          // Its click has been. The next one can come without a press, as from
+          // a screen reader.
+          pressIsTooEarly = false;
           runReady();
         }, releaseMs);
       };
@@ -100,11 +103,14 @@ export function useCardInUse(
       },
     };
     const handlers = {
-      onPointerDownCapture: ({ pointerId }: PointerEvent) =>
+      onPointerDownCapture: ({ pointerId, button }: PointerEvent) => {
+        // Another button presses nothing, and its menu can hide its release.
+        if (button !== 0) return;
         pressStarts(
           ["pointerup", "pointercancel"],
           (event) => (event as globalThis.PointerEvent).pointerId === pointerId,
-        ),
+        );
+      },
       onKeyDownCapture: ({ key, repeat }: KeyboardEvent) => {
         if ((key === " " || key === "Enter") && !repeat)
           pressStarts(
