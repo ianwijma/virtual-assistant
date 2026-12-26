@@ -303,7 +303,11 @@ sentences need none; use at most one in a sentence.
   device with a character. It sits in the fixed part of the prompt, so a
   provider that caches prompts can reuse it.
 - **The device decides what is offered,** as now: no character, no
-  character tags. The capability "Character" grows a detail: which view
+  character tags. A call that is folded to the face for a while keeps its
+  offer, and the device plays fallbacks; see
+  [reply tags](reply-tags.md#the-offer-and-the-prompt-in-the-server). For
+  a device that can never show the whole figure, the
+  capability "Character" grows a detail: which view
   of the character the device shows (the whole figure on a stage, the
   figure without room to walk, or only the head), and which manifest
   format its app knows. Tags that need what the view cannot show

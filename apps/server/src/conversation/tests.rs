@@ -607,7 +607,8 @@ async fn a_tool_that_needs_an_approval_is_asked_and_the_turn_ends() {
 
 #[tokio::test]
 async fn an_approved_request_runs_the_tool_and_the_assistant_answers() {
-    let setup = approval_setup(vec![finished_with("Watered.")]);
+    // The tag is for a figure the device does not show: it is never shown as text.
+    let setup = approval_setup(vec![finished_with("[[nod]]Watered.")]);
     let person = PersonId("person-1".to_string());
     let conversation = setup
         .conversations

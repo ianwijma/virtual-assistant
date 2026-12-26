@@ -21,6 +21,7 @@ use heem_core::settings::{
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::character::TagEvent;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
+use heem_protocol::session::{Capabilities, CharacterView};
 use heem_protocol::signin::{DeviceForm, DeviceKind};
 use heem_protocol::speaker::{SpeakerGuest, SpeakerRecognised};
 use heem_protocol::voice::{Closed, DeviceState, Speaker as LineSpeaker, VoiceState, VoiceText};
@@ -363,7 +364,7 @@ impl VoiceWiring {
             sink,
             self.summoner.clone(),
         ));
-        let offer = tag_offer_for(record.figure.as_ref());
+        let offer = tag_offer_for(record.figure.as_ref(), &origin.capabilities, true);
         let summon_check = SummonerCheck::new(
             device.clone(),
             assistant.clone(),
@@ -478,6 +479,20 @@ impl VoiceWiring {
         };
         link.set_muted(muted);
         true
+    }
+
+    /// The device says again what it can do, such as when it no longer shows the
+    /// character. Its next spoken answer follows it. Nothing without a voice session: a
+    /// new one starts with what the connection knows.
+    pub fn set_capabilities(
+        &self,
+        device: &DeviceId,
+        connection: ConnectionId,
+        capabilities: &Capabilities,
+    ) {
+        if let Some(link) = self.link_of(device, connection) {
+            *link.changed_capabilities.lock().unwrap() = Some(capabilities.clone());
+        }
     }
 
     /// End the device's call, or its other conversation: it closes, mute is cleared, speech
@@ -793,22 +808,19 @@ const FIGURE_MANIFESTS: [(&str, &str); 3] = [
 /// The tags an assistant may write: the system tags, and the tags of its stored figure.
 /// An assistant with no figure, or a figure whose manifest is not known, gets the system
 /// tags only.
-pub(crate) fn tag_offer_for(figure: Option<&AssistantFigure>) -> TagOffer {
-    tag_offer(figure, true)
-}
-
-/// The tags offered to a device: `pause` only when it has a speaker, and the figure's
-/// tags only when it shows a character.
-pub(crate) fn tag_offer_for_device(
+///
+/// The figure's tags are offered only where the device shows a live character: a still
+/// picture cannot act. No part counts as hidden here: a device that folds a call to the
+/// face alone plays the fallback of a tag it cannot show, so the prompt stays the same.
+///
+/// `device_speaks` offers `pause`: always for a spoken answer.
+pub(crate) fn tag_offer_for(
     figure: Option<&AssistantFigure>,
-    capabilities: &heem_protocol::session::Capabilities,
+    capabilities: &Capabilities,
+    device_speaks: bool,
 ) -> TagOffer {
-    let figure = figure.filter(|_| capabilities.character.is_some());
-    tag_offer(figure, capabilities.speaker)
-}
-
-fn tag_offer(figure: Option<&AssistantFigure>, device_speaks: bool) -> TagOffer {
     let tags = figure
+        .filter(|_| capabilities.character == Some(CharacterView::Live))
         .and_then(|figure| {
             FIGURE_MANIFESTS
                 .iter()
@@ -890,7 +902,12 @@ impl ConversationVoiceAssistant {
             Some(Speaker::Person(person)) => Some(person),
             // Also on a device of one person: a voice that is not theirs has nothing of them.
             Some(Speaker::Guest) => None,
-            None => return Ok(self.origin.clone()),
+            None => {
+                return Ok(TurnOrigin {
+                    actor: self.origin.actor.clone(),
+                    capabilities: self.capabilities(),
+                });
+            }
         };
         let actor = self.identity.actor(&self.origin.actor.device, person)?;
         if person.is_some() && actor.person.is_none() {
@@ -898,8 +915,14 @@ impl ConversationVoiceAssistant {
         }
         Ok(TurnOrigin {
             actor,
-            capabilities: self.origin.capabilities.clone(),
+            capabilities: self.capabilities(),
         })
+    }
+
+    /// What the device can do now: it may have said so again since the session started.
+    fn capabilities(&self) -> Capabilities {
+        let changed = self.link.changed_capabilities.lock().unwrap().clone();
+        changed.unwrap_or_else(|| self.origin.capabilities.clone())
     }
 
     /// The answer could not start: the turn is over and the device is told.
@@ -1078,11 +1101,6 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             device,
             self.policy,
         );
-        let mut offer = tag_offer_for(record.as_ref().and_then(|record| record.figure.as_ref()));
-        // On a device of one person only once their voice can be told from others.
-        if self.summoner.lock().unwrap().may_listen_on(device) {
-            offer = offer.with_converse();
-        }
         let origin = match self.origin_of(speaker.as_ref()) {
             Ok(origin) => origin,
             Err(error) => {
@@ -1091,6 +1109,12 @@ impl VoiceAssistant for ConversationVoiceAssistant {
                 return Err(error);
             }
         };
+        let figure = record.as_ref().and_then(|record| record.figure.as_ref());
+        let mut offer = tag_offer_for(figure, &origin.capabilities, true);
+        // On a device of one person only once their voice can be told from others.
+        if self.summoner.lock().unwrap().may_listen_on(device) {
+            offer = offer.with_converse();
+        }
         let turn = match self
             .conversations
             // The tag section comes from the answering assistant's tag offer (decision 1430).
@@ -1323,6 +1347,8 @@ pub struct SessionLink {
     matched_answer: Mutex<Option<String>>,
     /// The notification the session says.
     announcing: Announcing,
+    /// What the device can do, once it said so again during the session.
+    changed_capabilities: Mutex<Option<Capabilities>>,
 }
 
 impl SessionLink {
@@ -1352,6 +1378,7 @@ impl SessionLink {
             turns: OnceLock::new(),
             matched_answer: Mutex::new(None),
             announcing: Announcing::default(),
+            changed_capabilities: Mutex::new(None),
         }
     }
 
@@ -2923,17 +2950,33 @@ mod tests {
     }
 
     #[test]
-    fn a_stored_figure_gives_its_tags_to_the_offer() {
+    fn a_stored_figure_gives_its_tags_where_the_device_shows_it_live() {
         let figure = AssistantFigure {
             figure_id: "bee".into(),
             choices: Default::default(),
         };
-        let with_figure = tag_offer_for(Some(&figure)).prompt_section();
-        assert!(with_figure.contains("[[buzz]]"));
-        assert!(with_figure.contains("[[listen]]"));
-        let without = tag_offer_for(None).prompt_section();
-        assert!(!without.contains("[[buzz]]"));
-        assert!(without.contains("[[listen]]"));
+        let section = |figure: Option<&AssistantFigure>, character: Option<CharacterView>| {
+            let capabilities = Capabilities {
+                character,
+                ..Capabilities::default()
+            };
+            tag_offer_for(figure, &capabilities, true).prompt_section()
+        };
+        let live = section(Some(&figure), Some(CharacterView::Live));
+        assert!(live.contains("[[buzz]]"));
+        assert!(live.contains("small character"));
+        // No figure, no character on the device, or a picture that cannot act: only the
+        // tags that work without a figure.
+        for without in [
+            section(None, Some(CharacterView::Live)),
+            section(Some(&figure), None),
+            section(Some(&figure), Some(CharacterView::Still)),
+        ] {
+            assert!(!without.contains("[[buzz]]"));
+            assert!(!without.contains("small character"));
+            assert!(without.contains("[[listen]]"));
+            assert!(without.contains("[[pause:ms]]"));
+        }
     }
 
     #[tokio::test]

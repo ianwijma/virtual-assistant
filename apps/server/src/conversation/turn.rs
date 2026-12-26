@@ -161,9 +161,10 @@ impl Conversations {
         let Ok(Some(assistant)) = self.assistants.get(assistant_id) else {
             return String::new();
         };
-        let offer = crate::bootstrap::voice_session::tag_offer_for_device(
+        let offer = crate::bootstrap::voice_session::tag_offer_for(
             assistant.figure.as_ref(),
             &from.capabilities,
+            from.capabilities.speaker,
         );
         let section = offer.prompt_section();
         out.with_tags(offer);
@@ -259,11 +260,13 @@ impl Conversations {
         if let Ok(Some((assistant, _))) = self.store.speaker(conversation) {
             out = out.with_assistant(&assistant);
         }
+        let tag_section = self.offer_tags(from, &settled.request.asked_by_assistant, &mut out);
         let mut saved_in = None;
         let outcome = AssertUnwindSafe(self.converse_after_approval(
             from,
             settled,
             conversation,
+            &tag_section,
             &mut out,
             &mut saved_in,
         ))
@@ -478,6 +481,7 @@ impl Conversations {
         from: &TurnOrigin,
         settled: &SettledApproval,
         conversation: &str,
+        tag_section: &str,
         out: &mut Output,
         saved_in: &mut Option<String>,
     ) -> Result<(), PortError> {
@@ -491,10 +495,12 @@ impl Conversations {
 
         let remembered = self.store.messages_for_model(conversation)?;
         let earlier_saved_until = self.store.last_entry_at(conversation)?;
-        let mut messages = vec![chat(
-            ChatRole::System,
-            &instructions(&assistant, &from.capabilities),
-        )];
+        let mut system = instructions(&assistant, &from.capabilities);
+        if !tag_section.is_empty() {
+            system.push_str("\n\n");
+            system.push_str(tag_section);
+        }
+        let mut messages = vec![chat(ChatRole::System, &system)];
         messages.extend(remembered);
         let fresh_from = messages.len();
         // The note is not kept in the conversation: only this turn tells the model.
