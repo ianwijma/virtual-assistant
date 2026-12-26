@@ -78,13 +78,24 @@ impl Gateway {
     ///
     /// A tool that needs an approval does not run: the outcome is `NeedsApproval`.
     pub async fn call(&self, caller: &Caller, call: &ToolCall) -> ToolOutcome {
-        self.run(caller, call, false).await
+        self.run(caller, call, false, || {}).await
+    }
+
+    /// The same, and `on_start` is called when the checks are passed and the tool itself is
+    /// about to run. Before that, nothing can have happened.
+    pub async fn call_noting_start(
+        &self,
+        caller: &Caller,
+        call: &ToolCall,
+        on_start: impl FnOnce() + Send,
+    ) -> ToolOutcome {
+        self.run(caller, call, false, on_start).await
     }
 
     /// Run one tool call whose approval was given. Checks 2, 3 and 4 run again,
     /// and the tool runs even when it needs an approval.
     pub async fn call_approved(&self, caller: &Caller, call: &ToolCall) -> ToolOutcome {
-        self.run(caller, call, true).await
+        self.run(caller, call, true, || {}).await
     }
 
     /// What the approval prompt reads back of a call: the tool's final text, if it has one.
@@ -132,7 +143,13 @@ impl Gateway {
         })
     }
 
-    async fn run(&self, caller: &Caller, call: &ToolCall, approved: bool) -> ToolOutcome {
+    async fn run(
+        &self,
+        caller: &Caller,
+        call: &ToolCall,
+        approved: bool,
+        on_start: impl FnOnce() + Send,
+    ) -> ToolOutcome {
         let Some(tool) = self.tools.get(&call.name) else {
             return ToolOutcome::Failed {
                 reason: format!("there is no tool {}", call.name),
@@ -182,6 +199,7 @@ impl Gateway {
             capabilities: caller.capabilities.clone(),
         };
         // Later checks go after the call: result cutting (8), audit log (9).
+        on_start();
         match tool.call(&ctx, arguments).await {
             Ok(value) => ToolOutcome::Done(value),
             Err(error) => ToolOutcome::Failed {

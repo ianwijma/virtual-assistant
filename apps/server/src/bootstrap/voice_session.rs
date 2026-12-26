@@ -28,8 +28,8 @@ use heem_protocol::speaker::{SpeakerGuest, SpeakerRecognised};
 use heem_protocol::voice::{Closed, DeviceState, Speaker as LineSpeaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
 use heem_voice::stream::{
-    AnnouncementEnd, AnswerOutcome, AnswerStart, InterruptionSettings, SpeechGate, SummonCheck,
-    SummonVerdict, VoiceAssistant,
+    AnnouncementEnd, AnswerOutcome, AnswerStart, InterruptionSettings, KeptSpeech, SpeechGate,
+    SpeechOrigin, SummonCheck, SummonVerdict, VoiceAssistant,
 };
 use heem_voice::wake::{WakeMatch, WakeSensitivity, best_match};
 use rusqlite::OptionalExtension;
@@ -1312,7 +1312,12 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         } else if thinking {
             // The answer waits for the speaker match: end the turn when it has moved on.
             let link = self.link.clone();
-            tokio::spawn(async move { link.end_turn_when_ready(interrupted, after).await });
+            tokio::spawn(async move {
+                link.end_turn_when_ready(interrupted, after).await;
+                if next_words {
+                    link.next_voice_speaks_for_itself();
+                }
+            });
         } else {
             // A stop word that came while Thinking: the summoner speaks by now, so it
             // takes the stop word before the end, and the device ends Idle.
@@ -1327,7 +1332,9 @@ impl VoiceAssistant for ConversationVoiceAssistant {
                 }
                 speaking
             };
-            if !talked_over {
+            if talked_over {
+                self.link.next_voice_speaks_for_itself();
+            } else {
                 end_turn_in_summoner(&self.summoner, device, &outcome, after, refusal_answer);
             }
             if interrupted {
@@ -1471,6 +1478,17 @@ pub struct SessionLink {
     announcing: Announcing,
     /// What the device can do, once it said so again during the session.
     changed_capabilities: Mutex<Option<Capabilities>>,
+}
+
+/// Whose rights kept speech gets.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum KeptRights {
+    /// It is known to be this person's.
+    Of(Speaker),
+    /// Its voice is matched, and it speaks for itself only.
+    Matched,
+    /// The same, and only with the wake word in it: a voice was refused after it was said.
+    NeedsWakeWord,
 }
 
 impl SessionLink {
@@ -1691,6 +1709,43 @@ impl SessionLink {
                 !matches!(self.voice_recorded(owner), Ok(false))
             }
             Some(DeviceForm::Desktop) | None => true,
+        }
+    }
+
+    /// Whose rights kept speech gets. The one place that decides it, from where the speech
+    /// came from alone: not from who spoke before it, nor from what happened since.
+    fn rights_of_kept(&self, origin: &SpeechOrigin) -> KeptRights {
+        {
+            let summoner = self.summoner.lock().unwrap();
+            if let Some(caller) = summoner.caller_of(&self.device, origin) {
+                return KeptRights::Of(caller);
+            }
+            // In a call no wake word is needed, also after a refusal.
+            if !summoner.in_call(&self.device) && summoner.refused_since(&self.device, origin) {
+                return KeptRights::NeedsWakeWord;
+            }
+        }
+        match &self.owner {
+            // Any voice counts as the owner's on their own phone or tablet, as long as no
+            // voice of them is recorded (decision 2297).
+            Some(owner) if !self.wake_is_for_owner_only(owner) => {
+                KeptRights::Of(Speaker::Person(owner.clone()))
+            }
+            _ => KeptRights::Matched,
+        }
+    }
+
+    /// The device listens for kept speech, or for what is said now when that comes to
+    /// nothing: neither speaks for the person whose answer just ended.
+    fn next_voice_speaks_for_itself(&self) {
+        let now = self.summoner.lock().unwrap().speech_origin(&self.device);
+        let speaker = match self.rights_of_kept(&now) {
+            KeptRights::Of(speaker) => Some(speaker),
+            KeptRights::Matched | KeptRights::NeedsWakeWord => None,
+        };
+        let mut summoner = self.summoner.lock().unwrap();
+        if !self.is_closed() {
+            summoner.on_kept_words(&self.device, speaker);
         }
     }
 
@@ -1963,15 +2018,6 @@ impl SummonerCheck {
             .into_iter()
             .next()
             .map_or_else(|| self.assistant.clone(), |record| record.id)
-    }
-
-    /// Whether any voice counts as the owner's: on their own phone or tablet as long as no
-    /// voice of them is recorded (decision 2297).
-    fn voice_is_taken_as_owners(&self) -> bool {
-        self.speaker
-            .owner
-            .as_ref()
-            .is_some_and(|owner| !self.link.wake_is_for_owner_only(owner))
     }
 
     /// The summoner's state for the device, after it has done what is due.
@@ -2295,27 +2341,46 @@ impl SummonCheck for SummonerCheck {
         self.link.turn_ended_without_request();
     }
 
-    async fn check_kept(&self, heard_text: &str, utterance: &[AudioFrame]) -> SummonVerdict {
-        if !self.voice_is_taken_as_owners() {
+    fn speech_origin(&self) -> SpeechOrigin {
+        self.summoner.lock().unwrap().speech_origin(&self.device)
+    }
+
+    async fn check_kept(&self, heard_text: &str, speech: KeptSpeech<'_>) -> SummonVerdict {
+        let speaker = match self.link.rights_of_kept(&speech.origin) {
+            KeptRights::Of(speaker) => Some(speaker),
+            KeptRights::Matched => None,
+            KeptRights::NeedsWakeWord if self.wake_phrase_in(heard_text).is_none() => {
+                return SummonVerdict::NotForAssistant;
+            }
+            KeptRights::NeedsWakeWord => None,
+        };
+        // Only its own frames are matched, not a wake phrase somebody said before it.
+        self.link.take_wake_utterance();
+        {
             let mut summoner = self.summoner.lock().unwrap();
             if self.link.is_closed() {
                 return SummonVerdict::NotForAssistant;
             }
-            summoner.on_kept_words(&self.device);
+            summoner.on_kept_words(&self.device, speaker);
         }
-        self.check(heard_text, utterance).await
+        self.check(heard_text, speech.frames).await
     }
 
-    async fn kept_turns_together(&self, turns: &[&[AudioFrame]]) -> usize {
-        let one_speaker = self.voice_is_taken_as_owners()
-            || self
-                .summoner
-                .lock()
-                .unwrap()
-                .call_speaker_known(&self.device);
-        if one_speaker {
-            return turns.len();
+    async fn kept_turns_together(&self, turns: &[KeptSpeech<'_>]) -> usize {
+        let rights: Vec<KeptRights> = turns
+            .iter()
+            .map(|turn| self.link.rights_of_kept(&turn.origin))
+            .collect();
+        let same = rights
+            .iter()
+            .take_while(|other| **other == rights[0])
+            .count();
+        match rights.first() {
+            Some(KeptRights::Of(_)) => return same,
+            Some(KeptRights::Matched) => {}
+            Some(KeptRights::NeedsWakeWord) | None => return 1,
         }
+        let turns = &turns[..same];
         let Some(household) = &self.household else {
             return 1;
         };
@@ -2328,8 +2393,8 @@ impl SummonCheck for SummonerCheck {
             .unwrap_or_else(|| self.assistant.clone());
         let strictness = strictness_of(&household.database, &assistant);
         let mut first_speaker = None;
-        for (count, frames) in turns.iter().enumerate() {
-            let matched = household.enrolment.identify(frames, strictness).await;
+        for (count, turn) in turns.iter().enumerate() {
+            let matched = household.enrolment.identify(turn.frames, strictness).await;
             let SpeakerMatch::Person(person) = matched else {
                 return count.max(1);
             };
@@ -3433,14 +3498,25 @@ mod tests {
         Arc<Sent>,
         Arc<TurnSpeakers>,
     ) {
+        rig_with_matcher(owner, Arc::new(SequenceMatcher(Mutex::new(matches.into()))))
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn rig_with_matcher(
+        owner: Option<PersonId>,
+        matcher: Arc<dyn SpeakerMatcher>,
+    ) -> (
+        SummonerCheck,
+        Arc<Mutex<Summoner>>,
+        Arc<DeviceStateSink>,
+        Arc<Sent>,
+        Arc<TurnSpeakers>,
+    ) {
         let (check, summoner, state_sink, sent) = rig_with_owner(owner);
         let database = check.link().database.clone();
         let turns = Arc::new(TurnSpeakers::new());
         let check = check.with_household_speakers(HouseholdSpeakers {
-            enrolment: Enrolment::new(
-                Arc::new(DatabaseVoiceStore::new(database.clone())),
-                Arc::new(SequenceMatcher(Mutex::new(matches.into()))),
-            ),
+            enrolment: Enrolment::new(Arc::new(DatabaseVoiceStore::new(database.clone())), matcher),
             turns: turns.clone(),
             connection: CONNECTION,
             database,
@@ -4051,8 +4127,10 @@ mod tests {
         check.on_next_words_waiting().await;
         side.finish(completed()).await;
         assert_eq!(state_of(&summoner), SummoningState::Listening);
+        // Until the kept words come, whoever speaks does not speak for Ana.
+        assert_eq!(speaker_of(&summoner), None);
         assert!(matches!(
-            check.check_kept("and in Tokyo", &[]).await,
+            check.check_kept("and in Tokyo", said_now(&check)).await,
             SummonVerdict::ForAssistant { request_text } if request_text == "and in Tokyo"
         ));
         assert_eq!(
@@ -4065,37 +4143,199 @@ mod tests {
         summoner.lock().unwrap().speaker(&kitchen()).cloned()
     }
 
+    /// Speech that begins now and is kept, with no sound in it.
+    fn said_now(check: &SummonerCheck) -> KeptSpeech<'static> {
+        KeptSpeech {
+            frames: &[],
+            origin: check.speech_origin(),
+        }
+    }
+
+    /// Two voices that can be told apart by their frames. Only Ana's is recorded.
+    struct TwoVoices;
+
+    const ANAS_LEVEL: i16 = 1000;
+
+    fn said_by_ana() -> Vec<AudioFrame> {
+        vec![AudioFrame {
+            samples: vec![ANAS_LEVEL; 320],
+        }]
+    }
+
+    fn said_by_a_visitor() -> Vec<AudioFrame> {
+        vec![AudioFrame {
+            samples: vec![2000; 320],
+        }]
+    }
+
+    #[async_trait::async_trait]
+    impl SpeakerMatcher for TwoVoices {
+        async fn enrol(
+            &self,
+            _person: &PersonId,
+            _recordings: Vec<Vec<AudioFrame>>,
+        ) -> Result<heem_core::ports::speaker_match::Voiceprint, PortError> {
+            Err(PortError::unavailable("not used"))
+        }
+
+        /// Frames of both voices together are nobody's.
+        async fn identify(
+            &self,
+            utterance: &[AudioFrame],
+            _enrolled: &[heem_core::ports::speaker_match::Voiceprint],
+            _strictness: f32,
+        ) -> Result<SpeakerMatch, PortError> {
+            let is_anas = |frame: &AudioFrame| frame.samples[0] == ANAS_LEVEL;
+            Ok(if !utterance.is_empty() && utterance.iter().all(is_anas) {
+                ana()
+            } else {
+                SpeakerMatch::Unrecognised
+            })
+        }
+    }
+
+    /// The check of a device of `owner`, or of the household, that tells Ana's voice from
+    /// a visitor's.
+    async fn two_voices_rig(owner: Option<PersonId>) -> (SummonerCheck, Arc<Mutex<Summoner>>) {
+        let (check, summoner, _, _, _) = rig_with_matcher(owner, Arc::new(TwoVoices));
+        ana_lives_here(&check, "member");
+        store_kitchen(&check);
+        (check, summoner)
+    }
+
+    async fn ask_as_ana(check: &SummonerCheck, summoner: &Mutex<Summoner>) {
+        check
+            .check("Hey Jeff what time is it", &said_by_ana())
+            .await;
+        assert_eq!(speaker_of(summoner), anas());
+    }
+
+    fn anas() -> Option<Speaker> {
+        Some(Speaker::Person(PersonId("ana".into())))
+    }
+
+    /// The answer was spoken to its end, and more was said while it was thought about.
+    fn end_answer_with_kept_words(check: &SummonerCheck, summoner: &Mutex<Summoner>) {
+        {
+            let mut summoner = summoner.lock().unwrap();
+            summoner.on_answer_ready(&kitchen(), &check.speaker.policy);
+            summoner.on_talked_over(&kitchen());
+        }
+        check.link().next_voice_speaks_for_itself();
+    }
+
     #[tokio::test]
     async fn kept_words_of_another_voice_do_not_speak_for_the_person_before_it() {
-        let stranger = || SpeakerMatch::Unrecognised;
-        let (check, summoner, _, _, _) = household_rig(vec![
-            ana(),
-            // Which of three kept turns belong together, then the voice of the second one.
-            ana(),
-            ana(),
-            stranger(),
-            stranger(),
-        ]);
-        ana_lives_here(&check, "member");
-        check.check("Hey Jeff what time is it", &[]).await;
-        assert_eq!(
-            speaker_of(&summoner),
-            Some(Speaker::Person(PersonId("ana".into())))
-        );
-        summoner
-            .lock()
-            .unwrap()
-            .on_answer_ready(&kitchen(), &check.speaker.policy);
-        summoner.lock().unwrap().on_talked_over(&kitchen());
+        let (check, summoner) = two_voices_rig(None).await;
+        ask_as_ana(&check, &summoner).await;
+        let origin = check.speech_origin();
+        let (hers, visitors) = (said_by_ana(), said_by_a_visitor());
+        let kept = |frames| KeptSpeech { frames, origin };
+        end_answer_with_kept_words(&check, &summoner);
 
-        assert_eq!(check.kept_turns_together(&[&[], &[], &[]]).await, 2);
-        check.check_kept("read me my mail", &[]).await;
-        // A guest or a refusal, as the settings say, but never Ana.
-        assert_ne!(
-            speaker_of(&summoner),
-            Some(Speaker::Person(PersonId("ana".into())))
+        let turns = [kept(&hers), kept(&hers), kept(&visitors)];
+        assert_eq!(check.kept_turns_together(&turns).await, 2);
+        check.check_kept("read me my mail", kept(&visitors)).await;
+        assert_eq!(speaker_of(&summoner), Some(Speaker::Guest));
+    }
+
+    #[tokio::test]
+    async fn kept_words_are_matched_without_the_wake_word_of_somebody_else() {
+        let (check, summoner) = two_voices_rig(None).await;
+        ask_as_ana(&check, &summoner).await;
+        let hers = said_by_ana();
+        let kept = KeptSpeech {
+            frames: &hers,
+            origin: check.speech_origin(),
+        };
+        end_answer_with_kept_words(&check, &summoner);
+        // A visitor said the wake word alone in between.
+        check.link().keep_wake_utterance(&said_by_a_visitor());
+        check.check_kept("and tomorrow", kept).await;
+        assert_eq!(speaker_of(&summoner), anas());
+    }
+
+    #[tokio::test]
+    async fn words_kept_from_before_a_call_are_not_the_callers() {
+        let (check, summoner) = two_voices_rig(Some(PersonId("ana".into()))).await;
+        ask_as_ana(&check, &summoner).await;
+        let visitors = said_by_a_visitor();
+        let before_the_call = KeptSpeech {
+            frames: &visitors,
+            origin: check.speech_origin(),
+        };
+        // Ana starts a call while the answer is still on its way.
+        let assistant = check.assistant.clone();
+        check
+            .link()
+            .start_call(assistant, Some(PersonId("ana".into())));
+        let in_the_call = KeptSpeech {
+            origin: check.speech_origin(),
+            ..before_the_call
+        };
+        end_answer_with_kept_words(&check, &summoner);
+        let turns = [before_the_call, in_the_call];
+        assert_eq!(check.kept_turns_together(&turns).await, 1);
+
+        check.check_kept("read me my mail", before_the_call).await;
+        assert_eq!(speaker_of(&summoner), Some(Speaker::Guest));
+        // The call goes on, and what is said in it is the caller's again.
+        {
+            let mut summoner = summoner.lock().unwrap();
+            summoner.on_answer_ready(&kitchen(), &check.speaker.policy);
+            summoner.on_speaking_done(&kitchen(), false);
+        }
+        assert_eq!(speaker_of(&summoner), anas());
+        check.check_kept("and tomorrow", in_the_call).await;
+        assert_eq!(speaker_of(&summoner), anas());
+    }
+
+    #[tokio::test]
+    async fn kept_words_of_unknown_voices_do_not_end_a_call() {
+        let (check, summoner) = two_voices_rig(None).await;
+        check.link().start_call(check.assistant.clone(), None);
+        let visitors = said_by_a_visitor();
+        for turn in 0..5 {
+            assert_eq!(state_of(&summoner), SummoningState::Listening, "{turn}");
+            let kept = KeptSpeech {
+                frames: &visitors,
+                origin: check.speech_origin(),
+            };
+            check.check_kept("the news at eight", kept).await;
+            assert_eq!(state_of(&summoner), SummoningState::Thinking, "{turn}");
+            end_answer_with_kept_words(&check, &summoner);
+        }
+        assert!(summoner.lock().unwrap().in_call(&kitchen()));
+    }
+
+    #[tokio::test]
+    async fn words_kept_from_before_a_refusal_need_the_wake_word_also_when_it_listens_on() {
+        let (check, summoner) = two_voices_rig(None).await;
+        let put = |key: &str, value: serde_json::Value| {
+            let owner = SettingOwner::Device(kitchen());
+            check.settings.put_value(&owner, key, &value).unwrap();
+        };
+        put(CONVERSATION_MODE, CONTINUOUS_CONVERSATION.into());
+        put(GUESTS_ALLOWED, false.into());
+        ask_as_ana(&check, &summoner).await;
+        let origin = check.speech_origin();
+        let (hers, visitors) = (said_by_ana(), said_by_a_visitor());
+        let kept = |frames| KeptSpeech { frames, origin };
+        end_answer_with_kept_words(&check, &summoner);
+
+        check.check_kept("read me the mail", kept(&visitors)).await;
+        assert_eq!(state_of(&summoner), SummoningState::Refusing);
+        summoner.lock().unwrap().on_refusal_spoken(&kitchen());
+        assert_eq!(state_of(&summoner), SummoningState::FollowUp);
+        assert_eq!(
+            check.check_kept("and tomorrow", kept(&hers)).await,
+            SummonVerdict::NotForAssistant
         );
-        assert_ne!(state_of(&summoner), SummoningState::Listening);
+        assert!(matches!(
+            check.check_kept("Hey Jeff and tomorrow", kept(&hers)).await,
+            SummonVerdict::ForAssistant { .. }
+        ));
+        assert_eq!(speaker_of(&summoner), anas());
     }
 
     /// Ana asks for a conversation on her own phone, and it listens on.

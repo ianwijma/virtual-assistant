@@ -1,6 +1,6 @@
 //! What a turn sends to the device, in the order the reference conversation has.
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use heem_core::character::{
@@ -14,6 +14,7 @@ use heem_protocol::voice::{Closed, DeviceState, Speaker, ToolsUsed, VoiceState, 
 use heem_protocol::{Envelope, Message, MessageId};
 
 use super::ReplySink;
+use super::turn::not_started_after_cut;
 use super::used_tools::UsedTools;
 
 /// The sending side of one turn. It numbers the assistant's line, holds one piece
@@ -52,9 +53,32 @@ pub(super) struct Output {
 /// turn that ends early, for whatever reason, writes down what is left here.
 #[derive(Default)]
 pub(super) struct RunningEffects {
-    calls: Mutex<Vec<(ToolCall, Arc<OnceLock<ToolOutcome>>)>>,
+    calls: Mutex<Vec<(ToolCall, Arc<EffectProgress>)>>,
     ended: tokio::sync::Notify,
-    cut: std::sync::atomic::AtomicBool,
+    cut: AtomicBool,
+}
+
+/// How far a call with an effect has come.
+#[derive(Default)]
+struct EffectProgress {
+    /// The checks are passed and the tool itself runs: from here on it can have happened.
+    started: AtomicBool,
+    outcome: OnceLock<ToolOutcome>,
+}
+
+impl EffectProgress {
+    /// What to write down of it when the turn ends now.
+    fn outcome_now(&self) -> ToolOutcome {
+        match self.outcome.get() {
+            Some(outcome) => outcome.clone(),
+            None if self.started.load(Ordering::SeqCst) => ToolOutcome::Failed {
+                reason: "cut off before it ended: it may have happened. \
+                         Check before doing it again"
+                    .to_string(),
+            },
+            None => not_started_after_cut(),
+        }
+    }
 }
 
 impl RunningEffects {
@@ -68,16 +92,17 @@ impl RunningEffects {
         self.cut.load(Ordering::SeqCst)
     }
 
-    /// A call with an effect starts. Its task says how it ended.
+    /// A call with an effect is handed to its task, which says when the tool starts and how
+    /// it ended.
     pub(super) fn begin(self: &Arc<Self>, call: &ToolCall) -> RunningEffect {
-        let outcome = Arc::new(OnceLock::new());
+        let progress = Arc::new(EffectProgress::default());
         self.calls
             .lock()
             .unwrap()
-            .push((call.clone(), outcome.clone()));
+            .push((call.clone(), progress.clone()));
         RunningEffect {
             effects: self.clone(),
-            outcome,
+            progress,
         }
     }
 
@@ -86,7 +111,7 @@ impl RunningEffects {
         loop {
             let running = {
                 let calls = self.calls.lock().unwrap();
-                calls.iter().any(|(_, outcome)| outcome.get().is_none())
+                calls.iter().any(|(_, it)| it.outcome.get().is_none())
             };
             if !running {
                 return;
@@ -107,36 +132,33 @@ impl RunningEffects {
         let calls = std::mem::take(&mut *self.calls.lock().unwrap());
         calls
             .into_iter()
-            .map(|(call, outcome)| (call, outcome.get().cloned().unwrap_or_else(may_have_run)))
+            .map(|(call, progress)| (call, progress.outcome_now()))
             .filter(|(_, outcome)| !matches!(outcome, ToolOutcome::NeedsApproval { .. }))
             .collect()
-    }
-}
-
-/// What the model is told of a call that was cut off while it ran.
-fn may_have_run() -> ToolOutcome {
-    ToolOutcome::Failed {
-        reason: "cut off before it ended: it may have happened. Check before doing it again"
-            .to_string(),
     }
 }
 
 /// A running call with an effect. Dropped without an outcome, it was cut off.
 pub(super) struct RunningEffect {
     effects: Arc<RunningEffects>,
-    outcome: Arc<OnceLock<ToolOutcome>>,
+    progress: Arc<EffectProgress>,
 }
 
 impl RunningEffect {
+    /// The tool itself runs now.
+    pub(super) fn started(&self) {
+        self.progress.started.store(true, Ordering::SeqCst);
+    }
+
     /// The call ended like this.
     pub(super) fn ended(self, outcome: &ToolOutcome) {
-        let _ = self.outcome.set(outcome.clone());
+        let _ = self.progress.outcome.set(outcome.clone());
     }
 }
 
 impl Drop for RunningEffect {
     fn drop(&mut self) {
-        let _ = self.outcome.set(may_have_run());
+        let _ = self.progress.outcome.set(self.progress.outcome_now());
         self.effects.ended.notify_one();
     }
 }

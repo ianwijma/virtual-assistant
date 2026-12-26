@@ -247,8 +247,9 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   own speaker, never those of the person before it. A voice nobody
   recognises is a guest or is refused, as the settings say. After three
   such turns in a row the conversation closes, so a television does not
-  keep it going. In a call of one known person, and on a phone or tablet
-  whose owner recorded no voice, it is the owner's.
+  keep it going. A call does not close by it. In a call of one known
+  person, and on a phone or tablet whose owner recorded no voice, it is
+  the owner's.
 - **(reading)** An answer that is ready waits until the person is done
   speaking, 30 seconds at most. When the microphone goes quiet it waits 2
   seconds.
@@ -260,11 +261,17 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   of the request says when one was dropped.
 - **(reading)** "Stop" alone drops the request, and everything said since.
   What a tool already did stays done.
+- **Where speech came from is noted when it begins:** in which call, and
+  how many voices were refused before it. Its rights follow from that and
+  from its own sound only, also when it is answered much later. Words from
+  before a call are matched in the call too.
 - A held push-to-talk key still replaces the request being worked on
   (decision 1983), and what was said since. A sentence that is being said
-  when the key goes down belongs to the hold.
-- A voice that is refused gets no next request: it needs the wake word
-  again.
+  when the key goes down ends there and is no part of the hold. Only when
+  it is the same recognised voice as the hold's are the two one request,
+  with the rights of that voice.
+- What was said before a voice was refused needs the wake word in it, also
+  where the conversation listens on. Not in a call.
 
 ## Sounds of a conversation
 

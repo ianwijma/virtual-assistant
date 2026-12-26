@@ -17,7 +17,7 @@ use super::cut::{SpokenClause, heard_text};
 use super::gate::SpeechGate;
 use super::interruption::{InterruptionEvent, InterruptionSettings, InterruptionTracker};
 use super::own_words::is_from_reply;
-use super::summon::{SummonCheck, SummonVerdict};
+use super::summon::{KeptSpeech, SpeechOrigin, SummonCheck, SummonVerdict};
 use super::timeline::{RequestTimeline, TimelineStep};
 
 /// What the loop is fed.
@@ -221,6 +221,7 @@ enum Event {
     AnnouncementStuck,
     FramesStopped,
     PersonWaitOver,
+    BeforePress(Option<SttEvent>),
     Input(Option<LoopInput>),
 }
 
@@ -255,6 +256,8 @@ struct Hold {
     frames_since_reply: usize,
     /// Set at the release: the last text is awaited until this is over.
     release_wait: Option<futures_timer::Delay>,
+    /// The sentence that was being said at the press, once its text is known.
+    before_press: Option<KeptTurn>,
 }
 
 /// How many turns said while the assistant thinks are kept. The oldest goes first.
@@ -278,8 +281,42 @@ struct KeptTurn {
     text: String,
     /// Its frames, for the summon check: each turn can be another person's.
     frames: Vec<AudioFrame>,
+    /// Where it came from, noted when it began. Its rights follow from this.
+    origin: SpeechOrigin,
     began_ms: u64,
     ended_ms: u64,
+}
+
+impl KeptTurn {
+    fn speech(&self) -> KeptSpeech<'_> {
+        KeptSpeech {
+            frames: &self.frames,
+            origin: self.origin,
+        }
+    }
+}
+
+/// A sentence that was being said when the push-to-talk key went down. Its sound ends at the
+/// press, so it is apart from the words of the hold: anybody can have said it.
+struct BeforePress {
+    events: Stream<'static, SttEvent>,
+    /// How long its text is waited for.
+    wait: futures_timer::Delay,
+    frames: Vec<AudioFrame>,
+    origin: SpeechOrigin,
+    began_ms: u64,
+}
+
+/// The next event of the sentence before a press: `None` when it ended or took too long.
+/// Never ready without one.
+async fn next_before_press(slot: &mut Option<BeforePress>) -> Option<SttEvent> {
+    match slot {
+        Some(before) => select_biased! {
+            event = before.events.next().fuse() => event,
+            () = (&mut before.wait).fuse() => None,
+        },
+        None => std::future::pending().await,
+    }
 }
 
 /// What was said while the assistant thought: the next requests, once the answer is over.
@@ -303,6 +340,10 @@ struct Runner {
     /// Set while something waits for a person who speaks: over when they speak for too long
     /// or the microphone goes quiet. A clock, as no frames come then.
     person_wait: Option<futures_timer::Delay>,
+    /// Where the speech being heard comes from, noted when it began.
+    speech_origin: SpeechOrigin,
+    /// The sentence that was being said at the press of the key, until its text is known.
+    before_press: Option<BeforePress>,
     /// Words were heard in a paused voice, in a text that can still change. The final text
     /// decides; until then no silence makes the answer go on.
     interim_words: bool,
@@ -502,6 +543,8 @@ impl Runner {
             config,
             next_words: NextWords::default(),
             person_wait: None,
+            speech_origin: SpeechOrigin::default(),
+            before_press: None,
             interim_words: false,
             buffer: Vec::new(),
             stt_audio: None,
@@ -550,6 +593,7 @@ impl Runner {
             let event = select_biased! {
                 chunk = next_of(&mut self.chunks).fuse() => Event::Chunk(chunk),
                 piece = next_of(&mut self.pieces).fuse() => Event::Piece(piece),
+                before = next_before_press(&mut self.before_press).fuse() => Event::BeforePress(before),
                 stt = next_of(&mut self.stt_events).fuse() => Event::Stt(stt),
                 stop = next_of(&mut self.stop_events).fuse() => Event::StopListener(stop),
                 report = next_report(&mut reports).fuse() => Event::Report(report),
@@ -573,6 +617,7 @@ impl Runner {
                 }
                 Event::FramesStopped => self.on_frames_stopped().await?,
                 Event::PersonWaitOver => self.on_person_wait_over(),
+                Event::BeforePress(event) => self.on_before_press(event),
                 Event::Report(Some(input)) | Event::Input(Some(input)) => {
                     if self.on_input(input).await? {
                         return self.on_closed().await;
@@ -859,16 +904,50 @@ impl Runner {
         Ok(())
     }
 
-    /// Keep a turn as a next request. What no longer fits is dropped, the oldest first, and
-    /// the timeline says so.
+    /// Keep the turn that was just heard as a next request.
     fn keep_turn(&mut self, text: &str, frames: Vec<AudioFrame>) {
         let now = self.config.clock.monotonic_ms();
-        self.next_words.turns.push_back(KeptTurn {
+        self.keep(KeptTurn {
             text: text.to_owned(),
             frames,
+            origin: self.speech_origin,
             began_ms: self.next_words.speaking_since_ms.unwrap_or(now),
             ended_ms: now,
         });
+    }
+
+    /// The sentence that was being said at the press has its text: it waits with the hold,
+    /// or with the other kept turns once the hold is over.
+    fn on_before_press(&mut self, event: Option<SttEvent>) {
+        let text = match event {
+            Some(SttEvent::EndOfTurn { text }) => text,
+            Some(_) => return,
+            None => String::new(),
+        };
+        let Some(before) = self.before_press.take() else {
+            return;
+        };
+        let text = text.trim();
+        if text.is_empty() || is_stop_word(text) {
+            return;
+        }
+        let turn = KeptTurn {
+            text: text.to_owned(),
+            frames: before.frames,
+            origin: before.origin,
+            began_ms: before.began_ms,
+            ended_ms: self.config.clock.monotonic_ms(),
+        };
+        match &mut self.held {
+            Some(hold) => hold.before_press = Some(turn),
+            None => self.keep(turn),
+        }
+    }
+
+    /// Keep a turn. What no longer fits is dropped, the oldest first, and the timeline says
+    /// so.
+    fn keep(&mut self, turn: KeptTurn) {
+        self.next_words.turns.push_back(turn);
         while self.next_words.turns.len() > MOST_KEPT_TURNS {
             self.drop_oldest_kept_turn();
         }
@@ -902,6 +981,7 @@ impl Runner {
             Some(SttEvent::SpeechStarted) => {
                 let now = self.config.clock.monotonic_ms();
                 self.next_words.speaking_since_ms.get_or_insert(now);
+                self.speech_origin = self.config.summon_check.speech_origin();
                 self.utterance.speech_started();
                 self.wait_for_person();
                 Ok(())
@@ -977,17 +1057,27 @@ impl Runner {
         if !free {
             return Ok(());
         }
-        // Only turns of one known speaker are one request. The rest waits for its own turn.
+        // The wait for this moment can have been long. With none left, what was dropped
+        // stays on the timeline of the next request.
+        self.timeline = RequestTimeline::new();
+        let kept_before = self.next_words.turns.len();
+        self.drop_old_kept_turns();
+        let dropped = kept_before - self.next_words.turns.len();
         let turns = &self.next_words.turns;
+        let Some(first) = turns.front() else {
+            return Ok(());
+        };
+        let origin = first.origin;
+        // Only turns of one known speaker are one request. The rest waits for its own turn.
         let mut together = 1;
         if turns.len() > 1 {
-            let frames: Vec<&[AudioFrame]> = turns.iter().map(|it| &it.frames[..]).collect();
+            let kept: Vec<KeptSpeech<'_>> = turns.iter().map(KeptTurn::speech).collect();
             together = self
                 .config
                 .summon_check
-                .kept_turns_together(&frames)
+                .kept_turns_together(&kept)
                 .await
-                .clamp(1, frames.len());
+                .clamp(1, kept.len());
         }
         let mut texts = Vec::new();
         let mut utterance: Vec<AudioFrame> = Vec::new();
@@ -1001,10 +1091,17 @@ impl Runner {
             let room = MAX_UTTERANCE_FRAMES.saturating_sub(utterance.len());
             utterance.extend(turn.frames.into_iter().take(room));
         }
+        for _ in 0..dropped {
+            self.mark(TimelineStep::KeptTurnDropped);
+        }
+        let speech = KeptSpeech {
+            frames: &utterance,
+            origin,
+        };
         let verdict = self
             .config
             .summon_check
-            .check_kept(&texts.join(" "), &utterance)
+            .check_kept(&texts.join(" "), speech)
             .await;
         self.follow_verdict(verdict).await
     }
@@ -1341,11 +1438,13 @@ impl Runner {
         }
         match event {
             SttEvent::SpeechStarted if self.tracker.is_paused() => {
+                self.speech_origin = self.config.summon_check.speech_origin();
                 let now = self.config.clock.monotonic_ms();
                 self.paused_speech_started_ms.get_or_insert(now);
                 self.utterance.speech_started();
             }
             SttEvent::SpeechStarted => {
+                self.speech_origin = self.config.summon_check.speech_origin();
                 self.utterance.speech_started();
                 self.mark_once(TimelineStep::SpeechStarted);
                 self.config.summon_check.on_speech_started().await;
@@ -1746,21 +1845,25 @@ impl Runner {
             ended_reply_text: String::new(),
             frames_since_reply: 0,
             release_wait: None,
+            before_press: None,
         });
         self.interim_words = false;
         self.person_wait = None;
-        // Somebody presses in the middle of a sentence: the recogniser that hears it goes
-        // on, and the sentence is the hold's.
-        let mid_sentence = self
-            .next_words
-            .speaking_since_ms
-            .take()
-            .filter(|_| self.phase == LoopState::Thinking);
-        if mid_sentence.is_some() && self.stt_audio.is_some() && self.stt_events.is_some() {
-            self.paused_speech_started_ms = mid_sentence;
-        } else {
-            self.open_stt().await;
+        // Somebody is in the middle of a sentence, and it need not be who presses: its sound
+        // ends here, and the hold is heard by a recogniser of its own.
+        if let Some(began_ms) = self.next_words.speaking_since_ms.take()
+            && let Some(events) = self.stt_events.take()
+        {
+            self.stt_audio = None;
+            self.before_press = Some(BeforePress {
+                events,
+                wait: futures_timer::Delay::new(LAST_WORDS_WAIT),
+                frames: self.utterance.take(),
+                origin: self.speech_origin,
+                began_ms,
+            });
         }
+        self.open_stt().await;
         self.tell_listening().await?;
         // An answer that waited for somebody to finish speaking goes on.
         self.send_speech().await
@@ -1794,8 +1897,11 @@ impl Runner {
 
     /// The microphone closed for another reason: what was said is dropped.
     async fn on_cancelled(&mut self) -> Flow {
-        if self.held.take().is_none() {
+        let Some(hold) = self.held.take() else {
             return Ok(());
+        };
+        if let Some(before) = hold.before_press {
+            self.keep(before);
         }
         self.end_hold_without_request(true).await
     }
@@ -1885,19 +1991,44 @@ impl Runner {
 
     /// The hold is over and its last text is in: what was said is the request.
     async fn conclude_hold(&mut self) -> Flow {
-        let Some(hold) = self.held.take() else {
+        let Some(mut hold) = self.held.take() else {
             return Ok(());
         };
         if hold.texts.is_empty() {
+            if let Some(before) = hold.before_press {
+                self.keep(before);
+            }
             return self.end_hold_without_request(false).await;
         }
         // Turns that were kept before the hold can be another person's: they wait on.
-        let request = hold.texts.join(" ");
+        let mut request = hold.texts.join(" ");
         let summon_check = self.config.summon_check.clone();
         summon_check
             .on_push_to_talk_listening(self.cut_pending.is_some())
             .await;
-        let verdict = summon_check.check(&request, &hold.utterance).await;
+        // So can the sentence at the press. When its voice is the hold's, the two are one
+        // request, with the rights of that voice and not of the key.
+        let mut one_voice = None;
+        if let Some(mut before) = hold.before_press.take() {
+            let of_hold = KeptSpeech {
+                frames: &hold.utterance,
+                origin: before.origin,
+            };
+            let both = [before.speech(), of_hold];
+            if summon_check.kept_turns_together(&both).await == both.len() {
+                request = format!("{} {request}", before.text);
+                let room = MAX_UTTERANCE_FRAMES.saturating_sub(before.frames.len());
+                let rest = std::mem::take(&mut hold.utterance);
+                before.frames.extend(rest.into_iter().take(room));
+                one_voice = Some(before);
+            } else {
+                self.keep(before);
+            }
+        }
+        let verdict = match &one_voice {
+            Some(turn) => summon_check.check_kept(&request, turn.speech()).await,
+            None => summon_check.check(&request, &hold.utterance).await,
+        };
         summon_check.on_push_to_talk_ended(false).await;
         if let Some(at_ms) = self.paused_speech_started_ms.take()
             && !self.timeline.contains(TimelineStep::SpeechStarted)

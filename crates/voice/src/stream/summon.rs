@@ -12,6 +12,25 @@ pub enum SummonVerdict {
     NotForAssistant,
 }
 
+/// Where speech came from, noted when it began. Speech of a held push-to-talk key is not
+/// among it: what was said before the press ends at the press and is kept apart.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SpeechOrigin {
+    /// The number of the call it was said in.
+    pub call: Option<u64>,
+    /// How many voices the device had refused before it.
+    pub refusals_before: u64,
+}
+
+/// Speech that was kept: its own frames, for the voice match, and where it came from.
+#[derive(Clone, Copy, Debug)]
+pub struct KeptSpeech<'a> {
+    /// The frames.
+    pub frames: &'a [AudioFrame],
+    /// Where it came from.
+    pub origin: SpeechOrigin,
+}
+
 /// Asked before the loop shows any state for heard speech.
 #[async_trait::async_trait]
 pub trait SummonCheck: Send + Sync {
@@ -29,15 +48,20 @@ pub trait SummonCheck: Send + Sync {
     /// A turn ended with no words, so no `check` follows.
     async fn on_turn_without_words(&self) {}
 
-    /// The same for speech that was kept while the assistant thought. It can be anybody's,
-    /// so it does not speak for the person of the request before it.
-    async fn check_kept(&self, heard_text: &str, utterance: &[AudioFrame]) -> SummonVerdict {
-        self.check(heard_text, utterance).await
+    /// Where speech that begins now comes from. The loop keeps it with the speech.
+    fn speech_origin(&self) -> SpeechOrigin {
+        SpeechOrigin::default()
+    }
+
+    /// The same as `check` for speech that was kept. Its rights follow from its own origin
+    /// and its own frames, never from the request before it or from what happened since.
+    async fn check_kept(&self, heard_text: &str, speech: KeptSpeech<'_>) -> SummonVerdict {
+        self.check(heard_text, speech.frames).await
     }
 
     /// How many of the first of these kept turns were said by one known speaker, and so are
     /// one request. At least 1.
-    async fn kept_turns_together(&self, turns: &[&[AudioFrame]]) -> usize {
+    async fn kept_turns_together(&self, turns: &[KeptSpeech<'_>]) -> usize {
         turns.len()
     }
 

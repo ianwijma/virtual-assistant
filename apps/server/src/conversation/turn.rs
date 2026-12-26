@@ -114,17 +114,20 @@ fn start_call(
     let caller = caller.clone();
     let call = call.clone();
     CallState::Started(AbortOnDrop(tokio::spawn(async move {
-        let outcome = gateway.call(&caller, &call).await;
-        if let Some(effect) = effect {
-            effect.ended(&outcome);
-        }
+        let Some(effect) = effect else {
+            return gateway.call(&caller, &call).await;
+        };
+        let outcome = gateway
+            .call_noting_start(&caller, &call, || effect.started())
+            .await;
+        effect.ended(&outcome);
         outcome
     })))
 }
 
 /// What the model is told of a call with an effect that had not started when the person
 /// spoke over the answer.
-fn not_started_after_cut() -> ToolOutcome {
+pub(super) fn not_started_after_cut() -> ToolOutcome {
     ToolOutcome::Failed {
         reason: "not done: the person spoke before it started".to_string(),
     }

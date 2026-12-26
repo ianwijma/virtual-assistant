@@ -1602,6 +1602,19 @@ impl SummonCheck for KeyCheck {
         }
     }
 
+    async fn check_kept(&self, heard_text: &str, speech: KeptSpeech<'_>) -> SummonVerdict {
+        self.note(format!("kept:{heard_text}"));
+        assert!(speech.frames.len() < 100);
+        SummonVerdict::ForAssistant {
+            request_text: heard_text.to_owned(),
+        }
+    }
+
+    /// Every turn is another voice.
+    async fn kept_turns_together(&self, _turns: &[KeptSpeech<'_>]) -> usize {
+        1
+    }
+
     async fn on_next_words_waiting(&self) {
         self.note("next words".into());
     }
@@ -1947,7 +1960,53 @@ fn words_said_while_thinking_are_answered_after_the_first_answer() {
         }
     );
     assert_eq!(run.count(&LoopOutput::StopSpeech), 0);
-    assert_eq!(log, ["check:hello", "next words", "check:and tomorrow"]);
+    assert_eq!(log, ["check:hello", "next words", "kept:and tomorrow"]);
+}
+
+/// "hello" is thought about, a visitor speaks, and the key goes down in the middle of it.
+fn visitor_before_the_press(press_ends_with: Vec<SttEvent>) -> (Run, Vec<String>) {
+    let mut first = hello_after_three_frames();
+    first.steps.push((5, vec![SttEvent::SpeechStarted]));
+    first.at_end = vec![end_of_turn("read me the mail")];
+    let hold = HeardScript {
+        steps: Vec::new(),
+        at_end: press_ends_with,
+    };
+    let mut inputs = repeat(7, loud);
+    inputs.push(pressed());
+    inputs.extend(repeat(4, loud));
+    inputs.push(released());
+    inputs.push(LoopInput::Closed);
+    let check = Arc::new(KeyCheck::default());
+    let run = run_checked(
+        Arc::new(ScriptedStt {
+            scripts: Mutex::new(vec![first, hold].into()),
+        }),
+        Arc::new(VoiceThatNeverSpeaks),
+        vec!["One two."],
+        inputs,
+        check.clone(),
+    );
+    let log = check.log.lock().unwrap().clone();
+    (run, log)
+}
+
+#[test]
+fn words_from_before_the_press_are_not_the_holds() {
+    let (run, log) =
+        visitor_before_the_press(vec![SttEvent::SpeechStarted, end_of_turn("set a timer")]);
+    assert_eq!(run.requests, ["hello", "set a timer"]);
+    // The hold's own words alone are checked with the rights of the key.
+    assert!(log.contains(&"check:set a timer".to_owned()), "{log:?}");
+    assert!(
+        !log.iter().any(|it| it.starts_with("check:read")),
+        "{log:?}"
+    );
+
+    // A tap leaves the request alone: the words before it are nobody's hold.
+    let (tapped, log) = visitor_before_the_press(Vec::new());
+    assert_eq!(tapped.requests, ["hello"]);
+    assert!(!log.iter().any(|it| it.contains("read")), "{log:?}");
 }
 
 #[test]
