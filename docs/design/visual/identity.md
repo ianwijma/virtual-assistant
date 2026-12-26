@@ -28,11 +28,11 @@ Status: agreed. "Heem" is the accepted name.
 - **The name is said either way,** "haym" or "heem". Where the name is
   introduced in text, such as in the README, a line shows how it is
   said.
-- **The logo mark is the glass drop:** a speech bubble that is also a
-  head, with two eyes, drawn as clear glass with a bright edge and a glow
-  inside. This is "D2. Glass drop" on
-  [the second logo board](examples/logo-board-2.html). It is a candidate,
-  to be drawn properly.
+- **The logo mark is the butterfly,** the same drawing as the tray icon:
+  the household's default assistant from the front, with two eyes. The app
+  icon is the butterfly in white on a tile that runs from blue to
+  blue-green, the Tide accent. It is the icon of the desktop client, the
+  phone app and the admin panel.
 - **The name is "Heem",** an old Dutch word for a homestead, the ground
   a home stands on. It is said "haym" in Dutch and "heem" in English.
   It is the accepted name. This is "Heem" on
@@ -50,8 +50,8 @@ Status: agreed. "Heem" is the accepted name.
   dropped: Hearth Display sells a family display for the wall under that
   name and is reported to hold a United States trade mark for it on
   touchscreen devices and household software.
-- **At the size of a small icon the logo has a solid form,** since the
-  glass drop is faint there.
+- **The logo also has a form in one colour,** without the tile, for the
+  system tray and for Android's themed icons.
 
 ## What could make it ours
 

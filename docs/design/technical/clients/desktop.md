@@ -524,7 +524,12 @@ screen that holds the pointer. On Wayland each is different:
   GNOME only accepts an app that it finds by its desktop file. The `.deb`
   installs one. Without it, as with the AppImage, the app writes
   `~/.local/share/applications/app.heem.client.desktop` at start-up when
-  it is missing. From an AppImage, that file names the AppImage itself.
+  it is missing, with its icon. From an AppImage, that file names the
+  AppImage itself.
+- **Every window has the app id `app.heem.client`,** the name of that
+  file, so that a Wayland desktop finds the icon. On X11 it is their
+  `WM_CLASS`. The entry a person sees in the menu is `Heem.desktop`, which
+  names the id in `StartupWMClass`.
 - **A left-over desktop file of the app is put right.** When the file in
   the person's folder is exactly as the app wrote it and its program is
   gone, the app removes it if the `.deb` installed one, and writes it
