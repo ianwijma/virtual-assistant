@@ -3214,6 +3214,46 @@ mod tests {
     }
 
     #[test]
+    fn a_household_device_that_may_say_more_never_gets_the_answer() {
+        let directory = MemoryDirectory::new()
+            .add_person(person("ian"), "Ian", true)
+            .add_device(device("ian-phone"), "Phone", Some(person("ian")), true)
+            .add_device(device("tablet"), "Tablet", None, false)
+            .allow_more(device("tablet"), person("ian"));
+        let mut hub = NotificationHub::new(Arc::new(directory), Box::new(|| "n".to_owned()));
+        let noon = at(Weekday::Monday, 12);
+        hub.device_connected(&device("tablet"), Timestamp(0), noon);
+        let new = new_notification(ian(), "email");
+        let (id, _) = hub.post_to_device(new, device("tablet"), Arrival::Sound, Timestamp(1), noon);
+        let to_tablet = |out: Vec<Outgoing>| {
+            out.into_iter()
+                .find_map(|outgoing| match outgoing.message {
+                    OutgoingMessage::Changed(changed) if outgoing.device == device("tablet") => {
+                        Some(changed.notification)
+                    }
+                    _ => None,
+                })
+                .expect("a change for the tablet")
+        };
+        hub.set_reply_may_have_gone_out(&id, true);
+        let shown = to_tablet(hub.tell_changed(&id));
+        assert_eq!(shown.title, "Title");
+        assert!(!shown.reply_may_have_gone_out);
+
+        let answer = NotificationAction::Reply {
+            text: "Mine alone".to_owned(),
+        };
+        let phone = device("ian-phone");
+        let ian = person("ian");
+        let out = hub
+            .act(&phone, Some(&ian), &id, answer, Timestamp(2), &calendar())
+            .unwrap();
+        let shown = to_tablet(out);
+        assert_eq!(shown.title, "Title");
+        assert_eq!(shown.answer_text, None);
+    }
+
+    #[test]
     fn a_settled_one_is_found_by_the_time_it_was_settled() {
         let mut hub = hub();
         let noon = at(Weekday::Monday, 12);

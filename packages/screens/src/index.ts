@@ -37,6 +37,7 @@ export {
 export * from "./lists";
 export * from "./media";
 export { kindIcons, kindWords } from "./overview/kinds";
+export { maybeReplied, maybeRepliedWords } from "./overview/NotificationRow";
 export {
   OverviewScreen,
   type OverviewScreenProps,

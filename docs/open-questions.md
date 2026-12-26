@@ -314,6 +314,23 @@ the owner.
     starts only for a length the person chose.
     (from decision 2310) [data]
 
+### Replying to an email from the launcher
+
+32. A mail server can stop answering halfway, and then nobody knows whether
+    a reply went out. What do the person's other devices show?
+    Suggested answer: the notification stays open and says on every device
+    that a reply may already have been sent, so nobody sends a second one
+    unseen.
+    (from the review of #853) [email]
+33. Does the launcher show from which mailbox a reply is sent?
+    Suggested answer: yes, always, on a line of its own under the address
+    it goes to. It is short, and the same for everybody.
+    (from the review of #853) [email]
+34. Does a reply through the assistant answer the email's notification too?
+    Suggested answer: yes. Otherwise a second reply can go out from the
+    launcher unseen.
+    (from the review of #853) [email]
+
 ## 1. Now
 
 ## 2. Next

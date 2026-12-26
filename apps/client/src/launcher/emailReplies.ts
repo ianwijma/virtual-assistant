@@ -5,16 +5,17 @@
 import type { Bridge, EmailReplyOutcome } from "@heem/bridge";
 import { useCallback, useSyncExternalStore } from "react";
 
-/** How long a reply may go without a result: a mail server can be slow. */
+/** How long a reply may go without a result: the server's limits are shorter. */
 const resultWaitMs = 120_000;
 
 export type HeldReply = {
+  /** The very words the state is about. */
   text: string;
   /** On its way, or what came of it. */
   state: "waiting" | EmailReplyOutcome;
 };
 
-/** What each outcome but "sent" says under the field. */
+/** What each outcome but "sent" says above the field. */
 export const outcomeWords: Record<
   Exclude<EmailReplyOutcome, "sent">,
   string
@@ -23,40 +24,62 @@ export const outcomeWords: Record<
   gone: "Not sent: this email is no longer kept.",
   other_address: "Not sent: the address has changed. Open the email again.",
   already_replied: "Not sent: this email already has a reply.",
+  on_its_way:
+    "Not sent: another reply to this email is on its way. Wait a moment.",
+  misleading_address:
+    "Not sent: the address of this email holds hidden characters.",
   empty: "Not sent: there are no words in it.",
   mail_server_failed: "Not sent: the mail server did not take it. Try again.",
   unknown:
     "It is not known whether this was sent. Check your mailbox before you send it again.",
 };
 
+/** Said when these words were changed after an earlier text went out. */
+export const earlierSentWords =
+  "Your earlier text was sent after all. The text below was not.";
+
+type Attempt = HeldReply & {
+  key: string;
+  timer?: ReturnType<typeof setTimeout>;
+};
+
 function storeFor(bridge: Bridge) {
-  const held = new Map<string, HeldReply>();
-  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  // The reply each notification shows: the last press of Send, or an earlier
+  // one that turned out to be sent.
+  const held = new Map<string, Attempt>();
+  // Every press whose result may still come, by its key.
+  const open = new Map<string, { notificationId: string; attempt: Attempt }>();
   const readers = new Set<() => void>();
   const tell = () => {
     for (const reader of readers) reader();
   };
-  const settle = (id: string, state: EmailReplyOutcome) => {
-    const now = held.get(id);
-    if (!now) return;
-    clearTimeout(timers.get(id));
-    timers.delete(id);
-    held.set(id, { ...now, state });
+  const settle = (key: string, state: EmailReplyOutcome) => {
+    const found = open.get(key);
+    if (!found) return;
+    const { notificationId, attempt } = found;
+    clearTimeout(attempt.timer);
+    // "Not known" can still be followed by the real result.
+    if (state !== "unknown") open.delete(key);
+    // Only a "sent" counts for a press that is not the last one any more.
+    if (held.get(notificationId)?.key !== key && state !== "sent") return;
+    const next = { ...attempt, state };
+    if (state === "unknown") open.set(key, { notificationId, attempt: next });
+    held.set(notificationId, next);
     tell();
   };
   bridge.on("email.reply_result", (body) =>
-    settle(body.notification_id, body.outcome),
+    settle(body.attempt_key, body.outcome),
   );
   // The connection went while a reply was on its way. The server may still say
   // what came of it over the next one.
   const lose = () => {
-    for (const [id, reply] of held)
-      if (reply.state === "waiting") settle(id, "unknown");
+    for (const [key, { attempt }] of [...open])
+      if (attempt.state === "waiting") settle(key, "unknown");
   };
   bridge.on("session.connect_failed", lose);
   bridge.on("session.welcome", lose);
   return {
-    get: (id: string) => held.get(id),
+    get: (id: string): HeldReply | undefined => held.get(id),
     subscribe: (reader: () => void) => {
       readers.add(reader);
       return () => {
@@ -65,23 +88,27 @@ function storeFor(bridge: Bridge) {
     },
     send: (id: string, address: string, text: string, connected: boolean) => {
       if (held.get(id)?.state === "waiting") return;
-      held.set(id, { text, state: connected ? "waiting" : "no_connection" });
+      const key = crypto.randomUUID();
+      const attempt: Attempt = {
+        key,
+        text,
+        state: connected ? "waiting" : "no_connection",
+      };
       if (connected) {
-        timers.set(
-          id,
-          setTimeout(() => settle(id, "unknown"), resultWaitMs),
-        );
+        attempt.timer = setTimeout(() => settle(key, "unknown"), resultWaitMs);
+        open.set(key, { notificationId: id, attempt });
+      }
+      held.set(id, attempt);
+      if (connected)
         bridge.send("email.reply_send", {
           notification_id: id,
+          attempt_key: key,
           reply_address: address,
           reply_text: text,
         });
-      }
       tell();
     },
     forget: (id: string) => {
-      clearTimeout(timers.get(id));
-      timers.delete(id);
       if (held.delete(id)) tell();
     },
   };

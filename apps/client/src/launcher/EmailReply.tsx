@@ -1,14 +1,25 @@
 import type { Bridge } from "@heem/bridge";
 import { emailWords, useEmail } from "@heem/screens";
-import { Banner, Button, Field, Surface } from "@heem/ui";
-import { useEffect, useRef, useState } from "react";
-import { emailReplies, outcomeWords, useHeldReply } from "./emailReplies";
+import { Banner, Button, Field, SenderAddress, Surface } from "@heem/ui";
+import { useEffect, useId, useRef, useState } from "react";
+import {
+  earlierSentWords,
+  emailReplies,
+  outcomeWords,
+  useHeldReply,
+} from "./emailReplies";
+
+/** Said on every device when nobody knows whether an earlier reply went out. */
+const maybeSentWords =
+  "A reply to this email may already have been sent. Check the mailbox before you send another.";
 
 export type EmailReplyProps = {
   bridge: Bridge;
   notificationId: string;
   /** The connection to the server is open. */
   signedIn: boolean;
+  /** The server does not know whether an earlier reply went out. */
+  mayHaveGoneOut: boolean;
   text: string;
   onTextChange: (text: string) => void;
   onFocusChange: (focused: boolean) => void;
@@ -16,14 +27,27 @@ export type EmailReplyProps = {
   onLeave: () => void;
 };
 
+/** An address on a line of its own, never cut, with hidden characters shown. */
+function AddressLine({ word, address }: { word: string; address: string }) {
+  return (
+    <div className="type-caption flex min-w-[0] items-baseline gap-1 text-text-2">
+      <span aria-hidden className="flex-none">
+        {word}
+      </span>
+      <SenderAddress address={address} label={word} />
+    </div>
+  );
+}
+
 /**
  * A reply to an email in the person's own words (decision 2311). Enter shows
- * the address, the subject and the text once more; only Send sends them.
+ * the addresses, the subject and the text once more; only Send sends them.
  */
 export function EmailReply({
   bridge,
   notificationId,
   signedIn,
+  mayHaveGoneOut,
   text,
   onTextChange,
   onFocusChange,
@@ -36,6 +60,8 @@ export function EmailReply({
   const held = useHeldReply(bridge, notificationId);
   const [checking, setChecking] = useState(false);
   const part = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const mailId = useId();
   const waiting = held?.state === "waiting";
   const words = text.trim();
   // Shown while it is on its way too, also when the view was left meanwhile.
@@ -52,20 +78,45 @@ export function EmailReply({
       ?.focus();
   }, [shownForCheck]);
 
-  const to =
+  const problem =
+    held === undefined || held.state === "waiting"
+      ? undefined
+      : held.state === "sent"
+        ? earlierSentWords
+        : outcomeWords[held.state];
+  const notice =
+    problem && !shownForCheck ? (
+      <Banner kind="error" className="mb-3 rounded-md">
+        {problem}
+      </Banner>
+    ) : mayHaveGoneOut && !waiting ? (
+      <Banner kind="warning" className="mb-3 rounded-md">
+        {maybeSentWords}
+      </Banner>
+    ) : null;
+
+  const mail =
     typeof email === "string" ? (
-      emailWords[email]
+      <div className="type-caption text-text-2">{emailWords[email]}</div>
     ) : (
       <>
-        To {email.reply_address} · {email.reply_subject}
+        <AddressLine word="To" address={email.reply_address} />
+        <AddressLine word="From" address={email.mailbox_address} />
+        <div className="type-caption break-words text-text-2">
+          Subject <bdi>{email.reply_subject}</bdi>
+        </div>
       </>
     );
 
   return (
     <div ref={part}>
+      {notice}
       {shownForCheck ? (
-        // biome-ignore lint/a11y/noStaticElementInteractions: Esc and a held Enter are caught where they bubble up
+        // biome-ignore lint/a11y/useSemanticElements: a fieldset draws a border and is for the fields of a form
         <div
+          role="group"
+          aria-labelledby={titleId}
+          aria-describedby={mailId}
           onKeyDown={(event) => {
             // The Enter that opened this, still held down, never sends.
             if (event.key === "Enter" && event.repeat) event.preventDefault();
@@ -76,11 +127,15 @@ export function EmailReply({
           }}
         >
           <Surface className="flex flex-col gap-2 p-3">
-            <div className="type-heading text-text">Send this email?</div>
-            <div className="type-caption break-words text-text-2">{to}</div>
-            <p className="type-body m-[0] whitespace-pre-wrap break-words text-text">
-              {words}
-            </p>
+            <div id={titleId} className="type-heading text-text">
+              Send this email?
+            </div>
+            <div id={mailId} className="flex min-w-[0] flex-col gap-1">
+              {mail}
+              <p className="type-body m-[0] mt-1 whitespace-pre-wrap break-words text-text">
+                {words}
+              </p>
+            </div>
             <div className="mt-2 flex gap-2">
               <Button
                 data-send
@@ -112,12 +167,7 @@ export function EmailReply({
         </div>
       ) : (
         <>
-          {held && held.state !== "waiting" && held.state !== "sent" ? (
-            <Banner kind="error" className="mb-3 rounded-md">
-              {outcomeWords[held.state]}
-            </Banner>
-          ) : null}
-          <div className="type-caption mb-2 break-words text-text-2">{to}</div>
+          <div className="mb-2 flex min-w-[0] flex-col gap-1">{mail}</div>
           <Field
             multiline
             aria-label="Your reply"

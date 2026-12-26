@@ -3,6 +3,8 @@ import type { Bridge, HouseholdTimer, Notification } from "@heem/bridge";
 import {
   defaultBarKeys,
   kindIcons,
+  maybeReplied,
+  maybeRepliedWords,
   opensEmail,
   pinnedAreasToKeys,
   screenAreas,
@@ -315,11 +317,13 @@ export function LauncherView({
     focusLine();
   }, [notifications]);
 
-  // The email went out: the server said so, or the notification shows these
-  // very words as its answer after the connection dropped.
+  // The words in the field went out: the server said so, or the notification
+  // shows them as its answer after the connection dropped. Words that were
+  // changed since stay, and EmailReply says that the earlier text was sent.
   const emailSent =
     readingEmail &&
     heldReply !== undefined &&
+    replyText.trim() === heldReply.text &&
     (heldReply.state === "sent" ||
       notifications.some(
         (entry) =>
@@ -566,7 +570,9 @@ export function LauncherView({
       setPanelOpen(false);
       setReadingEmail(opensEmail(notification, personId));
       // Words of an email reply that did not go out are still there.
-      const held = emailReplies(bridge).get(notification.notification_id);
+      const replies = emailReplies(bridge);
+      const held = replies.get(notification.notification_id);
+      if (held?.state === "sent") replies.forget(notification.notification_id);
       setReplyText(held && held.state !== "sent" ? held.text : "");
     };
     return [
@@ -651,9 +657,11 @@ export function LauncherView({
           icon: kindIcons[notification.kind],
           title: notification.title,
           description:
-            undeliveredReply(notification) === undefined
-              ? notification.source_name
-              : `${notification.source_name}: your reply did not arrive`,
+            undeliveredReply(notification) !== undefined
+              ? `${notification.source_name}: your reply did not arrive`
+              : maybeReplied(notification)
+                ? maybeRepliedWords
+                : notification.source_name,
         },
         actions: notificationActions(notification, false),
       });
@@ -984,6 +992,7 @@ export function LauncherView({
                 bridge={bridge}
                 notificationId={readingId}
                 signedIn={signedIn}
+                mayHaveGoneOut={reading !== undefined && maybeReplied(reading)}
                 text={replyText}
                 onTextChange={setReplyText}
                 onFocusChange={setReplyFocused}

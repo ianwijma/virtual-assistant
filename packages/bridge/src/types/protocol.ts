@@ -1138,7 +1138,12 @@ list_ref?: ListRef,
 /**
  * The feedback report it is about. Only an admin's device gets it.
  */
-feedback_report_key?: string, };
+feedback_report_key?: string, 
+/**
+ * A reply to the email it is about may have gone out: the mail server stopped
+ * answering while it took it. Cleared once a reply went out for sure.
+ */
+reply_may_have_gone_out?: boolean, };
 
 export type NotificationAction = { "type": "open" } | { "type": "open_on_source" } | { "type": "acknowledge" } | { "type": "reply", 
 /**
@@ -3848,6 +3853,10 @@ reply_address: string,
  */
 reply_subject: string, 
 /**
+ * The address of the mailbox it came to: a reply is sent from it.
+ */
+mailbox_address: string, 
+/**
  * The addresses it was sent to, joined with commas.
  */
 to_addresses: string, 
@@ -3899,6 +3908,11 @@ export type EmailReplySend = {
  */
 notification_id: NotificationId, 
 /**
+ * The page's own key for this press of Send. The result carries it back, also over
+ * a later connection, so it is never taken for that of another text.
+ */
+attempt_key: string, 
+/**
  * The address that was shown. The reply goes nowhere else.
  */
 reply_address: string, 
@@ -3907,13 +3921,17 @@ reply_address: string,
  */
 reply_text: string, };
 
-export type EmailReplyOutcome = "sent" | "no_connection" | "gone" | "other_address" | "already_replied" | "empty" | "mail_server_failed" | "unknown";
+export type EmailReplyOutcome = "sent" | "no_connection" | "gone" | "other_address" | "already_replied" | "on_its_way" | "misleading_address" | "empty" | "mail_server_failed" | "unknown";
 
 export type EmailReplyResult = { 
 /**
  * The notification that was replied to.
  */
 notification_id: NotificationId, 
+/**
+ * The key of the press of Send it is about.
+ */
+attempt_key: string, 
 /**
  * What came of it.
  */
