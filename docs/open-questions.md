@@ -314,6 +314,15 @@ the owner.
     starts only for a length the person chose.
     (from decision 2310) [data]
 
+### The advanced mode of the chat
+
+32. The advanced line gives the exact names of the tools, and those are not
+    in one style: `timers.set_timer` and `lists.add_item`, but `email_read`
+    and `control_window`. Are they renamed to one style?
+    Reading: not here. The line shows the names as they are. Renaming the
+    tools is separate work.
+    (from the review of #849) [protocol](design/technical/server/protocol.md)
+
 ### The Timers page of the admin panel
 
 33. How does the Timers admin page say that an alarm is off, now that
