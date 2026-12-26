@@ -62,6 +62,49 @@ it("asks for an app password again that the browser threw away with the page", a
   );
 });
 
+it("helps with a new Gmail mailbox, and fills in both servers", async () => {
+  const fake = createFakeFeaturesInterface();
+  const saveMailbox = vi.fn(fake.saveMailbox);
+  const user = show({ ...fake, saveMailbox });
+  await user.click(
+    await screen.findByRole("button", { name: "Add a mailbox" }),
+  );
+  await user.click(await screen.findByRole("button", { name: "Use Gmail" }));
+  screen.getByRole("region", { name: "Gmail app password" });
+  await user.type(screen.getByLabelText("Email address"), "ada@gmail.com");
+  await user.type(screen.getByLabelText("Login name"), "ada@gmail.com");
+  await user.type(screen.getByLabelText("App password"), "abcd efgh ijkl mnop");
+  await user.click(screen.getByRole("button", { name: /^Save/ }));
+  await waitFor(() => expect(saveMailbox).toHaveBeenCalled());
+  expect(saveMailbox.mock.calls[0]?.[0]).toMatchObject({
+    imapHost: "imap.gmail.com",
+    imapPort: 993,
+    smtpHost: "smtp.gmail.com",
+    smtpPort: 465,
+    smtpSecurity: "tls",
+    newAppPassword: "abcdefghijklmnop",
+  });
+});
+
+it("goes back from Gmail to another provider, and keeps what was typed", async () => {
+  const user = show();
+  await user.click(
+    await screen.findByRole("button", { name: "Add a mailbox" }),
+  );
+  await user.type(
+    await screen.findByLabelText("Email address"),
+    "ada@home.example",
+  );
+  await user.click(screen.getByRole("button", { name: "Use Gmail" }));
+  await user.click(
+    screen.getByRole("button", { name: "Use another mail account" }),
+  );
+  expect(screen.queryByDisplayValue("imap.gmail.com")).toBeNull();
+  expect(screen.queryByDisplayValue("smtp.gmail.com")).toBeNull();
+  screen.getByDisplayValue("ada@home.example");
+  screen.getByRole("button", { name: "Use Gmail" });
+});
+
 it("opens as usual when the mailbox with unsaved changes was removed", async () => {
   keepTyped("features/email/gone", {
     fields: { loginName: "x" },

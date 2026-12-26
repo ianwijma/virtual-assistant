@@ -1,18 +1,33 @@
 # Logo
 
-The project icon: the glass drop, a speech bubble that is also a head,
-with two eyes. It is drawn as clear glass with a bright edge and a glow
-inside. This is "D2. Glass drop" on
-[the second logo board](../../../docs/design/visual/examples/logo-board-2.html),
-and it is decided in [identity](../../../docs/design/visual/identity.md). The
-name "Heem" is accepted. The icon is a candidate, to be drawn properly. It
-has no lettering.
+The project icon: the butterfly, the household's default assistant, from
+the front and with two eyes. It is the drawing of the tray icon. The app
+icon is the butterfly in white on a tile of the accent. It is decided in
+[identity](../../../docs/design/visual/identity.md). It has no lettering.
 
 | File | Use |
 |---|---|
-| `icon.svg` | The app icon: the mark in white on a tile of the accent. Use it for launchers, the desktop client, the phone app and the browser favicon. |
-| `icon-mark.svg` | The mark alone, on a transparent background, for light surfaces such as documents. |
-| `icon-symbolic.svg` | The solid small form in one colour, using `currentColor`, for the system tray, GNOME symbolic icons and any size where the glass is faint. |
+| `icon.svg` | The app icon, for 48 pixels and more. |
+| `icon-small.svg` | The app icon for 32 pixels and less: the butterfly is larger in its tile, its eyes are further apart and it has no feelers. The favicon is this one. |
+| `icon-mark.svg` | The butterfly alone in the accent, on a transparent background, for light surfaces such as documents. |
+| `icon-symbolic.svg` | The butterfly in one colour, using `currentColor`, for GNOME symbolic icons and the like. |
+
+## Changing it
+
+No icon is drawn by hand. The drawing is in
+[make-icons.ts](../scripts/make-icons.ts), and `just icons` makes every
+file from it. They are kept in git:
+
+| Where | What |
+|---|---|
+| This folder | The four files above |
+| `apps/client/src-tauri/icons` | The desktop's icon, drawn once for each size from 16 to 512 |
+| `apps/client/src-tauri/gen/android/app/src/main/res` | Android's adaptive icon, with its one-colour form, as vectors |
+| `apps/web-admin/public` | The favicon, and the icon for an iPhone's home screen |
+
+Two copies are apart from it: the tray icon
+(`apps/client/src-tauri/icons/tray.svg`), and the icon inside the server's
+certificate page (`apps/server/src/bootstrap/pages/install-page.html`).
 
 ## Colours
 
@@ -21,9 +36,6 @@ The colours are Tide, the accent a new household starts with (see
 
 | Part | Hex | Token |
 |---|---|---|
-| Tile, top left; the mark's edge | `#0B74B8` | `--accent` (Tide, light) |
-| Tile, bottom right; the glow | `#19B8B0` | `--accent-2` (Tide, light) |
-| The mark on the tile | `#FFFFFF` | `--on-accent` |
-| The eyes on a light surface | `#14161A` | `--text` (light) |
-
-No PNG exports yet. Generate them from `icon.svg` when a client needs them.
+| Tile, top left | `#0B74B8` | `--accent` (Tide, light) |
+| Tile, bottom right | `#19B8B0` | `--accent-2` (Tide, light) |
+| The butterfly on the tile | `#FFFFFF` | `--on-accent` |
