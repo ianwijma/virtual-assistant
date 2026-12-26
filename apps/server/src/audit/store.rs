@@ -120,23 +120,32 @@ impl SqliteAuditLog {
         })
     }
 
-    /// Remove at most `most_rows` entries from before `limit`. An entry that was undone
-    /// stays as long as its undo, so an undo goes one step before what it undid: call
-    /// this until it returns 0. Returns how many went.
+    /// Remove at most `most_changes` changes from before `limit`, each with its undo, the
+    /// undo of that one, and so on. They go in one statement, and only when all of them
+    /// are from before `limit`: a change never stays without its undo, since it could
+    /// then be undone again. Returns how many entries went.
     pub fn remove_older_than(
         &self,
         limit: Timestamp,
-        most_rows: usize,
+        most_changes: usize,
     ) -> Result<usize, PortError> {
         self.db.with(|connection| {
             connection.execute(
-                "DELETE FROM setting_changes WHERE setting_change_id IN \
-                 (SELECT setting_change_id FROM setting_changes \
-                  WHERE changed_at < ?1 AND setting_change_id NOT IN \
-                    (SELECT undoes_setting_change_id FROM setting_changes \
-                     WHERE undoes_setting_change_id IS NOT NULL) \
-                  LIMIT ?2)",
-                params![limit.0, most_rows as i64],
+                "WITH RECURSIVE undo_chains (first_id, setting_change_id, changed_at) AS ( \
+                     SELECT setting_change_id, setting_change_id, changed_at \
+                         FROM setting_changes \
+                         WHERE undoes_setting_change_id IS NULL AND changed_at < ?1 \
+                     UNION ALL \
+                     SELECT undo_chains.first_id, undo.setting_change_id, undo.changed_at \
+                         FROM undo_chains JOIN setting_changes undo \
+                         ON undo.undoes_setting_change_id = undo_chains.setting_change_id), \
+                 old_chains (first_id) AS ( \
+                     SELECT first_id FROM undo_chains GROUP BY first_id \
+                         HAVING MAX(changed_at) < ?1 ORDER BY first_id DESC LIMIT ?2) \
+                 DELETE FROM setting_changes WHERE setting_change_id IN \
+                     (SELECT setting_change_id FROM undo_chains \
+                      WHERE first_id IN (SELECT first_id FROM old_chains))",
+                params![limit.0, most_changes as i64],
             )
         })
     }

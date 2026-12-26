@@ -239,7 +239,9 @@ not used while they are removed. See
 [speaker identification](../voice/speaker-identification.md).
 
 The open connections of the person's devices are closed at once, as for
-a removed device.
+a removed device. A spoken conversation of theirs on a household device
+closes at once too. That device's connection is closed as well, which cuts
+an answer that still runs, and it connects again by itself.
 
 ## Admin access
 

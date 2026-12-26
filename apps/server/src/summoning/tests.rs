@@ -475,6 +475,27 @@ fn a_continuous_conversation_ends_by_silence_by_goodbye_or_by_stop() {
 }
 
 #[test]
+fn a_removed_person_is_no_speaker_in_any_open_conversation() {
+    let (mut summoner, clock, _log) = setup();
+    let hall = device("hall");
+    let kitchen = device("kitchen");
+    let bo = Speaker::Person(PersonId("bo".to_string()));
+    open_conversation_on(&mut summoner, &clock, &hall);
+    summoner.on_typed(&kitchen, heem(), bo.clone());
+    summoner.take_closed();
+
+    assert_eq!(summoner.on_person_removed(&person()), [hall.clone()]);
+    assert_eq!(summoner.state(&hall), SummoningState::Idle);
+    assert_eq!(summoner.speaker(&hall), None);
+    assert!(!summoner.conversation_open(&hall));
+    assert_eq!(summoner.take_closed(), [hall.clone()]);
+    // The conversation of somebody else goes on.
+    assert_eq!(summoner.speaker(&kitchen), Some(&bo));
+    // Nothing of them is left to find.
+    assert!(summoner.on_person_removed(&person()).is_empty());
+}
+
+#[test]
 fn speech_without_a_wake_word_on_an_idle_device_is_not_logged() {
     let (mut summoner, _clock, log) = setup();
     let hall = device("hall");

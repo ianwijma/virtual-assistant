@@ -614,6 +614,32 @@ impl Summoner {
         }
     }
 
+    /// A person was removed from the household: every conversation they speak in, or
+    /// started, closes at once, and nothing of them is kept. Returns the devices, for the
+    /// caller to close their connections: that ends an answer that still runs.
+    pub fn on_person_removed(&mut self, person: &PersonId) -> Vec<DeviceId> {
+        let is_theirs = |speaker: &Option<Speaker>| matches!(speaker, Some(Speaker::Person(known)) if known == person);
+        let devices: Vec<DeviceId> = self
+            .slots
+            .iter()
+            .filter(|(_, slot)| {
+                is_theirs(&slot.speaker)
+                    || is_theirs(&slot.starter)
+                    || slot
+                        .call_after_answer
+                        .as_ref()
+                        .is_some_and(|(_, speaker)| is_theirs(speaker))
+            })
+            .map(|(device, _)| device.clone())
+            .collect();
+        for device in &devices {
+            // Ends the turn, the call and a choosing round.
+            self.on_connection_closed(device);
+            self.close_conversation(device, SummoningReason::PersonRemoved);
+        }
+        devices
+    }
+
     /// The person stopped talking, or said nothing.
     pub fn on_request_end(&mut self, device: &DeviceId, said_something: bool) {
         if self.state(device) != SummoningState::Listening {

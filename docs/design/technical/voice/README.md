@@ -206,8 +206,14 @@ One clean-up removes the old rows of the four logs: the timelines, the
 [summoning log](summoning.md), the admin access log and the settings audit
 log. It runs every hour, in small steps, so the server goes on answering
 after a long time off. A row goes only when it was too old an hour earlier
-as well. So nothing goes in the first hour after a start, and a clock that
-is wrong for a moment removes nothing.
+as well, so nothing goes in the first hour after a start.
+
+A wrong clock must not empty the logs. When the clock is more than 30 days
+further than it should be, nothing is deleted for a day. That gives the
+clock time to be put right. At a start it is compared with what was stored
+last, leaving out the last day. After that it is compared with the time
+that really passed. A server that was off for more than 30 days waits a
+day too.
 
 ## Speed targets
 

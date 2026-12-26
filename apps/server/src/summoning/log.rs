@@ -95,6 +95,8 @@ pub enum SummoningReason {
     WrongMatchReported,
     /// The answer made for the wrong person was cut.
     AnswerWithdrawn,
+    /// The person of the conversation was removed from the household.
+    PersonRemoved,
 }
 
 impl SummoningReason {
@@ -144,6 +146,7 @@ impl SummoningReason {
             Self::PushToTalkIgnoredInCall => "push_to_talk_ignored_in_call",
             Self::WrongMatchReported => "wrong_match_reported",
             Self::AnswerWithdrawn => "answer_withdrawn",
+            Self::PersonRemoved => "person_removed",
         }
     }
 
@@ -212,6 +215,7 @@ impl SummoningReason {
                 "wrong person reported, the conversation is a guest's".to_string()
             }
             Self::AnswerWithdrawn => "answer for the wrong person cut".to_string(),
+            Self::PersonRemoved => "conversation closed, the person was removed".to_string(),
         }
     }
 }

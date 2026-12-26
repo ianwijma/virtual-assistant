@@ -8,6 +8,7 @@ use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_protocol::ids::Timestamp;
 use tokio::task::JoinHandle;
+use tokio::time::MissedTickBehavior;
 
 use super::AppState;
 use crate::access_log::AccessLog;
@@ -16,37 +17,139 @@ use crate::db::Database;
 use crate::summoning::SqliteSummoningLog;
 use crate::voice::VoiceTimelines;
 
+const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// How long a row of a log is kept: one year.
-const LOGS_KEPT_MS: i64 = 365 * 24 * 60 * 60 * 1000;
+const LOGS_KEPT_MS: i64 = 365 * DAY_MS;
 /// How often the old rows are removed.
 const LOG_EXPIRY_INTERVAL: Duration = Duration::from_secs(60 * 60);
+/// A clock that is this much further than it should be is not believed at once.
+const FAR_AHEAD_MS: i64 = 30 * DAY_MS;
+/// How long nothing is removed after the clock was far ahead.
+const WAIT_AFTER_FAR_AHEAD_MS: u64 = DAY_MS as u64;
 /// How many rows go in one step. The database is free for others between two steps.
 const ROWS_PER_STEP: usize = 200;
 /// The pause between two steps.
 const PAUSE_BETWEEN_STEPS: Duration = Duration::from_millis(20);
 
 /// Every hour: remove the rows of the logs that are more than a year old.
-///
-/// A row goes only when it was too old in the pass before as well. So a clock that is
-/// wrong for less than an hour removes nothing, and nothing is removed during start-up.
 pub(super) fn spawn_log_expiry(state: AppState) -> JoinHandle<()> {
     tokio::spawn(async move {
-        let logs = ExpiringLogs::new(state.database.clone(), state.clock.clone());
+        let mut expiry = LogExpiry::new(state.database.clone(), state.clock.clone());
         let mut interval = tokio::time::interval(LOG_EXPIRY_INTERVAL);
-        let mut previous_pass = None;
+        // After a stall the next pass is an hour later too, never two at once.
+        interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             interval.tick().await;
-            let now = state.clock.now();
-            if let Some(previous) = previous_pass.replace(now) {
-                logs.remove_older_than(expiry_limit(previous, now)).await;
-            }
+            expiry.pass().await;
         }
     })
 }
 
-/// Rows from before this time are removed, by the earlier of the two passes.
-fn expiry_limit(previous_pass: Timestamp, now: Timestamp) -> Timestamp {
-    Timestamp(previous_pass.0.min(now.0).saturating_sub(LOGS_KEPT_MS))
+/// When a pass ran, on both clocks.
+#[derive(Clone, Copy)]
+struct PassTime {
+    now: Timestamp,
+    monotonic_ms: u64,
+}
+
+/// Removes the old rows, a pass at a time.
+///
+/// What is removed cannot come back, so a wrong clock must not remove it:
+/// - A row goes only when it was too old in the pass before as well. The first pass
+///   removes nothing.
+/// - While the clock is far ahead of what was stored, or jumped far ahead since the last
+///   pass, nothing goes for a day. That gives the clock time to be put right.
+struct LogExpiry {
+    database: Database,
+    clock: Arc<dyn Clock>,
+    logs: ExpiringLogs,
+    previous_pass: Option<PassTime>,
+    /// Nothing is removed before this moment of the monotonic clock.
+    waits_until_ms: u64,
+}
+
+impl LogExpiry {
+    fn new(database: Database, clock: Arc<dyn Clock>) -> Self {
+        Self {
+            logs: ExpiringLogs::new(database.clone(), clock.clone()),
+            database,
+            clock,
+            previous_pass: None,
+            waits_until_ms: 0,
+        }
+    }
+
+    async fn pass(&mut self) {
+        if let Some(limit) = self.next_limit() {
+            self.logs.remove_older_than(limit).await;
+        }
+    }
+
+    /// Rows from before this time go in this pass. `None` when nothing may go.
+    fn next_limit(&mut self) -> Option<Timestamp> {
+        let this_pass = PassTime {
+            now: self.clock.now(),
+            monotonic_ms: self.clock.monotonic_ms(),
+        };
+        let previous = self.previous_pass.replace(this_pass);
+        if self.is_far_ahead(previous, this_pass) {
+            tracing::warn!("the clock is far ahead: no old log rows are removed for a day");
+            self.waits_until_ms = this_pass.monotonic_ms + WAIT_AFTER_FAR_AHEAD_MS;
+        }
+        let previous = previous?;
+        (this_pass.monotonic_ms >= self.waits_until_ms).then(|| {
+            Timestamp(
+                previous
+                    .now
+                    .0
+                    .min(this_pass.now.0)
+                    .saturating_sub(LOGS_KEPT_MS),
+            )
+        })
+    }
+
+    /// Whether the clock is much further than it should be: than the time that passed
+    /// since the last pass, or in the first pass, than what was stored last.
+    fn is_far_ahead(&self, previous: Option<PassTime>, this_pass: PassTime) -> bool {
+        let expected = match previous {
+            Some(previous) => {
+                let passed = this_pass.monotonic_ms.saturating_sub(previous.monotonic_ms);
+                previous.now.0.saturating_add(passed as i64)
+            }
+            // The rows of the last day do not count: a server that started again with a
+            // wrong clock has stored some with the wrong time.
+            None => match self.newest_row_before(Timestamp(this_pass.now.0 - DAY_MS)) {
+                Ok(Some(newest)) => newest.0,
+                // Nothing that could be removed is stored.
+                Ok(None) => return false,
+                Err(error) => {
+                    tracing::error!("cannot read when the logs were last written: {error}");
+                    return true;
+                }
+            },
+        };
+        this_pass.now.0.saturating_sub(expected) > FAR_AHEAD_MS
+    }
+
+    /// The time of the newest row from before `limit`, over all four logs.
+    fn newest_row_before(&self, limit: Timestamp) -> Result<Option<Timestamp>, PortError> {
+        self.database.with(|connection| {
+            let newest: Option<i64> = connection.query_row(
+                "SELECT MAX(stored_at) FROM ( \
+                     SELECT MAX(finished_at) AS stored_at FROM request_timelines \
+                         WHERE finished_at < ?1 \
+                     UNION ALL SELECT MAX(decided_at) FROM summoning_decisions \
+                         WHERE decided_at < ?1 \
+                     UNION ALL SELECT MAX(accessed_at) FROM admin_access_entries \
+                         WHERE accessed_at < ?1 \
+                     UNION ALL SELECT MAX(changed_at) FROM setting_changes \
+                         WHERE changed_at < ?1)",
+                [limit.0],
+                |row| row.get(0),
+            )?;
+            Ok(newest.map(Timestamp))
+        })
+    }
 }
 
 /// The logs whose rows are kept for a year.
@@ -113,19 +216,82 @@ mod tests {
 
     use super::*;
 
+    const HOUR_MS: i64 = 60 * 60 * 1000;
+    /// The time the tests start at.
+    const START: i64 = 10 * LOGS_KEPT_MS;
+
     fn count(database: &Database, table: &str) -> i64 {
         database
             .with(|c| c.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)))
             .unwrap()
     }
 
-    #[test]
-    fn a_clock_that_jumps_ahead_for_one_pass_moves_no_limit() {
-        let year = LOGS_KEPT_MS;
-        let real = Timestamp(3 * year);
-        let wrong = Timestamp(9 * year);
-        assert_eq!(expiry_limit(real, wrong), Timestamp(2 * year));
-        assert_eq!(expiry_limit(wrong, real), Timestamp(2 * year));
+    /// An expiry over request timelines that finished at these times.
+    fn expiry_with(finished_at: &[i64]) -> (LogExpiry, Arc<FakeClock>, Database) {
+        let database = Database::open_in_memory().unwrap();
+        database
+            .with(|c| {
+                for at in finished_at {
+                    c.execute(
+                        "INSERT INTO request_timelines (finished_at) VALUES (?1)",
+                        [at],
+                    )?;
+                }
+                Ok(())
+            })
+            .unwrap();
+        let clock = Arc::new(FakeClock::new(Timestamp(START)));
+        let expiry = LogExpiry::new(database.clone(), clock.clone());
+        (expiry, clock, database)
+    }
+
+    #[tokio::test]
+    async fn a_row_goes_only_when_it_was_too_old_an_hour_earlier_as_well() {
+        let year_ago = START - LOGS_KEPT_MS;
+        let (mut expiry, clock, database) =
+            expiry_with(&[year_ago - 1, year_ago + HOUR_MS / 2, START - 2 * DAY_MS]);
+        expiry.pass().await;
+        assert_eq!(count(&database, "request_timelines"), 3);
+
+        clock.advance(HOUR_MS as u64);
+        expiry.pass().await;
+        assert_eq!(count(&database, "request_timelines"), 2);
+
+        clock.advance(HOUR_MS as u64);
+        expiry.pass().await;
+        assert_eq!(count(&database, "request_timelines"), 1);
+    }
+
+    #[tokio::test]
+    async fn a_clock_that_jumps_far_ahead_removes_nothing_for_a_day() {
+        let (mut expiry, clock, database) = expiry_with(&[START - 2 * DAY_MS]);
+        expiry.pass().await;
+        clock.set(Timestamp(START + 2 * LOGS_KEPT_MS));
+        for _ in 0..24 {
+            clock.advance(HOUR_MS as u64);
+            expiry.pass().await;
+        }
+        assert_eq!(count(&database, "request_timelines"), 1);
+
+        // It stays there: this is the time then.
+        clock.advance(HOUR_MS as u64);
+        expiry.pass().await;
+        assert_eq!(count(&database, "request_timelines"), 0);
+    }
+
+    #[tokio::test]
+    async fn a_start_far_after_the_last_rows_removes_nothing_for_a_day() {
+        // The second row was stored with the wrong clock, before the server started again.
+        let (mut expiry, clock, database) =
+            expiry_with(&[START - 2 * LOGS_KEPT_MS, START - HOUR_MS]);
+        for _ in 0..24 {
+            expiry.pass().await;
+            clock.advance(HOUR_MS as u64);
+        }
+        assert_eq!(count(&database, "request_timelines"), 2);
+
+        expiry.pass().await;
+        assert_eq!(count(&database, "request_timelines"), 1);
     }
 
     #[tokio::test]
@@ -171,10 +337,11 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn an_old_setting_change_stays_as_long_as_its_undo() {
+    #[test]
+    fn a_setting_change_and_its_undo_go_together() {
         let database = Database::open_in_memory().unwrap();
-        // 2 undid 1 and is recent. 4 undid 3, and both are old. 5 stands alone.
+        // 2 undid 1 and is recent. 4 undid 3, and 5 undid 4: all old. 6 stands alone.
+        // 8 undid 7, with a clock that was set back in between.
         database
             .with(|c| {
                 c.execute_batch(
@@ -185,25 +352,31 @@ mod tests {
                                 (2, 'b', 200, 'household', '', 'k', '1', 1, 1),
                                 (3, 'c', 11, 'household', '', 'k', '1', 1, NULL),
                                 (4, 'd', 12, 'household', '', 'k', '1', 1, 3),
-                                (5, 'e', 13, 'household', '', 'k', '1', 1, NULL);",
+                                (5, 'e', 13, 'household', '', 'k', '1', 1, 4),
+                                (6, 'f', 14, 'household', '', 'k', '1', 1, NULL),
+                                (7, 'g', 120, 'household', '', 'k', '1', 1, NULL),
+                                (8, 'h', 90, 'household', '', 'k', '1', 1, 7);",
                 )
             })
             .unwrap();
-        let logs = ExpiringLogs::new(database.clone(), Arc::new(FakeClock::new(Timestamp(0))));
-        logs.remove_older_than(Timestamp(100)).await;
-        let kept: i64 = database
-            .with(|c| {
-                c.query_row(
-                    "SELECT count(*) FROM setting_changes WHERE setting_change_id IN (1, 2)",
-                    [],
-                    |r| r.get(0),
-                )
-            })
-            .unwrap();
-        assert_eq!(kept, 2);
-        assert_eq!(count(&database, "setting_changes"), 2);
+        let kept = || -> Vec<i64> {
+            database
+                .with(|c| {
+                    c.prepare("SELECT setting_change_id FROM setting_changes ORDER BY 1")?
+                        .query_map([], |row| row.get(0))?
+                        .collect()
+                })
+                .unwrap()
+        };
+        let audit = SqliteAuditLog::new(database.clone());
+        // One step takes a change with every undo after it, whatever its size.
+        assert_eq!(audit.remove_older_than(Timestamp(100), 1).unwrap(), 3);
+        assert_eq!(kept(), [1, 2, 6, 7, 8]);
+        assert_eq!(audit.remove_older_than(Timestamp(100), 1).unwrap(), 1);
+        assert_eq!(audit.remove_older_than(Timestamp(100), 1).unwrap(), 0);
+        assert_eq!(kept(), [1, 2, 7, 8]);
 
-        logs.remove_older_than(Timestamp(201)).await;
-        assert_eq!(count(&database, "setting_changes"), 0);
+        assert_eq!(audit.remove_older_than(Timestamp(201), 200).unwrap(), 4);
+        assert!(kept().is_empty());
     }
 }

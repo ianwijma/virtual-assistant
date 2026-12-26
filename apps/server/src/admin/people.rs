@@ -176,6 +176,7 @@ impl Admin {
                     }
                     let change = self.identity.remove_person(&message.person)?;
                     if matches!(change, PersonChange::Changed(_)) {
+                        self.end_conversations_of(&message.person);
                         self.close_devices_of(&message.person)?;
                     }
                     self.reply_person_change(actor, envelope, change)?;
@@ -194,6 +195,18 @@ impl Admin {
             _ => return Ok(false),
         }
         Ok(true)
+    }
+
+    /// End every spoken conversation of a person, also on the devices of the household.
+    /// Such a device connects again by itself, with nothing of the person.
+    fn end_conversations_of(&self, person: &PersonId) {
+        let Some(summoner) = self.summoner.get() else {
+            return;
+        };
+        let devices = summoner.lock().unwrap().on_person_removed(person);
+        for device in devices {
+            self.registry.close_device(&device);
+        }
     }
 
     /// End the open connections of every device of a person.
