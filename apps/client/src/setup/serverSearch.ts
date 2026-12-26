@@ -24,10 +24,10 @@ export function firstChoosable(
 }
 
 /**
- * The stop of the last watch. The app runs its commands side by side, so a new
- * search waits for it: a late stop would end the new search.
+ * The stops of all earlier watches. The app runs its commands side by side, so
+ * a new search waits for them: a late stop would end the new search.
  */
-let lastStop: Promise<unknown> = Promise.resolve();
+let earlierStops: Promise<unknown> = Promise.resolve();
 
 /**
  * Watch for the home servers on the network, for as long as the caller wants.
@@ -74,7 +74,7 @@ export function watchServers(
       // Stopped before listen resolved: stop at once.
       if (stopped) return stop();
       unlisten = stop;
-      await lastStop;
+      await earlierStops;
       if (!stopped) await invoke("discovery_start");
     })
     .catch(() => {
@@ -84,6 +84,7 @@ export function watchServers(
     stopped = true;
     unlisten?.();
     unlisten = undefined;
-    lastStop = invoke("discovery_stop").catch(() => {});
+    const stop = invoke("discovery_stop").catch(() => {});
+    earlierStops = Promise.all([earlierStops, stop]);
   };
 }
