@@ -316,11 +316,16 @@ the owner.
 
 ### The Timers page of the admin panel
 
-32. How does the Timers admin page say that an alarm is off, now that
+33. How does the Timers admin page say that an alarm is off, now that
     every alarm is in it by name (decisions 2316 and 2318)?
     Reading: on the alarm's own row, which is dimmed and says "Alarm,
     off". The row of a person counts only their reminders.
     (from 2. Next) [timers] [admin panel]
+34. Does the access log name a person whose timer or alarm an admin sees
+    by name on the Timers page (decision 2316)?
+    Reading: no, only a person whose reminders are counted. Timers and
+    alarms are household things, which decision 1376 does not log.
+    (from the review of #855) [timers] [admin panel]
 
 ## 1. Now
 

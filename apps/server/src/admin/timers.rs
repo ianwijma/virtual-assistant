@@ -40,7 +40,22 @@ impl Admin {
             );
             return Ok(true);
         };
-        let reply = names_and_counts(service.household_timers());
+        // The timers before the rings: one that falls due in between is counted
+        // either way.
+        let household = service.household_timers();
+        let unanswered: BTreeSet<String> = service
+            .rings()
+            .into_iter()
+            .filter(|ring| ring.settled_at.is_none())
+            .map(|ring| ring.timer_id.0)
+            .collect();
+        let people: BTreeSet<PersonId> = self
+            .identity
+            .list_people()?
+            .into_iter()
+            .map(|person| person.id)
+            .collect();
+        let reply = names_and_counts(household, &unanswered, &people);
         // A reminder is private to the person who set it. One access entry for
         // each person whose private reminders are counted in the reply.
         let owners: BTreeSet<PersonId> = reply
@@ -70,11 +85,22 @@ impl Admin {
 /// What the Timers page may show: every timer and alarm by name, and of a
 /// person's reminders only how many there are. A finished timer or reminder is
 /// left out. An alarm that rang once stays, as one that is off.
-fn names_and_counts(household: Vec<Timer>) -> HouseholdTimers {
+///
+/// `unanswered`: the timers with a ring nobody answered yet. `people`: who is
+/// in the household. The reminders of a removed person are not counted.
+fn names_and_counts(
+    household: Vec<Timer>,
+    unanswered: &BTreeSet<String>,
+    people: &BTreeSet<PersonId>,
+) -> HouseholdTimers {
     let mut timers = Vec::new();
     let mut counts: BTreeMap<PersonId, u32> = BTreeMap::new();
     for timer in household {
-        let done = timer.state == TimerState::Done;
+        // A reminder is done as soon as it is due, and still waits for an
+        // answer then. One that a device rings is done here while it rings.
+        let waits = timer.finished_by_device_ring
+            || (timer.kind == TimerKind::Reminder && unanswered.contains(&timer.id.0));
+        let done = timer.state == TimerState::Done && !waits;
         let kind = match timer.kind {
             TimerKind::Timer => WireKind::Timer,
             TimerKind::Alarm => WireKind::Alarm,
@@ -85,7 +111,9 @@ fn names_and_counts(household: Vec<Timer>) -> HouseholdTimers {
         }
         match timer.set_by {
             Some(person) if kind == WireKind::Reminder => {
-                *counts.entry(person).or_default() += 1;
+                if people.contains(&person) {
+                    *counts.entry(person).or_default() += 1;
+                }
             }
             set_by => timers.push(HouseholdTimerName {
                 timer_id: TimerId(timer.id.0),
@@ -139,21 +167,33 @@ mod tests {
     #[test]
     fn a_persons_reminders_are_counted_and_the_rest_is_named() {
         use TimerKind::{Alarm, Reminder, Timer as Countdown};
-        use TimerState::{Done, Paused, Ringing, Running};
-        let reply = names_and_counts(vec![
+        use TimerState::{Done, Paused, Running};
+        let on_a_device = |id, kind| Timer {
+            finished_by_device_ring: true,
+            ..timer(id, kind, Done, Some("p1"))
+        };
+        let household = vec![
             timer("paused", Countdown, Paused, Some("p1")),
             timer("finished", Countdown, Done, Some("p1")),
+            on_a_device("rings-on-device", Countdown),
             timer("alarm", Alarm, Running, Some("p2")),
             timer("rang-once", Alarm, Done, Some("p2")),
+            on_a_device("alarm-on-device", Alarm),
             Timer {
                 switched_on: false,
                 ..timer("off", Alarm, Running, None)
             },
             timer("bins", Reminder, Running, None),
-            timer("private-1", Reminder, Running, Some("p1")),
-            timer("private-2", Reminder, Ringing, Some("p1")),
+            timer("bins-due", Reminder, Done, None),
+            timer("bins-done", Reminder, Done, None),
+            timer("private", Reminder, Running, Some("p1")),
+            timer("private-due", Reminder, Done, Some("p1")),
             timer("private-done", Reminder, Done, Some("p2")),
-        ]);
+            timer("of-a-removed-person", Reminder, Running, Some("gone")),
+        ];
+        let unanswered = ["bins-due", "private-due"].map(String::from).into();
+        let people = ["p1", "p2"].map(|person| PersonId(person.into())).into();
+        let reply = names_and_counts(household, &unanswered, &people);
         let named: Vec<_> = reply
             .timers
             .iter()
@@ -163,10 +203,13 @@ mod tests {
             named,
             [
                 ("paused", true),
+                ("rings-on-device", true),
                 ("alarm", true),
                 ("rang-once", false),
+                ("alarm-on-device", true),
                 ("off", false),
                 ("bins", true),
+                ("bins-due", true),
             ]
         );
         assert_eq!(

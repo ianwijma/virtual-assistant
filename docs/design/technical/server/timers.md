@@ -175,10 +175,12 @@ Status: draft. Only the outline is decided.
   kind, who set it and whether it is on, the same for a reminder set when
   nobody was recognised, and for each person how many reminders they have.
   It never holds what a person's reminder says, nor a time or a device. A
-  finished timer or reminder is left out. An alarm that is switched off or
-  rang once is in it, as one that is off. When it counts another person's private
-  reminders, the read writes one access-log entry for that person
-  (decision 1376). See
+  finished timer or reminder is left out; a due reminder that nobody has
+  answered, and a timer that a device still rings, are not finished. An
+  alarm that is switched off or rang once is in it, as one that is off.
+  The reminders of a removed person are not counted. When it counts
+  another person's private reminders, the read writes one access-log entry
+  for that person (decision 1376). See
   [the admin panel](../clients/web-admin.md).
 - **An offline ring is settled by `timer.rang_on_device`** and the
   `settled_at` of the server's ring of that occurrence.
@@ -264,3 +266,8 @@ Status: draft. Only the outline is decided.
   alarm is in it by name (decisions 2316 and 2318)?
   Reading: on the alarm's own row, which is dimmed and says "Alarm, off".
   The row of a person counts only their reminders. (To confirm.)
+- Does the access log name a person whose timer or alarm an admin sees by
+  name on the Timers page (decision 2316)?
+  Reading: no, only a person whose reminders are counted. Timers and
+  alarms are household things, which decision 1376 does not log. (To
+  confirm.)

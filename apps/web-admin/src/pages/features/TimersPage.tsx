@@ -47,6 +47,7 @@ export function TimersView({ household }: { household: HouseholdTimers }) {
                 key={timer.timerKey}
                 leading={<Icon icon={icon} />}
                 title={timer.label || `${title} without a name`}
+                wrapTitle
                 description={timer.personName || undefined}
                 dimmed={!timer.switchedOn}
                 end={
