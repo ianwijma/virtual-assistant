@@ -105,12 +105,16 @@ export function advancedLine(toolsUsed: ToolsUsed): string {
 /**
  * One message entry per line, in order, and each card after the lines that
  * were there when it came. `advanced`: with the advanced line under an answer.
+ * `largeCardIds`: the cards that show large, as wide as the thread.
  */
 export function conversationEntries(
   lines: ConversationLine[],
   cards: ConversationCard[] = [],
   drawCard: (card: ConversationCard) => ReactNode = () => null,
-  advanced = true,
+  {
+    advanced = true,
+    largeCardIds = [],
+  }: { advanced?: boolean; largeCardIds?: readonly string[] } = {},
 ): ConversationEntry[] {
   const cardsAfter = (count: number) =>
     cards
@@ -120,6 +124,7 @@ export function conversationEntries(
           kind: "card",
           id: `card-${card.composed.card_id}`,
           card: drawCard(card),
+          large: largeCardIds.includes(card.composed.card_id),
         }),
       );
   return [

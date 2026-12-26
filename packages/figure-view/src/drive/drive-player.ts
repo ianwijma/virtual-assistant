@@ -72,6 +72,12 @@ export interface DrivePlayer {
    * ringing. One without an asleep pose stays as it is.
    */
   setRest(rest: FigureRest): void;
+  /**
+   * A card appeared on the screen: the figure looks at it for a moment and
+   * back again. `right` and `up` say where it is from the figure, as the person
+   * sees the screen: 1 is a whole screen away.
+   */
+  lookAtCard(right: number, up: number): void;
   /** Stops the figure's time, for reduced motion: it stands as it is, and is still drawn. */
   setStill(still: boolean): void;
   status(): DriveStatus;
@@ -261,6 +267,11 @@ export async function createDrivePlayer(
       // A hidden figure keeps its pose, so it does not change while it fades out.
       if (next !== "hidden") handle.setAsleep(next === "asleep");
       restartFrames();
+    },
+    lookAtCard: (right, up) => {
+      // Its time stands still then: the look would come later, at nothing.
+      if (disposed || still || rest === "hidden" || document.hidden) return;
+      handle.lookAtCard(right, up);
     },
     setStill: (on) => {
       still = on;

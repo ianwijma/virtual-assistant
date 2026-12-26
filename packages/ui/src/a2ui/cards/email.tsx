@@ -1,5 +1,5 @@
 import { useCardHost } from "./CardHost";
-import type { ViewProps } from "./drawing";
+import { useCardAround, type ViewProps } from "./drawing";
 
 /**
  * `EmailCard(email_id)`. The assistant gives only the id: the app around the
@@ -7,5 +7,6 @@ import type { ViewProps } from "./drawing";
  */
 export function EmailCardView({ props }: ViewProps<{ email_id?: string }>) {
   const { emailCard } = useCardHost();
-  return props.email_id ? emailCard?.(props.email_id) : null;
+  const { large = false } = useCardAround();
+  return props.email_id ? emailCard?.(props.email_id, large) : null;
 }

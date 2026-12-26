@@ -106,6 +106,33 @@ fn the_figure_state_follows_the_voice_state_and_the_eyes_move() {
 }
 
 #[test]
+fn the_eyes_go_to_a_card_that_appears_and_back() {
+    let mut figure = driver();
+    let eyes_after = |figure: &mut FigureDriver, steps: usize| {
+        let mut pose = figure.step(DT, None);
+        for _ in 1..steps {
+            pose = figure.step(DT, None);
+        }
+        pose.look_at.unwrap()
+    };
+    let person = eyes_after(&mut figure, 15);
+    figure.look_at_card(0.5, -0.5);
+    let card = eyes_after(&mut figure, 15);
+    assert!(card[0] > person[0] && card[1] < person[1]);
+    // The reply starts meanwhile: the look is finished first.
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    assert_eq!(eyes_after(&mut figure, 5), card);
+    assert_eq!(eyes_after(&mut figure, 60), person);
+    // Someone who speaks is looked at at once, and nothing is looked at while it rings.
+    figure.look_at_card(0.5, -0.5);
+    figure.set_voice_state(&voice_state(DeviceState::Listening));
+    assert_eq!(eyes_after(&mut figure, 15), person);
+    figure.set_voice_state(&voice_state(DeviceState::Ringing));
+    figure.look_at_card(0.5, -0.5);
+    assert_eq!(eyes_after(&mut figure, 15), person);
+}
+
+#[test]
 fn a_tag_fires_in_its_clause_and_ends_with_the_reply() {
     let mut figure = driver();
     figure.set_voice_state(&voice_state(DeviceState::Speaking));

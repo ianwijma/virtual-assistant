@@ -14,6 +14,7 @@ import { Chip } from "../../../core/chip/Chip";
 import { Icon } from "../../../core/icon/Icon";
 import { List, Row, RowChevron } from "../../../core/row/Row";
 import { cx } from "../../../core/shared/hooks";
+import { LargeCard } from "../../frames/card/Card";
 import { Sheet } from "../../frames/sheet/Sheet";
 import { SenderAddress } from "./SenderAddress";
 
@@ -123,22 +124,22 @@ function Action({
   );
 }
 
+/** Who sent it, at the head of the opened email. */
+function Sender({ from, address }: Pick<EmailSheetProps, "from" | "address">) {
+  return (
+    <span className="flex min-w-[0] flex-1 flex-col">
+      {from ? <span className="truncate">{from}</span> : null}
+      <SenderAddress
+        address={address}
+        className={from ? "type-label text-text-2" : undefined}
+      />
+    </span>
+  );
+}
+
 /** The opened email: the sender leads, the subject is its title. */
-export function EmailSheet({
-  from,
-  address,
-  subject,
-  text,
-  when,
-  attachmentCount,
-  copyCode,
-  notice,
-  onSummarise,
-  onAsk,
-  onReply,
-  onOpenInMail,
-  onClose,
-}: EmailSheetProps) {
+export function EmailSheet({ onClose, ...email }: EmailSheetProps) {
+  const { from, address, when } = email;
   return (
     <Sheet
       label={`Email from ${from ?? address}`}
@@ -146,19 +147,45 @@ export function EmailSheet({
       title={
         <>
           <Icon icon={EnvelopeSimple} />
-          <span className="flex min-w-[0] flex-1 flex-col">
-            {from ? <span className="truncate">{from}</span> : null}
-            <SenderAddress
-              address={address}
-              className={from ? "type-label text-text-2" : undefined}
-            />
-          </span>
+          <Sender from={from} address={address} />
           {when ? (
             <span className="type-caption text-text-2">{when}</span>
           ) : null}
         </>
       }
     >
+      <EmailContent {...email} />
+    </Sheet>
+  );
+}
+
+/** An email that was asked for, large in its place: its sheet without the X. */
+export function LargeEmail(email: Omit<EmailSheetProps, "onClose">) {
+  return (
+    <LargeCard
+      plain
+      icon={<Icon icon={EnvelopeSimple} />}
+      title={<Sender from={email.from} address={email.address} />}
+      time={email.when}
+    >
+      <EmailContent {...email} />
+    </LargeCard>
+  );
+}
+
+function EmailContent({
+  subject,
+  text,
+  attachmentCount,
+  copyCode,
+  notice,
+  onSummarise,
+  onAsk,
+  onReply,
+  onOpenInMail,
+}: Omit<EmailSheetProps, "onClose">) {
+  return (
+    <>
       {notice}
       <h2 className="type-heading m-[0] [overflow-wrap:anywhere]">{subject}</h2>
       <MailText text={text} />
@@ -188,6 +215,6 @@ export function EmailSheet({
           />
         ) : null}
       </List>
-    </Sheet>
+    </>
   );
 }

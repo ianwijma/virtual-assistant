@@ -454,6 +454,7 @@ export function DevicePage(props: {
       );
     }
     if (line.control === "seconds") {
+      const { min, max } = line.secondsRange ?? { min: 0, max: undefined };
       return (
         <SettingsLine key={line.key}>
           <Field
@@ -461,11 +462,13 @@ export function DevicePage(props: {
             changed={changed}
             type="number"
             unit="seconds"
-            min={0}
+            min={min}
+            max={max}
             value={String(value)}
             onValueChange={(typed) => {
               const seconds = Math.floor(Number(typed));
-              if (typed !== "" && seconds >= 0) setSetting(line.key, seconds);
+              if (typed === "" || seconds < min) return;
+              setSetting(line.key, Math.min(seconds, max ?? seconds));
             }}
           />
         </SettingsLine>

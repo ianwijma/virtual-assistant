@@ -21,6 +21,8 @@ export type SettingLine = {
     | "pinned_areas";
   options?: { value: string; label: string }[];
   description?: string;
+  /** The least and the most that a number of seconds can be. */
+  secondsRange?: { min: number; max: number };
   /** The line shows only while another line has this value. */
   onlyWhen?: { key: string; value: SettingState };
   /** The household has this setting too: a device with no value of its own follows it. */
@@ -188,6 +190,7 @@ const HOUSEHOLD_GROUPS: SettingGroup[] = [
         key: "card_large_seconds",
         title: "Asked-for cards stay large for",
         control: "seconds",
+        secondsRange: { min: 1, max: 300 },
         followsHousehold: true,
         fallback: 10,
       },

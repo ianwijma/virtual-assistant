@@ -8,6 +8,7 @@ use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_protocol::ids::{AssistantId, CardId, DeviceId, PersonId};
 use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::{Value, json};
 
 use super::catalogue::Catalogues;
 use super::draft::CardDraft;
@@ -23,6 +24,22 @@ pub struct ShownCard {
     pub card_text: String,
     /// The conversation held content from outside the house.
     pub from_outside: bool,
+}
+
+/// A card that was shown before, as it is stored.
+pub struct StoredCard {
+    pub shown: ShownCard,
+    pub is_answered: bool,
+    pub kept_values: KeptValues,
+}
+
+/// The values of a shown card, as the assistant gave them.
+#[derive(Clone, Default)]
+pub struct KeptValues {
+    /// All of them, once the assistant changed some.
+    pub current_values: Option<Value>,
+    /// The paths that were sent without a word back whether the card shows them.
+    pub unconfirmed_places: Vec<String>,
 }
 
 /// A card that can be answered. It has no `Debug` form, as its action names are
@@ -61,6 +78,13 @@ pub trait OpenCardStore: Send + Sync {
     ) -> rusqlite::Result<bool>;
     /// A card that never reached its device.
     fn forget(&self, card_id: &CardId) -> Result<(), PortError>;
+    /// The card with this id, whoever it is for: the caller checks that.
+    fn shown_card(&self, card_id: &CardId) -> Result<Option<StoredCard>, PortError>;
+    /// The card got values made while the conversation held content from
+    /// outside the house.
+    fn note_from_outside(&self, card_id: &CardId) -> Result<(), PortError>;
+    /// Keep the values the card holds now.
+    fn keep_values(&self, card_id: &CardId, values: &KeptValues) -> Result<(), PortError>;
 }
 
 pub(super) struct TableOpenCards {
@@ -157,6 +181,65 @@ impl OpenCardStore for TableOpenCards {
             params![card_id.0, entry_number],
         )?;
         Ok(noted == 1)
+    }
+
+    fn shown_card(&self, card_id: &CardId) -> Result<Option<StoredCard>, PortError> {
+        self.database.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT conversation_id, device_id, card_text, from_outside,
+                            answer_entry_number IS NOT NULL, current_values,
+                            unconfirmed_places
+                     FROM composed_cards WHERE card_id = ?1",
+                    [&card_id.0],
+                    |row| {
+                        let current_values: Option<String> = row.get(5)?;
+                        let unconfirmed_places: Option<String> = row.get(6)?;
+                        Ok(StoredCard {
+                            shown: ShownCard {
+                                card_id: card_id.clone(),
+                                conversation_id: row.get(0)?,
+                                device: DeviceId(row.get(1)?),
+                                card_text: row.get(2)?,
+                                from_outside: row.get(3)?,
+                            },
+                            is_answered: row.get(4)?,
+                            kept_values: KeptValues {
+                                current_values: current_values
+                                    .and_then(|values| serde_json::from_str(&values).ok()),
+                                unconfirmed_places: unconfirmed_places
+                                    .and_then(|places| serde_json::from_str(&places).ok())
+                                    .unwrap_or_default(),
+                            },
+                        })
+                    },
+                )
+                .optional()
+        })
+    }
+
+    fn note_from_outside(&self, card_id: &CardId) -> Result<(), PortError> {
+        self.database.with(|connection| {
+            connection.execute(
+                "UPDATE composed_cards SET from_outside = 1 WHERE card_id = ?1",
+                [&card_id.0],
+            )?;
+            Ok(())
+        })
+    }
+
+    fn keep_values(&self, card_id: &CardId, values: &KeptValues) -> Result<(), PortError> {
+        let current_values = values.current_values.as_ref().map(Value::to_string);
+        let places = &values.unconfirmed_places;
+        let unconfirmed_places = (!places.is_empty()).then(|| json!(places).to_string());
+        self.database.with(|connection| {
+            connection.execute(
+                "UPDATE composed_cards SET current_values = ?2, unconfirmed_places = ?3
+                 WHERE card_id = ?1",
+                params![card_id.0, current_values, unconfirmed_places],
+            )?;
+            Ok(())
+        })
     }
 
     fn forget(&self, card_id: &CardId) -> Result<(), PortError> {

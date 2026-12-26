@@ -29,6 +29,8 @@ export type HouseholdCardProps = {
   entryId: string;
   /** The composed card takes no touch: what this one opened closes. */
   locked: boolean;
+  /** It was asked for: the content of its sheet, in its place. */
+  large: boolean;
 };
 
 /**
@@ -58,8 +60,11 @@ export type CardHostParts = {
   playback?: MediaPlayback;
   /** Another page, such as Settings, stands in front of the cards. */
   covered?: boolean;
-  /** A kept email, drawn by the app with its text and its actions. */
-  emailCard?: (emailId: string) => ReactNode;
+  /**
+   * A kept email, drawn by the app with its text and its actions. `large`: it
+   * was asked for, and shows the content of its sheet in its place.
+   */
+  emailCard?: (emailId: string, large: boolean) => ReactNode;
 };
 
 const CardHostContext = createContext<CardHostParts>({});

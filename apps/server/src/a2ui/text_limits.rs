@@ -21,9 +21,9 @@ pub(super) const TEXT_LIMIT: usize = 32 * 1024;
 pub(super) const BRACKET_LIMIT: usize = 512;
 const LINE_LIMIT: usize = 500;
 /// How deep a value may nest once its variables are written out.
-const DEPTH_LIMIT: usize = 64;
+pub(super) const DEPTH_LIMIT: usize = 64;
 /// How large all values together may be once their variables are written out.
-const WRITTEN_OUT_LIMIT: usize = 256 * 1024;
+pub(super) const WRITTEN_OUT_LIMIT: usize = 256 * 1024;
 const PATH_SEGMENT_LIMIT: usize = 8;
 const PATH_INDEX_LIMIT: usize = 99;
 /// What one value costs on top of its text.
@@ -135,7 +135,7 @@ fn too_deep() -> String {
 
 /// The steps of a data path. Every `/` after the first one is a step, also
 /// with nothing between two: the compiler makes a map of each.
-fn path_segments(path: &str) -> Result<Vec<&str>, String> {
+pub(super) fn path_segments(path: &str) -> Result<Vec<&str>, String> {
     let path = path.strip_prefix('/').unwrap_or(path);
     if path.is_empty() {
         return Ok(Vec::new());

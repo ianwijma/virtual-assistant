@@ -33,7 +33,7 @@ test("the advanced line stands under the newest answer, and goes when it is off"
     tool_names: ["timers.set_timer", "lists.add_item"],
   });
   const shown = (advanced: boolean) =>
-    conversationEntries(lines, [], undefined, advanced).map((entry) =>
+    conversationEntries(lines, [], undefined, { advanced }).map((entry) =>
       entry.kind === "message" ? entry.advanced : undefined,
     );
   expect(shown(true)).toEqual([

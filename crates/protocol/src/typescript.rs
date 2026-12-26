@@ -674,6 +674,8 @@ pub fn protocol_ts() -> String {
     o.message::<a2ui::CardAnswer>();
     o.plain::<a2ui::CardAnswerOutcome>();
     o.message::<a2ui::CardAnswerResult>();
+    o.message::<a2ui::CardValues>();
+    o.message::<a2ui::CardValuesResult>();
     // Add new types here. A message body uses `o.message`, so it also joins `Messages`.
     o.finish()
 }

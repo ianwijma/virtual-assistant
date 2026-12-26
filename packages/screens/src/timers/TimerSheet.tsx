@@ -1,6 +1,6 @@
 import { Alarm, Bell, Timer } from "@heem/assets/icons";
 import type { TimerKind } from "@heem/bridge";
-import { Button, Icon, Sheet, SheetLayer } from "@heem/ui";
+import { Button, Icon, LargeCard, Sheet, SheetLayer } from "@heem/ui";
 import type { ReactNode } from "react";
 import type { TimerRowData } from "../../layouts";
 
@@ -56,10 +56,45 @@ function wordsOf(row: TimerRowData, kind: TimerKind) {
   };
 }
 
+/** Its buttons in this state. While it rings, Stop is the one primary button. */
+function buttonsOf(
+  { state }: TimerRowData,
+  kind: TimerKind,
+  onAction: (action: TimerSheetAction) => void,
+): ReactNode[] {
+  const button = (
+    action: TimerSheetAction,
+    label: string,
+    kindOfButton?: "primary" | "quiet",
+  ): ReactNode => (
+    <Button key={action} kind={kindOfButton} onClick={() => onAction(action)}>
+      {label}
+    </Button>
+  );
+  if (state === "ringing") {
+    return [
+      button("stop", "Stop", "primary"),
+      button("snooze", "Snooze"),
+      ...(kind === "timer" ? [button("restart", "Restart", "quiet")] : []),
+    ];
+  }
+  if (kind !== "timer") {
+    return [button("edit", "Edit"), button("cancel", "Cancel", "quiet")];
+  }
+  return [
+    state === "paused"
+      ? button("resume", "Resume")
+      : state === "done"
+        ? button("restart", "Restart")
+        : button("pause", "Pause"),
+    ...(state === "done" ? [] : [button("extend", "+1 minute")]),
+    button("cancel", "Cancel", "quiet"),
+  ];
+}
+
 /**
  * A timer, alarm or reminder lifted into its sheet: the name, where it rings,
- * the large number, when it ends, and its buttons. While it rings, Stop is
- * the one primary button.
+ * the large number, when it ends, and its buttons.
  */
 export function TimerSheet({
   open,
@@ -70,41 +105,6 @@ export function TimerSheet({
 }: TimerSheetProps) {
   const shown = row && kind ? { row, kind } : undefined;
   const words = shown ? wordsOf(shown.row, shown.kind) : undefined;
-  const ringing = shown?.row.state === "ringing";
-  const button = (
-    action: TimerSheetAction,
-    label: string,
-    kindOfButton?: "primary" | "quiet",
-  ): ReactNode => (
-    <Button key={action} kind={kindOfButton} onClick={() => onAction(action)}>
-      {label}
-    </Button>
-  );
-  const actions: ReactNode[] = [];
-  if (shown) {
-    if (ringing) {
-      actions.push(
-        button("stop", "Stop", "primary"),
-        button("snooze", "Snooze"),
-      );
-      if (shown.kind === "timer") {
-        actions.push(button("restart", "Restart", "quiet"));
-      }
-    } else if (shown.kind === "timer") {
-      const state = shown.row.state;
-      actions.push(
-        state === "paused"
-          ? button("resume", "Resume")
-          : state === "done"
-            ? button("restart", "Restart")
-            : button("pause", "Pause"),
-      );
-      if (state !== "done") actions.push(button("extend", "+1 minute"));
-      actions.push(button("cancel", "Cancel", "quiet"));
-    } else {
-      actions.push(button("edit", "Edit"), button("cancel", "Cancel", "quiet"));
-    }
-  }
   return (
     <SheetLayer open={open && shown !== undefined} onDismiss={onClose}>
       <Sheet
@@ -120,7 +120,7 @@ export function TimerSheet({
           ) : undefined
         }
         onClose={onClose}
-        actions={actions}
+        actions={shown ? buttonsOf(shown.row, shown.kind, onAction) : []}
       >
         {shown && words ? (
           <div className="flex flex-col gap-1">
@@ -139,5 +139,32 @@ export function TimerSheet({
         ) : null}
       </Sheet>
     </SheetLayer>
+  );
+}
+
+/** One that was asked for, large in its place: the content of its sheet. */
+export function LargeTimer({
+  row,
+  kind,
+  onAction,
+}: {
+  row: TimerRowData;
+  kind: TimerKind;
+  onAction: (action: TimerSheetAction) => void;
+}) {
+  const { number, line } = wordsOf(row, kind);
+  const under = [line, row.place].filter(Boolean).join(" · ");
+  return (
+    <LargeCard
+      fresh
+      icon={<Icon icon={icons[kind]} />}
+      title={row.label || fallbackNames[kind]}
+      number={number}
+    >
+      {under ? <p className="m-[0] type-body text-text-2">{under}</p> : null}
+      <div className="grid auto-cols-fr grid-flow-col gap-2">
+        {buttonsOf(row, kind, onAction)}
+      </div>
+    </LargeCard>
   );
 }

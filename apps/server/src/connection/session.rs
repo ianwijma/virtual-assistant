@@ -14,7 +14,7 @@ use heem_core::settings::{
 };
 use heem_core::sync::{Positions, SyncSession};
 use heem_modules::feedback::ReportKind;
-use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, CardAnswerResult};
+use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, CardAnswerResult, CardValuesResult};
 use heem_protocol::admin::SignInLink;
 use heem_protocol::admin_confirmation::{
     AdminConfirmationAccepted, AdminConfirmationCheckCode, AdminConfirmationCodeRequested,
@@ -1040,6 +1040,13 @@ impl Session {
                         self.connection,
                         outcome,
                     );
+                }
+            }
+            CardValuesResult::TYPE => {
+                if let (Some(Ok(result)), Some(principal)) =
+                    (envelope.decode::<CardValuesResult>(), &self.principal)
+                {
+                    self.state.cards.values_shown(&principal.device, &result);
                 }
             }
             // A message type this server does not know is ignored.

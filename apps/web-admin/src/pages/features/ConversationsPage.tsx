@@ -28,41 +28,62 @@ export function ConversationsView({
   saved,
 }: ViewProps<ConversationSettings> & { saved: ConversationSettings }) {
   return (
-    <SettingsGroup
-      heading="Spoken conversations"
-      sentence="A device can have its own choice, on its page under Devices. A personal phone or computer is Continuous only when its owner turns that on there. A call always goes on until End."
-    >
-      <SettingsLine>
-        <SettingsField
-          label="After an answer"
-          changed={draft.mode !== saved.mode}
-        >
-          <Segmented
-            aria-label="After an answer"
-            options={CONVERSATION_MODES}
-            value={draft.mode}
-            onValueChange={(mode) =>
-              onChange({ ...draft, mode: mode as ConversationMode })
+    <>
+      <SettingsGroup
+        heading="Spoken conversations"
+        sentence="A device can have its own choice, on its page under Devices. A personal phone or computer is Continuous only when its owner turns that on there. A call always goes on until End."
+      >
+        <SettingsLine>
+          <SettingsField
+            label="After an answer"
+            changed={draft.mode !== saved.mode}
+          >
+            <Segmented
+              aria-label="After an answer"
+              options={CONVERSATION_MODES}
+              value={draft.mode}
+              onValueChange={(mode) =>
+                onChange({ ...draft, mode: mode as ConversationMode })
+              }
+            />
+          </SettingsField>
+          <span className="type-label text-text-2">
+            {MODE_WORDS[draft.mode]}
+          </span>
+        </SettingsLine>
+        <SettingsLine>
+          <Field
+            label="Closes after a silence of"
+            changed={draft.silenceSeconds !== saved.silenceSeconds}
+            type="number"
+            unit="seconds"
+            min={5}
+            max={300}
+            value={draft.silenceSeconds}
+            onValueChange={(silenceSeconds) =>
+              onChange({ ...draft, silenceSeconds })
             }
           />
-        </SettingsField>
-        <span className="type-label text-text-2">{MODE_WORDS[draft.mode]}</span>
-      </SettingsLine>
-      <SettingsLine>
-        <Field
-          label="Closes after a silence of"
-          changed={draft.silenceSeconds !== saved.silenceSeconds}
-          type="number"
-          unit="seconds"
-          min={5}
-          max={300}
-          value={draft.silenceSeconds}
-          onValueChange={(silenceSeconds) =>
-            onChange({ ...draft, silenceSeconds })
-          }
-        />
-      </SettingsLine>
-    </SettingsGroup>
+        </SettingsLine>
+      </SettingsGroup>
+      <SettingsGroup
+        heading="Cards"
+        sentence="A timer, list or email that somebody asks for shows large in Chat, and then folds into a row. A device can have its own time, on its page under Devices."
+      >
+        <SettingsLine>
+          <Field
+            label="Asked-for cards stay large for"
+            changed={draft.cardSeconds !== saved.cardSeconds}
+            type="number"
+            unit="seconds"
+            min={1}
+            max={300}
+            value={draft.cardSeconds}
+            onValueChange={(cardSeconds) => onChange({ ...draft, cardSeconds })}
+          />
+        </SettingsLine>
+      </SettingsGroup>
+    </>
   );
 }
 
@@ -74,6 +95,14 @@ export function ConversationsPage(props: PageProps<FeaturesInterface>) {
       const seconds = Number(draft.silenceSeconds);
       if (!Number.isInteger(seconds) || seconds < 5 || seconds > 300) {
         throw new Error("The silence must be 5 to 300 whole seconds.");
+      }
+      const cardSeconds = Number(draft.cardSeconds);
+      if (
+        !Number.isInteger(cardSeconds) ||
+        cardSeconds < 1 ||
+        cardSeconds > 300
+      ) {
+        throw new Error("A card stays large for 1 to 300 whole seconds.");
       }
       return features.saveConversations(draft);
     },

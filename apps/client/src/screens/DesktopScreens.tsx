@@ -24,6 +24,7 @@ import {
   listIdOfSlotKey,
   listSlotKey,
   notificationCards,
+  type OpenedEmailActions,
   OverviewScreen,
   opensEmail,
   Placeholder,
@@ -62,7 +63,9 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { createSeenCards } from "../chat/seenCards";
 import { useAdvancedHistory } from "../chat/useAdvancedHistory";
+import { useCardLargeSeconds } from "../chat/useCardLargeSeconds";
 import { unreachableWords, useCopyCode } from "../notifications/CopyCodeButton";
 import { refusedSettingWords } from "../settings/refusedSettingWords";
 import { sayMoreSetting } from "../settings/store";
@@ -287,13 +290,15 @@ export function DesktopScreens({
   const copyCode = useCopyCode(bridge, session.signedIn);
   // Reports are reviewed on the desktop only (decision 2044).
   const review = useFeedbackReview(bridge, enrolmentApp === "desktop");
-  const advancedHistory = useAdvancedHistory(bridge, session.personId);
+  const advanced = useAdvancedHistory(bridge, session.personId);
+  const largeSeconds = useCardLargeSeconds(bridge);
+  const [seenCards] = useState(createSeenCards);
   const conversation = useConversation(
     bridge,
     assistantId,
     session.signedIn,
     onCard,
-    advancedHistory,
+    { advanced, largeSeconds, onCardSeen: seenCards.tell },
   );
   const emailWords = useEmailWords(bridge, assistantId, conversation.sendTyped);
   const { drop: dropEmail } = emailWords;
@@ -340,52 +345,59 @@ export function DesktopScreens({
       () => setMailNotice(unreachableWords),
     );
   };
+  // What an opened email can do, in its sheet and large in Chat.
+  const emailActions: OpenedEmailActions = {
+    copyCode: copyCode.button,
+    onReply: replyTo,
+    onAsk: (email, from, subject) =>
+      wordsAbout(email, "question", from, subject),
+    onSummarise: (email) => {
+      setOpenedEmail(undefined);
+      setOpenKey("chat");
+      emailWords.summarise(email);
+    },
+    // The phone keeps what it does today.
+    onOpenInMail:
+      enrolmentApp === "desktop"
+        ? (messageIdHeader) => {
+            setMailNotice(undefined);
+            invoke("open_email_in_mail", { messageIdHeader }).catch(() =>
+              setMailNotice("No mail application could be opened."),
+            );
+          }
+        : undefined,
+  };
+  const mailBanner = mailNotice ? (
+    <Banner kind="error">{mailNotice}</Banner>
+  ) : undefined;
   // What the cards an assistant composes can do in this app.
   const cardHostParts: CardHostParts = {
     ...drawnFromHome,
     openUrl: openPage,
     playback,
     covered,
-    emailCard: (emailId) => (
+    emailCard: (emailId, large) => (
       <EmailCard
+        {...emailActions}
         bridge={bridge}
         email={{ kind: "email", email_id: emailId }}
-        copyCode={copyCode.button}
+        large={large}
+        // Chat itself shows what came of Copy code.
+        notice={openedEmail ? undefined : mailBanner}
         onOpen={openEmail}
-        onReply={replyTo}
       />
     ),
   };
   const emailSheet = openedEmail ? (
     <EmailSheetLayer
+      {...emailActions}
       bridge={bridge}
       email={openedEmail}
-      copyCode={copyCode.button}
       notice={
         <>
           {copyCode.notice}
-          {mailNotice ? <Banner kind="error">{mailNotice}</Banner> : null}
+          {mailBanner}
         </>
-      }
-      onReply={replyTo}
-      onAsk={(email, from, subject) =>
-        wordsAbout(email, "question", from, subject)
-      }
-      onSummarise={(email) => {
-        setOpenedEmail(undefined);
-        setOpenKey("chat");
-        emailWords.summarise(email);
-      }}
-      onOpenInMail={
-        // The phone keeps what it does today.
-        enrolmentApp === "desktop"
-          ? (messageIdHeader) => {
-              setMailNotice(undefined);
-              invoke("open_email_in_mail", { messageIdHeader }).catch(() =>
-                setMailNotice("No mail application could be opened."),
-              );
-            }
-          : undefined
       }
       onClose={() => setOpenedEmail(undefined)}
     />
@@ -555,6 +567,7 @@ export function DesktopScreens({
       bridge={bridge}
       assistantId={assistantId}
       shownReply={shownReply}
+      seenCards={seenCards}
     />
   );
   const callState: "listening" | "speaking" | "thinking" | "muted" = muted
@@ -593,6 +606,7 @@ export function DesktopScreens({
               bridge={bridge}
               assistantId={assistantId}
               faceSize={covered || widthClass === "narrow" ? 44 : 40}
+              seenCards={seenCards}
             />
           ),
           name: assistantName,

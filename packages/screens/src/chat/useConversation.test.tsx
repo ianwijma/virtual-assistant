@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { Bridge } from "@heem/bridge";
-import { ReducedMotionProvider } from "@heem/ui";
+import { CardHost, ReducedMotionProvider } from "@heem/ui";
 import {
   act,
   cleanup,
@@ -180,6 +180,217 @@ test("a card is answered once: no line for the person, and it is switched off", 
   expect(bubbles.map((bubble) => bubble.textContent)).toEqual([
     "Who?",
     "Thanks",
+  ]);
+});
+
+/** A card that is one timer, or a timer beside other parts. */
+function timerCard(cardId: string, ...others: Record<string, unknown>[]) {
+  const timer = {
+    id: others.length > 0 ? "timer" : "root",
+    component: "TimerCard",
+    timer_id: cardId,
+    "@catalogId": "heem.local:cards/1",
+  };
+  const beside = others.map((part, index) => ({
+    id: `part_${index}`,
+    "@catalogId": basicId,
+    ...part,
+  }));
+  const root = {
+    id: "root",
+    component: "Column",
+    children: ["timer", ...beside.map((part) => part.id)],
+    "@catalogId": basicId,
+  };
+  return {
+    card_id: cardId,
+    assistant: "juno",
+    a2ui_messages: [
+      {
+        version: "1.0",
+        createSurface: {
+          surfaceId: cardId,
+          components: others.length > 0 ? [root, timer, ...beside] : [timer],
+          dataModel: {},
+        },
+      },
+    ],
+  };
+}
+
+const drawnHere = {
+  householdCard: ({ entryId, large }: { entryId: string; large: boolean }) => (
+    <label>
+      {`${entryId} ${large ? "large" : "row"}`}
+      <input type="text" />
+    </label>
+  ),
+};
+
+test("a card that was asked for is large until its time in sight is over", async () => {
+  vi.useFakeTimers();
+  try {
+    const { bridge, bring } = fakeBridge();
+    const chat = (open: boolean) => (
+      <CardHost parts={drawnHere}>
+        <Chat bridge={bridge} open={open} />
+      </CardHost>
+    );
+    const view = render(chat(false));
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    bring("a2ui.card", timerCard("pasta"));
+    // Nobody sees it: the time stands still.
+    await wait(30_000);
+    view.rerender(chat(true));
+    await wait(6_000);
+    view.rerender(chat(false));
+    await wait(30_000);
+    view.rerender(chat(true));
+    await wait(3_000);
+    expect(screen.getByText("pasta large")).toBeTruthy();
+    // A touch starts the time again.
+    fireEvent.pointerDown(screen.getByText("pasta large"));
+    fireEvent.pointerUp(screen.getByText("pasta large"));
+    await wait(9_000);
+    expect(screen.getByText("pasta large")).toBeTruthy();
+    // So do words that are not sent yet, for as long as they stand there.
+    const field = screen.getByLabelText<HTMLInputElement>("pasta large");
+    field.focus();
+    fireEvent.change(field, { target: { value: "mil" } });
+    await wait(60_000);
+    expect(screen.getByText("pasta large")).toBeTruthy();
+    field.blur();
+    await wait(1_000);
+    expect(screen.getByText("pasta row")).toBeTruthy();
+
+    // Only the newest is large, and one that holds a question never is.
+    bring("a2ui.card", timerCard("eggs"));
+    expect(screen.getByText("eggs large")).toBeTruthy();
+    bring(
+      "a2ui.card",
+      timerCard("tea", {
+        component: "TextField",
+        label: "Name",
+        value: { "@path": "/name" },
+      }),
+    );
+    await wait(0);
+    expect(screen.getByText("eggs row")).toBeTruthy();
+    expect(screen.getByText("tea row")).toBeTruthy();
+
+    // One with words that are not sent stays large beside the new one, until
+    // they are gone.
+    bring("a2ui.card", timerCard("rice"));
+    const typedIn = screen.getByLabelText<HTMLInputElement>("rice large");
+    typedIn.focus();
+    fireEvent.change(typedIn, { target: { value: "bas" } });
+    bring("a2ui.card", timerCard("soup"));
+    await wait(5_000);
+    expect(screen.getByText("rice large")).toBeTruthy();
+    expect(screen.getByText("soup large")).toBeTruthy();
+    expect(typedIn.value).toBe("bas");
+    fireEvent.change(typedIn, { target: { value: "" } });
+    await wait(300);
+    expect(screen.getByText("rice row")).toBeTruthy();
+    expect(screen.getByText("soup large")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+const values = (update_id: string, card_id = "card-1") => ({
+  update_id,
+  card_id,
+  a2ui_messages: [
+    {
+      version: "1.0",
+      updateDataModel: { surfaceId: card_id, path: "/name", value: "Sam" },
+    },
+  ],
+  expires_after_ms: 5_000,
+});
+
+test("new values wait for a finger, for a field in use, and not for ever", async () => {
+  vi.useFakeTimers({ toFake: ["performance"] });
+  try {
+    const { bridge, sent, bring } = fakeBridge();
+    const view = render(<Chat bridge={bridge} open />);
+    const isAtEnd = () => {
+      const words = view.container.textContent ?? "";
+      return words.indexOf("Who is it?") < words.indexOf("Save");
+    };
+    bring("a2ui.card", composed);
+    const field = await nameField();
+    bring("voice.text", {
+      line: 1,
+      from: "assistant",
+      done: true,
+      append: "Who is it?",
+    });
+
+    // Held while something is pressed, and too late when it is let go.
+    fireEvent.pointerDown(field, { pointerId: 1 });
+    bring("a2ui.values", values("u1"));
+    expect(sent).toEqual([]);
+    vi.advanceTimersByTime(6_000);
+    fireEvent.pointerUp(field, { pointerId: 1 });
+    await waitFor(() =>
+      expect(sent).toEqual([
+        ["a2ui.values_result", { update_id: "u1", shown: false }],
+      ]),
+    );
+    expect(field.value).toBe("");
+
+    // In time they show, and the card moves once its field is left.
+    field.focus();
+    fireEvent.pointerDown(field, { pointerId: 2 });
+    bring("a2ui.values", values("u2"));
+    fireEvent.pointerUp(field, { pointerId: 2 });
+    await waitFor(() => expect(field.value).toBe("Sam"));
+    expect(isAtEnd()).toBe(false);
+    expect(document.activeElement).toBe(field);
+    field.blur();
+    await waitFor(() => expect(isAtEnd()).toBe(true));
+
+    // A press right after it was meant for what stood there before.
+    await press("Save");
+    expect(sent).toHaveLength(2);
+    vi.advanceTimersByTime(1_000);
+    await press("Save");
+    expect(sent[2]?.[0]).toBe("a2ui.answer");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("new values replace what was entered and move the card to the end", async () => {
+  const { bridge, sent, bring } = fakeBridge();
+  const view = render(<Chat bridge={bridge} open />);
+  const answer = { line: 1, from: "assistant", done: true };
+  bring("a2ui.card", composed);
+  bring("voice.text", { ...answer, append: "Who is it?" });
+  fireEvent.change(await nameField(), { target: { value: "Ada" } });
+  bring("a2ui.values", values("u1"));
+  await waitFor(async () => expect((await nameField()).value).toBe("Sam"));
+  expect(sent).toEqual([
+    ["a2ui.values_result", { update_id: "u1", shown: true }],
+  ]);
+  const words = view.container.textContent ?? "";
+  expect(words.indexOf("Who is it?")).toBeLessThan(words.indexOf("Save"));
+
+  // It is still there when Chat opens again, and it is what is answered.
+  view.rerender(<Chat bridge={bridge} open={false} />);
+  view.rerender(<Chat bridge={bridge} open />);
+  expect((await nameField()).value).toBe("Sam");
+  await press("Save");
+  expect(sent[1]?.[1]).toMatchObject({ entered_values: { name: "Sam" } });
+
+  // An answer is on its way, and a card that is not here.
+  bring("a2ui.values", values("u2"));
+  bring("a2ui.values", values("u3", "gone"));
+  expect(sent.slice(2)).toEqual([
+    ["a2ui.values_result", { update_id: "u2", shown: false }],
+    ["a2ui.values_result", { update_id: "u3", shown: false }],
   ]);
 });
 

@@ -12,13 +12,15 @@ export function householdCards(bridge: Bridge) {
     cardName,
     entryId,
     locked,
+    large,
   }: HouseholdCardProps) {
+    const form = { bridge, locked, large };
     // The component the model chose only says where to look: the card shows
     // what the entry really is.
     return cardName === "Checklist" || cardName === "Note" ? (
-      <ListEntryCard bridge={bridge} listId={entryId} locked={locked} />
+      <ListEntryCard {...form} listId={entryId} />
     ) : (
-      <TimerEntryCard bridge={bridge} timerId={entryId} locked={locked} />
+      <TimerEntryCard {...form} timerId={entryId} />
     );
   };
 }

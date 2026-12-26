@@ -10,6 +10,7 @@ import {
   VOICE_SAMPLE_RATE_HZ,
 } from "@heem/figure-view";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type SeenCards, whereFrom } from "../chat/seenCards";
 
 /** The size the figure and its stand-in are drawn at. */
 const figureSize = { height: "min(40dvh, 320px)", aspectRatio: "1" };
@@ -118,6 +119,7 @@ export function AssistantFigure({
   shownReply,
   faceSize,
   rest = "awake",
+  seenCards,
 }: {
   bridge: Bridge;
   assistantId: string;
@@ -131,6 +133,8 @@ export function AssistantFigure({
   shownReply?: { id: string; chars: number };
   /** How it rests on the idle screen: asleep at night, not drawn in the dark. */
   rest?: FigureRest;
+  /** The figure looks for a moment at each card that comes into sight. */
+  seenCards?: SeenCards;
 }) {
   const shownFigure = useLoadedFigure(bridge, assistantId);
   const framing = faceSize === undefined ? "whole" : "face";
@@ -214,6 +218,17 @@ export function AssistantFigure({
           ),
           bridge.on("character.tag", (body) => made.addTagEvent(body)),
         );
+        if (seenCards) {
+          stops.push(
+            seenCards.listen((card) => {
+              const { right, up } = whereFrom(
+                canvas.getBoundingClientRect(),
+                card.getBoundingClientRect(),
+              );
+              made.lookAtCard(right, up);
+            }),
+          );
+        }
       })
       .catch(() => setFailed(true));
     return () => {
@@ -223,7 +238,7 @@ export function AssistantFigure({
       playerRef.current = null;
       player?.dispose();
     };
-  }, [bridge, shownFigure, framing]);
+  }, [bridge, shownFigure, framing, seenCards]);
 
   if (!shownFigure || failed) return <FigureFallback style={style} />;
   // The assistant and the package the canvas draws, for the joined run to read.

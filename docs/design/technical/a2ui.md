@@ -242,7 +242,7 @@ Measured on 2 December 2026, by building and running `a2ui-express`
   days apart, the interface changed incompatibly. The crate is 16,900
   lines.
 
-Assumed, needing a build to confirm:
+Confirmed by a build on 26 December 2026:
 
 - Surface templates can be kept and reused with new data.
 
@@ -291,14 +291,44 @@ It depends on the content:
   exactly `card_id` (key), `conversation_id`, `device_id` (where it was
   shown), `card_text` (the card as the assistant wrote it),
   `from_outside` (whether content from outside was in the conversation),
-  `shown_at` and `answer_entry_number` (the entry of the conversation
-  that holds the answer, empty until it is answered). What a person
-  entered stays in the conversation. A row goes with its conversation.
+  `shown_at`, `answer_entry_number` (the entry of the conversation
+  that holds the answer, empty until it is answered), `current_values`
+  (all values as the assistant last gave them, empty until it changes
+  some) and `unconfirmed_places` (where the device did not say whether the
+  card shows them, empty when there are none). What a person entered stays
+  in the conversation. A row goes with its conversation.
 - **An assistant can give new values to a card already shown.** The card
   then moves to the end of the conversation, so that it is seen. A new
   value also replaces what the person entered in that field. A card that
-  was answered gets no new values: the assistant shows a new card. This
-  is built later, as an item of its own.
+  was answered gets no new values: the assistant shows a new card.
+- **Only the values are sent.** The assistant calls the tool
+  `screen.update` with the card's id and the new values. The server checks
+  them against the card's text and the values it holds now, as it checks a
+  card, and sends `a2ui.values`. A map, or a list of maps, is compared with
+  what the assistant gave before, and only what differs is sent, so that
+  other fields keep what a person typed. What a map leaves out stays. In a
+  list of maps, an entry in which something differs is sent whole, and one
+  that is the same is left alone. Any other list is one value, such as the
+  choices that are ticked. Reading: a value in a map, or in an entry of a
+  list that did not change at all, leaves what the person entered there
+  when it is the same as before. An entry that changed is replaced, and a
+  value named by itself always replaces what was entered.
+- **The device says whether the card shows them,** with
+  `a2ui.values_result`. When it does not, as after a restart of the app,
+  the assistant is told to show a new card. The values expire after 5
+  seconds: the device then leaves the card as it is, and the assistant is
+  told that it is not known whether the card changed. The server remembers
+  the places it sent, and sends them again with the next change in or
+  around them, also when the values are the same.
+- **A card does not change under a finger.** New values wait until what is
+  pressed on the card is let go. After a change the card takes no press
+  for 0.7 seconds. While a text field in the card has the focus, the card
+  changes in its place, and moves to the end once the field is left.
+- **A card gets new values only in the conversation it was made in, and on
+  the device it stands on.** On a household device its person must still be
+  recognised. While content from outside is in the conversation, a card
+  that loads or opens an address gets none, and an answer to a card with
+  new values counts as made from that content.
 
 ## Untrusted content
 
@@ -361,16 +391,18 @@ first release. Each has a spoken form.
   When a person asks for something, its card shows large for 10 seconds
   by default, and then returns to its small form. The time is set for the
   household, and a device can differ. The client tells the character that
-  a card is on screen. The large form is built later, as an item of its
-  own.
+  a card is on screen: it looks at the card for a moment.
 - **Only a card that is one thing shows large:** one timer, alarm,
-  reminder, checklist, note or email. A card that holds several keeps its
-  rows. Only the newest card is large: when another comes, the one before
-  folds at once.
+  reminder, checklist, note or email, with or without words around it. A
+  card that holds several, or something to fill in or press, keeps its
+  form. Only the newest card is large: when another comes, the one before
+  folds at once. Reading: one that holds words which are not saved stays
+  large beside the new one, and folds once its field is empty or left.
 - **The time of a large card runs only while the card is in sight,** not
   while Chat is closed or the screen sleeps. A card that someone touches
   or types in stays large, and folds when nobody has touched it for the
-  set time.
+  set time. It never folds while a field in it holds words that are not
+  saved.
 - **A column of cards shows as many as fit and then scrolls.**
 - **The email card, the note card, the feedback preview and the media
   player are designed:** a row and an opened sheet each, drawn and approved

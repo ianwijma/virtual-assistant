@@ -16,8 +16,15 @@ pub(crate) const SHOW_TOOL: &str = "screen.show";
 /// The catalogue version a device needs to draw composed cards.
 const CARD_CATALOGUE_VERSION: u32 = 2;
 
-const OUTSIDE_REFUSAL: &str = "This conversation holds content from outside the house, so a card \
+pub(super) const OUTSIDE_REFUSAL: &str = "This conversation holds content from outside the house, so a card \
 cannot load an address or open a link. Leave out Image, Video, AudioPlayer and openUrl.";
+
+/// Whether a device can draw the cards an assistant composes.
+pub(super) fn draws_cards(capabilities: &Capabilities) -> bool {
+    capabilities
+        .a2ui_catalog
+        .is_some_and(|version| version >= CARD_CATALOGUE_VERSION)
+}
 
 pub(super) struct ShowTool {
     pub(super) service: Arc<CardService>,
@@ -52,9 +59,7 @@ impl Tool for ShowTool {
     }
 
     fn fits_device(&self, capabilities: &Capabilities) -> bool {
-        capabilities
-            .a2ui_catalog
-            .is_some_and(|version| version >= CARD_CATALOGUE_VERSION)
+        draws_cards(capabilities)
     }
 
     fn marked_turn_rule(&self) -> Option<&dyn MarkedTurnRule> {

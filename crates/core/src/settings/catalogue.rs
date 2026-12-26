@@ -306,7 +306,10 @@ pub const SETTINGS: &[SettingDefinition] = &[
         "card_large_seconds",
         HOUSEHOLD_DEVICE,
         "card_large_seconds",
-        COUNT
+        ColumnType::Integer {
+            min: 1,
+            max: Some(300)
+        }
     ),
     single!(
         "idle_figure_changes",

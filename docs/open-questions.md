@@ -344,6 +344,23 @@ the owner.
     new choice.
     (from the review of #856) [notifications]
 
+### Large cards and new values
+
+36. Only the newest card shows large, and a card never folds on words that
+    are not saved. What when a new card comes while someone types in the
+    large one?
+    Reading: the card with the words stays large beside the new one. It
+    folds once its field is empty or left.
+    (from the review of #854) [a2ui](design/technical/a2ui.md)
+37. A new value replaces what the person entered in that place. Does it
+    also when the assistant gives a whole map or list in which that value
+    is the same as before?
+    Reading: no, what the person entered stays then. In a list this holds
+    for an entry that did not change at all, such as a row with its tick.
+    An entry in which something changed is replaced. A value that is named
+    by itself always replaces what was entered.
+    (from the review of #854) [a2ui](design/technical/a2ui.md)
+
 ## 1. Now
 
 ## 2. Next

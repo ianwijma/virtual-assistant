@@ -11,7 +11,11 @@ import {
 import { useMemo, useState } from "react";
 import { useNotifications } from "../overview/useNotifications";
 import { type FormTarget, TimerForms } from "../timers/TimerForms";
-import { TimerSheet, type TimerSheetAction } from "../timers/TimerSheet";
+import {
+  LargeTimer,
+  TimerSheet,
+  type TimerSheetAction,
+} from "../timers/TimerSheet";
 import {
   allRows,
   useTimerActions,
@@ -28,10 +32,12 @@ export function TimerEntryCard({
   bridge,
   timerId,
   locked,
+  large,
 }: {
   bridge: Bridge;
   timerId: string;
   locked: boolean;
+  large: boolean;
 }) {
   const copy = useSharedTimersCopy(bridge);
   const notifications = useNotifications(bridge);
@@ -72,7 +78,9 @@ export function TimerEntryCard({
 
   return (
     <div ref={setPlace} className="flex min-w-[0] flex-col">
-      {kind === "timer" ? (
+      {large ? (
+        <LargeTimer row={row} kind={kind} onAction={perform} />
+      ) : kind === "timer" ? (
         <TimerCardView
           plain
           label={row.label}

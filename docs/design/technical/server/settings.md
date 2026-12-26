@@ -138,7 +138,7 @@ stored, at which scope and what it starts as.
 | The assistant the push-to-talk key talks to | Device, on a desktop | The last one picked | Or one chosen assistant. See [summoning](../voice/summoning.md#push-to-talk-with-the-message) |
 | Sync copies from a password manager | Device, on a desktop | Off | A copy a password manager marks stays on the device unless this is on. See [clipboard](clipboard.md) |
 | Kiosk mode | Device, on a household tablet or phone | On | Set by an admin on the device's page. Off lets the device leave kiosk mode. See [household tablet](../clients/household-tablet.md#what-it-is) |
-| How long a card that was asked for stays large | Household, device | 10 seconds | |
+| How long a card that was asked for stays large | Household, device | 10 seconds | 1 to 300 seconds. It cannot be switched off |
 | Whether the idle figure changes by itself | Household, device | Off | When on, it changes every 10 to 15 minutes |
 | How a conversation started by the wake word goes on after an answer | Household, device | The assistant decides | The other choice is Continuous. Each household device can differ from the household. A personal device never follows it: only its owner turns it on there. A call started with a button, and a typed conversation, have none. Key `conversation_mode`. See [summoning](../voice/summoning.md#how-a-conversation-closes) |
 | The long silence that ends a conversation started by the wake word | Household, device | 30 seconds | One setting for the whole household, and each device can differ from it: 5 seconds to 5 minutes. A call started with a button, and a typed conversation, have none. Key `conversation_silence_seconds`; a device's value is set on the device's page in the admin panel. See [summoning](../voice/summoning.md#how-a-conversation-closes) |
@@ -267,7 +267,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | The assistant last picked, at the start, and of the push-to-talk key | device | `last_picked_assistant_id`; `starting_assistant_id`; `push_to_talk_assistant_id` | `TEXT` each, the id of an assistant; not set in the last two: the last picked one. An id that is not on the device is passed over |
 | Sync copies from a password manager (off when not set) | device | `sync_password_manager_copies` | switch |
 | Kiosk mode (on when not set) | device | `kiosk_mode` | switch |
-| How long a card that was asked for stays large | household, device | `card_large_seconds` | `INTEGER` |
+| How long a card that was asked for stays large | household, device | `card_large_seconds` | `INTEGER` 1 to 300 |
 | Whether the idle figure changes by itself | household, device | `idle_figure_changes` | switch |
 | How a conversation started by the wake word goes on after an answer | household, device | `conversation_mode` | `TEXT`: `assistant_decides`, `continuous` |
 | The long silence that ends a conversation started by the wake word | household, device | `conversation_silence_seconds` | `INTEGER` 5 to 300 |
