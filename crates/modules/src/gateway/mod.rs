@@ -78,13 +78,24 @@ impl Gateway {
     ///
     /// A tool that needs an approval does not run: the outcome is `NeedsApproval`.
     pub async fn call(&self, caller: &Caller, call: &ToolCall) -> ToolOutcome {
-        self.run(caller, call, false).await
+        self.run(caller, call, false, || {}).await
+    }
+
+    /// The same, and `on_start` is called when the checks are passed and the tool itself is
+    /// about to run. Before that, nothing can have happened.
+    pub async fn call_noting_start(
+        &self,
+        caller: &Caller,
+        call: &ToolCall,
+        on_start: impl FnOnce() + Send,
+    ) -> ToolOutcome {
+        self.run(caller, call, false, on_start).await
     }
 
     /// Run one tool call whose approval was given. Checks 2, 3 and 4 run again,
     /// and the tool runs even when it needs an approval.
     pub async fn call_approved(&self, caller: &Caller, call: &ToolCall) -> ToolOutcome {
-        self.run(caller, call, true).await
+        self.run(caller, call, true, || {}).await
     }
 
     /// What the approval prompt reads back of a call: the tool's final text, if it has one.
@@ -111,6 +122,13 @@ impl Gateway {
             .is_some_and(|tool| tool.result_comes_from_outside())
     }
 
+    /// Whether the named tool does something that lasts, and does not only read.
+    pub fn has_effect(&self, name: &str) -> bool {
+        self.tools
+            .get(name)
+            .is_some_and(|tool| tool.spec().risk != Risk::Read)
+    }
+
     /// Whether a mark on the turn changes how the named tool is called: it
     /// sends a message, spends money or touches security, or it has a rule for
     /// marked turns. A turn holds such a call until it knows whether the calls
@@ -125,7 +143,13 @@ impl Gateway {
         })
     }
 
-    async fn run(&self, caller: &Caller, call: &ToolCall, approved: bool) -> ToolOutcome {
+    async fn run(
+        &self,
+        caller: &Caller,
+        call: &ToolCall,
+        approved: bool,
+        on_start: impl FnOnce() + Send,
+    ) -> ToolOutcome {
         let Some(tool) = self.tools.get(&call.name) else {
             return ToolOutcome::Failed {
                 reason: format!("there is no tool {}", call.name),
@@ -183,6 +207,7 @@ impl Gateway {
             capabilities: caller.capabilities.clone(),
         };
         // Later checks go after the call: result cutting (8), audit log (9).
+        on_start();
         match tool.call(&ctx, arguments).await {
             Ok(value) => ToolOutcome::Done(value),
             Err(error) => ToolOutcome::Failed {

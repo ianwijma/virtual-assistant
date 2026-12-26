@@ -19,7 +19,7 @@ use serde_json::json;
 use tokio::task::JoinHandle;
 
 use super::on_device::TypedTurnGuard;
-use super::output::Output;
+use super::output::{Output, RunningEffects};
 use super::store::NewEntry;
 use super::{
     Conversations, FAILED_SENTENCE, GUESTS_REFUSED_SENTENCE, NOT_SHARED_SENTENCE, PersonsWords,
@@ -94,14 +94,43 @@ impl Drop for AbortOnDrop {
     }
 }
 
-/// Start a tool call on its own task.
-fn start_call(gateway: &Arc<Gateway>, caller: &Caller, call: &ToolCall) -> AbortOnDrop {
+/// Start a tool call on its own task. A call with an effect is noted in `effects` until it
+/// is saved, and is not started any more once the turn is cut.
+fn start_call(
+    gateway: &Arc<Gateway>,
+    caller: &Caller,
+    call: &ToolCall,
+    effects: &Arc<RunningEffects>,
+) -> CallState {
+    let effect = if gateway.has_effect(&call.name) {
+        if effects.is_cut() {
+            return CallState::Finished(not_started_after_cut());
+        }
+        Some(effects.begin(call))
+    } else {
+        None
+    };
     let gateway = gateway.clone();
     let caller = caller.clone();
     let call = call.clone();
-    AbortOnDrop(tokio::spawn(
-        async move { gateway.call(&caller, &call).await },
-    ))
+    CallState::Started(AbortOnDrop(tokio::spawn(async move {
+        let Some(effect) = effect else {
+            return gateway.call(&caller, &call).await;
+        };
+        let outcome = gateway
+            .call_noting_start(&caller, &call, || effect.started())
+            .await;
+        effect.ended(&outcome);
+        outcome
+    })))
+}
+
+/// What the model is told of a call with an effect that had not started when the person
+/// spoke over the answer.
+pub(super) fn not_started_after_cut() -> ToolOutcome {
+    ToolOutcome::Failed {
+        reason: "not done: the person spoke before it started".to_string(),
+    }
 }
 
 /// The outcome of a call that has been started.
@@ -289,6 +318,9 @@ impl Conversations {
         what: &str,
     ) -> Option<&'static str> {
         let mut spoken_reminder = None;
+        if let Some(conversation) = &conversation {
+            self.save_unsaved_effects(from, conversation, &out);
+        }
         let failed = match outcome {
             Ok(Ok(())) => false,
             Ok(Err(error)) => {
@@ -349,6 +381,42 @@ impl Conversations {
         }
         out.state(DeviceState::Idle);
         spoken_reminder
+    }
+
+    /// A turn that failed or was cut in the middle of a step leaves calls with an effect that
+    /// the history does not have. They are saved with how each of them ended, so the next
+    /// request does not do them again.
+    fn save_unsaved_effects(&self, from: &TurnOrigin, conversation: &str, out: &Output) {
+        let unsaved = out.effects.take_unsaved();
+        if unsaved.is_empty() {
+            return;
+        }
+        let mut entries = vec![NewEntry {
+            tool_calls: unsaved.iter().map(|(call, _)| call.clone()).collect(),
+            ..entry(from, ChatRole::Assistant, String::new())
+        }];
+        let mut outside: Vec<(usize, Option<String>)> = Vec::new();
+        for (call, outcome) in unsaved {
+            if let ToolOutcome::Done(value) = &outcome {
+                out.used_tools.note(&call.name);
+                if self.gateway.result_comes_from_outside(&call.name) {
+                    let email_id = value["email_id"].as_str().map(str::to_string);
+                    outside.push((entries.len(), email_id));
+                }
+            }
+            entries.push(NewEntry {
+                tool_call_id: Some(call.id),
+                ..entry(from, ChatRole::Tool, outcome.for_model().to_string())
+            });
+        }
+        let marks = self.entry_marks.get().map(|marks| marks.as_ref());
+        if let Err(error) = self
+            .store
+            .append_marked(conversation, entries, marks, &outside)
+        {
+            tracing::warn!("what a cut turn did was not saved: {error}");
+        }
+        out.events_changed();
     }
 
     /// Name the tools under the answer's line, for who may be told. An answer
@@ -727,7 +795,7 @@ impl Conversations {
                             if !caller.turn_read_outside && self.gateway.mark_matters(&call.name) {
                                 CallState::Held
                             } else {
-                                CallState::Started(start_call(&self.gateway, &caller, &call))
+                                start_call(&self.gateway, &caller, &call, &out.effects)
                             };
                         running.push(RunningCall { call, state });
                     }
@@ -807,11 +875,12 @@ impl Conversations {
                         {
                             watched.watcher.turn_read_outside(&watched.turn_id);
                         }
-                        running_call.state = CallState::Started(start_call(
+                        running_call.state = start_call(
                             &self.gateway,
                             &held_caller,
                             &running_call.call,
-                        ));
+                            &out.effects,
+                        );
                     }
                 }
             }
@@ -922,6 +991,7 @@ impl Conversations {
                 self.entry_marks.get().map(|marks| marks.as_ref()),
                 &outside,
             )?;
+            out.effects.saved();
             // From the next step on, the turn is marked.
             if !outside.is_empty() {
                 caller.turn_read_outside = true;
