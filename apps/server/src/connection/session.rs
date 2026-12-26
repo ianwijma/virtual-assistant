@@ -1836,12 +1836,10 @@ impl Session {
     fn become_device(&mut self, device: DeviceId, person: Option<PersonId>) {
         let log: Arc<dyn EventLog> = self.state.event_log.clone();
         let positions: Arc<dyn Positions> = self.state.positions.clone();
-        self.sync = Some(SyncSession::new(
-            log,
-            positions,
-            device.clone(),
-            person.clone(),
-        ));
+        self.sync = Some(
+            SyncSession::new(log, positions, device.clone(), person.clone())
+                .with_shared_history(self.state.shared_history.clone()),
+        );
         self.state
             .connections
             .set_device(self.connection, device.clone());

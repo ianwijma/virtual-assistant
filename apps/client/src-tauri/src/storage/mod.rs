@@ -481,6 +481,16 @@ impl SavedEventStore for DeviceStore {
             .map_err(port_error)?;
         rows.into_iter().map(SavedEventRow::into_event).collect()
     }
+
+    async fn drop_record(&self, log: &LogId, record_key: &str) -> Result<(), PortError> {
+        self.lock()?
+            .execute(
+                "DELETE FROM saved_log_events WHERE log_id = ?1 AND record_key = ?2",
+                params![log_id_text(log), record_key],
+            )
+            .map_err(port_error)?;
+        Ok(())
+    }
 }
 
 #[async_trait::async_trait]
