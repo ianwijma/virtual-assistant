@@ -192,8 +192,8 @@ notification, in their own words (decision 2311). No assistant takes part.
   device. While the first is still on its way the launcher says that. The
   one exception is a reply through the assistant: its approval then starts
   with "This email already has a reply." or "A reply to this email may
-  already have been sent.", and it goes out when the person approves that.
-  When that changed while the approval waited, nothing is sent and the
+  already have been sent.", and it goes out when the person approves that
+  (decision 2321). When that changed while the approval waited, nothing is sent and the
   assistant has to ask again.
 - **It ends within two minutes,** also when the mail server falls silent.
 - **When nobody knows whether a reply went out,** as the mail server stopped
@@ -362,9 +362,6 @@ requires Modern Authentication (OAuth2) for IMAP.
 
 ## Open questions
 
-- May the assistant send a second reply to an email that already has one?
-  Suggested answer: yes, when the approval clearly says that there is one
-  already.
 - How does "Open in mail" on the desktop use the default mail opener
   (decision 2050)?
   Reading: the desktop looks up the system's default handler for mail. An
