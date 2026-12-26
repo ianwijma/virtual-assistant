@@ -141,7 +141,7 @@ impl SqliteAuditLog {
                          ON undo.undoes_setting_change_id = undo_chains.setting_change_id), \
                  old_chains (first_id) AS ( \
                      SELECT first_id FROM undo_chains GROUP BY first_id \
-                         HAVING MAX(changed_at) < ?1 ORDER BY first_id DESC LIMIT ?2) \
+                         HAVING MAX(changed_at) < ?1 ORDER BY first_id LIMIT ?2) \
                  DELETE FROM setting_changes WHERE setting_change_id IN \
                      (SELECT setting_change_id FROM undo_chains \
                       WHERE first_id IN (SELECT first_id FROM old_chains))",
