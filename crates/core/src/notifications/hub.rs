@@ -1614,6 +1614,8 @@ impl NotificationHub {
             // Still nothing that is only for a device of their own.
             notification.timer_ring = None;
             notification.seen_by.clear();
+            // The title and the text, not what the person answered.
+            notification.answer_text = None;
         }
         if owner_only {
             // The name of a forwarded application can say too much.

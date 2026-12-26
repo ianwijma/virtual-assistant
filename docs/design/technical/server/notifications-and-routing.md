@@ -339,7 +339,9 @@ allow it, not an admin. It never holds for a personal approval, for a
 message forwarded from an application, such as a chat message from Alex,
 or for an email that holds or may hold a login code: of those the device keeps to who it is
 for, or shows nothing at all of an approval. The server keeps and follows
-the choice; the screen to make it is not built yet.
+the choice. The person makes it in the app's Settings on their own phone
+or computer: a group "Household devices" with a switch per device
+(decision 2312).
 
 For a personal notification forwarded from an application on a person's
 desktop, the device says only who it is for, such as "Ian, you have a
@@ -560,9 +562,5 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-- How does Reply on an email work in the launcher, where the person types
-  their own words? See [email](email.md#open-questions).
-- Where does a person allow a household device to say more?
-  Suggested answer: in the app's Settings, on their own phone or computer,
-  as a group "Household devices" with a switch per device.
+None at the moment.
 

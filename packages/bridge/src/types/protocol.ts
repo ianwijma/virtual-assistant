@@ -3844,6 +3844,10 @@ from_address: string,
  */
 reply_address: string, 
 /**
+ * The subject a reply gets.
+ */
+reply_subject: string, 
+/**
  * The addresses it was sent to, joined with commas.
  */
 to_addresses: string, 
@@ -3888,6 +3892,32 @@ email_reference: EmailReference,
  * The email.
  */
 email: EmailDetails | null, };
+
+export type EmailReplySend = { 
+/**
+ * The notification of the email.
+ */
+notification_id: NotificationId, 
+/**
+ * The address that was shown. The reply goes nowhere else.
+ */
+reply_address: string, 
+/**
+ * The person's words.
+ */
+reply_text: string, };
+
+export type EmailReplyOutcome = "sent" | "no_connection" | "gone" | "other_address" | "already_replied" | "empty" | "mail_server_failed" | "unknown";
+
+export type EmailReplyResult = { 
+/**
+ * The notification that was replied to.
+ */
+notification_id: NotificationId, 
+/**
+ * What came of it.
+ */
+outcome: EmailReplyOutcome, };
 
 export type EmailSummarise = { 
 /**
@@ -5973,6 +6003,8 @@ export type Messages = {
   "email.login_code": EmailLoginCode,
   "email.get": EmailGet,
   "email.email": EmailEmail,
+  "email.reply_send": EmailReplySend,
+  "email.reply_result": EmailReplyResult,
   "email.summarise": EmailSummarise,
   "email.turn_busy": EmailTurnBusy,
   "email.summary_started": EmailSummaryStarted,

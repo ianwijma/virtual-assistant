@@ -31,6 +31,7 @@ use heem_protocol::admin_confirmation::{
 use heem_protocol::call::{EndCall, StartCall};
 use heem_protocol::device_copy::{DeviceEnrolment, DeviceEnrolmentChanged, DeviceEnrolmentRead};
 use heem_protocol::devices::{DeviceDone, RevokeDevice};
+use heem_protocol::email::{EmailReplyOutcome, EmailReplyResult, EmailReplySend};
 use heem_protocol::enrolment::EnrolmentState;
 use heem_protocol::ids::{ChangeId, Credential, DeviceId};
 use heem_protocol::notifications::{
@@ -1947,18 +1948,22 @@ impl Core for RelayCore {
         // sheet was closed.
         let admin_code = envelope.is::<AdminConfirmationRequestCode>()
             || envelope.is::<AdminConfirmationCheckCode>();
+        // A person's reply to an email goes out now or not at all too: one that
+        // waited could leave long after they gave up on it.
+        let email_reply = envelope.decode::<EmailReplySend>().and_then(Result::ok);
+        let only_signed_in = admin_code || email_reply.is_some();
         let asked = envelope.id;
         let starts_call = envelope.is::<StartCall>();
         let outgoing = {
             let mut state = lock(&self.state);
             match state.ready.clone() {
-                Some(connection) if !admin_code || state.signed_in => {
+                Some(connection) if !only_signed_in || state.signed_in => {
                     Some((connection, self.number(&mut state, envelope)))
                 }
                 Some(_) => None,
                 None => {
                     // With no connection and none under way, answer nothing and drop it.
-                    if state.connecting && !approval_answer && !admin_code {
+                    if state.connecting && !approval_answer && !only_signed_in {
                         state.waiting.push(envelope);
                     }
                     None
@@ -1985,6 +1990,18 @@ impl Core for RelayCore {
             let id = lock(&self.state).wire_ids.next();
             if let Ok(refusal) = Envelope::reply(id, asked, &NotificationAnswerNotSent {}) {
                 let _ = ui.forward(&refusal);
+            }
+        }
+        if let Some(reply) = email_reply
+            && nothing_left
+        {
+            let id = lock(&self.state).wire_ids.next();
+            let result = EmailReplyResult {
+                notification_id: reply.notification_id,
+                outcome: EmailReplyOutcome::NoConnection,
+            };
+            if let Ok(result) = Envelope::reply(id, asked, &result) {
+                let _ = ui.forward(&result);
             }
         }
     }
@@ -3590,6 +3607,27 @@ mod tests {
         let got = got.lock().unwrap();
         assert_eq!(got[0].kind, NotificationAnswerNotSent::TYPE);
         assert_eq!(got[0].re, Some(MessageId(5)));
+        assert!(lock(&relay.state).waiting.is_empty());
+    }
+
+    #[test]
+    fn an_email_reply_never_waits_for_a_connection() {
+        let relay = Arc::new(RelayCore::waiting(Arc::new(DownNetwork)));
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            bridge.send(&connect_json(4, "one:1")).await.unwrap();
+            bridge
+                .send(r#"{"type":"email.reply_send","id":5,"body":{"notification_id":"n","reply_address":"a@example.org","reply_text":"Yes"}}"#)
+                .await
+                .unwrap();
+        });
+
+        let got = got.lock().unwrap();
+        assert_eq!(got[0].kind, EmailReplyResult::TYPE);
+        assert_eq!(got[0].re, Some(MessageId(5)));
+        assert_eq!(got[0].body["outcome"], "no_connection");
         assert!(lock(&relay.state).waiting.is_empty());
     }
 

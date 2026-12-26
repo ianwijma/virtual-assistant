@@ -298,22 +298,6 @@ the owner.
     Reading: the same. They play as on the whole figure, also when little
     or nothing of them is in view. (from decision 2301) [reply tags]
 
-### What is left of notifications
-
-30. How does Reply on an email work in the launcher, where the person types
-    their own words? In the Overview it opens Chat, and the assistant's
-    reply needs an approval (decision 2041).
-    Suggested answer: the words are typed in the launcher, with the address
-    and the subject above the field, and Enter sends them. That is the
-    person's yes, so no approval follows.
-    (from issue #135) [email] [notifications]
-31. Where does a person allow a household device to say more?
-    Suggested answer: in the app's Settings, on their own phone or
-    computer, as a group "Household devices" with a switch per device. It
-    is a choice of the person, so it sits where they are, and it does not
-    need the web panel.
-    (from issue #135) [notifications]
-
 ## 1. Now
 
 ## 2. Next

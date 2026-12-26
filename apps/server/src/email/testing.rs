@@ -306,6 +306,18 @@ pub struct FakeSmtp {
     /// The local port it listens on.
     pub port: u16,
     received: Arc<Mutex<Vec<String>>>,
+    mood: Arc<Mutex<SmtpMood>>,
+}
+
+/// What the fake SMTP server does with a whole mail.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SmtpMood {
+    /// It takes it.
+    Takes,
+    /// It refuses it, and keeps nothing.
+    Refuses,
+    /// It closes the connection without an answer.
+    HangsUp,
 }
 
 impl FakeSmtp {
@@ -316,12 +328,23 @@ impl FakeSmtp {
         PLAIN_PORTS.lock().unwrap().push(port);
         let received = Arc::new(Mutex::new(Vec::new()));
         let kept = received.clone();
+        let mood = Arc::new(Mutex::new(SmtpMood::Takes));
+        let shown_mood = mood.clone();
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
-                tokio::spawn(talk(stream, kept.clone()));
+                tokio::spawn(talk(stream, kept.clone(), shown_mood.clone()));
             }
         });
-        Self { port, received }
+        Self {
+            port,
+            received,
+            mood,
+        }
+    }
+
+    /// Change what it does with a mail from now on.
+    pub fn set_mood(&self, mood: SmtpMood) {
+        *self.mood.lock().unwrap() = mood;
     }
 
     /// The text of every mail received so far, headers and body.
@@ -330,7 +353,7 @@ impl FakeSmtp {
     }
 }
 
-async fn talk(stream: TcpStream, received: Arc<Mutex<Vec<String>>>) {
+async fn talk(stream: TcpStream, received: Arc<Mutex<Vec<String>>>, mood: Arc<Mutex<SmtpMood>>) {
     let (read, mut write) = stream.into_split();
     let mut lines = BufReader::new(read).lines();
     if write.write_all(b"220 fake smtp\r\n").await.is_err() {
@@ -342,8 +365,16 @@ async fn talk(stream: TcpStream, received: Arc<Mutex<Vec<String>>>) {
         let answer: &[u8] = if in_body {
             if line == "." {
                 in_body = false;
-                received.lock().unwrap().push(std::mem::take(&mut mail));
-                b"250 queued\r\n"
+                let whole = std::mem::take(&mut mail);
+                let now = *mood.lock().unwrap();
+                match now {
+                    SmtpMood::Takes => {
+                        received.lock().unwrap().push(whole);
+                        b"250 queued\r\n"
+                    }
+                    SmtpMood::Refuses => b"554 no\r\n",
+                    SmtpMood::HangsUp => return,
+                }
             } else {
                 mail.push_str(&line);
                 mail.push_str("\r\n");

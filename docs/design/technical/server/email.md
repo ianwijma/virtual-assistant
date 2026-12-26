@@ -167,6 +167,32 @@ reader, and it does not mirror a mailbox.
   the household source rules. A reply still needs the personal approval
   of the person who sends it.
 
+### A reply in the person's own words
+
+In the desktop launcher a person replies to an email from its
+notification, in their own words (decision 2311). No assistant takes part.
+
+- **Enter does not send yet.** It shows the address, the subject and the
+  text once more, with Send and Change. Only Send sends it. That is the
+  person's yes, so no approval follows.
+- **Who may:** whoever may open the email from that notification, on a
+  device of their own. For a household mailbox that is every person. A
+  household device never can.
+- **The server sends it from the mailbox the email came to,** to the
+  address that was shown. When that address is no longer the email's,
+  nothing is sent.
+- **The notification counts as answered only once the mail server took the
+  reply.** It is then settled, with the text as its answer. When sending
+  fails, the notification stays as it was, the words stay in the field, and
+  a line says why.
+- **One reply per notification.** A second one, also from another device or
+  while the first is on its way, is refused.
+- **It goes out now or not at all.** Without a connection nothing is sent
+  or kept to be sent later.
+- **When the connection drops while it is sent,** the launcher says that it
+  is not known whether it went out. The notification shows it when it did.
+- The log says that a reply was sent or failed, never its text or address.
+
 ### The assistant's email tools
 
 These tools belong to the email module. When a person presses Summarise,
@@ -318,12 +344,6 @@ requires Modern Authentication (OAuth2) for IMAP.
 
 ## Open questions
 
-- How does Reply on an email work in the launcher, where the person types
-  their own words? In the Overview it opens Chat, and the assistant's reply
-  needs an approval (decision 2041).
-  Suggested answer: the words are typed in the launcher, with the address
-  and the subject above the field, and Enter sends them. That is the
-  person's yes, so no approval follows.
 - How does "Open in mail" on the desktop use the default mail opener
   (decision 2050)?
   Reading: the desktop looks up the system's default handler for mail. An

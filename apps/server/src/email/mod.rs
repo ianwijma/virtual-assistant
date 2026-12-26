@@ -18,7 +18,7 @@ mod testing;
 mod tests;
 mod watch;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use async_trait::async_trait;
@@ -26,7 +26,11 @@ use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
 use heem_protocol::admin::{AdminRefused, AdminRefusedReason};
-use heem_protocol::email::{EmailDetails, EmailEmail, EmailGet, EmailLoginCode, EmailLoginCodeGet};
+use heem_protocol::email::{
+    EmailDetails, EmailEmail, EmailGet, EmailLoginCode, EmailLoginCodeGet, EmailReplyResult,
+    EmailReplySend,
+};
+use heem_protocol::notifications::NotificationId;
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use tokio::sync::RwLock;
@@ -120,6 +124,8 @@ pub struct EmailService {
     /// first read; publishing a notification and sending a reply hold the read
     /// side from the generation check to the hand-off.
     mailbox_locks: Mutex<HashMap<String, Arc<RwLock<()>>>>,
+    /// The notifications a person's own reply is on its way for: one at a time.
+    replies_on_their_way: Mutex<HashSet<NotificationId>>,
     /// The household's model for background work, for the admin's messages.
     background_models: OnceLock<Arc<BackgroundModels>>,
 }
@@ -143,6 +149,7 @@ impl EmailService {
             ai,
             ids: Mutex::new(MessageIds::new()),
             mailbox_locks: Mutex::new(HashMap::new()),
+            replies_on_their_way: Mutex::new(HashSet::new()),
             background_models: OnceLock::new(),
         }
     }
@@ -221,6 +228,7 @@ impl EmailService {
                         from_display: email.from_display,
                         from_address: email.from_address,
                         reply_address: email.reply_address,
+                        reply_subject: reply::reply_subject(&email.subject),
                         to_addresses: email.to_addresses,
                         subject: email.subject,
                         sent_at: email.sent_at,
@@ -233,6 +241,21 @@ impl EmailService {
                     &EmailEmail {
                         email_reference: message.email,
                         email,
+                    },
+                );
+                Ok(true)
+            }
+            EmailReplySend::TYPE => {
+                let Some(message) = self.decode::<EmailReplySend>(envelope) else {
+                    return Ok(true);
+                };
+                let outcome = self.send_own_reply(actor, &message).await;
+                self.reply(
+                    actor,
+                    envelope.id,
+                    &EmailReplyResult {
+                        notification_id: message.notification_id,
+                        outcome,
                     },
                 );
                 Ok(true)

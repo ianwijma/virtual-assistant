@@ -32,6 +32,14 @@ pub const DEFAULT_SETTLED_KEPT_DAYS: u32 = 30;
 
 const DAY_MS: i64 = 24 * 60 * 60_000;
 
+/// The source of the notifications of new emails, also for the notification rules.
+pub const EMAIL_SOURCE: &str = "email";
+
+/// Whether it is the notification of an email that came to a mailbox here.
+fn is_of_an_email(notification: &Notification) -> bool {
+    notification.source_name == EMAIL_SOURCE && notification.forwarded_from.is_none()
+}
+
 const VOICE_MATCH_REPORT_PREFIX: &str = "voice-match-report:";
 
 /// The id of one admin's notice of a wrong voice match:
@@ -252,6 +260,21 @@ impl NotificationService {
                     let now = self.clock.now();
                     let _order = self.send_order.lock().unwrap();
                     let mut hub = self.hub.lock().unwrap();
+                    // Words for an email go out with `email.reply_send`. Taken here they
+                    // would count as an answer that nobody gets.
+                    if matches!(message.action, NotificationAction::Reply { .. })
+                        && hub
+                            .notification(&message.notification_id)
+                            .is_some_and(is_of_an_email)
+                    {
+                        drop(hub);
+                        self.deny(
+                            &actor.device,
+                            envelope.id,
+                            "an email is replied to by email",
+                        );
+                        return true;
+                    }
                     let snoozes = matches!(message.action, NotificationAction::Snooze { .. });
                     // The snippet goes only with the notice of someone who is
                     // an admin now; a former admin removes only the notice.
@@ -910,6 +933,43 @@ impl NotificationService {
                 tracing::warn!("cannot settle an approval item: {error}");
                 Ok(())
             }
+        }
+    }
+
+    /// Note that the mail server took this person's reply to the email of a notification:
+    /// it is answered and settled, also when somebody settled it meanwhile. One that is gone
+    /// is left alone. The household's notification reaches shared devices, so it says who
+    /// replied and never the words.
+    pub fn note_email_reply(&self, actor: &Actor, id: &NotificationId, reply_text: &str) {
+        let now = self.clock.now();
+        let _order = self.send_order.lock().unwrap();
+        let mut hub = self.hub.lock().unwrap();
+        let Some(item) = hub.notification(id) else {
+            return;
+        };
+        let text = match &item.owner {
+            NotificationOwner::Person { .. } => reply_text.to_owned(),
+            NotificationOwner::Household => actor
+                .person
+                .as_ref()
+                .and_then(|person| self.directory.person_name(person))
+                .map_or_else(|| "Replied".to_owned(), |name| format!("{name} replied")),
+        };
+        match hub.act(
+            &actor.device,
+            actor.person.as_ref(),
+            id,
+            NotificationAction::Reply { text },
+            now,
+            self.calendar.as_ref(),
+        ) {
+            Ok(out) => {
+                let sends = self.envelopes(out);
+                self.save(&hub);
+                drop(hub);
+                self.send_envelopes(sends);
+            }
+            Err(error) => tracing::warn!("cannot note the reply to an email: {error}"),
         }
     }
 
