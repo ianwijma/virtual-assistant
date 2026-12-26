@@ -45,7 +45,7 @@ use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
-use crate::conversation::{Conversations, STEP_LIMIT};
+use crate::conversation::{Conversations, STEP_LIMIT, UsedTools};
 
 /// Where the tool server stores that a conversation read text from outside the
 /// house: the store the built-in loop marks.
@@ -57,8 +57,10 @@ pub trait OutsideReadMarks: Send + Sync {
         email_id: Option<&str>,
     ) -> Result<(), PortError>;
 
-    /// A tool did its work in the conversation's running turn.
-    fn tool_ran(&self, _conversation_id: &str, _tool_name: &str) {}
+    /// Where the tools of the turn that just started are noted.
+    fn used_tools(&self, _conversation_id: &str) -> Option<Arc<UsedTools>> {
+        None
+    }
 }
 
 impl OutsideReadMarks for Conversations {
@@ -70,8 +72,8 @@ impl OutsideReadMarks for Conversations {
         Conversations::mark_read_outside(self, conversation_id, email_id)
     }
 
-    fn tool_ran(&self, conversation_id: &str, tool_name: &str) {
-        self.note_vendor_tool(conversation_id, tool_name);
+    fn used_tools(&self, conversation_id: &str) -> Option<Arc<UsedTools>> {
+        self.used_tools_of_vendor_turn(conversation_id)
     }
 }
 
@@ -102,6 +104,9 @@ struct OpenedConversation {
     /// The conversation has read text from outside the house. Set by a call
     /// whose result comes from outside, and carried into the next turn.
     read_outside: AtomicBool,
+    /// Where the tools of this turn are noted. Kept with the turn: a call that
+    /// ends after it is never noted for the next one.
+    used_tools: Option<Arc<UsedTools>>,
     /// The tools the conversation may see and call.
     tools: Vec<ToolSpec>,
     /// The outgoing name of each tool -> its place in `tools`. No two tools
@@ -120,6 +125,13 @@ struct Shared {
     // The key itself is not kept, and is looked up by its hash, so no key is
     // compared byte by byte.
     conversations: Mutex<HashMap<[u8; 32], Arc<OpenedConversation>>>,
+}
+
+impl Shared {
+    /// Where the tools of the turn that starts now are noted.
+    fn used_tools(&self, conversation_id: &str) -> Option<Arc<UsedTools>> {
+        self.marks.get()?.upgrade()?.used_tools(conversation_id)
+    }
 }
 
 /// The hash a conversation's key is kept under.
@@ -201,7 +213,8 @@ impl ToolServer {
         caller: Caller,
         tools: Vec<ToolSpec>,
     ) -> Result<ToolServerAccess, String> {
-        let opened = opened_conversation(conversation_id, caller, tools)?;
+        let mut opened = opened_conversation(conversation_id, caller, tools)?;
+        opened.used_tools = self.shared.used_tools(conversation_id);
         let conversation_key = new_key();
         self.shared
             .conversations
@@ -231,7 +244,8 @@ impl ToolServer {
             .expect("the key list is never left locked by a panic");
         match conversations.get_mut(&key_hash(conversation_key)) {
             Some(slot) => {
-                let opened = opened_conversation(&slot.conversation_id, caller, tools)?;
+                let mut opened = opened_conversation(&slot.conversation_id, caller, tools)?;
+                opened.used_tools = self.shared.used_tools(&slot.conversation_id);
                 if slot.read_outside.load(Ordering::SeqCst) {
                     opened.read_outside.store(true, Ordering::SeqCst);
                 }
@@ -320,6 +334,7 @@ fn opened_conversation(
         admitted_calls: AtomicUsize::new(0),
         conversation_id: conversation_id.to_string(),
         read_outside: AtomicBool::new(caller.turn_read_outside),
+        used_tools: None,
         caller,
         tools,
         by_outgoing_name,
@@ -466,9 +481,9 @@ async fn handle_post(
             };
             let outcome = shared.gateway.call(&caller, &call).await;
             if matches!(outcome, ToolOutcome::Done(_))
-                && let Some(marks) = shared.marks.get().and_then(Weak::upgrade)
+                && let Some(used_tools) = &conversation.used_tools
             {
-                marks.tool_ran(&conversation.conversation_id, &call.name);
+                used_tools.note(&call.name);
             }
             if let ToolOutcome::Done(value) = &outcome
                 && shared.gateway.result_comes_from_outside(&call.name)

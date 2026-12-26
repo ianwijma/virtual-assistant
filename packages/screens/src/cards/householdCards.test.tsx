@@ -257,25 +257,92 @@ test("a note turned into a checklist: ticks, pasted lines and a new item are sav
   ]);
 });
 
-test("ticks stay with their lines when the checklist is a note again", async () => {
+const turnInto = (name: string) =>
+  fireEvent.click(screen.getByRole("radio", { name }));
+
+/** The items of the open editor, a ticked one with an x before it. */
+const shownItems = () =>
+  screen.getAllByLabelText<HTMLTextAreaElement>(/^Item /).map((field) => {
+    const done = screen.getByLabelText<HTMLInputElement>(
+      `Done: ${field.value}`,
+    );
+    return `${done.checked ? "x " : ""}${field.value}`;
+  });
+
+test("ticks go with their words when the checklist is a note again", async () => {
+  const sent = show("Note", { list_id: "n1" });
+  await screen.findByText("Saturday plans");
+  press("Edit");
+  await screen.findByLabelText("Text");
+  turnInto("Checklist");
+  fireEvent.click(await screen.findByLabelText("Done: Swimming"));
+  turnInto("Note");
+  expect(screen.getByText(/The ticks are kept/)).toBeTruthy();
+  const write = (value: string) => {
+    fireEvent.change(screen.getByLabelText("Text"), { target: { value } });
+    turnInto("Checklist");
+  };
+  // Another order, a reworded line, and a new one above.
+  write("Lunch\nBins out\nSwimming");
+  expect(shownItems()).toEqual(["Lunch", "Bins out", "x Swimming"]);
+  turnInto("Note");
+  write("Lunch\nBins out\nSwimming at 10");
+  expect(shownItems()).toEqual(["Lunch", "Bins out", "x Swimming at 10"]);
+  turnInto("Note");
+  write("Swimming at 10\nMilk\nLunch\nBins out");
+  expect(shownItems()).toEqual([
+    "x Swimming at 10",
+    "Milk",
+    "Lunch",
+    "Bins out",
+  ]);
+  turnInto("Note");
+  write("Milk\nSwimming at 10\nLunch\nBins out");
+  press("Save");
+  await waitFor(() =>
+    expect(sent.at(-1)?.[0]).toBe("device_copy.list_kind_change"),
+  );
+  // The words moved on to another line, and the tick with them.
+  expect(sent).toContainEqual([
+    "device_copy.list_item_change",
+    {
+      list_id: "n1",
+      item_id: "i3",
+      item_text: "Swimming at 10",
+      ticked: true,
+    },
+  ]);
+});
+
+test("no word is lost to a line break, and a held Backspace stops at its item", async () => {
   show("Note", { list_id: "n1" });
   await screen.findByText("Saturday plans");
   press("Edit");
   await screen.findByLabelText("Text");
-  const turnInto = (name: string) =>
-    fireEvent.click(screen.getByRole("radio", { name }));
   turnInto("Checklist");
-  fireEvent.click(await screen.findByLabelText("Done: Bins out"));
-  turnInto("Note");
-  expect(screen.getByText(/The ticks are kept/)).toBeTruthy();
-  fireEvent.change(screen.getByLabelText("Text"), {
-    target: { value: "Lunch\nBins out" },
-  });
-  turnInto("Checklist");
-  const ticked = (name: string) =>
-    screen.getByLabelText<HTMLInputElement>(name).checked;
-  expect(ticked("Done: Lunch")).toBe(false);
-  expect(ticked("Done: Bins out")).toBe(true);
+  const item = (place: number) => screen.getByLabelText(`Item ${place}`);
+  const type = (place: number, value: string) =>
+    fireEvent.change(item(place), { target: { value } });
+  type(2, "ab");
+  // Enter as some phones tell it, also within the word.
+  type(2, "a\nb");
+  expect(shownItems()).toEqual(["Swimming", "ab", "Bins out"]);
+  // The keyboard corrects the word in the same event.
+  type(2, "abc\n");
+  expect(shownItems()).toEqual(["Swimming", "abc", "Bins out"]);
+  // One character longer, and pasted over all of the words.
+  type(2, "x\nyz");
+  expect(shownItems()).toEqual(["Swimming", "x", "Bins out", "yz"]);
+
+  type(2, "");
+  fireEvent.keyDown(item(2), { key: "Backspace", repeat: true });
+  expect(screen.getAllByLabelText(/^Item /)).toHaveLength(4);
+  fireEvent.keyDown(item(2), { key: "Backspace" });
+  expect(shownItems()).toEqual(["Swimming", "Bins out", "yz"]);
+  // Still held: the key takes nothing of the item above.
+  expect(fireEvent.keyDown(item(1), { key: "Backspace", repeat: true })).toBe(
+    false,
+  );
 });
 
 test("a save stops at a write that fails and keeps what was typed", async () => {

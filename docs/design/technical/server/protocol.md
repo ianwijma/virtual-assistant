@@ -201,10 +201,11 @@ with four fields:
   advanced line of the conversation.
 - **`voice.tools_used` names them.** It follows the last words of an
   answer and belongs to the assistant's newest line. It carries
-  `screen_composed` and `tool_module_names`: the modules whose tools did
-  their work, such as `timers`, each once. It goes to the person's own
-  devices, and to a household device while it recognises that person. A
-  guest never gets it. An answer that used no tool has none. The names are
+  `screen_composed` and `tool_names`: the exact names of the other tools
+  that did their work, such as `timers.set_timer`, each once, also when
+  the answer then failed. It goes to the person's own devices, and to a
+  household device while it recognises that person. A guest never gets
+  it. An answer that used no tool has none. The names are
   not kept: a device holds them as long as it holds the words. When the
   mode is switched off, the person's own devices take the lines away at
   once.

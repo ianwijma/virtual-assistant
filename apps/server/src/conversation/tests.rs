@@ -121,7 +121,7 @@ fn seen(sink: &Collect) -> Vec<Seen> {
             } else if let Some(Ok(state)) = envelope.decode::<VoiceState>() {
                 Seen::State(state.state)
             } else if let Some(Ok(used)) = envelope.decode::<ToolsUsed>() {
-                Seen::Tools(used.screen_composed, used.tool_module_names)
+                Seen::Tools(used.screen_composed, used.tool_names)
             } else {
                 panic!("an unexpected envelope");
             }
@@ -281,7 +281,7 @@ async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
             text(2, Speaker::Assistant, "I've added", false),
             text(2, Speaker::Assistant, " eggs to", false),
             text(2, Speaker::Assistant, " Shopping.", true),
-            Seen::Tools(false, vec!["lists".to_string()]),
+            Seen::Tools(false, vec!["lists.add_item".to_string()]),
             Seen::State(DeviceState::Idle),
         ]
     );

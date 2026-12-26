@@ -9,7 +9,7 @@ use heem_protocol::voice::{Closed, DeviceState, Speaker, ToolsUsed, VoiceState, 
 use heem_protocol::{Envelope, Message, MessageId};
 
 use super::ReplySink;
-use super::used_tools::SharedUsedTools;
+use super::used_tools::UsedTools;
 
 /// The sending side of one turn. It numbers the assistant's line, holds one piece
 /// of text back so that the last piece can say `done`, and tracks the state.
@@ -35,7 +35,7 @@ pub(super) struct Output {
     /// The words of earlier steps, saved already with their tool calls.
     pub(super) saved_with_calls: String,
     /// The tools the turn used so far.
-    pub(super) used_tools: SharedUsedTools,
+    pub(super) used_tools: Arc<UsedTools>,
     /// Cuts the reply tags out of the words, for a typed turn.
     tagging: Option<Tagging>,
 }
@@ -134,7 +134,7 @@ impl Output {
             skip_final_answer: false,
             request_id: None,
             saved_with_calls: String::new(),
-            used_tools: SharedUsedTools::default(),
+            used_tools: Arc::default(),
             tagging: None,
         }
     }

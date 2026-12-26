@@ -276,14 +276,6 @@ the owner.
     lock state cannot be read.
     (from issue #619) [desktop]
 
-### The advanced mode of the chat
-
-27. Which names stand in the advanced line, as drawn: "Screen composed.
-    Tools: timers, clock" (decision 1672)?
-    Reading: the names of the modules the tools belong to, such as
-    "timers", each once. Only a tool that did its work is named.
-    (from decision 1672) [protocol](design/technical/server/protocol.md)
-
 ## 1. Now
 
 ## 2. Next

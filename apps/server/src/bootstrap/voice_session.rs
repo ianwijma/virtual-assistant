@@ -1150,6 +1150,14 @@ impl VoiceAssistant for ConversationVoiceAssistant {
     async fn finish(&self, outcome: AnswerOutcome) {
         let device = &self.origin.actor.device;
         self.link.take_matched_answer();
+        let ending = self.pending.lock().unwrap().take();
+        // The answer's words went out before this, on the same connection. Before anything
+        // here closes the conversation, as the person is known only until then.
+        if let Some(used) = ending.as_ref().and_then(|it| it.tools_used(&outcome))
+            && let Ok(envelope) = Envelope::new(MessageId(0), &used)
+        {
+            self.state_sink.send(envelope);
+        }
         // The tags send `listen` and `end` before the loop calls `finish`.
         let mut after = self.state_sink.take_after_answer();
         let asked_to_converse = self.state_sink.take_converse_heard();
@@ -1199,13 +1207,8 @@ impl VoiceAssistant for ConversationVoiceAssistant {
                 self.state_sink.refresh();
             }
         }
-        let ending = self.pending.lock().unwrap().take();
-        // The answer's words went out before this, on the same connection.
-        if let Some(ending) = ending
-            && let Some(used) = ending.finish(outcome).await
-            && let Ok(envelope) = Envelope::new(MessageId(0), &used)
-        {
-            self.state_sink.send(envelope);
+        if let Some(ending) = ending {
+            ending.finish(outcome).await;
         }
     }
 

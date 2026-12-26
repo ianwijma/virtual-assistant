@@ -30,7 +30,7 @@ test("the advanced line stands under the newest answer, and goes when it is off"
   );
   const lines = applyToolsUsed(spoken, {
     screen_composed: true,
-    tool_module_names: ["timers", "lists"],
+    tool_names: ["timers.set_timer", "lists.add_item"],
   });
   const shown = (advanced: boolean) =>
     conversationEntries(lines, [], undefined, advanced).map((entry) =>
@@ -38,7 +38,7 @@ test("the advanced line stands under the newest answer, and goes when it is off"
     );
   expect(shown(true)).toEqual([
     undefined,
-    "Screen composed. Tools: timers, lists",
+    "Screen composed. Tools: timers.set_timer, lists.add_item",
     undefined,
   ]);
   expect(shown(false)).toEqual([undefined, undefined, undefined]);

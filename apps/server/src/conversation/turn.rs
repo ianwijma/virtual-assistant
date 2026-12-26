@@ -21,7 +21,6 @@ use tokio::task::JoinHandle;
 use super::on_device::TypedTurnGuard;
 use super::output::Output;
 use super::store::NewEntry;
-use super::used_tools::note_tool;
 use super::{
     Conversations, FAILED_SENTENCE, GUESTS_REFUSED_SENTENCE, NOT_SHARED_SENTENCE, PersonsWords,
     ReplySink, STEP_LIMIT, SavedAnswer, ToolInputWatcher, TurnOrigin, WatchedTurn,
@@ -353,7 +352,9 @@ impl Conversations {
         if out.skip_final_answer || !out.has_said() {
             return;
         }
-        if let Some(used) = self.tools_used_message(&from.actor, out.assistant(), &out.used_tools) {
+        if let Some(used) = out.used_tools.message(out.assistant())
+            && self.may_be_told_tools(&from.actor)
+        {
             out.tools_used(&used);
         }
     }
@@ -532,7 +533,7 @@ impl Conversations {
             let outcome = self.gateway.call_approved(&caller, &call).await;
             let mut outside: Vec<(usize, Option<String>)> = Vec::new();
             if matches!(outcome, ToolOutcome::Done(_)) {
-                note_tool(&out.used_tools, &self.gateway, &call.name);
+                out.used_tools.note(&call.name);
             }
             if let ToolOutcome::Done(value) = &outcome
                 && self.gateway.result_comes_from_outside(&call.name)
@@ -828,7 +829,7 @@ impl Conversations {
             for running_call in running {
                 let outcome = finished(running_call.state).await;
                 if matches!(outcome, ToolOutcome::Done(_)) {
-                    note_tool(&out.used_tools, &self.gateway, &running_call.call.name);
+                    out.used_tools.note(&running_call.call.name);
                 }
                 if matches!(
                     outcome,
@@ -1055,14 +1056,17 @@ fn caller_for(from: &TurnOrigin, assistant: &Assistant) -> Caller {
 }
 
 /// Let the started tool calls end, so none is left running in the background.
-/// When any ran, devices are told that stored events may have changed.
+/// When any ran, devices are told that stored events may have changed. Those that did
+/// their work are named, though the answer fails.
 async fn wait_for(running: Vec<RunningCall>, out: &Output) {
     let any = running
         .iter()
         .any(|call| matches!(call.state, CallState::Started(_)));
-    for call in running {
-        if matches!(call.state, CallState::Started(_)) {
-            finished(call.state).await;
+    for RunningCall { call, state } in running {
+        if !matches!(state, CallState::Held)
+            && matches!(finished(state).await, ToolOutcome::Done(_))
+        {
+            out.used_tools.note(&call.name);
         }
     }
     if any {

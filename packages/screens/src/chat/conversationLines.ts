@@ -91,9 +91,9 @@ export function applyToolsUsed(
   );
 }
 
-/** The advanced line, such as "Screen composed. Tools: timers, lists". */
+/** The advanced line, such as "Screen composed. Tools: timers.set_timer". */
 export function advancedLine(toolsUsed: ToolsUsed): string {
-  const names = toolsUsed.tool_module_names;
+  const names = toolsUsed.tool_names;
   return [
     toolsUsed.screen_composed ? "Screen composed" : "",
     names.length > 0 ? `Tools: ${names.join(", ")}` : "",

@@ -58,6 +58,8 @@ export function ChecklistEditor({
   const box = useRef<HTMLDivElement>(null);
   const rows = () => box.current?.querySelectorAll("textarea") ?? [];
   const focusRow = (index: number) => rows()[index]?.focus();
+  // The last press of Backspace took an item away.
+  const removed = useRef(false);
 
   // A new item pushes the row that is typed in down: keep it in sight.
   const count = items.length;
@@ -76,14 +78,13 @@ export function ChecklistEditor({
       onTextChange(item.key, text);
       return;
     }
-    // Some phone keyboards tell of Enter only by the new line it leaves.
-    if (text.length === item.text.length + 1) {
-      focusRow(index + 1);
-      return;
-    }
-    const [first = "", ...others] = linesOf(text);
-    onTextChange(item.key, first);
+    // Some phone keyboards tell of Enter only by the line break it leaves, and
+    // some correct the word in the same event. Any other text was pasted.
+    const [first = "", ...others] =
+      text.replace(/\r?\n/, "") === item.text ? [item.text] : linesOf(text);
+    if (first !== item.text) onTextChange(item.key, first);
     if (others.length > 0) onAdd(others);
+    else focusRow(index + 1);
   };
 
   const changeAdding = (text: string) => {
@@ -141,11 +142,18 @@ export function ChecklistEditor({
                   event.preventDefault();
                   focusRow(index + 1);
                 }
-                if (event.key === "Backspace" && item.text === "") {
-                  event.preventDefault();
-                  focusRow(index === 0 ? 1 : index - 1);
-                  onRemove(item.key);
+                if (event.key !== "Backspace") return;
+                // Held, the key empties its own item and stops there: neither
+                // the item nor the words of the one above go with it.
+                if (event.repeat) {
+                  if (removed.current) event.preventDefault();
+                  return;
                 }
+                removed.current = item.text === "";
+                if (!removed.current) return;
+                event.preventDefault();
+                focusRow(index === 0 ? 1 : index - 1);
+                onRemove(item.key);
               }}
             />
           </div>
