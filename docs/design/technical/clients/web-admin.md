@@ -51,8 +51,9 @@ and clipboard in milestone 3, once their backends are merged.
   [the visual design](../../visual/admin-panel.md).
 - **The timers and lists pages finish read-only in "Admin pages:
   features".** The real server has only the admin reads
-  `timers.household_read` and `lists.household_read`. Admin writes for
-  them, if any, come with the design of those pages. "Save a change" with
+  `timers.household_read` and `lists.household_read`. On the Timers page
+  an admin only looks. Admin writes for lists, if any, come with the
+  design of that page. "Save a change" with
   the save bar holds for the routing and feedback pages (decision 1459).
 
 ## What it keeps in the browser
@@ -606,7 +607,11 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 - **On a feature page an admin sees names and counts only.** For each
   person it shows how many lists and entries they have, without a title,
   and for each household list its name and the number of entries, never
-  an entry. The same rule holds for timers, email and the clipboard.
+  an entry. The same rule holds for timers, email and the clipboard. Of
+  timers, every timer and alarm has its name there, also one a person set,
+  as everyone at home can see those; a person's reminders are only
+  counted. How the Timers page looks is in
+  [the visual design](../../visual/admin-panel.md).
 - **Each admin read of timers and lists that returns another person's
   reminders or lists writes one access-log entry for each such
   person,** with the
@@ -620,15 +625,6 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   to the silence timings of each assistant (250 ms and 600 ms, set per
   assistant, see
   [assistants](../voice/assistants.md#settings-of-an-assistant))?
-- The Timers admin page is not designed. A page built without a design
-  stays in pull request #168 as a read-only placeholder (decision 1459):
-  household alarms and running timers are shown, nothing is written.
-  Changing alarms waits for the approved design. That design
-  shows names and counts only (decision 1673), unlike the placeholder.
-  Feedback (owner, 2026-12-09): design it before implementing, using
-  existing components and existing views as examples. The page is
-  reworked after the design is approved. This is design work for a design
-  thread the owner starts.
 - In the package "Claude Code and Codex": what can an admin do with an
   installed tool besides install, sign in and update? The owner decided
   that updating to the new fixed version is built in the package, and

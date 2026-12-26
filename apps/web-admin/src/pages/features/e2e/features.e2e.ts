@@ -690,6 +690,7 @@ test("the features pages show and save on a real server", async ({
     await openPage(page, "Timers");
     await expect(page.getByText("tea", { exact: true })).toBeVisible();
     await expect(page.getByText("wake up").first()).toBeVisible();
+    await expect(page.getByText("No reminders").first()).toBeVisible();
     await shot(page, "timers");
 
     // Lists: the Shopping list with its two entries.
