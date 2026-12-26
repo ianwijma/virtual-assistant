@@ -1062,6 +1062,7 @@ function createClipboard(bridge: Bridge) {
 
 const MODE_KEY = "conversation_mode";
 const SILENCE_KEY = "conversation_silence_seconds";
+const CARD_KEY = "card_large_seconds";
 
 function createConversations(bridge: Bridge) {
   const owner = { type: "household" } as const;
@@ -1069,26 +1070,34 @@ function createConversations(bridge: Bridge) {
     const { values } = (await ask(
       bridge,
       "settings.read",
-      { owner, setting_keys: [MODE_KEY, SILENCE_KEY] } as never,
+      { owner, setting_keys: [MODE_KEY, SILENCE_KEY, CARD_KEY] } as never,
       "settings.values",
     )) as SettingsValues;
     const stored = (key: string) =>
       values.find((one) => one.setting_key === key)?.value;
-    const silence = stored(SILENCE_KEY);
+    const secondsOf = (key: string, fallback: string) => {
+      const seconds = stored(key);
+      return typeof seconds === "number" ? String(seconds) : fallback;
+    };
     return {
       mode:
         stored(MODE_KEY) === "continuous"
           ? "continuous"
           : DEFAULT_CONVERSATIONS.mode,
-      silenceSeconds:
-        typeof silence === "number"
-          ? String(silence)
-          : DEFAULT_CONVERSATIONS.silenceSeconds,
+      silenceSeconds: secondsOf(
+        SILENCE_KEY,
+        DEFAULT_CONVERSATIONS.silenceSeconds,
+      ),
+      cardSeconds: secondsOf(CARD_KEY, DEFAULT_CONVERSATIONS.cardSeconds),
     };
   };
   return {
     loadConversations,
-    async saveConversations({ mode, silenceSeconds }: ConversationSettings) {
+    async saveConversations({
+      mode,
+      silenceSeconds,
+      cardSeconds,
+    }: ConversationSettings) {
       const { denied } = (await ask(
         bridge,
         "settings.write",
@@ -1097,6 +1106,7 @@ function createConversations(bridge: Bridge) {
           values: [
             { setting_key: MODE_KEY, value: mode },
             { setting_key: SILENCE_KEY, value: Number(silenceSeconds) },
+            { setting_key: CARD_KEY, value: Number(cardSeconds) },
           ],
         } as never,
         "settings.written",

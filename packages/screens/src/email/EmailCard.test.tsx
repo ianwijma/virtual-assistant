@@ -163,6 +163,9 @@ test("an email that is gone says so, with no buttons", async () => {
         copyCode={() => null}
         onOpen={nothing}
         onReply={nothing}
+        onAsk={nothing}
+        onSummarise={nothing}
+        large
       />
     </ReducedMotionProvider>,
   );

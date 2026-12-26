@@ -8,4 +8,8 @@ export {
   type ConversationLine,
   conversationEntries,
 } from "./conversationLines";
-export { useConversation } from "./useConversation";
+export {
+  type ConversationOptions,
+  DEFAULT_LARGE_SECONDS,
+  useConversation,
+} from "./useConversation";

@@ -325,12 +325,15 @@ export type ConversationSettings = {
   mode: ConversationMode;
   /** The long silence that ends one, as it is typed. */
   silenceSeconds: string;
+  /** How long a card that was asked for stays large, as it is typed. */
+  cardSeconds: string;
 };
 
 /** What holds while the household has chosen nothing. */
 export const DEFAULT_CONVERSATIONS: ConversationSettings = {
   mode: "assistant_decides",
   silenceSeconds: "30",
+  cardSeconds: "10",
 };
 
 export interface FeaturesInterface {

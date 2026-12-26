@@ -1,9 +1,11 @@
-import { ListChecks } from "@heem/assets/icons";
+import { Devices, ListChecks, PencilSimple } from "@heem/assets/icons";
 import type { Bridge, HouseholdList } from "@heem/bridge";
 import {
+  Button,
   CardGoneLine,
   ChecklistView,
   Icon,
+  LargeCard,
   NoteView,
   OverWindow,
   Sheet,
@@ -29,10 +31,12 @@ export function ListEntryCard({
   bridge,
   listId,
   locked,
+  large,
 }: {
   bridge: Bridge;
   listId: string;
   locked: boolean;
+  large: boolean;
 }) {
   const { lists, people, photos } = useSharedListsCopy(bridge);
   const list = lists.find((entry) => entry.list_id === listId);
@@ -42,24 +46,13 @@ export function ListEntryCard({
 
   if (!list) return presence === "gone" ? <CardGoneLine /> : <WaitLine />;
 
+  const parts = { bridge, list, byId, locked, large, over: place };
   return (
     <div ref={setPlace} className="flex min-w-[0] flex-col">
       {list.list_kind === "note" ? (
-        <NoteParts
-          bridge={bridge}
-          list={list}
-          byId={byId}
-          locked={locked}
-          over={place}
-        />
+        <NoteParts {...parts} />
       ) : (
-        <ChecklistParts
-          bridge={bridge}
-          list={list}
-          byId={byId}
-          locked={locked}
-          over={place}
-        />
+        <ChecklistParts {...parts} />
       )}
     </div>
   );
@@ -70,10 +63,12 @@ type PartsProps = {
   list: HouseholdList;
   byId: ReturnType<typeof peopleById>;
   locked: boolean;
+  /** It was asked for: the content of its sheet, in its place. */
+  large: boolean;
   over: HTMLElement | null;
 };
 
-function NoteParts({ bridge, list, byId, locked, over }: PartsProps) {
+function NoteParts({ bridge, list, byId, locked, large, over }: PartsProps) {
   const actions = useListActions(bridge);
   const [sheet, setSheet] = useState<"read" | "edit">("read");
   const [open, setOpen] = useState(false);
@@ -85,24 +80,47 @@ function NoteParts({ bridge, list, byId, locked, over }: PartsProps) {
     setSheet(as);
     setOpen(true);
   };
+  const changedBy = last?.added_by ? byId[last.added_by] : undefined;
   return (
     <>
-      <NoteView
-        plain
-        title={note.title}
-        text={note.text}
-        changed={note.changed}
-        onOpen={() => show("read")}
-        onEdit={() => show("edit")}
-        onSend={() => setSending(true)}
-      />
+      {large ? (
+        <LargeCard fresh icon={<Icon icon={PencilSimple} />} title={note.title}>
+          <NoteView
+            inSheet
+            title={note.title}
+            text={note.text}
+            changed={note.changed}
+            changedBy={changedBy}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button kind="primary" onClick={() => show("edit")}>
+              <Icon icon={PencilSimple} />
+              Edit
+            </Button>
+            <Button kind="quiet" onClick={() => setSending(true)}>
+              <Icon icon={Devices} />
+              Send to a device
+            </Button>
+          </div>
+        </LargeCard>
+      ) : (
+        <NoteView
+          plain
+          title={note.title}
+          text={note.text}
+          changed={note.changed}
+          onOpen={() => show("read")}
+          onEdit={() => show("edit")}
+          onSend={() => setSending(true)}
+        />
+      )}
       <OverWindow from={over}>
         <NoteSheet
           open={open && !locked}
           list={list}
           text={note.text}
           changed={note.changed}
-          changedBy={last?.added_by ? byId[last.added_by] : undefined}
+          changedBy={changedBy}
           startEditing={sheet === "edit"}
           onClose={() => setOpen(false)}
           onSave={(before, edit) => actions.saveNote(before, edit, list.lines)}
@@ -121,7 +139,14 @@ function NoteParts({ bridge, list, byId, locked, over }: PartsProps) {
   );
 }
 
-function ChecklistParts({ bridge, list, byId, locked, over }: PartsProps) {
+function ChecklistParts({
+  bridge,
+  list,
+  byId,
+  locked,
+  large,
+  over,
+}: PartsProps) {
   const actions = useListActions(bridge);
   const [open, setOpen] = useState(false);
   const [heldId, setHeldId] = useState<string | undefined>();
@@ -133,17 +158,35 @@ function ChecklistParts({ bridge, list, byId, locked, over }: PartsProps) {
   const row = household[0] ?? own[0];
   const checklist = listDataModel(list, byId).checklists[0];
   if (!row || !checklist) return null;
+  const items = {
+    title: checklist.title,
+    items: checklist.items,
+    onToggle: (itemId: string) => actions.toggleItem(list, itemId),
+    onEditItem: (itemId: string, text: string) =>
+      actions.editItem(list.list_id, itemId, text),
+    onAddItem: (text: string) => actions.addItem(list.list_id, text),
+    onHoldItem: setHeldId,
+  };
   return (
     <>
-      <ChecklistView
-        plain
-        title={row.title}
-        summary={row.summary}
-        isPrivate={row.is_private}
-        onOpen={() => setOpen(true)}
-      />
+      {large ? (
+        <div ref={setLines}>
+          <ChecklistView open {...items} />
+        </div>
+      ) : (
+        <ChecklistView
+          plain
+          title={row.title}
+          summary={row.summary}
+          isPrivate={row.is_private}
+          onOpen={() => setOpen(true)}
+        />
+      )}
       <OverWindow from={over}>
-        <SheetLayer open={open && !locked} onDismiss={() => setOpen(false)}>
+        <SheetLayer
+          open={open && !large && !locked}
+          onDismiss={() => setOpen(false)}
+        >
           <Sheet
             title={
               <>
@@ -156,17 +199,7 @@ function ChecklistParts({ bridge, list, byId, locked, over }: PartsProps) {
             onClose={() => setOpen(false)}
           >
             <div ref={setLines}>
-              <ChecklistView
-                bare
-                title={checklist.title}
-                items={checklist.items}
-                onToggle={(itemId) => actions.toggleItem(list, itemId)}
-                onEditItem={(itemId, text) =>
-                  actions.editItem(list.list_id, itemId, text)
-                }
-                onAddItem={(text) => actions.addItem(list.list_id, text)}
-                onHoldItem={setHeldId}
-              />
+              <ChecklistView bare {...items} />
             </div>
           </Sheet>
         </SheetLayer>

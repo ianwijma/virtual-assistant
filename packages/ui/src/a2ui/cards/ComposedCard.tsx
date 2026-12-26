@@ -196,7 +196,11 @@ export function ComposedCard({
   focusInside.current =
     frame.current?.contains(document.activeElement) ?? false;
   useLayoutEffect(() => {
-    if (!isLarge && focusInside.current && document.activeElement === document.body)
+    if (
+      !isLarge &&
+      focusInside.current &&
+      document.activeElement === document.body
+    )
       frame.current?.focus({ preventScroll: true });
   }, [isLarge]);
 
@@ -225,11 +229,11 @@ export function ComposedCard({
     );
   }
   // A card that is one ready-made row, or one large card, has the ground of
-  // that one, not two.
-  const isRow =
+  // that one, not two. The element stays the same when a card folds: another
+  // one would draw all that is in it afresh.
+  const isBare =
     rowComponents.has(rootKindOf(messages)) ||
     (isLarge && partCountOf(messages) === 1);
-  const Ground = isRow ? "div" : Surface;
   return (
     // biome-ignore lint/a11y/useSemanticElements: a card is a group, not a set of form fields
     <div
@@ -250,9 +254,13 @@ export function ComposedCard({
         isLarge ? "w-full" : "w-[calc(var(--s-16)*6)]",
       )}
     >
-      <Ground
+      <Surface
         inert={locked && !(offByPart && state === "answered")}
-        className={cx("flex min-w-[0] flex-col text-text", !isRow && "p-4")}
+        className={cx(
+          "flex min-w-[0] flex-col text-text",
+          isBare ? "rounded-none! border-0! bg-none! bg-transparent!" : "p-4",
+        )}
+        {...(isBare ? { "data-surface": undefined } : {})}
       >
         <CardAroundContext.Provider value={around}>
           <A2uiScreen
@@ -266,7 +274,7 @@ export function ComposedCard({
             onLayoutError={() => setUndrawable(true)}
           />
         </CardAroundContext.Provider>
-      </Ground>
+      </Surface>
       <span role="status" className="sr-only">
         {state === "answered" ? "Answered" : ""}
       </span>

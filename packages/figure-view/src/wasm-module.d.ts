@@ -32,6 +32,7 @@ declare module "#heem-figure-wasm" {
     setVoiceState(json: string): void;
     setAsleep(asleep: boolean): void;
     sleepsSoundly(): boolean;
+    lookAtCard(right: number, up: number): void;
     addTagEvent(json: string): void;
     setSpeech(samples: Float32Array, sampleRate: number): void;
     setHeardLoudness(loudness: number): void;

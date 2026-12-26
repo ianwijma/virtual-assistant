@@ -1,5 +1,5 @@
 import type { CardAnswerOutcome, ComposedCard } from "@heem/bridge";
-import type { ComposedCardState } from "@heem/ui";
+import type { CardValues, ComposedCardState } from "@heem/ui";
 
 /** A card an assistant composed, in the thread. */
 export type ConversationCard = {
@@ -9,7 +9,62 @@ export type ConversationCard = {
   state: ComposedCardState;
   /** Why its answer was not taken, in one line. */
   refusal?: string;
+  /** All of its values, once the assistant changed some. */
+  newValues?: CardValues;
 };
+
+/** Values with those of `updateDataModel` messages put in their places. */
+export function withNewValues(
+  values: CardValues,
+  messages: readonly unknown[],
+): CardValues {
+  let changed = structuredClone(values);
+  for (const message of messages) {
+    const update = (
+      message as { updateDataModel?: { path?: string; value?: unknown } }
+    ).updateDataModel;
+    if (!update) continue;
+    const steps = (update.path ?? "/").split("/").filter(Boolean);
+    const last = steps.pop();
+    if (last === undefined) {
+      changed = update.value as CardValues;
+      continue;
+    }
+    let place = changed as Record<string, unknown>;
+    for (const step of steps) {
+      if (typeof place[step] !== "object" || place[step] === null)
+        place[step] = {};
+      place = place[step] as Record<string, unknown>;
+    }
+    place[last] = update.value;
+  }
+  return changed;
+}
+
+/** The values a card came with. */
+export function firstValuesOf(composed: ComposedCard): CardValues {
+  for (const message of composed.a2ui_messages) {
+    const created = (message as { createSurface?: { dataModel?: CardValues } })
+      .createSurface;
+    if (created?.dataModel) return created.dataModel;
+  }
+  return {};
+}
+
+/** Gives a card new values and moves it to the end, after the lines there. */
+export function moveWithValues(
+  cards: ConversationCard[],
+  cardId: string,
+  newValues: CardValues,
+  linesBefore: number,
+): ConversationCard[] {
+  const card = cards.find((one) => one.composed.card_id === cardId);
+  if (!card) return cards;
+  return [
+    ...cards.filter((one) => one !== card),
+    { ...card, newValues, linesBefore, refusal: undefined },
+  ];
+}
 
 /** Adds a card after the lines that are there. The same card comes once. */
 export function addCard(

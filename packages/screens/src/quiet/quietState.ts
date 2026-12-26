@@ -120,6 +120,7 @@ function watchServerWaits(
     if (line.from === "assistant") output();
   });
   bridge.on("a2ui.card", output);
+  bridge.on("a2ui.values", output);
   bridge.on("voice.closed", output);
   const settle = (re: number | undefined) => {
     if (re === undefined) return;

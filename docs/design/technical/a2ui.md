@@ -242,7 +242,7 @@ Measured on 2 December 2026, by building and running `a2ui-express`
   days apart, the interface changed incompatibly. The crate is 16,900
   lines.
 
-Assumed, needing a build to confirm:
+Confirmed by a build on 26 December 2026:
 
 - Surface templates can be kept and reused with new data.
 
@@ -297,8 +297,19 @@ It depends on the content:
 - **An assistant can give new values to a card already shown.** The card
   then moves to the end of the conversation, so that it is seen. A new
   value also replaces what the person entered in that field. A card that
-  was answered gets no new values: the assistant shows a new card. This
-  is built later, as an item of its own.
+  was answered gets no new values: the assistant shows a new card.
+- **Only the values are sent.** The assistant calls the tool
+  `screen.update` with the card's id and the new values. The server checks
+  them against the card's text, as it checks a card, and sends
+  `a2ui.values`. The device answers with `a2ui.values_result` whether the
+  card shows them. When it does not, as after a restart of the app, or
+  when there is no answer within 5 seconds, the assistant is told to show
+  a new card.
+- **A card gets new values only in the conversation it was made in, and on
+  the device it stands on.** On a household device its person must still be
+  recognised. While content from outside is in the conversation, a card
+  that loads or opens an address gets none, and an answer to a card with
+  new values counts as made from that content.
 
 ## Untrusted content
 
@@ -361,16 +372,17 @@ first release. Each has a spoken form.
   When a person asks for something, its card shows large for 10 seconds
   by default, and then returns to its small form. The time is set for the
   household, and a device can differ. The client tells the character that
-  a card is on screen. The large form is built later, as an item of its
-  own.
+  a card is on screen: it looks at the card for a moment.
 - **Only a card that is one thing shows large:** one timer, alarm,
-  reminder, checklist, note or email. A card that holds several keeps its
-  rows. Only the newest card is large: when another comes, the one before
+  reminder, checklist, note or email, with or without words around it. A
+  card that holds several, or something to fill in or press, keeps its
+  form. Only the newest card is large: when another comes, the one before
   folds at once.
 - **The time of a large card runs only while the card is in sight,** not
   while Chat is closed or the screen sleeps. A card that someone touches
   or types in stays large, and folds when nobody has touched it for the
-  set time.
+  set time. It never folds while a field in it holds words that are not
+  saved.
 - **A column of cards shows as many as fit and then scrolls.**
 - **The email card, the note card, the feedback preview and the media
   player are designed:** a row and an opened sheet each, drawn and approved

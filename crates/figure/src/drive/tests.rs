@@ -108,7 +108,7 @@ fn the_figure_state_follows_the_voice_state_and_the_eyes_move() {
 #[test]
 fn the_eyes_go_to_a_card_that_appears_and_back() {
     let mut figure = driver();
-    let mut eyes_after = |figure: &mut FigureDriver, steps: usize| {
+    let eyes_after = |figure: &mut FigureDriver, steps: usize| {
         let mut pose = figure.step(DT, None);
         for _ in 1..steps {
             pose = figure.step(DT, None);

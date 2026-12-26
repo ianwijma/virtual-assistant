@@ -7,6 +7,7 @@ import {
   type CardValues,
   ComposedCard,
   type ConversationEntry,
+  canShowLarge,
 } from "@heem/ui";
 import {
   createElement,
@@ -16,7 +17,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { addCard, type ConversationCard } from "./conversationCards";
+import {
+  addCard,
+  type ConversationCard,
+  firstValuesOf,
+  moveWithValues,
+  withNewValues,
+} from "./conversationCards";
 import {
   type AssistantConversation,
   applyToolsUsed,
@@ -26,26 +33,54 @@ import {
 } from "./conversationLines";
 import { useCardAnswers } from "./useCardAnswers";
 
+/** How long a card that was asked for stays large, when nobody chose. */
+export const DEFAULT_LARGE_SECONDS = 10;
+
+export type ConversationOptions = {
+  /** False takes the advanced lines away that the server sent before. */
+  advanced?: boolean;
+  /** How long a card that was asked for stays large. 0: it never is. */
+  largeSeconds?: number;
+  /** Called once for each card, when a person can first see it. */
+  onCardSeen?: (card: HTMLElement) => void;
+};
+
 /**
  * The live conversation with one assistant: the lines of `voice.text`, the
  * cards that came with them, what the device is doing and whether it is muted.
  * Memory only: it is sent and forgotten, the kept history comes later from
  * sync. `connected`: a signed-in session is open. Without one an answer cannot
  * go. `onCard`: called for each card as it arrives, also while Chat is closed.
- * `advanced`: false takes the advanced lines away that the server sent before.
  */
 export function useConversation(
   bridge: Bridge,
   assistantId: string,
   connected = true,
   onCard?: (composed: ComposedCardMessage) => void,
-  advanced = true,
+  {
+    advanced = true,
+    largeSeconds = DEFAULT_LARGE_SECONDS,
+    onCardSeen,
+  }: ConversationOptions = {},
 ) {
   const onCardRef = useRef(onCard);
   onCardRef.current = onCard;
+  const onCardSeenRef = useRef(onCardSeen);
+  onCardSeenRef.current = onCardSeen;
+  const largeMs = useRef(0);
+  largeMs.current = largeSeconds * 1000;
   // The conversation shown, and those of other assistants that are not let go
   // yet: see `changeConversation`.
   const [kept, setKept] = useState<AssistantConversation[]>([]);
+  const keptNow = useRef(kept);
+  keptNow.current = kept;
+  // The newest card, while it is large.
+  const [largeCard, setLargeCard] = useState<{
+    cardId: string;
+    milliseconds: number;
+    leftMs: { current: number };
+  }>();
+  const seenCards = useRef(new Set<string>());
   // Another assistant shows its own conversation, which starts empty.
   const { lines, cards } = useMemo(
     () => conversationOf(kept, assistantId),
@@ -137,7 +172,45 @@ export function useConversation(
           ...own,
           cards: addCard(own.cards, composed, own.lines.length),
         }));
+        // Another card folds the one before.
+        const milliseconds = largeMs.current;
+        setLargeCard(
+          milliseconds > 0 &&
+            canShowLarge(composed.a2ui_messages as Record<string, unknown>[])
+            ? {
+                cardId: composed.card_id,
+                milliseconds,
+                leftMs: { current: milliseconds },
+              }
+            : undefined,
+        );
         onCardRef.current?.(composed);
+      }),
+      bridge.on("a2ui.values", ({ update_id, card_id, a2ui_messages }) => {
+        const card = keptNow.current
+          .flatMap((one) => one.cards)
+          .find((one) => one.composed.card_id === card_id);
+        // An answer that is on its way holds what the card shows now.
+        const shown = card?.state === "open";
+        if (shown) {
+          const newValues = withNewValues(
+            enteredValues.current.get(card_id) ?? firstValuesOf(card.composed),
+            a2ui_messages,
+          );
+          enteredValues.current.set(card_id, newValues);
+          setKept((current) =>
+            current.map((one) => ({
+              ...one,
+              cards: moveWithValues(
+                one.cards,
+                card_id,
+                newValues,
+                one.lines.length,
+              ),
+            })),
+          );
+        }
+        bridge.send("a2ui.values_result", { update_id, shown });
       }),
       bridge.on("voice.state", (message) => {
         setDeviceState(message.state);
@@ -164,7 +237,7 @@ export function useConversation(
       conversationEntries(
         lines,
         cards,
-        ({ composed, state, refusal }) => {
+        ({ composed, state, refusal, newValues }) => {
           const cardId = composed.card_id;
           return createElement(ComposedCard, {
             messages: composed.a2ui_messages as Record<string, unknown>[],
@@ -178,11 +251,27 @@ export function useConversation(
               answer(composed, actionName, actionValues, values);
             },
             onAnswerAgain: () => answerAgain(cardId),
+            newValues,
+            large:
+              largeCard?.cardId === cardId
+                ? {
+                    ...largeCard,
+                    onOver: () =>
+                      setLargeCard((now) =>
+                        now?.cardId === cardId ? undefined : now,
+                      ),
+                  }
+                : undefined,
+            onSeen: (element) => {
+              if (seenCards.current.has(cardId)) return;
+              seenCards.current.add(cardId);
+              onCardSeenRef.current?.(element);
+            },
           });
         },
-        advanced,
+        { advanced, largeCardId: largeCard?.cardId },
       ),
-    [lines, cards, answer, answerAgain, advanced],
+    [lines, cards, answer, answerAgain, advanced, largeCard],
   );
 
   const sendTyped = useCallback(
