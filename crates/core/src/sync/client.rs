@@ -1,6 +1,6 @@
 //! The device's side of sync: the outbox, a position per log and a saved copy of the events.
 
-use heem_protocol::ids::{LogId, Seq};
+use heem_protocol::ids::{LogId, Seq, Version};
 use heem_protocol::sync::{
     Change, Events, Follow, LogEvent, Push, PushResult, ReadTo, RefusedChange, SHARE_ENDED,
     ShareEnded,
@@ -8,6 +8,7 @@ use heem_protocol::sync::{
 
 use crate::ports::PortError;
 use crate::ports::storage::SyncStores;
+use crate::settings::SETTING_CHANGED;
 
 /// The device's side of sync. All state lives in the [`SyncStores`], so it
 /// survives a restart (when the stores are backed by the platform).
@@ -84,26 +85,53 @@ impl SyncClient {
     /// The server's answer to a push. Accepted and refused changes both leave
     /// the outbox. Returns each refused change with the device's own change, so
     /// the screen can show both values.
+    ///
+    /// A newer value this device gave a setting, refused only because its own
+    /// older one was stored first, is no conflict: it stays in the outbox, based
+    /// on that older one, and is sent again.
     pub async fn on_push_result(
         &self,
         result: PushResult,
     ) -> Result<Vec<(Change, RefusedChange)>, PortError> {
         let _guard = self.outbox_lock.lock().await;
         let mut accepted = Vec::new();
-        let mut refused_ids = Vec::new();
+        let mut answers = Vec::new();
         let mut refused = Vec::new();
+        // The settings this answer stored for this device: where, and at which version.
+        let mut own_settings: Vec<(LogId, String, Version)> = Vec::new();
         for change in self.stores.outbox.waiting().await? {
             if let Some(answer) = result.refused.iter().find(|r| r.change == change.change) {
-                refused_ids.push(change.change.clone());
+                let after_own = answer.reason.is_none()
+                    && own_settings.iter().any(|(log, record_key, version)| {
+                        *log == change.log
+                            && Some(record_key) == change.record_key.as_ref()
+                            && *version == answer.version
+                    });
+                if after_own {
+                    // Before the older change leaves the outbox: a stop in between
+                    // sends both again, and neither is lost.
+                    self.stores
+                        .outbox
+                        .rebase(&change.change, answer.version)
+                        .await?;
+                    continue;
+                }
+                answers.push(answer.clone());
                 refused.push((change, answer.clone()));
-            } else if result.accepted.iter().any(|a| a.change == change.change) {
+            } else if let Some(stored) = result.accepted.iter().find(|a| a.change == change.change)
+            {
+                if change.kind == SETTING_CHANGED
+                    && let Some(record_key) = change.record_key
+                {
+                    own_settings.push((change.log, record_key, Version(stored.seq.0)));
+                }
                 accepted.push(change.change);
             }
         }
-        if !accepted.is_empty() || !refused_ids.is_empty() {
+        if !accepted.is_empty() || !answers.is_empty() {
             self.stores
                 .outbox
-                .remove_answered(accepted, refused_ids)
+                .remove_answered(accepted, answers)
                 .await?;
         }
         Ok(refused)
@@ -145,7 +173,7 @@ mod tests {
     use std::sync::Arc;
 
     use futures::executor::block_on;
-    use heem_protocol::ids::{ChangeId, DeviceId, PersonId, Timestamp, Version};
+    use heem_protocol::ids::{ChangeId, DeviceId, PersonId, Timestamp};
     use serde_json::json;
 
     use super::*;
@@ -321,6 +349,36 @@ mod tests {
             client.on_events(theirs.clone()).await.unwrap();
             client.on_events(ended).await.unwrap();
             assert_eq!(client.events(&theirs.log, Seq(0)).await.unwrap().len(), 1);
+        });
+    }
+
+    #[test]
+    fn the_newer_of_two_offline_values_of_a_setting_wins() {
+        block_on(async {
+            let log = server();
+            let mut s = session(&log, "a");
+            let client = SyncClient::new(memory_sync_stores());
+            let setting = |id: &str| Change {
+                kind: SETTING_CHANGED.to_string(),
+                ..change(id, LogId::Household, Some("setting/density"), Some(0))
+            };
+            for id in ["roomy", "compact", "roomier"] {
+                client.change(setting(id)).await.unwrap();
+            }
+            // No conflict is told, however many values waited.
+            for left in [2, 1, 0] {
+                let (_, push) = client.on_connected().await.unwrap();
+                let result = s.on_push(push.unwrap()).await.unwrap();
+                assert!(client.on_push_result(result).await.unwrap().is_empty());
+                assert_eq!(client.waiting().await.unwrap().len(), left);
+            }
+
+            // Someone else came first: then it is a conflict.
+            client.change(setting("late")).await.unwrap();
+            let (_, push) = client.on_connected().await.unwrap();
+            let result = s.on_push(push.unwrap()).await.unwrap();
+            let refused = client.on_push_result(result).await.unwrap();
+            assert_eq!(refused[0].1.current, json!({ "id": "roomier" }));
         });
     }
 

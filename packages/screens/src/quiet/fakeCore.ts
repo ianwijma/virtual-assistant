@@ -1,4 +1,4 @@
-import type { Bridge, Envelope } from "@heem/bridge";
+import type { Bridge, DeviceRefusedChange, Envelope } from "@heem/bridge";
 import { act } from "@testing-library/react";
 
 /**
@@ -18,6 +18,7 @@ export function fakeCore(
     event_kind: string;
     record_key: string;
   }[] = [];
+  let refused: DeviceRefusedChange[] = [];
   let upToDateAt: number | undefined;
   let changes = 0;
   const emit = (type: string, body: unknown) => {
@@ -28,6 +29,7 @@ export function fakeCore(
   const syncState = () => ({
     copy_up_to_date_at: upToDateAt,
     waiting_changes: [...outbox],
+    refused_changes: refused,
   });
   const bridge = {
     send: (type: string, body: unknown) => {
@@ -83,6 +85,12 @@ export function fakeCore(
       });
       return change_id;
     },
+    /** The changes the server refused are these now. */
+    refuse: (changes: DeviceRefusedChange[]) =>
+      act(async () => {
+        refused = changes;
+        emit("device_copy.sync_state_changed", {});
+      }),
     /** The server took a change: it leaves the outbox. */
     push: (change_id: string) =>
       act(async () => {
