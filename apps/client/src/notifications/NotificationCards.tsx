@@ -75,7 +75,7 @@ export function NotificationCards({
       className="pointer-events-none fixed top-4 right-4 bottom-4 z-[200] flex flex-col items-end"
     >
       <NotificationStack
-        className={held ? undefined : "pointer-events-auto"}
+        untouchable={held}
         open={listOpen}
         onOpenChange={onListOpenChange}
         notifications={[

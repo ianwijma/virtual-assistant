@@ -159,6 +159,8 @@ export type NotificationStackProps = Omit<
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Every touch goes through the cards too, such as while a question waits. */
+  untouchable?: boolean;
 };
 
 /**
@@ -174,6 +176,7 @@ export function NotificationStack({
   open: openProp,
   defaultOpen,
   onOpenChange,
+  untouchable,
   className,
   style,
   ...rest
@@ -235,6 +238,10 @@ export function NotificationStack({
         "relative w-[var(--ncard-w)] max-w-full",
         // The open list is bounded by its place and scrolls; the pill stays in view.
         isOpen && "max-h-full overflow-y-auto [scrollbar-width:thin]",
+        // Closed, only the cards take a touch: what lies in a gap between them,
+        // or under a stack without cards, can be pressed. The open list takes
+        // them all, for its scrollbar and the wheel; a press beside it closes it.
+        isOpen && !untouchable ? "pointer-events-auto" : "pointer-events-none",
         className,
       )}
       style={
@@ -267,6 +274,7 @@ export function NotificationStack({
             inert={!whole}
             className={cx(
               "absolute top-[0px] left-[0px] w-full origin-top",
+              whole && !untouchable && "pointer-events-auto",
               "[transition:transform_var(--t-slow)_var(--spring),opacity_var(--t-base)_var(--ease)]",
               "motion-reduce:transition-none in-[.reduced-motion]:transition-none",
             )}

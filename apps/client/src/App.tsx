@@ -1,6 +1,7 @@
 import { Monitor } from "@heem/assets/icons";
 import { createResetRunner, usePlayback, watchQuietState } from "@heem/screens";
 import { type AllAreasLink, PlayingRow, useMusicPlayer } from "@heem/ui";
+import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useShownAccent } from "./accent/useShownAccent";
@@ -79,6 +80,19 @@ const phone = isPhone();
 // time. The phone plays its own in Kotlin; a browser has none.
 const desktopNotificationSound =
   !phone && !inMock ? playNotificationSound : undefined;
+// The person's browser. The desktop opens it itself: the opener plugin is the
+// phone's only (see `open_page.rs`).
+const openBrowser = (url: string): Promise<void> =>
+  phone ? openUrl(url) : invoke("open_page", { url });
+// The admin adds a GitHub token on the admin panel's page "Feedback".
+const addGithubToken = async () => {
+  const result = await openAdminPanel(
+    notificationHub.bridge,
+    openBrowser,
+    "features/feedback",
+  );
+  return result.ok ? undefined : result.error;
+};
 // One subscription to the notification messages feeds the card shelf and the
 // Overview list, so a notification sent before the screens mount reaches both.
 const notificationHub = createNotificationHub(bridge);
@@ -323,8 +337,9 @@ export function App(props: { walk?: boolean }) {
     else pressEscape();
   });
 
-  // The phone's All sheet has a tile that opens the admin panel signed in,
-  // for a person (a household device has none, and gets no tile).
+  // The All sheet has a tile, and the side bar an entry, that opens the admin
+  // panel signed in, for a person (a household device has none, and gets no
+  // link). A member has a page of their own there.
   const {
     personId,
     household,
@@ -394,10 +409,12 @@ export function App(props: { walk?: boolean }) {
     onPress: () => {
       setAdminBusy(true);
       setAdminError(undefined);
-      void openAdminPanel(notificationHub.bridge, openUrl).then((result) => {
-        setAdminBusy(false);
-        if (!result.ok) setAdminError(result.error);
-      });
+      void openAdminPanel(notificationHub.bridge, openBrowser).then(
+        (result) => {
+          setAdminBusy(false);
+          if (!result.ok) setAdminError(result.error);
+        },
+      );
     },
   };
 
@@ -490,7 +507,8 @@ export function App(props: { walk?: boolean }) {
               sheetOpen={phone ? sheetOpen : undefined}
               onSheetOpenChange={phone ? setSheetOpen : undefined}
               onOpenKeyChange={setOpenKey}
-              links={phone && personId !== undefined ? [adminLink] : undefined}
+              links={personId !== undefined ? [adminLink] : undefined}
+              onAddGithubToken={addGithubToken}
             />
           )}
         </div>

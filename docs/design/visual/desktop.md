@@ -92,6 +92,12 @@ Status: agreed.
   [the second desktop settings board](examples/desktop-settings-board-2.html),
   and the designs before it are on
   [the first](examples/desktop-settings-board.html).
+- **In a window under 768 px the settings show one thing at a time:**
+  first the list of groups with the search, then the page of the chosen
+  group with "Settings" at its top to go back. The phone app has the same.
+  Esc, and Android's back, go from the page to the list first. What was
+  changed stays, and the list has the Save bar too. A window made narrow
+  keeps the page that is open.
 - **The side bar of groups has the `SideBar` component's width:** 240 px
   roomy and 216 px compact (`--side-w`, decision 1989). The list of the
   group's settings and the chosen setting's page take the rest of the

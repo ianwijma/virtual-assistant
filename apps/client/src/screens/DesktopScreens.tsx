@@ -37,6 +37,7 @@ import {
   TimersArea,
   timelineEntriesFromNotifications,
   useCall,
+  useCallCaptions,
   useConversation,
   useEmailWords,
   useFeedbackReview,
@@ -99,8 +100,13 @@ export type DesktopScreensProps = {
   onSheetOpenChange?: (open: boolean) => void;
   /** Called whenever the open area changes, with its key. */
   onOpenKeyChange?: (key: string) => void;
-  /** Tiles after the areas in the all-areas sheet (narrow only). */
+  /** Links after the areas, in the all-areas sheet and the side bar. */
   links?: AllAreasLink[];
+  /**
+   * An admin without a GitHub token wants to add one: open the page for it.
+   * Gives a sentence when that failed.
+   */
+  onAddGithubToken?: () => Promise<string | undefined>;
   /** A chip beside the assistant's name on the assistant screen (wide). */
   speakerChip?: ReactNode;
   /** The written "Tap or say Hey" line on the assistant screen. Default true. */
@@ -196,6 +202,7 @@ export function DesktopScreens({
   onSheetOpenChange,
   onOpenKeyChange,
   links,
+  onAddGithubToken,
   speakerChip,
   wakeHintShown,
   householdDevice = false,
@@ -270,6 +277,7 @@ export function DesktopScreens({
   const [now, setNow] = useState(Date.now());
   const [assistantChat, setAssistantChat] = useState(false);
   const [captionsOn, setCaptionsOn] = useState(false);
+  const caption = useCallCaptions(bridge);
   // The mute and the transcript column of a conversation this screen did not
   // start. Each conversation begins unmuted, with the column shown.
   const [turnMuted, setTurnMuted] = useState(false);
@@ -296,7 +304,11 @@ export function DesktopScreens({
   );
   const copyCode = useCopyCode(bridge, session.signedIn);
   // Reports are reviewed on the desktop only (decision 2044).
-  const review = useFeedbackReview(bridge, enrolmentApp === "desktop");
+  const review = useFeedbackReview(
+    bridge,
+    enrolmentApp === "desktop",
+    onAddGithubToken,
+  );
   const advanced = useAdvancedHistory(bridge, session.personId);
   const largeSeconds = useCardLargeSeconds(bridge);
   const [seenCards] = useState(createSeenCards);
@@ -620,6 +632,7 @@ export function DesktopScreens({
     onMute: toggleMute,
     onEnd: endConversation,
     captionsOn,
+    caption,
     onToggleCaptions: () => setCaptionsOn((on) => !on),
   } as const;
   // While another area or page is open the call goes on, folded.
@@ -684,6 +697,7 @@ export function DesktopScreens({
                       areas={areas}
                       barKeys={barKeys}
                       openKey={openKey}
+                      links={links}
                       person={person}
                       onOpen={(key) => {
                         hide();

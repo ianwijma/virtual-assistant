@@ -68,6 +68,13 @@ pub enum LoopOutput {
     },
     /// The loop changed state.
     State(LoopState),
+    /// The sound of a clause of the answer follows.
+    SpeechClause {
+        /// The words of the clause. Empty for an announcement, which has no captions.
+        text: String,
+        /// Its first sample, counted from the start of the answer.
+        start_sample: u64,
+    },
     /// A frame of speech to play.
     Speech(AudioFrame),
     /// Stop playing at once.
@@ -1234,17 +1241,32 @@ impl Runner {
             return Ok(());
         };
         let has_audio = !chunk.frames.is_empty();
+        let start = answer.spoken.last().map_or(0, |clause| clause.end);
+        let is_first_sound = has_audio && answer.frames.len() * FRAME_SAMPLES == start;
+        let started = if !is_first_sound {
+            None
+        } else if answer.announcement {
+            // It has no captions. One without words takes those of the answer before away.
+            (start == 0).then(String::new)
+        } else {
+            answer.clause_texts.get(answer.spoken.len()).cloned()
+        };
         answer.frames.extend(chunk.frames);
         if chunk.last {
             let end = answer.frames.len() * FRAME_SAMPLES;
             answer.spoken.push(SpokenClause {
-                start: answer.spoken.last().map_or(0, |clause| clause.end),
+                start,
                 end,
                 timings: chunk.timings,
             });
         }
         if has_audio {
             self.mark_once(TimelineStep::VoiceFirstAudio);
+        }
+        if let Some(text) = started {
+            let start_sample = start as u64;
+            self.emit(LoopOutput::SpeechClause { text, start_sample })
+                .await?;
         }
         self.send_speech().await
     }

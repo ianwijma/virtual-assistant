@@ -363,11 +363,11 @@ the owner.
 
 ### The launcher key and mute on the desktop
 
-38. Can a person record their voice while the microphone is muted?
+42. Can a person record their voice while the microphone is muted?
     Reading: no. Muted means that Heem hears nothing. The page says that the
     microphone is muted, with a button to unmute it.
     (from feedback 7) [desktop](design/technical/clients/desktop.md)
-39. Can a household computer be muted with the shortcut?
+43. Can a household computer be muted with the shortcut?
     Reading: no. It has no tray icon and no launcher to show the mute and
     end it. A conversation there has its own Mute button.
     (from feedback 7) [desktop](design/technical/clients/desktop.md)
@@ -405,10 +405,6 @@ the owner.
    now. [mobile] [components]
    Feedback (owner, 2026-12-09): keep the notification row for now; a
    component thread designs the card.
-5. The Admin panel tile sits in the All sheet, which only the narrow
-   layout has. A phone in landscape or a tablet (600 or wider) has no
-   way to open the admin panel from the app. Where does the link go in
-   the wide layout? [mobile]
 
 ### Speech
 

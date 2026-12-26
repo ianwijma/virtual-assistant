@@ -1,4 +1,4 @@
-import { MagnifyingGlass } from "@heem/assets/icons";
+import { CaretRight, MagnifyingGlass } from "@heem/assets/icons";
 import type { Bridge, DeviceForm, FeedbackKind } from "@heem/bridge";
 import {
   DangerSettings,
@@ -40,6 +40,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -71,6 +72,7 @@ import {
 import { useCommandKeys } from "./useCommandKeys";
 import type { KnownHouseholdDevices } from "./useHouseholdDevices";
 import { useListening } from "./useListening";
+import { useNarrowSettings } from "./useNarrowSettings";
 import { useSettingsDraft } from "./useSettingsDraft";
 import {
   YourVoicePage,
@@ -215,7 +217,8 @@ const matches = (text: string, search: string) =>
 /**
  * The settings of this device: groups with a search, the group's settings,
  * and the Save bar. The third column (the chosen setting's page) is left out
- * for now.
+ * for now. Below 768 wide it is the list of groups first, then the chosen
+ * group's page with a way back.
  */
 export function SettingsView({
   store,
@@ -257,6 +260,49 @@ export function SettingsView({
   const [chosenGroupId, setChosenGroupId] = useState(
     initialGroupId ?? settingsGroups[0].group_id,
   );
+  const groupsNav = useRef<HTMLElement>(null);
+  const backToList = useRef<HTMLDivElement>(null);
+  // Where the focus was when the window crossed the width: a wide window has
+  // no way back, and a narrow one with a page has no groups.
+  const focusWas = useRef<"groups" | "back">(undefined);
+  const { narrow, onList, showList, showPage } = useNarrowSettings(
+    initialGroupId !== undefined,
+    () => {
+      const focused = document.activeElement;
+      focusWas.current = groupsNav.current?.contains(focused)
+        ? "groups"
+        : backToList.current?.contains(focused)
+          ? "back"
+          : undefined;
+    },
+  );
+  // The results of a search show under its field, in place of the list.
+  const listOnly = onList && !search.trim();
+  // It goes on to the other one. A focus that stays in view is left alone.
+  useLayoutEffect(() => {
+    const was = focusWas.current;
+    focusWas.current = undefined;
+    const nav = groupsNav.current;
+    if (!narrow && was === "back")
+      nav?.querySelector<HTMLElement>("[data-chosen-group]")?.focus();
+    else if (narrow && was === "groups" && nav?.classList.contains("hidden"))
+      backToList.current?.querySelector<HTMLElement>("button")?.focus();
+  }, [narrow]);
+  // Going between the list and a page takes the focus along: what it was on
+  // is gone.
+  const wasOnList = useRef(onList);
+  useEffect(() => {
+    if (wasOnList.current === onList) return;
+    wasOnList.current = onList;
+    if (!narrow) return;
+    const next = onList
+      ? // Someone who types in the search keeps the focus there.
+        groupsNav.current?.contains(document.activeElement)
+        ? null
+        : groupsNav.current?.querySelector<HTMLElement>("[data-chosen-group]")
+      : backToList.current?.querySelector<HTMLElement>("button");
+    next?.focus();
+  }, [onList, narrow]);
   // The page of the Voice group that shows. The desktop starts on Listening;
   // the phone starts on the list, and "Your voice" opens a page of its own.
   const [chosenVoicePage, setChosenVoicePage] = useState<
@@ -276,14 +322,18 @@ export function SettingsView({
     !!accent && accentPageOpen && !search.trim() && chosenGroupId === "look";
   // The page of a report, in place of the Feedback group's rows.
   const [reportPage, setReportPage] = useState<FeedbackKind>();
-  const openReportPage = useCallback((page: FeedbackKind | undefined) => {
-    if (page) {
-      // Also from a search, which closes the page.
-      setSearch("");
-      setChosenGroupId("feedback");
-    }
-    setReportPage(page);
-  }, []);
+  const openReportPage = useCallback(
+    (page: FeedbackKind | undefined) => {
+      if (page) {
+        // Also from a search, which closes the page.
+        setSearch("");
+        setChosenGroupId("feedback");
+        showPage();
+      }
+      setReportPage(page);
+    },
+    [showPage],
+  );
   // A search finds the two rows on their title and description.
   const feedbackShown = !feedback
     ? []
@@ -306,7 +356,8 @@ export function SettingsView({
     setReportPage(undefined);
     setChosenGroupId("voice");
     setChosenVoicePage("your_voice");
-  }, [openYourVoiceRequest, seenYourVoiceRequest]);
+    showPage();
+  }, [openYourVoiceRequest, seenYourVoiceRequest, showPage]);
 
   // Leaving the page "Your voice" while it records goes through the area's
   // "Stop recording?" sheet first: the area is told with `voiceLeaveRequest`
@@ -374,6 +425,8 @@ export function SettingsView({
       // The phone's page "Your voice" goes back to the Voice list first.
       else if (yourVoice?.app === "phone" && voicePage === "your_voice")
         leaveYourVoice(() => setChosenVoicePage(undefined));
+      // A narrow page goes back to the list first. What was changed stays.
+      else if (narrow && !onList) leaveYourVoice(showList);
       else if (saving) return;
       else if (hasUnsavedChanges) leaveYourVoice(() => setAsking(true));
       else leaveYourVoice(() => onLeave?.());
@@ -391,6 +444,9 @@ export function SettingsView({
     yourVoice?.app,
     voicePage,
     leaveYourVoice,
+    narrow,
+    onList,
+    showList,
   ]);
 
   // After a Save from the leave sheet: leave only when nothing was refused or kept back.
@@ -446,7 +502,8 @@ export function SettingsView({
     voiceGroupShown && !search.trim() && chosenGroupId === "voice";
   const yourVoiceOnPhone = yourVoice?.app === "phone";
   // A hidden page, or settings that are not active, must not keep recording.
-  const yourVoiceActive = active && voiceShown && voicePage === "your_voice";
+  const yourVoiceActive =
+    active && voiceShown && !listOnly && voicePage === "your_voice";
   const aboutShown = !search.trim() && chosenGroupId === "about";
   // A search finds "Dangerous actions" by its name and by what it offers here.
   const dangerFound =
@@ -553,6 +610,7 @@ export function SettingsView({
             setSearch("");
             setChosenGroupId("look");
             setAccentPageOpen(true);
+            showPage();
           }}
         />
       );
@@ -624,6 +682,14 @@ export function SettingsView({
   // The phone app has the top bar for the way back, the desktop a link.
   const accentOnPhone = accentShown && accent?.device !== "desktop";
   const accentValue = shownValue("accent");
+  // A page inside a group has a way back of its own, to that group.
+  const backShown =
+    narrow &&
+    !onList &&
+    !search &&
+    !accentShown &&
+    !reportPage &&
+    !(yourVoiceOnPhone && voiceShown && voicePage === "your_voice");
 
   return (
     <div className="relative flex h-dvh min-h-[0] w-full flex-col">
@@ -635,28 +701,42 @@ export function SettingsView({
       >
         {/* First column: the groups, with the search. */}
         <nav
+          ref={groupsNav}
           aria-label="Settings groups"
-          // On a narrow phone the accent's page is a page of its own.
-          className={`${accentOnPhone ? "hidden md:flex" : "flex"} w-full flex-none flex-col gap-3 border-line border-b border-solid p-4 md:w-(--side-w) md:border-r md:border-b-0 ${sideWidth}`}
+          // Narrow, a page has the whole window: the list is a page of its own.
+          className={`${narrow && !onList && !search ? "hidden" : "flex"} w-full flex-col gap-3 border-line p-4 md:w-(--side-w) md:border-r md:border-solid ${sideWidth} ${
+            listOnly ? "min-h-[0] flex-1 overflow-y-auto" : "flex-none"
+          } ${listOnly && allChangeCount > 0 ? saveRoom : ""}`}
         >
+          {listOnly ? (
+            <>
+              <h1 className="type-title m-[0] text-text">Settings</h1>
+              {notices}
+            </>
+          ) : null}
           <Search
             aria-label="Search settings"
             placeholder="Search settings"
             value={search}
             onValueChange={(next) => {
+              // Narrow, the search is on the list: clearing it shows that.
+              if (narrow) showList();
               if (!next.trim()) return setSearch(next);
               setAccentPageOpen(false);
               setReportPage(undefined);
               leaveYourVoice(() => setSearch(next));
             }}
           />
-          <List>
+          <List className={narrow && !listOnly ? "hidden" : undefined}>
             {visibleGroups.map((group) => (
               <button
                 key={group.group_id}
                 type="button"
+                data-chosen-group={
+                  group.group_id === chosenGroupId ? "" : undefined
+                }
                 aria-current={
-                  !search.trim() && group.group_id === chosenGroupId
+                  !narrow && !search.trim() && group.group_id === chosenGroupId
                     ? "true"
                     : undefined
                 }
@@ -666,15 +746,21 @@ export function SettingsView({
                     setAccentPageOpen(false);
                     setReportPage(undefined);
                     setChosenGroupId(group.group_id);
+                    showPage();
                   })
                 }
                 className={`type-body flex min-h-row w-full cursor-pointer items-center rounded-md border-0 px-pad text-left text-text ${
-                  !search.trim() && group.group_id === chosenGroupId
+                  !narrow && !search.trim() && group.group_id === chosenGroupId
                     ? "bg-accent/15"
                     : "bg-transparent"
                 }`}
               >
-                {group.label}
+                <span className="min-w-[0] flex-1">{group.label}</span>
+                {narrow ? (
+                  <span className="flex flex-none text-text-3">
+                    <Icon icon={CaretRight} small />
+                  </span>
+                ) : null}
               </button>
             ))}
           </List>
@@ -684,123 +770,146 @@ export function SettingsView({
             </p>
           ) : null}
         </nav>
-        {shortcutsShown ? (
-          <div className="relative flex min-h-[0] min-w-[0] flex-1 flex-col">
-            <ShortcutsPage
-              commandKeys={commandKeys}
-              pushToTalkKeys={listening.shown?.pushToTalkKeys ?? []}
-              notices={notices}
-              changeCount={allChangeCount}
-            />
-            <SaveDock className={saveDockClear}>
-              <SaveBar
-                changeCount={allChangeCount}
-                saving={saving}
-                onSave={() => void saveAll()}
-                onDiscard={discardAll}
-              />
-            </SaveDock>
+        {backShown ? (
+          <div ref={backToList} className="flex flex-none px-4 pt-3">
+            <BackLink
+              className="min-h-control"
+              onClick={() => leaveYourVoice(showList)}
+            >
+              Settings
+            </BackLink>
           </div>
         ) : null}
-        {voiceShown ? (
-          <>
-            {/* Second column: the Voice group's pages, one chosen. On the phone it is the whole list. */}
-            <div className="flex w-full flex-none flex-col gap-3 p-4 md:w-[270px] md:border-line md:border-r md:border-solid">
-              <span className="type-heading text-text">Voice</span>
-              <List kind="inset">
-                {hideListening ? null : (
-                  <Row
-                    title="Listening"
-                    selected={voicePage === "listening"}
-                    onClick={() =>
-                      leaveYourVoice(() => setChosenVoicePage("listening"))
-                    }
-                    end={
-                      <RowValue>
-                        {listening.shown?.alwaysListeningOn ? "On" : "Off"}
-                      </RowValue>
-                    }
-                  />
-                )}
-                {yourVoice ? (
-                  <Row
-                    title="Your voice"
-                    selected={voicePage === "your_voice"}
-                    onClick={() => setChosenVoicePage("your_voice")}
-                    end={
-                      yourVoiceValue(yourVoiceKind) ? (
-                        <RowValue>{yourVoiceValue(yourVoiceKind)}</RowValue>
-                      ) : undefined
-                    }
-                  />
-                ) : null}
-              </List>
-            </div>
-            {/* Third column: the page. */}
-            {!hideListening && voicePage === "listening" ? (
-              <div className="relative flex min-w-[0] flex-1 flex-col">
-                <ListeningPage
-                  listening={listening}
-                  notices={notices}
-                  talksTo={talksTo ? line(talksTo) : undefined}
-                  muteKey={
-                    commandKeys.shown?.find(
-                      ({ commandName }) => commandName === "toggle_mute",
-                    )?.key
-                  }
+        {/* Hidden, not taken away, on the list: typed words stay. */}
+        <div className={listOnly ? "hidden" : "contents"}>
+          {shortcutsShown ? (
+            <div className="relative flex min-h-[0] min-w-[0] flex-1 flex-col">
+              <ShortcutsPage
+                commandKeys={commandKeys}
+                pushToTalkKeys={listening.shown?.pushToTalkKeys ?? []}
+                notices={notices}
+                changeCount={allChangeCount}
+              />
+              <SaveDock className={saveDockClear}>
+                <SaveBar
                   changeCount={allChangeCount}
-                  voiceRecorded={voiceRecorded}
-                  onRecordVoice={
-                    yourVoice
-                      ? () => setChosenVoicePage("your_voice")
-                      : undefined
-                  }
+                  saving={saving}
+                  onSave={() => void saveAll()}
+                  onDiscard={discardAll}
                 />
-                <SaveDock className={saveDockClear}>
-                  <SaveBar
-                    changeCount={allChangeCount}
-                    saving={saving}
-                    onSave={() => void saveAll()}
-                    onDiscard={discardAll}
-                  />
-                </SaveDock>
+              </SaveDock>
+            </div>
+          ) : null}
+          {voiceShown ? (
+            <>
+              {/* Second column: the Voice group's pages, one chosen. On the phone it is the whole list. */}
+              <div className="flex w-full flex-none flex-col gap-3 p-4 md:w-[270px] md:border-line md:border-r md:border-solid">
+                <span className="type-heading text-text">Voice</span>
+                <List kind="inset">
+                  {hideListening ? null : (
+                    <Row
+                      title="Listening"
+                      selected={voicePage === "listening"}
+                      onClick={() =>
+                        leaveYourVoice(() => setChosenVoicePage("listening"))
+                      }
+                      end={
+                        <RowValue>
+                          {listening.shown?.alwaysListeningOn ? "On" : "Off"}
+                        </RowValue>
+                      }
+                    />
+                  )}
+                  {yourVoice ? (
+                    <Row
+                      title="Your voice"
+                      selected={voicePage === "your_voice"}
+                      onClick={() => setChosenVoicePage("your_voice")}
+                      end={
+                        yourVoiceValue(yourVoiceKind) ? (
+                          <RowValue>{yourVoiceValue(yourVoiceKind)}</RowValue>
+                        ) : undefined
+                      }
+                    />
+                  ) : null}
+                </List>
               </div>
-            ) : null}
-            {/* The page "Your voice" stays mounted while the group shows, so the
+              {/* Third column: the page. */}
+              {!hideListening && voicePage === "listening" ? (
+                <div className="relative flex min-w-[0] flex-1 flex-col">
+                  <ListeningPage
+                    listening={listening}
+                    notices={notices}
+                    talksTo={talksTo ? line(talksTo) : undefined}
+                    muteKey={
+                      commandKeys.shown?.find(
+                        ({ commandName }) => commandName === "toggle_mute",
+                      )?.key
+                    }
+                    changeCount={allChangeCount}
+                    voiceRecorded={voiceRecorded}
+                    onRecordVoice={
+                      yourVoice
+                        ? () => setChosenVoicePage("your_voice")
+                        : undefined
+                    }
+                  />
+                  <SaveDock className={saveDockClear}>
+                    <SaveBar
+                      changeCount={allChangeCount}
+                      saving={saving}
+                      onSave={() => void saveAll()}
+                      onDiscard={discardAll}
+                    />
+                  </SaveDock>
+                </div>
+              ) : null}
+              {/* The page "Your voice" stays mounted while the group shows, so the
               list keeps its value. On the phone it opens over the list, with
               the back link "Voice". */}
-            {yourVoice ? (
-              <div
-                className={
-                  voicePage !== "your_voice"
-                    ? "hidden"
-                    : yourVoiceOnPhone
-                      ? "absolute inset-[0px] z-10 flex flex-col bg-bg"
-                      : "relative flex min-w-[0] flex-1 flex-col"
-                }
-              >
-                {yourVoiceOnPhone ? (
-                  <TopDock className="pt-[calc(0.75rem+var(--safe-top,0px))]! pr-[var(--safe-right,0px)] pl-[var(--safe-left,0px)]">
-                    <div className="mx-3">
-                      <TopBar
-                        title="Your voice"
-                        backLabel="Voice"
-                        onBack={() =>
-                          leaveYourVoice(() => setChosenVoicePage(undefined))
-                        }
-                      />
-                    </div>
-                  </TopDock>
-                ) : null}
+              {yourVoice ? (
                 <div
                   className={
-                    yourVoiceOnPhone
-                      ? "min-h-[0] flex-1 overflow-y-auto px-3"
-                      : "flex min-h-[0] flex-1 flex-col"
+                    voicePage !== "your_voice"
+                      ? "hidden"
+                      : yourVoiceOnPhone
+                        ? "absolute inset-[0px] z-10 flex flex-col bg-bg"
+                        : "relative flex min-w-[0] flex-1 flex-col"
                   }
                 >
                   {yourVoiceOnPhone ? (
-                    <TopRoom extra="var(--safe-top, 0px)">
+                    <TopDock className="pt-[calc(0.75rem+var(--safe-top,0px))]! pr-[var(--safe-right,0px)] pl-[var(--safe-left,0px)]">
+                      <div className="mx-3">
+                        <TopBar
+                          title="Your voice"
+                          backLabel="Voice"
+                          onBack={() =>
+                            leaveYourVoice(() => setChosenVoicePage(undefined))
+                          }
+                        />
+                      </div>
+                    </TopDock>
+                  ) : null}
+                  <div
+                    className={
+                      yourVoiceOnPhone
+                        ? "min-h-[0] flex-1 overflow-y-auto px-3"
+                        : "flex min-h-[0] flex-1 flex-col"
+                    }
+                  >
+                    {yourVoiceOnPhone ? (
+                      <TopRoom extra="var(--safe-top, 0px)">
+                        <YourVoicePage
+                          setup={yourVoice}
+                          kind={yourVoiceKind}
+                          onScreenKind={setYourVoiceKind}
+                          active={yourVoiceActive}
+                          leaveRequest={voiceLeaveRequest}
+                          onLeaveAllowed={onVoiceLeaveAllowed}
+                          onLeaveDropped={onVoiceLeaveDropped}
+                        />
+                      </TopRoom>
+                    ) : (
                       <YourVoicePage
                         setup={yourVoice}
                         kind={yourVoiceKind}
@@ -809,150 +918,155 @@ export function SettingsView({
                         leaveRequest={voiceLeaveRequest}
                         onLeaveAllowed={onVoiceLeaveAllowed}
                         onLeaveDropped={onVoiceLeaveDropped}
+                        mutedNotice={
+                          listening.saved?.muted ? (
+                            <MutedBanner onUnmute={listening.unmute}>
+                              The microphone is muted, so nothing can be
+                              recorded.
+                            </MutedBanner>
+                          ) : undefined
+                        }
+                        microphonePicker={
+                          microphoneApi ? (
+                            <MicrophoneSetting api={microphoneApi} />
+                          ) : undefined
+                        }
                       />
-                    </TopRoom>
-                  ) : (
-                    <YourVoicePage
-                      setup={yourVoice}
-                      kind={yourVoiceKind}
-                      onScreenKind={setYourVoiceKind}
-                      active={yourVoiceActive}
-                      leaveRequest={voiceLeaveRequest}
-                      onLeaveAllowed={onVoiceLeaveAllowed}
-                      onLeaveDropped={onVoiceLeaveDropped}
-                      mutedNotice={
-                        listening.saved?.muted ? (
-                          <MutedBanner onUnmute={listening.unmute}>
-                            The microphone is muted, so nothing can be recorded.
-                          </MutedBanner>
-                        ) : undefined
-                      }
-                      microphonePicker={
-                        microphoneApi ? (
-                          <MicrophoneSetting api={microphoneApi} />
-                        ) : undefined
-                      }
-                    />
-                  )}
+                    )}
+                  </div>
                 </div>
-              </div>
-            ) : null}
-          </>
-        ) : null}
-        {aboutShown ? (
+              ) : null}
+            </>
+          ) : null}
+          {aboutShown ? (
+            <div
+              className={`flex min-h-[0] min-w-[0] flex-1 flex-col gap-4 p-4 ${
+                settings.changeCount > 0 ? saveRoom : ""
+              }`}
+            >
+              {settings.saveError ? (
+                <Banner kind="error">
+                  Your changes were not saved. Try again.
+                </Banner>
+              ) : null}
+              <Suspense fallback={null}>
+                <AboutPage className="min-h-[0] flex-1" />
+              </Suspense>
+            </div>
+          ) : null}
+          {/* Second column: the group's settings. */}
           <div
-            className={`flex min-h-[0] min-w-[0] flex-1 flex-col gap-4 p-4 ${
+            className={`${voiceShown || aboutShown || shortcutsShown ? "hidden" : "flex"} min-h-[0] min-w-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
               settings.changeCount > 0 ? saveRoom : ""
             }`}
           >
-            {settings.saveError ? (
-              <Banner kind="error">
-                Your changes were not saved. Try again.
-              </Banner>
+            {accentOnPhone ? (
+              <TopBar
+                title="Accent"
+                backLabel="Look"
+                onBack={() => setAccentPageOpen(false)}
+                className="flex-none"
+              />
+            ) : accentShown ? (
+              <>
+                <BackLink
+                  className="self-start"
+                  onClick={() => setAccentPageOpen(false)}
+                >
+                  Look
+                </BackLink>
+                <PageHead title="Accent" sentence="Only this device." />
+              </>
+            ) : reportPage && feedback?.deviceForm === "desktop" ? null : (
+              <PageHead
+                title="Settings"
+                sentence={
+                  !search.trim() && chosenGroupId === "household_devices"
+                    ? "Yours, the same on all your devices."
+                    : "The settings of this device."
+                }
+              />
+            )}
+            {notices}
+            {accentShown && accent ? (
+              <DraftAccentPage
+                key={discards}
+                device={accent.device}
+                followed={accent}
+                value={accentValue}
+                changed={"accent" in settings.draft}
+                onChange={(next) => settings.change("accent", next)}
+              />
+            ) : (
+              shownGroups
+                .filter(
+                  (group) =>
+                    group.group_id !== "feedback" &&
+                    group.group_id !== "danger",
+                )
+                .map((group) =>
+                  group.group_id === "household_devices" ? (
+                    householdDevices.devices.length > 0 ||
+                    householdDevices.notLoaded ? (
+                      <HouseholdDevicesRows
+                        key={group.group_id}
+                        known={householdDevices}
+                        saved={
+                          settings.saved.find(
+                            (setting) => setting.setting_key === sayMoreSetting,
+                          )?.value
+                        }
+                        value={shownValue(sayMoreSetting)}
+                        onChange={(next) =>
+                          settings.change(sayMoreSetting, next)
+                        }
+                      />
+                    ) : null
+                  ) : (
+                    <SettingsGroup key={group.group_id} heading={group.label}>
+                      {found
+                        .filter(
+                          (definition) =>
+                            definition.group_id === group.group_id,
+                        )
+                        .map(line)}
+                      {group.group_id === "sound" &&
+                      microphoneApi &&
+                      microphoneFound ? (
+                        <MicrophoneSetting api={microphoneApi} />
+                      ) : null}
+                    </SettingsGroup>
+                  ),
+                )
+            )}
+            {/* Stays mounted, so typed words stay while the settings are open. */}
+            {feedback ? (
+              <FeedbackSettings
+                {...feedback}
+                page={reportPage}
+                onPageChange={openReportPage}
+                shown={accentShown ? [] : feedbackShown}
+                active={active && !asking}
+              />
             ) : null}
-            <Suspense fallback={null}>
-              <AboutPage className="min-h-[0] flex-1" />
-            </Suspense>
+            {dangerous ? (
+              <div hidden={!dangerShown}>
+                <DangerSettings {...dangerous} shown={dangerShown && active} />
+              </div>
+            ) : null}
           </div>
-        ) : null}
-        {/* Second column: the group's settings. */}
-        <div
-          className={`${voiceShown || aboutShown || shortcutsShown ? "hidden" : "flex"} min-h-[0] min-w-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
-            settings.changeCount > 0 ? saveRoom : ""
-          }`}
-        >
-          {accentOnPhone ? (
-            <TopBar
-              title="Accent"
-              backLabel="Look"
-              onBack={() => setAccentPageOpen(false)}
-              className="flex-none"
-            />
-          ) : accentShown ? (
-            <>
-              <BackLink
-                className="self-start"
-                onClick={() => setAccentPageOpen(false)}
-              >
-                Look
-              </BackLink>
-              <PageHead title="Accent" sentence="Only this device." />
-            </>
-          ) : reportPage && feedback?.deviceForm === "desktop" ? null : (
-            <PageHead
-              title="Settings"
-              sentence={
-                !search.trim() && chosenGroupId === "household_devices"
-                  ? "Yours, the same on all your devices."
-                  : "The settings of this device."
-              }
-            />
-          )}
-          {notices}
-          {accentShown && accent ? (
-            <DraftAccentPage
-              key={discards}
-              device={accent.device}
-              followed={accent}
-              value={accentValue}
-              changed={"accent" in settings.draft}
-              onChange={(next) => settings.change("accent", next)}
-            />
-          ) : (
-            shownGroups
-              .filter(
-                (group) =>
-                  group.group_id !== "feedback" && group.group_id !== "danger",
-              )
-              .map((group) =>
-                group.group_id === "household_devices" ? (
-                  householdDevices.devices.length > 0 ||
-                  householdDevices.notLoaded ? (
-                    <HouseholdDevicesRows
-                      key={group.group_id}
-                      known={householdDevices}
-                      saved={
-                        settings.saved.find(
-                          (setting) => setting.setting_key === sayMoreSetting,
-                        )?.value
-                      }
-                      value={shownValue(sayMoreSetting)}
-                      onChange={(next) => settings.change(sayMoreSetting, next)}
-                    />
-                  ) : null
-                ) : (
-                  <SettingsGroup key={group.group_id} heading={group.label}>
-                    {found
-                      .filter(
-                        (definition) => definition.group_id === group.group_id,
-                      )
-                      .map(line)}
-                    {group.group_id === "sound" &&
-                    microphoneApi &&
-                    microphoneFound ? (
-                      <MicrophoneSetting api={microphoneApi} />
-                    ) : null}
-                  </SettingsGroup>
-                ),
-              )
-          )}
-          {/* Stays mounted, so typed words stay while the settings are open. */}
-          {feedback ? (
-            <FeedbackSettings
-              {...feedback}
-              page={reportPage}
-              onPageChange={openReportPage}
-              shown={accentShown ? [] : feedbackShown}
-              active={active && !asking}
-            />
-          ) : null}
-          {dangerous ? (
-            <div hidden={!dangerShown}>
-              <DangerSettings {...dangerous} shown={dangerShown && active} />
-            </div>
-          ) : null}
         </div>
-        {voiceShown || shortcutsShown ? null : (
+        {listOnly ? (
+          // The list belongs to no page: its bar holds every change.
+          <SaveDock className={saveDockClear}>
+            <SaveBar
+              changeCount={allChangeCount}
+              saving={saving}
+              onSave={() => void saveAll()}
+              onDiscard={discardAll}
+            />
+          </SaveDock>
+        ) : voiceShown || shortcutsShown ? null : (
           <SaveDock className={saveDockClear}>
             <SaveBar
               changeCount={settings.changeCount}

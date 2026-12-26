@@ -1,7 +1,8 @@
 import { EnvelopeSimple } from "@heem/assets/icons";
 import type { Bridge, MailSecurity } from "@heem/bridge";
-import { Button, Field, Link, Select } from "@heem/ui";
-import type { ReactNode } from "react";
+import { Button, Field, Select } from "@heem/ui";
+import { useRef } from "react";
+import { GMAIL, GmailSteps, passwordToSend } from "../mail/gmail";
 import type { useTypedSecret } from "../typed/useTyped";
 import { SETUP_STEP_NAMES, saveMailAccount } from "./firstRun";
 import { SetupPane } from "./Pane";
@@ -14,12 +15,6 @@ const SECURITY_OPTIONS: { value: MailSecurity; label: string }[] = [
   { value: "start_tls", label: "StartTLS" },
   { value: "none", label: "No encryption" },
 ];
-
-/** Gmail's own server for sending mail. */
-const GMAIL = { host: "smtp.gmail.com", port: "465", security: "tls" } as const;
-
-const TWO_STEP_LINK = "https://myaccount.google.com/signinoptions/twosv";
-const APP_PASSWORDS_LINK = "https://myaccount.google.com/apppasswords";
 
 /** The help under the fields, for any mail account and for Gmail. */
 const HINTS = {
@@ -57,13 +52,6 @@ export const EMPTY_MAIL_DRAFT: MailDraft = {
   gmailHelp: false,
 };
 
-/** The password to send. Google shows an app password in groups; the spaces between them are not part of it. */
-export function passwordToSend(host: string, password: string): string {
-  return host.trim().toLowerCase() === GMAIL.host
-    ? password.replace(/\s/g, "")
-    : password;
-}
-
 /**
  * The mail account the server sends its codes from, with help to fill it in.
  * The set-up keeps the draft: the account is first tried at the email step, so
@@ -90,12 +78,22 @@ export function MailPane(props: {
   const portProblem = action.problem === PORT_PROBLEM;
   const hints = gmailHelp ? HINTS.gmail : HINTS.other;
 
+  // The server that was typed before "Use Gmail", for the way back.
+  const beforeGmail =
+    useRef<Pick<MailDraft, "host" | "port" | "security">>(undefined);
   const useGmail = () => {
-    change({ ...GMAIL, gmailHelp: true });
+    beforeGmail.current = { host, port, security };
+    change({
+      host: GMAIL.outgoing.host,
+      port: String(GMAIL.outgoing.port),
+      security: "tls",
+      gmailHelp: true,
+    });
     action.clear();
   };
   const useOther = () => {
-    change({ host: "", gmailHelp: false });
+    const { host, port, security } = beforeGmail.current ?? EMPTY_MAIL_DRAFT;
+    change({ host, port, security, gmailHelp: false });
     action.clear();
   };
 
@@ -133,7 +131,7 @@ export function MailPane(props: {
       onContinue={submit}
     >
       {gmailHelp ? (
-        <GmailSteps onUseOther={useOther} />
+        <GmailSteps passwordField="Password" onUseOther={useOther} />
       ) : (
         <Button block onClick={useGmail}>
           Use Gmail
@@ -191,47 +189,5 @@ export function MailPane(props: {
         message={portProblem ? undefined : action.problem || undefined}
       />
     </SetupPane>
-  );
-}
-
-function OutsideLink(props: { href: string; children: ReactNode }) {
-  return (
-    <Link href={props.href} target="_blank" rel="noopener noreferrer">
-      {props.children}
-    </Link>
-  );
-}
-
-/** How to make a Gmail app password, for someone who has never done it. */
-function GmailSteps(props: { onUseOther: () => void }) {
-  return (
-    <section
-      aria-label="Gmail app password"
-      className="type-label flex flex-col gap-2 rounded-md bg-control p-3 text-text-2"
-    >
-      <p className="m-[0]">
-        Gmail needs an app password. That is a second password, made by Google,
-        for one app only. Your own password does not work here.
-      </p>
-      <ol className="m-[0] flex list-decimal flex-col gap-2 pl-4">
-        <li>
-          Turn on{" "}
-          <OutsideLink href={TWO_STEP_LINK}>2-Step Verification</OutsideLink> in
-          your Google account.
-        </li>
-        <li>
-          Open{" "}
-          <OutsideLink href={APP_PASSWORDS_LINK}>App passwords</OutsideLink>.
-          Type a name, such as Heem, and create it.
-        </li>
-        <li>Google shows 16 letters. Copy them into Password below.</li>
-      </ol>
-      <p className="m-[0]">
-        Some work and school accounts do not allow app passwords.
-      </p>
-      <Link className="self-start" onClick={props.onUseOther}>
-        Use another mail account
-      </Link>
-    </section>
   );
 }

@@ -918,6 +918,12 @@ pub fn run() {
     // Before anything is set up: it may start the program again.
     #[cfg(target_os = "linux")]
     command_keys::pass_activation_token_on();
+    // Before GTK starts: it is the app id of every window on Wayland, and their
+    // `WM_CLASS` on X11. A desktop finds the icon by the desktop file of that name.
+    // Not Tauri's `enableGTKAppId`: with it GTK itself hands a second start to this
+    // process, before the single-instance plugin sees `--toggle-microphone`.
+    #[cfg(target_os = "linux")]
+    gtk::glib::set_prgname(Some(listening::portal::APP_ID));
     let page = page();
     let fake = use_fake_core();
 
