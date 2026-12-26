@@ -251,6 +251,23 @@ dependency under the GPL that lacks such a permission. See
   now.
   Feedback (owner, 2026-12-09): keep the notification row for now; a
   component thread designs the card.
+- Listening in the background is off on a phone at first. When does the
+  phone still hear the wake word then?
+  Suggested answer: only while the app is open on an unlocked phone. This
+  changes decision 2206. A household tablet keeps listening.
+- May listening in the background be switched on before the owner's voice
+  is recorded?
+  Suggested answer: yes, with a warning that anyone near the phone can use
+  the assistant (decision 2297 stays).
+- Does an alarm ring through Do Not Disturb on a phone?
+  Suggested answer: as Android's own alarm clock does. It rings on silent
+  and on vibrate, and in Do Not Disturb unless the person blocked alarms
+  there.
+- What does a ringing alarm look like over the lock screen of a phone?
+  Suggested answer: a screen of its own with two big buttons, Stop and
+  Snooze.
+- Does a timer ring on a phone in the same way as an alarm?
+  Suggested answer: yes, as decision 558 says that both always ring.
 - Which key signs the APK of the first release? The owner said "For now,
   Android apps are unsigned." Android does not install an APK without any
   signature.

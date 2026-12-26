@@ -387,6 +387,31 @@ the owner.
     (from feedback 13) [notifications and
     routing](design/technical/server/notifications-and-routing.md)
 
+### The phone: alarms and listening
+
+42. Listening in the background is off on a phone at first. When does the
+    phone still hear the wake word then?
+    Suggested answer: only while the app is open on an unlocked phone. This
+    changes decision 2206. A household tablet keeps listening.
+    (from feedback 26) [phone and tablet app](design/technical/clients/mobile.md)
+43. May listening in the background be switched on before the owner's voice
+    is recorded?
+    Suggested answer: yes, with a warning that anyone near the phone can use
+    the assistant (decision 2297 stays).
+    (from feedback 26) [phone and tablet app](design/technical/clients/mobile.md)
+44. Does an alarm ring through Do Not Disturb on a phone?
+    Suggested answer: as Android's own alarm clock does. It rings on silent
+    and on vibrate, and in Do Not Disturb unless the person blocked alarms
+    there.
+    (from feedback 12) [phone and tablet app](design/technical/clients/mobile.md)
+45. What does a ringing alarm look like over the lock screen of a phone?
+    Suggested answer: a screen of its own with two big buttons, Stop and
+    Snooze.
+    (from feedback 12) [phone and tablet app](design/technical/clients/mobile.md)
+46. Does a timer ring on a phone in the same way as an alarm?
+    Suggested answer: yes, as decision 558 says that both always ring.
+    (from feedback 12) [phone and tablet app](design/technical/clients/mobile.md)
+
 ## 1. Now
 
 ## 2. Next
