@@ -16,7 +16,7 @@ import {
   Users,
 } from "@heem/assets/icons";
 import type { Bridge } from "@heem/bridge";
-import { useRefreshCount } from "@heem/screens";
+import { AdminWaitLine, useRefreshCount } from "@heem/screens";
 import {
   Avatar,
   Backdrop,
@@ -539,6 +539,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const showDestinations = phone ? shownLevel === "destinations" : true;
   const showList = !noList && (phone ? shownLevel === "list" : true);
   const showPage = phone ? shownLevel === "page" : noList || !narrow || rail;
+  // The wait line is at the top of the page column. A phone has one column at
+  // a time, and a narrow window may show no page: there it is over them all.
+  const lineOverFrame = phone || !showPage;
   let columns = "grid-cols-[15rem_18rem_1fr]";
   if (phone) columns = "grid-cols-1";
   else if (noList) columns = "grid-cols-[15rem_1fr]";
@@ -778,6 +781,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       <div
         className={`relative min-h-[0] min-w-[0] flex-col ${showPage ? "flex" : "hidden"}`}
       >
+        {lineOverFrame ? null : <AdminWaitLine bridge={bridge} />}
         <PageScroll key={refreshCount}>
           {phone ? (
             <BackLink
@@ -941,6 +945,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       {/* A changed page that is hidden (a phone's list) cannot show the sheet. */}
       {leaveSheet && !showPage ? (
         <div className="fixed inset-[0px] z-[10]">{leaveSheet}</div>
+      ) : null}
+      {lineOverFrame ? (
+        <AdminWaitLine bridge={bridge} className="mt-[var(--safe-top)]" />
       ) : null}
       {sheet === "person" ? (
         <InviteSheet

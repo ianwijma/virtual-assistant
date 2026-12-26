@@ -4946,6 +4946,20 @@ step_kind: string,
  */
 at_ms: number, };
 
+export type RequestTimelineScreen = { 
+/**
+ * 1 for the first card of the request.
+ */
+screen_number: number, 
+/**
+ * How many times the model wrote it before it checked out.
+ */
+rounds_needed: number, 
+/**
+ * When it was shown, in milliseconds from the start of the request.
+ */
+shown_at_ms: number, };
+
 export type RequestTimelineEntry = { 
 /**
  * The id of the timeline.
@@ -4966,7 +4980,11 @@ person?: PersonId,
 /**
  * The steps, in the order they happened.
  */
-steps: Array<RequestTimelineStep>, };
+steps: Array<RequestTimelineStep>, 
+/**
+ * The cards an assistant showed, in order. Empty when it showed none.
+ */
+screens: Array<RequestTimelineScreen>, };
 
 export type SummoningDecisionEntry = { 
 /**
@@ -5143,6 +5161,11 @@ filter: LogFilter,
  * Only changes of the setting with this key.
  */
 setting_key?: string, 
+/**
+ * Only changes of settings that belong to this: `household`, `person` or
+ * `device`, as in [`SettingChangeLogEntry::setting_scope`].
+ */
+setting_scope?: string, 
 /**
  * Only changes older than this position: the last entry of the
  * previous page. Without it the newest page is returned.

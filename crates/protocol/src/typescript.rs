@@ -575,6 +575,7 @@ pub fn protocol_ts() -> String {
     o.plain::<admin_logs::LogFilter>();
     o.plain::<admin_logs::LogPagePosition>();
     o.plain::<admin_logs::RequestTimelineStep>();
+    o.plain::<admin_logs::RequestTimelineScreen>();
     o.plain::<admin_logs::RequestTimelineEntry>();
     o.plain::<admin_logs::SummoningDecisionEntry>();
     o.plain::<admin_logs::SettingChangeLogEntry>();

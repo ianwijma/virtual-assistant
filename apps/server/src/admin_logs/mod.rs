@@ -11,9 +11,10 @@ use heem_core::settings::SettingOwner;
 use heem_protocol::admin::{AdminRefused, AdminRefusedReason};
 use heem_protocol::admin_logs::{
     AdminAccessKind, AdminAccessListed, ListAdminAccess, ListRequestTimelines, ListSettingChanges,
-    ListSummoningDecisions, LogFilter, LogPagePosition, RequestTimelineEntry, RequestTimelineStep,
-    RequestTimelinesListed, SettingChangeLogEntry, SettingChangeUndone, SettingChangesListed,
-    SummoningDecisionEntry, SummoningDecisionsListed, UndoSettingChange,
+    ListSummoningDecisions, LogFilter, LogPagePosition, RequestTimelineEntry,
+    RequestTimelineScreen, RequestTimelineStep, RequestTimelinesListed, SettingChangeLogEntry,
+    SettingChangeUndone, SettingChangesListed, SummoningDecisionEntry, SummoningDecisionsListed,
+    UndoSettingChange,
 };
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::permission::PermissionDenied;
@@ -108,6 +109,7 @@ impl AdminLogs {
                 let (changes, older_entries_exist) = self.setting_changes(
                     &message.filter,
                     message.setting_key.as_deref(),
+                    message.setting_scope.as_deref(),
                     message.before.as_ref(),
                 )?;
                 self.reply(
@@ -285,6 +287,7 @@ impl AdminLogs {
                         device: row.get::<_, Option<String>>(2)?.map(DeviceId),
                         person: row.get::<_, Option<String>>(3)?.map(PersonId),
                         steps: Vec::new(),
+                        screens: Vec::new(),
                     })
                 })?;
                 rows.collect::<rusqlite::Result<_>>()?
@@ -294,7 +297,20 @@ impl AdminLogs {
                 "SELECT step_kind, at_ms FROM request_timeline_steps \
                  WHERE request_timeline_id = ?1 ORDER BY step_position",
             )?;
+            let mut screens = connection.prepare(
+                "SELECT screen_number, rounds_needed, shown_at_ms FROM request_timeline_screens \
+                 WHERE request_timeline_id = ?1 ORDER BY screen_number",
+            )?;
             for entry in &mut entries {
+                entry.screens = screens
+                    .query_map(params![entry.request_timeline_id], |row| {
+                        Ok(RequestTimelineScreen {
+                            screen_number: row.get(0)?,
+                            rounds_needed: row.get(1)?,
+                            shown_at_ms: row.get::<_, i64>(2)? as u64,
+                        })
+                    })?
+                    .collect::<rusqlite::Result<_>>()?;
                 entry.steps = steps
                     .query_map(params![entry.request_timeline_id], |row| {
                         Ok(RequestTimelineStep {
@@ -354,6 +370,7 @@ impl AdminLogs {
         &self,
         filter: &LogFilter,
         setting_key: Option<&str>,
+        setting_scope: Option<&str>,
         before: Option<&LogPagePosition>,
     ) -> Result<(Vec<SettingChangeLogEntry>, bool), PortError> {
         let page_size = self.page_size;
@@ -374,6 +391,7 @@ impl AdminLogs {
                  AND (?5 IS NULL OR changed_at < ?5 \
                       OR (changed_at = ?5 AND setting_change_id < ?6)) \
                  AND (?8 IS NULL OR setting_key = ?8) \
+                 AND (?9 IS NULL OR setting_scope = ?9) \
                  ORDER BY changed_at DESC, setting_change_id DESC \
                  LIMIT ?7",
             )?;
@@ -389,7 +407,8 @@ impl AdminLogs {
                         before_at,
                         before_id,
                         limit,
-                        setting_key
+                        setting_key,
+                        setting_scope
                     ],
                     |row| {
                         Ok(SettingChangeLogEntry {

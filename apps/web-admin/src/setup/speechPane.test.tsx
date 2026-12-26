@@ -136,7 +136,7 @@ test("a failed download shows Retry and Skip for now; both save the settings fir
 test("a request nobody answers ends in the lost-connection line", async () => {
   const bridge = { on: () => () => {} } as unknown as Bridge;
   await expect(
-    unlessLost(bridge, new Promise<never>(() => {}), 20),
+    unlessLost(bridge, () => new Promise<never>(() => {}), 20),
   ).rejects.toThrow(CONNECTION_LOST);
 });
 
