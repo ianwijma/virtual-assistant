@@ -65,10 +65,10 @@ it("shows the defaults, refuses a silence that is too short and saves both", asy
   await user.type(silence, "0");
   const large = screen.getByLabelText("Asked-for cards stay large for");
   expect((large as HTMLInputElement).value).toBe("10");
-  // Nothing typed is no 0, which means never.
+  // Nothing typed counts as 0, which it cannot be.
   await user.clear(large);
   await user.click(screen.getByRole("button", { name: "Save" }));
-  await screen.findByText("A card stays large for 0 to 300 whole seconds.");
+  await screen.findByText("A card stays large for 1 to 300 whole seconds.");
   await user.type(large, "15");
   await user.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() =>

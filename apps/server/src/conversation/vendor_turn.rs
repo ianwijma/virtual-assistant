@@ -13,7 +13,7 @@ use heem_modules::Caller;
 use super::output::Output;
 use super::turn::entry;
 use super::{Conversations, TurnOrigin};
-use crate::a2ui::SHOW_TOOL;
+use crate::a2ui::{SHOW_TOOL, UPDATE_TOOL};
 
 /// Runs the turns of assistants whose provider is a vendor's tool. The server
 /// sets one with [`Conversations::set_vendor_turns`].
@@ -89,7 +89,8 @@ pub(super) fn plain_text(messages: &[ChatMessage], earlier: &[ChatMessage]) -> S
 }
 
 /// The remembered messages as a transcript: who said what, one paragraph each.
-/// A card's words are only in the arguments of its call, so those are kept.
+/// The words of a card, and its later values, are only in the arguments of the
+/// calls that showed and changed it, so those are kept.
 /// Other calls are left out: their arguments can hold what was never sent.
 pub(super) fn transcript(remembered: &[ChatMessage]) -> String {
     remembered
@@ -105,7 +106,7 @@ pub(super) fn transcript(remembered: &[ChatMessage]) -> String {
             let calls = message
                 .tool_calls
                 .iter()
-                .filter(|call| call.name == SHOW_TOOL)
+                .filter(|call| [SHOW_TOOL, UPDATE_TOOL].contains(&call.name.as_str()))
                 .map(|call| format!("Assistant used the tool {} with: {}", call.name, call.args));
             said.into_iter().chain(calls)
         })
@@ -256,12 +257,18 @@ mod tests {
                     name: "email_reply".to_string(),
                     args: serde_json::json!({ "body": "An unsent draft" }),
                 },
+                ToolCall {
+                    id: "call-3".to_string(),
+                    name: UPDATE_TOOL.to_string(),
+                    args: serde_json::json!({ "new_values": { "time": "9:12" } }),
+                },
             ],
             tool_call_id: None,
         };
         let text = transcript(&[shown]);
         assert!(text.contains("screen.show"), "{text}");
         assert!(text.contains("Tea or coffee?"), "{text}");
+        assert!(text.contains("9:12"), "{text}");
         assert!(!text.contains("An unsent draft"), "{text}");
     }
 }

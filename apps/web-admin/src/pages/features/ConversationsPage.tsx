@@ -73,11 +73,10 @@ export function ConversationsView({
         <SettingsLine>
           <Field
             label="Asked-for cards stay large for"
-            hint="With 0 a card is never large."
             changed={draft.cardSeconds !== saved.cardSeconds}
             type="number"
             unit="seconds"
-            min={0}
+            min={1}
             max={300}
             value={draft.cardSeconds}
             onValueChange={(cardSeconds) => onChange({ ...draft, cardSeconds })}
@@ -99,12 +98,11 @@ export function ConversationsPage(props: PageProps<FeaturesInterface>) {
       }
       const cardSeconds = Number(draft.cardSeconds);
       if (
-        draft.cardSeconds.trim() === "" ||
         !Number.isInteger(cardSeconds) ||
-        cardSeconds < 0 ||
+        cardSeconds < 1 ||
         cardSeconds > 300
       ) {
-        throw new Error("A card stays large for 0 to 300 whole seconds.");
+        throw new Error("A card stays large for 1 to 300 whole seconds.");
       }
       return features.saveConversations(draft);
     },

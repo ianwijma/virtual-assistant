@@ -254,11 +254,11 @@ impl FigureDriver {
         self.figure_state == ASLEEP_STATE && self.runtime.state_seconds() >= FALL_ASLEEP_SECONDS
     }
 
-    /// A card appeared on the screen: the figure stands still and looks at it for a moment.
-    /// `right` and `up` say where the card is from the figure, as the person sees the screen:
-    /// 1 is a whole screen away. A figure that sleeps does not look.
+    /// A card appeared on the screen: the eyes go to it for a moment. `right` and `up` say
+    /// where the card is from the figure, as the person sees the screen: 1 is a whole screen
+    /// away. A figure that sleeps does not look, nor one on a device that rings.
     pub fn look_at_card(&mut self, right: f64, up: f64) {
-        if self.figure_state != ASLEEP_STATE {
+        if self.figure_state != ASLEEP_STATE && self.device_state != DeviceState::Ringing {
             self.gaze.look_at_card(right, up);
         }
     }
@@ -272,6 +272,9 @@ impl FigureDriver {
         self.show_figure_state();
         if previous == next {
             return;
+        }
+        if matches!(next, DeviceState::Listening | DeviceState::Ringing) {
+            self.gaze.leave_card();
         }
         self.gaze.look_at_person(next == DeviceState::Thinking);
         if next != DeviceState::Speaking {

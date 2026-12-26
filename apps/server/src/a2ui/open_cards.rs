@@ -29,6 +29,8 @@ pub struct ShownCard {
 pub struct StoredCard {
     pub shown: ShownCard,
     pub is_answered: bool,
+    /// All values it holds now, as JSON, once the assistant changed some.
+    pub current_values: Option<String>,
 }
 
 /// A card that can be answered. It has no `Debug` form, as its action names are
@@ -72,6 +74,12 @@ pub trait OpenCardStore: Send + Sync {
     /// The card got values made while the conversation held content from
     /// outside the house.
     fn note_from_outside(&self, card_id: &CardId) -> Result<(), PortError>;
+    /// Keep all values the card holds now, as JSON. `None`: those of its text.
+    fn keep_current_values(
+        &self,
+        card_id: &CardId,
+        current_values: Option<&str>,
+    ) -> Result<(), PortError>;
 }
 
 pub(super) struct TableOpenCards {
@@ -175,7 +183,7 @@ impl OpenCardStore for TableOpenCards {
             connection
                 .query_row(
                     "SELECT conversation_id, device_id, card_text, from_outside,
-                            answer_entry_number IS NOT NULL
+                            answer_entry_number IS NOT NULL, current_values
                      FROM composed_cards WHERE card_id = ?1",
                     [&card_id.0],
                     |row| {
@@ -188,6 +196,7 @@ impl OpenCardStore for TableOpenCards {
                                 from_outside: row.get(3)?,
                             },
                             is_answered: row.get(4)?,
+                            current_values: row.get(5)?,
                         })
                     },
                 )
@@ -200,6 +209,20 @@ impl OpenCardStore for TableOpenCards {
             connection.execute(
                 "UPDATE composed_cards SET from_outside = 1 WHERE card_id = ?1",
                 [&card_id.0],
+            )?;
+            Ok(())
+        })
+    }
+
+    fn keep_current_values(
+        &self,
+        card_id: &CardId,
+        current_values: Option<&str>,
+    ) -> Result<(), PortError> {
+        self.database.with(|connection| {
+            connection.execute(
+                "UPDATE composed_cards SET current_values = ?2 WHERE card_id = ?1",
+                params![card_id.0, current_values],
             )?;
             Ok(())
         })

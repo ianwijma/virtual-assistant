@@ -51,19 +51,37 @@ export function firstValuesOf(composed: ComposedCard): CardValues {
   return {};
 }
 
-/** Gives a card new values and moves it to the end, after the lines there. */
-export function moveWithValues(
+/** The places that `updateDataModel` messages put values in. */
+export function placesOf(messages: readonly unknown[]): string[] {
+  return messages.map(
+    (message) =>
+      (message as { updateDataModel?: { path?: string } }).updateDataModel
+        ?.path ?? "",
+  );
+}
+
+/** Gives a card new values, in its place. */
+export function giveNewValues(
   cards: ConversationCard[],
   cardId: string,
   newValues: CardValues,
+): ConversationCard[] {
+  return cards.map((card) =>
+    card.composed.card_id === cardId
+      ? { ...card, newValues, refusal: undefined }
+      : card,
+  );
+}
+
+/** Moves a card to the end, after the lines there. */
+export function moveToEnd(
+  cards: ConversationCard[],
+  cardId: string,
   linesBefore: number,
 ): ConversationCard[] {
   const card = cards.find((one) => one.composed.card_id === cardId);
   if (!card) return cards;
-  return [
-    ...cards.filter((one) => one !== card),
-    { ...card, newValues, linesBefore, refusal: undefined },
-  ];
+  return [...cards.filter((one) => one !== card), { ...card, linesBefore }];
 }
 
 /** Adds a card after the lines that are there. The same card comes once. */

@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useIsReducedMotion } from "../../core/shared/hooks";
 import type { A2uiMessage } from "../A2uiScreen";
+import type { CardInUse } from "./cardInUse";
 
 /** The ready-made cards that have a large form. */
 const largeKinds = new Set([
@@ -74,32 +75,22 @@ export function useInSight(element: RefObject<HTMLElement | null>): boolean {
   return inView && awake;
 }
 
-/** Words typed in the card that are not sent yet: folding would lose them. */
-function holdsTypedWords(card: HTMLElement | null): boolean {
-  const active = document.activeElement;
-  return (
-    card?.contains(active) === true &&
-    (active instanceof HTMLTextAreaElement ||
-      (active instanceof HTMLInputElement && active.type === "text")) &&
-    active.value !== ""
-  );
-}
-
 const tickMs = 250;
 
 /**
  * The time of a large card: `onOver` is called once it was in sight for so long
  * without a touch. `touched` starts the time again. `leftMs` outlives the
- * drawing, so a card that is shown again goes on where it was.
+ * drawing, so a card that is shown again goes on where it was. It never folds
+ * under a finger, nor on words that are not sent: folding would lose them.
  */
 export function useLargeTime({
-  card,
+  inUse,
   running,
   milliseconds,
   leftMs,
   onOver,
 }: {
-  card: RefObject<HTMLElement | null>;
+  inUse: CardInUse;
   running: boolean;
   milliseconds: number;
   leftMs: { current: number };
@@ -114,12 +105,13 @@ export function useLargeTime({
       const now = performance.now();
       leftMs.current -= now - last;
       last = now;
-      if (leftMs.current > 0 || holdsTypedWords(card.current)) return;
+      if (leftMs.current > 0 || inUse.isPressed() || inUse.holdsTypedWords())
+        return;
       clearInterval(timer);
       over.current();
     }, tickMs);
     return () => clearInterval(timer);
-  }, [running, card, leftMs]);
+  }, [running, inUse, leftMs]);
   return {
     touched: () => {
       leftMs.current = milliseconds;

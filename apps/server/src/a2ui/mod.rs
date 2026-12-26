@@ -37,6 +37,7 @@ pub use answer::answer_text;
 pub use draft::{CardDraft, CardMistake, CheckedCard};
 pub use open_cards::{OpenCard, OpenCardStore, ShownCard, StoredCard};
 pub(crate) use show_tool::SHOW_TOOL;
+pub(crate) use update_tool::UPDATE_TOOL;
 
 use crate::connection::Registry;
 use crate::conversation::{ToolInputWatcher, WatchedTurn};
@@ -47,7 +48,7 @@ use crate::settings::SqliteSettingStore;
 use crate::voice::{RequestScreen, RequestScreens};
 use catalogue::Catalogues;
 use fill::Choosable;
-use new_values::WaitingUpdates;
+use new_values::{ChangingCards, WaitingUpdates};
 use open_cards::TableOpenCards;
 use request_cards::RequestCards;
 
@@ -146,6 +147,7 @@ pub struct CardService {
     clock: Arc<dyn Clock>,
     request_cards: RequestCards,
     waiting_updates: WaitingUpdates,
+    changing_cards: ChangingCards,
     choosable: Choosable,
     /// Without one, a person's card goes to any device.
     person_check: OnceLock<PersonCheck>,
@@ -178,6 +180,7 @@ impl CardService {
             clock,
             request_cards: RequestCards::default(),
             waiting_updates: WaitingUpdates::default(),
+            changing_cards: ChangingCards::default(),
             person_check: OnceLock::new(),
         })
     }
@@ -202,16 +205,12 @@ impl CardService {
         })
     }
 
-    /// Refused when the device may no longer be sent what belongs to who acts.
-    fn check_person(&self, actor: &Actor) -> Result<(), PortError> {
-        if let (Some(check), Some(person)) = (self.person_check.get(), &actor.person)
-            && !check(&actor.device, person)
-        {
-            return Err(PortError::refused(
-                "the card was not shown: the person is no longer at this device",
-            ));
+    /// Whether the device may still be sent what belongs to who acts.
+    fn may_be_sent(&self, actor: &Actor) -> bool {
+        match (self.person_check.get(), &actor.person) {
+            (Some(check), Some(person)) => check(&actor.device, person),
+            _ => true,
         }
-        Ok(())
     }
 
     /// A person's answer, when the card and the answer hold. It takes nothing
@@ -355,7 +354,11 @@ impl CardService {
             ));
         };
         let turn = &showing.turn;
-        self.check_person(&ctx.actor)?;
+        if !self.may_be_sent(&ctx.actor) {
+            return Err(PortError::refused(
+                "the card was not shown: the person is no longer at this device",
+            ));
+        }
         let draft = self.take_draft(&turn.turn_id, screen_text);
         let card_id = draft.card_id().clone();
         let mut card = draft

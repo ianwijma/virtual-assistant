@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use super::catalogue::{BASIC_CATALOGUE, CARDS_CATALOGUE, Catalogues, example_text};
 use super::draft::{CardDraft, CardMistake, CheckedCard};
 use super::fill::Choosable;
-use super::new_values::value_messages;
+use super::new_values::check_new_values;
 use super::open_cards::ShownCard;
 use super::request_cards::RequestCards;
 use super::type_check::KNOWN_KEYWORDS;
@@ -432,34 +432,60 @@ fn new_values_keep_to_the_card_they_are_for() {
     let card = "root = Column([when, rows])\nwhen = Text($/train/time)\n\
                 rows = List(_template($/stops, stop))\nstop = Text($name)\n\
                 $/train = {time: \"9:04\"}\n$/stops = [{name: \"Utrecht\"}]\n";
-    let values = |new_values: Value| {
-        value_messages(
+    let change = |current_values: Option<Value>, new_values: Value| {
+        check_new_values(
             &catalogues,
             &CardId("card".to_string()),
             card,
+            current_values,
             new_values.as_object().unwrap(),
         )
     };
+    let values = |new_values: Value| change(None, new_values).map(|checked| checked.a2ui_messages);
+    let update = |path: &str, value: Value| {
+        json!({
+            "version": "1.0",
+            "updateDataModel": { "surfaceId": "card", "path": path, "value": value },
+        })
+    };
     assert_eq!(
         values(json!({ "$/train/time": "9:12" })).unwrap(),
-        vec![json!({
-            "version": "1.0",
-            "updateDataModel": { "surfaceId": "card", "path": "/train/time", "value": "9:12" },
-        })]
+        vec![update("/train/time", json!("9:12"))]
     );
     // A name the card lacks, a value of the wrong type, and nothing at all.
-    assert!(
-        values(json!({ "platform": 5 }))
-            .unwrap_err()
-            .contains("train")
-    );
+    let Err(mistake) = values(json!({ "platform": 5 })) else {
+        panic!("the card has no such value");
+    };
+    assert!(mistake.contains("train"), "{mistake}");
     assert!(values(json!({ "stops": "Utrecht" })).is_err());
     assert!(values(json!({})).is_err());
+
+    // A map around the value sends only what differs, and what it leaves out stays.
+    let now = json!({
+        "train": { "time": "9:04", "note": "by the window" },
+        "stops": [{ "name": "Utrecht" }],
+    });
+    let new = json!({ "train": { "time": "9:12" }, "stops": [{ "name": "Utrecht" }] });
+    let checked = change(Some(now), new).unwrap();
+    assert_eq!(
+        checked.a2ui_messages,
+        vec![update("/train/time", json!("9:12"))]
+    );
+    assert_eq!(
+        checked.all_values["train"],
+        json!({ "time": "9:12", "note": "by the window" })
+    );
 }
 
-#[tokio::test]
-async fn a_shown_card_gets_new_values_until_it_is_gone_or_answered() {
-    let on = service();
+/// A card shown on the device `device`, and the context its assistant calls in.
+async fn card_on_device(
+    on: &OneConversation,
+    card_text: &str,
+) -> (
+    ToolContext,
+    CardId,
+    tokio::sync::mpsc::UnboundedReceiver<Command>,
+) {
     let device = DeviceId("device".to_string());
     let (sender, mut to_device) = tokio::sync::mpsc::unbounded_channel();
     on.registry
@@ -468,22 +494,143 @@ async fn a_shown_card_gets_new_values_until_it_is_gone_or_answered() {
         .turn_started(running_turn("one", &on.conversation));
     let context = ToolContext {
         actor: Actor {
-            device: device.clone(),
+            device,
             person: None,
             role: None,
         },
         assistant: AssistantId("one".to_string()),
         capabilities: Capabilities::default(),
     };
-    let card = "root = Text($/time)\n$/time = \"9:04\"\n";
     let shown = on
         .service
         .tool()
-        .call(&context, json!({ "screen_text": card }))
+        .call(&context, json!({ "screen_text": card_text }))
         .await
         .unwrap();
-    let card_id = CardId(shown["card_id"].as_str().unwrap().to_string());
     to_device.try_recv().expect("the card is sent");
+    let card_id = CardId(shown["card_id"].as_str().unwrap().to_string());
+    (context, card_id, to_device)
+}
+
+/// Change a card, on a device that shows the change. The messages it was sent.
+async fn change_shown_card(
+    on: &OneConversation,
+    context: &ToolContext,
+    to_device: &mut tokio::sync::mpsc::UnboundedReceiver<Command>,
+    arguments: Value,
+) -> Vec<Value> {
+    let tool = on.service.update_tool();
+    let (changed, a2ui_messages) = tokio::join!(tool.call(context, arguments), async {
+        let Some(Command::Send(envelope)) = to_device.recv().await else {
+            panic!("the values are sent");
+        };
+        let values = envelope.decode::<CardValues>().unwrap().unwrap();
+        on.service.values_shown(
+            &context.actor.device,
+            &CardValuesResult {
+                update_id: values.update_id,
+                shown: true,
+            },
+        );
+        values.a2ui_messages
+    });
+    changed.expect("the device showed it");
+    a2ui_messages
+}
+
+#[tokio::test]
+async fn a_second_change_is_checked_against_the_first() {
+    let on = service();
+    let card = "root = List(_template($/stops, stop))\nstop = Text($name)\n\
+                $/stops = [{name: \"Utrecht\"}]\n";
+    let (context, card_id, mut to_device) = card_on_device(&on, card).await;
+    let two_stops = json!({ "stops": [{ "name": "Utrecht" }, { "name": "Gouda" }] });
+    let first = json!({ "card_id": card_id.0, "new_values": two_stops });
+    change_shown_card(&on, &context, &mut to_device, first).await;
+    // The card had no second stop when it was first shown.
+    let second = json!({ "card_id": card_id.0, "new_values": { "stops/1/name": "Delft" } });
+    let sent = change_shown_card(&on, &context, &mut to_device, second).await;
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["updateDataModel"]["path"], "/stops/1/name");
+}
+
+#[tokio::test]
+async fn a_card_is_changed_only_from_its_own_conversation_and_device() {
+    let on = service();
+    let (context, card_id, mut to_device) =
+        card_on_device(&on, "root = Text($/time)\n$/time = \"9:04\"\n").await;
+    let update = json!({ "card_id": card_id.0, "new_values": { "time": "9:12" } });
+
+    let other_conversation = on
+        .history
+        .continue_or_start(&AssistantId("two".to_string()), None, None)
+        .unwrap();
+    assert_ne!(other_conversation, on.conversation);
+    on.service
+        .turn_started(running_turn("two", &other_conversation));
+    let mut from_other_conversation = context.clone();
+    from_other_conversation.assistant = AssistantId("two".to_string());
+
+    let other_device = DeviceId("other".to_string());
+    let mut turn_there = running_turn("three", &on.conversation);
+    turn_there.device = other_device.clone();
+    on.service.turn_started(turn_there);
+    let mut from_other_device = context.clone();
+    from_other_device.assistant = AssistantId("three".to_string());
+    from_other_device.actor.device = other_device;
+
+    for (context, reason) in [
+        (from_other_conversation, "no such card"),
+        (from_other_device, "another device"),
+    ] {
+        let refused = on
+            .service
+            .update_tool()
+            .call(&context, update.clone())
+            .await
+            .expect_err("the card is not theirs");
+        assert!(refused.message.contains(reason), "{}", refused.message);
+    }
+    assert!(to_device.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn text_from_outside_marks_the_card_and_bars_one_with_an_address() {
+    let on = service();
+    let plain = "root = Text($/time)\n$/time = \"9:04\"\n";
+    let (context, card_id, mut to_device) = card_on_device(&on, plain).await;
+    let picture = "root = Image($/picture)\n$/picture = \"https://example.com/a.png\"\n";
+    let with_address = ShownCard {
+        card_id: CardId("picture".to_string()),
+        conversation_id: on.conversation.clone(),
+        device: context.actor.device.clone(),
+        card_text: picture.to_string(),
+        from_outside: false,
+    };
+    on.service.open_cards.note_open(&with_address).unwrap();
+    on.service.turn_read_outside("one");
+
+    let tool = on.service.update_tool();
+    let rule = tool.marked_turn_rule().expect("the tool has a rule");
+    assert!(rule.refusal(&json!({ "card_id": "picture" })).is_some());
+    let update = json!({ "card_id": card_id.0, "new_values": { "time": "9:12" } });
+    assert!(rule.refusal(&update).is_none());
+
+    let is_marked = || {
+        let card = on.service.open_cards.shown_card(&card_id).unwrap();
+        card.expect("the card is there").shown.from_outside
+    };
+    assert!(!is_marked());
+    change_shown_card(&on, &context, &mut to_device, update).await;
+    assert!(is_marked());
+}
+
+#[tokio::test]
+async fn a_shown_card_gets_new_values_until_it_is_gone_or_answered() {
+    let on = service();
+    let (context, card_id, mut to_device) =
+        card_on_device(&on, "root = Text($/time)\n$/time = \"9:04\"\n").await;
+    let device = context.actor.device.clone();
 
     let update = json!({ "card_id": card_id.0, "new_values": { "time": "9:12" } });
     for still_there in [true, false] {
@@ -506,7 +653,7 @@ async fn a_shown_card_gets_new_values_until_it_is_gone_or_answered() {
         assert_eq!(changed.is_ok(), still_there);
     }
 
-    // An answered card, and one of another conversation, are not sent at all.
+    // An answered card, and one that never was, are not sent at all.
     let mut other = json!({ "card_id": "unknown", "new_values": { "time": "9:12" } });
     let tool = on.service.update_tool();
     assert!(tool.call(&context, other.take()).await.is_err());

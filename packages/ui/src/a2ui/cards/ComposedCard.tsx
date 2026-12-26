@@ -5,6 +5,7 @@ import { cx } from "../../core/shared/hooks";
 import { Surface } from "../../core/surface/Surface";
 import { type A2uiMessage, A2uiScreen } from "../A2uiScreen";
 import { useCardHost } from "./CardHost";
+import { type CardInUse, useCardInUse } from "./cardInUse";
 import { composedCatalogs } from "./composedCatalogs";
 import { type CardAround, CardAroundContext, householdNames } from "./drawing";
 import { useGrowAndFold, useInSight, useLargeTime } from "./largeCard";
@@ -47,10 +48,12 @@ export type ComposedCardProps = {
   large?: LargeTime;
   /** Called the first time that a person can see this drawing of the card. */
   onSeen?: (card: HTMLElement) => void;
+  /** Gets what a person does with the card while it is drawn, else nothing. */
+  onInUse?: (inUse: CardInUse | undefined) => void;
 };
 
 export type LargeTime = {
-  /** How long it stays large after it was last touched. */
+  /** How long it stays large after it was last touched. 0: until it is left. */
   milliseconds: number;
   /** What is left of it. Kept by the caller, so that it outlives the drawing. */
   leftMs: { current: number };
@@ -71,6 +74,22 @@ function enteredPlacesOf(messages: readonly A2uiMessage[]): Set<string> {
   const known = enteredPlaces.get(messages) ?? new Set<string>();
   enteredPlaces.set(messages, known);
   return known;
+}
+
+/** The assistant put values in these places, over what was entered there. */
+export function forgetEntered(
+  messages: readonly A2uiMessage[],
+  changedPlaces: readonly string[],
+) {
+  const entered = enteredPlacesOf(messages);
+  for (const place of entered) {
+    if (
+      changedPlaces.some(
+        (changed) => place === changed || place.startsWith(`${changed}/`),
+      )
+    )
+      entered.delete(place);
+  }
 }
 
 /** The ready-made cards that are drawn as a row. */
@@ -127,6 +146,7 @@ export function ComposedCard({
   newValues,
   large,
   onSeen,
+  onInUse,
 }: ComposedCardProps) {
   const host = useCardHost();
   const hostRef = useRef(host);
@@ -142,10 +162,6 @@ export function ComposedCard({
     newValues,
   }));
   const putIn = newValues === before.newValues ? before.values : newValues;
-  useEffect(() => {
-    // Nothing of what was entered is left there.
-    if (newValues !== before.newValues) enteredPlacesOf(messages).clear();
-  }, [newValues, before, messages]);
   const [undrawable, setUndrawable] = useState(false);
   const [waitingButton, setWaitingButton] = useState<string>();
   const locked = state !== "open";
@@ -175,12 +191,13 @@ export function ComposedCard({
     }
   }, [locked]);
 
+  const { inUse, handlers } = useCardInUse(frame, onInUse);
   const isLarge = large !== undefined;
   const seen = useInSight(frame) && !host.covered;
   const { touched } = useLargeTime({
     ...(large ?? noTime),
-    card: frame,
-    running: isLarge && seen,
+    inUse,
+    running: isLarge && (seen || large.milliseconds === 0),
   });
   useGrowAndFold(frame, isLarge);
   const onSeenRef = useRef(onSeen);
@@ -243,6 +260,7 @@ export function ComposedCard({
       aria-busy={state === "waiting" || undefined}
       tabIndex={-1}
       // Also what is touched in a sheet that this card opened comes by here.
+      {...handlers}
       onPointerDown={touched}
       onKeyDown={touched}
       onWheel={touched}

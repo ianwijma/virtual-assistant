@@ -76,6 +76,11 @@ impl Gaze {
         ]));
     }
 
+    /// Ends a look at a card: someone speaks, or something rings.
+    pub fn leave_card(&mut self) {
+        self.card_seconds_left = 0.0;
+    }
+
     fn beside_person(&self, offset: [f64; 3]) -> [f64; 3] {
         [
             self.person[0] + offset[0],

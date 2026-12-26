@@ -5777,9 +5777,13 @@ update_id: string,
  */
 card_id: CardId, 
 /**
- * A2UI 1.0 `updateDataModel` messages, in order.
+ * A2UI 1.0 `updateDataModel` messages, in order. They name only what differs.
  */
-a2ui_messages: Array<unknown>, };
+a2ui_messages: Array<unknown>, 
+/**
+ * From then on the server waits no more, and the device leaves the card as it is.
+ */
+expires_at: Timestamp, };
 
 export type CardValuesResult = { 
 /**
@@ -5787,7 +5791,8 @@ export type CardValuesResult = {
  */
 update_id: string, 
 /**
- * False when the device no longer has the card, or the card was answered.
+ * False when the device no longer has the card, when the card was answered, or when
+ * the values came too late.
  */
 shown: boolean, };
 

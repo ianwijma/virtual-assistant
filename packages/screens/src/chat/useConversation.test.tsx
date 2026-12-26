@@ -250,6 +250,7 @@ test("a card that was asked for is large until its time in sight is over", async
     expect(screen.getByText("pasta large")).toBeTruthy();
     // A touch starts the time again.
     fireEvent.pointerDown(screen.getByText("pasta large"));
+    fireEvent.pointerUp(screen.getByText("pasta large"));
     await wait(9_000);
     expect(screen.getByText("pasta large")).toBeTruthy();
     // So do words that are not sent yet, for as long as they stand there.
@@ -276,6 +277,91 @@ test("a card that was asked for is large until its time in sight is over", async
     await wait(0);
     expect(screen.getByText("eggs row")).toBeTruthy();
     expect(screen.getByText("tea row")).toBeTruthy();
+
+    // One with words that are not sent stays large beside the new one, until
+    // they are gone.
+    bring("a2ui.card", timerCard("rice"));
+    const typedIn = screen.getByLabelText<HTMLInputElement>("rice large");
+    typedIn.focus();
+    fireEvent.change(typedIn, { target: { value: "bas" } });
+    bring("a2ui.card", timerCard("soup"));
+    await wait(5_000);
+    expect(screen.getByText("rice large")).toBeTruthy();
+    expect(screen.getByText("soup large")).toBeTruthy();
+    expect(typedIn.value).toBe("bas");
+    fireEvent.change(typedIn, { target: { value: "" } });
+    await wait(300);
+    expect(screen.getByText("rice row")).toBeTruthy();
+    expect(screen.getByText("soup large")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+const values = (
+  update_id: string,
+  card_id = "card-1",
+  expires_at = Date.now() + 5_000,
+) => ({
+  update_id,
+  card_id,
+  a2ui_messages: [
+    {
+      version: "1.0",
+      updateDataModel: { surfaceId: card_id, path: "/name", value: "Sam" },
+    },
+  ],
+  expires_at,
+});
+
+test("new values wait for a finger, for a field in use, and not for ever", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "performance"] });
+  try {
+    const { bridge, sent, bring } = fakeBridge();
+    const view = render(<Chat bridge={bridge} open />);
+    const isAtEnd = () => {
+      const words = view.container.textContent ?? "";
+      return words.indexOf("Who is it?") < words.indexOf("Save");
+    };
+    bring("a2ui.card", composed);
+    const field = await nameField();
+    bring("voice.text", {
+      line: 1,
+      from: "assistant",
+      done: true,
+      append: "Who is it?",
+    });
+
+    // Held while something is pressed, and too late when it is let go.
+    fireEvent.pointerDown(field, { pointerId: 1 });
+    bring("a2ui.values", values("u1"));
+    expect(sent).toEqual([]);
+    vi.setSystemTime(Date.now() + 6_000);
+    fireEvent.pointerUp(field, { pointerId: 1 });
+    await waitFor(() =>
+      expect(sent).toEqual([
+        ["a2ui.values_result", { update_id: "u1", shown: false }],
+      ]),
+    );
+    expect(field.value).toBe("");
+
+    // In time they show, and the card moves once its field is left.
+    field.focus();
+    fireEvent.pointerDown(field, { pointerId: 2 });
+    bring("a2ui.values", values("u2"));
+    fireEvent.pointerUp(field, { pointerId: 2 });
+    await waitFor(() => expect(field.value).toBe("Sam"));
+    expect(isAtEnd()).toBe(false);
+    expect(document.activeElement).toBe(field);
+    field.blur();
+    await waitFor(() => expect(isAtEnd()).toBe(true));
+
+    // A press right after it was meant for what stood there before.
+    await press("Save");
+    expect(sent).toHaveLength(2);
+    vi.advanceTimersByTime(1_000);
+    await press("Save");
+    expect(sent[2]?.[0]).toBe("a2ui.answer");
   } finally {
     vi.useRealTimers();
   }
@@ -288,16 +374,6 @@ test("new values replace what was entered and move the card to the end", async (
   bring("a2ui.card", composed);
   bring("voice.text", { ...answer, append: "Who is it?" });
   fireEvent.change(await nameField(), { target: { value: "Ada" } });
-  const values = (update_id: string, card_id = "card-1") => ({
-    update_id,
-    card_id,
-    a2ui_messages: [
-      {
-        version: "1.0",
-        updateDataModel: { surfaceId: card_id, path: "/name", value: "Sam" },
-      },
-    ],
-  });
   bring("a2ui.values", values("u1"));
   await waitFor(async () => expect((await nameField()).value).toBe("Sam"));
   expect(sent).toEqual([

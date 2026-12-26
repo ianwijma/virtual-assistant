@@ -123,6 +123,13 @@ fn the_eyes_go_to_a_card_that_appears_and_back() {
     figure.set_voice_state(&voice_state(DeviceState::Speaking));
     assert_eq!(eyes_after(&mut figure, 5), card);
     assert_eq!(eyes_after(&mut figure, 60), person);
+    // Someone who speaks is looked at at once, and nothing is looked at while it rings.
+    figure.look_at_card(0.5, -0.5);
+    figure.set_voice_state(&voice_state(DeviceState::Listening));
+    assert_eq!(eyes_after(&mut figure, 15), person);
+    figure.set_voice_state(&voice_state(DeviceState::Ringing));
+    figure.look_at_card(0.5, -0.5);
+    assert_eq!(eyes_after(&mut figure, 15), person);
 }
 
 #[test]

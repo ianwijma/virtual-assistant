@@ -350,8 +350,8 @@ Status: agreed.
   and it does not follow the household (decision 2235).
 - **The Conversations page also holds the household's time for cards,** in
   a group "Cards" with the field "Asked-for cards stay large for" in
-  seconds, 0 to 300. With 0 a card is never large. The page of each device
-  has the same field, following the household.
+  seconds, 1 to 300. It cannot be 0: large cards cannot be switched off.
+  The page of each device has the same field, following the household.
 
 ## Open questions
 

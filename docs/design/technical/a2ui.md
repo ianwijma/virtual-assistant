@@ -291,20 +291,29 @@ It depends on the content:
   exactly `card_id` (key), `conversation_id`, `device_id` (where it was
   shown), `card_text` (the card as the assistant wrote it),
   `from_outside` (whether content from outside was in the conversation),
-  `shown_at` and `answer_entry_number` (the entry of the conversation
-  that holds the answer, empty until it is answered). What a person
-  entered stays in the conversation. A row goes with its conversation.
+  `shown_at`, `answer_entry_number` (the entry of the conversation
+  that holds the answer, empty until it is answered) and `current_values`
+  (all values as the assistant last gave them, empty until it changes
+  some). What a person entered stays in the conversation. A row goes with its conversation.
 - **An assistant can give new values to a card already shown.** The card
   then moves to the end of the conversation, so that it is seen. A new
   value also replaces what the person entered in that field. A card that
   was answered gets no new values: the assistant shows a new card.
 - **Only the values are sent.** The assistant calls the tool
   `screen.update` with the card's id and the new values. The server checks
-  them against the card's text, as it checks a card, and sends
-  `a2ui.values`. The device answers with `a2ui.values_result` whether the
-  card shows them. When it does not, as after a restart of the app, or
-  when there is no answer within 5 seconds, the assistant is told to show
-  a new card.
+  them against the card's text and the values it holds now, as it checks a
+  card, and sends `a2ui.values`. A list or map is compared with what the
+  assistant gave before, and only what differs is sent, so that other
+  fields keep what a person typed. What a map leaves out stays.
+- **The device says whether the card shows them,** with
+  `a2ui.values_result`. When it does not, as after a restart of the app,
+  the assistant is told to show a new card. The values expire after 5
+  seconds: the device then leaves the card as it is, and the assistant is
+  told that it is not known whether the card changed.
+- **A card does not change under a finger.** New values wait until what is
+  pressed on the card is let go. After a change the card takes no press
+  for 0.7 seconds. While a text field in the card has the focus, the card
+  changes in its place, and moves to the end once the field is left.
 - **A card gets new values only in the conversation it was made in, and on
   the device it stands on.** On a household device its person must still be
   recognised. While content from outside is in the conversation, a card
@@ -377,7 +386,8 @@ first release. Each has a spoken form.
   reminder, checklist, note or email, with or without words around it. A
   card that holds several, or something to fill in or press, keeps its
   form. Only the newest card is large: when another comes, the one before
-  folds at once.
+  folds at once. Reading: one that holds words which are not saved stays
+  large beside the new one, and folds once its field is empty or left.
 - **The time of a large card runs only while the card is in sight,** not
   while Chat is closed or the screen sleeps. A card that someone touches
   or types in stays large, and folds when nobody has touched it for the

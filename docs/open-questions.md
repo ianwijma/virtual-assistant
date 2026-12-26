@@ -317,11 +317,12 @@ the owner.
 
 ### Large cards
 
-32. Where does an admin set the household's time for a card that shows
-    large, and what does 0 mean?
-    Reading: on the page Conversations of the admin panel, in a group
-    "Cards". With 0 a card is never large.
-    (from issue #645) [admin panel](design/visual/admin-panel.md)
+33. Only the newest card shows large, and a card never folds on words that
+    are not saved. What when a new card comes while someone types in the
+    large one?
+    Reading: the card with the words stays large beside the new one. It
+    folds once its field is empty or left.
+    (from the review of #854) [a2ui](design/technical/a2ui.md)
 
 ## 1. Now
 

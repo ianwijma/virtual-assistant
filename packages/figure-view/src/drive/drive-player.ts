@@ -269,7 +269,9 @@ export async function createDrivePlayer(
       restartFrames();
     },
     lookAtCard: (right, up) => {
-      if (!disposed) handle.lookAtCard(right, up);
+      // Its time stands still then: the look would come later, at nothing.
+      if (disposed || still || rest === "hidden" || document.hidden) return;
+      handle.lookAtCard(right, up);
     },
     setStill: (on) => {
       still = on;

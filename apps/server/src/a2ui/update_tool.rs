@@ -12,10 +12,13 @@ use serde_json::{Value, json};
 use super::CardService;
 use super::show_tool::{OUTSIDE_REFUSAL, draws_cards};
 
+pub(crate) const UPDATE_TOOL: &str = "screen.update";
+
 const DESCRIPTION: &str = "Change the values of a card you showed earlier in this conversation, \
 such as a new time or a new score. The card moves to the end of the chat. Only its data changes: \
-what stands in the card as $/name. A new value also replaces what the person entered there. A \
-card the person has answered cannot change: show a new card with screen.show.";
+what stands in the card as $/name. A new value also replaces what the person entered there, so \
+name only what changes. A map changes the keys you give and leaves the others. A card the person \
+has answered cannot change: show a new card with screen.show.";
 
 pub(super) struct UpdateTool {
     pub(super) service: Arc<CardService>,
@@ -25,7 +28,7 @@ pub(super) struct UpdateTool {
 impl Tool for UpdateTool {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
-            name: "screen.update".to_string(),
+            name: UPDATE_TOOL.to_string(),
             module: "screen".to_string(),
             description: DESCRIPTION.to_string(),
             parameters: json!({
