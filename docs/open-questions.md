@@ -290,6 +290,14 @@ the owner.
     when they return.
     (from the review of #845) [data]
 
+### The folded call
+
+29. The character still waves in a folded call, which shows only its face
+    (decision 2301). What do its other tags do there, such as a hand under
+    its chin or a swish of its tail?
+    Reading: the same. They play as on the whole figure, also when little
+    or nothing of them is in view. (from decision 2301) [reply tags]
+
 ## 1. Now
 
 ## 2. Next

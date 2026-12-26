@@ -816,6 +816,11 @@ impl Session {
                         self.state
                             .identity
                             .set_capabilities(&principal.device, &self.capabilities)?;
+                        self.state.voice.set_capabilities(
+                            &principal.device,
+                            self.connection,
+                            &self.capabilities,
+                        );
                     }
                 }
             }

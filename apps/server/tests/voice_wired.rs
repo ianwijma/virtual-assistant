@@ -23,6 +23,7 @@ use heem_protocol::character::TagEvent;
 use heem_protocol::enrolment::{Done, EnrolmentRecording, EnrolmentRefused, RecordingKind, Submit};
 use heem_protocol::ids::{Credential, DeviceId};
 use heem_protocol::notifications::{Arrival, NotificationDelivered, NotificationKind};
+use heem_protocol::session::{Capabilities, CapabilitiesChanged, CharacterView};
 use heem_protocol::voice::{DeviceState, Played, Speaker, VoiceState, VoiceText};
 use heem_server::RunningServer;
 use heem_server::assistants::{AssistantFigure, AssistantWakePhrase, NewAssistant};
@@ -124,7 +125,13 @@ async fn setup(heard: Vec<&'static str>) -> Setup {
     let mut client = TestClient::connect(&server).await;
     client.hello(None).await;
     client.set_mail_account(&sink).await;
-    let granted = client.sign_in_personal(&sink, "admin@example.org").await;
+    let shows_the_character = Capabilities {
+        character: Some(CharacterView::Live),
+        ..Capabilities::default()
+    };
+    let granted = client
+        .sign_in_personal_with(&sink, "admin@example.org", shows_the_character)
+        .await;
     // The wake word of a personal device needs its owner's recorded voice.
     let person = granted.person.clone().expect("a personal device");
     server
@@ -866,6 +873,57 @@ async fn each_assistant_answers_with_its_own_voice_and_tags() {
         "{:?}",
         tag_names(&mia)
     );
+    setup.server.shutdown().await;
+}
+
+// The device says during its voice session that it no longer shows the character: the next
+// answer is not offered the figure's tags, and one the model writes anyway is removed.
+#[tokio::test]
+async fn a_device_that_stops_showing_the_character_gets_no_figure_tags() {
+    let mut setup = setup(vec!["Hey Jeff, what time is it"]).await;
+    let model = Arc::new(ScriptedAiProvider::new(vec![vec![
+        AiEvent::Text("It is [[smile]]half past three.[[listen]]".to_string()),
+        AiEvent::Done {
+            stop: StopReason::Finished,
+        },
+    ]]));
+    setup
+        .server
+        .state
+        .conversations
+        .providers()
+        .insert("scripted", model.clone());
+    // The first frame starts the voice session, while the character is still shown.
+    say(&mut setup.client, 0, 1).await;
+    setup
+        .client
+        .send(&CapabilitiesChanged {
+            capabilities: Capabilities::default(),
+        })
+        .await;
+    say(&mut setup.client, 6, 4).await;
+    let mut heard = Heard::default();
+    collect(
+        &mut setup.client,
+        &mut heard,
+        Duration::from_secs(5),
+        |heard| {
+            heard.tags.iter().any(|tag| tag.tag == "listen")
+                && heard
+                    .texts
+                    .iter()
+                    .any(|text| text.from == Speaker::Assistant && text.done)
+        },
+    )
+    .await;
+
+    assert_eq!(heard.assistant_text(), "It is half past three.");
+    let tags: Vec<&str> = heard.tags.iter().map(|tag| tag.tag.as_str()).collect();
+    assert_eq!(tags, ["listen"]);
+    let system = &model.requests()[0].messages[0].text;
+    assert!(!system.contains("[[smile]]"), "{system}");
+    assert!(system.contains("[[listen]]"), "{system}");
+    assert!(system.contains("[[pause:ms]]"), "{system}");
     setup.server.shutdown().await;
 }
 
