@@ -479,8 +479,8 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
     body = (
       <List kind="inset">
         <EmptyLine>
-          {view === "audit" && filters.some((one) => one.value !== undefined)
-            ? "No changes match these filters."
+          {filters.some((one) => one.value !== undefined)
+            ? "Nothing matches these filters."
             : "Nothing is logged here yet."}
         </EmptyLine>
       </List>

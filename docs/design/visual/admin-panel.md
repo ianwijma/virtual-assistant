@@ -212,9 +212,12 @@ Status: agreed.
   has the chip "Kind of thing": Anything, Household, People or Devices,
   which is whose setting was changed.
 - **The thin wait line shows at the top of the page column** while the
-  server has not answered a read or a save. On a phone it is at the top of
-  the screen. It moves nothing, shows also for what is meant to take long,
-  such as a test of a provider, and goes after 60 seconds at most.
+  server has not answered a read or a save. On a phone, and in a narrow
+  window that shows no page, it is at the top of the screen. It moves
+  nothing, shows also for what is meant to take long, such as a test of a
+  provider, and goes after 60 seconds at most, or when the page says that
+  no answer came. Several requests in a row are one wait. What the panel
+  reads again by itself shows no line.
 - **The four logs sit flat in the side bar after Vault** for now. The
   "Logs" group heading comes with the frame's own work.
 - **The gallery of pictures is a grid with an add tile at its end;** the

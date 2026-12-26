@@ -287,7 +287,7 @@ test("the four logs show rows, a filter narrows them and a change is undone", as
     };
     await pickKind("Kind of thing", "Devices");
     await expect(
-      admin.getByText("No changes match these filters."),
+      admin.getByText("Nothing matches these filters."),
     ).toBeVisible();
     await pickKind("Devices", "People");
     await expect(admin.getByText(`${SETTING} of grace`).first()).toBeVisible();

@@ -1,4 +1,5 @@
 import type { VendorToolName, VendorToolState } from "@heem/bridge";
+import { askInBackground } from "@heem/screens/waits";
 import {
   Banner,
   Bar,
@@ -329,7 +330,7 @@ export function VendorToolsPage(props: { api: VendorToolsApi }) {
   );
   useEffect(() => {
     if (!underWay) return;
-    const timer = setInterval(relist, RELIST_MS);
+    const timer = setInterval(() => askInBackground(relist), RELIST_MS);
     return () => clearInterval(timer);
   }, [underWay, relist]);
 
