@@ -239,6 +239,32 @@ impl DeviceTimer {
         rang.into_iter().chain(snoozed).max()
     }
 
+    /// Take over what only this device knows from the row this one replaces: what
+    /// it rang, rings now and snoozed. So an occurrence it rang does not ring
+    /// again, also when the refused change had given that occurrence a later time.
+    pub fn keep_local_ring(&mut self, held: &DeviceTimer, now: Timestamp) {
+        let Some(rang) = held.last_rang_due_at else {
+            return;
+        };
+        if self
+            .next_due_at
+            .is_some_and(|due| due <= rang && due <= now)
+        {
+            self.last_rang_due_at = self.next_due_at;
+        } else {
+            self.note_rung(rang);
+        }
+        let same_occurrence =
+            |due_at: Timestamp| self.last_rang_due_at == Some(due_at) && self.switched_on;
+        if self.timer_state == TimerState::Paused || self.snoozed.is_some() {
+            return;
+        }
+        self.snoozed = held.snoozed.filter(|snooze| same_occurrence(snooze.due_at));
+        self.ringing = held
+            .ringing
+            .filter(|ring| self.snoozed.is_none() && same_occurrence(ring.due_at));
+    }
+
     /// Whether this device must ring the occurrence due now, for the first time.
     fn due_to_ring(&self, device: &DeviceId, now: Timestamp) -> bool {
         self.timer_kind != TimerKind::Reminder

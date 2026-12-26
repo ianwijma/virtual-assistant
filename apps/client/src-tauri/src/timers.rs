@@ -19,9 +19,10 @@ use heem_core::sync::SyncClient;
 use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
 use heem_core::timers::{DeviceTimers, TimerId};
 use heem_protocol::Envelope;
-use heem_protocol::ids::{ChangeId, LogId, Seq, Timestamp};
+use heem_protocol::ids::{ChangeId, DeviceId, LogId, Seq, Timestamp};
 use heem_protocol::session::Welcome;
 use heem_protocol::signin::Granted;
+use heem_protocol::sync::LogEvent;
 use tauri::{AppHandle, Listener};
 
 use crate::storage::DeviceStore;
@@ -169,6 +170,22 @@ fn rings_now(
             true
         }
     }
+}
+
+/// The timer these events tell of, worked out from nothing, as a device that has
+/// just signed in does. None: they hold no such timer.
+pub fn replayed(
+    device: &DeviceId,
+    events: &[LogEvent],
+    timer_id: &str,
+    now: Timestamp,
+) -> Result<Option<DeviceTimer>, PortError> {
+    let batch = Arc::new(BatchTimers::new(&[]));
+    let timers = DeviceTimers::new(batch.clone(), device.clone());
+    for event in events {
+        timers.apply(event, now, &system_calendar())?;
+    }
+    Ok(batch.rows().remove(timer_id))
 }
 
 /// The timer rows of one batch of events, worked out in memory before they are
@@ -365,6 +382,8 @@ impl DesktopTimers {
         let Some(last) = events.iter().map(|event| event.seq).max() else {
             return Ok(true);
         };
+        // From here to the write no refused change is taken off a row.
+        let _fold = self.store.timer_fold();
         // A timer the person cancelled here, and the server has not settled,
         // still takes the server's events: if the cancel is refused it comes back
         // as the server has it.

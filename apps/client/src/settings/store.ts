@@ -84,6 +84,11 @@ export interface SettingsStore {
   waiting?(): string[];
   /** Called when changes kept on the device are settled. Returns a stop function. */
   onSettled?(listener: (settled: SettledSettings) => void): () => void;
+  /**
+   * The person dismissed the refused change of this setting here. The device
+   * keeps it for the Overview too, where it then goes as well.
+   */
+  dismissRefused?(settingKey: string): void;
 }
 
 /** How a setting is shown: a toggle, or a segmented choice. */

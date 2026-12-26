@@ -525,6 +525,14 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DeviceListsChanged>();
     o.message::<device_copy::DeviceSyncStateRead>();
     o.plain::<device_copy::DeviceWaitingChange>();
+    o.plain::<device_copy::DeviceChangeRefusal>();
+    o.plain::<device_copy::DeviceRefusedRecordKind>();
+    o.plain::<device_copy::DeviceTimerValue>();
+    o.plain::<device_copy::DeviceChangeValue>();
+    o.plain::<device_copy::DeviceRefusedChange>();
+    o.message::<device_copy::DeviceRefusedChangeUseMine>();
+    o.message::<device_copy::DeviceRefusedChangeDismiss>();
+    o.message::<device_copy::DeviceRefusedChangeSettled>();
     o.message::<device_copy::DeviceSyncState>();
     o.message::<device_copy::DeviceSyncStateChanged>();
     o.message::<device_copy::DeviceEnrolmentRead>();
