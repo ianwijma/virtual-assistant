@@ -137,11 +137,21 @@ from the screens that Tauri draws. It covers:
 The core has an entry point that works without the screens. A phone has
 one relay, which belongs to the app's process and not to its screens:
 
-- **Swiping the app away keeps the phone listening.** The relay and the
-  microphone go on for as long as the voice service runs, and its
-  "Listening" notification stays in the shade. Screens opened again use the
-  same connection. On a phone that is not signed in, swiping the app away
-  ends all of it.
+- **Three switches say when a personal phone or tablet hears the wake
+  word** (decision 2351): while the app is open, while it is closed, and
+  while the device is locked. The first starts on, the other two off. The
+  lock goes first: on a locked device only the third counts, whether the
+  app is open or not. They are on the page Listening, under Voice in the
+  settings. A household device has no switches and always listens.
+- **Closed and locked need the owner's recorded voice** (decision 2352).
+  Until then those two cannot be switched on, and count as off when the
+  voice is removed later. With the app open the wake word works for
+  everybody until a voice is recorded (decision 2297).
+- **Swiping the app away keeps the connection, not always the
+  microphone.** The relay goes on for as long as the voice service runs,
+  so notifications and alarms arrive. The microphone is let go of when the
+  switches say so. Screens opened again use the same connection. On a
+  phone that is not signed in, swiping the app away ends all of it.
 - **When the process dies, Android makes the voice service again** in a new
   one, without the screens. The service starts the relay from the kept
   sign-in and connects by itself. Screens that open later take that relay.
@@ -165,6 +175,23 @@ one relay, which belongs to the app's process and not to its screens:
   is gone.
 - **Without screens only the latest session state is kept for them.** The
   rest they read from the device's own copy when they open.
+
+### A ringing alarm or timer
+
+- **It rings on Android's alarm volume,** repeating until it is stopped,
+  also on silent and on vibrate, and with "Other sounds" off. A timer rings
+  the same as an alarm (decision 2355).
+- **Do Not Disturb is followed as Android's own alarm clock does:** it
+  rings, unless the person blocked alarms there. The switch "Ring through
+  Do Not Disturb", off at first, makes it ring then too. It needs Android's
+  permission for Do Not Disturb (decision 2353).
+- **Over the lock screen it has a screen of its own** (decision 2354): the
+  time in a ring that pulses, the name below it, and Snooze and Stop at the
+  bottom. While the phone is in use it is a card at the top with the same
+  two buttons.
+- **The phone rings from its own copy,** with an exact alarm of the system
+  for the next one due, so it also rings without a connection, with the app
+  closed and after a restart of the phone.
 
 Sound focus
 and sync in the background are Kotlin of our own too. The link between
@@ -251,23 +278,6 @@ dependency under the GPL that lacks such a permission. See
   now.
   Feedback (owner, 2026-12-09): keep the notification row for now; a
   component thread designs the card.
-- Listening in the background is off on a phone at first. When does the
-  phone still hear the wake word then?
-  Suggested answer: only while the app is open on an unlocked phone. This
-  changes decision 2206. A household tablet keeps listening.
-- May listening in the background be switched on before the owner's voice
-  is recorded?
-  Suggested answer: yes, with a warning that anyone near the phone can use
-  the assistant (decision 2297 stays).
-- Does an alarm ring through Do Not Disturb on a phone?
-  Suggested answer: as Android's own alarm clock does. It rings on silent
-  and on vibrate, and in Do Not Disturb unless the person blocked alarms
-  there.
-- What does a ringing alarm look like over the lock screen of a phone?
-  Suggested answer: a screen of its own with two big buttons, Stop and
-  Snooze.
-- Does a timer ring on a phone in the same way as an alarm?
-  Suggested answer: yes, as decision 558 says that both always ring.
 - Which key signs the APK of the first release? The owner said "For now,
   Android apps are unsigned." Android does not install an APK without any
   signature.
