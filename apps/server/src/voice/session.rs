@@ -10,7 +10,7 @@ use heem_core::ports::sound::PlaybackPosition;
 use heem_core::ports::speech_to_text::{SpeechToText, SttSettings};
 use heem_core::ports::text_to_speech::TextToSpeech;
 use heem_protocol::push_to_talk::PushToTalkChange;
-use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
+use heem_protocol::voice::{DeviceState, Speaker, SpeechClause, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageIds};
 use heem_voice::stream::{
     InterruptionSettings, LoopInput, LoopOutput, LoopState, SpeechGate, SummonCheck,
@@ -260,6 +260,10 @@ impl DeviceSender {
                 LoopState::Listening => DeviceState::Listening,
                 LoopState::Thinking => DeviceState::Thinking,
                 LoopState::Speaking => DeviceState::Speaking,
+            }),
+            LoopOutput::SpeechClause { text, start_sample } => self.send_message(&SpeechClause {
+                clause_text: text,
+                clause_start_sample: start_sample,
             }),
             LoopOutput::Speech(frame) => self.sink.send_binary(encode_speech(&frame)),
             // How a stop is told is an open question: for now the device is

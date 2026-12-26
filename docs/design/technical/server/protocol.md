@@ -109,9 +109,11 @@ with four fields:
 ### The session messages
 
 - `session.hello` carries the protocol version as a major and a minor
-  number, the app's own version, the device's credential and its
-  capabilities. Discovery applies the same major-version rule to the
-  `v` of the mDNS record, when it is readable: see
+  number, the app's own version, the device's credential, its
+  capabilities and the time zone it is in now (`time_zone`, left out when
+  it cannot tell). The server keeps that zone in memory. Discovery applies
+  the same major-version rule to the `v` of the mDNS record, when it is
+  readable: see
   [pairing](pairing.md#finding-the-server). A record with no `v`, or a
   `v` that is not a number, is listed as normal, and `session.hello`
   checks the version.
@@ -217,6 +219,13 @@ with four fields:
   one microphone stream. The server tells the clauses of its speech apart
   by counting samples against the playback position, so speech needs no
   clause number.
+- **`voice.speech_clause` names each clause of an answer,** just before
+  its first sound: `clause_text`, and `clause_start_sample`, counted from
+  the start of the answer. The captions of a call use it with the
+  playback position, since `voice.text` runs ahead of the sound. An
+  announcement has no captions: it sends one with no words, so that the
+  words of the answer before it do not come back. A device keeps them for
+  as long as the voice conversation lasts, and no longer.
 - **The playback position** is sent by the device as `voice.played`, with
   `samples_played`, `output_delay_ms` and `playback_stopped`, counted
   from the start of each answer. The device sends it about every 100 ms
@@ -273,7 +282,8 @@ messages:
 - `setup.mail_account`: the set-up sends the mail account the server
   sends its codes from. Encryption is on unless the message turns it off.
 - `setup.household`: the set-up sends the household's name
-  (`household_name`) and the language chosen on the welcome
+  (`household_name`), its time zone (`time_zone`, such as
+  `Europe/Amsterdam`) and the language chosen on the welcome
   (`interface_language`, such as `en`). The server keeps the language as
   the household's interface language, a
   [setting](settings.md#the-settings) like the others, and keeps

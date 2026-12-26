@@ -164,6 +164,14 @@ impl Gateway {
             Ok(arguments) => arguments,
             Err(reason) => return ToolOutcome::Failed { reason },
         };
+        // Another voice may speak for the person who started: "my phone" is nobody's then.
+        if !caller.speaker_is_known && tool.means_the_speaker(&arguments) {
+            return ToolOutcome::Failed {
+                reason: "it is not certain who is speaking: ask them for their name, \
+                         and use that name"
+                    .to_string(),
+            };
+        }
         // A marked turn: the tool may refuse these arguments. Before the
         // approval, so nobody is asked to approve a call that cannot run.
         if caller.turn_read_outside

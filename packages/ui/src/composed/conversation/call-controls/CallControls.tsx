@@ -41,8 +41,10 @@ export function CallCaptionsLine({
 }: CallCaptionsLineProps) {
   return (
     <div
+      // The words of a reply in Arabic or Hebrew run the other way.
+      dir="auto"
       className={join(
-        "rounded-lg border border-solid border-glass-edge bg-glass text-center text-text",
+        "rounded-lg border border-solid border-glass-edge bg-glass text-center text-text [overflow-wrap:anywhere]",
         "shadow-[var(--shadow-1),inset_0_1px_0_var(--glass-edge)]",
         "backdrop-blur-glass backdrop-saturate-[var(--glass-saturate)]",
         "supports-[not(backdrop-filter:blur(1px))]:backdrop-filter-none",

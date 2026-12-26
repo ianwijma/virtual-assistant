@@ -424,6 +424,19 @@ fn a_request_is_answered_and_spoken() {
     assert_eq!(run.count(&heard), 1);
     // The fake voice gives one frame per word: four words.
     assert_eq!(run.speech_frames(), 4);
+    // Each clause is named with the place of its sound, for the captions.
+    let clauses: Vec<(&str, u64)> = run
+        .outputs
+        .iter()
+        .filter_map(|output| match output {
+            LoopOutput::SpeechClause { text, start_sample } => Some((text.as_str(), *start_sample)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        clauses,
+        [("One two.", 0), ("Three four.", 2 * FRAME_SAMPLES as u64)]
+    );
     assert_eq!(
         run.outcomes,
         [AnswerOutcome::Completed {
@@ -885,16 +898,22 @@ fn an_announcement_is_spoken_when_the_loop_is_free_and_is_no_request() {
     assert_eq!(run.announcements, [AnnouncementEnd::Spoken]);
     assert_eq!(run.speech_frames(), 4);
     assert!(run.calls.is_empty());
-    // No text line, no timeline, and the device is never told that it thinks.
+    // No text line, no timeline, and the device is never told that it thinks. A clause
+    // without words takes the captions of an answer before it away.
     let others: Vec<&LoopOutput> = run
         .outputs
         .iter()
         .filter(|output| !matches!(output, LoopOutput::Speech(_)))
         .collect();
+    let no_captions = LoopOutput::SpeechClause {
+        text: String::new(),
+        start_sample: 0,
+    };
     assert_eq!(
         others,
         [
             &LoopOutput::State(LoopState::Listening),
+            &no_captions,
             &LoopOutput::State(LoopState::Speaking),
             &LoopOutput::State(LoopState::Listening)
         ]
@@ -1509,6 +1528,30 @@ fn text_is_cut_into_clauses() {
     assert_eq!(last.id, 3);
 }
 
+#[test]
+fn japanese_is_cut_after_a_sentence_without_a_space() {
+    let mut splitter = ClauseSplitter::new();
+    let mut texts: Vec<String> = Vec::new();
+    for piece in [
+        "はい。",
+        "あと九分",
+        "です！「終わりました。",
+        "」Next step.",
+    ] {
+        texts.extend(splitter.push(piece).into_iter().map(|clause| clause.text));
+    }
+    texts.extend(splitter.finish().map(|clause| clause.text));
+    assert_eq!(
+        texts,
+        [
+            "はい。",
+            "あと九分です！",
+            "「終わりました。」",
+            "Next step."
+        ]
+    );
+}
+
 /// What one stream of `ScriptedStt` hears.
 #[derive(Default)]
 struct HeardScript {
@@ -2091,6 +2134,9 @@ fn an_answer_waits_while_the_person_still_speaks() {
     );
     assert_eq!(run.requests, ["hello"]);
     assert_eq!(run.speech_frames(), 0);
+    // No captions either.
+    let is_caption = |output: &LoopOutput| matches!(output, LoopOutput::SpeechClause { .. });
+    assert!(!run.outputs.iter().any(is_caption));
 }
 
 #[test]

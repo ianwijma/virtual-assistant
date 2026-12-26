@@ -102,6 +102,11 @@ licences:
     cp target/licences/licences.json apps/web-admin/public/licences.json
     cp target/licences/licences.json apps/client/public/licences.json
 
+# Make every icon of Heem from the one drawing in
+# packages/assets/scripts/make-icons.ts. The results are kept in git.
+icons:
+    bun packages/assets/scripts/make-icons.ts
+
 # Build the admin panel for production. Its About page reads the licence list,
 # so that is made first; the build stops without it.
 admin-panel: wasm-bundle licences

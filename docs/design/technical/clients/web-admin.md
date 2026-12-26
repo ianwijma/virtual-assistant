@@ -580,7 +580,10 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 - **The quick link is used once and is valid for 2 minutes.** Redeeming
   it acts like an accepted code, and then the browser registers as a
   personal device, as on a normal sign-in. The address in the link is
-  the server's own address that the device connected to.
+  the server's own address that the device connected to. The token stands
+  after the `#`, which a browser sends to nobody, and the page takes it
+  out of the address before it does anything else. The app may add the
+  page to open, such as `features/feedback`.
 - **The provider list holds the supported providers,** OpenRouter,
   Ollama, Claude Code and Codex. A provider's state is `not_set_up`,
   `ready` or `failing`; what each means per kind of provider, and how a

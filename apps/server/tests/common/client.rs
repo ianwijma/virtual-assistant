@@ -198,6 +198,7 @@ impl TestClient {
             app_version: "test".to_string(),
             credential: credential.cloned(),
             capabilities: Capabilities::default(),
+            time_zone: None,
         })
         .await
     }

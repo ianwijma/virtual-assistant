@@ -992,6 +992,7 @@ impl ConversationVoiceAssistant {
                 return Ok(TurnOrigin {
                     actor: self.origin.actor.clone(),
                     capabilities: self.capabilities(),
+                    speaker_is_known: true,
                 });
             }
         };
@@ -999,9 +1000,19 @@ impl ConversationVoiceAssistant {
         if person.is_some() && actor.person.is_none() {
             return Err(PortError::refused("the recognised person is gone"));
         }
+        // On somebody's own device the owner counts. On one of the household, a later turn
+        // keeps the first speaker's permissions, though another voice may have spoken it.
+        // A visitor on somebody's own device is not the owner: "my phone" is not theirs.
+        let speaker_is_known = (self.origin.actor.person.is_some() && person.is_some())
+            || self
+                .summoner
+                .lock()
+                .unwrap()
+                .speaker_heard(&self.origin.actor.device);
         Ok(TurnOrigin {
             actor,
             capabilities: self.capabilities(),
+            speaker_is_known,
         })
     }
 
@@ -4265,8 +4276,16 @@ mod tests {
 
         let turns = [kept(&hers), kept(&hers), kept(&visitors)];
         assert_eq!(check.kept_turns_together(&turns).await, 2);
-        check.check_kept("read me my mail", kept(&visitors)).await;
+        // Ana's own words are hers, and "my phone" in them is her phone.
+        check.check_kept("find my phone", kept(&hers)).await;
+        assert_eq!(speaker_of(&summoner), anas());
+        assert!(summoner.lock().unwrap().speaker_heard(&kitchen()));
+        end_answer_with_kept_words(&check, &summoner);
+        assert!(!summoner.lock().unwrap().speaker_heard(&kitchen()));
+
+        check.check_kept("find my phone", kept(&visitors)).await;
         assert_eq!(speaker_of(&summoner), Some(Speaker::Guest));
+        assert!(!summoner.lock().unwrap().speaker_heard(&kitchen()));
     }
 
     #[tokio::test]
@@ -4758,6 +4777,7 @@ mod tests {
                     role: None,
                 },
                 capabilities: heem_protocol::session::Capabilities::default(),
+                speaker_is_known: true,
             },
             check.assistant.clone(),
             summoner.clone(),
@@ -5103,6 +5123,7 @@ mod tests {
                     role: None,
                 },
                 capabilities: heem_protocol::session::Capabilities::default(),
+                speaker_is_known: true,
             },
             check.assistant.clone(),
             summoner.clone(),

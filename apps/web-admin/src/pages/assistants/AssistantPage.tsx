@@ -2,7 +2,6 @@ import { Trash, X } from "@heem/assets/icons";
 import {
   Banner,
   Button,
-  Character,
   CharacterCard,
   Chip,
   DangerSection,
@@ -42,6 +41,7 @@ import {
 } from "../speech/cloudVoices";
 import { useFavourites } from "../speech/favourites";
 import { SentToLine, VoiceSelector } from "../speech/VoiceSelector";
+import { AssistantFigure } from "./AssistantFigure";
 import type {
   Assistant,
   AssistantDevice,
@@ -389,7 +389,7 @@ function AssistantForm(props: {
           // In view while the settings scroll, only where it stands beside
           // them. Above them it would lie over them.
           className="min-[900px]:sticky min-[900px]:top-4"
-          figure={<Character size={72} />}
+          figure={<AssistantFigure figure={draft.figure} />}
           name={shownName}
           wakePhrase={draft.wakePhrases[0] ?? ""}
           kind={draft.owner.kind === "household" ? "household" : "personal"}
@@ -503,10 +503,21 @@ function AssistantForm(props: {
               <Field
                 multiline
                 label="Personality"
-                hint="How it talks and what it cares about."
+                hint="Who it is and what it cares about."
                 value={draft.personality}
                 changed={draft.personality !== saved.personality}
                 onValueChange={(personality) => change({ personality })}
+              />
+            </SettingsLine>
+            <SettingsLine>
+              <Field
+                multiline
+                label="Way of talking"
+                placeholder="The same as the household"
+                hint="How long its answers are, and what it does when it is unsure. Empty: the household's words."
+                value={draft.wayOfTalking}
+                changed={draft.wayOfTalking !== saved.wayOfTalking}
+                onValueChange={(wayOfTalking) => change({ wayOfTalking })}
               />
             </SettingsLine>
           </SettingsGroup>

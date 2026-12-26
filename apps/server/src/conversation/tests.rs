@@ -73,6 +73,7 @@ async fn a_guest_is_served_by_a_household_assistant_but_never_by_a_persons_assis
             role: None,
         },
         capabilities: Capabilities::default(),
+        speaker_is_known: true,
     };
     let typed = |assistant| Typed {
         about_email: None,
@@ -167,6 +168,7 @@ async fn a_persons_assistant_answers_only_that_person_unless_shared() {
             role: Some(Role::Admin),
         },
         capabilities: Capabilities::default(),
+        speaker_is_known: true,
     };
     let typed = |assistant| Typed {
         about_email: None,
@@ -262,6 +264,7 @@ async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
             TurnOrigin {
                 actor: actor.clone(),
                 capabilities: Capabilities::default(),
+                speaker_is_known: true,
             },
             Typed {
                 about_email: None,
@@ -322,6 +325,7 @@ async fn run_scripted(script: Vec<Vec<AiEvent>>) -> Vec<Seen> {
                     role: Some(Role::Admin),
                 },
                 capabilities: Capabilities::default(),
+                speaker_is_known: true,
             },
             Typed {
                 about_email: None,
@@ -414,6 +418,7 @@ async fn a_failure_in_a_later_step_does_not_repeat_the_words_of_an_earlier_step(
                         role: Some(Role::Admin),
                     },
                     capabilities: Capabilities::default(),
+                    speaker_is_known: true,
                 },
                 Typed {
                     about_email: None,
@@ -540,6 +545,7 @@ fn person_origin() -> TurnOrigin {
             role: Some(Role::Admin),
         },
         capabilities: Capabilities::default(),
+        speaker_is_known: true,
     }
 }
 
@@ -1100,6 +1106,7 @@ fn guest_origin() -> TurnOrigin {
             role: None,
         },
         capabilities: Capabilities::default(),
+        speaker_is_known: true,
     }
 }
 
@@ -1752,6 +1759,7 @@ async fn a_typed_reply_shows_no_tags_and_sends_them_as_events() {
             role: None,
         },
         capabilities: Capabilities::default(),
+        speaker_is_known: true,
     };
     let sink = Arc::new(Collect::default());
     let before = conversations

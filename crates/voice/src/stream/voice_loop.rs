@@ -72,6 +72,13 @@ pub enum LoopOutput {
     },
     /// The loop changed state.
     State(LoopState),
+    /// The sound of a clause of the answer follows.
+    SpeechClause {
+        /// The words of the clause. Empty for an announcement, which has no captions.
+        text: String,
+        /// Its first sample, counted from the start of the answer.
+        start_sample: u64,
+    },
     /// A frame of speech to play.
     Speech(AudioFrame),
     /// Stop playing at once.
@@ -161,6 +168,9 @@ struct Answer {
     frames: Vec<AudioFrame>,
     /// How many of `frames` are sent.
     sent: usize,
+    /// The clauses to name before the next of `frames` is sent. An answer that waits for a
+    /// person shows no captions yet.
+    unsent_clauses: Vec<LoopOutput>,
     samples_played: u64,
     /// It is an announcement: no request asked for it, and only "stop" cuts it.
     announcement: bool,
@@ -176,6 +186,7 @@ impl Answer {
             spoken: Vec::new(),
             frames: Vec::new(),
             sent: 0,
+            unsent_clauses: Vec::new(),
             samples_played: 0,
             announcement,
         }
@@ -1460,12 +1471,16 @@ impl Runner {
         if ready.is_empty() {
             return Ok(());
         }
+        let clauses = std::mem::take(&mut answer.unsent_clauses);
         if self.phase == LoopState::Thinking && self.held.is_none() {
             // The stop listener and the tracker hear the person from here on.
             self.stt_audio = None;
             self.stt_events = None;
             self.hand_over_wait = None;
             self.buffer = self.utterance.take();
+        }
+        for clause in clauses {
+            self.emit(clause).await?;
         }
         self.set_phase(LoopState::Speaking).await?;
         self.mark_once(TimelineStep::FirstSoundSent);
@@ -1769,17 +1784,33 @@ impl Runner {
             return Ok(());
         };
         let has_audio = !chunk.frames.is_empty();
+        let start = answer.spoken.last().map_or(0, |clause| clause.end);
+        let is_first_sound = has_audio && answer.frames.len() * FRAME_SAMPLES == start;
+        let started = if !is_first_sound {
+            None
+        } else if answer.announcement {
+            // It has no captions. One without words takes those of the answer before away.
+            (start == 0).then(String::new)
+        } else {
+            answer.clause_texts.get(answer.spoken.len()).cloned()
+        };
         answer.frames.extend(chunk.frames);
         if chunk.last {
             let end = answer.frames.len() * FRAME_SAMPLES;
             answer.spoken.push(SpokenClause {
-                start: answer.spoken.last().map_or(0, |clause| clause.end),
+                start,
                 end,
                 timings: chunk.timings,
             });
         }
         if has_audio {
             self.mark_once(TimelineStep::VoiceFirstAudio);
+        }
+        if let (Some(text), Some(answer)) = (started, &mut self.answer) {
+            let start_sample = start as u64;
+            answer
+                .unsent_clauses
+                .push(LoopOutput::SpeechClause { text, start_sample });
         }
         self.send_speech().await
     }

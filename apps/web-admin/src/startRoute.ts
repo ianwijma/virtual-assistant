@@ -30,6 +30,20 @@ export type StartInput = {
 };
 
 /**
+ * The place to start at: the page an app's link asks for, else the stored
+ * one. Only a features page can be asked for, and a set-up that is not
+ * finished goes first.
+ */
+export function startLocation(
+  asked: string | undefined,
+  stored: string | undefined,
+): string | undefined {
+  return asked?.startsWith("features/") && !stored?.startsWith("setup/")
+    ? asked
+    : stored;
+}
+
+/**
  * The screen to show. `member` is the frame on the member's own page;
  * `no_person` is a sign-in that is not a person's, such as a household device.
  */
