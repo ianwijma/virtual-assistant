@@ -98,6 +98,16 @@ impl InterruptionTracker {
         None
     }
 
+    /// No frames come any more, so no silence can be counted: the microphone closed. A
+    /// pause without words was false then too.
+    pub fn frames_stopped(&mut self) -> Option<InterruptionEvent> {
+        if !self.paused {
+            return None;
+        }
+        self.reset();
+        Some(InterruptionEvent::Resume)
+    }
+
     /// Words were transcribed. Gives `Confirmed` when a pause was waiting.
     pub fn confirm(&mut self) -> Option<InterruptionEvent> {
         if !self.paused {

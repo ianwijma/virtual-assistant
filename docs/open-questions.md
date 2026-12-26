@@ -269,6 +269,13 @@ the owner.
     progress bar, leaves a settled notification each time.
     (from the review of #823) [notifications]
 
+### A desktop that always listens
+
+26. What if the computer cannot tell whether another application records?
+    Reading: always listening stays off and the page says so, as when the
+    lock state cannot be read.
+    (from issue #619) [desktop]
+
 ## 1. Now
 
 ## 2. Next

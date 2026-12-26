@@ -83,9 +83,9 @@ libloading = "0.9.1"
 # The tray icon (decision 313). Needs libayatana-appindicator3 at run time on Linux.
 # Not a member of the root workspace, so the version is given here; MIT OR Apache-2.0.
 tauri = { version = "2.13.0", features = ["tray-icon"] }
-# Asks the sound server for the volume of a household computer, and sets it. Written in
-# Rust, so no system library is needed. Not a member of the root workspace, so the version
-# is given here; MIT.
+# Asks the sound server who records from the microphone, and for the volume of a household
+# computer, and sets that. Written in Rust, so no system library is needed. Not a member of
+# the root workspace, so the version is given here; MIT.
 pulseaudio = "0.3.2"
 # The window's own Wayland surface or X11 id, for the blur; already tauri's dependency.
 # MIT OR Apache-2.0 OR Zlib.

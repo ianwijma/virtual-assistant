@@ -11,6 +11,7 @@ import {
   openAppSettings,
   tauriEnrolmentRecorder,
 } from "./enrolment/tauriEnrolment";
+import { useVoiceRecorded } from "./enrolment/useVoiceRecorded";
 import { onLauncherCommand } from "./launcher/launcherHost";
 import { mediaRelay } from "./media/mediaRelay";
 import { createNotificationHub } from "./notificationHub";
@@ -318,6 +319,7 @@ export function App(props: { walk?: boolean }) {
     unauthenticated,
     assistants,
   } = useSession(notificationHub.bridge);
+  const voiceRecorded = useVoiceRecorded(notificationHub.bridge);
   // This device's own id, for "Dangerous actions" in the settings.
   const [ownDeviceId, setOwnDeviceId] = useState<string>();
   useEffect(() => {
@@ -509,6 +511,7 @@ export function App(props: { walk?: boolean }) {
             }
             hideListening={phone}
             openYourVoiceRequest={yourVoiceRequest}
+            voiceRecorded={voiceRecorded}
             yourVoice={{
               bridge: notificationHub.bridge,
               recorder: enrolmentRecorder,

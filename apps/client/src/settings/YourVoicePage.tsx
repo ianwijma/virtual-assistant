@@ -4,6 +4,7 @@ import {
   EnrolmentArea,
   type EnrolmentRecorder,
   type EnrolmentScreen,
+  enrolmentSentence,
 } from "@heem/screens";
 import { PageHead } from "@heem/ui";
 import type { ReactNode } from "react";
@@ -44,15 +45,6 @@ export function yourVoiceValue(kind: ScreenKind | undefined) {
   }
 }
 
-/** The one sentence under the page's title; the other screens have none. */
-function sentenceFor(kind: ScreenKind | undefined) {
-  if (kind === "start")
-    return "Record your voice, so that your assistants can recognise you on shared devices.";
-  if (kind === "recorded")
-    return "Your assistants can recognise you on shared devices.";
-  return undefined;
-}
-
 /**
  * The page "Your voice": the page head, then the enrolment area. The page
  * head belongs to the settings; the screens come from `@heem/screens`.
@@ -87,7 +79,7 @@ export function YourVoicePage({
         <PageHead
           path={["Settings", "Voice", "Your voice"]}
           title="Your voice"
-          sentence={sentenceFor(kind)}
+          sentence={kind ? enrolmentSentence({ kind }) : undefined}
         />
       )}
       <EnrolmentArea
