@@ -1,7 +1,7 @@
 //! The maths of a voiceprint and how it is stored as bytes. No model needed.
 
 use heem_core::ports::PortError;
-use heem_core::ports::speaker_match::{SpeakerMatch, Voiceprint};
+use heem_core::ports::speaker_match::{ScoredMatch, SpeakerMatch, Voiceprint};
 use heem_protocol::ids::PersonId;
 
 /// Make a vector length one. A vector of only zeros stays as it is.
@@ -87,6 +87,20 @@ pub fn best_match(
     model_tag: &str,
     strictness: f32,
 ) -> SpeakerMatch {
+    scored_match(embedding, enrolled, model_tag, strictness).matched
+}
+
+/// The same as [`best_match`], with the similarity of the closest voiceprint.
+pub fn scored_match(
+    embedding: &[f32],
+    enrolled: &[Voiceprint],
+    model_tag: &str,
+    strictness: f32,
+) -> ScoredMatch {
+    let nobody = |closest_score| ScoredMatch {
+        matched: SpeakerMatch::Unrecognised,
+        closest_score,
+    };
     let scores: Vec<(&PersonId, f32)> = enrolled
         .iter()
         .filter_map(|voiceprint| {
@@ -95,17 +109,20 @@ pub fn best_match(
         })
         .collect();
     let Some(top) = scores.iter().map(|(_, s)| *s).max_by(f32::total_cmp) else {
-        return SpeakerMatch::Unrecognised;
+        return nobody(None);
     };
     let mut leaders = scores.iter().filter(|(_, s)| *s == top).map(|(p, _)| *p);
     let Some(leader) = leaders.next() else {
-        return SpeakerMatch::Unrecognised;
+        return nobody(None);
     };
     // Two different people with exactly the same top score: no safe answer.
     if top >= strictness && leaders.all(|other| other == leader) {
-        SpeakerMatch::Person(leader.clone())
+        ScoredMatch {
+            matched: SpeakerMatch::Person(leader.clone()),
+            closest_score: Some(top),
+        }
     } else {
-        SpeakerMatch::Unrecognised
+        nobody(Some(top))
     }
 }
 

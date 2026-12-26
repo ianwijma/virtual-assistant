@@ -13,8 +13,8 @@ use heem_protocol::admin_logs::{
     AdminAccessKind, AdminAccessListed, ListAdminAccess, ListRequestTimelines, ListSettingChanges,
     ListSummoningDecisions, LogFilter, LogPagePosition, RequestTimelineEntry,
     RequestTimelineScreen, RequestTimelineStep, RequestTimelinesListed, SettingChangeLogEntry,
-    SettingChangeUndone, SettingChangesListed, SummoningDecisionEntry, SummoningDecisionsListed,
-    UndoSettingChange,
+    SettingChangeUndone, SettingChangesListed, SummoningDecisionEntry, SummoningDecisionScore,
+    SummoningDecisionsListed, UndoSettingChange,
 };
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::permission::PermissionDenied;
@@ -333,8 +333,10 @@ impl AdminLogs {
         self.database.with(|connection| {
             let mut select = connection.prepare(
                 "SELECT decision_id, decided_at, device_id, assistant_id, person_id, \
-                        from_state, to_state, reason_code, reason_text \
+                        from_state, to_state, reason_code, reason_text, \
+                        score_percent, needed_percent, heard_words \
                  FROM summoning_decisions \
+                 LEFT JOIN summoning_decision_scores USING (decision_id) \
                  WHERE (?1 IS NULL OR decided_at >= ?1) \
                  AND (?2 IS NULL OR decided_at <= ?2) \
                  AND (?3 IS NULL OR person_id = ?3) \
@@ -346,6 +348,15 @@ impl AdminLogs {
             )?;
             let decisions = select
                 .query_map(page_params(filter, before, page_size), |row| {
+                    let score_percent: Option<u8> = row.get(9)?;
+                    let score = match score_percent {
+                        Some(score_percent) => Some(SummoningDecisionScore {
+                            score_percent,
+                            needed_percent: row.get(10)?,
+                            heard_words: row.get(11)?,
+                        }),
+                        None => None,
+                    };
                     Ok(SummoningDecisionEntry {
                         decision_id: row.get(0)?,
                         decided_at: Timestamp(row.get(1)?),
@@ -356,6 +367,7 @@ impl AdminLogs {
                         to_state: row.get(6)?,
                         reason_code: row.get(7)?,
                         reason_text: row.get(8)?,
+                        score,
                     })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;

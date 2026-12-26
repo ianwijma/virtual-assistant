@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
-use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher, Voiceprint};
+use heem_core::ports::speaker_match::{ScoredMatch, SpeakerMatch, SpeakerMatcher, Voiceprint};
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::ids::{PersonId, Timestamp};
 
@@ -323,24 +323,39 @@ impl Enrolment {
 
     /// Who spoke. An error from the matcher counts as not recognised.
     pub async fn identify(&self, utterance: &[AudioFrame], strictness: f32) -> SpeakerMatch {
-        let Ok(enrolled) = self.store.voiceprints() else {
-            return SpeakerMatch::Unrecognised;
-        };
-        let matched = self
-            .matcher
-            .identify(utterance, &enrolled, strictness)
+        self.identify_with_score(utterance, strictness)
             .await
-            .unwrap_or(SpeakerMatch::Unrecognised);
+            .matched
+    }
+
+    /// The same, and how alike the closest voice is.
+    pub async fn identify_with_score(
+        &self,
+        utterance: &[AudioFrame],
+        strictness: f32,
+    ) -> ScoredMatch {
+        let nobody = ScoredMatch {
+            matched: SpeakerMatch::Unrecognised,
+            closest_score: None,
+        };
+        let Ok(enrolled) = self.store.voiceprints() else {
+            return nobody;
+        };
+        let scored = self
+            .matcher
+            .identify_with_score(utterance, &enrolled, strictness)
+            .await
+            .unwrap_or_else(|_| nobody.clone());
         // The person may have been deleted or enrolled again while matching.
-        if let SpeakerMatch::Person(person) = &matched {
+        if let SpeakerMatch::Person(person) = &scored.matched {
             let used = enrolled
                 .iter()
                 .find(|voiceprint| &voiceprint.person == person);
             if used.is_none() || self.store.voiceprint(person).ok().flatten().as_ref() != used {
-                return SpeakerMatch::Unrecognised;
+                return nobody;
             }
         }
-        matched
+        scored
     }
 
     async fn make_voiceprint(

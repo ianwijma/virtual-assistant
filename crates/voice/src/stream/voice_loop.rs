@@ -868,6 +868,8 @@ impl Runner {
         self.utterance.clear();
         // The device is not told that something is thought about: nobody asked anything.
         self.phase = LoopState::Thinking;
+        // One made for a person who was recognised by voice can be withdrawn.
+        self.timeline.request_id = start.request_id.clone();
         if !self.speak_start(start, true).await {
             self.config
                 .assistant

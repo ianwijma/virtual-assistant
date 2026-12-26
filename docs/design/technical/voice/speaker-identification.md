@@ -85,9 +85,13 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   - Matching: the list of the new utterance is compared with every
     voiceprint. The closest one wins, but only when it is closer than
     the strictness allows. Otherwise the voice is unrecognised.
-  - What is compared is set in [summoning](summoning.md): the wake word
-    and the request together, and on a personal device only what was said
-    with the wake word in it.
+  - What is compared is the wake word and the request together, on every
+    device (decision 2358), also when there was a pause between them.
+  - The silence around the speech is cut first, in the recordings of the
+    voice and in what is heard: the model hears the room in it. A
+    voiceprint says how its sound was prepared. One that was made in
+    another way matches nobody, and the server makes all of them again
+    from the kept recordings when it starts.
 - **Licence.** The code and the weights are under Apache-2.0, see
   [the model's page](https://www.modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced).
   The publisher does not name the data it was trained on. This is
@@ -189,6 +193,28 @@ Members missed in noise:
   audiobooks, with one microphone for each person.
 - A voiceprint made from wake words and sentences together was not
   measured; the sets used have no person who recorded both.
+
+### The match on a person's own computer
+
+Measured on 27 December 2026 at the default strictness of 0.6, with 96
+generated voices: each is the owner once and a stranger to the 95 others.
+"Before" matched a lone "Hey Cheese" only. "Now" matches it with the
+request after it, without the silence, and lets a voice try twice.
+
+| | Owner before | Owner now, first try | Owner now, with the second | Stranger before | Stranger now, first try | Stranger now, with the second |
+|---|---|---|---|---|---|---|
+| Quiet | 100% | 100% | 100% | 7.8% | 3.5% | 5.5% |
+| Noise at 10 dB | 88% | 89% | 99% | 1.8% | 0.8% | 1.4% |
+| Cheap microphone | 14% | 33% | 52% | 0.1% | 0.02% | 0.1% |
+| Speaking softly | 96% | 96% | 100% | 2.9% | 1.5% | 2.4% |
+
+- In no condition does a stranger get through more often than before, also
+  not with two tries. That is why the strictness stays 0.6.
+- Read the numbers against each other only. Voices of one speech model are
+  more alike than people are: real strangers scored 0.49 at most in the
+  test of the speaker model, and generated ones up to 0.76.
+- "Cheap microphone" is a voice recorded on a good microphone and heard on
+  a bad one. Recording the voice on the computer itself helps there.
 
 ## What a household device shows
 

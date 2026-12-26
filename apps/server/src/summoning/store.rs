@@ -100,12 +100,43 @@ impl SqliteSummoningLog {
             )
         })
     }
+
+    /// Forget the words that were nearly a wake word, of at most `most_rows` decisions from
+    /// before `limit`. Their scores stay. Returns how many were forgotten.
+    pub fn forget_heard_words_before(
+        &self,
+        limit: Timestamp,
+        most_rows: usize,
+    ) -> Result<usize, PortError> {
+        self.db.with(|connection| {
+            connection.execute(
+                "UPDATE summoning_decision_scores SET heard_words = NULL \
+                 WHERE decision_id IN \
+                 (SELECT decision_id FROM summoning_decision_scores \
+                  JOIN summoning_decisions USING (decision_id) \
+                  WHERE heard_words IS NOT NULL AND decided_at < ?1 LIMIT ?2)",
+                params![limit.0, most_rows as i64],
+            )
+        })
+    }
+}
+
+/// A score from 0 to 1 in whole hundredths, rounded down.
+fn percent_down(score: f32) -> i64 {
+    // A hair is added first: 0.8 is stored as a little less in 32 bits.
+    ((f64::from(score) * 100.0 + 1e-4).floor() as i64).clamp(0, 100)
+}
+
+/// The same, rounded up.
+fn percent_up(score: f32) -> i64 {
+    ((f64::from(score) * 100.0 - 1e-4).ceil() as i64).clamp(0, 100)
 }
 
 impl SummoningLog for SqliteSummoningLog {
     fn record(&self, entry: SummoningLogEntry) {
         let result = self.db.with(|connection| {
-            connection.execute(
+            let transaction = connection.transaction()?;
+            transaction.execute(
                 "INSERT INTO summoning_decisions (decided_at, device_id, assistant_id, \
                  person_id, from_state, to_state, reason_code, reason_text) \
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -119,7 +150,23 @@ impl SummoningLog for SqliteSummoningLog {
                     entry.reason.code(),
                     entry.reason.describe(),
                 ],
-            )
+            )?;
+            if let Some(score) = &entry.score {
+                transaction.execute(
+                    "INSERT INTO summoning_decision_scores \
+                     (decision_id, score_percent, needed_percent, heard_words) \
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![
+                        transaction.last_insert_rowid(),
+                        // Down for what was heard and up for what was needed: a miss never
+                        // looks like a hit.
+                        percent_down(score.score),
+                        percent_up(score.needed),
+                        score.heard_words,
+                    ],
+                )?;
+            }
+            transaction.commit()
         });
         if let Err(error) = result {
             tracing::warn!(%error, "could not write a summoning decision");

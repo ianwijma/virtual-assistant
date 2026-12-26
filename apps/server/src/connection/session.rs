@@ -72,6 +72,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::{Notify, OwnedMutexGuard};
 
 use super::admin_confirmation::{self, Confirmation};
+use super::card_replies::{self, CardReply, WordsKept};
 use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink};
 use crate::a2ui::PressedCard;
 use crate::bootstrap::{AppState, HOUSEHOLD_TIME_ZONE_SETTING, is_known_time_zone};
@@ -246,7 +247,8 @@ async fn run_email_turn(
 /// it stops a typed turn: before the save the card stays open, after it the
 /// answer is in the history. `still_theirs` is asked once the wait is over: a card
 /// that is no longer the person's to answer here is not saved. `result_sent` is set
-/// once the device is told what came of the answer.
+/// once the device is told what came of the answer. The reply to a card from a spoken
+/// conversation is handed to `replies`, to be said.
 #[allow(clippy::too_many_arguments)]
 async fn run_card_answer(
     state: &AppState,
@@ -258,8 +260,15 @@ async fn run_card_answer(
     pressed: PressedCard,
     still_theirs: &(dyn Fn() -> bool + Sync),
     result_sent: &AtomicBool,
+    recognised: Option<(ConnectionId, PersonId)>,
+    replies: &UnboundedSender<CardReply>,
 ) {
     let conversations = &state.conversations;
+    let device = origin.actor.device.clone();
+    let is_read_aloud = pressed.made_in_spoken_turn
+        && state
+            .voice
+            .can_say_card_reply(&device, origin.capabilities.speaker);
     let speaker = conversations
         .speaker_turn(&assistant, origin.actor.person.as_ref())
         .await;
@@ -297,9 +306,23 @@ async fn run_card_answer(
     if let Ok(envelope) = Envelope::reply(MessageId(0), re, &result) {
         sink.send(envelope);
     }
-    if let Ok(Some(saved)) = saved {
+    let Ok(Some(saved)) = saved else {
+        return;
+    };
+    if !is_read_aloud {
         conversations.answered(speaker, origin, saved, sink).await;
+        return;
     }
+    let kept = Arc::new(WordsKept::new(sink));
+    conversations
+        .answered(speaker, origin, saved.read_aloud(), kept.clone())
+        .await;
+    let _ = replies.send(CardReply {
+        text: kept.text(),
+        assistant,
+        device,
+        recognised,
+    });
 }
 
 /// Tell the device that the card is not one it may answer.
@@ -1568,6 +1591,7 @@ impl Session {
                 tokio::sync::mpsc::channel::<PendingTurn>(MAX_WAITING_TYPED_TURNS);
             let state = self.state.clone();
             let wrong_match_reported = self.wrong_match_reported.clone();
+            let replies = card_replies::say_in_order(self.state.clone());
             let task = tokio::spawn(async move {
                 while let Some(turn) = waiting.recv().await {
                     // Who acts is decided now, not when the turn was typed.
@@ -1626,6 +1650,8 @@ impl Session {
                                 pressed,
                                 &still_theirs,
                                 &result_sent,
+                                turn.recognised_on.zip(turn.person.clone()),
+                                &replies,
                             );
                             if turn.recognised_on.is_none() {
                                 running.await;

@@ -12,7 +12,7 @@ mod state;
 mod store;
 
 pub use listen::identify_speaker;
-pub use log::{SummoningLog, SummoningLogEntry, SummoningReason};
+pub use log::{DecisionScore, SummoningLog, SummoningLogEntry, SummoningReason};
 pub use machine::{Summoner, SummoningSettings};
 pub use picker::{DevicePicker, HeardBest, WakeCandidate};
 pub use state::{

@@ -188,9 +188,10 @@ impl Admin {
             "ai_providers.list" | "ai_providers.test" | "ai_providers.list_models" => {
                 self.handle_providers(actor, envelope).await
             }
-            "speech.list_voices" | "speech.test_voice" | "speech.test_transcription" => {
-                self.handle_speech(actor, envelope).await
-            }
+            "speech.list_voices"
+            | "speech.test_voice"
+            | "speech.test_transcription"
+            | "speech.try_wake_phrase" => self.handle_speech(actor, envelope).await,
             "favourites.list" | "favourites.add" | "favourites.remove" => {
                 self.handle_favourites(actor, envelope)
             }

@@ -10,15 +10,18 @@ use futures::StreamExt;
 use heem_core::ports::permission::Actor;
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::text_to_speech::{Clause, TextToSpeech, Voice};
+use heem_core::ports::wake_word::WakePhrase;
 use heem_core::ports::{PortError, boxed};
 use heem_core::settings::{SPEECH_VOICE, SettingOwner, TEXT_TO_SPEECH_PROVIDER};
 use heem_protocol::Envelope;
 use heem_protocol::admin::{
     AdminRefusedReason, ListVoices, ListedVoice, TestTranscription, TestVoice, TranscriptionTested,
-    VoiceTested, VoicesListed,
+    TryWakePhrase, VoiceTested, VoicesListed, WakePhraseTried,
 };
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::favourites::Favourite;
+use heem_protocol::ids::AssistantId;
+use heem_voice::wake::{DEFAULT_WAKE_SENSITIVITY, best_match};
 
 use super::Admin;
 use super::permit::admin_only;
@@ -210,14 +213,8 @@ impl Admin {
                 // No speech clip is bundled with the server, so the clip is
                 // made with the household's voice. The server holds one
                 // recogniser, so `provider_name` does not pick another.
-                let voice_id = self
-                    .settings
-                    .values()
-                    .value(&SettingOwner::Household, SPEECH_VOICE)?
-                    .and_then(|value| value.as_str().map(str::to_string))
-                    .unwrap_or_default();
                 let voice = Voice {
-                    id: voice_id,
+                    id: self.household_voice()?,
                     language: message.language.clone(),
                 };
                 let sentence = default_sentence(&message.language).to_string();
@@ -246,10 +243,92 @@ impl Admin {
                 };
                 self.reply(actor, re, &reply);
             }
+            "speech.try_wake_phrase" => {
+                let Some(message) = self.decode::<TryWakePhrase>(envelope) else {
+                    return Ok(true);
+                };
+                let (Some(text_to_speech), Some(speech_to_text)) = engines
+                    .map(|engines| (engines.text_to_speech, engines.speech_to_text))
+                    .unwrap_or((None, None))
+                else {
+                    refuse_no_engines();
+                    return Ok(true);
+                };
+                let voice = Voice {
+                    id: self.household_voice()?,
+                    language: message.language.clone(),
+                };
+                let mut suggested_spellings = Vec::new();
+                for ending in SAID_AFTER_WAKE_PHRASE {
+                    let sentence = format!("{}{ending}", message.phrase.trim());
+                    let heard = match speak(text_to_speech.as_ref(), voice.clone(), sentence).await
+                    {
+                        Ok(frames) => {
+                            transcribe(speech_to_text.clone(), message.language.clone(), frames)
+                                .await
+                        }
+                        Err(error) => Err(error),
+                    };
+                    match heard {
+                        Ok(heard) => {
+                            let spelling = suggested_spelling(&message.phrase, &heard);
+                            suggested_spellings
+                                .extend(spelling.filter(|one| !suggested_spellings.contains(one)));
+                        }
+                        Err(error) => {
+                            self.refuse(
+                                actor,
+                                re,
+                                AdminRefusedReason::ServiceFailed,
+                                Some(error.message),
+                            );
+                            return Ok(true);
+                        }
+                    }
+                }
+                self.reply(
+                    actor,
+                    re,
+                    &WakePhraseTried {
+                        suggested_spellings,
+                    },
+                );
+            }
             _ => return Ok(false),
         }
         Ok(true)
     }
+
+    /// The household's voice. Empty when none is chosen: the engine speaks with its own.
+    fn household_voice(&self) -> Result<String, PortError> {
+        let stored = self
+            .settings
+            .values()
+            .value(&SettingOwner::Household, SPEECH_VOICE)?;
+        Ok(stored
+            .and_then(|value| value.as_str().map(str::to_string))
+            .unwrap_or_default())
+    }
+}
+
+/// What is said after a wake phrase that is tried: nothing, a question and an order. A short
+/// name is written in another way in each.
+const SAID_AFTER_WAKE_PHRASE: [&str; 3] = [".", ", what time is it?", ", turn on the lights."];
+
+/// Words that sound less like the phrase than this are not it, such as when nothing was heard.
+const SUGGESTED_FROM: f32 = 0.5;
+
+/// How the phrase was written in this text, when it would not wake an assistant with the
+/// default sensitivity.
+fn suggested_spelling(phrase: &str, heard: &str) -> Option<String> {
+    let wanted = [WakePhrase {
+        assistant: AssistantId(String::new()),
+        spellings: vec![phrase.to_string()],
+    }];
+    let found = best_match(heard, &wanted)?;
+    (SUGGESTED_FROM..DEFAULT_WAKE_SENSITIVITY)
+        .contains(&found.score)
+        .then(|| heard[found.heard_at].to_lowercase())
 }
 
 /// Speak one sentence and collect the sound.
@@ -306,7 +385,9 @@ mod tests {
     use std::sync::Arc;
 
     use heem_core::fakes::{FakeSpeechToText, FakeTextToSpeech};
-    use heem_protocol::admin::{ListVoices, ListedVoice, TestTranscription, TestVoice};
+    use heem_protocol::admin::{
+        ListVoices, ListedVoice, TestTranscription, TestVoice, TryWakePhrase,
+    };
     use serde_json::json;
 
     use super::super::testing::Harness;
@@ -398,5 +479,33 @@ mod tests {
         let heard = harness.next();
         assert_eq!(heard.body["works"], true);
         assert_eq!(heard.body["transcript"], "hello there");
+    }
+
+    #[tokio::test]
+    async fn a_tried_wake_phrase_suggests_only_what_would_not_wake() {
+        for (heard, suggested) in [
+            // It wakes already.
+            ("Hey, Cheese!", json!([])),
+            ("H. E. S.", json!([])),
+            // Nearly, and written the same each time: one suggestion.
+            ("Hey, chef. What time is it?", json!(["hey, chef"])),
+            // Something else.
+            ("Thank you.", json!([])),
+        ] {
+            let harness = Harness::new();
+            harness.admin.set_speech_engines(SpeechEngines {
+                text_to_speech: Some(Arc::new(FakeTextToSpeech::new())),
+                speech_to_text: Some(Arc::new(FakeSpeechToText::new(heard, 1))),
+                voice_id: None,
+            });
+            let tried = TryWakePhrase {
+                phrase: "Hey Cheese".into(),
+                language: "en".into(),
+            };
+            harness.send(&harness.as_admin, tried).await;
+            let answer = harness.next();
+            assert_eq!(answer.kind, "speech.wake_phrase_tried", "{heard}");
+            assert_eq!(answer.body["suggested_spellings"], suggested, "{heard}");
+        }
     }
 }

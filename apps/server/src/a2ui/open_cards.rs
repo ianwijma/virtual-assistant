@@ -24,6 +24,8 @@ pub struct ShownCard {
     pub card_text: String,
     /// The conversation held content from outside the house.
     pub from_outside: bool,
+    /// The turn that made it was spoken.
+    pub made_in_spoken_turn: bool,
 }
 
 /// A card that was shown before, as it is stored.
@@ -53,6 +55,7 @@ pub struct OpenCard {
     pub device: DeviceId,
     pub conversation_id: String,
     pub from_outside: bool,
+    pub made_in_spoken_turn: bool,
     pub action_names: BTreeSet<String>,
 }
 
@@ -113,8 +116,9 @@ impl OpenCardStore for TableOpenCards {
         self.database.with(|connection| {
             connection.execute(
                 "INSERT INTO composed_cards
-                    (card_id, conversation_id, device_id, card_text, from_outside, shown_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    (card_id, conversation_id, device_id, card_text, from_outside, shown_at,
+                     made_in_spoken_turn)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     card.card_id.0,
                     card.conversation_id,
@@ -122,6 +126,7 @@ impl OpenCardStore for TableOpenCards {
                     card.card_text,
                     card.from_outside,
                     shown_at,
+                    card.made_in_spoken_turn,
                 ],
             )?;
             Ok(())
@@ -134,22 +139,32 @@ impl OpenCardStore for TableOpenCards {
         assistant: &AssistantId,
         person: Option<&PersonId>,
     ) -> Result<Option<OpenCard>, PortError> {
-        let found: Option<(String, String, String, bool)> = self.database.with(|connection| {
-            connection
-                .query_row(
-                    "SELECT cards.conversation_id, cards.device_id, cards.card_text,
-                            cards.from_outside
+        let found: Option<(String, String, String, bool, bool)> =
+            self.database.with(|connection| {
+                connection
+                    .query_row(
+                        "SELECT cards.conversation_id, cards.device_id, cards.card_text,
+                            cards.from_outside, cards.made_in_spoken_turn
                      FROM composed_cards AS cards
                      JOIN conversations
                        ON conversations.conversation_id = cards.conversation_id
                      WHERE cards.card_id = ?1 AND conversations.assistant_id = ?2
                        AND conversations.person_id IS ?3",
-                    params![card_id.0, assistant.0, person.map(|person| &person.0)],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-                )
-                .optional()
-        })?;
-        let Some((conversation_id, device, card_text, from_outside)) = found else {
+                        params![card_id.0, assistant.0, person.map(|person| &person.0)],
+                        |row| {
+                            Ok((
+                                row.get(0)?,
+                                row.get(1)?,
+                                row.get(2)?,
+                                row.get(3)?,
+                                row.get(4)?,
+                            ))
+                        },
+                    )
+                    .optional()
+            })?;
+        let Some((conversation_id, device, card_text, from_outside, made_in_spoken_turn)) = found
+        else {
             return Ok(None);
         };
         // Its actions are known by compiling its text again.
@@ -165,6 +180,7 @@ impl OpenCardStore for TableOpenCards {
             device: DeviceId(device),
             conversation_id,
             from_outside,
+            made_in_spoken_turn,
             action_names: checked.action_names,
         }))
     }
@@ -189,7 +205,7 @@ impl OpenCardStore for TableOpenCards {
                 .query_row(
                     "SELECT conversation_id, device_id, card_text, from_outside,
                             answer_entry_number IS NOT NULL, current_values,
-                            unconfirmed_places
+                            unconfirmed_places, made_in_spoken_turn
                      FROM composed_cards WHERE card_id = ?1",
                     [&card_id.0],
                     |row| {
@@ -202,6 +218,7 @@ impl OpenCardStore for TableOpenCards {
                                 device: DeviceId(row.get(1)?),
                                 card_text: row.get(2)?,
                                 from_outside: row.get(3)?,
+                                made_in_spoken_turn: row.get(7)?,
                             },
                             is_answered: row.get(4)?,
                             kept_values: KeptValues {

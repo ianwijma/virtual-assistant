@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use heem_core::ports::clock::Clock;
 use heem_core::settings::SettingOwner;
-use heem_voice::wake::WakeSensitivity;
+use heem_voice::wake::{DEFAULT_WAKE_SENSITIVITY, WakeSensitivity};
 use tokio::task::JoinHandle;
 
 use super::AppState;
@@ -17,10 +17,6 @@ use crate::summoning::{HeardBest, SqliteSummoningLog, Summoner, SummoningSetting
 /// number from 0 to 1: the lowest match score that wakes (the value the
 /// `WakeWord` port takes). It is saved under its column's name.
 pub const WAKE_WORD_SENSITIVITY_SETTING: &str = "wake_word_threshold";
-
-// Interim value (decision 1279 in docs/decisions.md), used when the household
-// has no stored value. 0.8 holds until a test in a real room.
-const WAKE_SENSITIVITY_HOUSEHOLD_DEFAULT: f32 = 0.8;
 
 /// Time passes for the summoner this often.
 const SUMMONING_TICK: Duration = Duration::from_millis(50);
@@ -38,7 +34,7 @@ pub fn build_summoner(clock: Arc<dyn Clock>, log: Arc<SqliteSummoningLog>) -> Su
 
 /// The wake sensitivity before any setting is read.
 pub fn default_wake_sensitivity() -> WakeSensitivity {
-    WakeSensitivity::new(WAKE_SENSITIVITY_HOUSEHOLD_DEFAULT)
+    WakeSensitivity::new(DEFAULT_WAKE_SENSITIVITY)
 }
 
 /// Read the household value and each device's own value from the settings, and
@@ -49,7 +45,7 @@ pub fn load_wake_sensitivity(
     target: &RwLock<WakeSensitivity>,
 ) {
     let household = stored_wake_sensitivity(settings, &SettingOwner::Household)
-        .unwrap_or(WAKE_SENSITIVITY_HOUSEHOLD_DEFAULT);
+        .unwrap_or(DEFAULT_WAKE_SENSITIVITY);
     let mut loaded = WakeSensitivity::new(household);
     for device in directory.devices() {
         let owner = SettingOwner::Device(device.clone());

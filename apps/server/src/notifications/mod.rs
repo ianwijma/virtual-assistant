@@ -13,5 +13,5 @@ mod tests;
 pub use service::{
     DEFAULT_SETTLED_KEPT_DAYS, DeviceSender, EMAIL_SOURCE, NotificationService, RingSiblings,
 };
-pub use speech::{SpeechPath, SpokenNotice};
+pub use speech::{CardReplyFor, SpeechPath, SpokenNotice};
 pub use store::SqliteNotificationStore;

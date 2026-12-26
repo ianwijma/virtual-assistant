@@ -9,7 +9,7 @@ use heem_core::ports::wake_word::WakeDetection;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_voice::stream::{LONGEST_SPEECH, SpeechOrigin};
 
-use super::log::{SummoningLog, SummoningLogEntry, SummoningReason};
+use super::log::{DecisionScore, SummoningLog, SummoningLogEntry, SummoningReason};
 use super::picker::{DevicePicker, WakeCandidate};
 use super::state::{
     ConversationMode, ConversationRules, FollowUpReason, GuestPolicy, RingKind, Speaker,
@@ -90,6 +90,12 @@ struct DeviceSlot {
     /// A voice was refused while the question in this follow-up waited. Whoever answers it
     /// is matched as after the wake word, and does not speak for the person it was asked.
     question_is_matched: bool,
+    /// The refusal that is spoken now asks the voice to say it once more.
+    second_try_offered: bool,
+    /// The voice was asked to say it once more: another miss is refused for good.
+    is_second_try: bool,
+    /// How close the next decision was, for the log.
+    next_score: Option<DecisionScore>,
     /// When the speech began that the device hears in a follow-up, until it ends.
     speech_began_ms: Option<u64>,
     /// The answer came before the speaker was identified.
@@ -164,6 +170,9 @@ impl DeviceSlot {
             kept_words: false,
             question_before_wake: None,
             question_is_matched: false,
+            second_try_offered: false,
+            is_second_try: false,
+            next_score: None,
             speech_began_ms: None,
             answer_waiting: false,
             answer_waiting_since_ms: 0,
@@ -379,6 +388,43 @@ impl Summoner {
         self.slots
             .get(device)
             .is_some_and(|slot| slot.rules.may_listen_on)
+    }
+
+    /// How close the wake word or the voice of the device's next decision was. It is written
+    /// with that decision.
+    pub fn note_score(&mut self, device: &DeviceId, score: DecisionScore) {
+        self.slot(device).next_score = Some(score);
+    }
+
+    /// Something was nearly the wake word of an assistant on an idle device. It is written
+    /// down, so an admin can see why nothing happened, and the device stays idle.
+    pub fn on_wake_word_nearly_heard(
+        &mut self,
+        device: &DeviceId,
+        assistant: AssistantId,
+        score: DecisionScore,
+    ) {
+        if self.state(device) != SummoningState::Idle {
+            return;
+        }
+        self.note_score(device, score);
+        self.slot(device).assistant = Some(assistant);
+        self.stay(device, SummoningReason::WakeWordNearlyHeard);
+    }
+
+    /// Whether the voice that is refused now is asked to say it once more: it said the wake
+    /// word, and was not asked before. Not in a call, and not while a question of the
+    /// assistant waits: that stays open for another voice as it is.
+    pub fn offer_second_try(&mut self, device: &DeviceId) -> bool {
+        let too_many_unknown = self.only_unknown_voices(device);
+        let slot = self.slot(device);
+        slot.second_try_offered = slot.state == SummoningState::Refusing
+            && slot.by_wake_word
+            && !slot.is_second_try
+            && !slot.call
+            && slot.question_before_wake.is_none()
+            && !too_many_unknown;
+        slot.second_try_offered
     }
 
     /// A wake word was heard on a device. One that listens in a follow-up joins the choosing
@@ -633,6 +679,7 @@ impl Summoner {
         };
         if accepted {
             let slot = self.slot(device);
+            slot.is_second_try = false;
             if slot.starter.is_none() {
                 slot.starter = slot.speaker.clone();
             }
@@ -754,7 +801,10 @@ impl Summoner {
     /// The refusal was spoken.
     pub fn on_refusal_spoken(&mut self, device: &DeviceId) {
         if self.state(device) == SummoningState::Refusing {
-            if !self.ask_again_after_refusal(device) {
+            let second_try = std::mem::take(&mut self.slot(device).second_try_offered);
+            if second_try && !self.in_call(device) {
+                self.listen_for_second_try(device);
+            } else if !self.ask_again_after_refusal(device) {
                 self.end_turn(device, SummoningReason::RefusalSpoken);
             }
         } else {
@@ -765,6 +815,18 @@ impl Summoner {
                 },
             );
         }
+    }
+
+    /// The voice may say it once more, with or without the wake word. Whoever speaks is
+    /// matched as after the wake word, and nothing of the first try counts for them.
+    fn listen_for_second_try(&mut self, device: &DeviceId) {
+        let slot = self.slot(device);
+        slot.speaker = None;
+        slot.keep_speaker = false;
+        self.open_follow_up(device, FollowUpReason::SecondTry);
+        let slot = self.slot(device);
+        slot.question_is_matched = true;
+        slot.is_second_try = true;
     }
 
     /// A refused voice said the wake word while somebody was asked something: the question
@@ -1372,9 +1434,9 @@ impl Summoner {
         let until = match reason {
             // The long silence ends it, not a window.
             FollowUpReason::Continuous => u64::MAX,
-            FollowUpReason::KeepListening | FollowUpReason::NotificationSpoken => {
-                self.clock.monotonic_ms() + self.settings.follow_up_ms
-            }
+            FollowUpReason::KeepListening
+            | FollowUpReason::NotificationSpoken
+            | FollowUpReason::SecondTry => self.clock.monotonic_ms() + self.settings.follow_up_ms,
         };
         self.slot(device).follow_up_until_ms = until;
         self.change(
@@ -1385,6 +1447,7 @@ impl Summoner {
         let slot = self.slot(device);
         slot.follow_up_reason = Some(reason);
         slot.question_is_matched = false;
+        slot.is_second_try = false;
     }
 
     /// A turn is over. The device goes Idle, and needs the wake word again; its
@@ -1483,6 +1546,7 @@ impl Summoner {
             from_state,
             to_state: to,
             reason,
+            score: slot.next_score.take(),
         };
         slot.state = to;
         if to == SummoningState::Refusing && from_state != to {
@@ -1515,6 +1579,8 @@ impl Summoner {
             slot.speaker = None;
             slot.keep_speaker = false;
             slot.question_before_wake = None;
+            slot.second_try_offered = false;
+            slot.is_second_try = false;
             slot.answer_waiting = false;
             slot.ring_kind = None;
             slot.conversation_opened_by_turn = false;
