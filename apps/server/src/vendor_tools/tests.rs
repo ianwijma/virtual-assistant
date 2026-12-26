@@ -833,6 +833,7 @@ mod vendor_turns {
                             role: Some(Role::Admin),
                         },
                         capabilities: Capabilities::default(),
+                        speaker_is_known: true,
                     },
                     Typed {
                         assistant: self.assistant.id.clone(),
@@ -1060,6 +1061,7 @@ mod vendor_turns {
                 assistant_modules: AssistantModules::Named(BTreeSet::from(["lists".to_string()])),
                 guest_assistant: false,
                 capabilities: Default::default(),
+                speaker_is_known: true,
                 turn_read_outside: false,
             },
             tools,

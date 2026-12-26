@@ -1,7 +1,6 @@
-import { House } from "@heem/assets/icons";
+import { House, Sparkle } from "@heem/assets/icons";
 import type { DeviceRefusedChange, Notification, Section } from "@heem/bridge";
 import {
-  Character,
   Icon,
   NotificationDay,
   NotificationItem,
@@ -135,7 +134,8 @@ export function OverviewScreen({
         <NotificationItem
           plain={plain}
           onClick={onTalk}
-          leading={<Character size={16} />}
+          // An icon, never a character (decisions 817 and 835).
+          leading={<Icon icon={Sparkle} />}
           title={`Talk to ${assistantName}`}
           description={
             away

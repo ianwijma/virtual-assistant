@@ -37,6 +37,7 @@ import {
   type WallpaperGalleries,
   type WallpaperGallery,
 } from "./features";
+import { createHomeSettings } from "./serverHome";
 import { createMailboxes } from "./serverMailboxes";
 import { createRouting } from "./serverRouting";
 import { PartialSaveError } from "./useDraft";
@@ -1135,6 +1136,7 @@ export function createServerFeaturesInterface(
   const mailboxes = createMailboxes(bridge);
   const clipboard = createClipboard(bridge);
   const conversations = createConversations(bridge);
+  const home = createHomeSettings(bridge);
   return {
     canEdit: { lists: false },
     ...routing,
@@ -1161,6 +1163,8 @@ export function createServerFeaturesInterface(
     saveClipboard: changing(clipboard.saveClipboard),
     ...conversations,
     saveConversations: changing(conversations.saveConversations),
+    ...home,
+    saveHome: changing(home.saveHome),
     async saveLists() {
       throw new Error(NO_WRITE);
     },

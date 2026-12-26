@@ -234,7 +234,7 @@ async fn a_second_message_continues_and_a_failure_is_told() {
     // The day and the time come right before the new words. The note of the turn
     // before is gone.
     assert_eq!(&said[1..3], ["Hi", "Hello."]);
-    assert!(said[3].starts_with("It is ") && said[3].ends_with(" at home."));
+    assert!(said[3].starts_with("It is ") && said[3].contains(" at home. Your answer is shown"));
     assert_eq!(&said[4..], ["How are you?"]);
 
     // The scripted model has no turn left: the provider fails.

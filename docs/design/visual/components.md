@@ -601,7 +601,11 @@ Drawn on [the approval view page](components/composed/approval-view.html).
   are off.
 - **The line of captions sits on a small glass ground between the figure and
   the buttons,** at most 320 wide, the words of the moment in full strength
-  and the words already said lighter.
+  and the words already said lighter. The words of the moment are the
+  clause that is heard now, as the figure's mouth follows the sound too.
+  The clauses before it in the same sentence stand in front of it, as far
+  as they fit in 140 characters. The line goes away when nothing is
+  heard. It also shows while the chat is open.
 - **The stage of the household tablet has the captions button,** since the
   household has the same controls, at the top right of the figure's side.
 

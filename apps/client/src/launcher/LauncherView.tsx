@@ -1,4 +1,9 @@
-import { CloudSlash, Sparkle, Timer } from "@heem/assets/icons";
+import {
+  CloudSlash,
+  MicrophoneSlash,
+  Sparkle,
+  Timer,
+} from "@heem/assets/icons";
 import type { Bridge, HouseholdTimer, Notification } from "@heem/bridge";
 import {
   defaultBarKeys,
@@ -46,7 +51,9 @@ import {
   type LauncherAction,
   type LauncherContext,
   type LauncherListView,
+  type LauncherMicrophone,
   launcherActions,
+  muteAction,
 } from "./actions";
 import {
   applicationActionPrefix,
@@ -89,6 +96,8 @@ export type LauncherViewProps = {
   personId?: string;
   personName: string;
   personAccent?: string;
+  /** The microphone to mute. None: there is no action for it. */
+  microphone?: LauncherMicrophone;
   /** A chip or an action chose an area of the shared screens. */
   onOpenArea: (key: string) => void;
   onOpenSettings: () => void;
@@ -209,6 +218,7 @@ export function LauncherView({
   personId = "",
   personName,
   personAccent,
+  microphone,
   onOpenArea,
   onOpenSettings,
   onClose,
@@ -708,7 +718,11 @@ export function LauncherView({
     const typing = query.trim() !== "";
     const ordered = orderActions(
       [
-        ...launcherActions(assistantName),
+        // While muted the row on top unmutes, until something is typed.
+        ...launcherActions(
+          assistantName,
+          microphone?.muted && !typing ? undefined : microphone,
+        ),
         ...(typing ? applicationList : beforeTyping.actions),
       ],
       typing ? scores : beforeTyping.scores,
@@ -719,6 +733,30 @@ export function LauncherView({
       .map((action) => action.name.slice(applicationActionPrefix.length));
     const groups: EntryGroup[] = [];
     if (query.trim() === "") {
+      // On top while it is muted, so that Enter unmutes at once.
+      if (microphone?.muted) {
+        const unmute = muteAction(microphone);
+        groups.push({
+          entries: [
+            {
+              row: {
+                id: "microphone-muted",
+                icon: MicrophoneSlash,
+                title: "Microphone muted",
+                description: "Press Enter to unmute",
+              },
+              actions: [
+                {
+                  id: "unmute",
+                  label: unmute.title,
+                  keyHint: enterHint,
+                  run: () => runAction(unmute),
+                },
+              ],
+            },
+          ],
+        });
+      }
       groups.push({
         label: "Running now",
         entries: timers.filter(isRunningNow).map((item) => ({

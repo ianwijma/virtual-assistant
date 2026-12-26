@@ -168,6 +168,7 @@ pub fn protocol_ts() -> String {
     o.message::<voice::VoiceState>();
     o.message::<voice::Played>();
     o.message::<voice::SpeechLoudness>();
+    o.message::<voice::SpeechClause>();
     o.message::<voice::Closed>();
     // Call.
     o.message::<call::StartCall>();

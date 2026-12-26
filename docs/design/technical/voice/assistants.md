@@ -56,6 +56,9 @@ device. A household can have several, each a distinct character.
   and part of the model's instructions. A kitchen assistant that talks
   like a well-known chef has that in its text. See
   [harness core](../harness/core.md).
+- **An assistant can have its own way of talking,** a text of its record
+  too (`way_of_talking_text`). Empty, it talks as the household chose. See
+  [harness core](../harness/core.md).
 - **Its wake phrases, voice and character are stored with the
   assistant** in the database: a table of wake phrases and fields on the
   assistant's record. They are not household settings. The tables are
@@ -225,7 +228,7 @@ is used.
 | How a conversation started by the wake word goes on | "The assistant decides". Set per household, with an override per device; the other value is "Continuous". Key `conversation_mode`. See [summoning](summoning.md#how-a-conversation-closes) |
 | The long silence that ends a conversation started by the wake word | 30 seconds by default. Set per household, with an override per device. Key `conversation_silence_seconds`, and a device's value is set on the device's page in the admin panel. See [summoning](summoning.md#how-a-conversation-closes) |
 | The silence that suggests the person has finished, so an answer can be prepared early | 250 ms |
-| The silence that ends the person's turn | 600 ms |
+| The silence that ends the person's turn | 600 ms by default. Set per household, with an override per device, not per assistant. Key `turn_end_silence_ms`. See [settings](../server/settings.md) |
 | How strict voice recognition is | Strict: when in doubt, the voice is unrecognised |
 | Recordings of each wake word when a person enrols | 5; a new wake word asks for new recordings |
 | Sentences a person reads when they enrol | About 5, some 20 seconds in all |
@@ -251,8 +254,5 @@ is used.
   screens](../../visual/talking-screens.md).
 - The open questions on long-term memory and on a long conversation are
   in [harness memory](../harness/memory.md#open-questions).
-- How do the interruption numbers (2000 ms, 500 ms and 4000 ms) relate
-  to the silence timings of each assistant (250 ms and 600 ms, set per
-  assistant, in the table above)? They are set in an advanced, folded
-  part of the Speech page. See
-  [the admin panel](../clients/web-admin.md#open-questions).
+- Is the silence that ends a person's turn set per assistant too, as
+  decision 160 said? Reading: no, per household and per device only.

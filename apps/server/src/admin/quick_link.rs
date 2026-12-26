@@ -58,7 +58,9 @@ impl Admin {
             actor,
             re,
             &AdminLinkCreated {
-                url: format!("https://{host}/?admin_link={}", token.0),
+                // After the `#`: a browser sends that part to nobody, so the
+                // token is in no request log.
+                url: format!("https://{host}/#admin_link={}", token.0),
                 valid_until: Timestamp(valid_until),
             },
         );
@@ -140,7 +142,7 @@ mod tests {
         assert_eq!(created.valid_until, Timestamp(1000 + LINK_VALID_MS));
         let token = created
             .url
-            .strip_prefix("https://heem.local/?admin_link=")
+            .strip_prefix("https://heem.local/#admin_link=")
             .unwrap()
             .to_string();
 

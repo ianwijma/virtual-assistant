@@ -19,9 +19,10 @@ const LEFTOVERS: &str = "reset_leftovers";
 
 /// The computer's own choices, which a sign-out keeps. Every other table is
 /// cleared, also one added later.
-const KEPT_TABLES: [&str; 3] = [
+const KEPT_TABLES: [&str; 4] = [
     "listening_setting",
     "push_to_talk_shortcuts",
+    "command_shortcuts",
     "chosen_microphones",
 ];
 
@@ -288,6 +289,7 @@ mod tests {
             .execute_batch(
                 "INSERT INTO listening_setting VALUES (1, 1, 5);
                  INSERT INTO push_to_talk_shortcuts VALUES ('Control+Space', 5, 'Ctrl Space');
+                 INSERT INTO command_shortcuts VALUES ('open_launcher', 'Alt+Space', 5);
                  INSERT INTO chosen_microphones VALUES (1, 'usb', 'Desk', 5);
                  INSERT INTO kept_sign_in VALUES (1, 'home:8443', 'pin', 'secret');
                  INSERT INTO last_page VALUES (1, 'lists');

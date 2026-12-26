@@ -187,12 +187,13 @@ pub(super) fn chat_body(
     } else {
         Cow::Owned(fold_later_notes(&request.messages))
     };
-    // The end of the fixed start: the system messages before all others. A later
-    // one, such as the note with the time, is different in every turn.
-    let start = sent
-        .iter()
-        .take_while(|message| message.role == ChatRole::System)
-        .count();
+    // The fixed start: the first message, when it is the system's. A later one, such as
+    // the note with the time, is different in every turn, also when it comes right
+    // after the first in a conversation that begins.
+    let start = usize::from(
+        sent.first()
+            .is_some_and(|message| message.role == ChatRole::System),
+    );
     let fixed_start = start.checked_sub(1);
     // The end of the conversation so far, before the first later note: the next
     // turn starts with the same up to there, but without the note.

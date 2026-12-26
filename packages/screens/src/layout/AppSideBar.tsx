@@ -1,4 +1,6 @@
 import {
+  type AllAreasLink,
+  Banner,
   FoldedCallCard,
   type FoldedCallCardProps,
   SideBar,
@@ -15,6 +17,8 @@ export type AppSideBarProps = {
   barKeys: string[];
   openKey: string;
   onOpen: (areaKey: string) => void;
+  /** Entries after the areas that do something instead of opening an area. */
+  links?: AllAreasLink[];
   person?: SideBarPerson;
   rail?: boolean;
   /** The call that runs while another area is open. */
@@ -23,7 +27,7 @@ export type AppSideBarProps = {
   pinEditing?: Partial<SideBarGroup>;
 };
 
-const entryOf = (area: TabArea): SideBarEntry => ({
+const entryOf = (area: TabArea | AllAreasLink): SideBarEntry => ({
   id: area.key,
   label: area.label,
   icon: area.icon,
@@ -35,11 +39,14 @@ export function AppSideBar({
   barKeys,
   openKey,
   onOpen,
+  links = [],
   person,
   rail,
   foldedCall,
   pinEditing,
 }: AppSideBarProps) {
+  // The rail has no room for a sentence: AppLayout shows it there.
+  const linkError = rail ? undefined : links.find((link) => link.error)?.error;
   const pinned = barKeys.flatMap(
     (key) => areas.find((area) => area.key === key) ?? [],
   );
@@ -51,7 +58,12 @@ export function AppSideBar({
       selectedId={openKey}
       person={person}
       abovePerson={
-        foldedCall ? <FoldedCallCard {...foldedCall} rail={rail} /> : undefined
+        foldedCall || linkError ? (
+          <>
+            {linkError ? <Banner kind="error">{linkError}</Banner> : null}
+            {foldedCall ? <FoldedCallCard {...foldedCall} rail={rail} /> : null}
+          </>
+        ) : undefined
       }
       groups={[
         {
@@ -61,9 +73,18 @@ export function AppSideBar({
           lineAfter: true,
           ...pinEditing,
         },
-        { id: "rest", label: "All areas", entries: rest.map(entryOf) },
+        {
+          id: "rest",
+          label: "All areas",
+          entries: [...rest, ...links].map(entryOf),
+        },
       ]}
-      onSelect={onOpen}
+      onSelect={(key) => {
+        const link = links.find((one) => one.key === key);
+        if (!link) return onOpen(key);
+        // A link is no area: it cannot be one of the four.
+        if (!link.busy && !pinEditing?.editing) link.onPress();
+      }}
     />
   );
 }

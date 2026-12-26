@@ -99,6 +99,10 @@ pub struct AssistantDraft {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub personality: Option<String>,
+    /// How it talks, in its instructions. Absent: as the household chose.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub way_of_talking: Option<String>,
     /// The AI provider, for example `openrouter`.
     pub provider_name: String,
     /// The model at that provider.
@@ -149,6 +153,10 @@ pub struct AssistantRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub personality: Option<String>,
+    /// How it talks, in its instructions. Absent: as the household chose.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub way_of_talking: Option<String>,
     /// The AI provider, for example `openrouter`.
     pub provider_name: String,
     /// The model at that provider.
@@ -1566,6 +1574,7 @@ mod tests {
             },
             shared_with_household: false,
             personality: None,
+            way_of_talking: None,
             provider_name: "ollama".into(),
             model_name: "llama3".into(),
             modules: ModuleChoice::Named {

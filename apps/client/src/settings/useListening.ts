@@ -113,5 +113,15 @@ export function useListening(
     save,
     discard,
     tryAgain,
+    /** At once, without Save: the status event shows it. */
+    unmute: () => {
+      api
+        .setMuted(false)
+        .catch((failure) =>
+          setError(
+            String(failure instanceof Error ? failure.message : failure),
+          ),
+        );
+    },
   };
 }

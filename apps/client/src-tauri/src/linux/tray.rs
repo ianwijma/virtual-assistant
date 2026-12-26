@@ -1,5 +1,7 @@
 //! The tray icon (decisions 313, 366, 451): the solid small logo, and a menu
-//! with the launcher, the settings, the state of the connection and quit.
+//! with the launcher, the mute, the settings, the state of the connection and
+//! quit. The launcher and the mute name the key that does the same. While the
+//! microphone is muted the icon is a red slashed microphone.
 //! On Linux it needs `libayatana-appindicator3` at run time.
 
 use std::sync::{Mutex, OnceLock};
@@ -10,15 +12,23 @@ use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
+use crate::command_keys::{CommandKeys, KeyCommand};
 use crate::launcher::{LauncherCommand, bring_launcher_forward, launcher_hand_over};
+use crate::listening::ListeningControl;
 
+const TRAY_ID: &str = "heem";
 const MENU_LAUNCHER: &str = "tray-launcher";
+const MENU_MUTE: &str = "tray-mute";
+const MENU_UNMUTE: &str = "tray-unmute";
 const MENU_SETTINGS: &str = "tray-settings";
 const MENU_QUIT: &str = "tray-quit";
 
 /// The logo in one mid grey, 64x64 (decision 451). Tauri has no template icon on
 /// Linux, so the grey is chosen to read on a light and a dark panel.
 const ICON_PNG: &[u8] = include_bytes!("../../icons/tray.png");
+
+/// A white slashed microphone on red, 64x64 (`tray-muted.svg`).
+const MUTED_ICON_PNG: &[u8] = include_bytes!("../../icons/tray-muted.png");
 
 /// The state of the connection to the server, as the menu shows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,8 +56,74 @@ static LAST_STATE: Mutex<ConnectionState> = Mutex::new(ConnectionState::Disconne
 /// The menu line that shows the connection state, kept to change its text.
 struct ConnectionLine(Mutex<MenuItem<Wry>>);
 
-fn logo() -> Result<Image<'static>, String> {
-    let mut reader = png::Decoder::new(std::io::Cursor::new(ICON_PNG))
+/// The menu lines of the commands, kept to change their text.
+#[derive(Clone)]
+struct CommandLines {
+    menu: Menu<Wry>,
+    launcher: MenuItem<Wry>,
+    /// None without a voice: there is nothing to mute.
+    mutes: Option<MuteLines>,
+}
+
+/// Two lines, each with one meaning, of which the menu shows one. A click does
+/// what the line said, also when the mute has changed since it was drawn.
+#[derive(Clone)]
+struct MuteLines {
+    mute: MenuItem<Wry>,
+    unmute: MenuItem<Wry>,
+}
+
+/// Where the shown one stands, below the launcher.
+const MUTE_PLACE: usize = 1;
+
+/// What a click on a line of the mute asks for, whatever holds by then.
+fn mute_asked_for(line: &str) -> Option<bool> {
+    match line {
+        MENU_MUTE => Some(true),
+        MENU_UNMUTE => Some(false),
+        _ => None,
+    }
+}
+
+/// What the tray shows of the commands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CommandLabels {
+    launcher: String,
+    mute: String,
+    unmute: String,
+    muted: bool,
+}
+
+/// What it shows now. Held while it changes, so the last change wins.
+static SHOWN: Mutex<Option<CommandLabels>> = Mutex::new(None);
+
+/// A menu line with the key that does the same behind it.
+fn with_key(text: &str, key: Option<String>) -> String {
+    match key {
+        Some(key) => format!("{text} ({key})"),
+        None => text.to_owned(),
+    }
+}
+
+fn command_labels(app: &AppHandle) -> CommandLabels {
+    let key = |command| {
+        app.try_state::<CommandKeys>()
+            .and_then(|keys| keys.shortcut(command))
+            .and_then(|shortcut| shortcut.key_words())
+    };
+    let muted = app
+        .try_state::<ListeningControl>()
+        .is_some_and(|control| control.status().muted);
+    CommandLabels {
+        launcher: with_key("Open the launcher", key(KeyCommand::OpenLauncher)),
+        mute: with_key("Mute the microphone", key(KeyCommand::ToggleMute)),
+        unmute: with_key("Unmute the microphone", key(KeyCommand::ToggleMute)),
+        muted,
+    }
+}
+
+fn picture(png: &[u8]) -> Result<Image<'static>, String> {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(png))
         .read_info()
         .map_err(|error| error.to_string())?;
     let mut pixels = vec![0; reader.output_buffer_size().ok_or("icon too large")?];
@@ -66,41 +142,64 @@ pub fn build_tray(app: &AppHandle) {
 }
 
 fn try_build_tray(app: &AppHandle) -> Result<(), String> {
-    let launcher = MenuItem::with_id(app, MENU_LAUNCHER, "Open the launcher", true, None::<&str>)
-        .map_err(|e| e.to_string())?;
-    let settings = MenuItem::with_id(app, MENU_SETTINGS, "Settings", true, None::<&str>)
-        .map_err(|e| e.to_string())?;
-    let connection = MenuItem::with_id(
-        app,
+    let item = |id: &str, text: &str, enabled: bool| {
+        MenuItem::with_id(app, id, text, enabled, None::<&str>).map_err(|e| e.to_string())
+    };
+    let labels = command_labels(app);
+    let launcher = item(MENU_LAUNCHER, &labels.launcher, true)?;
+    let mutes = match app.try_state::<ListeningControl>() {
+        Some(_) => Some(MuteLines {
+            mute: item(MENU_MUTE, &labels.mute, true)?,
+            unmute: item(MENU_UNMUTE, &labels.unmute, true)?,
+        }),
+        None => None,
+    };
+    let settings = item(MENU_SETTINGS, "Settings", true)?;
+    let connection = item(
         "tray-connection",
         ConnectionState::Disconnected.label(),
         false,
-        None::<&str>,
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     let line = PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?;
-    let quit =
-        MenuItem::with_id(app, MENU_QUIT, "Quit", true, None::<&str>).map_err(|e| e.to_string())?;
-    let menu = Menu::with_items(app, &[&launcher, &settings, &connection, &line, &quit])
+    let quit = item(MENU_QUIT, "Quit", true)?;
+    let menu = Menu::with_items(app, &[&launcher]).map_err(|e| e.to_string())?;
+    // The refresh below puts the other one there when it is muted already.
+    if let Some(mutes) = &mutes {
+        menu.append(&mutes.mute).map_err(|e| e.to_string())?;
+    }
+    menu.append_items(&[&settings, &connection, &line, &quit])
         .map_err(|e| e.to_string())?;
-    TrayIconBuilder::with_id("heem")
-        .icon(logo()?)
+    TrayIconBuilder::with_id(TRAY_ID)
+        .icon(picture(ICON_PNG)?)
         .tooltip("Heem")
         .menu(&menu)
         .on_menu_event(on_menu_event)
         .build(app)
         .map_err(|e| e.to_string())?;
     app.manage(ConnectionLine(Mutex::new(connection)));
+    app.manage(CommandLines {
+        menu,
+        launcher,
+        mutes,
+    });
     let _ = APP.set(app.clone());
     // Apply what the relay already told, before the tray existed.
     let last = *LAST_STATE.lock().unwrap_or_else(|e| e.into_inner());
     set_connection_state(app, last);
+    refresh_soon(app);
     Ok(())
 }
 
 fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
         MENU_LAUNCHER => bring_launcher_forward(app),
+        line @ (MENU_MUTE | MENU_UNMUTE) => {
+            if let (Some(muted), Some(control)) =
+                (mute_asked_for(line), app.try_state::<ListeningControl>())
+            {
+                control.set_muted(muted);
+            }
+        }
         MENU_SETTINGS => {
             if let Err(error) = launcher_hand_over(app.clone(), LauncherCommand::OpenSettings) {
                 eprintln!("heem: could not open the settings from the tray: {error}");
@@ -109,6 +208,58 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         MENU_QUIT => app.exit(0),
         _ => {}
     }
+}
+
+/// Show the keys and the mute as they are now. On a thread of its own, since a
+/// change of the menu waits for the main thread: the caller may be that thread,
+/// or hold a lock that it waits for. Before the tray exists it does nothing.
+pub fn refresh_soon(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(error) = refresh(&app) {
+            eprintln!("heem: could not update the tray: {error}");
+        }
+    });
+}
+
+fn refresh(app: &AppHandle) -> Result<(), String> {
+    let Some(lines) = app
+        .try_state::<CommandLines>()
+        .map(|lines| lines.inner().clone())
+    else {
+        return Ok(());
+    };
+    let mut shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
+    let labels = command_labels(app);
+    if shown.as_ref() == Some(&labels) {
+        return Ok(());
+    }
+    let text = |error: tauri::Error| error.to_string();
+    lines.launcher.set_text(&labels.launcher).map_err(text)?;
+    let changed = shown.as_ref().is_some_and(|before| before.muted) != labels.muted;
+    if let Some(MuteLines { mute, unmute }) = &lines.mutes {
+        mute.set_text(&labels.mute).map_err(text)?;
+        unmute.set_text(&labels.unmute).map_err(text)?;
+        if changed {
+            let (old, new) = if labels.muted {
+                (mute, unmute)
+            } else {
+                (unmute, mute)
+            };
+            lines.menu.remove(old).map_err(text)?;
+            lines.menu.insert(new, MUTE_PLACE).map_err(text)?;
+        }
+    }
+    if changed && let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let icon = if labels.muted {
+            MUTED_ICON_PNG
+        } else {
+            ICON_PNG
+        };
+        tray.set_icon(Some(picture(icon)?)).map_err(text)?;
+    }
+    *shown = Some(labels);
+    Ok(())
 }
 
 /// Follow the connection to the server: signed in shows "Connected", an
@@ -135,5 +286,34 @@ pub fn set_connection_state(app: &AppHandle, state: ConnectionState) {
         && let Err(error) = item.set_text(state.label())
     {
         eprintln!("heem: could not update the tray's connection line: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn both_icons_are_pictures_of_64_by_64() {
+        for png in [ICON_PNG, MUTED_ICON_PNG] {
+            let picture = picture(png).unwrap();
+            assert_eq!((picture.width(), picture.height()), (64, 64));
+            // Tauri takes four bytes a pixel.
+            assert_eq!(picture.rgba().len(), 64 * 64 * 4);
+        }
+    }
+
+    #[test]
+    fn a_line_of_the_mute_does_what_it_says() {
+        assert_eq!(mute_asked_for(MENU_MUTE), Some(true));
+        assert_eq!(mute_asked_for(MENU_UNMUTE), Some(false));
+        assert_eq!(mute_asked_for(MENU_QUIT), None);
+    }
+
+    #[test]
+    fn a_line_names_its_key_when_it_has_one() {
+        let line = |key: Option<&str>| with_key("Open the launcher", key.map(str::to_owned));
+        assert_eq!(line(Some("Ctrl Space")), "Open the launcher (Ctrl Space)");
+        assert_eq!(line(None), "Open the launcher");
     }
 }

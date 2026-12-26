@@ -6,8 +6,8 @@ import { ReducedMotionProvider } from "@heem/ui";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, expect, test } from "vitest";
+import { passwordToSend } from "../mail/gmail";
 import { createFakeAssistantInterface } from "./assistants";
-import { passwordToSend } from "./MailPane";
 import { SetupScreen } from "./SetupScreen";
 
 afterEach(() => {

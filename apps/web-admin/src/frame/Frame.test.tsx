@@ -132,6 +132,18 @@ test("Discard on the leave sheet goes on", async () => {
   expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Lists");
 });
 
+test("a link that opens in this tab goes to its page, and unsaved changes ask first", async () => {
+  server.refuses = false;
+  await changedNotifications();
+  window.location.hash = "admin_link=abc&page=features%2Ffeedback";
+  await waitFor(() => expect(leaveSheet()).not.toBeNull());
+  expect(window.location.href).not.toContain("abc");
+  await pressOnSheet("Discard");
+  // The page has other headings of this level.
+  await screen.findByRole("heading", { level: 2, name: "Feedback" });
+  expect(leaveSheet()).toBeNull();
+});
+
 test("on a phone, a discarded assistant and provider key are not kept", async () => {
   onPhone = true;
   render(

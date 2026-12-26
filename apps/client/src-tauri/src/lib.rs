@@ -26,6 +26,9 @@ mod clipboard_sources;
 mod clipboard_watch;
 // Whether a card in the assistant's area was closed on this device.
 mod closed_cards;
+// The global keys of the launcher and the mute.
+#[cfg(desktop)]
+mod command_keys;
 // The volume and the brightness of a household computer.
 #[cfg(desktop)]
 mod computer_comfort;
@@ -912,6 +915,15 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     app_log_lines::keep_panics();
+    // Before anything is set up: it may start the program again.
+    #[cfg(target_os = "linux")]
+    command_keys::pass_activation_token_on();
+    // Before GTK starts: it is the app id of every window on Wayland, and their
+    // `WM_CLASS` on X11. A desktop finds the icon by the desktop file of that name.
+    // Not Tauri's `enableGTKAppId`: with it GTK itself hands a second start to this
+    // process, before the single-instance plugin sees `--toggle-microphone`.
+    #[cfg(target_os = "linux")]
+    gtk::glib::set_prgname(Some(listening::portal::APP_ID));
     let page = page();
     let fake = use_fake_core();
 
@@ -949,8 +961,13 @@ pub fn run() {
     let builder = builder.manage(listening::MicrophoneToggles::new(
         std::env::args().any(|arg| arg == listening::TOGGLE_MICROPHONE_FLAG),
     ));
+    #[cfg(desktop)]
+    let builder = builder.manage(command_keys::EarlyRequests::new(
+        &std::env::args().collect::<Vec<_>>(),
+    ));
     // First of the plugins: a second start hands its command line to this
-    // process and quits. `--toggle-microphone` opens or closes the microphone.
+    // process and quits. `--toggle-microphone` opens or closes the microphone,
+    // `--toggle-mute` mutes or unmutes it, `--open-launcher` opens the launcher.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
         if argv
@@ -959,6 +976,9 @@ pub fn run() {
             && let Some(toggles) = app.try_state::<listening::MicrophoneToggles>()
         {
             toggles.toggle();
+        }
+        if let Some(requests) = app.try_state::<command_keys::EarlyRequests>() {
+            requests.hand_over(app, &argv);
         }
     }));
     let builder = builder
@@ -1009,12 +1029,10 @@ pub fn run() {
                 .is_some_and(|store| signed_in_as_household(&store));
             #[cfg(desktop)]
             if !household {
-                launcher::register_launcher_key(app.handle());
-                // On Wayland the launcher key goes through the portal; the tray
-                // and the notification service are the Linux glue's.
+                command_keys::start(app.handle());
+                // The tray and the notification service are the Linux glue's.
                 #[cfg(target_os = "linux")]
                 {
-                    linux::launcher_shortcut::start(app.handle());
                     linux::tray::build_tray(app.handle());
                     linux::notifications::start();
                     if let Some(store) = app.try_state::<Arc<DeviceStore>>() {
@@ -1040,6 +1058,8 @@ pub fn run() {
             #[cfg(desktop)]
             if !household {
                 launcher::create_launcher_window(app)?;
+                app.state::<command_keys::EarlyRequests>()
+                    .launcher_ready(app.handle());
             }
             Ok(())
         });
@@ -1057,8 +1077,12 @@ pub fn run() {
         discovery::discovery_start,
         discovery::discovery_stop,
         listening::commands::listening_setting,
+        listening::commands::listening_set_muted,
+        listening::commands::listening_set_conversation_muted,
         listening::commands::listening_set_always,
         listening::commands::listening_set_push_to_talk_keys,
+        command_keys::command_keys,
+        command_keys::command_keys_set,
         sounds::player::notification_sound,
         sounds::player::clipboard_arrival_sound,
         card_window::card_surroundings,

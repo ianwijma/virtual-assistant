@@ -34,6 +34,10 @@ pub enum Outgoing {
     /// The push-to-talk key was pressed or let go. It is never dropped, merged
     /// or overtaken, and it does not count against the microphone frames.
     PushToTalk(PushToTalkChange),
+    /// Not for the server: the microphone was muted here. Once this comes out,
+    /// every frame recorded before the mute has gone out. It needs no
+    /// connection, and the end of one keeps it.
+    Muted(u64),
 }
 
 /// The queue of one connection at a time.
@@ -49,7 +53,22 @@ impl Outbox {
     /// cleared: its items belong to the old server.
     pub fn set_session(&mut self, session: Option<SessionId>) {
         self.session = session;
-        self.items.clear();
+        self.items.retain(|item| matches!(item, Outgoing::Muted(_)));
+    }
+
+    /// Queue the end of what was recorded before the mute `number`.
+    pub fn push_muted(&mut self, number: u64) {
+        self.items.push_back(Outgoing::Muted(number));
+    }
+
+    /// The mute at the front of the queue, taken out.
+    pub fn pop_muted(&mut self) -> Option<u64> {
+        let Some(Outgoing::Muted(number)) = self.items.front() else {
+            return None;
+        };
+        let number = *number;
+        self.items.pop_front();
+        Some(number)
     }
 
     /// The connection the device was signed in on, or lost.
@@ -158,15 +177,37 @@ impl SharedOutbox {
         self.with(|outbox| outbox.push_push_to_talk(change));
     }
 
-    async fn next(&self) -> (SessionId, Outgoing) {
-        futures::future::poll_fn(|cx| {
-            self.waker.register(cx.waker());
-            match self.outbox.lock().unwrap_or_else(|e| e.into_inner()).pop() {
-                Some(item) => Poll::Ready(item),
-                None => Poll::Pending,
+    pub fn push_muted(&self, number: u64) {
+        self.with(|outbox| outbox.push_muted(number));
+    }
+
+    /// Everything queued, for a test without a sender.
+    #[cfg(test)]
+    pub fn take_all(&self) -> Vec<Outgoing> {
+        self.with(|outbox| outbox.items.drain(..).collect())
+    }
+
+    /// The next item for the server. `on_muted` hears of each mute whose
+    /// earlier frames have all gone out.
+    async fn next(&self, on_muted: &(dyn Fn(u64) + Send + Sync)) -> (SessionId, Outgoing) {
+        loop {
+            let next = futures::future::poll_fn(|cx| {
+                self.waker.register(cx.waker());
+                let mut outbox = self.outbox.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(number) = outbox.pop_muted() {
+                    return Poll::Ready(Err(number));
+                }
+                match outbox.pop() {
+                    Some(item) => Poll::Ready(Ok(item)),
+                    None => Poll::Pending,
+                }
+            })
+            .await;
+            match next {
+                Ok(item) => return item,
+                Err(number) => on_muted(number),
             }
-        })
-        .await
+        }
     }
     /// Waits until `session` is no longer the one the outbox is for.
     async fn session_over(&self, session: SessionId) {
@@ -191,15 +232,21 @@ impl SharedOutbox {
 /// for. An item the link refuses (an older connection, not signed in) is
 /// dropped. Only this future waits on the network. A send that is still
 /// waiting when its connection ends is dropped: a stalled write must not
-/// hold up the next connection.
-pub async fn send_outgoing(outbox: &SharedOutbox, link: &dyn VoiceLink) {
+/// hold up the next connection. `on_muted`: see [`SharedOutbox::next`].
+pub async fn send_outgoing(
+    outbox: &SharedOutbox,
+    link: &dyn VoiceLink,
+    on_muted: &(dyn Fn(u64) + Send + Sync),
+) {
     loop {
-        let (session, item) = outbox.next().await;
+        let (session, item) = outbox.next(on_muted).await;
         let send = async {
             match item {
                 Outgoing::Mic(bytes) => link.send_binary(session, bytes).await,
                 Outgoing::Report { played, .. } => link.send_played(session, played).await,
                 Outgoing::PushToTalk(change) => link.send_push_to_talk(session, change).await,
+                // `next` keeps these to itself.
+                Outgoing::Muted(_) => true,
             }
         };
         let _ = futures::future::select(
@@ -244,7 +291,7 @@ mod tests {
             match item {
                 Outgoing::Mic(bytes) => mic.push(bytes[0]),
                 Outgoing::Report { played, .. } => reports.push(played),
-                Outgoing::PushToTalk(_) => {}
+                Outgoing::PushToTalk(_) | Outgoing::Muted(_) => {}
             }
         }
         assert!(mic.len() <= MIC_FRAMES_MAX);
@@ -299,11 +346,22 @@ mod tests {
         outbox.on_session_event(SessionEvent::SignedIn(SessionId(1)));
         outbox.push_mic(vec![1]);
 
-        let mut sender = std::pin::pin!(send_outgoing(&outbox, &link));
+        // Muted while the frame before it is still on its way.
+        outbox.push_muted(7);
+        let muted = AtomicUsize::new(0);
+        let on_muted = |number: u64| muted.store(number as usize, Ordering::SeqCst);
+
+        let mut sender = std::pin::pin!(send_outgoing(&outbox, &link, &on_muted));
         let waker = futures::task::noop_waker();
         let mut cx = std::task::Context::from_waker(&waker);
         assert!(sender.as_mut().poll(&mut cx).is_pending());
         assert_eq!(link.started.load(Ordering::SeqCst), 1);
+        assert_eq!(muted.load(Ordering::SeqCst), 0, "a frame is still going");
+
+        // The end of the connection drops the frame, and the mute stays queued.
+        outbox.on_session_event(SessionEvent::Ended(SessionId(1)));
+        assert!(sender.as_mut().poll(&mut cx).is_pending());
+        assert_eq!(muted.load(Ordering::SeqCst), 7);
 
         outbox.on_session_event(SessionEvent::Ended(SessionId(1)));
         outbox.on_session_event(SessionEvent::SignedIn(SessionId(2)));

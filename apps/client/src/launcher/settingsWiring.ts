@@ -1,10 +1,13 @@
 import type { Bridge } from "@heem/bridge";
 import {
   bridgeSettingsStore,
+  type CommandKeysApi,
+  fakeCommandKeysApi,
   fakeListeningApi,
   type ListeningApi,
   personOfDevice,
   type SettingsStore,
+  tauriCommandKeysApi,
   tauriListeningApi,
 } from "../settings";
 
@@ -13,6 +16,7 @@ export type SettingsWiring = {
   deviceOwner: Promise<{ type: "device"; device: string }>;
   store: SettingsStore;
   listeningApi: ListeningApi;
+  commandKeysApi: CommandKeysApi;
 };
 
 /**
@@ -59,5 +63,9 @@ export function wireSettings(bridge: Bridge, inTauri: boolean): SettingsWiring {
       inTauri || !import.meta.env.DEV
         ? tauriListeningApi()
         : fakeListeningApi(),
+    commandKeysApi:
+      inTauri || !import.meta.env.DEV
+        ? tauriCommandKeysApi()
+        : fakeCommandKeysApi(),
   };
 }

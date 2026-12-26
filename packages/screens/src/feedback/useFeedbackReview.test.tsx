@@ -9,7 +9,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, beforeAll, expect, test } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { useFeedbackReview } from "./useFeedbackReview";
 
 afterEach(cleanup);
@@ -26,7 +26,7 @@ beforeAll(() => {
 });
 
 /** A server with one report; `changedOnce` refuses the first send as changed. */
-function server({ changedOnce = false } = {}) {
+function server({ changedOnce = false, token = { set: true } } = {}) {
   const sent: [string, Record<string, unknown>][] = [];
   let removed = false;
   let revision = 0;
@@ -59,7 +59,7 @@ function server({ changedOnce = false } = {}) {
             },
           ],
           report_status: "waiting_for_review",
-          has_github_token: true,
+          has_github_token: token.set,
         });
       }
       if (type === "feedback.send") {
@@ -82,8 +82,16 @@ function server({ changedOnce = false } = {}) {
   return { bridge, sent, sends };
 }
 
-function Row({ bridge, reportKey }: { bridge: Bridge; reportKey?: string }) {
-  const review = useFeedbackReview(bridge, true);
+function Row({
+  bridge,
+  reportKey,
+  onAddToken,
+}: {
+  bridge: Bridge;
+  reportKey?: string;
+  onAddToken?: () => Promise<string | undefined>;
+}) {
+  const review = useFeedbackReview(bridge, true, onAddToken);
   const notification = {
     notification_id: "n",
     feedback_report_key: reportKey,
@@ -106,6 +114,30 @@ test("a notification without a report key opens nothing", () => {
   expect(screen.queryByText("Review")).toBeNull();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(sent).toEqual([]);
+});
+
+test("without a token: go and add one, and the report is still here after", async () => {
+  const token = { set: false };
+  const { bridge } = server({ token });
+  let problem: string | undefined = "The server did not answer in time.";
+  const onAddToken = vi.fn(async () => problem);
+  render(<Row bridge={bridge} reportKey="r" onAddToken={onAddToken} />);
+  fireEvent.click(screen.getByText("Review"));
+  fireEvent.click(await screen.findByLabelText("Remove Platform"));
+  await screen.findByText("Platform removed.");
+
+  fireEvent.click(screen.getByText("Add your token"));
+  await screen.findByText("The server did not answer in time.");
+  problem = undefined;
+  fireEvent.click(screen.getByText("Add your token"));
+  await waitFor(() => expect(onAddToken).toHaveBeenCalledTimes(2));
+
+  token.set = true;
+  await waitFor(() => {
+    fireEvent.focus(window);
+    expect(screen.getByRole("button", { name: "Create issue" })).toBeTruthy();
+  });
+  expect(screen.getByText("Platform removed.")).toBeTruthy();
 });
 
 test("remove, undo and send once", async () => {

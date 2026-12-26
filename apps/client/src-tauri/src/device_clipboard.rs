@@ -171,6 +171,28 @@ pub struct SystemOpener;
 
 impl Opener for SystemOpener {
     fn open(&self, target: &std::ffi::OsStr) -> Result<(), PortError> {
+        // The opener may run a long while; reap it without holding the answer.
+        reap(Self::start(target)?);
+        Ok(())
+    }
+}
+
+fn reap(mut child: std::process::Child) {
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+}
+
+impl SystemOpener {
+    /// As [`Opener::open`], but the opener gets a moment to fail, such as when there is
+    /// no browser. One that still runs after that has opened something. Waits up to two
+    /// seconds, so not for the main thread.
+    #[cfg(desktop)]
+    pub fn open_and_watch(&self, target: &std::ffi::OsStr) -> Result<(), PortError> {
+        watch(Self::start(target)?, std::time::Duration::from_secs(2))
+    }
+
+    fn start(target: &std::ffi::OsStr) -> Result<std::process::Child, PortError> {
         let program = if cfg!(target_os = "macos") {
             "open"
         } else if cfg!(target_os = "windows") {
@@ -178,19 +200,33 @@ impl Opener for SystemOpener {
         } else {
             "xdg-open"
         };
-        let mut child = crate::child_environment::command(program)
+        crate::child_environment::command(program)
             .arg(target)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .spawn()
-            .map_err(|error| PortError::other(format!("could not open: {error}")))?;
-        // The opener may run a long while; reap it without holding the answer.
-        std::thread::spawn(move || {
-            let _ = child.wait();
-        });
-        Ok(())
+            .map_err(|error| PortError::other(format!("could not open: {error}")))
     }
+}
+
+/// An error when `child` ends with a failure within `time`.
+#[cfg(desktop)]
+fn watch(mut child: std::process::Child, time: std::time::Duration) -> Result<(), PortError> {
+    let until = std::time::Instant::now() + time;
+    while std::time::Instant::now() < until {
+        match child.try_wait() {
+            // Windows' own opener ends with a failure also when it opened the page.
+            Ok(Some(status)) if status.success() || cfg!(target_os = "windows") => return Ok(()),
+            Ok(Some(status)) => {
+                return Err(PortError::other(format!("the opener failed: {status}")));
+            }
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
+            Err(error) => return Err(PortError::other(format!("could not open: {error}"))),
+        }
+    }
+    reap(child);
+    Ok(())
 }
 
 /// The person's Downloads folder: `XDG_DOWNLOAD_DIR` of the environment or of
@@ -696,6 +732,23 @@ pub(crate) async fn answer_with<C: SystemClipboard + Sync, O: Opener>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(all(unix, desktop))]
+    #[test]
+    fn an_opener_that_fails_at_once_is_told_and_one_that_runs_on_is_not() {
+        let start = |program: &str, argument: &str| {
+            std::process::Command::new(program)
+                .arg(argument)
+                .spawn()
+                .unwrap()
+        };
+        let moment = std::time::Duration::from_secs(2);
+        assert!(watch(start("false", ""), moment).is_err());
+        assert!(watch(start("true", ""), moment).is_ok());
+        let short = std::time::Duration::from_millis(100);
+        assert!(watch(start("sleep", "1"), short).is_ok());
+    }
+
     use heem_protocol::clipboard::{
         CLIPBOARD_COPIED, CLIPBOARD_DELETED, CLIPBOARD_PINNED, ClipboardDeviceHistoryRead,
     };

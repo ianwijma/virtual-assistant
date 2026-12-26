@@ -153,13 +153,15 @@ stored, at which scope and what it starts as.
 | The kinds of glance bar, their order and the chosen lists | Device | Alarms and urgent items | Which kinds a tablet shows, in which order, and which one or two lists it shows. A chosen list always gets a bar, after the kinds, when a place is free. Only household lists can be chosen, and a recognised household member may also change the lists by voice. See [glance bars](glance-bars.md) |
 | Keeping the snippets of wrong voice matches | Household | On | An admin can switch it off. Snippets are kept 30 days at most. See [speaker identification](../voice/speaker-identification.md) |
 | The main action of a notification | Person, device | Open | Open or acknowledge. There is no household value. Kept for the person first. It can also be set per device, which then wins on that device. See [notifications and routing](notifications-and-routing.md) |
-| The household time zone | Household | | Work hours and quiet hours in routing rules use this time. Saved as `household_time_zone`, an IANA name such as `Europe/Amsterdam`; a missing or unknown name means UTC. See [notifications and routing](notifications-and-routing.md) |
+| The household time zone | Household | Asked in the set-up, filled with the browser's own | Timers, work hours and quiet hours use this time, and the assistants are told it. Saved as `household_time_zone`, an IANA name such as `Europe/Amsterdam`. An unknown name is refused, and a missing one means UTC. While none is set, the first device of an admin that connects fills in its own, once; `household_time_zone_from_device` then says so, until an admin saves the zone. A new zone and the alarms that move to it are stored in one transaction and in use before the save is answered; when that fails, the save fails. Only the start and a save change the zone in use. See [notifications and routing](notifications-and-routing.md) |
+| How the assistants talk | Household | The words that come with Heem | Saved as `assistant_way_of_talking`, a text in the instructions of every assistant without its own. See [harness core](../harness/core.md) |
 | A person's morning time | Person | 08:00 | The time "tomorrow morning" means for a snooze. Saved as `morning_time`, a number: the minute of the day, so 08:00 is 480. Stored in the column `morning_minute`. See [notifications and routing](notifications-and-routing.md) |
 | The notification routing rules | Household | None | Saved as `notification_routing_rules`, a list of rules, and stored in the tables `notification_routing_rules`, `notification_routing_rule_targets` and `notification_routing_rule_windows`. A rule has `rule_id`, `owner`, `what` (`"everything"` or `{"source": {"source_name": ...}}`), `when` (`"always"` or `{"schedule": <weekly schedule>}`), `targets` (a list of `{"device": id}` or `{"person": id}`) and `arrival`. See [notifications and routing](notifications-and-routing.md) |
 | Quiet hours | Person, device | None | Saved as `quiet_hours`, a weekly schedule, and stored in the tables `person_quiet_hours_windows` and `device_quiet_hours_windows`, a row per weekday a window holds: `{"windows": [{"weekdays": ["monday", ...], "start_minute": 1320, "end_minute": 420}]}`. Weekdays are lower case; minutes are of the day; an end that is not after the start runs past midnight. See [notifications and routing](notifications-and-routing.md) |
 | The advanced mode of the chat's history | Person | Off | Shows that a screen was composed and which tools were used. See [A2UI](../a2ui.md) |
 | Wake word sensitivity | Household, device | 0.8, interim | Stored as `wake_word_threshold`, a number from 0 to 1: the lowest match score that wakes. The 0.8 is this threshold; the slider shows one minus it, so 0.2. Kept for the household and per device. On the Speech page of the admin panel. One per device, since rooms differ, with a household default. See [wake word](../voice/wake-word.md) |
-| Interruption numbers | Household | 2000 ms, 500 ms, 4000 ms | In an advanced, folded part of the Speech page. Changed by an admin only. The speech pauses after 2000 ms of the person's speech, a silence longer than 500 ms resets that count, and once paused 4000 ms without words makes the answer go on. The server reads them when a voice session starts. See [the core](../harness/core.md#interrupting) |
+| Interruption numbers | Household, device | 700 ms, 500 ms, 4000 ms | In an advanced, folded part of the Speech page. The household's are changed by an admin only. The speech pauses after 700 ms of the person's speech, a silence longer than 500 ms resets that count, and once paused 4000 ms without words makes the answer go on. A device's three numbers win over the household's, as a whole. A change counts within a minute, once the device is idle. See [the core](../harness/core.md#interrupting) |
+| The silence that ends a person's turn | Household, device | 600 ms | Saved as `turn_end_silence_ms`, from 300 to 5000. A longer silence leaves room for a pause in a sentence, and every answer comes that much later. A change counts within a minute, once the device is idle. See [assistants](../voice/assistants.md#settings-of-an-assistant) |
 | Interface language | Household, device | English | Chosen on the welcome of the setup. The first-run setup sets the household's, which is the start for every device, and also the default assistant's language. A later device's setup sets that device's only. A household tablet's welcome has no language choice: it takes the household's. English is the only language until there are translations, so the value is kept and changes nothing a person sees yet. When the first-run setup sends a language the interface does not have, the server keeps English and the setup goes on |
 | The feedback repository | Household | The project's feedback repository | Where feedback reports become issues. With the advanced settings, with a warning before it is changed. See [feedback](feedback.md) |
 
@@ -171,9 +173,10 @@ voice win. See [speech to text](../voice/speech-to-text.md).
 The speech settings have these keys, each value JSON:
 `speech_to_text_provider`, `text_to_speech_provider`, `speech_language`
 and `speech_voice` (household; text columns of `household_settings`); `wake_word_threshold` (household and
-device; a number from 0 to 1); and `interruption_numbers` (household;
-`{interruption_pause_after_ms, interruption_silence_reset_ms,
-interruption_resume_after_ms}`).
+device; a number from 0 to 1); `interruption_numbers` (household and
+device; `{interruption_pause_after_ms, interruption_silence_reset_ms,
+interruption_resume_after_ms}`); and `turn_end_silence_ms` (household and
+device; a whole number from 300 to 5000).
 
 The speech provider is the text-to-speech provider
 (`text_to_speech_provider`), and `speech_voice` is that provider's voice.
@@ -284,13 +287,16 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | Keeping the snippets of wrong voice matches | household | `keep_wrong_match_snippets` | switch |
 | The main action of a notification | person, device | `notification_main_action` | `TEXT`: `open`, `acknowledge` |
 | The household devices that may say more of a person's notifications (key `household_devices_that_say_more`). Only the person themselves changes it | `person_devices_that_say_more`, a row per device | `person_id`, `device_id` | `TEXT` each |
-| The household time zone | household | `household_time_zone` | `TEXT`, an IANA name; empty or unknown is UTC |
+| The household time zone | household | `household_time_zone` | `TEXT`, an IANA name; empty is UTC |
+| Whether the time zone was taken from a device and not chosen | household | `household_time_zone_from_device` | switch |
+| How the assistants talk | household | `assistant_way_of_talking` | `TEXT`; empty is the words that come with Heem |
 | A person's morning time | person | `morning_minute` | `INTEGER`, a minute of the day |
 | The notification routing rules | `notification_routing_rules`, a row per rule; `notification_routing_rule_targets`, a row per target; `notification_routing_rule_windows`, a row per weekday a window holds | rules: `rule_id`, `rule_position`, `owner_person_id`, `source_name`, `arrival`; targets: `rule_id`, `target_position`, `target_device_id`, `target_person_id`; windows: `rule_id`, `weekday`, `start_minute`, `end_minute` | rules: `TEXT` key, `INTEGER`, `TEXT` (empty for the household's), `TEXT` (empty for everything), `TEXT`: `silent`, `sound`, `spoken`; targets: `TEXT`, `INTEGER`, `TEXT`, `TEXT`, exactly one of the two set; windows: `TEXT`, weekday, minute, minute. A rule with no windows holds always |
 | Quiet hours | `person_quiet_hours_windows` and `device_quiet_hours_windows`, a row per weekday a window holds | `person_id` or `device_id`, `weekday`, `start_minute`, `end_minute` | `TEXT`, weekday, minute, minute; an end that is not after the start runs past midnight |
 | The advanced mode of the chat's history | person | `chat_history_advanced_mode` | switch |
 | Wake word sensitivity | household, device | `wake_word_threshold` | `REAL` 0 to 1, the lowest match score that wakes |
-| Interruption numbers | household | `interruption_pause_after_ms`, `interruption_silence_reset_ms`, `interruption_resume_after_ms` | `INTEGER` each |
+| Interruption numbers | household, device | `interruption_pause_after_ms`, `interruption_silence_reset_ms`, `interruption_resume_after_ms` | `INTEGER` each: 100 to 10000, 100 to 5000, 500 to 30000 |
+| The silence that ends a person's turn | household, device | `turn_end_silence_ms` | `INTEGER`, 300 to 5000 |
 | Interface language | household, device | `interface_language` | `TEXT`, a BCP 47 tag such as `en` |
 | How long settled things are kept in Notifications | household | `settled_notifications_kept_days` | `INTEGER` |
 | How long history is kept, per kind | `household_history_retention` (`history_kind`, `kept_days`) and `person_history_retention` (`person_id`, `history_kind`, `kept_days`), a row each | `kept_days` | `INTEGER`; empty is forever |

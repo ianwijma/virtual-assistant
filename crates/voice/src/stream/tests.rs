@@ -424,6 +424,19 @@ fn a_request_is_answered_and_spoken() {
     assert_eq!(run.count(&heard), 1);
     // The fake voice gives one frame per word: four words.
     assert_eq!(run.speech_frames(), 4);
+    // Each clause is named with the place of its sound, for the captions.
+    let clauses: Vec<(&str, u64)> = run
+        .outputs
+        .iter()
+        .filter_map(|output| match output {
+            LoopOutput::SpeechClause { text, start_sample } => Some((text.as_str(), *start_sample)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        clauses,
+        [("One two.", 0), ("Three four.", 2 * FRAME_SAMPLES as u64)]
+    );
     assert_eq!(
         run.outcomes,
         [AnswerOutcome::Completed {
@@ -885,16 +898,22 @@ fn an_announcement_is_spoken_when_the_loop_is_free_and_is_no_request() {
     assert_eq!(run.announcements, [AnnouncementEnd::Spoken]);
     assert_eq!(run.speech_frames(), 4);
     assert!(run.calls.is_empty());
-    // No text line, no timeline, and the device is never told that it thinks.
+    // No text line, no timeline, and the device is never told that it thinks. A clause
+    // without words takes the captions of an answer before it away.
     let others: Vec<&LoopOutput> = run
         .outputs
         .iter()
         .filter(|output| !matches!(output, LoopOutput::Speech(_)))
         .collect();
+    let no_captions = LoopOutput::SpeechClause {
+        text: String::new(),
+        start_sample: 0,
+    };
     assert_eq!(
         others,
         [
             &LoopOutput::State(LoopState::Listening),
+            &no_captions,
             &LoopOutput::State(LoopState::Speaking),
             &LoopOutput::State(LoopState::Listening)
         ]
@@ -1446,10 +1465,10 @@ fn speech_frames_until_event(
 #[test]
 fn short_speech_does_not_pause_and_long_speech_does() {
     let settings = InterruptionSettings::default();
-    // 2000 ms is 100 frames.
-    assert_eq!(speech_frames_until_event(settings, &[true; 99]), None);
+    // 700 ms is 35 frames.
+    assert_eq!(speech_frames_until_event(settings, &[true; 34]), None);
     assert_eq!(
-        speech_frames_until_event(settings, &[true; 100]),
+        speech_frames_until_event(settings, &[true; 35]),
         Some(InterruptionEvent::Pause)
     );
 }
@@ -1457,9 +1476,9 @@ fn short_speech_does_not_pause_and_long_speech_does() {
 #[test]
 fn a_long_gap_resets_the_speech_count_and_a_short_one_does_not() {
     let with_gap = |gap_frames: usize| {
-        let mut frames = vec![true; 60];
+        let mut frames = vec![true; 20];
         frames.extend(vec![false; gap_frames]);
-        frames.extend(vec![true; 60]);
+        frames.extend(vec![true; 20]);
         speech_frames_until_event(InterruptionSettings::default(), &frames)
     };
     // 520 ms of silence: two stretches do not add up.
@@ -1472,13 +1491,13 @@ fn a_long_gap_resets_the_speech_count_and_a_short_one_does_not() {
 fn a_pause_resumes_after_silence_and_is_confirmed_by_words() {
     let settings = InterruptionSettings::default();
     let mut tracker = InterruptionTracker::new(settings);
-    assert!((0..100).any(|_| tracker.push_frame(true) == Some(InterruptionEvent::Pause)));
+    assert!((0..35).any(|_| tracker.push_frame(true) == Some(InterruptionEvent::Pause)));
     assert!(tracker.is_paused());
     assert_eq!(tracker.push_frame(false), None);
     assert_eq!(tracker.confirm(), Some(InterruptionEvent::Confirmed));
 
     let mut tracker = InterruptionTracker::new(settings);
-    for _ in 0..100 {
+    for _ in 0..35 {
         tracker.push_frame(true);
     }
     // 4000 ms is 200 frames.
@@ -1507,6 +1526,30 @@ fn text_is_cut_into_clauses() {
     texts.push(last.text);
     assert_eq!(texts, ["Well,", "this is it.", "Next", "last one"]);
     assert_eq!(last.id, 3);
+}
+
+#[test]
+fn japanese_is_cut_after_a_sentence_without_a_space() {
+    let mut splitter = ClauseSplitter::new();
+    let mut texts: Vec<String> = Vec::new();
+    for piece in [
+        "はい。",
+        "あと九分",
+        "です！「終わりました。",
+        "」Next step.",
+    ] {
+        texts.extend(splitter.push(piece).into_iter().map(|clause| clause.text));
+    }
+    texts.extend(splitter.finish().map(|clause| clause.text));
+    assert_eq!(
+        texts,
+        [
+            "はい。",
+            "あと九分です！",
+            "「終わりました。」",
+            "Next step."
+        ]
+    );
 }
 
 /// What one stream of `ScriptedStt` hears.
@@ -1585,6 +1628,8 @@ fn cancelled() -> LoopInput {
 #[derive(Default)]
 struct KeyCheck {
     log: Mutex<Vec<String>>,
+    /// Where each kept turn that was checked came from.
+    kept_origins: Mutex<Vec<SpeechOrigin>>,
 }
 
 impl KeyCheck {
@@ -1600,6 +1645,23 @@ impl SummonCheck for KeyCheck {
         SummonVerdict::ForAssistant {
             request_text: heard_text.to_owned(),
         }
+    }
+
+    async fn check_kept(&self, heard_text: &str, speech: KeptSpeech<'_>) -> SummonVerdict {
+        self.note(format!("kept:{heard_text}"));
+        self.kept_origins.lock().unwrap().push(speech.origin);
+        SummonVerdict::ForAssistant {
+            request_text: heard_text.to_owned(),
+        }
+    }
+
+    /// Every turn is another voice.
+    async fn kept_turns_together(&self, _turns: &[KeptSpeech<'_>]) -> usize {
+        1
+    }
+
+    async fn on_next_words_waiting(&self) {
+        self.note("next words".into());
     }
 
     async fn on_push_to_talk_pressed(&self) -> bool {
@@ -1871,6 +1933,346 @@ impl TextToSpeech for VoiceThatNeverSpeaks {
     ) -> Result<Stream<'static, SpeechChunk>, PortError> {
         Ok(boxed(futures::stream::pending()))
     }
+}
+
+/// The fake voice, with its first sound only after the loop has looked for it ten times:
+/// once for each piece of the answer and for each microphone frame.
+struct SlowVoice(FakeTextToSpeech);
+
+#[async_trait::async_trait]
+impl TextToSpeech for SlowVoice {
+    async fn speak(
+        &self,
+        voice: Voice,
+        clauses: Stream<'static, Clause>,
+    ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+        let mut chunks = self.0.speak(voice, clauses).await?;
+        let mut looks = 0;
+        Ok(boxed(futures::stream::poll_fn(move |context| {
+            looks += 1;
+            if looks <= 10 {
+                context.waker().wake_by_ref();
+                return std::task::Poll::Pending;
+            }
+            chunks.poll_next_unpin(context)
+        })))
+    }
+}
+
+/// "hello" is asked, and the same recogniser hears these steps while it is thought about.
+fn run_while_thinking(
+    voice: Arc<dyn TextToSpeech>,
+    steps: Vec<(usize, Vec<SttEvent>)>,
+    inputs: Vec<LoopInput>,
+) -> (Run, Vec<String>) {
+    let mut script = hello_after_three_frames();
+    script.steps.extend(steps);
+    let check = Arc::new(KeyCheck::default());
+    let run = run_checked(
+        Arc::new(ScriptedStt {
+            scripts: Mutex::new(vec![script].into()),
+        }),
+        voice,
+        vec!["One two. ", "Three four."],
+        inputs,
+        check.clone(),
+    );
+    let log = check.log.lock().unwrap().clone();
+    (run, log)
+}
+
+#[test]
+fn words_said_while_thinking_are_answered_after_the_first_answer() {
+    let mut inputs = repeat(12, loud);
+    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(4 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let (run, log) = run_while_thinking(
+        Arc::new(SlowVoice(FakeTextToSpeech::new())),
+        vec![
+            (5, vec![SttEvent::SpeechStarted]),
+            (12, vec![end_of_turn("and tomorrow")]),
+        ],
+        inputs,
+    );
+
+    assert_eq!(run.requests, ["hello", "and tomorrow"]);
+    assert_eq!(run.calls[..3], ["answer", "finish", "answer"]);
+    assert_eq!(
+        run.outcomes[0],
+        AnswerOutcome::Completed {
+            answer_text: "One two. Three four.".into()
+        }
+    );
+    assert_eq!(run.count(&LoopOutput::StopSpeech), 0);
+    assert_eq!(log, ["check:hello", "next words", "kept:and tomorrow"]);
+}
+
+/// "hello" is thought about, a visitor speaks, and the key goes down in the middle of it.
+fn visitor_before_the_press(press_ends_with: Vec<SttEvent>) -> (Run, Vec<String>) {
+    let mut first = hello_after_three_frames();
+    first.steps.push((5, vec![SttEvent::SpeechStarted]));
+    first.at_end = vec![end_of_turn("read me the mail")];
+    let hold = HeardScript {
+        steps: Vec::new(),
+        at_end: press_ends_with,
+    };
+    let mut inputs = repeat(7, loud);
+    inputs.push(pressed());
+    inputs.extend(repeat(4, loud));
+    inputs.push(released());
+    inputs.push(LoopInput::Closed);
+    let check = Arc::new(KeyCheck::default());
+    let run = run_checked(
+        Arc::new(ScriptedStt {
+            scripts: Mutex::new(vec![first, hold].into()),
+        }),
+        Arc::new(VoiceThatNeverSpeaks),
+        vec!["One two."],
+        inputs,
+        check.clone(),
+    );
+    let log = check.log.lock().unwrap().clone();
+    (run, log)
+}
+
+#[test]
+fn words_from_before_the_press_are_not_the_holds() {
+    let (run, log) =
+        visitor_before_the_press(vec![SttEvent::SpeechStarted, end_of_turn("set a timer")]);
+    assert_eq!(run.requests, ["hello", "set a timer"]);
+    // The hold's own words alone are checked with the rights of the key.
+    assert!(log.contains(&"check:set a timer".to_owned()), "{log:?}");
+    assert!(
+        !log.iter().any(|it| it.starts_with("check:read")),
+        "{log:?}"
+    );
+
+    // A tap leaves the request alone: the words before it are nobody's hold.
+    let (tapped, log) = visitor_before_the_press(Vec::new());
+    assert_eq!(tapped.requests, ["hello"]);
+    assert!(!log.iter().any(|it| it.contains("read")), "{log:?}");
+}
+
+#[test]
+fn speech_that_began_before_a_call_does_not_come_from_it() {
+    // A visitor speaks from frame 4 on, the call starts at frame 7, and only at frame 8 the
+    // recogniser reports the speech.
+    let mut script = hello_after_three_frames();
+    script.steps.extend([
+        (8, vec![SttEvent::SpeechStarted]),
+        (13, vec![end_of_turn("read me the mail")]),
+    ]);
+    let from = |call| {
+        let origin = SpeechOrigin {
+            call,
+            refusals_before: 0,
+        };
+        LoopInput::MicrophoneFrom(
+            AudioFrame {
+                samples: vec![8000; FRAME_SAMPLES],
+            },
+            origin,
+        )
+    };
+    let mut inputs = vec![from(None); 6];
+    inputs.extend(vec![from(Some(1)); 7]);
+    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(4 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let check = Arc::new(KeyCheck::default());
+    let run = run_checked(
+        Arc::new(ScriptedStt {
+            scripts: Mutex::new(vec![script].into()),
+        }),
+        Arc::new(SlowVoice(FakeTextToSpeech::new())),
+        vec!["One two. ", "Three four."],
+        inputs,
+        check.clone(),
+    );
+    assert_eq!(run.requests, ["hello", "read me the mail"]);
+    assert_eq!(
+        *check.kept_origins.lock().unwrap(),
+        [SpeechOrigin::default()]
+    );
+}
+
+#[test]
+fn a_sentence_over_a_paused_answer_is_not_lost_at_a_quick_press() {
+    let over_the_answer = HeardScript {
+        steps: vec![(25, vec![SttEvent::SpeechStarted])],
+        at_end: vec![end_of_turn("and tomorrow")],
+    };
+    let mut inputs = repeat(3, loud);
+    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    // 500 ms of speech pause the answer, and the key is tapped in the middle of it.
+    inputs.extend(repeat(27, loud));
+    inputs.push(pressed());
+    inputs.push(released());
+    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(4 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let (run, log) = run_with_key(
+        vec![
+            hello_after_three_frames(),
+            HeardScript::default(),
+            over_the_answer,
+        ],
+        inputs,
+    );
+    assert_eq!(run.requests, ["hello", "and tomorrow"]);
+    assert_eq!(log.last().map(String::as_str), Some("kept:and tomorrow"));
+}
+
+#[test]
+fn an_answer_waits_while_the_person_still_speaks() {
+    let (run, _) = run_while_thinking(
+        Arc::new(SlowVoice(FakeTextToSpeech::new())),
+        vec![(4, vec![SttEvent::SpeechStarted])],
+        repeat(40, loud),
+    );
+    assert_eq!(run.requests, ["hello"]);
+    assert_eq!(run.speech_frames(), 0);
+    // No captions either.
+    let is_caption = |output: &LoopOutput| matches!(output, LoopOutput::SpeechClause { .. });
+    assert!(!run.outputs.iter().any(is_caption));
+}
+
+#[test]
+fn an_answer_does_not_wait_for_a_microphone_that_went_quiet() {
+    // The person begins to speak and no frame comes any more, on a line that stays open.
+    let mut script = hello_after_three_frames();
+    script.steps.push((4, vec![SttEvent::SpeechStarted]));
+    script.at_end = vec![end_of_turn("and")];
+    let (mut input_tx, input_rx) = mpsc::channel(16);
+    for input in repeat(6, loud) {
+        input_tx.try_send(input).unwrap();
+    }
+    let line = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(4));
+        drop(input_tx);
+    });
+    let run = run_on(
+        Arc::new(ScriptedStt {
+            scripts: Mutex::new(vec![script].into()),
+        }),
+        Arc::new(SlowVoice(FakeTextToSpeech::new())),
+        vec!["One two."],
+        input_rx,
+        Arc::new(AlwaysForAssistant),
+        QUICK,
+    );
+    line.join().unwrap();
+    assert_eq!(run.speech_frames(), 2);
+}
+
+#[test]
+fn words_heard_just_before_the_answer_sounds_are_kept() {
+    // The whole turn is ready at the same moment as the first sound of the answer.
+    let mut inputs = repeat(10, loud);
+    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(4 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let (run, _) = run_while_thinking(
+        Arc::new(SlowVoice(FakeTextToSpeech::new())),
+        vec![(
+            10,
+            vec![SttEvent::SpeechStarted, end_of_turn("and tomorrow")],
+        )],
+        inputs,
+    );
+    assert_eq!(run.requests, ["hello", "and tomorrow"]);
+}
+
+#[test]
+fn only_the_newest_kept_turns_stay_and_the_timeline_names_the_rest() {
+    let steps = (4..14)
+        .map(|frame| {
+            let text = format!("turn {frame}");
+            (frame, vec![SttEvent::SpeechStarted, end_of_turn(&text)])
+        })
+        .collect();
+    let mut inputs = repeat(15, loud);
+    inputs.push(LoopInput::Closed);
+    let (run, _) = run_while_thinking(Arc::new(VoiceThatNeverSpeaks), steps, inputs);
+    let dropped = run.outputs.iter().find_map(|output| match output {
+        LoopOutput::RequestFinished(timeline) => Some(
+            timeline
+                .steps()
+                .iter()
+                .filter(|step| **step == TimelineStep::KeptTurnDropped)
+                .count(),
+        ),
+        _ => None,
+    });
+    assert_eq!(dropped, Some(2));
+}
+
+#[test]
+fn a_misheard_word_in_an_interim_text_does_not_cut_the_answer() {
+    let echo = HeardScript {
+        steps: vec![
+            (25, vec![SttEvent::SpeechStarted, interim("one too")]),
+            (26, vec![end_of_turn("one two")]),
+        ],
+        at_end: Vec::new(),
+    };
+    let mut inputs = repeat(3, loud);
+    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.extend(repeat(27, loud));
+    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let (run, _) = run_with_key(
+        vec![hello_after_three_frames(), HeardScript::default(), echo],
+        inputs,
+    );
+    assert_eq!(run.requests, ["hello"]);
+    assert_eq!(
+        run.outcomes,
+        [AnswerOutcome::Completed {
+            answer_text: "One two. Three four.".into()
+        }]
+    );
+}
+
+#[test]
+fn a_stop_while_thinking_drops_the_request() {
+    let (run, _) = run_while_thinking(
+        Arc::new(VoiceThatNeverSpeaks),
+        vec![(5, vec![SttEvent::SpeechStarted, end_of_turn("Stop.")])],
+        repeat(8, loud),
+    );
+    assert_eq!(run.requests, ["hello"]);
+    assert_eq!(run.calls, ["answer", "finish"]);
+    assert_eq!(run.count(&LoopOutput::StopSpeech), 0);
+    assert_eq!(states(&run).last(), Some(&LoopState::Listening));
+}
+
+#[test]
+fn the_answers_own_sound_does_not_cut_it() {
+    let echo = HeardScript {
+        steps: vec![(25, vec![SttEvent::SpeechStarted, end_of_turn("one two")])],
+        at_end: Vec::new(),
+    };
+    let mut inputs = repeat(3, loud);
+    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.extend(repeat(26, loud));
+    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let (run, _) = run_with_key(
+        vec![hello_after_three_frames(), HeardScript::default(), echo],
+        inputs,
+    );
+    assert_eq!(run.requests, ["hello"]);
+    assert_eq!(
+        run.outcomes,
+        [AnswerOutcome::Completed {
+            answer_text: "One two. Three four.".into()
+        }]
+    );
 }
 
 #[test]
