@@ -126,7 +126,7 @@ fn gone(servers: &mut BTreeMap<String, FoundServer>, fullname: &str) -> bool {
     servers.remove(fullname).is_some()
 }
 
-#[cfg(test)]
+#[cfg(all(test, desktop))]
 pub(crate) mod joined;
 
 #[cfg(test)]
