@@ -16,6 +16,7 @@ import {
   saveDeviceSetting,
 } from "../screens/usePinnedAreas";
 import { deviceForm } from "../setup/device-form";
+import { ComputerComfortRows } from "./ComputerComfortRows";
 import { type TabletAccent, TabletAccentPage } from "./TabletAccentPage";
 import {
   type AdminConfirmation,
@@ -255,8 +256,10 @@ export function TabletSettings({
         title="Settings"
         sentence={`How this ${deviceWords[deviceForm()]} looks and sounds.`}
       />
-      {/* They do not reach a computer's own volume and brightness (decision 2190). */}
-      {deviceForm() === "desktop" ? null : (
+      {/* On a computer they are the computer's own (decision 2190). */}
+      {deviceForm() === "desktop" ? (
+        <ComputerComfortRows />
+      ) : (
         <>
           <SettingsField label="Volume">
             <Slider
