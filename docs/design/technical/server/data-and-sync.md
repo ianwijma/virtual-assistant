@@ -118,11 +118,23 @@ bridge and the admin panel stay.
   when the change arrives, the change is refused. Otherwise it is
   applied and the record gets a new version.
 - **A refused change is not applied and is not merged.** The device drops
-  its "Waiting to send" mark and shows the error. When the change had
-  waited and the device reconnects, the refusal is also an item in
-  Notifications under needs attention, with the person's own value and
-  the one that stands. See
-  [notifications and routing](notifications-and-routing.md). A bug report
+  its "Waiting to send" mark and keeps the person's own value, in a table
+  of its own, until the person chooses. It is a card in Notifications
+  under needs attention, with the person's own value and the one that
+  stands. The card is the same for a change that waited and for one that
+  is refused at once. See
+  [notifications and routing](notifications-and-routing.md).
+- **Two refused changes to one record are one card,** with the person's
+  newest value.
+- **A change refused because the person may not make it** shows the
+  person's own value and Dismiss. The value that stands is not shown and
+  is not kept on the device.
+- **A record that was removed by the other person** stands as "Removed".
+  "Use mine" adds it again with the person's value.
+- **A refused button press, such as Pause on a timer, gets no card.** The
+  record shows as it stands. A card is for a value the person wrote or
+  chose, and for a removal.
+- **A bug report or a suggestion is kept waiting.** A bug report
   or a suggestion that waits is not a change to a record: when it is
   refused it keeps waiting. See [feedback](feedback.md).
 - **One refused change does not stop the others of a batch.** The rest
