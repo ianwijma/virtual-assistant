@@ -64,6 +64,11 @@ pub struct SetupHousehold {
     /// it as the household's interface language, and keeps English in place of a
     /// language the interface does not have.
     pub interface_language: String,
+    /// The household's time zone, an IANA name such as `Europe/Amsterdam`. The
+    /// server refuses a name it does not know.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub time_zone: Option<String>,
 }
 
 impl Message for SetupHousehold {
@@ -119,6 +124,8 @@ pub enum SetupRefusedReason {
     VaultFailed,
     /// The assistant's name has no letter or digit, so it cannot be called by it.
     AssistantNameNotValid,
+    /// The server does not know the household's time zone by this name.
+    TimeZoneNotKnown,
 }
 
 /// Server to device: a set-up message was refused.

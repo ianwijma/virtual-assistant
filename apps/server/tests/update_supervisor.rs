@@ -173,6 +173,7 @@ impl Admin {
                 app_version: "test".to_string(),
                 credential: Some(self.credential.clone()),
                 capabilities: Capabilities::default(),
+                time_zone: None,
             })
             .await;
         let mut delivered = Vec::new();

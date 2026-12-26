@@ -71,6 +71,7 @@ fn draft(wake_phrases: &[&str]) -> AssistantDraft {
         owner: AssistantOwner::Household,
         shared_with_household: false,
         personality: None,
+        way_of_talking: None,
         provider_name: "ollama".to_string(),
         model_name: "llama3".to_string(),
         modules: ModuleChoice::Named {
